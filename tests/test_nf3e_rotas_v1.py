@@ -449,27 +449,28 @@ class TestNumeracao:
         assert (await _emitir(cliente, outro)).json()["numero"] == "1"
 
     async def _contador(self, sessao_db, emissor, proximo: int | None = None) -> int:
-        from app.db.models.nf3e import NumeracaoNF3e
+        from app.db.models.numeracao import NumeracaoIdentidade
         from app.db.session import obter_sessionmaker
 
         if proximo is not None:
             sessao_db.add(
-                NumeracaoNF3e(
+                NumeracaoIdentidade(
                     tenant_id=emissor["tenant_id"],
-                    cnpj="11222333000181",
+                    cnpj_emitente="11222333000181",
+                    modelo=66,
                     serie=1,
-                    tp_amb="2",
+                    ambiente="2",
                     proximo_numero=proximo,
                 )
             )
             await sessao_db.commit()
         async with obter_sessionmaker()() as sessao:
-            return await sessao.scalar(select(NumeracaoNF3e.proximo_numero))
+            return await sessao.scalar(select(NumeracaoIdentidade.proximo_numero))
 
     async def test_serie_esgotada_e_recusada_antes_de_gravar(
         self, cliente, sessao_db, emissor, autorizador
     ) -> None:
-        from app.nf3e.numeracao import NUMERO_MAXIMO
+        from app.dfe_servicos.numeracao import NUMERO_MAXIMO
 
         await self._contador(sessao_db, emissor, NUMERO_MAXIMO + 1)
         resposta = await _emitir(cliente, emissor)
@@ -482,7 +483,7 @@ class TestNumeracao:
     async def test_ultimo_numero_do_leiaute_ainda_sai(
         self, cliente, sessao_db, emissor, autorizador
     ) -> None:
-        from app.nf3e.numeracao import NUMERO_MAXIMO
+        from app.dfe_servicos.numeracao import NUMERO_MAXIMO
 
         await self._contador(sessao_db, emissor, NUMERO_MAXIMO)
         resposta = await _emitir(cliente, emissor)
@@ -490,11 +491,16 @@ class TestNumeracao:
         assert resposta.json()["numero"] == str(NUMERO_MAXIMO)
 
     async def test_tp_amb_fora_do_leiaute_e_erro_de_dominio(self, sessao_db, emissor) -> None:
-        from app.nf3e import ErroNF3e, numeracao
+        from app.dfe_servicos import numeracao
 
-        with pytest.raises(ErroNF3e, match="tpAmb"):
+        with pytest.raises(ValueError, match="tpAmb"):
             await numeracao.reservar(
-                sessao_db, emissor["tenant_id"], cnpj="11222333000181", serie=1, tp_amb="3"
+                sessao_db,
+                emissor["tenant_id"],
+                modelo="66",
+                cnpj="11222333000181",
+                serie=1,
+                ambiente="3",
             )
 
 

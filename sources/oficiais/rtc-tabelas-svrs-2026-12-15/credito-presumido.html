@@ -1,0 +1,2279 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>Portal da Conformidade F&#225;cil</title>
+
+    <link rel="icon" href="/Content/img/favicon.ico" type="image/x-icon" />
+
+    <link rel="stylesheet" href="/Content/font-awesome/css/font-awesome.min.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/bootstrap-matriz.min.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/bootstrap-override.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/CFF.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/print.css" media="print" />
+    <link rel="stylesheet" href="/Scripts/summernote/summernote-lite.css" />
+    <link rel="stylesheet" href="/Scripts/datepicker/datepicker.min.css" />
+
+    <link rel="stylesheet" href="/Content/css/owl.carousel.css" media="all" />
+    <link rel="alternate stylesheet" href="/Content/css/contraste.css" title="contraste" media="all" />
+    <script type="text/javascript" src="/Scripts/jquery-3.2.1.min.js"></script>
+    <script type="text/javascript" src="/Scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="/Scripts/summernote/summernote-lite.js"></script>
+    <script type="text/javascript" src="/Scripts/datepicker/datepicker.min.js"></script>
+    <script type="text/javascript" src="/Scripts/datepicker/datepicker.pt-BR.js"></script>
+    <script type="text/javascript" src="/Scripts/jquery.browser.min.js"></script>
+    <script type="text/javascript" src="/Scripts/snap.svg-min.js"></script>
+    <script>
+        function download_arquivo_estatico(sistema, tipo, nome) {
+            var iframe = document.createElement('iframe');//se o iframe não existe, cria
+            iframe.id = 'iframe-resource';
+            iframe.style.display = 'none';
+            jQuery('body').append(iframe);
+            jQuery('#iframe-resource').attr({
+                src: '/' + sistema + '/DownloadArquivoEstatico/?sistema=' + sistema + '&tipoArquivo=' + tipo + '&nomeArquivo=' + nome
+            });
+        }
+    </script>
+
+</head>
+<body id="bodyPricipal" class="sistema-CFF">
+
+    <header id="cabecalho" class="cabecalho">
+        <div class="container">
+            <a class="cabecalho__logo logo" href="/CFF" title="Ir para a página inicial"><h1 class="text-hide">Cff</h1></a>
+            <span class="cabecalho__titulo ">Portal da Conformidade F&#225;cil</span>
+            <div id="menu-parent" class="cabecalho__menu-parent">
+                    <div style="margin-bottom: 2%">
+                        <i class="fa fa-lock fa-redondo"></i>
+                        <a style="color:white; cursor:pointer" href="/Soe/Login?provider=SoeOidc">Acesso Restrito SEFAZ</a>
+                    </div>
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#menuPrincipal"> <span class="sr-only">Alterna a navegação</span> <span class="icon-bar"></span> <span class="icon-bar"></span> <span class="icon-bar"></span></button>
+                <button type="button" class="navbar-toggle busca-toggle visible-xs visible-sm" data-toggle="collapse" data-target="#frmBuscaGeral"><span class="sr-only">Abrir a busca</span><span class="glyphicon glyphicon-search"></span></button>
+
+                <form id="frmBuscaGeral" method="get" action="/CFF/Busca" class="collapse" role="search">
+                    <div class="input-group">
+                        <label for="buscageralTextBox" class="sr-only">Buscar</label>
+                        <input type="text" class="form-control" placeholder="Buscar" id="buscageralTextBox" name="palavraschave" required />
+                        <span class="input-group-btn">
+                            <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-search"></span><span class="sr-only">Buscar</span> </button>
+                        </span>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <nav id="menuPrincipal" class="navbar navbar-cor navbar-default collapse" style="height: 1px;">
+        <div class="container">
+            <div class="navbar-collapse" id="menuPrincipalCollapse">
+                <a class="sr-only" id="menuInicio">Início do menu</a>
+                <div class="redes-sociais-xs visible-xs">
+
+                </div>
+                <ul class="nav navbar-nav">
+                    <li class="active"><a title="Inicial - Página inicial do site" href="index.html">Inicial</a></li>
+                    <li><a href="/CFF" title="Home">Home</a></li>
+                    <li><a href="/CFF/Sobre" title="Sobre">Sobre</a></li>
+                    <li><a href="/CFF/Avisos" title="Avisos">Avisos</a></li>
+                    <li><a href="/CFF/Noticias" title="Notícias">Notícias</a></li>
+                        <li><a href="/CFF/Servicos" title="Serviços">Serviços</a></li>
+                    <li><a href="/CFF/Documentos" title="Documentos">Documentos</a></li>
+                        <li><a href="/CFF/Legislacao" title="Legislação">Legislação</a></li>
+                                                        </ul>
+            </div>
+        </div>
+    </nav>
+
+    
+    <div class="wrapper__corpo">
+        <div class="corpo">
+            <div class="row">
+                <div class="col-sm-offset-1 col-md-8 col-md-offset-0 coluna-principal">
+                    
+
+
+<style>
+    :root {
+        --primary-color: #2563eb;
+        --primary-dark: #1d4ed8;
+        --secondary-color: #64748b;
+        --accent-color: #06b6d4;
+        --success-color: #10b981;
+        --warning-color: #f59e0b;
+        --danger-color: #ef4444;
+        --light-bg: #f8fafc;
+        --white: #ffffff;
+        --border-color: #e2e8f0;
+        --text-primary: #1e293b;
+        --text-secondary: #64748b;
+        --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+        --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        --radius-sm: 0.375rem;
+        --radius-md: 0.5rem;
+        --radius-lg: 0.75rem;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+    }
+
+    .stat-card {
+        background: var(--white);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        text-align: center;
+        box-shadow: var(--shadow-md);
+        border: 1px solid var(--border-color);
+        transition: transform 0.2s;
+    }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+
+    .stat-number {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--primary-color);
+        margin-bottom: 0.5rem;
+        display: block;
+    }
+
+    .stat-label {
+        font-size: 0.875rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+    }
+
+    .table-container {
+        background: var(--white);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: var(--shadow-lg);
+        border: 1px solid var(--border-color);
+    }
+
+    .table-modern {
+        width: 100%;
+        margin: 0;
+        font-size: 0.875rem;
+    }
+
+        .table-modern thead {
+            background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+        }
+
+        .table-modern th {
+            padding: 1rem 0.75rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            border-bottom: 2px solid var(--border-color);
+            text-align: center;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+        }
+
+    .credito-row {
+        cursor: pointer;
+        transition: all 0.2s;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+        .credito-row:hover {
+            background: var(--light-bg);
+        }
+
+        .credito-row td {
+            padding: 1rem 0.75rem;
+            vertical-align: middle;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+    .credito-code {
+        font-family: 'Monaco', 'Menlo', monospace;
+        font-weight: 700;
+        font-size: 0.9rem;
+        background: var(--primary-color);
+        color: white;
+        padding: 0.375rem 0.75rem;
+        border-radius: var(--radius-sm);
+        display: inline-block;
+    }
+
+    .expand-icon {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 50%;
+        background: var(--light-bg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid var(--border-color);
+        transition: all 0.2s;
+        color: var(--text-secondary);
+    }
+
+        .expand-icon:hover {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+    .status-indicator {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .status-active {
+        background: var(--success-color);
+        color: white;
+    }
+
+    .status-inactive {
+        background: var(--border-color);
+        color: var(--text-secondary);
+    }
+
+    .ibs-tag {
+        padding: 0.25rem 0.5rem;
+        background: var(--success-color);
+        color: white;
+        border-radius: var(--radius-sm);
+        font-size: 0.7rem;
+        font-weight: 500;
+        margin-right: 0.25rem;
+    }
+
+    .cbs-tag {
+        padding: 0.25rem 0.5rem;
+        background: var(--accent-color);
+        color: white;
+        border-radius: var(--radius-sm);
+        font-size: 0.7rem;
+        font-weight: 500;
+    }
+
+    .collapse-content {
+        background: var(--light-bg);
+        border-top: 1px solid var(--border-color);
+        border: solid 2px var(--primary-color);
+    }
+
+    .detail-header {
+        background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+        color: white;
+        padding: 1rem 1.5rem;
+        margin: 0;
+        font-size: 1.125rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .details-section {
+        background: var(--white);
+        padding: 1.5rem;
+        border-radius: var(--radius-md);
+        margin: 1rem;
+        box-shadow: var(--shadow-sm);
+    }
+
+    .alert-modern {
+        padding: 1rem 1.5rem;
+        border-radius: var(--radius-md);
+        margin-bottom: 1rem;
+        border: 1px solid;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .alert-info {
+        background: #f0f9ff;
+        border-color: #bae6fd;
+        color: #0c4a6e;
+    }
+
+    .alert-warning {
+        background: #fffbeb;
+        border-color: #fde68a;
+        color: #92400e;
+    }
+
+    .alert-danger {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #991b1b;
+    }
+
+    .fade-in {
+        animation: fadeIn 0.3s ease-in;
+    }
+
+
+
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .table-modern th.text-transform-none {
+        text-transform: none;
+    }
+</style>
+
+
+<div class="col-sm-offset-1 col-md-11 col-md-offset-0 coluna-principal">
+
+    <article class="col-xs-12 artigo artigo__pagina__simples--padrao">
+
+        <ol class="breadcrumb">
+            <li><a href="/Cff">Home</a></li>
+            <li class="active">Tabela de Cr&#233;dito Presumido</li>
+        </ol>
+
+
+
+        <header class="artigo__cabecalho">
+            <h1 class="artigo__titulo">Tabela de Cr&#233;dito Presumido</h1>
+        </header>
+    </article>
+
+    <div class="main-container">
+        <!-- Alertas -->
+
+
+
+
+        <!-- Tabela principal -->
+        <div class="table-container">
+            <table class="table-modern" id="mainTable">
+                <thead>
+                    <tr>
+                        <th style="width: 3%"></th>
+                        <th style="width: 8%">Código</th>
+                        <th style="width: 30%">Descrição</th>
+                        <th style="width: 6%">Apropria DFE</th>
+                        <th style="width: 6%">Apropria Evento</th>
+                        <th style="width: 6%">Deduz Valor Total</th>
+                        <th class="text-transform-none" style="width: 5%">NFe</th>
+                        <th class="text-transform-none" style="width: 5%">NFCe</th>
+                        <th class="text-transform-none" style="width: 5%">CTe</th>
+                        <th class="text-transform-none" style="width: 5%">NFSe</th>
+                        <th style="width: 12%">Tributos</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                        <tr class="credito-row"
+                            data-codigo="1"
+                            data-descricao="cr&#233;dito presumido da aquisi&#231;&#227;o de bens e servi&#231;os de produtor rural e produtor rural integrado n&#227;o contribuinte, observado o art. 168 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('1')">
+                            <td>
+                                <div class="expand-icon" id="icon-1">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">1</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido da aquisi&#231;&#227;o de bens e servi&#231;os de produtor rural e produtor rural integrado n&#227;o contribuinte, observado o art. 168 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-1" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 1
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 1</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido da aquisi&#231;&#227;o de bens e servi&#231;os de produtor rural e produtor rural integrado n&#227;o contribuinte, observado o art. 168 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="2"
+                            data-descricao="cr&#233;dito presumido da aquisi&#231;&#227;o de servi&#231;o de transportador aut&#244;nomo de carga pessoa f&#237;sica n&#227;o contribuinte, observado o art. 169 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('2')">
+                            <td>
+                                <div class="expand-icon" id="icon-2">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">2</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido da aquisi&#231;&#227;o de servi&#231;o de transportador aut&#244;nomo de carga pessoa f&#237;sica n&#227;o contribuinte, observado o art. 169 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-2" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 2
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 2</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido da aquisi&#231;&#227;o de servi&#231;o de transportador aut&#244;nomo de carga pessoa f&#237;sica n&#227;o contribuinte, observado o art. 169 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="3"
+                            data-descricao="cr&#233;dito presumido da aquisi&#231;&#227;o de res&#237;duos e demais materiais destinados &#224; reciclagem, reutiliza&#231;&#227;o ou log&#237;stica reversa adquiridos de pessoa f&#237;sica, cooperativa ou outra forma de organiza&#231;&#227;o popular, observado o art. 170 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('3')">
+                            <td>
+                                <div class="expand-icon" id="icon-3">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">3</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido da aquisi&#231;&#227;o de res&#237;duos e demais materiais destinados &#224; reciclagem, reutiliza&#231;&#227;o ou log&#237;stica reversa adquiridos de pessoa f&#237;sica, cooperativa ou outra forma de organiza&#231;&#227;o popular, observado o art. 170 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-3" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 3
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 3</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido da aquisi&#231;&#227;o de res&#237;duos e demais materiais destinados &#224; reciclagem, reutiliza&#231;&#227;o ou log&#237;stica reversa adquiridos de pessoa f&#237;sica, cooperativa ou outra forma de organiza&#231;&#227;o popular, observado o art. 170 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2029                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="4"
+                            data-descricao="cr&#233;dito presumido da aquisi&#231;&#227;o de bens m&#243;veis usados de pessoa f&#237;sica n&#227;o contribuinte para revenda, observado o art. 171 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('4')">
+                            <td>
+                                <div class="expand-icon" id="icon-4">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">4</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido da aquisi&#231;&#227;o de bens m&#243;veis usados de pessoa f&#237;sica n&#227;o contribuinte para revenda, observado o art. 171 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-4" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 4
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 4</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido da aquisi&#231;&#227;o de bens m&#243;veis usados de pessoa f&#237;sica n&#227;o contribuinte para revenda, observado o art. 171 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="5"
+                            data-descricao="cr&#233;dito presumido no regime automotivo, observado o art. 311 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('5')">
+                            <td>
+                                <div class="expand-icon" id="icon-5">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">5</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido no regime automotivo, observado o art. 311 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-5" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 5
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 5</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido no regime automotivo, observado o art. 311 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="6"
+                            data-descricao="cr&#233;dito presumido no regime automotivo, observado o art. 312 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('6')">
+                            <td>
+                                <div class="expand-icon" id="icon-6">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">6</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido no regime automotivo, observado o art. 312 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-6" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 6
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 6</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido no regime automotivo, observado o art. 312 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="7"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na zona franca de manaus, observado o art. 444 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('7')">
+                            <td>
+                                <div class="expand-icon" id="icon-7">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">7</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 444 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                            </td>
+                        </tr>
+                        <tr id="detail-7" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 7
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 7</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 444 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="8"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na zona franca de manaus, observado o art. 447 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('8')">
+                            <td>
+                                <div class="expand-icon" id="icon-8">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">8</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 447 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                            </td>
+                        </tr>
+                        <tr id="detail-8" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 8
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 8</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 447 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+                                                                <span class="text-muted">Não informado</span>
+                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="9"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na zona franca de manaus, observado o art. 449 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('9')">
+                            <td>
+                                <div class="expand-icon" id="icon-9">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">9</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 449 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                            </td>
+                        </tr>
+                        <tr id="detail-9" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 9
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 9</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 449 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2029                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="10"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na zona franca de manaus, observado o art. 450 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('10')">
+                            <td>
+                                <div class="expand-icon" id="icon-10">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">10</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 450 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-10" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 10
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 10</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na Zona Franca de Manaus, observado o art. 450 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="11"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#225;rea de livre com&#233;rcio, observado o art. 462 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('11')">
+                            <td>
+                                <div class="expand-icon" id="icon-11">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">11</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#193;rea de Livre Com&#233;rcio, observado o art. 462 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                            </td>
+                        </tr>
+                        <tr id="detail-11" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 11
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 11</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#193;rea de Livre Com&#233;rcio, observado o art. 462 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="12"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#225;rea de livre com&#233;rcio, observado o art. 465 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('12')">
+                            <td>
+                                <div class="expand-icon" id="icon-12">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">12</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#193;rea de Livre Com&#233;rcio, observado o art. 465 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                    <span class="ibs-tag">IBS</span>
+                                                            </td>
+                        </tr>
+                        <tr id="detail-12" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 12
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 12</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o por contribuinte na &#193;rea de Livre Com&#233;rcio, observado o art. 465 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2029                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr class="credito-row"
+                            data-codigo="13"
+                            data-descricao="cr&#233;dito presumido na aquisi&#231;&#227;o pela ind&#250;stria na &#225;rea de livre com&#233;rcio, observado o art. 467 da lei complementar n&#186; 214, de 2025."
+                            onclick="toggleRow('13')">
+                            <td>
+                                <div class="expand-icon" id="icon-13">
+                                    <i class="fa fa-plus"></i>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="credito-code">13</span>
+                            </td>
+                            <td class="text-left">Cr&#233;dito presumido na aquisi&#231;&#227;o pela ind&#250;stria na &#193;rea de Livre Com&#233;rcio, observado o art. 467 da Lei Complementar n&#186; 214, de 2025.</td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-active">
+                                        <i class="fa fa-check"></i>
+                                    </div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                            <td class="text-center">
+                                    <div class="status-indicator status-inactive">-</div>
+                            </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-active">
+                                            <i class="fa fa-check"></i>
+                                        </div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                                <td class="text-center">
+                                        <div class="status-indicator status-inactive">-</div>
+                                </td>
+                            <td class="text-center">
+                                                                    <span class="cbs-tag">CBS</span>
+                            </td>
+                        </tr>
+                        <tr id="detail-13" style="display: none;" class="collapse-content">
+                            <td colspan="11">
+                                <div class="p-0">
+                                    <h4 class="detail-header">
+                                        <i class="fa fa-info-circle"></i>
+                                        Detalhes do Crédito Presumido 13
+                                    </h4>
+
+                                    <div class="details-section">
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <h6><strong>Informações Gerais:</strong></h6>
+                                                <p><small class="text-muted">Código:</small> 13</p>
+                                                <p><small class="text-muted">Descrição:</small> Cr&#233;dito presumido na aquisi&#231;&#227;o pela ind&#250;stria na &#193;rea de Livre Com&#233;rcio, observado o art. 467 da Lei Complementar n&#186; 214, de 2025.</p>
+
+                                                <h6 class="mt-3"><strong>Configurações:</strong></h6>
+                                                <p>
+                                                    <small class="text-muted">Apropria DFE:</small>
+                                                        <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Apropria Evento:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                
+                                                <p>
+                                                    <small class="text-muted">Deduz Crédito Presumido:</small>
+                                                        <span class="text-danger">Não</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">Declaração de Pagamento:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFe:</small>
+                                                    <span class="text-success">Sim</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFCe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">CTe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                                <p>
+                                                    <small class="text-muted">NFSe:</small>
+                                                    <span class="text-danger">N&#227;o</span>
+                                                </p>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <h6><strong>Vigência dos Tributos:</strong></h6>
+
+                                                <div class="mb-3">
+                                                    <h6 class="text-success">IBS (Imposto sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-danger">Não</span>
+                                                    </p>
+                                                </div>
+
+                                                <div>
+                                                    <h6 class="text-info">CBS (Contribuição sobre Bens e Serviços)</h6>
+                                                    <p>
+                                                        <small class="text-muted">Aplicável:</small>
+                                                            <span class="text-success">Sim</span>
+                                                    </p>
+                                                        <p>
+                                                            <small class="text-muted">Início Vigência:</small>
+01/01/2027                                                        </p>
+                                                        <p>
+                                                            <small class="text-muted">Fim Vigência:</small>
+                                                                <span class="text-muted">Indeterminado</span>
+                                                        </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <br />
+</div>
+
+<br />
+
+
+
+
+
+<script>
+    // Função para alternar expansão/colapso de crédito
+    function toggleRow(codigo) {
+        const detailRow = document.getElementById(`detail-${codigo}`);
+        const icon = document.querySelector(`#icon-${codigo} i`);
+
+        if (detailRow.style.display === 'none') {
+            detailRow.style.display = 'table-row';
+            detailRow.classList.add('fade-in');
+            icon.className = 'fa fa-minus';
+        } else {
+            detailRow.style.display = 'none';
+            icon.className = 'fa fa-plus';
+        }
+    }
+
+
+</script>
+
+                </div>
+                    <div id="divColunaLateral" class="col-sm-offset-1 col-md-4 col-md-offset-0 coluna-lateral">
+                        
+
+
+<div class="coluna-lateral__corpo">
+    <div class="row">
+
+                <div class="col-xs-12">
+                    <a href="/Soe/Login?provider=OpenIdConnect&returnUrl=/Cff">
+                        <style>
+                            .rounded-button {
+                                background-color: #f5f5f5;
+                                color: #1351b4;
+                                border: none;
+                                padding: 10px 20px;
+                                font-size: 16px;
+                                cursor: pointer;
+                                border-radius: 100em;
+                                transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
+                                justify-content: space-between;
+                                align-items: center;
+                                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+                            }
+
+                                .rounded-button:hover {
+                                    box-shadow: 0 10px 15px rgba(0, 0, 0, 0.15), 0 4px 6px rgba(0, 0, 0, 0.1);
+                                    transform: translateY(-2px);
+                                }
+
+                            .imagemGovBr {
+                                padding-left: 10px;
+                                height: 30px;
+                            }
+                        </style>
+                        <div class="btn btn-xs block m-b rounded-button">
+                            Entrar com<img class="imagemGovBr" src="https://www.gov.br/++theme++padrao_govbr/img/govbr-colorido-b.png" alt="gov.br" />
+                        </div>
+                    </a>
+                </div>
+                <br />
+                <br />
+                <br />
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz" style="margin-bottom: 4%">
+                        <div class="panel-heading">
+                            <i class="fa fa-gear fa-redondo" style="margin-right:8px"></i>
+                            <h2 class="panel-title">Janela de Manutenção</h2>
+                        </div>
+                        <div class="panel-body">
+                            <p>
+                                As manutenções programadas do ambiente DFe são sempre efetuadas aos Domingos das 07h00 às 09h00.
+                                Pequenas manutenções sem risco de indisponibilidade (ou de baixo risco) serão programadas
+                                com até 36 horas de antecedência. Demais manutenções, serão comunicadas em tempo hábil.
+                                Ver previsão de manutenção no box abaixo.
+                            </p>
+                                <div class="bg-warning text-justify fa-border"><strong>Não há manutenção prevista para o próximo Domingo</strong></div>
+                        </div>
+                    </section>
+                </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz secretarias" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-building fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Secretarias de Fazenda</h2>
+                    </div>
+                    <div class="panel-body">
+                        <form class="form">
+                            <div class="form-group">
+                                <select id="fExemplo" class="form-control" name="fExemplo" required="" aria-required="true" onchange="javascript: window.open(this.value)">
+                                    <option value="http://www.sefaz.ac.gov.br/">Acre</option>
+                                    <option value="http://www.sefaz.al.gov.br/">Alagoas</option>
+                                    <option value="http://www.sefaz.ap.gov.br/">Amapá</option>
+                                    <option value="http://www.sefaz.am.gov.br/">Amazonas</option>
+                                    <option value="http://www.sefaz.ba.gov.br/">Bahia</option>
+                                    <option value="http://www.sefaz.ce.gov.br/">Ceará</option>
+                                    <option value="https://receita.fazenda.df.gov.br/">Distrito Federal</option>
+                                    <option value="http://www.sefaz.es.gov.br/">Espirito Santo</option>
+                                    <option value="http://www.sefaz.go.gov.br/">Goiás</option>
+                                    <option value="http://www.sefaz.ma.gov.br/">Maranhão</option>
+                                    <option value="http://www.sefaz.mt.gov.br/">Mato Grosso</option>
+                                    <option value="http://www.sefaz.ms.gov.br/">Mato Grosso do Sul</option>
+                                    <option value="http://www.fazenda.mg.gov.br/">Minas Gerais</option>
+                                    <option value="http://www.sefa.pa.gov.br/">Pará</option>
+                                    <option value="http://www.receita.pb.gov.br/">Paraíba</option>
+                                    <option value="http://www.fazenda.pr.gov.br/">Paraná</option>
+                                    <option value="http://www.sefaz.pe.gov.br/">Pernambuco</option>
+                                    <option value="http://www.sefaz.pi.gov.br/">Piauí</option>
+                                    <option value="https://atendimentodfe.fazenda.rj.gov.br/ForAtendimentoDFE/contribuinte/formulario">Rio de Janeiro</option>
+                                    <option value="http://www.set.rn.gov.br/">Rio Grande do Norte</option>
+                                    <option value="http://www.sefaz.rs.gov.br/">Rio Grande do Sul</option>
+                                    <option value="http://www.sefin.ro.gov.br/">Rondônia</option>
+                                    <option value="http://www.sefaz.rr.gov.br/">Roraima</option>
+                                    <option value="http://www.sef.sc.gov.br/">Santa Catarina</option>
+                                    <option value="http://www.fazenda.sp.gov.br/">São Paulo</option>
+                                    <option value="http://www.sefaz.se.gov.br/">Sergipe</option>
+                                    <option value="http://www.sefaz.to.gov.br/">Tocantins</option>
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-link fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Navegação</h2>
+                    </div>
+                    <div class="panel-body">
+                        <ul style="font-size: 110%">
+                                <li><a href="/Bpe" title="BPe - Portal do Bilhete de Passagem Eletrônico">Portal do BPe</a></li>
+                                                            <li><a href="/Cte" title="CTe - Portal do Conhecimento de Transporte Eletrônico">Portal do CTe</a></li>
+                                                            <li><a href="/Mdfe" title="MDFe - Portal do Manifesto Eletrônico de Documentos Fiscais">Portal do MDFe</a></li>
+                                                            <li><a href="/Nfce" title="NFCe - Portal da Nota Fiscal do Consumidor Eletrônica">Portal da NFCe</a></li>
+                                                            <li><a href="/Nf3e" title="NF3e - Portal da Nota Fiscal da Energia Elétrica Eletrônica">Portal da NF3E</a></li>
+                                                            <li><a href="/Nfcom" title="NFCom - Portal da Nota Fiscal Fatura de Serviço de Comunicação Eletrônica">Portal da NFCom</a></li>
+                                                            <li><a href="/Nfe" title="NFe - Portal da Nota Fiscal Eletrônica">Portal da NFe</a></li>
+                                                            <li><a href="/Nff" title="NFF - Portal da Nota Fiscal Fácil">Portal da NFF</a></li>
+                                                            <li><a href="/One" title="ONE - Portal do Operador Nacional dos Estados">Portal do ONE</a></li>
+                                                            <li><a href="/Dce" title="DCE - Portal da Declaração de Conteúdo Eletrônica">Portal da DCe</a></li>
+                                                            <li><a href="/Difal" title="DIFAL - Portal da DIFAL">Portal da DIFAL</a></li>
+                                                            <li><a href="/Pes" title="PES - Portal da Plataforma de Emissão Simplificada">Portal da PES</a></li>
+                                                                                        <li><a href="/Nfag" title="NFAG - Portal da Nota Fiscal da Água e Saneamento Eletrônica">Portal da NFAG</a></li>
+                                                            <li><a href="/Nfabi" title="NFABI - Portal da Nota Fiscal Eletrônica de Alienação de Bens Imóveis">Portal da NFABI</a></li>
+                                                            <li><a href="/Nfgas" title="NFGAS - Portal da Nota Fiscal Eletrônica do Gás">Portal da NFGAS</a></li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-cloud fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Links externos</h2>
+                    </div>
+                    <div class="panel-body">
+                        <ul style="font-size: 110%">
+                            <li><a href="http://www.cte.fazenda.gov.br" target="_blank" title="CTe - Conhecimento de Transporte Eletrônico">CTe</a></li>
+                            <li><a href="http://www.nfe.fazenda.gov.br" target="_blank" title="NFe - Nota Fiscal Eletrônica">NFe</a></li>
+                            <li><a href="http://nfce.encat.org" target="_blank" title="NFCe - Notal Fiscal de Consumidor Eletrônica">NFCe</a></li>
+                            <li><a href="https://www.confaz.fazenda.gov.br/" target="_blank" title="CONFAZ - Conselho Nacional de Política Fazendaria">CONFAZ</a></li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                        <div class="panel-heading">
+                            <i class="fa fa-question fa-redondo" style="margin-right:8px"></i>
+                            <h2 class="panel-title">Dúvidas frequentes</h2>
+                        </div>
+                        <div class="panel-body">
+                            <ul>
+                                <li>
+                                    <a href="/Cff/Faq" title="Perguntas Mais Frequentes">FAQ</a>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+    </div>
+</div>
+
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="rodape">
+    <div class="wrapper-rodape__expediente">
+        <div class="container" style="width: 60%">
+            <div class="row">
+                <div class="col-md-12">
+                    <a class="cabecalho__logo" title="Visite o site da RECEITA ESTADUAL RS" style="background-size:cover; background-position: 50% 50%; background-image:url(../../Content/img/logos/logo_Receita_branco.png)" target="_blank" href="https://receita.fazenda.rs.gov.br/"></a>
+                    <a class="cabecalho__logo" title="Visite o site da PROCERGS" style="min-width:55%; float:right; background-size:auto; background-position: 50% 50%; background-image:url(../../Content/img/logos/logo_Procergs.png)" target="_blank" href="https://www.procergs.rs.gov.br/"></a>
+                </div>
+            </div>
+        </div>
+    </div>
+</footer>
+
+    
+    <script type="text/javascript" src="/Scripts/bootstrap.320.min.js"></script>
+    
+    <script type="text/javascript" src="/Scripts/owl.carousel.js"></script>
+    <script type="text/javascript" src="/Scripts/banner-rotativo.js"></script>
+    <script type="text/javascript" src="/Scripts/master.js"></script>
+
+    <div id="modalLogin" class="modal fade">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">Sair</span>
+                    </button>
+                    <br />
+                </div>
+                <div class="modal-body">
+                    <div id="modalBodyResult"></div>
+                </div>
+                <div class="modal-footer"></div>
+            </div>
+        </div>
+    </div>
+
+
+</body>
+</html>
+<!-- SRVPRO964 -->

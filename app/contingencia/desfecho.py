@@ -16,7 +16,12 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, RetornoTransmissao
+from app.contingencia.transmissao import (
+    CSTAT_DUPLICIDADE,
+    NUCLEO,
+    RetornoTransmissao,
+    perfil_de,
+)
 from app.core import auditoria
 from app.db.documento_travado import fechar_fatura
 from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
@@ -26,18 +31,22 @@ from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
+#: NF3e e documentos do núcleo comum (NFCom, NFAg, NFGás): a rota de consulta pela chave grava o `proc` (e o
+#: cancelamento).
+_CONSULTA_PROPRIA = {"66": "nf3e", **{modelo: perfil.slug for modelo, perfil in NUCLEO.items()}}
 
 
 def como_consultar(linha: DocumentoContingencia) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
+    proprio = _CONSULTA_PROPRIA.get(linha.modelo)
+    if proprio is not None:
+        return f"POST /v1/{proprio}/{linha.chave}/consultar"
     documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
     if documento is not None:
         return (
             f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
-    if linha.modelo == "66":
-        return f"POST /v1/nf3e/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -105,9 +114,14 @@ async def gravar_retorno(
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
         await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    elif retorno.cstat in CSTAT_DUPLICIDADE:
+    elif (
+        retorno.cstat in CSTAT_DUPLICIDADE
+        or retorno.cstat in perfil_de(linha.modelo).autorizacao_sem_prova
+    ):
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
-        # I G158) — o documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
+        # I G158; MOC NFCom Anexo I G40) — o documento pode estar AUTORIZADO lá. Autorização sem prova que confere
+        # também (núcleo: 100/150 sem protocolo desta chave e ambiente). Não é rejeição: consultar a chave e gravar
+        # o `proc`.
         proxima_acao = f"consulte a situação e grave a prova: {como_consultar(linha)}"
         contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
     else:

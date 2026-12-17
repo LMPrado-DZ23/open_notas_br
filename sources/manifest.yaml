@@ -4213,6 +4213,234 @@ fontes:
     limitacao: >
       Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
       servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
+  # --- NFCom (modelo 62), E17.1. Os quatro primeiros vieram do insumo do dono (`MANIFESTO.tsv`, sha256 conferido
+  # byte a byte em 2026-12-13); os demais foram baixados nesta data do Portal Nacional da NFCom (SVRS).
+  - id: F-NFCOM-PL-NT2026004-101-INSUMO
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.004 v.1.01 (insumo do dono)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=K1diCZP4Njw%3D"
+    arquivo: sources/oficiais/nfcom-2026-12-13/NFCom-PL-NT-2026.004-v.1.01.zip
+    bytes: 39766
+    sha256: b2edf3435c0227eca4f86db71f88933eaca64b25fc1922ccf7d7bb6304baecd4
+    data_acesso: "2026-12-03"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.004 RTC_1.01"
+    status_coleta: coletado
+    conteudo: "20 XSD do leiaute NFCom 1.00 com a NT 2026.004 RTC v1.01."
+    limitacao: >
+      Superado pelo PL NT 2026.004 RTC 1.02 e pelo PL NT 2026.005 RTC SN 1.01 do Portal da NFCom; guardado como
+      prova do insumo. O código valida no pacote SN 1.01 (src/notasbr/schemas/nfcom-1.00).
+  - id: F-NFCOM-PL-NT2026005-100-INSUMO
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Esquema XML NFCom - Pacote de Liberação NT 2026.005 v.1.00 (insumo do dono)"
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=Sx6EKb5CQA8%3D"
+    arquivo: sources/oficiais/nfcom-2026-12-13/NFCom-PL-NT-2026.005-v.1.00.zip
+    bytes: 42191
+    sha256: 88b84bd46f0142a768149dc697c27a9dee0e9ab8d340933cfd0735f5ae93f891
+    data_acesso: "2026-12-03"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.005 RTC SN 1.00"
+    status_coleta: coletado
+    conteudo: "22 XSD do leiaute NFCom 1.00 com a NT 2026.005 (Simples Nacional) v1.00."
+    limitacao: "Superado pelo PL NT 2026.005 RTC SN 1.01; guardado como prova do insumo."
+  - id: F-NFCOM-NT2026004-102
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.004 v1.02 (valor líquido, IBS/CBS, vTotDFe, município do terminal)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_004_v1.02.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/NT-2026.004-v1.02.pdf
+    bytes: 803707
+    sha256: 3edceaca4df074719432cc86d6c645967d32117655e94264ade5beecc0d40d2a
+    data_acesso: "2026-12-13"
+    versao_declarada: "v1.02, novembro de 2026 (produção 14/12/2026)"
+    status_coleta: coletado
+    conteudo: >
+      §4 (vTotDFe: em 2026 igual ao vNF; a partir de 2027 vNF + vIBS + vCBS, rejeição 365), §3 (alíquotas de IBS e
+      CBS por ano), §2 (vItemLiq/vProdLiq), §7 (cMunPrinc). Mesmo sha256 do insumo do dono (MANIFESTO.tsv).
+  - id: F-NFCOM-NT2026005-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.005 v1.01 (Simples Nacional na RTC)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_005_SN_v1.01.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf
+    bytes: 901214
+    sha256: 686a02619b85cb181c13cc922b673bd73b0aac1ff8eab08c23d01ba26cef0cf8
+    data_acesso: "2026-12-13"
+    versao_declarada: "v1.01, novembro de 2026 (produção 14/12/2026)"
+    status_coleta: coletado
+    conteudo: "tpRegimeIBSCBS, gTribSN e eventos do fisco 412140/412141. Mesmo sha256 do insumo do dono."
+  - id: F-NFCOM-MOC-VISAO-GERAL-100A
+    requisito: [REQ-1, REQ-2]
+    orgao: SVRS
+    titulo: "MOC NFCom 1.00a - Visão Geral"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=1&nomeArquivo=MOC_NFCOM_VisaoGeral_v1.00a.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf
+    bytes: 1605836
+    sha256: d31369cd7e998ad87f4d147c61eb28471ca3c9d8c34dcfc0c30781fd6fc1b269
+    data_acesso: "2026-12-13"
+    versao_declarada: "1.00a (publicado em 11/04/2023)"
+    status_coleta: coletado
+    conteudo: >
+      §2.1.3 (chave: cUF, AAMM, CNPJ, mod, serie, nNF, tpEmis, nSiteAutoriz, cNF de 7, DV); §3.1 (só quatro
+      serviços: recepção síncrona, consulta, status e registro de eventos); §3.2.2 e §3.4.1 (SOAP 1.2,
+      NFComDadosMsg, NFComResultMsg, recepção em GZip + Base64, exemplos com namespace
+      http://www.portalfiscal.inf.br/NFCom/wsdl/NFComRecepcao e .../NFComRecepcaoEvento); §3.6.1 (o único evento
+      do emitente é o cancelamento 110111; os demais são do fisco); §4.2 a §4.4 e §5 (nomes de serviço e de
+      método, retNFCom, protNFCom com nProt de 16 dígitos, consSitNFCom/retConsSitNFCom); §6.1 (cancelamento,
+      nSeqEvento = 1, prazo L11); §7.4 (protocolo de 16 dígitos); §9 (QR Code: chNFCom e tpAmb; sign só na
+      contingência off-line); §11 (contingência off-line).
+    limitacao: "Não traz WSDL; o namespace dos exemplos usa 'NFCom' maiúsculo, o do leiaute é 'nfcom'."
+  - id: F-NFCOM-MOC-ANEXO-I-100A
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "MOC NFCom 1.00a - Anexo I Leiaute e Regras de Validação"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=1&nomeArquivo=MOC_NFCOM_Anexo%20I_Leiaute%20e%20Regras%20de%20Validacao_v1.00a.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf
+    bytes: 1277360
+    sha256: d5332c489bd04a4e0d5d2ffb7efdf78ab27bdfd44ff6b62eecf6d62aac7f772a
+    data_acesso: "2026-12-13"
+    versao_declarada: "1.00a, janeiro de 2023"
+    status_coleta: coletado
+    conteudo: >
+      Regras G01 a G142 (ambiente, chave, emitente, destinatário, contrato G34a, fatura G78, itens G86, base x
+      alíquota G99 a G104, CFOP G105a/b, totais G106 a G137, QR Code G142) e o leiaute campo a campo.
+  - id: F-NFCOM-MOC-ANEXO-II-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Manual de Orientações do Contribuinte - Anexo II - DANFE-COM"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=1&nomeArquivo=MOC_NFCOM_Anexo%20II_DANFE-COM_v1.00.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-II_DANFE-COM_v1.00.pdf
+    bytes: 1150305
+    sha256: a26255f2b5d0f1c0661ed4e245ba20d9a73f80b0d00037c00efc97f49c8834a6
+    data_acesso: "2026-12-13"
+    versao_declarada: "1.00, junho de 2024 (publicado em 24/09/2024)"
+    status_coleta: coletado
+    conteudo: >
+      Divisões I a VIII do DANFE-COM: emitente, assinante e destinatário, identificação e protocolo, itens, tributos,
+      mensagem fiscal (texto de homologação), mensagem do contribuinte e área livre. Posições não reguladas.
+  - id: F-NFCOM-PL-NT2026004-RTC-102
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Schemas NFCom - Pacote de Liberação NT 2026.004 RTC v1.02"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=2&nomeArquivo=PL_NFCOM_1.00_NT2026.004%20RTC_1.02.zip"
+    arquivo: sources/oficiais/nfcom-2026-12-13/PL_NFCOM_1.00_NT2026.004-RTC_1.02.zip
+    bytes: 39924
+    sha256: 84f8ab9c54f8b027ad3e66f5c2fbf43c1eff81efaef03521721d5697358b5d7b
+    data_acesso: "2026-12-13"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.004 RTC_1.02 (02/12/2026)"
+    status_coleta: coletado
+    conteudo: "20 XSD; difere do pacote SN 1.01 só no nfcomTiposBasico e no evento evTributacaoSN."
+  - id: F-NFCOM-PL-NT2026005-SN-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Schemas NFCom - Pacote de Liberação NT 2026.005 RTC SN v1.01"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=2&nomeArquivo=PL_NFCOM_1.00_NT2026.005%20RTC%20SN%201.01.zip"
+    arquivo: sources/oficiais/nfcom-2026-12-13/PL_NFCOM_1.00_NT2026.005-RTC-SN-1.01.zip
+    bytes: 42187
+    sha256: a0452b68f0735c4c6d1419f1a7905b15b6c60f2b92f8bbfe3dfc86457350b755
+    data_acesso: "2026-12-13"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.005 RTC SN 1.01 (02/12/2026)"
+    tipo: "Zip archive data (22 XSD, sem alteração de bytes em src/notasbr/schemas/nfcom-1.00)"
+    status_coleta: coletado
+    conteudo: >
+      nfcom_v1.00.xsd, nfcomTiposBasico_v1.00.xsd, procNFCom, retNFCom, consSitNFCom e retConsSitNFCom,
+      consStatServNFCom e retConsStatServNFCom, eventoNFCom, retEventoNFCom, procEventoNFCom, evCancNFCom,
+      evVincPgto, evCancVincPgto, evTributacaoSN, evCancTributacaoSN, tiposGeralNFCom, DFeTiposBasicos e
+      xmldsig-core-schema_v1.01. Namespace http://www.portalfiscal.inf.br/nfcom. É o pacote que o código usa.
+    limitacao: "Extraído com Python isolado (-I), sem executar nada do pacote; sha256 de cada XSD em data/xsd_manifest.json."
+  - id: F-NFCOM-NT2025001-RTC-114A
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2025.001 - RTC v1.14a (grupo IBSCBS)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2025_001_RTC_v1.14a.pdf"
+    arquivo: sources/oficiais/nfcom-2026-12-13/NFCom_Nota_Tecnica_2025_001_RTC_v1.14a.pdf
+    bytes: 776071
+    sha256: 42f6122f10dfd8877de57f17eb0f58ecc26b28f3a735dbd6da60b9e03e222dd8
+    data_acesso: "2026-12-13"
+    versao_declarada: "v1.14a (12/03/2026)"
+    status_coleta: coletado
+    conteudo: "Grupo IBSCBS do item e IBSCBSTot do total da NFCom (CST, cClassTrib, gIBSUF, gIBSMun, gCBS)."
+  # --- NFCom: NTs que faltavam, trazidas pelo coordenador em 2026-12-15 (ORIGEM.md da pasta com as URLs). O pacote
+  # PL_NFCOM_1.00_NT2026.005-RTC-SN-1.01.zip da mesma entrega tem os bytes de F-NFCOM-PL-NT2026005-SN-101 e não
+  # foi duplicado.
+  - id: F-NFCOM-NT2026001-VINCPGTO-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.001 v1.01 - Vinculação com a transação de pagamento do DFe"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1137956
+    sha256: a961eaa89b137037e9c09f6de7ac0a780362996f0061b20d26d9c8e36a48223f
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (27/02/2026)"
+    status_coleta: coletado
+    conteudo: >
+      Grupo pgtoVinc da NFCom (§2), evento 110300 Vinculação do Pagamento (§3, evVincPgto, regras L01-L12) e
+      110301 Cancelamento da Vinculação (§4, evCancVincPgto, regras Q01-Q05), autor o emissor do DFe;
+      cronograma (p. 3): homologação 06/04/2026, produção 04/05/2026; split payment previsto para 2027.
+  - id: F-NFCOM-PL-NT2026001-VINCPGTO-101-CORR
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Schemas NFCom - Pacote de Liberação NT 2026.001 RTC VincPgto v1.01 (corrigido)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=2&nomeArquivo=PL_NFCOM_1.00_NT2026.001%20RTC_VincPgto_1.01_corr.zip"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/PL_NFCOM_1.00_NT2026.001-RTC_VincPgto_1.01_corr.zip
+    bytes: 38192
+    sha256: 0f94bf8addb87da8d086c900c3a963d8706e729a441d113218e718badd34a0f2
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.001 RTC_VincPgto 1.01 (corrigido)"
+    tipo: "Zip archive data (20 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      evVincPgto_v1.00.xsd, evCancVincPgto_v1.00.xsd e eventoNFComTiposBasico_v1.00.xsd com os mesmos bytes dos
+      versionados em src/notasbr/schemas/nfcom-1.00 (pacote NT 2026.005 SN 1.01, posterior), conferido por
+      tests/test_nfcom_fontes.py.
+    limitacao: "Lido com zipfile, sem extrair nem executar nada do pacote."
+  - id: F-NFCOM-NT2026002-RTC-101A
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.002 v1.01a - Reforma Tributária do Consumo"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_002%20v1.01a.pdf"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/NFCom_Nota_Tecnica_2026_002-v1.01a.pdf
+    bytes: 965294
+    sha256: f5a8b0a622b7f4c533a2ad6fba67614aa84b0ce05cc7f5ffc3949ef16f1575c3
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01a (11/08/2026)"
+    status_coleta: coletado
+    conteudo: >
+      Exigência de IBS/CBS, novo motivo de substituição, CNPJ de terceiro no item, inscrição Suframa do emitente,
+      validações do grupo de devolução e das alíquotas da CBS, antecipação de pagamento.
+  - id: F-SVRS-NFCOM-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal da NFCom - Serviços (Relação de Serviços Web e URL de QR Code por autorizador)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos"
+    arquivo: sources/oficiais/nfcom-2026-12-13/nfcom-servicos.html
+    bytes: 47262
+    sha256: f4a24242a7a572cf4ffb842d52ce9d66a48c3074291e3892442d09b6ac4ebe21
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo MOC NFCom 1.00a §4 (c), §9.2.1 e §12 e pela regra G142 do Anexo I. Fonte das URLs de
+      NFComRecepcao, NFComConsulta, NFComRecepcaoEvento e NFComStatusServico e da URL de QR Code dos quatro
+      autorizadores (MG, MS, MT e RS/SVRS), nos dois ambientes. Extração por `scripts/extrair_servicos_svrs.py`
+      (documento nfcom) para `data/nfcom_servicos_svrs.json` e `data/endpoints_nfcom_oficial.json`.
+    limitacao: >
+      A página não diz quais UFs a SVRS atende além do RS (o título é "SEFAZ Rio Grande do Sul / SEFAZ Virtual Rio
+      Grande do Sul (RS/SVRS)"); o MOC §3.8 só descreve a SEFAZ virtual em termos gerais. As 23 UFs restantes ficam
+      sem endpoint (FONTE_OFICIAL_INDISPONIVEL, ver nao_encontrado). MG e MT não têm sigla no título da tabela: a
+      sigla vem do índice de âncoras da própria página. A homologação de MG não publica URL de QR Code.
   - id: F-NF3E-PL-NT2026004-102
     requisito: [E17.2]
     orgao: SVRS
@@ -4584,6 +4812,149 @@ fontes:
       Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
       v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
       anterior a esta versão da NT.
+  - id: F-SVRS-NFAG-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal da NFAg - Serviços (Relação de Serviços Web e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos"
+    arquivo: sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfag-Servicos.html
+    bytes: 27249
+    sha256: 0e685fb90e111fb52f4773ec63b5eab589264f26344e14a5a436079bbbe90230
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados)"
+    status_coleta: coletado
+    conteudo: "Um autorizador (SVRS), produção e homologação: NFAgRecepcao, NFAgConsulta, NFAgRecepcaoEvento, NFAgStatusServico e QRCode 1.00."
+    uso: >
+      Extração por scripts/extrair_servicos_svrs.py (documento nfag) para data/nfag_servicos_svrs.json e data/endpoints_nfag_oficial.json; MOC NFAg 1.00l §9.2.1 e §12.
+    limitacao: >
+      A página não nomeia UF; as 27 UFs vão à SVRS pelo MOC §2.1.1 ('ambiente nacional') e §2.1.4 (ADR 0035).
+  - id: F-SVRS-NFGAS-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal da NFGas - Serviços (Relação de Serviços Web e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfgas/Servicos"
+    arquivo: sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfgas-Servicos.html
+    bytes: 27267
+    sha256: 361953a58a0bad112b4962ed503bd4f96feeda996ab797cba455e71c213d0d92
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados)"
+    status_coleta: coletado
+    conteudo: "Um autorizador (SVRS), produção e homologação: NFGasRecepcao, NFGasConsulta, NFGasRecepcaoEvento, NFGasStatusServico (rótulo 'NFGasSatusServico') e QRCode 1.00."
+    uso: >
+      Extração por scripts/extrair_servicos_svrs.py (documento nfgas); o rótulo divergente da URL fica em 'anomalias'.
+    limitacao: >
+      A página não nomeia UF; as 27 UFs vão à SVRS pelo MOC NFGas §2.1.1 e §2.1.4 (ADR 0035).
+  - id: F-NFAG-PL-NT2026004-102
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Pacote de Liberação PL_NFAg NT2026.004 RTC 1.02"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=2&nomeArquivo=PL_NFAg_NT2026.004%20RTC_1.02.zip"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/PL_NFAg_NT2026.004-RTC_1.02.zip
+    bytes: 38602
+    sha256: d154d0578e486d0dcdd7435f547106546ed4915264034bd114c10f4c9e0ddcef
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFAg_NT2026.004 RTC_1.02"
+    status_coleta: coletado
+    conteudo: "20 XSD da NFAg 1.00; vigente no motor (src/notasbr/schemas/nfag-1.00, ADR 0035)."
+  - id: F-NFAG-PL-VINCPGTO-101
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Pacote PL_NFAg_1.00e NT2026.001 RTC VincPgto 1.01 (corrigido)"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=2&nomeArquivo=PL_NFAg_1.00e_NT2026.001%20RTC_VincPgto_1.01_Corr.zip"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/PL_NFAg_1.00e_NT2026.001-RTC_VincPgto_1.01_Corr.zip
+    bytes: 36813
+    sha256: 82d2731e0e1fd1424eb1cedc07987f9a6d58069823c19f760c8b7aea03d6f52c
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFAg_1.00e_NT2026.001 RTC_VincPgto_1.01"
+    status_coleta: coletado
+    conteudo: "XSD da NT 2026.001 sobre a base 1.00e; evVincPgto e evCancVincPgto com os mesmos bytes do PL 1.02."
+    limitacao: >
+      Base anterior ao PL 1.02 (tpFat sem 4/5, ligacao 1-1); não é o pacote do documento (ADR 0035).
+  - id: F-NFAG-NT2026001-101
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "NT NFAg 2026.001 v1.01 - Vinculação com a transação de pagamento do DFe"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=3&nomeArquivo=NFAg_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/NFAg_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1145145
+    sha256: 328a9fde6747c6ff03b12b719a65ca4051894d5ca2018f8cefcb809a39076556
+    data_acesso: "2026-12-15"
+    versao_declarada: "1.01"
+    status_coleta: coletado
+    conteudo: "pgtoVinc, eventos 110300 e 110301, regras L01-L12 e Q01-Q05; cronograma homologação 06/04/2026 e produção 04/05/2026."
+  - id: F-NFAG-NT2026002-100
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "NT NFAg 2026.002 v1.00 - Reforma Tributária do Consumo"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFAG/DownloadArquivoEstatico/?sistema=NFAG&tipoArquivo=3&nomeArquivo=NFAg_Nota_Tecnica_2026_002%20v1.00.pdf"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/NFAg_Nota_Tecnica_2026_002-v1.00.pdf
+    bytes: 945899
+    sha256: 642b18f798f8c81a54376d38f14c2250757f296efcc237640691b6a37af9dea2
+    data_acesso: "2026-12-15"
+    versao_declarada: "1.00"
+    status_coleta: coletado
+    conteudo: "Campos do IBS/CBS, Inscrição Suframa do emitente, devolução, alíquota zero da CBS e antecipação de pagamento; homologação 03/08/2026, produção 31/08/2026."
+  - id: F-NFGAS-PL-NT2026004-102
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Pacote de Liberação PL_NFGas NT2026.004 RTC 1.02"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=2&nomeArquivo=PL_NFGas_NT2026.004%20RTC_1.02.zip"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/PL_NFGas_NT2026.004-RTC_1.02.zip
+    bytes: 41217
+    sha256: 8658f8d416213200f28f763a13d6c93e34ccc79d6c2f6fbe5d88e68d8d1ce2c1
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFGas_NT2026.004 RTC_1.02"
+    status_coleta: coletado
+    conteudo: "20 XSD da NFGás 1.00; vigente no motor (ADR 0035)."
+  - id: F-NFGAS-PL-VINCPGTO-101A
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Pacote PL_NFGas_1.00d NT2026.001 RTC VincPgto v1.01a (corrigido)"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=2&nomeArquivo=PL_NFGas_1.00d_NT2026.001%20RTC_VincPgto_v1.01a_Corr.zip"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/PL_NFGas_1.00d_NT2026.001-RTC_VincPgto_v1.01a_Corr.zip
+    bytes: 39823
+    sha256: e7b286eab30f071775ea60bc734dcb7ee351582c961df362e5524131de6c6f0a
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFGas_1.00d_NT2026.001 RTC_VincPgto_v1.01a"
+    status_coleta: coletado
+    conteudo: "XSD da NT 2026.001 sobre a base 1.00d; evVincPgto e evCancVincPgto."
+    limitacao: >
+      Base anterior ao PL 1.02; não é o pacote do documento (ADR 0035).
+  - id: F-NFGAS-NT2026001-101
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "NT NFGas 2026.001 v1.01 - Vinculação com a transação de pagamento do DFe"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=3&nomeArquivo=NFGas_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/NFGas_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1099147
+    sha256: c3acc2d1a3af77f24ec601166872e87bd0bed73d5cac9f33835f9eae0d2272fa
+    data_acesso: "2026-12-15"
+    versao_declarada: "1.01"
+    status_coleta: coletado
+    conteudo: "pgtoVinc, eventos 110300 e 110301; cronograma homologação 06/04/2026 e produção 04/05/2026."
+  - id: F-NFGAS-NT2026002-100
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "NT NFGas 2026.002 v1.00 - Reforma Tributária do Consumo"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFGAS/DownloadArquivoEstatico/?sistema=NFGAS&tipoArquivo=3&nomeArquivo=NFGas_Nota_Tecnica_2026_002%20v1.00.pdf"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/NFGas_Nota_Tecnica_2026_002-v1.00.pdf
+    bytes: 930156
+    sha256: 13d5602b50c822cc5ac5697cac34a2fb056a71baa473870c564a5c8238bde0b5
+    data_acesso: "2026-12-15"
+    versao_declarada: "1.00"
+    status_coleta: coletado
+    conteudo: "ICMS10/ICMS51/ICMS70, IBS/CBS, Inscrição Suframa, devolução, CBS alíquota zero e antecipação de pagamento; produção 31/08/2026."
+  - id: F-NFAG-NFGAS-NTS-ORIGEM
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Registro de origem dos documentos técnicos da NFAg e da NFGás (coleta de 2026-12-15)"
+    arquivo: sources/oficiais/nfag-nfgas-nts-2026-12-15/ORIGEM.md
+    bytes: 2354
+    sha256: 641c64700bb2bf3a13c1c5dc2b481ef93b6aa52599964ea36a439b8661375271
+    data_acesso: "2026-12-15"
+    tipo: "Markdown"
+    status_coleta: coletado
+    conteudo: "URL, data e SHA-256 de cada arquivo da pasta."
   - id: F-ENCAT-NFCE-QRCODE-UF
     requisito: [REQ-2]
     orgao: "ENCAT — Portal Nacional da NFC-e"
@@ -4775,6 +5146,82 @@ fontes:
       ORIGEM.md da pasta.
     limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
 
+  - id: F-SVRS-RTC-CCLASSTRIB
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Classificação Tributária do IBS e da CBS (CST e cClassTrib)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/cclasstrib.html
+    bytes: 4189640
+    sha256: cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      JSON embutido em dadosOriginais: por CST, o que exige ou veda; por cClassTrib, percentuais de redução, tributação regular, estorno, monofasia, vigência e os documentos que o aceitam (IndNfe, IndNfce, IndCte, IndBpe, IndNf3e, IndNfcom, IndNfag, IndNfgas...).
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-RTC-CREDITO-PRESUMIDO
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela de crédito presumido do IBS e da CBS"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CFF/TabelaCreditoPresumido"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/credito-presumido.html
+    bytes: 143581
+    sha256: 771044240e571ccd9e04eb87a868f1948414f032b98e992464470b9932888c8a
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Códigos de crédito presumido, forma de apropriação e documentos que os aceitam.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+
+  - id: F-SVRS-NFAG-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFAg"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFAG/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfag-cclass.html
+    bytes: 94843
+    sha256: bc51cf78229ec6cb0dafe0f5858cce64c65813b0d271d48e44766204526e5ffe
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFAg e os indicadores de dedução, CBS zero em ZFM/ALC, faturamento conjunto e centralizado.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-NFGAS-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFGás"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFGAS/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfgas-cclass.html
+    bytes: 113018
+    sha256: ae2ba9d61a29b081dbe14c2d0f14e3f92dbb17db9a67edb1df7a36255f2cdb63
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFGás e os indicadores de dedução, CBS zero em ZFM/ALC e faturamento agregado.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-NFCOM-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFCom"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfcom-cclass.html
+    bytes: 174813
+    sha256: aead35e0a633551f6544dd8e13dfa23b2b2a174f820393559107bf510686a16c
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFCom e os indicadores de dedução, CBS zero em ZFM/ALC, pré-pago, centralizado e COFAT.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -4867,6 +5314,45 @@ nao_encontrado:
       com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
       maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
     encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."
+  - requisito: REQ-2
+    procurado: "relação oficial UF -> autorizador da NFCom para as 23 UFs que não são MG, MS, MT ou RS"
+    onde_procurei:
+      - "sources/oficiais/nfcom-2026-12-13/nfcom-servicos.html (só nomeia os autorizadores MG, MS, MT e RS/SVRS)"
+      - "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf (§3.8 descreve a SEFAZ virtual sem listar UFs)"
+      - "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos (manuais, NT e informes técnicos de 2023 a 2026)"
+    resultado: >
+      Diferente do MOC MDF-e 3.00b §3.9 ("presta o serviço para todos os Estados"), nenhum documento da NFCom diz quais
+      UFs a SVRS atende. O catálogo de endpoints fica só com MG, MS, MT e RS; emissão de outra UF responde
+      TRANSMISSAO_NAO_DISPONIVEL em vez de supor a SVRS. Dependência FONTE_OFICIAL_INDISPONIVEL na matriz da NFCom.
+    encaminhamento: "Confirmar com a SEFAZ da UF do emitente (ou ato do protocolo de cooperação) antes de cadastrar."
+  - requisito: REQ-1
+    procurado: "tabela de classificação de itens (cClass) da NFCom em formato de dados, para a regra G83 (rejeição 276)"
+    onde_procurei:
+      - "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos (só o Informe Técnico 2025.001 v1.01, com os códigos novos)"
+      - "MOC NFCom 1.00a Visão Geral §7.7 (remete ao portal; não traz a tabela)"
+    resultado: >
+      O portal não publica a tabela completa. O motor confere o cClass só pelo formato do XSD ([0-9]{7}) e aplica a
+      regra de sinal do §7.7 (código começando em 5 deduz do total); a existência do código é conferida pelo
+      autorizador.
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços da NFCom (namespace, action e elemento de retorno)"
+    onde_procurei:
+      - "sources/oficiais/nfcom-2026-12-13/nfcom-servicos.html (manda concatenar ?wsdl à URL do serviço)"
+      - "MOC NFCom 1.00a Visão Geral §3.4.1 e §12"
+    resultado: >
+      O WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata
+      autorizador (regra do lote: nada é enviado a SEFAZ/SVRS). O registro SOAP usa o que o MOC escreve
+      (NFComDadosMsg, NFComResultMsg e o namespace dos exemplos do §3.4.1) e marca como não confirmado o que é
+      inferido (action, namespace da consulta e do status).
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços da NFAg e da NFGás (namespace, action e elemento de retorno)"
+    onde_procurei:
+      - "sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfag-Servicos.html e Nfgas-Servicos.html (mandam concatenar ?wsdl)"
+      - "MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral §3.4.1 e §12"
+    resultado: >
+      O WSDL fica no host da SVRS, atrás de TLS com certificado de cliente; o envelope segue os exemplos do §3.4.1
+      e os nomes de serviço e método de §4.2 a §5 (app.core.servicos_soap, procedência nao_confirmado).
+    encaminhamento: "Ler o WSDL com o certificado do emitente no credenciamento em homologação."
   - requisito: E17.2
     procurado: "WSDL dos serviços da NF3e (NF3eRecepcaoSinc, NF3eConsulta, NF3eRecepcaoEvento) para confirmar namespace, action e elemento de retorno"
     onde_procurei:

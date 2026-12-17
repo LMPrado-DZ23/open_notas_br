@@ -11,9 +11,6 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
 
-from pydantic import BaseModel
-
-from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe.cancelamento_substituicao import FONTE_PRAZO, PRAZO
 
 
@@ -54,14 +51,6 @@ class Modelo:
     #: Já existe rota v1 (gerar ou transmitir) para o modelo — informativo para o cliente.
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
-    #: Modelo com motor próprio no v2 (rotas literais `/v2/<modelo>/...`, incluídas antes das genéricas): as
-    #: rotas genéricas do motor da NF-e recusam o modelo, e a operação que o motor próprio não tem responde
-    #: `409 CAPACIDADE_INDISPONIVEL`.
-    motor_proprio: bool = False
-    leiaute: dict[str, str] | None = None
-    #: Conteúdo fiscal do motor próprio, como valor imutável (modelo pydantic `frozen`): o mesmo objeto serve a
-    #: todos os pedidos e ninguém o altera por referência.
-    conteudo_fiscal: BaseModel | None = None
 
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
@@ -129,8 +118,33 @@ MODELOS: dict[ModeloV2, Modelo] = {
         ),
     ),
     ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
-    ModeloV2.NFCOM: Modelo(ModeloV2.NFCOM, "62", False, False),
-    ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
+    # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
+    # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
+    # (vigência por data em app.nfcom.evento).
+    ModeloV2.NFCOM: Modelo(
+        ModeloV2.NFCOM,
+        "62",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # MOC NFGas 1.00g §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
+    # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
+    ModeloV2.NFGAS: Modelo(
+        ModeloV2.NFGAS,
+        "76",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
     ModeloV2.NF3E: Modelo(
         ModeloV2.NF3E,
         "66",
@@ -144,11 +158,20 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("vinculacao_pagamento", "110300", True),
             EventoModelo("cancelamento_vinculacao", "110301", True),
         ),
-        motor_proprio=True,
-        leiaute={"versao": "1.00", "pacote": "PL_NF3E_1.00a NT 2026.004 v1.02"},
-        conteudo_fiscal=CAPACIDADES_NF3E,
     ),
-    ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),
+    # MOC NFAg 1.00l §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
+    # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
+    ModeloV2.NFAG: Modelo(
+        ModeloV2.NFAG,
+        "75",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
     ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }

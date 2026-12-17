@@ -1,0 +1,68 @@
+"""NFAg — Nota Fiscal de Água e Saneamento Eletrônica (modelo 75).
+
+Fontes (bytes em `sources/oficiais/`, sha256 em `sources/manifest.yaml`): MOC NFAg 1.00l (Visão Geral, Anexo I,
+Anexo II v1.02), NT 2026.004 v1.02 (valor líquido, faturamento agregado), NT 2026.001 v1.01 (vinculação de
+pagamento), NT 2026.002 v1.00 (Reforma Tributária) e o pacote de liberação PL_NFAg NT2026.004 RTC 1.02
+(`src/notasbr/schemas/nfag-1.00/`). Qual pacote e quais regras valem em cada data: ADR 0035.
+
+O fluxo (gerar, transmitir, consultar, status, cancelar, contingência, rotas v1 e v2) é o do núcleo comum
+(`app.dfe_servicos`); aqui ficam o pedido, o gerador e o perfil do modelo 75.
+
+Escopo desta entrega, e por quê:
+
+- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, na rota v1), NFAg **normal**
+  normal e de **substituição** (`finNFAg` 0 e 3, `gSub`) com os cinco tipos de faturamento (`tpFat` 1 a 5: normal,
+  por terceiro com `infPAA`, conjunto com `gFatConjunto`, agregado e agregador com `det/gAgregadora`);
+- o autorizador é a SVRS para as 27 UFs (página oficial com um autorizador só e o MOC §2.1.1, "ambiente nacional";
+  ADR 0035).
+"""
+
+from __future__ import annotations
+
+from app.dfe_servicos import ErroLeiaute
+
+NS = "http://www.portalfiscal.inf.br/nfag"
+VERSAO = "1.00"
+MODELO = "75"
+#: Fonte citada quando o XSD recusa o documento montado.
+REGRA_XSD = "XSD oficial nfag_v1.00.xsd (PL_NFAg NT2026.004 RTC 1.02)"
+#: Leiaute que o gerador usa (resposta do `/v2`, ONB-090).
+LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFAg NT2026.004 RTC 1.02"}
+#: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
+CAPACIDADES = {
+    "grupos": [
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFAg 0 e 3, tpFat 1 a 5; gCompraGov com refDFeAnt "
+        "conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
+        "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), ligacao, gMed",
+        "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
+        "(cClass 5xxxxxx)",
+        "IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, "
+        "gTribRegular e gTribCompraGov; gTribSN e gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum "
+        "app.rtc (Anexo I G76 a G119, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TFS, TFU",
+        "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
+        "gSub (G37-G39, G44), infPAA (G54/G55), gFatConjunto (G58-G60, G66), det/gAgregadora no tpFat 5 (NT 2026.004 "
+        "§8, regras 01 a 03; vNF = vTotDFe = soma das agregadas), gFat e gAgencia por tpFat (regras 09 a 12), gProcRef "
+        "com gIBSCBS (NT 2026.004 §6, informativo)",
+        "gAgencia com gHistCons, gQualiAgua, autXML, infAdic",
+        "tpPagAnt 3 com gPagAntecipado/chDFePagAnt e cClassTrib 820008 (NT 2026.002: 1020, 1026, 1027, 1030, 1036, "
+        "1046), pgtoVinc na emissão (NT 2026.001 §2: 1001, 1003, IT 2026.001) e gRespTec do tenant (sem idCSRT/"
+        "hashCSRT: implementação em futura NT)",
+        "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
+    ],
+    "indisponiveis": [
+        {
+            "capacidade": "tpEmis=2 no /v2",
+            "motivo": "contingência off-line só por POST /v1/nfag/emitir",
+        },
+    ],
+}
+
+
+class ErroNFAg(ErroLeiaute):
+    """O documento não cabe no leiaute (XSD ou regra do MOC): erro do pedido, nunca do servidor."""
+
+    def __init__(self, mensagem: str, *, regra: str = REGRA_XSD) -> None:
+        super().__init__(mensagem, regra=regra)
+
+
+__all__ = ["CAPACIDADES", "LEIAUTE", "MODELO", "NS", "REGRA_XSD", "VERSAO", "ErroNFAg"]

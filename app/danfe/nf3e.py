@@ -34,13 +34,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe import base
 from app.danfe.comum import (
-    TEXTO_NF3E_CONTINGENCIA,
+    TEXTOS_CONTINGENCIA_FATURA,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
-    nf3e_em_contingencia,
+    fatura_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -243,11 +243,10 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     avisos = avisos_sem_valor_fiscal(
         "nf3e", x.t("n:infNF3e/n:ide/n:tpAmb"), protocolo, tipo_emissao=tipo_emissao, status=status
     )
-    linha_protocolo = (
-        TEXTO_NF3E_CONTINGENCIA
-        if nf3e_em_contingencia("nf3e", tipo_emissao, protocolo)
-        else ("Protocolo de autorização:", protocolo_com_data(protocolo, data_aut))
-    )
+    linha_protocolo = ("Protocolo de autorização:", protocolo_com_data(protocolo, data_aut))
+    if fatura_em_contingencia("nf3e", tipo_emissao, protocolo):
+        destaque, pendente = TEXTOS_CONTINGENCIA_FATURA["nf3e"]
+        linha_protocolo = (destaque, pendente)
 
     itens = [_item(x, det) for det in x.todos("n:infNF3e/n:NFdet/n:det")]
     medicoes = x.todos("n:infNF3e/n:gMed")

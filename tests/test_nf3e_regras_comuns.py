@@ -27,7 +27,7 @@ from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
-from app.db.models.nf3e import NumeracaoNF3e
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
@@ -440,7 +440,7 @@ class TestEmissaoUnica:
         assert resposta.status_code == 422, resposta.text
         assert "idempotency-key" in resposta.text.lower()
         assert await _documentos() == [] and await _faturas() == []
-        assert (await sessao_db.scalars(select(NumeracaoNF3e))).all() == []
+        assert (await sessao_db.scalars(select(NumeracaoIdentidade))).all() == []
         assert autorizador.chamadas == []
 
     async def test_repetida_devolve_a_mesma_nota_e_a_situacao_de_agora(
@@ -468,7 +468,7 @@ class TestEmissaoUnica:
             async with obter_sessionmaker()() as sessao:
                 # NOWAIT: a linha do documento e o contador do número têm de estar livres durante a rede.
                 await sessao.execute(select(FiscalDocument).with_for_update(nowait=True))
-                await sessao.execute(select(NumeracaoNF3e).with_for_update(nowait=True))
+                await sessao.execute(select(NumeracaoIdentidade).with_for_update(nowait=True))
                 await sessao.rollback()
             vistos.append(await _emitir_com_chave(cliente, emissor))
             return ret_nf3e(c)
@@ -788,8 +788,10 @@ def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
         "app/contingencia/transmissao.py",
     }
     perfis = {a for a, t in fontes.items() if re.search(r"\bperfil_(de|do_documento)\(", t)}
+    # `desfecho.py` não transmite: lê do perfil só os `cStat` de autorização sem prova.
     assert perfis == {
         "app/api/v1/contingencia.py",
+        "app/contingencia/desfecho.py",
         "app/contingencia/regularizacao_nfce.py",
         "app/contingencia/transmissao.py",
     }

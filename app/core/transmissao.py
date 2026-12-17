@@ -23,8 +23,11 @@ from app.core.modelos_producao import (
     MODELO_CTEOS,
     MODELO_MDFE,
     MODELO_NF3E,
+    MODELO_NFAG,
     MODELO_NFCE,
+    MODELO_NFCOM,
     MODELO_NFE,
+    MODELO_NFGAS,
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
     MODELOS_HABILITAVEIS,
@@ -42,6 +45,9 @@ _MODELO_DO_CODIGO = {
     "57": MODELO_CTE,
     "67": MODELO_CTEOS,
     "58": MODELO_MDFE,
+    "62": MODELO_NFCOM,
+    "75": MODELO_NFAG,
+    "76": MODELO_NFGAS,
     "66": MODELO_NF3E,
 }
 

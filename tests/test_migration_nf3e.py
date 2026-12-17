@@ -1,6 +1,6 @@
 """Migration 0050 (NF3e): upgrade e downgrade provados no banco dedicado (`notasbr_migracoes`).
 
-1. a subida cria `numeracao_nf3e`, aceita `modelo='66'` em `webservices_sefaz` e amplia
+1. a subida cria `numeracao_nf3e` (que a 0049 leva para `numeracao_identidade`), aceita `modelo='66'` em `webservices_sefaz` e amplia
    `nfe_eventos.protocolo_evento` para 16 posições;
 2. a descida sem dado de NF3e desfaz tudo (e apaga as linhas de endpoint do modelo 66, que o CHECK antigo
    não aceita);
@@ -47,7 +47,8 @@ async def _estado() -> dict[str, object]:
     return {
         "tabela": await _sql(
             "select count(*) from pg_constraint where conname in "
-            "('ck_numeracao_nf3e_tp_amb', 'ck_numeracao_nf3e_serie', 'uq_numeracao_nf3e_identidade')"
+            "('ck_numeracao_nf3e_tp_amb', 'ck_numeracao_nf3e_serie', 'uq_numeracao_nf3e_identidade', "
+            "'ck_numeracao_identidade_modelo')"
         ),
         "check": await _sql(
             "select pg_get_constraintdef(oid) from pg_constraint "
@@ -99,8 +100,8 @@ async def _endpoint_66() -> None:
 
 async def _numeracao() -> None:
     await _sql(
-        "insert into numeracao_nf3e (id, tenant_id, cnpj, serie, tp_amb, proximo_numero) "
-        "values ($1, $2, '11222333000181', 1, '2', 5)",
+        "insert into numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero) "
+        "values ($1, $2, '11222333000181', 66, 1, '2', 5)",
         uuid.uuid4(),
         TENANT,
     )
@@ -136,7 +137,8 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
     _rodar(_limpar())
     try:
         topo = _rodar(_estado())
-        assert topo["tabela"] == 3 and "'66'" in str(topo["check"]) and topo["protocolo"] == 16
+        # No topo o contador já está em `numeracao_identidade` (0049): a tabela da 0050 só existe entre as duas.
+        assert topo["tabela"] == 1 and "'66'" in str(topo["check"]) and topo["protocolo"] == 16
 
         _rodar(_semear_tenant())
         _rodar(_endpoint_66())
@@ -145,7 +147,7 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
         assert recusada.returncode != 0 and "numeração de NF3e gravada" in recusada.stderr
         assert _rodar(_estado()) == topo, "downgrade recusado não pode desfazer nada"
 
-        _rodar(_sql("delete from numeracao_nf3e"))
+        _rodar(_sql("delete from numeracao_identidade"))
         _rodar(_evento_16())
         recusada = _alembic("downgrade", anterior)
         assert recusada.returncode != 0 and "16 posições" in recusada.stderr
@@ -163,7 +165,7 @@ def test_migration_0050_sobe_desce_e_recusa_perder_dado() -> None:
         # Outra migration (a da NFCom) já pôs o '62': a 0050 acrescenta o '66' sem perder o '62', e desce
         # tirando só o '66'.
         _rodar(_check_com("55", "65", "57", "58", "67", "62"))
-        assert _alembic("upgrade", "head").returncode == 0
+        assert _alembic("upgrade", "0050").returncode == 0
         assert _rodar(_modelos()) == ["55", "65", "57", "58", "67", "62", "66"]
         assert _alembic("downgrade", anterior).returncode == 0
         assert _rodar(_modelos()) == ["55", "65", "57", "58", "67", "62"]

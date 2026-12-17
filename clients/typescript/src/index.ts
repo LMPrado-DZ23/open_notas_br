@@ -958,6 +958,85 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
+export interface EventoFisco {
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat?: string | null;
+  protocolo?: string | null;
+}
+
+/** `StatusNFComOut` — status do serviço da NFCom: 107 em operação, 108/109 paralisado. */
+export interface StatusNFComOut {
+  uf: string;
+  ambiente: string;
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  recebido_em?: string | null;
+  tempo_medio_s?: string | null;
+  retorno_previsto?: string | null;
+  observacao?: string | null;
+}
+
+/** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`; `cstat` é
+ * sempre o do autorizador. */
+export interface NFComOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** A consulta deu o documento por cancelado (cStat 101) sem o procEvento que prova: nem autorizado nem cancelado. */
+  situacao_incerta?: boolean;
+  /** O Fisco registrou 240140 (documento de substituição autorizado). */
+  substituida?: boolean;
+  /** Eventos de marcação do Fisco (§3.6.2 dos MOC) gravados com prova pela consulta. */
+  eventos_fisco?: EventoFisco[];
+  /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
+  sem_confirmacao?: boolean;
+  /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
+  /** Com `sem_confirmacao` (sem resposta ou duplicidade, 204 e 539): a rota que consulta a chave e decide. */
+  proxima_acao?: string | null;
+  contingencia?: Contingencia | null;
+  /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
+  ja_existia?: boolean;
+}
+
+/** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
+export type NFAgOut = NFComOut;
+
+/** `StatusNFAgOut` — status do serviço da NFAg (MOC NFAg §4.4): 107 em operação, 108/109 paralisado. */
+export interface StatusNFAg {
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  ambiente?: string | null;
+  tempo_medio?: string | null;
+  retorno_previsto?: string | null;
+  momento?: string | null;
+}
+
+/** `NFGasOut` — NFGás gravada (`/v1/nfgas`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
+export type NFGasOut = NFComOut;
+
+/** `StatusNFGas` — status do serviço da NFGás (MOC NFGas §4.4): o mesmo da NFAg. */
+export type StatusNFGas = StatusNFAg;
+
+/** `pgto` da vinculação de pagamento (NT 2026.001 v1.01 §3; `TPagamentoRTC`). */
+export interface PagamentoVinculado {
+  nPag: number;
+  idTransacao: string;
+  tpMeioPgto: string;
+  CNPJReceb: string;
+  CNPJBasePSP: string;
+}
+
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
 export interface CorrecaoTransporte {
   grupo: string;
@@ -1983,6 +2062,160 @@ export class ClienteNotas {
         body: JSON.stringify({ justificativa }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/nfcom/emitir` — NFCom (modelo 62): confere, numera, gera, assina e transmite.
+   *
+   * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). `Idempotency-Key`
+   * obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo documento (`ja_existia`). Com `tipo_emissao: "2"` e
+   * `contingencia: {dh_cont, justificativa}` a NFCom sai off-line (MOC §11), sem transmitir: depois,
+   * `transmitirContingencia(chave)` até o fim do primeiro dia útil seguinte.
+   */
+  emitirNfcom(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFComOut> {
+    return this.pedir<NFComOut>("/v1/nfcom/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/consultar` — consulta a NFCom no autorizador e completa a prova. */
+  consultarNfcom(chave: string): Promise<NFComOut> {
+    return this.pedir<NFComOut>(`/v1/nfcom/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar` — evento 110111 (único evento do emitente da NFCom). */
+  cancelarNfcom(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `GET /v1/nfcom/status-servico` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
+  statusNfcom(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFComOut> {
+    const consulta = `uf=${encodeURIComponent(uf)}&ambiente=${encodeURIComponent(ambiente)}`;
+    return this.pedir<StatusNFComOut>(`/v1/nfcom/status-servico?${consulta}`, { method: "GET" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/vincular-pagamento` — evento 110300 (NT NFCom 2026.001 v1.01 §3). */
+  vincularPagamentoNfcom(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar-vinculacao` — evento 110301 (NT NFCom 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfcom(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/nfag/emitir` — NFAg (modelo 75): confere, numera, gera, assina e transmite (ou, com
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFAg §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
+   */
+  emitirNfag(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFAgOut> {
+    return this.pedir<NFAgOut>("/v1/nfag/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/consultar` — consulta a NFAg no autorizador e completa a prova. */
+  consultarNfag(chave: string): Promise<NFAgOut> {
+    return this.pedir<NFAgOut>(`/v1/nfag/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfag/status-servico` — status do serviço de autorização da NFAg na UF. */
+  statusNfag(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFAg> {
+    const consulta = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusNFAg>(`/v1/nfag/status-servico?${consulta.toString()}`);
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar` — evento 110111. */
+  cancelarNfag(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/vincular-pagamento` — evento 110300 (NT 2026.001 v1.01 §3). */
+  vincularPagamentoNfag(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfag(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/nfgas/emitir` — NFGás (modelo 76): confere, numera, gera, assina e transmite (ou, com
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFGas §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
+   */
+  emitirNfgas(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>("/v1/nfgas/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/consultar` — consulta a NFGás no autorizador e completa a prova. */
+  consultarNfgas(chave: string): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>(`/v1/nfgas/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfgas/status-servico` — status do serviço de autorização da NFGás na UF. */
+  statusNfgas(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFGas> {
+    const consulta = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusNFGas>(`/v1/nfgas/status-servico?${consulta.toString()}`);
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar` — evento 110111. */
+  cancelarNfgas(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/vincular-pagamento` — evento 110300 (NT 2026.001 v1.01 §3). */
+  vincularPagamentoNfgas(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfgas(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
   }
 
   /**

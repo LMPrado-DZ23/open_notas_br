@@ -26,9 +26,11 @@ from app.api.v1 import (
     integracoes,
     lotes,
     municipios,
+    nfag,
     nfce,
     nfce_epec,
     nfce_substituicao,
+    nfcom,
     nfe,
     nfe_consulta,
     nfe_danfe,
@@ -40,6 +42,7 @@ from app.api.v1 import (
     nfe_inutilizacao,
     nfe_manifestacao,
     nfe_recibo,
+    nfgas,
     nfse_lotes_rps,
     nfse_municipal,
     observabilidade,
@@ -127,3 +130,6 @@ router.include_router(transportes_status.router)
 router.include_router(transportes_consulta.router)
 router.include_router(transportes_mdfe_nao_encerrados.router)
 router.include_router(transportes_mdfe_dfe.router)
+router.include_router(nfcom.router)
+router.include_router(nfag.router)
+router.include_router(nfgas.router)

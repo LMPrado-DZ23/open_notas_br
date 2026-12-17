@@ -79,13 +79,13 @@ from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.dfe_servicos import numeracao
 from app.nf3e import (
     MODELO,
     NS,
     SCHEMA_RETORNO,
     ErroNF3e,
     ler_xml,
-    numeracao,
     transmissao,
     validar_no_schema,
 )
@@ -296,7 +296,12 @@ async def emitir(
         numero = numero_reaproveitavel(reaproveitar, pedido=pedido, tp_amb_emissao=tp_amb_emissao)
     if numero is None:
         numero = await numeracao.reservar(
-            db, tenant_id, cnpj=pedido.emit.CNPJ, serie=pedido.serie, tp_amb=tp_amb_emissao
+            db,
+            tenant_id,
+            modelo=str(MODELO),
+            cnpj=pedido.emit.CNPJ,
+            serie=pedido.serie,
+            ambiente=tp_amb_emissao,
         )
     identidade = Identidade(
         numero=numero, tp_amb=tp_amb_emissao, c_nf=f"{secrets.randbelow(10**7):07d}"
@@ -394,7 +399,12 @@ async def emitir_em_contingencia(
 ) -> tuple[FiscalDocument, DocumentoContingencia]:
     """Emite sem autorização prévia e grava documento e prazo juntos; nada vai à rede."""
     numero = await numeracao.reservar(
-        db, tenant_id, cnpj=pedido.emit.CNPJ, serie=pedido.serie, tp_amb=tp_amb_emissao
+        db,
+        tenant_id,
+        modelo=str(MODELO),
+        cnpj=pedido.emit.CNPJ,
+        serie=pedido.serie,
+        ambiente=tp_amb_emissao,
     )
     identidade = Identidade(
         numero=numero,

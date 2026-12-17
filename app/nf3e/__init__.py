@@ -24,6 +24,8 @@ from app.core.xml_seguro import XmlComDtd, ler_xml_externo, parser_endurecido
 
 NS = "http://www.portalfiscal.inf.br/nf3e"
 VERSAO = "1.00"
+#: Pacote de leiaute que o motor emite (`/v2/version` e `/v2/capacidades`).
+LEIAUTE = {"versao": VERSAO, "pacote": "PL_NF3E_1.00a NT 2026.004 v1.02"}
 #: Modelo na chave de acesso e em `ide/mod` (`TModNF3e` só aceita 66).
 MODELO = 66
 
@@ -84,6 +86,7 @@ def validar(xml: bytes) -> None:
 
 __all__ = [
     "DIR_SCHEMAS",
+    "LEIAUTE",
     "MODELO",
     "NS",
     "REGRA_XSD",

@@ -243,6 +243,10 @@ class TestVinculacao:
         assert resposta.status_code == status, resposta.text
         assert trecho in resposta.text
         assert _enviados(autorizador) == []
+        eventos = await cliente.get(
+            f"/v2/nf3e/documentos/{referencia}/eventos", headers=emissor["cabecalho"]
+        )
+        assert eventos.json() == [], "pedido recusado não deixa evento na linha do tempo"
 
     async def test_nf3e_cancelada_por_fora_nao_recebe_vinculacao(
         self, cliente, emissor, autorizador

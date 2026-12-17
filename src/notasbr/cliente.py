@@ -432,6 +432,32 @@ class Cliente:
         )
         return self._json(resposta)
 
+    def _emitir_servico(
+        self, documento: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"/v1/{documento}/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def emitir_nfcom(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nfcom/emitir` — transmite. A mesma chave com o mesmo corpo devolve o mesmo documento
+        (`ja_existia: True`); com outro corpo, `409 IDEMPOTENCIA_CONFLITO`."""
+        return self._emitir_servico("nfcom", pedido, idempotency_key)
+
+    def emitir_nfag(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nfag/emitir` — transmite; chave de idempotência como em `emitir_nfcom`."""
+        return self._emitir_servico("nfag", pedido, idempotency_key)
+
+    def emitir_nfgas(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nfgas/emitir` — transmite; chave de idempotência como em `emitir_nfcom`."""
+        return self._emitir_servico("nfgas", pedido, idempotency_key)
+
     def status_nfe(self, uf: str, ambiente: str = "2") -> dict[str, Any]:
         """`GET /v1/nfe/status`. `cStat 107` **não** é autorização de documento."""
         return self._json(self._pedir("GET", f"/v1/nfe/status?uf={uf}&ambiente={ambiente}"))

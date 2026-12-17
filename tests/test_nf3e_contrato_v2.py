@@ -111,11 +111,13 @@ class TestCatalogo:
 
     def test_onb_003_conteudo_fiscal_e_imutavel(self) -> None:
         """O mesmo valor serve a todos os pedidos: alterá-lo por referência é recusado."""
-        from app.contrato_v2.modelos import MODELOS, ModeloV2
+        from app.api.v2.documentos import MOTORES_PROPRIOS
+        from app.contrato_v2.modelos import ModeloV2
         from app.nf3e.pedido import CAPACIDADES
         from pydantic import ValidationError
 
-        assert MODELOS[ModeloV2.NF3E].conteudo_fiscal is CAPACIDADES
+        do_motor = MOTORES_PROPRIOS[ModeloV2.NF3E].conteudo_fiscal
+        assert do_motor == CAPACIDADES.model_dump(mode="json")
         with pytest.raises(ValidationError):
             CAPACIDADES.grupos = ()
         with pytest.raises(ValidationError):

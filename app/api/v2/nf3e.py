@@ -2,7 +2,7 @@
 
 As rotas têm a mesma forma das genéricas de `app.api.v2.documentos` e são incluídas **antes** delas: para
 `nf3e` respondem estas; operação que o motor da NF3e não tem (inutilização, séries, status) cai na genérica, que
-responde `409 CAPACIDADE_INDISPONIVEL` (`Modelo.motor_proprio`). O que cada rota garante, com a ONB que cita:
+responde `409 CAPACIDADE_INDISPONIVEL` (`documentos.MOTORES_PROPRIOS`). O que cada rota garante, com a ONB que cita:
 
 - **emitir** — ONB-020/021: idempotente por `referencia` (mesmo corpo → 200 com o mesmo documento, sem
   retransmitir; corpo diferente → 409); tentativa nova só com outra referência e `substitui_referencia` de uma
@@ -45,14 +45,14 @@ from app.api.v2.documentos import (
     EventoV2Out,
     ProvaEventoOut,
     ProvaOut,
-    _avisar,
     _documento,
-    _emissao_pode_estar_ativa,
-    _exigir_ambiente,
-    _fechado_por_outra_requisicao,
-    _registro,
-    _registro_obrigatorio,
-    _verificar_cota,
+    avisar,
+    buscar_registro,
+    emissao_pode_estar_ativa,
+    exigir_ambiente,
+    fechado_por_outra_requisicao,
+    registro_obrigatorio,
+    verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import MODELOS, ModeloV2
@@ -77,7 +77,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nf3e import NS, ErroNF3e, ler_xml, servico
+from app.nf3e import LEIAUTE, NS, ErroNF3e, ler_xml, servico
 from app.nf3e import evento as evento_nf3e
 from app.nf3e.autorizacao import extrair_prova, prova_completa
 from app.nf3e.consulta import CSTAT_COM_AUTORIZACAO, CSTAT_NAO_CONSTA
@@ -92,7 +92,6 @@ router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
 
 MODELO = ModeloV2.NF3E
 CONFIG = MODELOS[MODELO]
-LEIAUTE = CONFIG.leiaute or {}
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
 
 
@@ -193,12 +192,12 @@ async def emitir_nf3e(
 ) -> DocumentoV2Out:
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
+    exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
     exigir_escopo_de_transmissao(tenant)
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await _registro(db, tenant, MODELO, pedido.referencia)
+    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -213,7 +212,7 @@ async def emitir_nf3e(
     if pedido.substitui_referencia is not None:
         anterior = await _tentativa_anterior(db, tenant, pedido.substitui_referencia)
 
-    await _verificar_cota(cota, tenant)
+    await verificar_cota(cota, tenant)
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
     uf = pedido.emit.enderEmit.UF
     url = await _url(
@@ -275,7 +274,7 @@ async def emitir_nf3e(
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -285,7 +284,7 @@ async def emitir_nf3e(
     except ErroTransporte as exc:
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -296,7 +295,7 @@ async def emitir_nf3e(
 
     documento = await servico.relido(db, documento)
     # Outra requisição pode ter autorizado (reconsulta) e cancelado enquanto a resposta vinha: prevalece.
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     if not fechado:
         registro.estado = _estado_da_emissao(documento, pedido.ambiente)
         if registro.estado == "rejeitado":
@@ -304,7 +303,7 @@ async def emitir_nf3e(
                 "cStat": documento.codigo_status,
                 "xMotivo": documento.mensagem_status,
             }
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",
@@ -347,7 +346,7 @@ async def _tentativa_anterior(
     """ONB-021/022: só tentativa terminada sem nota e ainda não substituída. O número dela é reaproveitado só
     com a prova de que não foi consumido no autorizador (`servico.numero_reaproveitavel`)."""
     await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
-    anterior = await _registro(db, tenant, MODELO, substitui)
+    anterior = await buscar_registro(db, tenant, MODELO, substitui)
     if anterior is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
@@ -385,7 +384,7 @@ async def consultar_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> DocumentoV2Out:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     return _saida(registro, await _documento(db, registro))
 
 
@@ -401,7 +400,7 @@ async def reconsultar_nf3e(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
@@ -435,7 +434,7 @@ async def reconsultar_nf3e(
         # Derivado do documento travado agora: o que outra requisição gravou no meio já está nele.
         registro.estado = _estado_da_emissao(documento, registro.ambiente)
         registro.rejeicao = None
-    elif situacao.cstat == CSTAT_NAO_CONSTA and not _emissao_pode_estar_ativa(registro):
+    elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
@@ -446,7 +445,7 @@ async def reconsultar_nf3e(
         registro.estado = "situacao_incerta"
         registro.rejeicao = None
     if registro.estado != anterior:
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.reconsultar",
@@ -478,7 +477,7 @@ async def xml_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
         raise ErroDeCliente(
@@ -498,7 +497,7 @@ async def pdf_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
     if documento is None or not documento.xml_assinado:
         raise ErroDeCliente(
@@ -557,10 +556,10 @@ async def _marcar_registrado(
     evento.nfe_evento_id = gravado.id
     evento.estado = "registrado"
     evento.rejeicao = None
-    await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
     if gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO:
         registro.estado = "cancelado"
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
 
 
 #: `dados` de cada evento do emitente: chaves aceitas (as demais são recusadas, nada é ignorado em silêncio).
@@ -648,7 +647,7 @@ async def pedir_evento_nf3e(
         )
     # Os três eventos do emitente estão implementados (`MODELOS`); os do Fisco não constam do catálogo.
     _conferir_dados(pedido.tipo, pedido.dados)
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
     existente = await db.scalar(
@@ -772,7 +771,7 @@ async def pedir_evento_nf3e(
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
-        await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.evento",
@@ -846,7 +845,7 @@ async def reconsultar_evento_nf3e(
     """ONB-040: a consulta de situação lista os eventos com prova → `registrado`; a NF3e consta sem o evento e
     a transmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer
     outra resposta mantém `situacao_incerta`."""
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await db.scalar(
         select(EventoV2).where(
@@ -930,7 +929,7 @@ async def listar_eventos_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[EventoV2Out]:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     eventos = (
         await db.scalars(
             select(EventoV2)
@@ -953,7 +952,7 @@ async def xml_evento_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     definicao = CONFIG.evento(tipo)
     gravado = None
     if definicao is not None and registro.fiscal_document_id is not None:

@@ -82,7 +82,7 @@ class TestMatriz:
             )
         assert sum(documento["resumo"].values()) == len(esperadas)
 
-    async def test_sem_modelo_devolve_os_oito_documentos(self, cliente, cabecalho) -> None:
+    async def test_sem_modelo_devolve_todos_os_documentos(self, cliente, cabecalho) -> None:
         corpo = (await cliente.get("/v1/capacidades", headers=cabecalho)).json()
         assert [d["modelo"] for d in corpo["documentos"]] == list(DOCUMENTOS)
         arquivo = json.loads(gerar_capacidades.SAIDA.read_text(encoding="utf-8"))
@@ -168,6 +168,31 @@ class TestRecorte:
         assert (await consulta("nfse-nacional", "GO", "homologacao"))[
             "servicos_registrados"
         ] is None
+
+    async def test_nfcom_e_documento_de_sefaz_com_os_servicos_do_catalogo(
+        self, cliente, cabecalho, sessao_db
+    ) -> None:
+        from tests.nfcom_comum import cadastrar_endpoints
+
+        await cadastrar_endpoints(sessao_db)
+        resposta = await cliente.get(
+            "/v1/capacidades?modelo=62&uf=RS&ambiente=homologacao", headers=cabecalho
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        documento = resposta.json()["documentos"][0]
+        assert documento["nome"] == "NFCom (62)"
+        assert documento["servicos_registrados"] == [
+            "NFComConsulta",
+            "NFComRecepcao",
+            "NFComRecepcaoEvento",
+            "NFComStatusServico",
+        ]
+        assert documento["credenciamento"] is None, "o roteiro de credenciamento não cobre a NFCom"
+        por_capacidade = {o["capacidade"]: o["estado"] for o in documento["operacoes"]}
+        assert por_capacidade["inutilização"] == "nao_aplicavel"
+        assert por_capacidade["transmissão"] == "implementado"
+        assert por_capacidade["contingência"] == "implementado"
 
     async def test_nf3e_e_documento_de_sefaz_com_servicos_registrados(
         self, cliente, cabecalho, sessao_db

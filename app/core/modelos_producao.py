@@ -21,6 +21,9 @@ MODELO_MDFE = "mdfe"
 MODELO_NF3E = "nf3e"
 MODELO_NFSE_NACIONAL = "nfse-nacional"
 MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+MODELO_NFCOM = "nfcom"
+MODELO_NFAG = "nfag"
+MODELO_NFGAS = "nfgas"
 
 #: Todos os slugs habilitáveis, na ordem em que aparecem no contrato.
 MODELOS_HABILITAVEIS: tuple[str, ...] = (
@@ -31,6 +34,9 @@ MODELOS_HABILITAVEIS: tuple[str, ...] = (
     MODELO_MDFE,
     MODELO_NFSE_NACIONAL,
     MODELO_NFSE_MUNICIPAL,
+    MODELO_NFCOM,
+    MODELO_NFAG,
+    MODELO_NFGAS,
     MODELO_NF3E,
 )
 
@@ -46,8 +52,11 @@ __all__ = [
     "MODELO_CTEOS",
     "MODELO_MDFE",
     "MODELO_NF3E",
+    "MODELO_NFAG",
     "MODELO_NFCE",
+    "MODELO_NFCOM",
     "MODELO_NFE",
+    "MODELO_NFGAS",
     "MODELO_NFSE_MUNICIPAL",
     "MODELO_NFSE_NACIONAL",
     "ModeloHabilitavel",

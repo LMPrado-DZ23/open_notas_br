@@ -41,8 +41,24 @@ sources/oficiais/motor-tributario-2-2026-12-13/* -text
 # Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
 # em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
+# Fontes oficiais da NFCom (pacotes de liberação, MOC, NT e a página de serviços do Portal SVRS): o sha256 em
+# sources/manifest.yaml é dos bytes baixados (a página tem CRLF). Gerados por scripts/extrair_servicos_svrs.py
+# (documento nfcom): o --check compara bytes.
+sources/oficiais/nfcom-2026-12-13/* -text
+sources/oficiais/nfcom-nts-2026-12-15/* -text
+data/nfcom_servicos_svrs.json -text
+data/endpoints_nfcom_oficial.json -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
 sources/oficiais/motor-tributario-3-2026-12-14/* -text
+# Fontes oficiais da NFAg e da NFGás (pacotes de liberação, NT 2026.001/2026.002 e as páginas de serviços do Portal
+# SVRS): o sha256 em sources/manifest.yaml é dos bytes baixados. Gerados por scripts/extrair_servicos_svrs.py
+# (documentos nfag e nfgas): o --check compara bytes.
+sources/oficiais/nfag-nfgas-servicos-2026-12-15/* -text
+sources/oficiais/nfag-nfgas-nts-2026-12-15/* -text
+data/nfag_servicos_svrs.json -text
+data/endpoints_nfag_oficial.json -text
+data/nfgas_servicos_svrs.json -text
+data/endpoints_nfgas_oficial.json -text
 # Fontes oficiais da NF3e (MOC, NT, pacote de schemas e as páginas Serviços e Documentos do portal): o sha256 em
 # sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/nf3e-2026-12-13/* -text
@@ -59,5 +75,9 @@ data/endpoints_nfe_oficial.json -text
 sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
 # Endereços do QR Code e da consulta da NFC-e por UF (Portal Nacional da NFC-e): sha256 dos bytes baixados (CRLF).
 sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
+# Tabelas oficiais da reforma e do cClass no Portal DF-e SVRS: sha256 dos bytes baixados.
+sources/oficiais/rtc-tabelas-svrs-2026-12-15/*.html -text
+# Gerado por scripts/extrair_tabelas_rtc.py; o --apply grava LF e o teste compara bytes.
+app/tax/data/tabelas_rtc_svrs.json -text
 # Gerado por scripts/extrair_qrcode_nfce.py; o --check compara bytes.
 data/nfce_qrcode_uf.json -text
