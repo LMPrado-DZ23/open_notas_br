@@ -113,7 +113,7 @@ class DCeOut(BaseModel):
     cancelado: bool = False
     sem_confirmacao: bool = Field(
         default=False,
-        description="sem desfecho comprovado (sem resposta, autorização sem protocolo válido, duplicidade ou consulta "
+        description="sem desfecho comprovado (sem resposta, SOAP Fault, autorização sem protocolo válido, duplicidade ou consulta "
         "101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
     )
     proxima_acao: str | None = None
@@ -408,6 +408,7 @@ async def emitir_dce(
             detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault)",
             motivo=str(exc),
             chave=chave,
+            proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
     except ErroTransporte as exc:
         await db.commit()

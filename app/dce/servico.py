@@ -87,7 +87,8 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSO
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "dce"
 SEM_CONFIRMACAO = "SEM_CONF"
-#: SOAP Fault: o autorizador recusou o envelope. Não prova que a DC-e ficou de fora: o número não volta.
+#: SOAP Fault: o autorizador recusou o envelope. Não prova que a DC-e ficou de fora: o número não volta e a fatura
+#: fica pendente até a consulta.
 RECUSA_ENVELOPE = "FAULT"
 #: Cancelamento registrado com prova (mesmo marcador da NF-e): a DC-e deixa de ser "autorizada viva".
 CANCELADA = "CANCELADA"
@@ -230,10 +231,14 @@ def encerrada_sem_prova(documento: FiscalDocument) -> bool:
 
 
 def sem_confirmacao(documento: FiscalDocument) -> bool:
-    """Sem desfecho comprovado: consultar antes de reenviar. Envio sem resposta válida, duplicidade ou 101 sem prova."""
+    """Sem desfecho comprovado: consultar antes de reenviar. Envio sem resposta válida, SOAP Fault (recusa do envelope,
+    não veredito sobre a DC-e), duplicidade ou 101 sem prova."""
     if encerrada_sem_prova(documento):
         return True
-    return not fechado(documento) and documento.codigo_status in CSTAT_INCERTA | {SEM_CONFIRMACAO}
+    return not fechado(documento) and documento.codigo_status in CSTAT_INCERTA | {
+        SEM_CONFIRMACAO,
+        RECUSA_ENVELOPE,
+    }
 
 
 def numero_reaproveitavel(
@@ -244,11 +249,7 @@ def numero_reaproveitavel(
     Sem a prova de que o autorizador não guardou a DC-e anterior, nem o número volta nem se emite outra: é
     `TENTATIVA_ANTERIOR_NAO_FINAL`, e a reconsulta decide.
     """
-    if (
-        fechado(documento)
-        or sem_confirmacao(documento)
-        or documento.codigo_status == RECUSA_ENVELOPE
-    ):
+    if fechado(documento) or sem_confirmacao(documento):
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(

@@ -988,7 +988,7 @@ export interface DCeOut {
   autorizado: boolean;
   cancelado: boolean;
   /**
-   * Sem desfecho comprovado: consulte (`proxima_acao`) antes de reenviar. `cstat` vem nulo sem resposta válida e com o
+   * Sem desfecho comprovado (inclusive SOAP Fault): consulte (`proxima_acao`) antes de reenviar. `cstat` vem nulo sem resposta válida e com o
    * código do autorizador na duplicidade (451, 452 e 453) e no 101 sem o evento de cancelamento.
    */
   sem_confirmacao?: boolean;

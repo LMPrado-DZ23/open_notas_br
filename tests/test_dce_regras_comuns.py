@@ -273,6 +273,36 @@ class TestIdempotenciaEEnvioUnico:
         assert removida.status_code == 404, removida.text
         assert len(enviados) == 1
 
+    @pytest.mark.parametrize(
+        ("consulta", "fatura"),
+        [("100", StatusFatura.AUTORIZADA), ("217", StatusFatura.REJEITADA)],
+    )
+    async def test_soap_fault_deixa_a_fatura_pendente_ate_a_consulta(
+        self, cliente, tenant, transporte_falso, consulta: str, fatura: StatusFatura
+    ) -> None:
+        """A recusa do envelope não é veredito sobre a DC-e: a repetição mostra a incerteza e não reenvia."""
+        enviados: list[bytes] = []
+        responder(transporte_falso, lambda _c: FAULT, enviados)
+        recusada = await emitir(cliente, tenant, "idem-dce-fault")
+        chave = (await unico(FiscalDocument)).chave
+        rota = f"/v1/dce/{chave}/consultar"
+        assert recusada.status_code == 502, recusada.text
+        assert recusada.json()["proxima_acao"] == f"POST {rota}"
+        assert (await unico(Invoice)).status == StatusFatura.PENDENTE
+        repetida = (await emitir(cliente, tenant, "idem-dce-fault")).json()
+        assert (repetida["chave"], repetida["cstat"]) == (chave, None)
+        assert (repetida["sem_confirmacao"], repetida["proxima_acao"]) == (True, f"POST {rota}")
+        assert len(enviados) == 1
+        responder(
+            transporte_falso,
+            lambda _c: c.ret_cons_sit(chave, cstat=consulta, com_protocolo=consulta == "100"),
+        )
+        situacao = (await post(cliente, tenant, rota)).json()
+        assert (situacao["cstat"], situacao["sem_confirmacao"]) == (consulta, False)
+        assert (await unico(Invoice)).status == fatura
+        # Depois da consulta, a repetição devolve o desfecho gravado.
+        assert (await emitir(cliente, tenant, "idem-dce-fault")).json() == situacao
+
     async def test_contingencia_repetida_devolve_a_mesma(
         self, cliente, tenant, transporte_falso
     ) -> None:

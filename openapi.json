@@ -26594,7 +26594,7 @@
           "sem_confirmacao": {
             "type": "boolean",
             "title": "Sem Confirmacao",
-            "description": "sem desfecho comprovado (sem resposta, autorização sem protocolo válido, duplicidade ou consulta 101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
+            "description": "sem desfecho comprovado (sem resposta, SOAP Fault, autorização sem protocolo válido, duplicidade ou consulta 101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
             "default": false
           },
           "proxima_acao": {
