@@ -637,6 +637,13 @@ def _justificativa(dados: dict[str, str]) -> str:
             ),
             detalhes=[{"campo": "dados.justificativa", "recebido": len(texto)}],
         )
+    # `fullmatch`: o `$` aceitaria uma quebra de linha no fim.
+    if not re.fullmatch(evento.FORMA_JUSTIFICATIVA, texto):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="`dados.justificativa` tem caractere fora do leiaute (TJust, evCancDCe_v1.00.xsd)",
+            detalhes=[{"campo": "dados.justificativa", "esperado": evento.FORMA_JUSTIFICATIVA}],
+        )
     return texto
 
 

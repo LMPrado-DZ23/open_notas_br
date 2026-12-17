@@ -32607,6 +32607,7 @@
             "type": "string",
             "maxLength": 255,
             "minLength": 15,
+            "pattern": "^[!-ÿ]([ -ÿ]*[!-ÿ])?$",
             "title": "Justificativa",
             "description": "xJust"
           }
@@ -47454,7 +47455,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 1000000.0,
+                "maximum": 10000000.0,
                 "minimum": 0.0
               },
               {
@@ -48443,7 +48444,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 1000000.0,
+                "maximum": 10000000.0,
                 "minimum": 0.0
               },
               {

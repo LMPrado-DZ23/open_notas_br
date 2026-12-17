@@ -140,6 +140,7 @@ class CancelamentoDCeIn(Estrito):
     justificativa: str = Field(
         min_length=evento.MIN_JUSTIFICATIVA,
         max_length=evento.MAX_JUSTIFICATIVA,
+        pattern=evento.FORMA_JUSTIFICATIVA,
         description="xJust",
     )
 

@@ -33,7 +33,7 @@ from app.core.fiscal import dh_emi
 from app.core.xml_seguro import parser_endurecido
 from app.danfse.localidades import municipio
 from app.db.models.enums import AmbienteFiscal
-from app.dce import MODELO, NS, VERSAO, ErroDCe, servicos, xsd
+from app.dce import MODELO, NS, REGRA_XSD, VERSAO, ErroDCe, servicos, xsd
 from app.dce.pedido import (
     UF_EXTERIOR,
     DocumentoDCeIn,
@@ -135,10 +135,18 @@ def montar_chave(
     )
 
 
-def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
+def _sub(
+    pai: etree._Element, tag: str, texto: object | None = None, **atributos: str
+) -> etree._Element:
     elemento = etree.SubElement(pai, tag)
-    if texto is not None:
-        elemento.text = str(texto)
+    try:
+        for nome, valor in atributos.items():
+            elemento.set(nome, valor)
+        if texto is not None:
+            elemento.text = str(texto)
+    except ValueError as exc:
+        # NUL e caracteres de controle não existem em XML 1.0: o `TString` também os recusa.
+        raise ErroDCe(f"{tag}: caractere fora do leiaute", regra=REGRA_XSD) from exc
     return elemento
 
 
@@ -198,8 +206,7 @@ def _endereco_dest(pai: etree._Element, endereco: EnderecoDestDCeIn) -> None:
 
 def _observacoes(pai: etree._Element, tag: str, itens: list[ObsDCeIn]) -> None:
     for item in itens:
-        obs = _sub(pai, tag)
-        obs.set("xCampo", item.xCampo)
+        obs = _sub(pai, tag, xCampo=item.xCampo)
         _sub(obs, "xTexto", item.xTexto)
 
 

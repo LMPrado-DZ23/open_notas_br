@@ -44,6 +44,8 @@ CSTAT_DUPLICADO = "573"
 CSTAT_FORA_DE_PRAZO = "155"
 MIN_JUSTIFICATIVA = 15
 MAX_JUSTIFICATIVA = 255
+#: `TString` do `TJust`: de `!` a `ÿ`, com espaço só no meio. Quebra de linha e caractere de controle ficam fora.
+FORMA_JUSTIFICATIVA = r"^[!-ÿ]([ -ÿ]*[!-ÿ])?$"
 #: Tag do identificador do usuário emitente no evento, pela tag do `emit` da DC-e (NT 2024.001 §4.1).
 TAG_USUARIO = {"CNPJ": "CNPJUsEmit", "CPF": "CPFUsEmit", "idOutros": "IdOutrosUsEmit"}
 _NS = {"d": NS}
@@ -249,6 +251,7 @@ async def enviar(transporte: TransporteSOAP, *, url: str, evento_assinado: bytes
 __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_FORA_DE_PRAZO",
+    "FORMA_JUSTIFICATIVA",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SEQUENCIA_CANCELAMENTO",
