@@ -1332,6 +1332,7 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
+- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
 
 ### `POST /v1/integracoes/brizu/atendimentos`
@@ -1342,6 +1343,7 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
+- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
 
 ## lotes
@@ -1532,6 +1534,7 @@ Corpo: `application/json`: PedidoNfceIn
 
 - `201`: Successful Response
 - `200`: Requisição repetida com a mesma Idempotency-Key
+- `409`: `IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado
 - `403`: Chave sem escopo explícito de emissão
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente
@@ -1918,6 +1921,7 @@ Corpo: `application/json`: PedidoNfeIn
 
 - `201`: Successful Response
 - `200`: Requisição repetida com a mesma Idempotency-Key
+- `409`: `IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado
 - `403`: Chave sem escopo explícito de emissão
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente

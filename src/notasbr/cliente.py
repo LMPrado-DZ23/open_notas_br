@@ -417,8 +417,10 @@ class Cliente:
     def emitir_nfe(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         """`POST /v1/nfe/emitir` — transmite.
 
-        A chave de idempotência é obrigatória e é o **único** retry seguro: repetir a mesma chave devolve o
-        mesmo documento (`ja_existia: True`) em vez de criar outro.
+        A chave de idempotência é obrigatória e é o **único** retry seguro: repetir a mesma chave com o **mesmo
+        pedido** devolve o mesmo documento (`ja_existia: True`) em vez de criar outro. A mesma chave com outro
+        pedido, ou usada por outro tipo de documento, é `ErroApi` 409 `IDEMPOTENCIA_CONFLITO` (nada é emitido):
+        uma venda nova precisa de chave nova.
         """
         if not idempotency_key:
             raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
@@ -502,7 +504,8 @@ class Cliente:
     def emitir_nfce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         """`POST /v1/nfce/emitir` — transmite a NFC-e.
 
-        Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro.
+        Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro; com outro pedido (ou
+        outro tipo de documento) a mesma chave é `ErroApi` 409 `IDEMPOTENCIA_CONFLITO`.
         Em contingência offline o pedido precisa de `tipo_emissao="9"` e do grupo `contingencia`; o QR Code
         off-line é assinado pelo motor (`assinatura_qrcode` é obsoleto e ignorado).
         """
