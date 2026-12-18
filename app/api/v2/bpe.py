@@ -790,16 +790,31 @@ def montar_router(
             db.add(item)
             await db.commit()
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
+        evento_v2 = item
+
+        def ligar(intencao: NfeEvento) -> None:
+            evento_v2.nfe_evento_id = intencao.id
+
+        # O processo pode ter caído depois de o serviço gravar o desfecho e antes de o `EventoV2` ser fechado: o evento
+        # ligado à intenção é o que vale, e repetir o pedido não registra outro (excesso de bagagem e alteração de
+        # poltrona têm várias sequências).
+        resultado = (
+            await servico.evento_ja_desfechado(db, item.nfe_evento_id, documento, definicao)
+            if item.nfe_evento_id is not None
+            else None
+        )
         try:
-            resultado = await servico.registrar_evento(
-                db,
-                tenant=tenant,
-                documento=documento,
-                definicao=definicao,
-                dados=dados,
-                transporte=transporte,
-                url=url,
-            )
+            if resultado is None:
+                resultado = await servico.registrar_evento(
+                    db,
+                    tenant=tenant,
+                    documento=documento,
+                    definicao=definicao,
+                    dados=dados,
+                    transporte=transporte,
+                    url=url,
+                    ao_registrar_intencao=ligar,
+                )
         except CircuitoAberto as exc:
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
