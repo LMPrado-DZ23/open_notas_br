@@ -90,6 +90,10 @@ def _problema_do_argumento(ferramenta: Ferramenta, argumentos: dict[str, Any]) -
             regra.get("minimum", valor) <= valor <= regra.get("maximum", valor)
         ):
             return f"`{nome}` fora do intervalo"
+    if ferramenta.tipos_por_modelo:
+        aceitos = ferramenta.tipos_por_modelo[argumentos["modelo"]]
+        if argumentos["tipo"] not in aceitos:
+            return f"`tipo` fora do domínio do modelo {argumentos['modelo']}: {', '.join(aceitos)}"
     return None
 
 

@@ -22,6 +22,7 @@ import hashlib
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -30,6 +31,7 @@ from app.core import auditoria_cadeia
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import UsoConsumidor
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.mcp import servidor
 from app.mcp.contrato import VERSAO_CONTRATO, contrato
@@ -45,9 +47,11 @@ from tests.contrato_v2_comum import pedido, referencia
 from tests.recebidos_comum import chave
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
+#: Escritas cuja rota não tem chave de idempotência (a reconsulta só pergunta; as de recebidos, ver o relatório).
+SEM_CHAVE_NA_ROTA = {"reconsultar_documento", "sincronizar_recebidos", "manifestar_recebido"}
 JUSTIFICATIVA = "Numeracao pulada por falha no sistema do emissor"
 LEITURA = {f.nome for f in FERRAMENTAS if f.metodo == "GET"}
-EVENTOS = {"cancelar_documento", "corrigir_documento"}
+EVENTOS = {"cancelar_documento", "corrigir_documento", "registrar_evento"}
 
 
 @pytest.fixture(autouse=True)
@@ -175,6 +179,21 @@ class TestProtocolo:
             resultado["capabilities"] == servidor.CAPACIDADES == {"tools": {"listChanged": False}}
         )
         assert "idempotentes" in resultado["instructions"]
+
+    async def test_cliente_que_pede_versao_que_o_servidor_nao_fala_recebe_a_do_servidor(
+        self, cliente, mundo
+    ) -> None:
+        """Especificação MCP, ciclo de vida: versão pedida que o servidor não suporta → ele responde com a dele,
+        e o cliente decide se continua."""
+        assert "2025-11-25" not in servidor.VERSOES
+        resultado = (
+            await _rpc(cliente, mundo["a"], "initialize", {"protocolVersion": "2025-11-25"})
+        )["result"]
+        assert resultado["protocolVersion"] == servidor.VERSOES[0] == "2025-06-18"
+        for suportada in servidor.VERSOES:
+            pedida = {"protocolVersion": suportada}
+            resposta = (await _rpc(cliente, mundo["a"], "initialize", pedida))["result"]
+            assert resposta["protocolVersion"] == suportada
 
 
 class TestOperacaoPeloMcp:
@@ -363,6 +382,141 @@ class TestOperacaoPeloMcp:
             erro, corpo = await _chamar(cliente, cab, nome, **argumentos)
             direto = await cliente.get(caminho, headers=cab)
             assert (erro, corpo) == (direto.status_code >= 400, direto.json()), nome
+
+
+class TestPendentes:
+    """`GET /v2/pendentes` e `listar_pendentes`: o que o motor não fechou, só do tenant da credencial."""
+
+    async def _contingencia(
+        self, sessao_db, tenant_id, referencia_v2: str, linhas, base: int
+    ) -> None:
+        fiscal = await sessao_db.scalar(
+            select(DocumentoV2.fiscal_document_id).where(
+                DocumentoV2.tenant_id == tenant_id, DocumentoV2.referencia == referencia_v2
+            )
+        )
+        for numero, (status, modelo, ambiente) in enumerate(linhas, start=1):
+            sessao_db.add(
+                DocumentoContingencia(
+                    tenant_id=tenant_id,
+                    fiscal_document_id=fiscal,
+                    modelo=modelo,
+                    chave=chave(base + numero),
+                    tp_emis="9",
+                    uf="GO",
+                    ambiente=ambiente,
+                    autorizador="normal",
+                    emitido_em=datetime(2026, 12, numero, 10, 0, tzinfo=UTC),
+                    prazo_transmissao=datetime(2026, 12, numero + 1, 10, 0, tzinfo=UTC),
+                    status=status,
+                )
+            )
+        await sessao_db.commit()
+
+    async def _pendencias(self, cliente, sessao_db, cab, tenant_id, base: int = 100) -> dict:
+        incerto = pedido(cenario_simulacao="sem_resposta")
+        erro, timeout = await _confirmado(cliente, cab, "emitir_nfe", pedido=incerto)
+        assert erro and timeout["codigo"] == "AUTORIZADOR_TIMEOUT"
+        erro, rejeitado = await _confirmado(
+            cliente, cab, "emitir_nfe", pedido=pedido(cenario_simulacao="rejeitar")
+        )
+        assert not erro and rejeitado["estado"] == "rejeitado"
+        autorizado, _ = await _emitida(cliente, cab)
+        await self._contingencia(
+            sessao_db,
+            tenant_id,
+            autorizado["referencia"],
+            [
+                ("pendente", "55", "2"),
+                ("sem_confirmacao", "57", "2"),
+                ("epec_recusado", "55", "1"),
+                ("autorizada", "55", "2"),
+                ("rejeitada", "65", "2"),
+            ],
+            base,
+        )
+        return {"incerto": incerto["referencia"]}
+
+    async def test_lista_o_que_nao_fechou_so_do_proprio_tenant(
+        self, cliente, sessao_db, mundo
+    ) -> None:
+        de_a = await self._pendencias(cliente, sessao_db, mundo["a"], mundo["tenant_a"])
+        de_b = await self._pendencias(cliente, sessao_db, mundo["b"], mundo["tenant_b"], 200)
+        resposta = await cliente.get("/v2/pendentes", headers=mundo["a"])
+        assert resposta.status_code == 200, resposta.text
+        lista = resposta.json()
+        assert (lista["total"], lista["limite"], lista["deslocamento"]) == (4, 50, 0)
+        estados = [(i["origem"], i["estado"]) for i in lista["itens"]]
+        assert estados == [
+            ("contingencia", "pendente"),
+            ("contingencia", "sem_confirmacao"),
+            ("contingencia", "epec_recusado"),
+            ("documento_v2", "situacao_incerta"),
+        ], "o mais antigo primeiro; desfechos (autorizado, rejeitado, autorizada, rejeitada) fora"
+        incerto = lista["itens"][-1]
+        assert incerto["referencia"] == de_a["incerto"] and incerto["modelo"] == "nfe"
+        assert (
+            incerto["codigo_modelo"] == "55"
+            and incerto["chave"]
+            and incerto["ambiente"] == "simulacao"
+        )
+        assert [i["ambiente"] for i in lista["itens"][:3]] == [
+            "homologacao",
+            "homologacao",
+            "producao",
+        ]
+        assert lista["itens"][0]["prazo_transmissao"] and lista["itens"][0]["referencia"] is None
+        assert de_b["incerto"] not in resposta.text, "pendência de B na lista de A"
+        # O vínculo de leitura de A vê a mesma lista; B vê só a dele.
+        do_leitor = await cliente.get("/v2/pendentes", headers=mundo["leitor"])
+        assert do_leitor.json() == lista
+        de_b_lista = (await cliente.get("/v2/pendentes", headers=mundo["b"])).json()
+        assert de_b_lista["total"] == 4 and de_a["incerto"] not in json.dumps(de_b_lista)
+        # Identidade de cada linha: a referência no v2 (a chave do mesmo emitente de teste coincide entre tenants) e
+        # a chave na contingência.
+        identidade = lambda item: item["referencia"] or item["chave"]  # noqa: E731
+        assert {identidade(i) for i in de_b_lista["itens"]}.isdisjoint(
+            {identidade(i) for i in lista["itens"]}
+        )
+
+    async def test_filtro_por_modelo_paginacao_e_ferramenta(
+        self, cliente, sessao_db, mundo
+    ) -> None:
+        await self._pendencias(cliente, sessao_db, mundo["a"], mundo["tenant_a"])
+        cab = mundo["a"]
+        so_nfe = (await cliente.get("/v2/pendentes?modelo=nfe", headers=cab)).json()
+        assert [(i["origem"], i["codigo_modelo"]) for i in so_nfe["itens"]] == [
+            ("contingencia", "55"),
+            ("contingencia", "55"),
+            ("documento_v2", "55"),
+        ]
+        so_cte = (await cliente.get("/v2/pendentes?modelo=cte", headers=cab)).json()
+        assert [i["estado"] for i in so_cte["itens"]] == ["sem_confirmacao"]
+        nfse = (await cliente.get("/v2/pendentes?modelo=nfse-nacional", headers=cab)).json()
+        assert nfse == {"total": 0, "limite": 50, "deslocamento": 0, "itens": []}
+        pagina = (await cliente.get("/v2/pendentes?limite=2&deslocamento=1", headers=cab)).json()
+        tudo = (await cliente.get("/v2/pendentes", headers=cab)).json()
+        assert pagina["total"] == 4 and pagina["itens"] == tudo["itens"][1:3]
+        for errado in ("limite=0", "limite=201", "deslocamento=-1", "modelo=nf-x"):
+            assert (await cliente.get(f"/v2/pendentes?{errado}", headers=cab)).status_code == 422
+        erro, pela_ferramenta = await _chamar(
+            cliente, mundo["leitor"], "listar_pendentes", modelo="nfe", limite=2, deslocamento=1
+        )
+        direto = await cliente.get(
+            "/v2/pendentes?modelo=nfe&limite=2&deslocamento=1", headers=mundo["leitor"]
+        )
+        assert (erro, pela_ferramenta) == (False, direto.json())
+        assert pela_ferramenta["itens"] == so_nfe["itens"][1:3]
+
+    async def test_sem_leitura_nao_lista(self, cliente, mundo) -> None:
+        so_emissao = await cliente.post(
+            "/v1/me/rotacionar-chave", json={"escopos": ["emissao"]}, headers=mundo["b"]
+        )
+        resposta = await cliente.get(
+            "/v2/pendentes", headers={"X-API-Key": so_emissao.json()["api_key"]}
+        )
+        assert resposta.status_code == 403 and resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert (await cliente.get("/v2/pendentes")).status_code == 401
 
 
 class TestEscopos:
@@ -673,11 +827,16 @@ class TestContrato:
             assert descrita["escopos"] == list(POR_NOME[publica["name"]].escopos())
         escrita = [f for f in documento["ferramentas"] if f["escrita"]]
         assert all(f["confirmacao_em_duas_etapas"] for f in escrita)
-        emissoes = [f for f in escrita if f["nome"].startswith("emitir_")]
+        emissoes = {
+            f["nome"]: f["idempotencia"] for f in escrita if f["nome"].startswith("emitir_")
+        }
+        municipal = emissoes.pop("emitir_nfse_municipal")
+        assert municipal == {"argumento": "pedido.idempotency_key", "cabecalho": "Idempotency-Key"}
         assert len(emissoes) == 7 and all(
-            f["idempotencia"] == {"argumento": "pedido.referencia", "cabecalho": "Idempotency-Key"}
-            for f in emissoes
+            chave == {"argumento": "pedido.referencia", "cabecalho": "Idempotency-Key"}
+            for chave in emissoes.values()
         )
+        assert all(f["idempotencia"] for f in escrita if f["nome"] not in SEM_CHAVE_NA_ROTA)
         assert por_nome["gerar_representacao"]["resposta"] == {
             "formato": "pdf",
             "rota": {"status": 200, "media_type": "application/pdf", "esquema": None},

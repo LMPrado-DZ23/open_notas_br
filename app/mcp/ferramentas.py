@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from app.api.deps import escopos_aceitos
+from app.contrato_v2.modelos import MODELOS as CATALOGO_V2
+from app.contrato_v2.modelos import ModeloV2
 from app.core.identificadores import REGEX_CHAVE, REGEX_CNPJ, REGEX_CNPJ_OU_CPF
 
 CHAVE = {
@@ -83,6 +85,23 @@ def _pedido(rota: str, esquema: str) -> dict[str, Any]:
     }
 
 
+#: Ferramentas próprias desses eventos: `cancelar_documento` e `corrigir_documento`.
+EVENTOS_COM_FERRAMENTA_PROPRIA: Final = frozenset({"cancelamento", "carta_correcao"})
+#: Os outros eventos que a rota v2 de cada modelo transmite: os `implementado` do catálogo (`app.contrato_v2.modelos`),
+#: a mesma conferência que a rota faz antes de aceitar o pedido.
+EVENTOS_POR_MODELO: Final = {
+    modelo: tipos
+    for modelo in MODELOS_OPERACIONAIS
+    if (
+        tipos := tuple(
+            evento.tipo
+            for evento in CATALOGO_V2[ModeloV2(modelo)].eventos
+            if evento.implementado and evento.tipo not in EVENTOS_COM_FERRAMENTA_PROPRIA
+        )
+    )
+}
+
+
 @dataclass(frozen=True, slots=True)
 class Ferramenta:
     nome: str
@@ -106,6 +125,8 @@ class Ferramenta:
     cabecalho_idempotencia: bool = False
     #: `POST` sem efeito (prévia de cálculo): sem confirmação nem trilha; o escopo continua o da rota.
     sem_efeito: bool = False
+    #: Domínio do `tipo` por `modelo` (o que a rota de cada modelo aceita); vazio = sem essa regra.
+    tipos_por_modelo: dict[str, tuple[str, ...]] = field(default_factory=dict)
     #: `json`: o corpo da rota em texto. `pdf`: o PDF em base64, como recurso embutido com o media type.
     resposta: str = "json"
 
@@ -133,12 +154,21 @@ class Ferramenta:
                     "depois de o usuário confirmar a ação descrita acima"
                 ),
             }
-        return {
+        esquema: dict[str, Any] = {
             "type": "object",
             "properties": propriedades,
             "required": list(self.obrigatorios),
             "additionalProperties": False,
         }
+        if self.tipos_por_modelo:
+            esquema["allOf"] = [
+                {
+                    "if": {"properties": {"modelo": {"const": modelo}}},
+                    "then": {"properties": {"tipo": {"enum": list(tipos)}}},
+                }
+                for modelo, tipos in self.tipos_por_modelo.items()
+            ]
+        return esquema
 
 
 _BASE: Final = (
@@ -273,6 +303,19 @@ _BASE: Final = (
         {"chave": CHAVE_CONTINGENCIA},
         ("chave",),
         ("chave",),
+    ),
+    Ferramenta(
+        "listar_pendentes",
+        "Lista o que o motor ainda não fechou no tenant: documentos do contrato v2 recebidos, em processamento, "
+        "incertos, em contingência ou com cancelamento pendente, e os emitidos em contingência que ainda não "
+        "chegaram ao autorizador normal. O mais antigo primeiro.",
+        "GET",
+        "/v2/pendentes",
+        {
+            "modelo": {"type": "string", "enum": [str(m) for m in ModeloV2]},
+            "limite": LIMITE_LOTES,
+            "deslocamento": {"type": "integer", "minimum": 0},
+        },
     ),
     Ferramenta(
         "listar_lotes",
@@ -438,6 +481,55 @@ FERRAMENTAS_DE_ESCRITA: Final = (
         ("idempotencia", "dados"),
         corpo_fixo={"tipo": "carta_correcao"},
         idempotencia="idempotencia",
+    ),
+    Ferramenta(
+        "registrar_evento",
+        "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de "
+        "correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, "
+        "eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do "
+        "`modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
+        "POST",
+        "/v2/{modelo}/documentos/{referencia}/eventos",
+        {
+            "modelo": {"type": "string", "enum": list(EVENTOS_POR_MODELO)},
+            "referencia": REFERENCIA,
+            "tipo": {
+                "type": "string",
+                "enum": sorted({t for tipos in EVENTOS_POR_MODELO.values() for t in tipos}),
+                "description": "; ".join(
+                    f"{modelo}: {', '.join(tipos)}" for modelo, tipos in EVENTOS_POR_MODELO.items()
+                ),
+            },
+            "idempotencia": IDEMPOTENCIA,
+            "dados": DADOS_EVENTO,
+        },
+        ("modelo", "referencia", "tipo", "idempotencia"),
+        ("modelo", "referencia"),
+        ("tipo", "idempotencia", "dados"),
+        idempotencia="idempotencia",
+        tipos_por_modelo=EVENTOS_POR_MODELO,
+    ),
+    Ferramenta(
+        "emitir_nfse_municipal",
+        "ESCRITA: emite a NFS-e por POST /v1/emissoes, a rota que segue a configuração fiscal do tenant (o "
+        "município pelo ABRASF quando o tenant está configurado assim). Tem efeito fiscal. Idempotente por "
+        "`pedido.idempotency_key`, enviada no header `Idempotency-Key`.",
+        "POST",
+        "/v1/emissoes",
+        {
+            "pedido": {
+                "type": "object",
+                "description": (
+                    "corpo de `POST /v1/emissoes` como no OpenAPI (`EmissaoIn`); `idempotency_key` (8 a 128 "
+                    "caracteres) é a chave de idempotência: a mesma chave com o mesmo corpo devolve a emissão "
+                    "já feita, sem transmitir de novo"
+                ),
+            }
+        },
+        ("pedido",),
+        corpo_inteiro="pedido",
+        idempotencia="pedido.idempotency_key",
+        cabecalho_idempotencia=True,
     ),
     Ferramenta(
         "inutilizar_numeracao",
