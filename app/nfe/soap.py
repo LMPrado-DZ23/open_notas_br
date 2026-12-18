@@ -26,6 +26,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.servicos_soap import ServicoSoap
+from app.core.xml_seguro import parser_endurecido
 
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
 #: SOAP 1.1 — exigido pelos `.asmx` de NF-e/NFC-e do SVRS. Medido em 2026-11 com o código do projeto
@@ -80,7 +81,8 @@ def envelopar(xml_fiscal: bytes, servico: ServicoSoap) -> bytes:
     documento vai como **texto** (GZip + Base64) do elemento de dados.
     """
     try:
-        dados = etree.fromstring(xml_fiscal)
+        # CDATA preservado: o QR Code da DC-e tem de chegar em CDATA (Anexo I, ZX02-10, rejeição 813).
+        dados = etree.fromstring(xml_fiscal, parser_endurecido(manter_cdata=True))
     except etree.XMLSyntaxError as exc:
         raise ErroSOAP(f"XML fiscal inválido: {exc}") from exc
 

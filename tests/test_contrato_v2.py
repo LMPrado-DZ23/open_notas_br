@@ -75,13 +75,17 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
         "cteos",
         "cte-simplificado",
         "mdfe",
+        "bpe",
+        "bpe-tm",
+        "bpe-ta",
         "nfcom",
         "nfag",
         "nfgas",
         "nf3e",
+        "dce",
     }
     # ONB-210: modelos futuros aparecem com motor desligado, sem rota que finja funcionar.
-    for futuro in ("bpe", "gtve", "dce"):
+    for futuro in ("gtve",):
         assert por_modelo[futuro]["motor_v2"] is False
         assert por_modelo[futuro]["ambientes"] == []
     cancelamento = next(e for e in por_modelo["nfe"]["eventos"] if e["tipo"] == "cancelamento")
@@ -90,7 +94,7 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert por_modelo["nfe"]["producao_habilitada"] is False
 
 
-@pytest.mark.parametrize("modelo", ["nfse-municipal", "dce", "bpe", "gtve"])
+@pytest.mark.parametrize("modelo", ["nfse-municipal", "gtve"])
 async def test_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
     cab = tenant_pronto["cabecalho"]
     corpo = pedido()

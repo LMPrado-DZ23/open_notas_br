@@ -418,6 +418,851 @@
       ]
     },
     {
+      "name": "bpe",
+      "item": [
+        {
+          "name": "Gera e assina um BP-e em homologação (não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\",\n  \"contingencia\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Situação gravada do BP-e (sem ir ao autorizador)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}",
+                "consultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}/dabpe",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}",
+                "dabpe"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (bpeProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe/{chave}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe",
+                "{chave}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "bpe-ta",
+      "item": [
+        {
+          "name": "Gera e assina um BP-e TA em homologação (não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\",\n  \"contingencia\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação gravada do BP-e TA",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a situação do BP-e TA no autorizador e completa a prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "consultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DABPE em PDF (Anexo II do MOC); sem protocolo, com a marca de sem valor fiscal",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/dabpe",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "dabpe"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra evento do BP-e TA (ajuste_bpe_ta, cancelamento, cancelamento_confirmacao_embarque, cancelamento_vinculacao, confirmacao_embarque, fornecimento_nao_realizado, nao_embarque, vinculacao_pagamento) e grava o procEventoBPe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Eventos do BP-e TA gravados aqui, com a prova (procEventoBPe) quando houver",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/protocolo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "protocolo"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "BPeTA assinado, como foi transmitido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-ta/{chave}/xml-assinado",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-ta",
+                "{chave}",
+                "xml-assinado"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "bpe-tm",
+      "item": [
+        {
+          "name": "Gera e assina um BP-e TM em homologação (não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\",\n  \"contingencia\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação gravada do BP-e TM",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a situação do BP-e TM no autorizador e completa a prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/{chave}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "{chave}",
+                "consultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Registra evento do BP-e TM (cancelamento, cancelamento_vinculacao, vinculacao_pagamento) e grava o procEventoBPe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Eventos do BP-e TM gravados aqui, com a prova (procEventoBPe) quando houver",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado do BP-e TM com o protocolo (bpeTMProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/bpe-tm/{chave}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "bpe-tm",
+                "{chave}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "cadastro",
       "item": [
         {
@@ -1846,7 +2691,7 @@
           }
         },
         {
-          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG ou DANFGas do documento em contingência",
+          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas ou DABPE do documento em contingência",
           "request": {
             "method": "GET",
             "header": [
@@ -1910,6 +2755,859 @@
     {
       "name": "contrato-v2",
       "item": [
+        {
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado do BP-e com prova, sem ir à autoridade",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos do BP-e com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/protocolo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "protocolo"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "BPeTA assinado, como foi transmitido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-ta/documentos/{referencia}/xml-assinado",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-ta",
+                "documentos",
+                "{referencia}",
+                "xml-assinado"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado do BP-e com prova, sem ir à autoridade",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos do BP-e com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (bpeTMProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe-tm/documentos/{referencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe-tm",
+                "documentos",
+                "{referencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado do BP-e com prova, sem ir à autoridade",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos do BP-e com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (bpeProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/bpe/documentos/{referencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "bpe",
+                "documentos",
+                "{referencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
         {
           "name": "O que cada modelo faz no contrato v2",
           "request": {
@@ -2887,6 +4585,325 @@
               "path": [
                 "v2",
                 "cteos",
+                "documentos",
+                "{referencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos"
+              ]
+            },
+            "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emissor\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado da DC-e com prova, sem ir à autoridade",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos da DC-e com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem evento listado, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`."
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoDCe, ONB-052)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (dceProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/dce/documentos/{referencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "dce",
                 "documentos",
                 "{referencia}",
                 "xml"
@@ -5793,6 +7810,277 @@
       ]
     },
     {
+      "name": "dce",
+      "item": [
+        {
+          "name": "Gera e assina uma DC-e em homologação (não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce"
+              ]
+            },
+            "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emissor\": {},\n  \"documento\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "emitir"
+              ]
+            },
+            "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serie\": 1,\n  \"dhEmi\": \"\",\n  \"emissor\": {},\n  \"documento\": {},\n  \"ambiente\": \"homologacao\",\n  \"contingencia_offline\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Situação gravada da DC-e (sem ir ao autorizador)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/{chave}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "{chave}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/{chave}/cancelar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "{chave}",
+                "cancelar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/{chave}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "{chave}",
+                "consultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "DACE em PDF (completa ou resumida); sem protocolo, com a marca de sem valor fiscal ou de contingência",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/{chave}/dace",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "{chave}",
+                "dace"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (dceProc)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/dce/{chave}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "dce",
+                "{chave}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "emissao",
       "item": [
         {
@@ -6712,6 +9000,689 @@
               "path": [
                 "v1",
                 "eu"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "integra-contador",
+      "item": [
+        {
+          "name": "Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/consultas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "consultas"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"autor\": \"\",\n  \"pedido\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/consumo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "consumo"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/emissoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "emissoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"autor\": \"\",\n  \"pedido\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação e prova de uma declaração ou guia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/operacoes/{operacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "operacoes",
+                "{operacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Decide a operação sem desfecho consultando a Receita; nunca reenvia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "operacoes",
+                "{operacao_id}",
+                "reconciliar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/das",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "das"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"tipo\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"data_consolidacao\": \"\",\n  \"numero_processo\": 0,\n  \"tributos\": [\n    {}\n  ],\n  \"prorrogacao_especial\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Extrato do DAS, em PDF base64 (CONSEXTRATO16)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/das/{numero_das}/extrato",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "das",
+                "{numero_das}",
+                "extrato"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"tipo\": \"\",\n  \"declaracao\": {},\n  \"conferencia\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/calculo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "calculo"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"tipo\": \"\",\n  \"declaracao\": {},\n  \"conferencia\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/ultima",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "ultima"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "{numero_declaracao}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/procuradores/termo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "procuradores",
+                "termo"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"procurador\": \"\",\n  \"contribuinte\": \"\",\n  \"xml_base64\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/transmissoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "transmissoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"autor\": \"\",\n  \"pedido\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contratante_cnpj\": \"\",\n  \"consumer_key\": \"\",\n  \"consumer_secret\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Apaga a credencial do Integra Contador; idempotente",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/limites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "limites"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"janela\": \"\",\n  \"teto_requisicoes\": 0,\n  \"orcamento_centavos\": 0,\n  \"aviso_percentual\": 80\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Teto e orçamento do Integra Contador definidos pelo dono",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/limites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "limites"
               ]
             },
             "description": ""

@@ -39,11 +39,27 @@ class TestFontes:
         manifesto = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
         por_arquivo = {f["arquivo"]: f for f in manifesto["fontes"] if "arquivo" in f}
         fontes = rejeicoes.fontes()
-        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe", "nfcom", "nfag", "nfgas", "nfse"}
+        assert {f["id"] for f in fontes} == {
+            "nfe",
+            "cte",
+            "mdfe",
+            "bpe",
+            "nfcom",
+            "nfag",
+            "nfgas",
+            "dce",
+            "nfse",
+        }
         for fonte in fontes:
-            conteudo = (RAIZ / fonte["arquivo"]).read_bytes()
-            assert hashlib.sha256(conteudo).hexdigest() == fonte["sha256"]
-            assert por_arquivo[fonte["arquivo"]]["sha256"] == fonte["sha256"]
+            for arquivo in (fonte, *fonte.get("complementos", ())):
+                conteudo = (RAIZ / arquivo["arquivo"]).read_bytes()
+                assert hashlib.sha256(conteudo).hexdigest() == arquivo["sha256"]
+                assert por_arquivo[arquivo["arquivo"]]["sha256"] == arquivo["sha256"]
+        dce = next(f for f in fontes if f["id"] == "dce")
+        assert [Path(c["arquivo"]).name for c in dce["complementos"]] == [
+            "Manual-DC-e-Viso-Geral.pdf",
+            "NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf",
+        ]
 
     def test_reextrair_os_pdfs_reproduz_o_arquivo_versionado(self) -> None:
         versionado = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
@@ -67,6 +83,17 @@ class TestFontes:
             ("67", "204", "Duplicidade de CTe"),
             ("58", "204", "Duplicidade de MDFe"),
             ("58", "247", "Sigla da UF do Emitente diverge da UF autorizadora"),
+            # BP-e (MOC 1.00b §8.2), lido pela posição: sem ela, 218 e 215 saíam trocadas (pdftotext).
+            ("63", "215", "Falha no schema XML"),
+            ("63", "218", "BP-e já está cancelado na base de dados da SEFAZ."),
+            ("63", "224", "BP-e já está substituído na base de dados da SEFAZ."),
+            (
+                "63",
+                "458",
+                "UF e Município de início e fim da viagem do BP-e substituto devem ser iguais aos "
+                "informados no BP-e substituído",
+            ),
+            ("63", "539", "Duplicidade de BP-e, com diferença na Chave de Acesso"),
             ("62", "204", "Duplicidade de NFCom"),
             ("62", "203", "Emissor não habilitado para emissão da NFCom"),
             ("76", "204", "Duplicidade de NFGas"),
@@ -101,9 +128,11 @@ class TestFontes:
     def test_codigo_ou_modelo_fora_da_fonte_nao_existe(self) -> None:
         assert rejeicoes.buscar("55", "000") is None
         assert rejeicoes.buscar("57", "999") is None
-        assert rejeicoes.buscar("99", "204") is None
-        assert rejeicoes.listar(modelo="99") == []
-        assert rejeicoes.fonte_do_modelo("99") is None
+        assert rejeicoes.buscar("64", "204") is None
+        assert rejeicoes.listar(modelo="64") == []
+        assert rejeicoes.fonte_do_modelo("64") is None
+        # A DC-e (99) tem fonte; o 204 da NF-e não existe nela.
+        assert rejeicoes.fonte_do_modelo("99") == "dce" and rejeicoes.buscar("99", "204") is None
 
 
 class TestRegras:
@@ -139,8 +168,8 @@ class TestRegras:
         chaves = [(r["fonte"], r["codigo"]) for r in dados["rejeicoes"]]
         assert len(chaves) == len(set(chaves))
         por_fonte = {r["fonte"]: r["mensagem"] for r in dados["rejeicoes"] if r["codigo"] == "204"}
-        assert set(por_fonte) == {"nfe", "cte", "mdfe", "nfcom", "nfag", "nfgas"}
-        assert len(set(por_fonte.values())) == 6
+        assert set(por_fonte) == {"nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas"}
+        assert len(set(por_fonte.values())) == 7
 
     def test_codigo_com_regras_diferentes_nao_perde_nenhuma(self) -> None:
         dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
@@ -181,10 +210,13 @@ class TestOrientacao:
         consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
         assert {(r.fonte, r.codigo) for r in consultar} == {
             (fonte, codigo)
-            for fonte in ("nfe", "cte", "mdfe", "nfcom", "nfag", "nfgas")
+            for fonte in ("nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas")
             for codigo in ("204", "539")
-        }
-        assert all("Duplicidade" in r.mensagem for r in consultar)
+        } | {("dce", "451"), ("dce", "452"), ("dce", "453")}
+        # 453 da DC-e não diz "Duplicidade": é a mesma DC-e já cancelada na base (Anexo I, B06-30).
+        assert all(
+            "Duplicidade" in r.mensagem for r in consultar if (r.fonte, r.codigo) != ("dce", "453")
+        )
 
     @pytest.mark.parametrize(
         ("modelo", "codigo", "classe", "retentavel"),
@@ -209,6 +241,12 @@ class TestOrientacao:
             ("58", "656", "CORRIGIR_PEDIDO", False),
             ("nfse-nacional", "E1200", "CORRIGIR_PEDIDO", False),
             ("57", "999", None, None),
+            # DC-e (ADR 0030): duplicidade e serviço paralisado pelo manual; o resto, corrigir.
+            ("99", "452", "CONSULTAR_SITUACAO", False),
+            ("99", "453", "CONSULTAR_SITUACAO", False),
+            ("99", "108", "ESPERAR", True),
+            ("99", "812", "CORRIGIR_PEDIDO", False),
+            ("99", "573", "CORRIGIR_PEDIDO", False),
         ],
     )
     def test_classe_por_codigo_e_por_fonte(self, modelo, codigo, classe, retentavel) -> None:
@@ -220,10 +258,14 @@ class TestOrientacao:
         assert (achada.classe.nome, achada.retentavel) == (classe, retentavel)
         assert achada.acao.strip()
 
-    def test_so_a_nfe_tem_espera_e_a_mensagem_justifica(self) -> None:
+    def test_so_nfe_e_dce_tem_espera_e_a_mensagem_justifica(self) -> None:
         esperam = {r.codigo for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR}
-        assert esperam == rejeicoes.ESPERA_NFE
-        assert {r.fonte for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR} == {"nfe"}
+        assert esperam == rejeicoes.ESPERA_NFE | rejeicoes.ESPERA_DCE
+        # A DC-e tem os seus 108/109 (Visão Geral K03/K04); 656 é só da NF-e.
+        assert {r.fonte for r in rejeicoes.listar() if r.classe is rejeicoes.ESPERAR} == {
+            "nfe",
+            "dce",
+        }
         assert "Paralisado" in rejeicoes.buscar("55", "108").mensagem  # type: ignore[union-attr]
         assert "Consumo indevido" in rejeicoes.buscar("55", "656").mensagem  # type: ignore[union-attr]
 
@@ -285,10 +327,10 @@ class TestRotas:
         ausente = await cliente.get("/v1/rejeicoes/57/999", headers=cabecalho)
         assert ausente.status_code == 404
         assert ausente.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
-        sem_tabela = await cliente.get("/v1/rejeicoes/99/204", headers=cabecalho)
+        sem_tabela = await cliente.get("/v1/rejeicoes/64/204", headers=cabecalho)
         assert sem_tabela.status_code == 422
         assert sem_tabela.json()["codigo"] == "PEDIDO_INVALIDO"
-        lista = await cliente.get("/v1/rejeicoes?modelo=99", headers=cabecalho)
+        lista = await cliente.get("/v1/rejeicoes?modelo=64", headers=cabecalho)
         assert lista.status_code == 422
 
     async def test_lista_filtra_por_modelo_tipo_e_retentabilidade(self, cliente, cabecalho) -> None:
@@ -327,3 +369,46 @@ def test_schemas_novos_nao_renomeiam_os_publicados_por_colisao() -> None:
         if n.startswith(("app__api__v1__rejeicoes", "app__api__v1__capacidades"))
     ]
     assert "FonteOut" in esquemas and not colididos, colididos
+
+
+class TestTabelaDoBpe:
+    """MOC BP-e 1.00b, Visão Geral, §8.2: tabela lida pela posição na página, com contagem e amostra conferidas."""
+
+    ARQUIVO = RAIZ / "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf"
+
+    def test_contagem_confere_com_o_layout_e_cada_codigo_aparece_uma_vez(self) -> None:
+        itens = extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+        codigos = [item["codigo"] for item in itens]
+        assert len(itens) == extrair_rejeicoes.contar_tabela_bpe(self.ARQUIVO) == 182
+        assert len(set(codigos)) == len(codigos) and codigos == sorted(codigos)
+        resultados = [i["codigo"] for i in itens if i["tipo"] == "resultado"]
+        assert resultados == [
+            "100", "101", "102", "107", "108", "109", "134", "135", "136", "137", "138", "150"
+        ]  # fmt: skip
+
+    def test_mensagem_de_duas_linhas_e_complemento_fora(self) -> None:
+        por_codigo = {
+            i["codigo"]: i["mensagem"] for i in extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+        }
+        assert por_codigo["460"] == (
+            "Passageiro do BP-e substituto deve ser igual ao informado no BP-e substituído para "
+            "operação de remarcação"
+        )
+        assert por_codigo["204"] == "Duplicidade de BP-e"
+        assert por_codigo["205"] == "Emitente em situação irregular perante o Fisco"
+
+    def test_classes_do_bpe(self) -> None:
+        assert rejeicoes.buscar("63", "100").classe.nome == "RESULTADO"
+        assert rejeicoes.buscar("63", "204").classe.nome == "CONSULTAR_SITUACAO"
+        assert rejeicoes.buscar("63", "999").classe.nome == "NAO_CATALOGADO"
+        assert rejeicoes.buscar("63", "215").classe.nome == "CORRIGIR_PEDIDO"
+
+    def test_pdf_sem_o_fim_da_secao_e_recusado(self, monkeypatch) -> None:
+        monkeypatch.setattr(extrair_rejeicoes, "_FIM_BPE", __import__("re").compile("^nunca$"))
+        with pytest.raises(ValueError, match=r"8\.3"):
+            extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+
+    def test_contagem_divergente_derruba_a_extracao(self, monkeypatch) -> None:
+        monkeypatch.setattr(extrair_rejeicoes, "contar_tabela_bpe", lambda arquivo: 0)
+        with pytest.raises(ValueError, match="não confere"):
+            extrair_rejeicoes.montar()

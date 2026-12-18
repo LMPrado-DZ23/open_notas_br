@@ -99,6 +99,30 @@ async def test_422_do_csrt_nunca_ecoa_o_csrt(cliente, tenant_pronto, caplog, cor
     assert all({"loc", "msg", "type"} <= set(erro) for erro in resposta.json()["errors"])
 
 
+CPF_DA_DCE = "11144477735"
+
+
+@pytest.mark.parametrize("rota", ["/v1/dce", "/v1/dce/emitir", "/v2/dce/documentos"])
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        {"documento": {"emit": {"CPF": CPF_DA_DCE}}},
+        {"documento": {"emit": {"CPF": CPF_DA_DCE + "0"}}, "serie": 1},
+        {"documento": {"dest": {"CPF": int(CPF_DA_DCE), "extra": CPF_DA_DCE}}},
+    ],
+    ids=["campo_faltando", "cpf_longo", "cpf_numero"],
+)
+async def test_422_da_dce_nunca_ecoa_o_cpf(cliente, tenant_pronto, caplog, rota, corpo) -> None:
+    """Remetente e destinatário da DC-e costumam ser pessoas físicas (ADR 0030)."""
+    caplog.set_level(logging.DEBUG)
+    resposta = await cliente.post(
+        rota, json=corpo, headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "idem-dce-422"}
+    )
+    _sem_eco(resposta, CPF_DA_DCE)
+    assert CPF_DA_DCE not in caplog.text
+    assert all({"loc", "msg", "type"} <= set(erro) for erro in resposta.json()["errors"])
+
+
 CREDENCIAL_ROTA = "/v1/credenciais-municipais"
 
 

@@ -36,6 +36,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.bpe import servico as bpe_servico
+from app.bpe.variante import TA, TM, da_raiz
 from app.certificates import service as certificados
 from app.certificates.cofre import ErroCertificado
 from app.contingencia import consulta, desfecho, regras
@@ -93,12 +95,14 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "63": ("bpe", "dabpe", "bpeProc", "http://www.portalfiscal.inf.br/bpe", "1.00"),
     # DF-e do núcleo comum (NFCom, NFAg, NFGás): o documento auxiliar do perfil.
     **{
         modelo: (perfil.slug, perfil.formato_pdf, perfil.proc, perfil.ns, perfil.versao)
         for modelo, perfil in NUCLEO.items()
     },
     "66": ("nf3e", "danf3e", "nf3eProc", "http://www.portalfiscal.inf.br/nf3e", "1.00"),
+    "99": ("dce", "dace", "dceProc", "http://www.portalfiscal.inf.br/dce", "1.00"),
 }
 
 
@@ -127,6 +131,13 @@ async def _linha(db: AsyncSession, tenant: Tenant, chave: str, *, para_atualizar
             detalhe="não há documento em contingência com esta chave para o tenant",
         )
     return linha
+
+
+def _slug_do_modelo(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
+    """Slug de `producao_modelos`: o do modelo, e no 63 o da variante (BP-e normal, TM ou TA) pela raiz do XML."""
+    if linha.modelo == "63":
+        return da_raiz(documento.xml_assinado).slug
+    return modelo_do_codigo(linha.modelo)
 
 
 async def _documento(
@@ -196,7 +207,7 @@ def _concluida_por_outra() -> ErroDeCliente:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "62", "65", "66", "67", "75", "76"] | None = None,
+    modelo: Literal["55", "57", "58", "62", "63", "65", "66", "67", "75", "76", "99"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -263,18 +274,22 @@ async def transmitir(
     contingencia.exigir_sem_envio_vigente(linha)
     # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
     exigir_producao_habilitada(
-        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+        tenant, modelo=_slug_do_modelo(linha, documento), ambiente=ambiente_fiscal(linha.ambiente)
     )
 
     assinado = _xml_assinado(documento)
     perfil = perfil_do_documento(linha.modelo, assinado)
-    url = await contingencia.url_do_servico(
-        db,
-        uf=linha.uf,
-        modelo=linha.modelo,
-        ambiente=linha.ambiente,
-        servico=perfil.servico,
-        rotulo=f"autorização de {perfil.rotulo}",
+    url = (
+        perfil.endereco(linha.ambiente)
+        if perfil.endereco is not None
+        else await contingencia.url_do_servico(
+            db,
+            uf=linha.uf,
+            modelo=linha.modelo,
+            ambiente=linha.ambiente,
+            servico=perfil.servico,
+            rotulo=f"autorização de {perfil.rotulo}",
+        )
     )
 
     # Envio anterior sem desfecho (queda, 204 ou processo que caiu no meio): o documento pode estar autorizado.
@@ -504,7 +519,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
 
 @router.get(
     "/{chave}/representacao",
-    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG ou DANFGas do documento em contingência",
+    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas ou DABPE do documento em contingência",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},
@@ -517,7 +532,10 @@ async def representacao(
     chave: ChaveDaContingencia,
     via: Literal["consumidor", "estabelecimento"] = Query(
         default="consumidor",
-        description="NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4)",
+        description=(
+            "NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b "
+            "Anexo II §2.2.10)"
+        ),
     ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -525,15 +543,29 @@ async def representacao(
     linha = await _linha(db, tenant, chave)
     documento = await _documento(db, linha)
     tipo, formato, raiz, ns, versao = _REPRESENTACAO[linha.modelo]
-    if via == "estabelecimento" and linha.modelo != "65":
+    if via == "estabelecimento" and linha.modelo not in ("65", "63"):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="a 2ª via 'do estabelecimento' é só da NFC-e off-line (MOC 7.0 Anexo IV §4)",
+            detalhe=(
+                "a 2ª via 'do estabelecimento' é só da NFC-e e do BP-e off-line (MOC 7.0 Anexo IV §4; MOC BP-e "
+                "1.00b Anexo II §2.2.10)"
+            ),
+        )
+    if linha.modelo == "63" and da_raiz(documento.xml_assinado) is TM:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe=(
+                "o BP-e TM não tem documento auxiliar: o leiaute da NT BP-e 2020.002 v1.01 não tem o QR Code "
+                "que a Divisão X do Anexo II do MOC exige"
+            ),
         )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")
     epec = contingencia.epec_registro(linha)
-    if documento.xml_autorizado:
+    if documento.xml_autorizado and linha.modelo == "63":
+        # No BP-e TA o autorizado é só o `protBPe` (sem processado): o DABPE lê o assinado com o protocolo ao lado.
+        xml = bpe_servico.xml_da_representacao(documento)
+    elif documento.xml_autorizado:
         xml = documento.xml_autorizado.encode("utf-8")
     elif not regra.transmissao_posterior:
         raise ErroDeCliente(
@@ -549,6 +581,9 @@ async def representacao(
             ),
             proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
         )
+    elif linha.modelo == "63" and da_raiz(documento.xml_assinado) is TA:
+        # O BP-e TA não tem XSD de processado: o DABPE sai do assinado, que é o que o leiaute dá.
+        xml = _xml_assinado(documento)
     else:
         xml = _embrulhar(_xml_assinado(documento), raiz, ns, versao)
         if epec is not None:

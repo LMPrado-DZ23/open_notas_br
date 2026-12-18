@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -568,6 +569,64 @@ class Cliente:
             )
         )
 
+    # --- DC-e (modelo 99) -------------------------------------------------------------------------
+
+    def gerar_dce(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML."""
+        return self._xml_da_resposta(self._pedir("POST", "/v1/dce", corpo=pedido))
+
+    def emitir_dce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/dce/emitir` — numera, assina e transmite a DC-e (`DCeEmitirIn`).
+
+        A chave de idempotência é obrigatória: repetir a mesma chave devolve a DC-e já gravada, sem novo envio.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/dce/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_dce(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF."""
+        consulta = urllib.parse.urlencode({"uf": uf, "ambiente": ambiente})
+        return self._json(self._pedir("GET", f"/v1/dce/status?{consulta}"))
+
+    def obter_dce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"/v1/dce/{chave}"))
+
+    def xml_dce(self, chave: str) -> bytes:
+        """`GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização)."""
+        return self._xml_da_resposta(self._pedir("GET", f"/v1/dce/{chave}/xml"))
+
+    def dace(self, chave: str, modelo: str = "completa") -> bytes:
+        """`GET /v1/dce/{chave}/dace` — DACE `completa` ou `resumida`, gerada do XML guardado."""
+        consulta = urllib.parse.urlencode({"modelo": modelo})
+        resposta = self._pedir("GET", f"/v1/dce/{chave}/dace?{consulta}")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def consultar_dce(self, chave: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v1/dce/{chave}/consultar"))
+
+    def cancelar_dce(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/cancelar` — evento 110111; `aceito` só com o `procEventoDCe` gravado."""
+        return self._json(
+            self._pedir("POST", f"/v1/dce/{chave}/cancelar", corpo={"justificativa": justificativa})
+        )
+
+    @staticmethod
+    def _xml_da_resposta(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     # --- NFC-e (modelo 65) ------------------------------------------------------------------------
 
     def gerar_nfce(self, pedido: dict[str, Any]) -> dict[str, Any]:
@@ -1117,7 +1176,7 @@ class Cliente:
         """`POST /v2/{modelo}/documentos` — emite um documento de qualquer modelo com motor no v2.
 
         `modelo` é o do contrato (`nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado`, `mdfe`,
-        `nfcom`, `nfag`, `nfgas`, `nf3e`). A
+        `nfcom`, `nfag`, `nfgas`, `nf3e`, `dce`, `bpe`, `bpe-tm`, `bpe-ta`). A
         `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
         mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
         """
@@ -1217,6 +1276,285 @@ class Cliente:
                 f"/v1/transportes/status?documento={documento}&uf={uf}&ambiente={ambiente}",
             )
         )
+
+    # --- Integra Contador (ADR 0042) --------------------------------------------------------------
+
+    def gravar_credencial_integra(
+        self, *, contratante_cnpj: str, consumer_key: str, consumer_secret: str
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/credencial` — só do dono do tenant; o segredo nunca volta."""
+        corpo = {
+            "contratante_cnpj": contratante_cnpj,
+            "consumer_key": consumer_key,
+            "consumer_secret": consumer_secret,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/credencial", corpo=corpo))
+
+    def credencial_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/credencial` — `configurada` e o CNPJ do contratante."""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/credencial"))
+
+    def apagar_credencial_integra(self) -> None:
+        """`DELETE /v1/me/integra-contador/credencial` — idempotente."""
+        self._pedir("DELETE", "/v1/me/integra-contador/credencial")
+
+    def _consulta_integra(self, caminho: str, **query: str | None) -> dict[str, Any]:
+        texto = urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
+        return self._json(self._pedir("GET", f"/v1/integra-contador/pgdasd/{caminho}?{texto}"))
+
+    def declaracoes_pgdasd(
+        self,
+        contribuinte: str,
+        *,
+        ambiente: str,
+        ano_calendario: str | None = None,
+        periodo_apuracao: str | None = None,
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período."""
+        return self._consulta_integra(
+            "declaracoes",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            ano_calendario=ano_calendario,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def ultima_declaracao_pgdasd(
+        self, contribuinte: str, periodo_apuracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/ultima` — declaração e recibo em PDF base64."""
+        return self._consulta_integra(
+            "declaracoes/ultima",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def declaracao_pgdasd(
+        self, contribuinte: str, numero_declaracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`"""
+        return self._consulta_integra(
+            f"declaracoes/{numero_declaracao}", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def extrato_das_pgdasd(
+        self, contribuinte: str, numero_das: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`"""
+        return self._consulta_integra(
+            f"das/{numero_das}/extrato", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def calcular_declaracao_pgdasd(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir."""
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/pgdasd/declaracoes/calculo", corpo=pedido)
+        )
+
+    def _escrita_integra(
+        self, caminho: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        if not idempotency_key:
+            raise ValueError(
+                "idempotency_key é obrigatória: é o que impede ato duplicado na Receita"
+            )
+        resposta = self._pedir(
+            "POST", caminho, corpo=pedido, cabecalhos={"Idempotency-Key": idempotency_key}
+        )
+        return self._json(resposta)
+
+    def declarar_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita.
+
+        Repetir a mesma chave nunca transmite de novo. 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+        `reconciliar_operacao_integra`, nunca outro envio.
+        """
+        return self._escrita_integra(
+            "/v1/integra-contador/pgdasd/declaracoes", pedido, idempotency_key
+        )
+
+    def gerar_das_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/das` — DAS mensal, de cobrança, de processo ou avulso."""
+        return self._escrita_integra("/v1/integra-contador/pgdasd/das", pedido, idempotency_key)
+
+    def operacao_integra(self, operacao_id: str) -> dict[str, Any]:
+        """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
+        return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
+
+    def gravar_limites_integra(
+        self,
+        *,
+        janela: str,
+        teto_requisicoes: int,
+        orcamento_centavos: int,
+        aviso_percentual: int = 80,
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/limites` — teto e orçamento por janela (D37); sem eles, produção não chama."""
+        corpo = {
+            "janela": janela,
+            "teto_requisicoes": teto_requisicoes,
+            "orcamento_centavos": orcamento_centavos,
+            "aviso_percentual": aviso_percentual,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/limites", corpo=corpo))
+
+    def limites_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/limites`"""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/limites"))
+
+    def consumo_integra(self) -> dict[str, Any]:
+        """`GET /v1/integra-contador/consumo` — uso da janela contra o teto e o orçamento."""
+        return self._json(self._pedir("GET", "/v1/integra-contador/consumo"))
+
+    def enviar_termo_procurador_integra(
+        self, *, ambiente: str, procurador: str, contribuinte: str, xml_base64: str
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/procuradores/termo` — o termo assinado vai como veio; o token fica selado."""
+        corpo = {
+            "ambiente": ambiente,
+            "procurador": procurador,
+            "contribuinte": contribuinte,
+            "xml_base64": xml_base64,
+        }
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/procuradores/termo", corpo=corpo)
+        )
+
+    def consultar_integra(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/consultas` — `pedido.pedido.servico` é o idServico do catálogo."""
+        return self._json(self._pedir("POST", "/v1/integra-contador/consultas", corpo=pedido))
+
+    def transmitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime) com confirmação."""
+        return self._escrita_integra("/v1/integra-contador/transmissoes", pedido, idempotency_key)
+
+    def emitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso, com idempotência."""
+        return self._escrita_integra("/v1/integra-contador/emissoes", pedido, idempotency_key)
+
+    def reconciliar_operacao_integra(
+        self, operacao_id: str, *, liberar_reenvio: bool = False
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia.
+
+        Sem declaração ou DAS novo no índice a operação continua aberta (com `aviso`): ausência na consulta não
+        prova que a Receita não recebeu. `liberar_reenvio=True` é a decisão explícita de quem opera, depois de
+        conferir no portal, e só vale para operação `indeterminada`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+                corpo={"liberar_reenvio": liberar_reenvio},
+            )
+        )
+
+    # --- BP-e (modelo 63): normal, TM e TA --------------------------------------------------------
+
+    #: Rota de cada variante: `bpe` (normal), `bpe-tm` (transporte metropolitano) e `bpe-ta` (transporte aéreo).
+    VARIANTES_BPE: Final = ("bpe", "bpe-tm", "bpe-ta")
+
+    @classmethod
+    def _rota_bpe(
+        cls, variante: str, so_em: tuple[str, ...] | None = None, *, o_que: str = ""
+    ) -> str:
+        """`/v1/<variante>`; recusa variante desconhecida e operação que a variante não tem (sem ir à rede)."""
+        if variante not in cls.VARIANTES_BPE:
+            raise ValueError(
+                f"variante do BP-e desconhecida: {variante!r} (use {cls.VARIANTES_BPE})"
+            )
+        if so_em is not None and variante not in so_em:
+            raise ValueError(f"{o_que} não existe no {variante}; existe em {so_em}")
+        return f"/v1/{variante}"
+
+    def gerar_bpe(self, variante: str, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/<variante>` — XML assinado em homologação, **sem** transmissão."""
+        return self._xml(self._pedir("POST", self._rota_bpe(variante), corpo=pedido))
+
+    def emitir_bpe(
+        self, variante: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/emitir` — numera, assina e transmite (ou, com `contingencia`, gera off-line).
+
+        A `Idempotency-Key` (8 a 120 caracteres) é obrigatória e é o **único** retry seguro: a mesma chave com o
+        mesmo corpo devolve o mesmo bilhete (`ja_existia: True`); com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de
+        `AUTORIZADOR_INACESSIVEL`, consulte o bilhete (`consultar_bpe`) antes de repetir.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"{self._rota_bpe(variante)}/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_bpe(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (`cStat 107` não autoriza nada)."""
+        return self._json(self._pedir("GET", f"/v1/bpe/status?uf={uf}&ambiente={ambiente}"))
+
+    def obter_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`GET /v1/<variante>/{chave}` — situação gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}"))
+
+    def consultar_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/consultar` — pergunta ao autorizador e completa a prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"{self._rota_bpe(variante)}/{chave}/consultar"))
+
+    def evento_bpe(
+        self, variante: str, chave: str, tipo: str, dados: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona etc.
+
+        Os tipos aceitos dependem da variante (a API recusa com 422 o que ela não tem).
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"{self._rota_bpe(variante)}/{chave}/eventos",
+                corpo={"tipo": tipo, "dados": dados or {}},
+            )
+        )
+
+    def eventos_bpe(self, variante: str, chave: str) -> list[dict[str, Any]]:
+        """`GET /v1/<variante>/{chave}/eventos` — eventos gravados, com a prova."""
+        resposta = self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}/eventos")
+        dados = json.loads(resposta.corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("resposta JSON não é uma lista")
+        return dados
+
+    def xml_bpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/xml` — `bpeProc` (ou `bpeTMProc`) guardado; só no BP-e normal e no TM.
+
+        O BP-e TA não tem XSD de processado: use `protocolo_bpe` e `xml_assinado_bpe`.
+        """
+        rota = self._rota_bpe(variante, ("bpe", "bpe-tm"), o_que="o XML processado")
+        return self._xml(self._pedir("GET", f"{rota}/{chave}/xml"))
+
+    def protocolo_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/protocolo` — `protBPe`, a prova de autorização do BP-e TA."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/protocolo"))
+
+    def xml_assinado_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/xml-assinado` — `BPeTA` assinado, como foi transmitido."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/xml-assinado"))
+
+    def dabpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/dabpe` — DABPE em PDF; o BP-e TM não tem documento auxiliar."""
+        rota = self._rota_bpe(variante, ("bpe", "bpe-ta"), o_que="o DABPE")
+        resposta = self._pedir("GET", f"{rota}/{chave}/dabpe")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    @staticmethod
+    def _xml(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
 
     # --- exportação de XML em lote (ADR 0025) ---------------------------------------------------
 

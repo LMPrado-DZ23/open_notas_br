@@ -23,6 +23,7 @@ import uuid
 
 import pytest
 from app.db.models.tenant import Tenant
+from app.dce import xsd as xsd_dce
 from sqlalchemy import update
 
 from tests import seguranca_rotas
@@ -46,33 +47,53 @@ DOWNLOADS = frozenset(
         "GET /v2/nf3e/documentos/{referencia}/xml",
         "GET /v2/nf3e/documentos/{referencia}/pdf",
         "GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v1/nfcom/{chave}/xml",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v2/nfcom/documentos/{referencia}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v1/nfag/{chave}/xml",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v2/nfag/documentos/{referencia}/xml",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v1/nfgas/{chave}/xml",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v2/nfgas/documentos/{referencia}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/pdf",
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
-        # NFCom, NFAg e NFGás (núcleo comum): XML e documento auxiliar guardados.
-        "GET /v1/nfcom/{chave}/danfecom",
-        "GET /v1/nfcom/{chave}/xml",
-        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
-        "GET /v2/nfcom/documentos/{referencia}/pdf",
-        "GET /v2/nfcom/documentos/{referencia}/xml",
-        "GET /v1/nfag/{chave}/danfag",
-        "GET /v1/nfag/{chave}/xml",
-        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
-        "GET /v2/nfag/documentos/{referencia}/pdf",
-        "GET /v2/nfag/documentos/{referencia}/xml",
-        "GET /v1/nfgas/{chave}/danfgas",
-        "GET /v1/nfgas/{chave}/xml",
-        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
-        "GET /v2/nfgas/documentos/{referencia}/pdf",
-        "GET /v2/nfgas/documentos/{referencia}/xml",
         # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional: rotas literais do v2.
         *(
             f"GET /v2/{modelo}/documentos/{{referencia}}/{arquivo}"
             for modelo in ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
             for arquivo in ("xml", "pdf", "eventos/{tipo}/{sequencia}/xml")
         ),
+        "GET /v1/bpe-ta/{chave}/dabpe",
+        "GET /v1/bpe-ta/{chave}/protocolo",
+        "GET /v1/bpe-ta/{chave}/xml-assinado",
+        "GET /v1/bpe-tm/{chave}/xml",
+        "GET /v1/bpe/{chave}/dabpe",
+        "GET /v1/bpe/{chave}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/pdf",
+        "GET /v2/bpe-ta/documentos/{referencia}/protocolo",
+        "GET /v2/bpe-ta/documentos/{referencia}/xml-assinado",
+        "GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe-tm/documentos/{referencia}/xml",
+        "GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe/documentos/{referencia}/pdf",
+        "GET /v2/bpe/documentos/{referencia}/xml",
+        # DC-e: `dceProc`, DACE e o `procEventoDCe` do cancelamento.
+        "GET /v1/dce/{chave}/dace",
+        "GET /v1/dce/{chave}/xml",
+        "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/dce/documentos/{referencia}/pdf",
+        "GET /v2/dce/documentos/{referencia}/xml",
     }
 )
 #: PDF montado do XML guardado, que no cenário é real: o controle positivo é o PDF, não um erro igual para os dois.
@@ -86,18 +107,48 @@ PDF_DE_XML_REAL = frozenset(
         "GET /v2/nfcom/documentos/{referencia}/pdf",
         "GET /v2/nfag/documentos/{referencia}/pdf",
         "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v1/bpe/{chave}/dabpe",
+        "GET /v1/bpe-ta/{chave}/dabpe",
+        "GET /v2/bpe/documentos/{referencia}/pdf",
+        "GET /v2/bpe-ta/documentos/{referencia}/pdf",
+        "GET /v1/dce/{chave}/dace",
+        "GET /v2/dce/documentos/{referencia}/pdf",
     }
 )
+#: XML guardado do BP-e, do TM e do TA (assinado, autorizado ou o `protBPe`): o documento do cenário traz a prova de
+#: autorização, então o controle positivo é o XML do dono e o mesmo para o vinculado.
+XML_DE_BPE = frozenset(
+    {
+        "GET /v1/bpe/{chave}/xml",
+        "GET /v1/bpe-tm/{chave}/xml",
+        "GET /v1/bpe-ta/{chave}/protocolo",
+        "GET /v1/bpe-ta/{chave}/xml-assinado",
+        "GET /v2/bpe/documentos/{referencia}/xml",
+        "GET /v2/bpe-tm/documentos/{referencia}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/protocolo",
+        "GET /v2/bpe-ta/documentos/{referencia}/xml-assinado",
+    }
+)
+#: XML guardado da DC-e, também real no cenário: o arquivo entregue é a prova, válida no XSD oficial.
+XSD_DO_XML_REAL = {
+    "GET /v1/dce/{chave}/xml": "procDCe_v1.00.xsd",
+    "GET /v2/dce/documentos/{referencia}/xml": "procDCe_v1.00.xsd",
+    "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": "procEventoDCe_v1.00.xsd",
+}
 _GERACAO = frozenset(
     {
+        "POST /v1/nfag",
+        "POST /v1/nfcom",
+        "POST /v1/nfgas",
         "POST /v1/representacoes",
         "POST /v1/transportes/cte",
         "POST /v1/transportes/cte-os",
         "POST /v1/transportes/cte-simplificado",
         "POST /v1/transportes/mdfe",
-        "POST /v1/nfcom",
-        "POST /v1/nfag",
-        "POST /v1/nfgas",
+        "POST /v1/bpe",
+        "POST /v1/bpe-ta",
+        "POST /v1/bpe-tm",
+        "POST /v1/dce",
     }
 )
 #: ZIP da exportação em lote (ADR 0025): isolado **por solicitante**, não só por tenant — o vinculado enxerga só o
@@ -153,7 +204,7 @@ class TestInventario:
 
     def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
         assert set(CASOS) >= DOWNLOADS | _POR_SOLICITANTE
-        assert DOWNLOADS >= PDF_DE_XML_REAL
+        assert PDF_DE_XML_REAL | XML_DE_BPE | set(XSD_DO_XML_REAL) <= DOWNLOADS
 
 
 class TestDownloadPorConsumidor:
@@ -196,6 +247,12 @@ class TestDownloadPorConsumidor:
         if rota in PDF_DE_XML_REAL:
             assert do_dono.status_code == 200, (rota, do_dono.text)
             assert do_dono.content.startswith(b"%PDF")
+        if rota in XML_DE_BPE:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            assert do_dono.content.lstrip().startswith(b"<")
+        if rota in XSD_DO_XML_REAL:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            xsd_dce.validar(do_dono.content, XSD_DO_XML_REAL[rota])
 
 
 class TestExportacao:

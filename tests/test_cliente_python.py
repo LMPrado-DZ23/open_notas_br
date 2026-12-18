@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import ClassVar
 
 import pytest
 
@@ -126,6 +127,36 @@ class TestRotas:
             _cliente(TransporteFalso(corpo=b"{}")).xml_nf3e("4" * 44)
         with pytest.raises(ErroDeRede, match="PDF"):
             _cliente(TransporteFalso(corpo=b"{}")).danf3e("4" * 44)
+
+    def test_dce_exige_a_chave_e_chama_as_rotas(self) -> None:
+        transporte = TransporteFalso(corpo={"autorizado": True})
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.emitir_dce({"serie": 1}, "")
+        assert transporte.chamadas == []
+        cliente.emitir_dce({"serie": 1}, "pedido-1")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+        cliente.status_dce("PR")
+        cliente.obter_dce("4" * 44)
+        cliente.consultar_dce("4" * 44)
+        cliente.cancelar_dce("4" * 44, "x" * 15)
+        base = "/v1/dce/" + "4" * 44
+        assert [(c["metodo"], c["url"][c["url"].index("/v1/") :]) for c in transporte.chamadas] == [
+            ("POST", "/v1/dce/emitir"),
+            ("GET", "/v1/dce/status?uf=PR&ambiente=homologacao"),
+            ("GET", base),
+            ("POST", f"{base}/consultar"),
+            ("POST", f"{base}/cancelar"),
+        ]
+
+    def test_dce_xml_e_dace_recusam_outro_conteudo(self) -> None:
+        assert _cliente(TransporteFalso(corpo=b"<DCe/>")).gerar_dce({"serie": 1}) == b"<DCe/>"
+        assert _cliente(TransporteFalso(corpo=b"<dceProc/>")).xml_dce("4" * 44) == b"<dceProc/>"
+        assert _cliente(TransporteFalso(corpo=b"%PDF-1")).dace("4" * 44) == b"%PDF-1"
+        with pytest.raises(ErroDeRede, match="XML"):
+            _cliente(TransporteFalso(corpo=b"{}")).xml_dce("4" * 44)
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(TransporteFalso(corpo=b"{}")).dace("4" * 44)
 
     def test_status_situacao_reconciliar_recibo(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "107"})
@@ -468,6 +499,166 @@ class TestCoberturaDeRotas:
 
     def test_metodo_existe_na_classe(self) -> None:
         for metodo in self._metodos_para_rota().values():
+            assert callable(getattr(Cliente, metodo, None)), f"{metodo}() ausente no SDK"
+
+
+class TestBpe:
+    """BP-e, TM e TA: um método por operação, com a variante como parâmetro."""
+
+    CHAVE = "4" * 44
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_emitir_exige_a_chave_e_a_envia(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo={"chave": self.CHAVE})
+        cliente = _cliente(transporte)
+        for vazia in ("", None):
+            with pytest.raises(ValueError, match="idempotency_key"):
+                cliente.emitir_bpe(variante, {"serie": 1}, vazia)  # type: ignore[arg-type]
+        assert transporte.chamadas == []
+
+        assert cliente.emitir_bpe(variante, {"serie": 1}, "pedido-0001") == {"chave": self.CHAVE}
+
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/{variante}/emitir")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-0001"
+        assert json.loads(transporte.ultima["corpo"]) == {"serie": 1}
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_operacoes_comuns_chamam_o_verbo_e_o_caminho_da_variante(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo={"ok": True})
+        cliente = _cliente(transporte)
+        base = f"/v1/{variante}/{self.CHAVE}"
+
+        cliente.obter_bpe(variante, self.CHAVE)
+        cliente.consultar_bpe(variante, self.CHAVE)
+        cliente.evento_bpe(variante, self.CHAVE, "cancelamento", {"justificativa": "x" * 15})
+        cliente.evento_bpe(variante, self.CHAVE, "cancelamento")
+
+        assert [
+            (c["metodo"], c["url"].split("api.exemplo.com")[1]) for c in transporte.chamadas
+        ] == [
+            ("GET", base),
+            ("POST", f"{base}/consultar"),
+            ("POST", f"{base}/eventos"),
+            ("POST", f"{base}/eventos"),
+        ]
+        assert json.loads(transporte.chamadas[2]["corpo"]) == {
+            "tipo": "cancelamento",
+            "dados": {"justificativa": "x" * 15},
+        }
+        assert json.loads(transporte.chamadas[3]["corpo"]) == {"tipo": "cancelamento", "dados": {}}
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_eventos_gravados_e_lista(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo=[{"tipo_evento": "110111"}])  # type: ignore[arg-type]
+        assert _cliente(transporte).eventos_bpe(variante, self.CHAVE) == [{"tipo_evento": "110111"}]
+        assert transporte.ultima["url"].endswith(f"/v1/{variante}/{self.CHAVE}/eventos")
+        with pytest.raises(ErroDeRede, match="lista"):
+            _cliente(TransporteFalso(corpo={})).eventos_bpe(variante, self.CHAVE)
+
+    def test_gerar_devolve_o_xml_e_recusa_outro_conteudo(self) -> None:
+        transporte = TransporteFalso(corpo=b"<BPe/>")
+        for variante in ("bpe", "bpe-tm", "bpe-ta"):
+            assert _cliente(transporte).gerar_bpe(variante, {"serie": 1}) == b"<BPe/>"
+            assert transporte.ultima["url"].endswith(f"/v1/{variante}")
+        with pytest.raises(ErroDeRede, match="XML"):
+            _cliente(TransporteFalso(corpo=b"{}")).gerar_bpe("bpe", {})
+
+    def test_status_e_xml_pdf_protocolo_por_variante(self) -> None:
+        status = TransporteFalso(corpo={"cstat": "107"})
+        assert _cliente(status).status_bpe("RS") == {"cstat": "107"}
+        _cliente(status).status_bpe("RS", "producao")
+        assert status.chamadas[0]["url"].endswith("/v1/bpe/status?uf=RS&ambiente=homologacao")
+        assert status.chamadas[1]["url"].endswith("/v1/bpe/status?uf=RS&ambiente=producao")
+
+        xml = TransporteFalso(corpo=b"<bpeProc/>")
+        for variante in ("bpe", "bpe-tm"):
+            assert _cliente(xml).xml_bpe(variante, self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-tm/{self.CHAVE}/xml")
+        assert _cliente(xml).protocolo_bpe(self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-ta/{self.CHAVE}/protocolo")
+        assert _cliente(xml).xml_assinado_bpe(self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-ta/{self.CHAVE}/xml-assinado")
+        for chamada in (
+            lambda c: c.xml_bpe("bpe", self.CHAVE),
+            lambda c: c.protocolo_bpe(self.CHAVE),
+            lambda c: c.xml_assinado_bpe(self.CHAVE),
+        ):
+            with pytest.raises(ErroDeRede, match="XML"):
+                chamada(_cliente(TransporteFalso(corpo=b"{}")))
+
+        pdf = TransporteFalso(corpo=b"%PDF-1")
+        for variante in ("bpe", "bpe-ta"):
+            assert _cliente(pdf).dabpe(variante, self.CHAVE) == b"%PDF-1"
+            assert pdf.ultima["url"].endswith(f"/v1/{variante}/{self.CHAVE}/dabpe")
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(TransporteFalso(corpo=b"{}")).dabpe("bpe", self.CHAVE)
+
+    def test_variante_desconhecida_ou_operacao_que_a_variante_nao_tem_nao_chega_a_rede(
+        self,
+    ) -> None:
+        transporte = TransporteFalso()
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="desconhecida"):
+            cliente.obter_bpe("bpe-xx", self.CHAVE)
+        with pytest.raises(ValueError, match="XML processado"):
+            cliente.xml_bpe("bpe-ta", self.CHAVE)
+        with pytest.raises(ValueError, match="DABPE"):
+            cliente.dabpe("bpe-tm", self.CHAVE)
+        assert transporte.chamadas == []
+
+    def test_erro_da_api_vira_erro_api_com_o_codigo(self) -> None:
+        transporte = TransporteFalso(
+            status=409, corpo={"codigo": "IDEMPOTENCIA_CONFLITO", "detail": "outro corpo"}
+        )
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).emitir_bpe("bpe", {}, "pedido-0001")
+        assert erro.value.codigo == "IDEMPOTENCIA_CONFLITO" and erro.value.status == 409
+
+
+class TestCoberturaDeRotasBpe:
+    """Toda rota `/v1/bpe*` do OpenAPI tem método no cliente, e a variante é parâmetro (não três cópias)."""
+
+    METODOS: ClassVar[dict[str, str]] = {
+        "POST /v1/{variante}": "gerar_bpe",
+        "POST /v1/{variante}/emitir": "emitir_bpe",
+        "GET /v1/bpe/status": "status_bpe",
+        "GET /v1/{variante}/{chave}": "obter_bpe",
+        "POST /v1/{variante}/{chave}/consultar": "consultar_bpe",
+        "POST /v1/{variante}/{chave}/eventos": "evento_bpe",
+        "GET /v1/{variante}/{chave}/eventos": "eventos_bpe",
+        "GET /v1/{variante}/{chave}/xml": "xml_bpe",
+        "GET /v1/{variante}/{chave}/protocolo": "protocolo_bpe",
+        "GET /v1/{variante}/{chave}/xml-assinado": "xml_assinado_bpe",
+        "GET /v1/{variante}/{chave}/dabpe": "dabpe",
+    }
+
+    @staticmethod
+    def _rotas() -> set[str]:
+        import re
+
+        from app.main import criar_app
+
+        achadas = set()
+        for caminho, operacoes in criar_app().openapi()["paths"].items():
+            if re.match(r"^/v1/bpe(-tm|-ta)?(/|$)", caminho):
+                generico = re.sub(r"^/v1/bpe(-tm|-ta)?(?=/|$)", "/v1/{variante}", caminho)
+                if generico == "/v1/{variante}/status":
+                    generico = "/v1/bpe/status"
+                achadas |= {f"{metodo.upper()} {generico}" for metodo in operacoes}
+        return achadas
+
+    def test_toda_rota_de_bpe_tem_metodo_e_todo_metodo_tem_rota(self) -> None:
+        rotas = self._rotas()
+        assert not rotas - set(self.METODOS), (
+            f"rotas sem método no SDK: {sorted(rotas - set(self.METODOS))}"
+        )
+        assert not set(self.METODOS) - rotas, (
+            f"métodos sem rota: {sorted(set(self.METODOS) - rotas)}"
+        )
+
+    def test_metodo_existe_na_classe(self) -> None:
+        for metodo in self.METODOS.values():
             assert callable(getattr(Cliente, metodo, None)), f"{metodo}() ausente no SDK"
 
 
@@ -891,6 +1082,107 @@ class TestNfceETransportes:
         transporte = TransporteFalso(corpo={"cstat": "100"})
         _cliente(transporte).status_transporte("cte", "SP")
         assert "/v1/transportes/status" in transporte.ultima["url"]
+
+
+class TestIntegraContador:
+    def test_credencial(self) -> None:
+        transporte = TransporteFalso(corpo={"configurada": True})
+        cliente = _cliente(transporte)
+        cliente.gravar_credencial_integra(
+            contratante_cnpj="11222333000181", consumer_key="k", consumer_secret="s"
+        )
+        assert transporte.ultima["metodo"] == "PUT"
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/credencial")
+        assert json.loads(transporte.ultima["corpo"])["consumer_key"] == "k"
+        assert cliente.credencial_integra()["configurada"] is True
+        assert cliente.apagar_credencial_integra() is None
+        assert transporte.ultima["metodo"] == "DELETE"
+
+    def test_consultas_montam_a_query_sem_nulos(self) -> None:
+        transporte = TransporteFalso(corpo={"dados": {}})
+        cliente = _cliente(transporte)
+        cliente.declaracoes_pgdasd("11444777000161", ambiente="simulacao", ano_calendario="2026")
+        assert transporte.ultima["url"].endswith(
+            "/v1/integra-contador/pgdasd/declaracoes?ambiente=simulacao&contribuinte=11444777000161"
+            "&ano_calendario=2026"
+        )
+        cliente.ultima_declaracao_pgdasd("11444777000161", "202610", ambiente="producao")
+        assert "/declaracoes/ultima?ambiente=producao" in transporte.ultima["url"]
+        assert transporte.ultima["url"].endswith("periodo_apuracao=202610")
+        cliente.declaracao_pgdasd("11444777000161", "1" * 17, ambiente="simulacao")
+        assert f"/declaracoes/{'1' * 17}?" in transporte.ultima["url"]
+        cliente.extrato_das_pgdasd("11444777000161", "7" * 17, ambiente="simulacao")
+        assert f"/das/{'7' * 17}/extrato?" in transporte.ultima["url"]
+
+    def test_escritas_exigem_idempotency_key(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        for metodo in (cliente.declarar_pgdasd, cliente.gerar_das_pgdasd):
+            with pytest.raises(ValueError, match="idempotency_key"):
+                metodo({}, "")
+        assert transporte.chamadas == []
+        cliente.declarar_pgdasd({"tipo": "original"}, "d-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/pgdasd/declaracoes")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "d-1"
+        cliente.gerar_das_pgdasd({"tipo": "mensal"}, "g-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/pgdasd/das")
+        cliente.calcular_declaracao_pgdasd({"tipo": "original"})
+        assert transporte.ultima["url"].endswith("/declaracoes/calculo")
+        assert "Idempotency-Key" not in transporte.ultima["cabecalhos"]
+
+    def test_operacoes(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        cliente.operacao_integra("abc")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/operacoes/abc")
+        cliente.reconciliar_operacao_integra("abc")
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/operacoes/abc/reconciliar")
+        assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": False}
+        cliente.reconciliar_operacao_integra("abc", liberar_reenvio=True)
+        assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": True}
+
+
+class TestIntegraContadorServicos:
+    def test_limites_e_consumo(self) -> None:
+        transporte = TransporteFalso(corpo={"configurado": True})
+        cliente = _cliente(transporte)
+        cliente.gravar_limites_integra(janela="mes", teto_requisicoes=10, orcamento_centavos=500)
+        assert transporte.ultima["metodo"] == "PUT"
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/limites")
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "janela": "mes",
+            "teto_requisicoes": 10,
+            "orcamento_centavos": 500,
+            "aviso_percentual": 80,
+        }
+        assert cliente.limites_integra()["configurado"] is True
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/limites")
+        cliente.consumo_integra()
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/consumo")
+
+    def test_termo_consulta_e_transmissao(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        cliente.enviar_termo_procurador_integra(
+            ambiente="simulacao",
+            procurador="52998224725",
+            contribuinte="11444777000161",
+            xml_base64="eA==",
+        )
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/procuradores/termo")
+        assert json.loads(transporte.ultima["corpo"])["xml_base64"] == "eA=="
+        cliente.consultar_integra({"pedido": {"servico": "CONSDECLARACAO142"}})
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/consultas")
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.transmitir_integra({}, "")
+        cliente.transmitir_integra({"pedido": {"servico": "TRANSDECLARACAO141"}}, "t-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/transmissoes")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "t-1"
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.emitir_integra({}, "")
+        cliente.emitir_integra({"pedido": {"servico": "GERARDASPDF21"}}, "e-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/emissoes")
 
 
 class TestExportacao:

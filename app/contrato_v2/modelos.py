@@ -31,6 +31,8 @@ class ModeloV2(StrEnum):
     NF3E = "nf3e"
     NFAG = "nfag"
     BPE = "bpe"
+    BPE_TM = "bpe-tm"
+    BPE_TA = "bpe-ta"
     GTVE = "gtve"
 
 
@@ -201,7 +203,15 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("alteracao_pagamento", "110118", True),
         ),
     ),
-    ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
+    # Manual DC-e, Visão Geral §3.1: "A DCe somente possui o evento de Cancelamento"; o prazo de 24 h (rejeição 501) é
+    # do autorizador, que pode aceitar fora dele (155, §5.5.4).
+    ModeloV2.DCE: Modelo(
+        ModeloV2.DCE,
+        "99",
+        True,
+        True,
+        (EventoModelo("cancelamento", "110111", True),),
+    ),
     # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
     # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
     # (vigência por data em app.nfcom.evento).
@@ -256,6 +266,55 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento_vinculacao", "110301", True),
         ),
     ),
-    ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
+    # MOC BP-e 1.00b §3.6 e §7, NTs BP-e 2020.001, 2026.001, 2026.004 v1.02 §6 e 2026.006 v1.00: a mesma lista do
+    # registro de eventos do motor (`app.bpe.evento.TIPOS`; um teste confere). Os prazos (J07 do cancelamento, 24 h
+    # do não embarque, da alteração de poltrona e do excesso de bagagem) são conferidos pelo autorizador.
+    ModeloV2.BPE: Modelo(
+        ModeloV2.BPE,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("nao_embarque", "110115", True),
+            EventoModelo("alteracao_poltrona", "110116", True),
+            EventoModelo("fornecimento_nao_realizado", "112140", True),
+            EventoModelo("excesso_bagagem", "110117", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("confirmacao_embarque", "110130", False),
+            EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
+        ),
+    ),
+    # BP-e TM: NT 2020.002 v1.01 §3 e §4 (só cancelamento; não embarque, excesso de bagagem e substituição vedados),
+    # NT 2026.004 v1.02 §6 (112140 vedado), NT 2026.006 (não aplicável ao TM) e NT 2026.001 (vinculação).
+    ModeloV2.BPE_TM: Modelo(
+        ModeloV2.BPE_TM,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # BP-e TA: NT TA 2025.002 v2.00 §2.6 e §6, NT 2026.004 v1.02 §6, NT 2026.006 e NT 2026.001.
+    ModeloV2.BPE_TA: Modelo(
+        ModeloV2.BPE_TA,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("nao_embarque", "110115", True),
+            EventoModelo("fornecimento_nao_realizado", "112140", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("ajuste_bpe_ta", "112130", False),
+            EventoModelo("confirmacao_embarque", "110130", False),
+            EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
+        ),
+    ),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }

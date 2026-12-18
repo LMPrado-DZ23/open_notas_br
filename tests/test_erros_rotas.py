@@ -61,6 +61,14 @@ class TestLista:
                     "EVENTO_SEQUENCIA_EM_USO",
                     "LOTE_DFE_INCONSISTENTE",
                     "MANIFESTACAO_RECUSADA",
+                    # Integra Contador: o erro vem do Serpro/Receita (recusa, autenticação, indisponibilidade).
+                    "INTEGRA_CONTADOR_ACESSO_NEGADO",
+                    "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA",
+                    "INTEGRA_CONTADOR_ENTRADA_INVALIDA",
+                    "INTEGRA_CONTADOR_INACESSIVEL",
+                    "INTEGRA_CONTADOR_PROCURACAO_AUSENTE",
+                    "INTEGRA_CONTADOR_RECUSA_SERPRO",
+                    "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO",
                 },
             ),
             (
