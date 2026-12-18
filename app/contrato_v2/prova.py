@@ -121,6 +121,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
     return (
         chave_valida_no_leiaute
         and prova["cStat"] in CSTAT_NFSE_GERADA
+        and (prova["nNFSe"] or "").isascii()
         and (prova["nNFSe"] or "").isdigit()
         and instante(prova["dhProc"]) is not None
         and prova["tpAmb"] == tp_amb

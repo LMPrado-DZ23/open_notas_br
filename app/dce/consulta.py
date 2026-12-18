@@ -108,7 +108,7 @@ def interpretar_status(raiz: etree._Element) -> StatusServico:
         cstat=_texto(raiz, "d:cStat") or "",
         motivo=_texto(raiz, "d:xMotivo"),
         ambiente=_texto(raiz, "d:tpAmb"),
-        tempo_medio_s=int(tempo) if tempo and tempo.isdigit() else None,
+        tempo_medio_s=int(tempo) if tempo and tempo.isascii() and tempo.isdigit() else None,
         observacao=_texto(raiz, "d:xObs"),
     )
 

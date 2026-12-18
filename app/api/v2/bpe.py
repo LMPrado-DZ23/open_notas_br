@@ -221,6 +221,16 @@ def _saida(
     )
 
 
+def dados_do_envelope(dados: dict[str, str]) -> dict[str, Any]:
+    """`dados` do envelope v2 (texto) para o registro de eventos: `*_cents` só com dígitos `0-9` vira inteiro."""
+    return {
+        chave: int(valor)
+        if chave.endswith("_cents") and valor.isascii() and valor.isdigit()
+        else valor
+        for chave, valor in dados.items()
+    }
+
+
 def _simulacao(registro: DocumentoV2) -> bool:
     return registro.ambiente == "simulacao"
 
@@ -710,13 +720,6 @@ def montar_router(
             rejeicao=item.rejeicao,
         )
 
-    def _dados(dados: dict[str, str]) -> dict[str, Any]:
-        """`dados` do envelope v2 (texto) para o registro de eventos: `*_cents` só com dígitos vira inteiro."""
-        return {
-            chave: int(valor) if chave.endswith("_cents") and valor.isdigit() else valor
-            for chave, valor in dados.items()
-        }
-
     @router.post(
         "/documentos/{referencia}/eventos",
         response_model=EventoV2Out,
@@ -741,7 +744,7 @@ def montar_router(
                 detalhe=f"o {nome} não tem o evento {pedido.tipo!r} do emitente (MOC BP-e 1.00b §3.6)",
             )
         definicao = servico.tipo_disponivel(pedido.tipo, variante)
-        dados = _dados(pedido.dados)
+        dados = dados_do_envelope(pedido.dados)
         assert definicao.campos is not None  # `tipo_disponivel` só devolve tipo com montador
         try:
             # Os campos do `detEvento` conferidos antes de gravar o pedido: recusa de leiaute não deixa evento pendente.

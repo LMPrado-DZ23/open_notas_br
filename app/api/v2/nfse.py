@@ -176,6 +176,12 @@ async def _estado(
     return "erro_envio"
 
 
+def numero_da_nfse(texto: str | None) -> int | None:
+    """`nNFSe` da prova como número; vazio ou com dígito fora de `0-9` (que `int()` aceitaria) fica sem número."""
+    valor = texto or ""
+    return int(valor) if valor.isascii() and valor.isdigit() else None
+
+
 async def _saida(
     db: AsyncSession, registro: DocumentoV2, *, ja_existia: bool = False
 ) -> DocumentoNfseV2Out:
@@ -189,7 +195,7 @@ async def _saida(
         ja_existia=ja_existia,
         ambiente=registro.ambiente,
         autoridade="simulador" if registro.ambiente == "simulacao" else "sefin_nacional",
-        numero=int(prova["nNFSe"] or 0) if (prova["nNFSe"] or "").isdigit() else None,
+        numero=numero_da_nfse(prova["nNFSe"]),
         serie=None,
         chave=documento.chave if documento else None,
         prova=ProvaNfseOut(**prova),

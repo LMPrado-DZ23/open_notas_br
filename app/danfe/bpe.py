@@ -210,7 +210,7 @@ def _local(codigo: str, uf: str) -> str:
     return f"{nome} / {uf}"
 
 
-_DATA_HORA = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})")
+_DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}:[0-9]{2})")
 
 
 def _data_e_hora(valor: str) -> tuple[str, str]:

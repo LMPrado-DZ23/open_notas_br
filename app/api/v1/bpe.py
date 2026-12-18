@@ -318,7 +318,8 @@ def _veredito(documento: FiscalDocument) -> bool:
 
 def _cstat_numerico(codigo: str | None) -> bool:
     """`cStat` do autorizador (só dígitos); `SEM_CONF`, `FAULT` e o vazio não são."""
-    return (codigo or "").isdigit()
+    valor = codigo or ""
+    return valor.isascii() and valor.isdigit()
 
 
 async def _repeticao(

@@ -8,10 +8,10 @@ ou que o Python converte. O Pydantic usa a engine de expressões do Rust, em que
 A regra é `[0-9]` na expressão regular e `isascii() and isdigit()` no método. Este teste varre `app/` pela árvore
 sintática (comentário e docstring não contam) e **falha** quando aparece ponto novo fora de `EXCECOES`.
 
-As exceções são os pontos que validam CNPJ, CPF ou chave de acesso: o lote `claude/cnpj-alfanumerico` os centraliza
-em `notasbr.cadastros`, `notasbr.chave` e `app/core/identificadores.py` e o inventário dele
-(`tests/test_cnpj_alfa_inventario.py`) cuida do resto. Quando aquele lote entrar, cada exceção `_LOTE_CNPJ` some daqui
-junto com a linha que ele troca; `test_excecoes_ainda_acontecem` reprova a que sobrar sem acontecer.
+Não há exceção: os pontos que validavam CNPJ, CPF e chave de acesso passaram para `notasbr.cadastros`,
+`notasbr.chave` e `app/core/identificadores.py` (lote do CNPJ alfanumérico), e os que filtravam dígitos de um resumo
+hexadecimal também usam `isascii() and isdigit()`. `EXCECOES` fica vazia e `test_lista_de_excecoes_esta_zerada`
+impede que volte a crescer.
 """
 
 from __future__ import annotations
@@ -22,67 +22,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 
-_LOTE_CNPJ = (
-    "valida CNPJ, CPF ou chave de acesso: o lote claude/cnpj-alfanumerico troca por notasbr.cadastros, "
-    "notasbr.chave e app.core.identificadores"
-)
-_HEXA = "dígitos de um resumo hexadecimal (SHA-256): ASCII por construção, não valida entrada de ninguém"
-
-#: (arquivo, função que contém — `<modulo>` fora de função —, trecho do achado) -> motivo. Não acrescente aqui ponto
-#: que não seja CNPJ, CPF ou chave: use `[0-9]` ou `isascii() and isdigit()`.
-EXCECOES: dict[tuple[str, str, str], str] = {
-    ("app/api/v1/nfe_consulta.py", "_validar_chave", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/api/v1/nfe_danfe.py", "danfe_da_nfe", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/api/v1/nfe_emissao.py", "emitir_nfe", "\\D"): _LOTE_CNPJ,
-    ("app/api/v1/nfe_eventos.py", "_uf_da_chave", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/api/v1/nfe_eventos_rtc.py", "_chave_valida", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/api/v1/nfe_manifestacao.py", "_chave_valida", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/api/v1/transportes.py", "exigir_certificado_do_emitente", "\\D"): _LOTE_CNPJ,
-    ("app/api/v2/documentos.py", "_certificado_do_emitente", "\\D"): _LOTE_CNPJ,
-    ("app/assessment/providers.py", "_digitos", "c.isdigit()"): _HEXA,
-    ("app/certificates/cofre.py", "<modulo>", "\\b([0-9A-Z]{12}\\d{2})\\b"): _LOTE_CNPJ,
-    ("app/certificates/cofre.py", "<modulo>", "\\b(\\d{14})\\b"): _LOTE_CNPJ,
-    ("app/certificates/cofre.py", "_extrair_cnpj", "\\D"): _LOTE_CNPJ,
-    ("app/contrato_v2/grupos.py", "<modulo>", "^[0-9A-Z]{12}\\d{2}$"): _LOTE_CNPJ,
-    ("app/contrato_v2/grupos.py", "<modulo>", "^\\d{11}$"): _LOTE_CNPJ,
-    ("app/contrato_v2/pedido.py", "<modulo>", "^(\\d{11}|\\d{14})$"): _LOTE_CNPJ,
-    ("app/contrato_v2/pedido.py", "<modulo>", "^[0-9A-Z]{12}\\d{2}$"): _LOTE_CNPJ,
-    ("app/cte/consulta_situacao.py", "montar_cons_sit_cte", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/cte/evento.py", "_cabecalho_evento", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/cte/evento.py", "_cabecalho_evento", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/cte/schemas.py", "_so_digitos", "valor.isdigit()"): _LOTE_CNPJ,
-    ("app/cteos/gerador.py", "_validar_chave", "dados.chave.isdigit()"): _LOTE_CNPJ,
-    ("app/cteos/schemas.py", "<modulo>", "^\\d{11}$"): _LOTE_CNPJ,
-    ("app/cteos/schemas.py", "<modulo>", "^\\d{14}$"): _LOTE_CNPJ,
-    ("app/danfe/a4.py", "_documento", "\\D"): _LOTE_CNPJ,
-    ("app/danfe/cte.py", "_documento", "\\D"): _LOTE_CNPJ,
-    ("app/danfe/mdfe.py", "_documento", "\\D"): _LOTE_CNPJ,
-    ("app/danfe/nfce.py", "_documento", "\\D"): _LOTE_CNPJ,
-    ("app/mdfe/consulta_situacao.py", "montar_cons_sit_mdfe", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/mdfe/gerador.py", "gerar", "chave_documento.isdigit()"): _LOTE_CNPJ,
-    ("app/mdfe/gerador.py", "gerar", "dados.chave.isdigit()"): _LOTE_CNPJ,
-    ("app/mdfe/schemas.py", "_chaves_validas", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/base.py", "_validar_destinatario", "\\d{11}|\\d{14}"): _LOTE_CNPJ,
-    ("app/nfe/base.py", "validar", "\\d{14}"): _LOTE_CNPJ,
-    ("app/nfe/cancelamento_nfce_offline.py", "_cnpj_do_xml_assinado", "\\d{14}"): _LOTE_CNPJ,
-    ("app/nfe/consulta.py", "modelo_da_chave", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/dfe.py", "_base", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/dfe.py", "montar_cons_chave", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/dfe_repositorio.py", "chave_do_xml", "valor.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/epec.py", "montar_evento", "dest_cpf.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/evento.py", "_validar_comum", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/evento.py", "_validar_comum", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/eventos_rtc.py", "montar_evento", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/eventos_rtc.py", "montar_evento", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/inutilizacao.py", "montar_inutilizacao", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/manifestacao.py", "montar_evento", "chave.isdigit()"): _LOTE_CNPJ,
-    ("app/nfe/manifestacao.py", "montar_evento", "cnpj.isdigit()"): _LOTE_CNPJ,
-    ("app/nfse/adapter.py", "_chave_simulada", "c.isdigit()"): _HEXA,
-    ("app/nfse/emissao_municipal.py", "_cpf_cnpj", "normalizado.isdigit()"): _LOTE_CNPJ,
-    ("app/nfse/procuracao.py", "_somente_digitos", "caractere.isdigit()"): _LOTE_CNPJ,
-    ("app/nfse/servico.py", "_somente_digitos", "caractere.isdigit()"): _LOTE_CNPJ,
-    ("app/tenants/schemas.py", "_cnpj_so_digitos", "c.isdigit()"): _LOTE_CNPJ,
-}
+#: (arquivo, função que contém — `<modulo>` fora de função —, trecho do achado) -> motivo. Zerada: use `[0-9]` ou
+#: `isascii() and isdigit()`. O mecanismo fica para o detector continuar com a mesma forma.
+EXCECOES: dict[tuple[str, str, str], str] = {}
 
 _METODOS = frozenset({"isdigit", "isdecimal", "isnumeric"})
 _CLASSE_UNICODE = re.compile(r"\\[dD]")
@@ -196,9 +138,9 @@ def test_excecoes_ainda_acontecem() -> None:
     assert not mortas, mortas
 
 
-def test_toda_excecao_tem_motivo() -> None:
-    assert all(motivo.strip() for motivo in EXCECOES.values())
-    assert set(EXCECOES.values()) == {_LOTE_CNPJ, _HEXA}
+def test_lista_de_excecoes_esta_zerada() -> None:
+    """Nenhum ponto de `app/` aceita dígito de outro alfabeto, nem por exceção."""
+    assert EXCECOES == {}
 
 
 class TestDetector:
