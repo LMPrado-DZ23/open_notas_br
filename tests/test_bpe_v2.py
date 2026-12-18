@@ -412,6 +412,74 @@ class TestEventos:
         linha = await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])
         assert [item["estado"] for item in linha.json()] == ["registrado"]
 
+    @pytest.mark.parametrize(
+        ("tipo", "dados", "estado_final"),
+        [
+            ("excesso_bagagem", {"qBagagem": "2", "vTotBag_cents": "4550"}, "autorizado"),
+            ("cancelamento", JUSTIFICATIVA, "cancelado"),
+        ],
+    )
+    async def test_queda_depois_do_servico_nao_registra_outro_evento_na_repeticao(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch, tipo, dados, estado_final
+    ) -> None:
+        """O serviço gravou o evento aceito e o processo caiu antes de fechar o pedido do v2: a repetição com a mesma
+        `idempotencia` acha o evento ligado à intenção, em vez de registrar outra sequência (o excesso de bagagem
+        admite várias)."""
+        from app.api.v2 import bpe as rota_bpe
+        from app.db.models.contrato_v2 import EventoV2
+        from app.db.models.invoice import NfeEvento
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = await self._autorizada(cliente, tenant, ambiente="homologacao")
+        ref = corpo["referencia"]
+        chave = (
+            await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
+        ).json()["chave"]
+        enviados: list[str] = []
+
+        def responde(pedido_xml: bytes) -> bytes:
+            inf = c.pedido_do_envio(pedido_xml).find(f"{NS}infEvento")
+            enviados.append(inf.findtext(f"{NS}nSeqEvento"))
+            return c.ret_evento(
+                chave,
+                tpEvento=inf.findtext(f"{NS}tpEvento"),
+                nSeqEvento=inf.findtext(f"{NS}nSeqEvento"),
+            )
+
+        _autorizador(transporte_falso, responde)
+        original = rota_bpe.avisar
+        quedas: list[int] = []
+
+        async def cai_uma_vez(*args, **kwargs):
+            if not quedas:
+                quedas.append(1)
+                raise RuntimeError("o processo caiu")
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(rota_bpe, "avisar", cai_uma_vez)
+        extra = {"tipo": tipo, "idempotencia": "queda-0001", "dados": dados}
+        with pytest.raises(RuntimeError, match="caiu"):
+            await cliente.post(
+                f"/v2/bpe/documentos/{ref}/eventos", json=extra, headers=tenant["cabecalho"]
+            )
+        sessao_db.expire_all()
+        assert len((await sessao_db.scalars(select(NfeEvento))).all()) == 1
+
+        repetido = await cliente.post(
+            f"/v2/bpe/documentos/{ref}/eventos", json=extra, headers=tenant["cabecalho"]
+        )
+
+        assert repetido.status_code == 201, repetido.text
+        assert repetido.json()["estado"] == "registrado"
+        assert repetido.json()["sequencia"] == 1
+        assert enviados == ["1"], "a repetição não reenvia nem registra outra sequência"
+        sessao_db.expire_all()
+        assert len((await sessao_db.scalars(select(NfeEvento))).all()) == 1
+        (item,) = (await sessao_db.scalars(select(EventoV2))).all()
+        assert item.estado == "registrado" and item.nfe_evento_id is not None
+        documento = await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
+        assert documento.json()["estado"] == estado_final
+
     async def test_fault_depois_de_perder_a_reserva_nao_le_objeto_expirado(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:

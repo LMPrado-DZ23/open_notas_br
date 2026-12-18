@@ -33,6 +33,8 @@ e da rede, na emissão e no evento. A consulta em produção exige o escopo de e
 from __future__ import annotations
 
 import logging
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -660,8 +662,12 @@ async def registrar_evento(
     dados: dict[str, Any],
     transporte: TransporteSOAP,
     url: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> RegistroEvento:
-    """Registra o evento e grava a prova. Commit próprio (ver o topo do módulo)."""
+    """Registra o evento e grava a prova. Commit próprio (ver o topo do módulo).
+
+    `ao_registrar_intencao` recebe a linha do evento (com `id`) antes do commit que a grava: é o que liga o pedido do
+    chamador (`EventoV2`) ao evento na mesma transação, e a repetição depois de uma queda acha o evento gravado."""
     assert definicao.codigo is not None and definicao.campos is not None
     chave = documento.chave or ""
     tenant_id = tenant.id
@@ -770,6 +776,9 @@ async def registrar_evento(
     # Intenção gravada e tentativa reservada (`reservado_ate`); o commit solta a trava e ela NÃO é retomada antes do
     # envio: nada fica travado durante a rede. A trava volta depois da resposta, com a linha relida.
     dono = reservar(registro)
+    if ao_registrar_intencao is not None:
+        await db.flush()
+        ao_registrar_intencao(registro)
     await db.commit()
 
     cod_evento: str = definicao.codigo
@@ -824,6 +833,25 @@ async def registrar_evento(
         )
         await db.commit()
     return RegistroEvento(registro, aceito=aceito, duplicado=False, cancelou=cancelou)
+
+
+async def evento_ja_desfechado(
+    db: AsyncSession, evento_id: uuid.UUID, documento: FiscalDocument, definicao: evento.TipoEvento
+) -> RegistroEvento | None:
+    """O evento que a intenção do chamador já ligou, se o desfecho dele está gravado (o processo caiu depois do
+    commit do serviço e antes de o chamador gravar o dele): repetir o pedido não registra outro evento. `None` se não
+    há linha ou ela ainda está sem desfecho (a repetição reenvia a mesma intenção)."""
+    linha = await db.get(NfeEvento, evento_id)
+    if linha is None or linha.cstat is None:
+        return None
+    return RegistroEvento(
+        linha,
+        aceito=linha.proc_evento is not None,
+        duplicado=False,
+        cancelou=definicao.cancela
+        and linha.cstat == evento.CSTAT_VINCULADO
+        and documento.cancelado_em is not None,
+    )
 
 
 def _prova_do_retorno(

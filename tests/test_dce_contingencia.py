@@ -123,6 +123,34 @@ async def test_duplicidade_452_manda_consultar_a_dce(cliente, tenant, transporte
     assert resposta.json()["contingencia"]["status"] != "rejeitada"
 
 
+@pytest.mark.parametrize(
+    "retorno",
+    [
+        pytest.param(lambda chave: c.ret_dce(chave, tp_amb="1"), id="outro-ambiente"),
+        pytest.param(lambda chave: c.ret_dce(chave, protocolo=None), id="sem-nProt"),
+        pytest.param(lambda chave: c.ret_dce(c.outra_chave(chave)), id="outra-chave"),
+    ],
+)
+async def test_retorno_que_nao_e_desta_dce_nao_rejeita(
+    cliente, tenant, transporte_falso, sessao_db, retorno
+) -> None:
+    """Autorização que não prova esta DC-e (outro ambiente, sem `nProt` ou de outra chave): o retorno não diz nada, a
+    transmissão pode ser repetida e nada é rejeitado (conferido na revisão do PR #233)."""
+    chave = (await _offline(cliente, tenant, transporte_falso))["chave"]
+
+    async def autorizar(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return retorno(chave)
+
+    transporte_falso["impl"] = autorizar
+    resposta = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant["cabecalho"]
+    )
+
+    assert resposta.status_code == 504 and resposta.json()["retryable"] is True, resposta.text
+    sessao_db.expire_all()
+    assert (await sessao_db.scalars(select(DocumentoContingencia))).one().status != "rejeitada"
+
+
 async def test_dace_da_contingencia_diz_emitida_em_contingencia(
     cliente, tenant, transporte_falso
 ) -> None:
