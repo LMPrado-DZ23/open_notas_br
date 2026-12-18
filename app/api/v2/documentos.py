@@ -1417,13 +1417,15 @@ async def _conferir_substituicao(
 async def _registro_deste_pedido(
     db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
 ) -> NfeEvento | None:
-    """O `NfeEvento` ligado na intenção (`ao_reservar`); sem ligação (pedido de antes dela), o órfão de mesmo texto."""
+    """O `NfeEvento` ligado na intenção (`ao_reservar`); sem ligação (pedido de antes dela), o órfão de mesmo texto.
+
+    A linha ligada que o serviço apagou (pedido recusado) zera a ligação pela FK: aí não há registro deste pedido.
+    """
     if evento.nfe_evento_id is not None:
-        ligado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-        if (
-            ligado is not None
-        ):  # a linha pode ter sido apagada (recusa): a FK zera, o objeto em memória não
-            return ligado
+        ligado: NfeEvento | None = await db.get(
+            NfeEvento, evento.nfe_evento_id, populate_existing=True
+        )
+        return ligado
     return await _registro_local_orfao(db, evento, documento_id, codigo)
 
 

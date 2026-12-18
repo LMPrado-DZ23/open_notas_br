@@ -87,7 +87,7 @@ def _valor(nome: str, anotacao: str) -> Any:
     raise AssertionError(f"sem valor de teste para {nome}: {anotacao}")
 
 
-def _chamar(nome: str, transporte: Any) -> None:
+def _chamar(nome: str, transporte: Any) -> Any:
     cliente = Cliente(base_url=BASE, api_key="k" * 32, transporte=transporte)
     metodo = getattr(cliente, nome)
     argumentos = {
@@ -97,7 +97,7 @@ def _chamar(nome: str, transporte: Any) -> None:
     }
     if "idempotency_key" in argumentos:
         argumentos["idempotency_key"] = "chave-de-idempotencia-0001"
-    metodo(**argumentos)
+    return metodo(**argumentos)
 
 
 def _modelo(caminho_modelo: str) -> re.Pattern[str]:
@@ -166,7 +166,14 @@ def test_metodo_aceita_o_que_o_contrato_declara_e_recusa_o_resto(nome: str) -> N
     rota, operacao = _operacao(metodo_http, url)
     declarados = _declarados(operacao)
     if not declarados:
-        pytest.skip("rota sem corpo de resposta (204)")
+        # Rota que só responde 204: o método não lê o corpo, e nenhum corpo muda o que ele devolve.
+        sucessos = {status for status in operacao["responses"] if status.startswith("2")}
+        assert sucessos == {"204"}, (
+            f"{nome}() ({metodo_http} {rota}) sem tipo declarado: {sucessos}"
+        )
+        for corpo in (b"", *AMOSTRAS.values()):
+            assert _chamar(nome, Sonda(corpo)) is None, (nome, corpo[:20])
+        return
 
     aceitos = [t for t in declarados if _sucesso(nome, AMOSTRAS[t])]
     assert aceitos, (

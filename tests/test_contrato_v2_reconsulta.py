@@ -679,6 +679,53 @@ async def test_queda_depois_do_registro_cada_pedido_fica_com_o_proprio_evento(
     assert len(gravados) == 2
 
 
+async def test_pedido_de_antes_do_vinculo_na_intencao_acha_o_registro_pelo_texto(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """`EventoV2` gravado antes de o serviço ligar a intenção (sem `nfe_evento_id`): a reconsulta acha o registro
+    local de mesmo texto e não reenvia."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    # Antes, uma carta de outro texto, também sem ligação: a busca pelo texto passa por ela.
+    outra = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="carta_correcao",
+        dados={"correcao": "Corrigir o numero do endereco para 300"},
+    )
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="carta_correcao",
+        dados=carta,
+    )
+    await sessao_db.execute(
+        update(EventoV2)
+        .where(EventoV2.idempotencia.in_([outra["idempotencia"], pedido_evento["idempotencia"]]))
+        .values(nfe_evento_id=None)
+    )
+    await sessao_db.commit()
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+
+    feito = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
+
+
 async def test_registro_local_orfao_sem_prova_nunca_vira_nao_registrado(
     cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
 ):
