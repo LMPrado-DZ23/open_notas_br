@@ -401,7 +401,9 @@ async def consultar(
     )
     atual = await _reler(db, documento)
     # O `retConsSitBPe` não repete a chave: a situação só vale com a prova que combina com ela.
-    prova = _prova_da_situacao(atual, situacao)
+    # Os eventos do leiaute são lidos uma vez: a leitura deixa rastro de cada um que fica de fora.
+    validos = _eventos_do_leiaute(situacao)
+    prova = _prova_da_situacao(atual, situacao, validos)
     if not tem_autorizacao(atual):
         proc = proc_autorizado(atual, situacao.autorizacao)
         if proc is not None:
@@ -420,7 +422,7 @@ async def consultar(
         # aqui: o autorizador não substitui BP-e cancelado (MOC §5.3, regra F78, rejeição 451).
         atual.codigo_status = consulta.CSTAT_SUBSTITUIDA
         atual.mensagem_status = (situacao.motivo or "")[:500] or None
-    await _provas_dos_eventos(db, atual, situacao)
+    await _provas_dos_eventos(db, atual, validos)
     await db.flush()
     return situacao
 
@@ -447,7 +449,11 @@ class ProvaDaSituacao:
         return self.protocolo and not self.cancelamento
 
 
-def _prova_da_situacao(documento: FiscalDocument, situacao: consulta.Situacao) -> ProvaDaSituacao:
+def _prova_da_situacao(
+    documento: FiscalDocument,
+    situacao: consulta.Situacao,
+    validos: list[tuple[consulta.EventoConsultado, etree._Element]],
+) -> ProvaDaSituacao:
     ambiente = _ambiente(documento)
     if situacao.ambiente != ambiente:
         return ProvaDaSituacao()
@@ -455,7 +461,7 @@ def _prova_da_situacao(documento: FiscalDocument, situacao: consulta.Situacao) -
         protocolo=_autoriza(documento, situacao.autorizacao),
         cancelamento=any(
             _cancelamento_listado(proc, chave=documento.chave or "", ambiente=ambiente)
-            for _item, proc in _eventos_do_leiaute(situacao)
+            for _item, proc in validos
         ),
     )
 
@@ -540,7 +546,9 @@ def _registrado(linha: NfeEvento) -> bool:
 
 
 async def _provas_dos_eventos(
-    db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
+    db: AsyncSession,
+    documento: FiscalDocument,
+    validos: list[tuple[consulta.EventoConsultado, etree._Element]],
 ) -> None:
     """Evento gravado aqui sem `procEventoBPe` ganha o que a consulta lista, se vinculado (135), desta chave e deste
     ambiente, com protocolo de 15 dígitos e válido no XSD (§4.2, `procEventoBPe` 0-N)."""
@@ -552,7 +560,6 @@ async def _provas_dos_eventos(
         )
     ).all()
     ambiente = _ambiente(documento)
-    validos = _eventos_do_leiaute(situacao)
     for linha in linhas:
         for item, proc in validos:
             retorno = proc.find(f"{{{NS}}}retEventoBPe")
