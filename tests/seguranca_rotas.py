@@ -32,6 +32,7 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.exportacao import Exportacao, ExportacaoParte
+from app.db.models.integra_contador import OperacaoIntegraContador
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
@@ -539,6 +540,21 @@ CASOS.update(
         "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
+        # Integra Contador (ADR 0042): a operação (declaração ou guia) é do tenant; a de A é igual a inexistente.
+        "GET /v1/integra-contador/operacoes/{operacao_id}": Caso("operacao_integra"),
+        "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar": Caso("operacao_integra"),
+        # Número de declaração e de DAS são da Receita, não do banco: B só consulta com a credencial dele (aqui
+        # sem credencial, recusa igual para o número de A e para o inexistente).
+        "GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": Caso(
+            "declaracao_pgdasd",
+            espera_404=False,
+            params={"ambiente": "simulacao", "contribuinte": CNPJ},
+        ),
+        "GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato": Caso(
+            "das_pgdasd",
+            espera_404=False,
+            params={"ambiente": "simulacao", "contribuinte": CNPJ},
         ),
         # Série do produtor rural (`/v1/me`): a série é endereço dentro do tenant de quem chama, não identificador
         # global. B grava e apaga a 920 no próprio espaço (fixa nas duas chamadas); a foto prova que a série 920 de A
@@ -1089,6 +1105,18 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    operacao_a = OperacaoIntegraContador(
+        tenant_id=tenant_a,
+        chave_idempotencia="bola-integra-0001",
+        hash_pedido="0" * 64,
+        ambiente="simulacao",
+        id_servico="TRANSDECLARACAO11",
+        contribuinte=CNPJ,
+        periodo_apuracao="202610",
+        situacao="indeterminada",
+        pedido={},
+        antes={},
+    )
     referencia_bpe = uuid.uuid4().hex
     bpe_v2 = DocumentoV2(
         tenant_id=tenant_a,
@@ -1155,6 +1183,7 @@ async def cenario(cliente, app_teste, sessao_db):
             csrt_a,
             lote_rps_a,
             exportacao_a,
+            operacao_a,
             nf3e_v2,
             produtor_a,
         ]
@@ -1224,6 +1253,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido_mdfe": (chave_mdfe_recebido, _chave("58", 95)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "operacao_integra": (str(operacao_a.id), str(uuid.uuid4())),
+            "declaracao_pgdasd": ("11222333202610001", "99999999202610001"),
+            "das_pgdasd": ("07000000000000001", "07999999999999999"),
             "produtor": ("920", "969"),
             "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
         },

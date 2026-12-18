@@ -1109,6 +1109,179 @@ class Cliente:
             )
         )
 
+    # --- Integra Contador (ADR 0042) --------------------------------------------------------------
+
+    def gravar_credencial_integra(
+        self, *, contratante_cnpj: str, consumer_key: str, consumer_secret: str
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/credencial` — só do dono do tenant; o segredo nunca volta."""
+        corpo = {
+            "contratante_cnpj": contratante_cnpj,
+            "consumer_key": consumer_key,
+            "consumer_secret": consumer_secret,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/credencial", corpo=corpo))
+
+    def credencial_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/credencial` — `configurada` e o CNPJ do contratante."""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/credencial"))
+
+    def apagar_credencial_integra(self) -> None:
+        """`DELETE /v1/me/integra-contador/credencial` — idempotente."""
+        self._pedir("DELETE", "/v1/me/integra-contador/credencial")
+
+    def _consulta_integra(self, caminho: str, **query: str | None) -> dict[str, Any]:
+        texto = urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
+        return self._json(self._pedir("GET", f"/v1/integra-contador/pgdasd/{caminho}?{texto}"))
+
+    def declaracoes_pgdasd(
+        self,
+        contribuinte: str,
+        *,
+        ambiente: str,
+        ano_calendario: str | None = None,
+        periodo_apuracao: str | None = None,
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período."""
+        return self._consulta_integra(
+            "declaracoes",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            ano_calendario=ano_calendario,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def ultima_declaracao_pgdasd(
+        self, contribuinte: str, periodo_apuracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/ultima` — declaração e recibo em PDF base64."""
+        return self._consulta_integra(
+            "declaracoes/ultima",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def declaracao_pgdasd(
+        self, contribuinte: str, numero_declaracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`"""
+        return self._consulta_integra(
+            f"declaracoes/{numero_declaracao}", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def extrato_das_pgdasd(
+        self, contribuinte: str, numero_das: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`"""
+        return self._consulta_integra(
+            f"das/{numero_das}/extrato", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def calcular_declaracao_pgdasd(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir."""
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/pgdasd/declaracoes/calculo", corpo=pedido)
+        )
+
+    def _escrita_integra(
+        self, caminho: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        if not idempotency_key:
+            raise ValueError(
+                "idempotency_key é obrigatória: é o que impede ato duplicado na Receita"
+            )
+        resposta = self._pedir(
+            "POST", caminho, corpo=pedido, cabecalhos={"Idempotency-Key": idempotency_key}
+        )
+        return self._json(resposta)
+
+    def declarar_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita.
+
+        Repetir a mesma chave nunca transmite de novo. 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+        `reconciliar_operacao_integra`, nunca outro envio.
+        """
+        return self._escrita_integra(
+            "/v1/integra-contador/pgdasd/declaracoes", pedido, idempotency_key
+        )
+
+    def gerar_das_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/das` — DAS mensal, de cobrança, de processo ou avulso."""
+        return self._escrita_integra("/v1/integra-contador/pgdasd/das", pedido, idempotency_key)
+
+    def operacao_integra(self, operacao_id: str) -> dict[str, Any]:
+        """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
+        return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
+
+    def gravar_limites_integra(
+        self,
+        *,
+        janela: str,
+        teto_requisicoes: int,
+        orcamento_centavos: int,
+        aviso_percentual: int = 80,
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/limites` — teto e orçamento por janela (D37); sem eles, produção não chama."""
+        corpo = {
+            "janela": janela,
+            "teto_requisicoes": teto_requisicoes,
+            "orcamento_centavos": orcamento_centavos,
+            "aviso_percentual": aviso_percentual,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/limites", corpo=corpo))
+
+    def limites_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/limites`"""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/limites"))
+
+    def consumo_integra(self) -> dict[str, Any]:
+        """`GET /v1/integra-contador/consumo` — uso da janela contra o teto e o orçamento."""
+        return self._json(self._pedir("GET", "/v1/integra-contador/consumo"))
+
+    def enviar_termo_procurador_integra(
+        self, *, ambiente: str, procurador: str, contribuinte: str, xml_base64: str
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/procuradores/termo` — o termo assinado vai como veio; o token fica selado."""
+        corpo = {
+            "ambiente": ambiente,
+            "procurador": procurador,
+            "contribuinte": contribuinte,
+            "xml_base64": xml_base64,
+        }
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/procuradores/termo", corpo=corpo)
+        )
+
+    def consultar_integra(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/consultas` — `pedido.pedido.servico` é o idServico do catálogo."""
+        return self._json(self._pedir("POST", "/v1/integra-contador/consultas", corpo=pedido))
+
+    def transmitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime) com confirmação."""
+        return self._escrita_integra("/v1/integra-contador/transmissoes", pedido, idempotency_key)
+
+    def emitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso, com idempotência."""
+        return self._escrita_integra("/v1/integra-contador/emissoes", pedido, idempotency_key)
+
+    def reconciliar_operacao_integra(
+        self, operacao_id: str, *, liberar_reenvio: bool = False
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia.
+
+        Sem declaração ou DAS novo no índice a operação continua aberta (com `aviso`): ausência na consulta não
+        prova que a Receita não recebeu. `liberar_reenvio=True` é a decisão explícita de quem opera, depois de
+        conferir no portal, e só vale para operação `indeterminada`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+                corpo={"liberar_reenvio": liberar_reenvio},
+            )
+        )
+
     # --- BP-e (modelo 63): normal, TM e TA --------------------------------------------------------
 
     #: Rota de cada variante: `bpe` (normal), `bpe-tm` (transporte metropolitano) e `bpe-ta` (transporte aéreo).

@@ -317,6 +317,52 @@ ROTAS_COM_METODO = {
         "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
     ),
     "/v2/preflight": ("preflight", "/v2/preflight?"),
+    # Integra Contador (ADR 0042).
+    "/v1/me/integra-contador/credencial": (
+        "gravarCredencialIntegra",
+        "/v1/me/integra-contador/credencial",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes": (
+        "declararPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/ultima": (
+        "ultimaDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/ultima?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": (
+        "declaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?",
+    ),
+    "/v1/integra-contador/pgdasd/das/{numero_das}/extrato": (
+        "extratoDasPgdasd",
+        "/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/calculo": (
+        "calcularDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/calculo",
+    ),
+    "/v1/integra-contador/pgdasd/das": ("gerarDasPgdasd", "/v1/integra-contador/pgdasd/das"),
+    "/v1/integra-contador/operacoes/{operacao_id}": (
+        "operacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}",
+    ),
+    "/v1/integra-contador/operacoes/{operacao_id}/reconciliar": (
+        "reconciliarOperacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar",
+    ),
+    "/v1/me/integra-contador/limites": ("gravarLimitesIntegra", "/v1/me/integra-contador/limites"),
+    "/v1/integra-contador/consumo": ("consumoIntegra", "/v1/integra-contador/consumo"),
+    "/v1/integra-contador/procuradores/termo": (
+        "enviarTermoProcuradorIntegra",
+        "/v1/integra-contador/procuradores/termo",
+    ),
+    "/v1/integra-contador/consultas": ("consultarIntegra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/emissoes": ("emitirIntegra", "/v1/integra-contador/emissoes"),
+    "/v1/integra-contador/transmissoes": (
+        "transmitirIntegra",
+        "/v1/integra-contador/transmissoes",
+    ),
     "/v1/exportacoes": ("solicitarExportacao", "/v1/exportacoes"),
     "/v1/exportacoes/{exportacao_id}": (
         "exportacao",
@@ -380,9 +426,16 @@ class TestRotas:
 
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
-        bloco = re.search(r"emitirNfe\(([^)]*)\)", fonte)
-        assert bloco is not None
-        assert "idempotencyKey" in bloco.group(1)
+        for metodo in (
+            "emitirNfe",
+            "declararPgdasd",
+            "gerarDasPgdasd",
+            "transmitirIntegra",
+            "emitirIntegra",
+        ):
+            bloco = re.search(rf"{metodo}\(([^)]*)\)", fonte)
+            assert bloco is not None, metodo
+            assert "idempotencyKey" in bloco.group(1), metodo
 
     def test_emissao_da_dce_exige_e_envia_a_idempotency_key(self, fonte: str) -> None:
         """`POST /v1/dce/emitir` recusa (422) sem o cabeçalho: o parâmetro é obrigatório e vai na chamada."""

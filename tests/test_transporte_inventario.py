@@ -301,7 +301,10 @@ _ENVELOPADORES = {"chamar", "envelopar", "desenvelopar"}
 _LITERAL_DE_ENVELOPE = re.compile(
     r"^(http://www\.portalfiscal\.inf\.br/(nfe|cte|mdfe)/wsdl/.*|(nfe|cte|mdfe)(DadosMsg|DadosMsgZip|ResultMsg))$"
 )
-_FORA_DO_ESCOPO = ("nfse/",)  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
+_FORA_DO_ESCOPO = (
+    "nfse/",  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
+    "integra_contador/",  # REST do Serpro (ADR 0042): `SERVICO` é um `catalogo.Servico`, não um `servicos_soap`.
+)
 
 
 def _arvores_do_autorizador():
