@@ -1194,6 +1194,9 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   prova e também não conta como evento ausente: no v2 continua `situacao_incerta`, sem liberar outro envio.
 - Eventos da reforma e manifestação do destinatário: retorno de outro evento é 504, e nada é gravado. Estes dois ainda
   seguram a trava da chave durante a rede: não têm coluna de reserva, e criá-la pede migration.
+- **Limite conhecido:** a inutilização de numeração da NFC-e, inclusive a do retorno da contingência, ainda segura a trava
+  durante a rede (`app/nfe/inutilizacao_servico.py`: a trava é tomada antes da chamada e só sai no commit, depois da
+  resposta). O vigia estrito a acusa. Fica para outro lote.
 - **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
   (antes era erro interno).
 - No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.
