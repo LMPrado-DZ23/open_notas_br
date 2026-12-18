@@ -68,11 +68,6 @@ DADOS_EVENTO = {
         "de correção); `consultar_capacidades` lista os eventos de cada modelo"
     ),
 }
-CHAVE_CONTINGENCIA = {
-    "type": "string",
-    "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
-    "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)",
-}
 
 
 def _pedido(rota: str, esquema: str) -> dict[str, Any]:
@@ -300,7 +295,7 @@ _BASE: Final = (
         "Situação da contingência de um documento pela chave de acesso.",
         "GET",
         "/v1/contingencia/{chave}",
-        {"chave": CHAVE_CONTINGENCIA},
+        {"chave": CHAVE},
         ("chave",),
         ("chave",),
     ),
