@@ -1157,6 +1157,11 @@ Código: `app/api/v2/transportes.py`, `app/api/v2/nfse.py`, `app/contrato_v2/sim
   reserva; faltava recusar caractere de controle, que o XML não aceita e dava 500. A NFS-e passou a validar o
   `pedRegEvento` no XSD da versão da nota (`eventos_tipos.conferir_no_xsd`), no v2 antes de gravar e na v1 antes de
   assinar, no cancelamento e nos demais eventos.
+- **Evento v2 de NF-e e NFC-e ligado na intenção:** `evento_servico.registrar` recebe `ao_reservar` (como o CT-e, o MDF-e,
+  a NF3e, o núcleo e o BP-e) e o `EventoV2` aponta para a linha do evento antes do commit que a grava. Antes, o vínculo
+  só vinha depois do desfecho: numa queda entre os dois, a reconsulta achava o registro pelo texto, e duas cartas de
+  mesmo texto trocavam de sequência entre si. A repetição com a mesma `idempotencia` já não reenviava (devolve o
+  evento incerto); o teste da queda fica como guarda disso também.
 - **Um registro só de modelos com motor próprio no v2:** `documentos.MOTORES_PROPRIOS`, o da NFCom, NFAg, NFGás e NF3e, com
   leiaute e conteúdo fiscal. Um modelo novo entra ali e no próprio router.
 - **`cStat` da NFS-e nacional:** a prova aceita 100, 102, 103 e 107, as "situações possíveis" do `TStat`

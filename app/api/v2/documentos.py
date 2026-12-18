@@ -1253,6 +1253,10 @@ async def pedir_evento(
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
 
+    def ligar(linha: NfeEvento) -> None:
+        """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo."""
+        evento.nfe_evento_id = linha.id
+
     try:
         resultado = await executar(
             registro_padrao,
@@ -1271,6 +1275,7 @@ async def pedir_evento(
                 tipo_documento=documento.tipo_documento,
                 chave_substituta=chave_substituta,
                 url_consulta=url_consulta,
+                ao_reservar=ligar,
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -1405,6 +1410,19 @@ async def _conferir_substituicao(
     return chave_substituta
 
 
+async def _registro_deste_pedido(
+    db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
+) -> NfeEvento | None:
+    """O `NfeEvento` ligado na intenção (`ao_reservar`); sem ligação (pedido de antes dela), o órfão de mesmo texto."""
+    if evento.nfe_evento_id is not None:
+        ligado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+        if (
+            ligado is not None
+        ):  # a linha pode ter sido apagada (recusa): a FK zera, o objeto em memória não
+            return ligado
+    return await _registro_local_orfao(db, evento, documento_id, codigo)
+
+
 async def _registro_local_orfao(
     db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
 ) -> NfeEvento | None:
@@ -1510,7 +1528,7 @@ async def reconsultar_evento(
 
     # Queda entre o commit do `NfeEvento` (feito por `evento_servico.registrar`) e o do vínculo: o registro
     # local existe, com o mesmo tipo e o mesmo texto deste pedido, mas sem `EventoV2` apontando para ele.
-    orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
+    orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
     cstat_consulta: str | None = None
     if orfao is not None and _com_prova_local(orfao):
         await marcar_registrado(orfao)
@@ -1525,7 +1543,7 @@ async def reconsultar_evento(
         if evento.estado != "situacao_incerta":
             await db.commit()
             return await _saida_evento(db, evento, ja_existia=True)
-        orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
+        orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
                 await db.scalars(
