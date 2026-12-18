@@ -20,14 +20,23 @@ env:
     -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
     -o Dir::Etc::sourceparts=-
     -o Acquire::Retries=3
+  # Partes paralelas da suíte (job `testes`). A matriz do job vai de 1 a este número; `tests/test_ci_partes.py` confere.
+  PARTES: "8"
 
 jobs:
-  testes:
-    name: Testes e lint
+  # A suíte passou de 3 h num job só (4h51 no #235), e o GitHub encerra job com 6 h. Agora são três etapas, sem gate a
+  # menos: `checagens` (lint, tipos, segurança e os `--check`), `testes` (a suíte em partes paralelas, cada uma com a
+  # cobertura dela) e `testes-e-lint`, que confere que a soma das partes é a suíte inteira e combina a cobertura com o
+  # mesmo piso de antes (`fail_under = 100`, linha e ramo, em `pyproject.toml`). O nome "Testes e lint" ficou no job
+  # final: é o check exigido na proteção da `main` e em `scripts/merge_seguro.py`.
+  checagens:
+    name: Lint, tipos e checagens
     # Fixo no 24.04 (noble): o PostgreSQL 16 do servidor está no repositório oficial dele; o 26.04, que
     # virou `ubuntu-latest`, não tem `postgresql-client-16`.
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
 
+    # Propriedade e fuzz e o `alembic check` usam o banco.
     services:
       postgres:
         image: public.ecr.aws/docker/library/postgres:16-alpine
@@ -80,15 +89,6 @@ jobs:
         run: |
           sudo apt-get $APT_UBUNTU update
           sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
-
-      # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
-      # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
-      # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
-      - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
-        run: |
-          sudo apt-get $APT_UBUNTU update
-          sudo apt-get $APT_UBUNTU install -y --no-install-recommends postgresql-client-16
-          echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
 
       - name: Instalar dependências
         run: |
@@ -146,20 +146,8 @@ jobs:
       - name: Integridade da tabela CNAE IBGE (manifesto SHA-256)
         run: python -m scripts.check_cnae_manifest
 
-      # Oráculo oficial do DANFSe: o gerador em Go da Receita Federal, no commit fixado em
-      # `scripts/oraculo_danfse_oficial.py`. Construído antes do pytest porque, com `CI=true`,
-      # `tests/test_danfse_oraculo_oficial.py` reprova se o binário faltar (nunca é pulado aqui).
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.4"
-          cache: false
-
-      - name: Construir o oráculo oficial do DANFSe
-        run: python -m scripts.oraculo_danfse_oficial
-
-      # O SDK TypeScript é executado pela suíte (`tests/test_sdk_typescript_execucao.py`, Node com remoção de tipos
-      # nativa, sem compilar) e falha sem Node: por isso o Node entra antes do pytest. A checagem de tipos do pacote
-      # (`tsc --noEmit`, com as versões fixadas no `package-lock.json`) é o que a remoção de tipos não faz.
+      # A checagem de tipos do pacote TypeScript (`tsc --noEmit`, com as versões fixadas no `package-lock.json`) é o
+      # que a remoção de tipos nativa do Node, usada pela suíte, não faz.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -193,18 +181,16 @@ jobs:
         run: python -m scripts.gerar_mapa_onb --check
 
       # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
-      # mesmos casos. Passo próprio para a falha aparecer com nome; a suíte abaixo roda os mesmos testes com cobertura.
+      # mesmos casos. Passo próprio para a falha aparecer com nome; as partes da suíte rodam os mesmos testes com
+      # cobertura.
       - name: Propriedade e fuzz (hypothesis, perfil ci)
         env:
           HYPOTHESIS_PROFILE: ci
         run: pytest tests/test_propriedade_*.py --no-cov -p no:cacheprovider
 
-      - name: Testes com cobertura
-        run: pytest --cov=app --cov=notasbr --cov-report=term-missing
-
       # Sem esta checagem o drift de migrations nao aparece: `alembic check` responde "as
       # migrations reproduzem os modelos?", e ficou fora do CI por tempo demais (auditoria §24).
-      # Banco dedicado porque a suite cria e derruba `notasbr_test` a cada execucao.
+      # Banco dedicado, separado do `notasbr_test` que os testes criam e derrubam.
       - name: Migrations reproduzem os modelos
         env:
           DATABASE_URL: postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr_migracoes
@@ -213,17 +199,188 @@ jobs:
           alembic upgrade head
           alembic check
 
+  testes:
+    name: Testes (parte ${{ matrix.parte }} de 8)
+    runs-on: ubuntu-24.04
+    # A parte mais pesada leva em torno de 1/8 da suíte; o teto deixa folga para runner lento sem chegar perto das 6 h.
+    timeout-minutes: 120
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Tem de ir de 1 a `PARTES` (env do workflow); `tests/test_ci_partes.py` confere.
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
+
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: notasbr
+          POSTGRES_PASSWORD: notasbr
+          POSTGRES_DB: notasbr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U notasbr"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: public.ecr.aws/docker/library/redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr
+      DATABASE_URL: postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr_test
+      REDIS_URL: redis://127.0.0.1:6379/0
+      ENVIRONMENT: test
+      NFSE_ADAPTER: mock
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Bibliotecas de sistema para compilar lxml
+        run: |
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
+
+      # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
+      # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
+      # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
+      - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
+        run: |
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends postgresql-client-16
+          echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[app,dev]"
+
+      # Oráculo oficial do DANFSe: o gerador em Go da Receita Federal, no commit fixado em
+      # `scripts/oraculo_danfse_oficial.py`. Construído antes do pytest porque, com `CI=true`,
+      # `tests/test_danfse_oraculo_oficial.py` reprova se o binário faltar (nunca é pulado aqui).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+
+      - name: Construir o oráculo oficial do DANFSe
+        run: python -m scripts.oraculo_danfse_oficial
+
+      # O SDK TypeScript é executado pela suíte (`tests/test_sdk_typescript_execucao.py`, Node com remoção de tipos
+      # nativa, sem compilar) e falha sem Node: por isso o Node entra antes do pytest.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/typescript/package-lock.json
+
+      - name: Dependências do SDK TypeScript
+        run: npm ci --prefix clients/typescript
+
+      # A parte sai de `scripts/shards_ci.py`: arquivos em ordem de nome, pesados pelas linhas, divisão determinística.
+      # `coverage run -p` grava a medição desta parte sem aplicar o piso: o piso de 100% vale para a soma, no job final.
+      - name: Testes da parte (com cobertura de linha e ramo)
+        run: |
+          python -m scripts.shards_ci --partes "$PARTES" --parte "${{ matrix.parte }}" > parte.txt
+          echo "arquivos nesta parte: $(wc -l < parte.txt)"
+          coverage run -p -m pytest -p no:cacheprovider \
+            --junitxml="junit-parte-${{ matrix.parte }}.xml" $(cat parte.txt)
+
+      - name: Guardar cobertura e JUnit da parte
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parte-${{ matrix.parte }}
+          path: |
+            .coverage.*
+            junit-parte-${{ matrix.parte }}.xml
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  testes-e-lint:
+    name: Testes e lint
+    needs: [checagens, testes]
+    # Roda mesmo com parte reprovada: um check exigido que fica "pulado" conta como aprovado na proteção da `main`.
+    # O primeiro passo reprova quando qualquer etapa anterior não terminou em sucesso.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # `gh run download` lê os artefatos das partes desta mesma execução.
+      actions: read
+
+    env:
+      ENVIRONMENT: test
+      NFSE_ADAPTER: mock
+
+    steps:
+      - name: Checagens e todas as partes aprovadas
+        run: |
+          echo "checagens: ${{ needs.checagens.result }}; testes: ${{ needs.testes.result }}"
+          test "${{ needs.checagens.result }}" = success
+          test "${{ needs.testes.result }}" = success
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Bibliotecas de sistema para compilar lxml
+        run: |
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
+
+      # A coleta da suíte (para contar os testes) importa os módulos de teste e o app.
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[app,dev]"
+
+      - name: Baixar cobertura e JUnit das partes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --pattern "parte-*" --dir partes
+
+      # Nenhum teste fica de fora: a coleta da suíte inteira, arquivo a arquivo, tem de bater com o JUnit de cada parte.
+      - name: A soma das partes é a suíte inteira
+        run: python -m scripts.shards_ci --partes "$PARTES" --conferir partes
+
+      # O piso é o de `pyproject.toml` (`fail_under = 100`, `branch = true`): linha e ramo, sobre a suíte inteira.
+      - name: Cobertura combinada (linha e ramo, 100%)
+        run: |
+          coverage combine partes/parte-*
+          coverage report
+
       - name: Guardar relatório de cobertura
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cobertura
           path: .coverage
+          include-hidden-files: true
           if-no-files-found: ignore
 
   contrato:
     name: Contrato e schemas oficiais
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -258,6 +415,7 @@ jobs:
   danfse-oracle:
     name: Oráculo independente do DANFSe
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
