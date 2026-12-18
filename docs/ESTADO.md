@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `c99e3d6` (c99e3d659ea3fc7f13dd7a8116604f74a5ec6399) |
-| Data da medição | 2026-12-17 |
-| Testes coletados | 14399 |
-| Rotas na API | 281 |
-| Tabelas ORM | 60 |
-| Migrations | 56 (head `0054`) |
-| Escopo fiscal universal V7 | 90.66%; 313 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 233/257, 56 N/A oficiais |
+| Commit | `5f390bd` (5f390bd136e11ae80ad1d8ad9c17b094739d1e88) |
+| Data da medição | 2026-12-18 |
+| Testes coletados | 18185 |
+| Rotas na API | 411 |
+| Tabelas ORM | 66 |
+| Migrations | 64 (head `0068`) |
+| Escopo fiscal universal V7 | 88.75%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 347/391, 90 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -34,7 +34,7 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `CONTRATO_SERPRO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
@@ -43,21 +43,27 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 25 | 17 | 1 | 1 | 6 |
+| **NFS-e nacional** | 26 | 18 | 1 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
-| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
-| **NFC-e (65)** | 19 | 16 | 0 | 1 | 0 |
-| **CT-e (57)** | 37 | 31 | 0 | 0 | 0 |
-| **CT-e OS (67)** | 23 | 16 | 1 | 0 | 0 |
-| **MDF-e (58)** | 20 | 15 | 0 | 0 | 0 |
+| **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
+| **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
+| **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
+| **CT-e OS (67)** | 24 | 17 | 1 | 0 | 0 |
+| **MDF-e (58)** | 21 | 16 | 0 | 0 | 0 |
+| **BP-e (63)** | 18 | 11 | 0 | 1 | 0 |
+| **BP-e TM (63)** | 19 | 10 | 0 | 2 | 0 |
+| **BP-e TA (63)** | 20 | 11 | 0 | 3 | 0 |
 | **NFCom (62)** | 20 | 13 | 0 | 0 | 0 |
 | **NFAg (75)** | 18 | 12 | 0 | 0 | 0 |
 | **NFGás (76)** | 18 | 12 | 0 | 0 | 0 |
+| **NF3e (66)** | 18 | 12 | 0 | 0 | 0 |
+| **DC-e (99)** | 17 | 11 | 0 | 0 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
 | **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
 | **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 9 | 1 | 0 | 0 |
+| **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
 
 ## Tabelas fiscais oficiais
