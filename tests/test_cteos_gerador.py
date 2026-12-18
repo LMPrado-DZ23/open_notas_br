@@ -304,6 +304,42 @@ class TestRegrasDaChave:
         with pytest.raises(ValueError, match="CNPJ do emitente"):
             gerar(dados(emitente=outro))
 
+    def test_cnpj_do_emitente_com_digito_errado_recusa_mesmo_batendo_com_a_chave(self) -> None:
+        """Chamada direta do gerador: o domínio não passa pelo `Cnpj` do schema, e a chave não confere o dígito do CNPJ."""
+        from notasbr.chave import montar_chave
+
+        errado = CNPJ[:-1] + str((int(CNPJ[-1]) + 1) % 10)
+        chave = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj=errado,
+            modelo="67",
+            serie="1",
+            numero="1",
+            tp_emis="1",
+            c_nf="12345678",
+        )
+        emitente = dataclasses.replace(dados().emitente, cnpj=errado)
+        with pytest.raises(
+            ValueError, match=r"^CNPJ do emitente inválido: o dígito verificador não confere$"
+        ):
+            gerar(dados(emitente=emitente, chave=chave))
+
+    def test_responsavel_tecnico_fecha_o_infcte_sem_csrt(self) -> None:
+        from app.nfe.responsavel_tecnico import ResponsavelTecnico
+
+        responsavel = ResponsavelTecnico(CNPJ, "Contato", "c@x.invalido", "6232221111")
+        inf = _no(gerar(dados(responsavel_tecnico=responsavel)), "cte:infCte")
+        resp = inf[-1]
+        assert resp.tag == f"{{{NS}}}infRespTec"
+        assert [(etree.QName(e).localname, e.text) for e in resp] == [
+            ("CNPJ", CNPJ),
+            ("xContato", "Contato"),
+            ("email", "c@x.invalido"),
+            ("fone", "6232221111"),
+        ]
+        assert not any(e.tag.endswith("infRespTec") for e in gerar(dados()).iter())
+
     def test_data_sem_fuso_recusa(self) -> None:
         with pytest.raises(ValueError, match="fuso"):
             gerar(dados(data_emissao=EMISSAO.replace(tzinfo=None)))
