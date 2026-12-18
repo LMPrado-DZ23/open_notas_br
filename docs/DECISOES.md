@@ -1142,8 +1142,13 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - NFCom, NFAg, NFGás, NF3e, BP-e e DC-e: a mesma rota e a mesma marca, sem linha nem trava na mão durante a rede. Depois de um envio sem
   desfecho, a pergunta vai ao serviço de consulta do próprio modelo, pela reconsulta do documento (que grava a prova). Com
   isso sai o limite que o lote da NF3e declarava.
-- BP-e: a situação 101 ou 102 só cancela ou substitui o bilhete se a resposta for do ambiente dele. O `retConsSitBPe` não
-  repete a chave, e o ambiente é o que dá para conferir.
+- BP-e: a situação 101 ou 102 só cancela ou substitui o bilhete quando a resposta prova que é dele. O `retConsSitBPe` não
+  traz `chBPe` no nível de cima: a prova é o ambiente da resposta e um dos grupos que trazem a chave
+  (`consSitBPeTiposBasico_v1.00.xsd`), combinando com o desfecho. O 101 aceita o `protBPe` da autorização deste bilhete ou
+  o `procEventoBPe` do cancelamento dele, vinculado (135), com a chave, o ambiente e o tipo no pedido e no retorno. O 102
+  exige o `protBPe` deste bilhete e nenhum cancelamento dele listado: o autorizador não substitui bilhete cancelado (MOC
+  §5.3, regra F78, rejeição 451), e a resposta contraditória não muda nada. Sem a prova, o bilhete fica como estava. Vale
+  também para a consulta que vem antes de reenviar a contingência, que usa o mesmo leitor.
 - A reconsulta v2 da NFCom, NFAg e NFGás solta a trava da referência antes da rede e a retoma antes de gravar.
 
 **Emissão de NFS-e** (nacional e municipal ABRASF; `app/nfse/tentativa.py`)
@@ -1288,6 +1293,9 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   prova e também não conta como evento ausente: no v2 continua `situacao_incerta`, sem liberar outro envio.
 - Eventos da reforma e manifestação do destinatário: retorno de outro evento é 504, e nada é gravado. Estes dois ainda
   seguram a trava da chave durante a rede: não têm coluna de reserva, e criá-la pede migration.
+- **Limite conhecido:** a inutilização de numeração da NFC-e, inclusive a do retorno da contingência, ainda segura a trava
+  durante a rede (`app/nfe/inutilizacao_servico.py`: a trava é tomada antes da chamada e só sai no commit, depois da
+  resposta). O vigia estrito a acusa. Fica para outro lote.
 - **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
   (antes era erro interno).
 - No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.

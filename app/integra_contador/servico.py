@@ -656,6 +656,8 @@ async def _travar_e_registrar(
         pedido=json.loads(json.dumps(pedido.dados, default=str)),
         antes={},
     )
+    # Linha de base ainda não capturada: `{}` (sem a chave do índice). Numa operação reaproveitada, a de antes não vale.
+    operacao.antes = {}
     operacao.situacao = "enviando"
     if pedido.confirmado:
         operacao.confirmado_por = tenant.api_key_prefix
@@ -874,7 +876,24 @@ async def reconciliar(
         return operacao
     prova: Resposta | None = None
     novos: list[str] = []
-    if reconciliacao is not None and operacao.periodo_apuracao is not None:
+    if (
+        reconciliacao is not None
+        and operacao.periodo_apuracao is not None
+        and reconciliacao.chave not in operacao.antes
+    ):
+        # Sem linha de base não há o que subtrair: o que a Receita já tem passaria por novo e a operação concluiria com a
+        # prova de outro documento. O índice inicial é gravado antes do envio, então sem ele nada foi enviado, mas quem
+        # decide o reenvio é quem opera.
+        if not liberar_reenvio:
+            raise ErroDeCliente(
+                CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+                detalhe=(
+                    "a operação não tem o índice de antes do envio: a consulta não prova nada. Confira no portal "
+                    "da Receita; se nada foi enviado, libere o reenvio"
+                ),
+                operacao_id=str(operacao.id),
+            )
+    elif reconciliacao is not None and operacao.periodo_apuracao is not None:
         try:
             agora = await reconciliacao.indice(chamada, operacao.periodo_apuracao, operacao.pedido)
             novos = sorted(
