@@ -1465,3 +1465,11 @@ item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Có
   tabela oficial de divisas entre UF versionada. Também a 209 e a 448, dígito da IE por UF.
 - Sem tomador (só o excesso de bagagem o dispensa), as regras do tomador não são aplicadas.
 - O ano da chave do BP-e vai até o maior entre o de hoje e o da emissão: a regra compara com o da autorização.
+- **Guardas que a conferência da entrada matou saem do código.** O `dados` do evento v2 de transporte tinha a própria
+  recusa de caractere de controle (`_tem_controle` em `app/api/v2/transportes.py`), e a conferência do pedido de evento
+  da NFS-e no XSD traduzia o `XMLSyntaxError` do texto que o XML não aceita (`conferir_no_xsd` em
+  `app/nfse/eventos_tipos.py`). Os dois só recebem texto do corpo das rotas v1 e v2: o MCP chama essas rotas por dentro,
+  o lote CSV só emite NFS-e e nenhum worker ou reconsulta monta esses pedidos com texto gravado. A chave vem da nota
+  gravada, o CNPJ do certificado e o resto do pedido é constante ou escapado. Com a recusa na entrada, as guardas
+  nunca disparavam. Os testes de rota que provavam a recusa (`test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo`
+  nos dois arquivos, `test_v1_texto_fora_do_leiaute_e_422_sem_envio`) continuam e passam pela conferência da entrada.
