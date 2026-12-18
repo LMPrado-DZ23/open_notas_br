@@ -393,15 +393,15 @@ async def consultar(
 
     Documento sem desfecho que o autorizador lista como autorizado ganha o `bpeProc`; a situação 101 ("Cancelamento de
     BP-e homologado") ou 102 (substituído) de um bilhete autorizado o marca cancelado ou substituído, só quando a
-    resposta prova que é deste bilhete (`_fala_deste_bilhete`); evento gravado aqui sem desfecho ganha o
+    resposta traz a prova que combina com o desfecho (`_prova_da_situacao`); evento gravado aqui sem desfecho ganha o
     `procEventoBPe` que a consulta lista. Nada que já tem prova é trocado.
     """
     situacao = await consulta.consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=_ambiente(documento)
     )
     atual = await _reler(db, documento)
-    # O `retConsSitBPe` não repete a chave: a situação só vale com a prova de que fala deste bilhete.
-    deste_bilhete = _fala_deste_bilhete(atual, situacao)
+    # O `retConsSitBPe` não repete a chave: a situação só vale com a prova que combina com ela.
+    prova = _prova_da_situacao(atual, situacao)
     if not tem_autorizacao(atual):
         proc = proc_autorizado(atual, situacao.autorizacao)
         if proc is not None:
@@ -409,9 +409,13 @@ async def consultar(
             atual.protocolo = situacao.autorizacao.protocolo
             atual.codigo_status = situacao.autorizacao.cstat
             atual.mensagem_status = (situacao.autorizacao.motivo or "")[:500] or None
-    if deste_bilhete and situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
+    if prova.cancelado and situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
         _marcar_cancelado(atual, situacao.motivo)
-    elif deste_bilhete and situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
+    elif (
+        prova.substituido
+        and situacao.cstat == consulta.CSTAT_SUBSTITUIDA
+        and tem_autorizacao(atual)
+    ):
         # O `protBPe` gravado acima prova a autorização; a situação diz que ela não vale mais. Cancelado não chega
         # aqui: o autorizador não substitui BP-e cancelado (MOC §5.3, regra F78, rejeição 451).
         atual.codigo_status = consulta.CSTAT_SUBSTITUIDA
@@ -421,17 +425,38 @@ async def consultar(
     return situacao
 
 
-def _fala_deste_bilhete(documento: FiscalDocument, situacao: consulta.Situacao) -> bool:
-    """A situação é a **deste** bilhete: resposta do ambiente dele e, como o `retConsSitBPe` não traz `chBPe` no nível de
-    cima, a chave provada por um dos grupos que a trazem (`consSitBPeTiposBasico_v1.00.xsd`): o `protBPe` da autorização
-    deste bilhete, ou o `procEventoBPe` do cancelamento dele, vinculado (135), com a chave e o ambiente no pedido e no
-    retorno (`_cancelamento_listado`). Sem a prova, a situação não muda o bilhete."""
+@dataclass(frozen=True, slots=True)
+class ProvaDaSituacao:
+    """O que a consulta prova deste bilhete, por desfecho. O `retConsSitBPe` não traz `chBPe` no nível de cima: a chave
+    só vem nos grupos que a trazem (`consSitBPeTiposBasico_v1.00.xsd`), o `protBPe` e o `procEventoBPe`."""
+
+    #: Resposta do ambiente do bilhete com o `protBPe` da autorização dele.
+    protocolo: bool = False
+    #: Resposta do ambiente do bilhete com o `procEventoBPe` do cancelamento dele, vinculado (`_cancelamento_listado`).
+    cancelamento: bool = False
+
+    @property
+    def cancelado(self) -> bool:
+        """101: o protocolo deste bilhete ou o cancelamento dele."""
+        return self.protocolo or self.cancelamento
+
+    @property
+    def substituido(self) -> bool:
+        """102: o protocolo deste bilhete, e nenhum cancelamento dele. O autorizador não substitui bilhete cancelado (MOC
+        §5.3, regra F78, rejeição 451): o 102 que lista o cancelamento é contraditório e não muda nada."""
+        return self.protocolo and not self.cancelamento
+
+
+def _prova_da_situacao(documento: FiscalDocument, situacao: consulta.Situacao) -> ProvaDaSituacao:
     ambiente = _ambiente(documento)
     if situacao.ambiente != ambiente:
-        return False
-    return _autoriza(documento, situacao.autorizacao) or any(
-        _cancelamento_listado(proc, chave=documento.chave or "", ambiente=ambiente)
-        for _item, proc in _eventos_do_leiaute(situacao)
+        return ProvaDaSituacao()
+    return ProvaDaSituacao(
+        protocolo=_autoriza(documento, situacao.autorizacao),
+        cancelamento=any(
+            _cancelamento_listado(proc, chave=documento.chave or "", ambiente=ambiente)
+            for _item, proc in _eventos_do_leiaute(situacao)
+        ),
     )
 
 

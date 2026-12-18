@@ -732,6 +732,31 @@ class TestConsultaEStatus:
         assert (await _documento(sessao_db, chave)).cancelado_em is not None
 
     @pytest.mark.parametrize(
+        "com_protocolo", [False, True], ids=["so-o-cancelamento", "protocolo-e-cancelamento"]
+    )
+    async def test_102_com_o_cancelamento_deste_bilhete_nao_substitui(
+        self, com_protocolo, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A prova tem de combinar com o desfecho: o cancelamento não prova a substituição, e o 102 que lista o
+        cancelamento deste bilhete é contraditório (o autorizador não substitui bilhete cancelado: MOC §5.3, F78, 451)."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        proc = _proc_do_cancelamento(chave)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="102", com_protocolo=com_protocolo, eventos=proc
+            ),
+        )
+
+        consultado = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert consultado.status_code == 200, consultado.text
+        corpo = consultado.json()
+        assert (corpo["substituido"], corpo["cancelado"]) == (False, False)
+        documento = await _documento(sessao_db, chave)
+        assert (documento.codigo_status, documento.cancelado_em) == ("100", None)
+
+    @pytest.mark.parametrize(
         ("campo", "de", "para"),
         [
             ("retorno", "chave", "outra"),
