@@ -66,7 +66,9 @@ def _pedido_alfa(**extra) -> dict:
 
 
 async def _emitir(cliente, cabecalho: dict, **extra):
-    return await cliente.post(_rotas.EMITIR, json=_pedido_alfa(**extra), headers=cabecalho)
+    return await cliente.post(
+        _rotas.EMITIR, json=_pedido_alfa(**extra), headers=_rotas._idem(cabecalho)
+    )
 
 
 async def _documento_de(chave: str) -> FiscalDocument:
@@ -91,7 +93,7 @@ async def test_gerar_grava_o_xml_com_o_cnpj_e_a_chave_de_letras(cliente, alfa) -
         "chave"
     )  # a rota reserva o número e compõe a chave com o CNPJ do emitente (letras inclusas)
 
-    resposta = await cliente.post(_rotas.ROTA, json=corpo, headers=alfa["cabecalho"])
+    resposta = await cliente.post(_rotas.ROTA, json=corpo, headers=_rotas._idem(alfa["cabecalho"]))
 
     assert resposta.status_code == 200, resposta.text
     validar(resposta.content)
@@ -259,7 +261,9 @@ async def test_tomador_com_letra_e_dv_errado_recusa_antes_de_numero_e_rede(
     corpo = _pedido_alfa()
     corpo["tomador"] = {**corpo["tomador"], "cnpj": DESTINATARIO_DV_ERRADO}
 
-    resposta = await cliente.post(_rotas.EMITIR, json=corpo, headers=alfa["cabecalho"])
+    resposta = await cliente.post(
+        _rotas.EMITIR, json=corpo, headers=_rotas._idem(alfa["cabecalho"])
+    )
 
     assert resposta.status_code == 422 and "rejeição 444" in resposta.text, resposta.text
     assert roteador.enviados == [] and await _contar() == 0
@@ -275,9 +279,9 @@ async def test_gerar_com_tomador_de_dv_errado_devolve_o_numero(cliente, alfa) ->
     corpo.pop("numero")
     corpo.pop("chave")
     errado = {**corpo, "tomador": {**corpo["tomador"], "cnpj": DESTINATARIO_DV_ERRADO}}
-    recusada = await cliente.post(_rotas.ROTA, json=errado, headers=alfa["cabecalho"])
+    recusada = await cliente.post(_rotas.ROTA, json=errado, headers=_rotas._idem(alfa["cabecalho"]))
     assert recusada.status_code == 422, recusada.text
-    seguinte = await cliente.post(_rotas.ROTA, json=corpo, headers=alfa["cabecalho"])
+    seguinte = await cliente.post(_rotas.ROTA, json=corpo, headers=_rotas._idem(alfa["cabecalho"]))
     assert seguinte.status_code == 200, seguinte.text
     assert (
         ChaveAcesso.parse(
@@ -308,7 +312,9 @@ async def test_vigencia_vale_so_para_o_emitente_com_letra(cliente, alfa, roteado
 
     corpo = _pedido_alfa(chave=_chave(aamm="2603"), data_emissao="2026-03-30T12:00:00-03:00")
     corpo["tomador"] = {**corpo["tomador"], "cnpj": CNPJ_DESTINATARIO}
-    resposta = await cliente.post(_rotas.EMITIR, json=corpo, headers=alfa["cabecalho"])
+    resposta = await cliente.post(
+        _rotas.EMITIR, json=corpo, headers=_rotas._idem(alfa["cabecalho"])
+    )
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "CNPJ_ALFANUMERICO_NAO_ACEITO"
     assert EMITENTE in resposta.json()["detail"] and roteador.enviados == []
@@ -336,7 +342,7 @@ async def test_vigencia_vale_para_o_autxml_com_letra(cliente, tenant_pronto, rot
             data_emissao="2026-03-30T12:00:00-03:00",
             autorizados_xml=[DESTINATARIO],
         ),
-        headers=tenant_pronto["cabecalho"],
+        headers=_rotas._idem(tenant_pronto["cabecalho"]),
     )
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "CNPJ_ALFANUMERICO_NAO_ACEITO"
