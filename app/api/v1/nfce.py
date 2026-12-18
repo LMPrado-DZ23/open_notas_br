@@ -188,7 +188,7 @@ class CancelamentoNfceOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como "
+            "true quando o autorizador respondeu 573, ou 135 ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como "
             "cancelada. Repita o pedido para consultar de novo"
         ),
     )

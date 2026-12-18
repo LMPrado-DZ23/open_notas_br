@@ -418,3 +418,66 @@ class TestLoteCsv:
         assert resposta.status_code == 200, resposta.text
         (linha,) = resposta.json()["relatorio"]
         assert linha["status"] == "ignorada" and "descricao" in linha["erro"], linha
+
+
+class TestCamposQueChegaramComAJuncao:
+    """Campos e rotas das regras da reforma, do contrato v2 de transporte e do Integra Contador: a mesma recusa, antes
+    da `Idempotency-Key` e de qualquer gravação."""
+
+    @pytest.mark.parametrize(
+        ("modelo", "campo"),
+        [
+            ("cte", ("natureza_operacao",)),
+            ("cteos", ("natureza_operacao",)),
+            ("mdfe", ("emitente", "nome")),
+        ],
+    )
+    async def test_v2_de_transporte(
+        self, emissor, sessao_db, modelo: str, campo: tuple[str, ...]
+    ) -> None:
+        from app.db.models.contrato_v2 import DocumentoV2
+
+        from tests.contrato_v2_transportes_comum import pedido
+
+        corpo = _com(pedido(modelo), campo, RUIM)
+        antes = await _gravado(sessao_db)
+        resposta = await emissor["cliente"].post(
+            f"/v2/{modelo}/documentos",
+            json=corpo,
+            headers={"Idempotency-Key": corpo["referencia"]},
+        )
+        _recusado(resposta, "corpo." + ".".join(campo))
+        assert await _gravado(sessao_db) == antes
+        assert await sessao_db.scalar(select(func.count()).select_from(DocumentoV2)) == 0
+
+    async def test_cteos_com_ibscbs(self, emissor, sessao_db) -> None:
+        from tests.test_cteos_ibscbs import pedido
+
+        corpo = _com(pedido(ambiente="2"), ("ibscbs", "c_class_trib"), "0000\x0001")
+        antes = await _gravado(sessao_db)
+        resposta = await emissor["cliente"].post(
+            "/v1/transportes/cte-os/emitir",
+            json=corpo,
+            headers={"Idempotency-Key": "texto-cteos-ibscbs"},
+        )
+        _recusado(resposta, "corpo.ibscbs.c_class_trib", sem="0000\x0001")
+        assert await _gravado(sessao_db) == antes
+
+    @pytest.mark.parametrize("campo", ["inscricao_suframa", "cpf"])
+    async def test_nfe_v2_campos_novos_do_emitente(self, emissor, sessao_db, campo: str) -> None:
+        from tests.contrato_v2_comum import EMITENTE, pedido
+
+        corpo = pedido(emitente={**EMITENTE, campo: "1234\x005678"})
+        antes = await _gravado(sessao_db)
+        resposta = await emissor["cliente"].post(
+            "/v2/nfe/documentos", json=corpo, headers={"Idempotency-Key": corpo["referencia"]}
+        )
+        _recusado(resposta, f"corpo.emitente.{campo}", sem="1234\x005678")
+        assert await _gravado(sessao_db) == antes
+
+    async def test_integra_contador(self, emissor) -> None:
+        resposta = await emissor["cliente"].post(
+            "/v1/integra-contador/pgdasd/declaracoes/calculo",
+            json={"contribuinte": {"numero": "1234\x005678", "tipo": 2}},
+        )
+        _recusado(resposta, "corpo.contribuinte.numero", sem="1234\x005678")

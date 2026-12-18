@@ -31,10 +31,9 @@ o que resta aqui são credenciais e habilitações externas.
 | D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional; as três células "NFS-e municipal por padrão" (driver municipal específico: emissão, consulta, cancelamento) ficam `NOT_STARTED` até o dono indicar o município **e** haver padrão documentado dele. Goiânia é aderente ao Emissor Nacional e não ganha driver ABRASF sem confirmação (missão V7, E13) | F9 |
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
 | D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
-| D30 | **Contrato da API Integra Contador (SERPRO)** | consulta de procurações por serviço | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
+| D30 | **Contrato da API Integra Contador (SERPRO)** (detalhado em D33 a D38, seção 1.2 ao fim deste arquivo) | consulta de procurações por serviço (`PROCURACOES` / `OBTERPROCURACAO41`, documentado em `sources/oficiais/integra-contador-2026-12-13/`) | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
 | D31 | **Swagger oficial da API de contribuintes do ADN** (`https://adn.producaorestrita.nfse.gov.br/contribuintes/docs/index.html`, com o JSON da especificação). O `/docs` só abre com certificado de cliente ICP-Brasil; baixar a documentação **não** transmite documento. Alternativa: documento oficial com o corpo da resposta de `GET /contribuintes/DFe/{NSU}` | corpo JSON da distribuição (lote, item, XML compactado, último e maior NSU) e o parâmetro de lote, sem os quais a regra de espera não tem dado | NFS-e tomada em `/v2/recebidos` (célula "NFS-e tomada via ADN"); o que já tem fonte está em `sources/oficiais/adn-distribuicao-2026-12-13/` e no `nao_encontrado` REQ-19 do manifesto | E12 |
 | D32 | **Autorização para rodar teste diferencial com biblioteca de terceiro** (aceite E11 (e) da V7: `tributos-br/MotorTributarioNet`, .NET). Seria baixado do repositório público do projeto, rodado só nesta máquina, sem rede nem dado real, contra os mesmos casos do motor (≥ 200 por regime: ICMS, ICMS-ST, FCP, DIFAL, IPI, PIS, COFINS, ISS, IBS e CBS), para comparar valor e base e explicar cada divergência. Pedido em 2026-12-14 (ADR-019); nada foi baixado nem executado | o aceite E11 (e) e uma contraprova de cálculo independente do autor | aceite E11 (e) fica pendente (`AUTORIZACAO_DO_DONO`); as células do motor seguem com a prova atual (conta à mão no docstring e emissão pelo `/v2` no XSD) | E11 |
-
 
 ## D2 — Roteiro de Goiás (informado pelo dono em 2026-12-03)
 
@@ -89,7 +88,7 @@ Toda célula afetada aparece com:
   muda isso;
 - **Validação**: no máximo `TESTED_INTEGRATION` enquanto não houver protocolo real;
 - **Dependência**: `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CONTRATO_MUNICIPAL`,
-  `FONTE_OFICIAL_INDISPONIVEL` ou `AUTORIZACAO_DO_DONO`.
+  `FONTE_OFICIAL_INDISPONIVEL`, `CONTRATO_SERPRO` ou `AUTORIZACAO_DO_DONO`.
 
 `HOMOLOGATED` só com protocolo real e caminho da evidência. `PRODUCTION_VALIDATED` só com emissão em
 produção **autorizada por escrito**.
@@ -184,3 +183,39 @@ O que isso muda e o que **não** muda:
 
 Consequência registrada: nenhuma célula passa a `HOMOLOGATED` por causa do certificado. O certificado remove o
 bloqueio de **teste**, não o de **envio**. Relatório e notas seguem dizendo homologação 2/10.
+
+## 1.2 Integra Contador (Serpro): o que só o dono destrava (Emenda 02, 2026-12-13)
+
+Nada foi contratado nem chamado. Fontes oficiais em `sources/oficiais/integra-contador-2026-12-13/`, registradas no
+manifesto (`F-IC-*`). Desde 2026-12-15 o conector e o PGDAS-D existem e passam contra o simulador em processo
+(`ambiente=simulacao`): as células do PGDAS-D e do conector da matriz estão `IMPLEMENTED · TESTED_INTEGRATION`, ainda
+com `CONTRATO_SERPRO`, porque nenhuma chamada real foi feita. No segundo lote entraram, do mesmo jeito, o regime de
+apuração, a DEFIS, o preflight de procuração (`OBTERPROCURACAO41`), o Autentica Procurador, o `X-Request-Tag` e o teto
+e orçamento por tenant (D37). Os demais serviços com página seguem `NOT_STARTED` com `CONTRATO_SERPRO`; os sem
+página, `FONTE_OFICIAL_INDISPONIVEL` com o documento que falta na nota da célula.
+
+Onde o dono entrega, quando tiver (sem mudar código):
+- **D33-D35**: `PUT /v1/me/integra-contador/credencial` com o CNPJ do contratante, consumer key e consumer secret
+  (seladas no cofre, nunca devolvidas) e o e-CNPJ do contratante ativo em `POST /v1/me/certificados`;
+- o operador habilita o modelo `integra-contador` em `PUT /v1/admin/tenants/{id}/producao` e a chave do dono
+  ganha o escopo `producao`;
+- **D37**: `PUT /v1/me/integra-contador/limites` com a janela (dia ou mês), o teto de requisições, o orçamento em
+  centavos e o percentual do aviso; sem isso, produção não faz nenhuma chamada. O consumo da janela está em
+  `GET /v1/integra-contador/consumo`;
+- **D36**: procuração no e-CAC por contribuinte (o motor confere antes de cada serviço) ou, para procurador, o termo
+  de autorização assinado em `POST /v1/integra-contador/procuradores/termo`;
+- **D38**: só com a autorização escrita, o operador liga `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`.
+
+| # | Dependência | Fonte oficial | O que destrava | O que fica bloqueado |
+|---|---|---|---|---|
+| D33 | **Contratar o Integra Contador na Loja Serpro e aceitar o contrato** (e-CNPJ do contratante, fluxo online "Quero contratar"). Cobrança pós-paga por consumo, sem taxa de instalação, cancelamento a qualquer momento | `F-IC-COMO-CONTRATAR`, `F-IC-LOJA-PRODUTO` | acesso à Área do Cliente com as chaves em até 10 minutos | todo o domínio; o texto do contrato não é público antes do aceite (`nao_encontrado`) |
+| D34 | **Confirmar a gratuidade do PGDAS-D** (informada pelo dono, jan/2027): comprovante oficial (comunicado, ofício ou tabela de preços nova) ou aceitar o preço da tabela vigente | `F-IC-LOJA-PRODUTO`, `F-IC-FAQ`, `F-IC-CODIGOS-RETORNO`; `nao_encontrado` EMENDA-02 | decidir se as leituras do PGDAS-D entram no custo por requisição | estimativa de custo da conferência prévia × Receita |
+| D35 | **Consumer key e consumer secret** do contrato (Área do Cliente, `cliente.serpro.gov.br`) e **e-CNPJ A1 do contratante** (o mesmo da contratação; a autenticação confere o CNPJ do certificado com o do pedido) | `F-IC-DOC-PAGINAS-20261213` (guia rápido), `F-IC-FAQ` (erro 403 ICGERENCIADOR-016) | token Bearer e jwt_token; vão para o cofre do tenant, nunca para Git, log ou subagente | qualquer chamada real |
+| D36 | **Procuração eletrônica no e-CAC**, por contribuinte e por serviço (códigos na tabela Serviços x Procuração: PGDAS-D e DEFIS 00146, DCTFWeb 00103, Caixa Postal 00006, DTE 00050, Pagamentos 00004, SITFIS 00002, Regime 00060, parcelamentos 00076, 00188 e outros) quando o autor do pedido não é o próprio contribuinte; ou termo de autorização XML assinado pelo procurador (Autentica Procurador) | `F-IC-SERVICOS-X-PROCURACOES`, `F-IC-DOC-PAGINAS-20261213` (Autentica Procurador) | acesso a dados de terceiros; sem ela o retorno é 403, que a Loja cobra | atender cliente por procuração |
+| D37 | **Aprovação do gasto por requisição**, com teto e janela, antes de qualquer chamada cobrada: Consulta de R$ 0,24 a R$ 0,06, Emissão de R$ 0,32 a R$ 0,08, Declaração de R$ 0,40 a R$ 0,12 por requisição, conforme a faixa de consumo; 200, 202 e 403 são cobrados, `/Apoiar` e `/Monitorar` não | `F-IC-LOJA-PRODUTO`, `F-IC-CODIGOS-RETORNO`, `F-IC-FAQ` | primeira chamada real | teste real, preflight por procuração e leitura em lote |
+| D38 | **Autorização escrita para transmitir declaração** (PGDAS-D, DEFIS, DASN-SIMEI, regime de apuração, DCTFWeb, MIT), por CNPJ e ambiente: é ato oficial perante a Receita e a Emenda 02 só a libera depois de leitura e guia provadas | Emenda 02 §1 item 4 e §2 item 6; catálogo (`F-IC-CATALOGO`, tipo Declarar) | células de transmissão | transmissão |
+
+Notas que valem para qualquer chamada futura (da documentação oficial, `F-IC-TIMEOUT`): o `504` é estado
+indeterminado (a Receita pode ter concluído); não reenviar transmissão sem consultar antes.
+
+O desenho do conector está em `docs/adr/0042-conector-integra-contador.md`.

@@ -696,15 +696,24 @@ class TestCamposQueNaoMudam:
 
 
 class TestQuedaDeRede:
+    @pytest.mark.parametrize(
+        "erro",
+        [
+            ErroSefin(TipoErroFiscal.AMBIGUO, "a conexão caiu antes da resposta"),
+            ErroSefin(TipoErroFiscal.INDISPONIVEL, "gateway", http_status=503),
+            ErroSefin(TipoErroFiscal.RESPOSTA_INVALIDA, "sem o XML"),
+        ],
+        ids=["queda", "503", "sem-xml"],
+    )
     async def test_desfecho_ambiguo_sem_nota_deixa_a_substituida_autorizada(
-        self, cliente, sessao_db, tenant, sefin, monkeypatch
+        self, erro, cliente, sessao_db, tenant, sefin, monkeypatch
     ) -> None:
         original = await _original(cliente, tenant)
         emitir_real = sefin.emitir
 
         def processa_e_cai(dps: bytes):
             emitir_real(dps)  # a SEFIN gerou a substituta e cancelou a antiga...
-            raise ErroSefin(TipoErroFiscal.AMBIGUO, "a conexão caiu antes da resposta")
+            raise erro
 
         consultar_real = sefin.consultar_dps
         monkeypatch.setattr(sefin, "emitir", processa_e_cai)
@@ -713,6 +722,7 @@ class TestQuedaDeRede:
         resposta = await _substituir(cliente, tenant, original)
 
         assert resposta.status_code == 502, resposta.text
+        assert "pode_ter_sido_processada=True" in resposta.text
         nova = (
             await sessao_db.execute(select(Invoice).where(Invoice.id != uuid.UUID(original)))
         ).scalar_one()
@@ -1134,7 +1144,8 @@ class TestTrocaAConfirmar:
         assert reconciliada.json()["substituicao"]["situacao"] == "substituida"
         evento = (await _eventos(sessao_db, original))[-1]
         assert evento.resposta == {
-            "confirmado_por": "subst/chSubstda da substituta (reconciliação)"
+            "xml_recebido": "<evento",
+            "confirmado_por": "subst/chSubstda da substituta (reconciliação)",
         }
         assert evento.xml_evento is None
 

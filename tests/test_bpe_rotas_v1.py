@@ -552,7 +552,15 @@ class TestContingencia:
         [
             (lambda chave: c.ret_bpe(chave, cstat="204", com_protocolo=False), "sem_confirmacao"),
             (lambda chave: c.ret_bpe(chave, cstat="999", com_protocolo=True), "rejeitada"),
-            (lambda chave: c.ret_bpe(chave, tp_amb="1"), "rejeitada"),
+            # Autorização sem a prova que confere: o BP-e pode estar autorizado, o desfecho é por consulta.
+            (lambda chave: c.ret_bpe(chave, tp_amb="1"), "sem_confirmacao"),
+            (lambda chave: c.ret_bpe(chave, com_protocolo=False), "sem_confirmacao"),
+            (
+                lambda chave: c.ret_bpe(chave[:-1] + "0" if chave[-1] != "0" else chave[:-1] + "1"),
+                "sem_confirmacao",
+            ),
+            (lambda chave: c.ret_bpe(chave, cstat="150", protocolo=None), "sem_confirmacao"),
+            (lambda chave: c.ret_bpe(chave, cstat="539", com_protocolo=False), "sem_confirmacao"),
         ],
     )
     async def test_transmissao_posterior_sem_prova(
@@ -653,6 +661,138 @@ class TestConsultaEStatus:
             )
         ).all()
         assert [(r.recurso_id, r.resultado) for r in registros] == [(chave, "101")]
+
+    @pytest.mark.parametrize("cstat", ["101", "102"])
+    async def test_situacao_de_outro_ambiente_nao_cancela_nem_substitui(
+        self, cstat, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """O `retConsSitBPe` não repete a chave: o ambiente é o que confere que a situação é deste bilhete."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat=cstat).replace(
+                b"<tpAmb>2</tpAmb><verAplic>", b"<tpAmb>1</tpAmb><verAplic>", 1
+            ),
+        )
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["autorizado"] is True and corpo["cancelado"] is False
+        assert corpo["substituido"] is False
+        documento = await _documento(sessao_db, chave)
+        assert documento.cancelado_em is None and documento.codigo_status == "100"
+
+    @pytest.mark.parametrize("cstat", ["101", "102"])
+    async def test_situacao_com_o_protocolo_de_outra_chave_nao_cancela_nem_substitui(
+        self, cstat, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """O `retConsSitBPe` não traz a chave no nível de cima: o `protBPe` de outra chave não prova que a situação é
+        deste bilhete, e sem o protocolo também não."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        for resposta in (
+            c.ret_cons_sit(OUTRA_CHAVE, cstat=cstat),
+            c.ret_cons_sit(chave, cstat=cstat, com_protocolo=False),
+        ):
+            _autorizador(transporte_falso, consulta=lambda corpo, r=resposta: r)
+
+            consultado = await cliente.post(
+                f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"]
+            )
+
+            assert consultado.status_code == 200, consultado.text
+            corpo = consultado.json()
+            assert (corpo["autorizado"], corpo["cancelado"], corpo["substituido"]) == (
+                True,
+                False,
+                False,
+            )
+            documento = await _documento(sessao_db, chave)
+            assert documento.cancelado_em is None and documento.codigo_status == "100"
+
+    async def test_101_com_o_evento_de_cancelamento_desta_chave_cancela_sem_o_protocolo(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """Cancelado por outro caminho (sem evento gravado aqui): o `procEventoBPe` do cancelamento, homologado e com a
+        chave e o ambiente deste bilhete, prova a situação 101."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        proc = _proc_do_cancelamento(chave)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="101", com_protocolo=False, eventos=proc
+            ),
+        )
+
+        consultado = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert consultado.status_code == 200, consultado.text
+        assert consultado.json()["cancelado"] is True
+        assert (await _documento(sessao_db, chave)).cancelado_em is not None
+
+    @pytest.mark.parametrize(
+        "com_protocolo", [False, True], ids=["so-o-cancelamento", "protocolo-e-cancelamento"]
+    )
+    async def test_102_com_o_cancelamento_deste_bilhete_nao_substitui(
+        self, com_protocolo, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A prova tem de combinar com o desfecho: o cancelamento não prova a substituição, e o 102 que lista o
+        cancelamento deste bilhete é contraditório (o autorizador não substitui bilhete cancelado: MOC §5.3, F78, 451)."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        proc = _proc_do_cancelamento(chave)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="102", com_protocolo=com_protocolo, eventos=proc
+            ),
+        )
+
+        consultado = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert consultado.status_code == 200, consultado.text
+        corpo = consultado.json()
+        assert (corpo["substituido"], corpo["cancelado"]) == (False, False)
+        documento = await _documento(sessao_db, chave)
+        assert (documento.codigo_status, documento.cancelado_em) == ("100", None)
+
+    @pytest.mark.parametrize(
+        ("campo", "de", "para"),
+        [
+            ("retorno", "chave", "outra"),
+            ("retorno", "<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"),
+            ("retorno", "<cStat>135</cStat>", "<cStat>136</cStat>"),
+            ("pedido", "chave", "outra"),
+            ("pedido", "<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"),
+            ("pedido", "<tpEvento>110111</tpEvento>", "<tpEvento>110115</tpEvento>"),
+            ("ambos", "<tpEvento>110111</tpEvento>", "<tpEvento>110115</tpEvento>"),
+        ],
+    )
+    async def test_101_com_evento_que_nao_e_o_cancelamento_desta_chave_nao_cancela(
+        self, campo, de, para, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        proc = _proc_do_cancelamento(chave)
+        pedido, retorno = proc.split("<retEventoBPe", 1)
+        de, para = (chave, OUTRA_CHAVE) if de == "chave" else (de, para)
+        if campo in ("pedido", "ambos"):
+            assert de in pedido
+            pedido = pedido.replace(de, para)
+        if campo in ("retorno", "ambos"):
+            assert de in retorno
+            retorno = retorno.replace(de, para)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(
+                chave, cstat="101", com_protocolo=False, eventos=f"{pedido}<retEventoBPe{retorno}"
+            ),
+        )
+
+        consultado = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert consultado.status_code == 200, consultado.text
+        assert consultado.json()["cancelado"] is False
+        assert (await _documento(sessao_db, chave)).cancelado_em is None
 
     async def test_bilhete_autorizado_que_a_consulta_da_como_substituido(
         self, cliente, tenant, transporte_falso
@@ -1602,4 +1742,42 @@ def test_vigencia_da_vinculacao_pelo_dia_de_brasilia() -> None:
     # Evento do MOC não tem data de implantação a conferir.
     evento.exigir_vigencia(
         evento.POR_TIPO["cancelamento"], tp_amb="1", momento=datetime(2019, 1, 1, tzinfo=UTC)
+    )
+
+
+OUTRA_CHAVE = "43261211222333000181630010000000991123456780"
+
+
+def _proc_do_cancelamento(chave: str) -> str:
+    """`procEventoBPe` do cancelamento desta chave, como a consulta o lista (o pedido não é assinado aqui: o motor confere
+    o leiaute e a identidade, não a assinatura do autorizador)."""
+    from app.bpe import evento
+    from app.core import servicos_soap
+    from app.nfe.soap import desenvelopar
+
+    retorno = desenvelopar(c.ret_evento(chave), servicos_soap.BPE_RECEPCAO_EVENTO)
+    return evento.montar_proc(_evento_de_cancelamento(chave), retorno).decode().split("?>", 1)[1]
+
+
+def _evento_de_cancelamento(chave: str) -> bytes:
+    """O 110111 desta chave, montado e assinado com o certificado de teste do emitente."""
+    from datetime import UTC, datetime
+
+    from app.bpe import evento
+    from app.certificates.cofre import CertificadoA1
+
+    from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+    return evento.assinar(
+        evento.montar(
+            evento.POR_CODIGO["110111"],
+            chave=chave,
+            cnpj=chave[6:20],
+            protocolo=c.PROTOCOLO,
+            dados={"justificativa": "passageiro desistiu da viagem"},
+            tp_amb="2",
+            momento=datetime.now(UTC),
+            sequencia=1,
+        ),
+        CertificadoA1.de_pfx(gerar_pfx(), SENHA),
     )

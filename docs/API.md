@@ -919,7 +919,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
-- `409`: Documento autorizado na SVC: não se retransmite
+- `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
 - `502`: SOAP Fault: o autorizador recusou o envelope; nada gravado
 - `504`: Autorizador inacessível; a linha fica em sem_confirmacao
 - `422`: Validation Error
@@ -933,6 +933,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
+- `409`: NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado
 - `502`: SOAP Fault no AN; nada gravado
 - `504`: AN inacessível; repetir é seguro (573 = já registrado)
 - `422`: Validation Error
@@ -1355,6 +1356,586 @@ Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca 
 ### `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
 
 XML do evento com o protocolo (procEventoNF3e)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos`
+
+Emite CT-e: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cte/documentos/{referencia}`
+
+Estado do CT-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cte/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos`
+
+Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeOSV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cteos/documentos/{referencia}`
+
+Estado do CT-e OS com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteOSProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cteos/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos`
+
+Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeSimplificadoV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cte-simplificado/documentos/{referencia}`
+
+Estado do CT-e Simplificado com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos`
+
+Emite MDF-e: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: MDFeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/mdfe/documentos/{referencia}`
+
+Estado do MDF-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (mdfeProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/pdf`
+
+Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/eventos`
+
+Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/mdfe/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoMDFe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos`
+
+Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NfseNacionalV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido, configuração fiscal ou certificado ausente
+- `504`: SEFIN sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfse-nacional/documentos/{referencia}`
+
+Estado da NFS-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`
+
+Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/xml`
+
+XML da NFS-e autorizada
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/pdf`
+
+DANFSe gerado do XML autorizado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Sem XML autorizado
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/eventos`
+
+Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento da NFS-e como a SEFIN o devolveu
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2328,6 +2909,7 @@ Corpo: `application/json`: EmissaoIn
 - `201`: Successful Response
 - `200`: A idempotency_key já havia sido processada
 - `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
+- `409`: IDEMPOTENCIA_EM_ANDAMENTO (a mesma chave já foi enviada e a resposta da SEFIN ou do município ainda não chegou: nada é reenviado), a chave com outro corpo, ou representação bloqueada
 - `422`: Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)
 - `502`: A SEFIN recusou ou está indisponível
 
@@ -2410,7 +2992,7 @@ Corpo: `application/json`: app__api__v1__emissoes__CancelamentoIn
 - `200`: Successful Response
 - `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
 - `404`: Emissão não encontrada
-- `409`: Emissão não está autorizada ou já está cancelada
+- `409`: Emissão não está autorizada ou já está cancelada; ou IDEMPOTENCIA_EM_ANDAMENTO: outro pedido de cancelamento desta nota está na rede, e nada foi reenviado
 - `422`: Motivo inválido
 
 ### `GET /v1/emissoes/eventos/tipos`
@@ -2641,6 +3223,222 @@ Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+## integra-contador
+
+### `PUT /v1/me/integra-contador/credencial`
+
+Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam
+
+Corpo: `application/json`: IntegraCredencialIn
+
+- `200`: Successful Response
+- `422`: CNPJ do contratante inválido (o segredo recebido não é ecoado)
+
+### `GET /v1/me/integra-contador/credencial`
+
+Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/integra-contador/credencial`
+
+Apaga a credencial do Integra Contador; idempotente
+
+- `204`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/declaracoes`
+
+Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
+| `ano_calendario` | query | não | string |  |
+| `periodo_apuracao` | query | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/pgdasd/declaracoes`
+
+Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: DeclaracaoIn
+
+- `200`: Successful Response
+- `403`: Transmissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo, operação em aberto no período ou tipo divergente
+- `422`: Sem confirmação, conferência não suportada ou recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca reenviar
+
+### `GET /v1/integra-contador/pgdasd/declaracoes/ultima`
+
+Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `periodo_apuracao` | query | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`
+
+Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `numero_declaracao` | path | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`
+
+Extrato do DAS, em PDF base64 (CONSEXTRATO16)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `numero_das` | path | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/pgdasd/declaracoes/calculo`
+
+Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)
+
+Corpo: `application/json`: DeclaracaoIn
+
+- `200`: Successful Response
+- `422`: Conferência que o motor não cobre, ou recusa da Receita
+
+### `POST /v1/integra-contador/pgdasd/das`
+
+Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: DasIn
+
+- `200`: Successful Response
+- `403`: Emissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo ou operação em aberto no período
+- `422`: Recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
+
+### `GET /v1/integra-contador/operacoes/{operacao_id}`
+
+Situação e prova de uma declaração ou guia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `operacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar`
+
+Decide a operação sem desfecho consultando a Receita; nunca reenvia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `operacao_id` | path | sim | string |  |
+
+Corpo: `application/json`: ReconciliarIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/me/integra-contador/limites`
+
+Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)
+
+Corpo: `application/json`: IntegraLimitesIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/integra-contador/limites`
+
+Teto e orçamento do Integra Contador definidos pelo dono
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/consumo`
+
+Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/procuradores/termo`
+
+Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado
+
+Corpo: `application/json`: TermoProcuradorIn
+
+- `200`: Successful Response
+- `422`: Termo que não é XML base64 com raiz termoDeAutorizacao
+
+### `POST /v1/integra-contador/consultas`
+
+Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)
+
+Corpo: `application/json`: IntegraConsultaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/transmissoes`
+
+Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: TransmissaoIn
+
+- `200`: Successful Response
+- `403`: Transmissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo ou operação em aberto na referência
+- `422`: Sem confirmação, ou recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca reenviar
+
+### `POST /v1/integra-contador/emissoes`
+
+Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: IntegraEmissaoIn
+
+- `200`: Successful Response
+- `403`: Emissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo ou operação em aberto no período
+- `422`: Recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
 
 ## integracoes
 
@@ -3246,8 +4044,9 @@ Corpo: `application/json`: CancelamentoSubstituicaoIn
 - `201`: Successful Response
 - `200`: Já estava registrado: nada foi enviado de novo
 - `404`: NFC-e inexistente para este tenant
-- `409`: Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada
+- `409`: Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro cancelamento desta nota está na rede)
 - `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
+- `502`: SOAP Fault: o autorizador recusou o envelope; nada registrado
 - `504`: Autorizador inacessível; repetir é seguro
 
 ## nfcom
@@ -4139,6 +4938,10 @@ Exporta os dados do tenant (portabilidade)
 
 Gera e assina um CT-e (não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeIn
 
 - `200`: XML do CT-e assinado e validado
@@ -4147,6 +4950,10 @@ Corpo: `application/json`: CTeIn
 ### `POST /v1/transportes/mdfe`
 
 Gera e assina um MDF-e (não transmite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeIn
 
@@ -4339,6 +5146,10 @@ Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeTransmissaoIn
 
 - `200`: Successful Response
@@ -4347,6 +5158,10 @@ Corpo: `application/json`: CTeTransmissaoIn
 ### `POST /v1/transportes/mdfe/emitir`
 
 Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeTransmissaoIn
 
@@ -4357,6 +5172,10 @@ Corpo: `application/json`: MDFeTransmissaoIn
 
 Gera e assina um CT-e OS (modelo 67; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeOSIn
 
 - `200`: XML do CT-e OS assinado e validado
@@ -4365,6 +5184,10 @@ Corpo: `application/json`: CTeOSIn
 ### `POST /v1/transportes/cte-os/emitir`
 
 Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeOSTransmissaoIn
 
@@ -4438,6 +5261,10 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 
 Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeSimplificadoIn
 
 - `200`: XML do CTeSimp assinado e validado
@@ -4446,6 +5273,10 @@ Corpo: `application/json`: CTeSimplificadoIn
 ### `POST /v1/transportes/cte-simplificado/emitir`
 
 Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeSimplificadoTransmissaoIn
 

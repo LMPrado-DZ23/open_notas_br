@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.certificates.cofre import ErroCertificado
+from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
 from app.db.session import obter_sessionmaker
@@ -46,15 +46,15 @@ from app.nfe.transporte import TransporteHTTP, enviar_ao_servico
 OPERACAO_TRANSMISSAO = "transmissao"
 
 
-async def transporte_do_tenant(
+async def certificado_para_conexao(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
     *,
     operacao: str = OPERACAO_TRANSMISSAO,
     ambiente: str | None = None,
     settings: Settings | None = None,
-) -> TransporteHTTP:
-    """Abre o A1 ativo do tenant e devolve o transporte HTTP com o certificado de cliente.
+) -> CertificadoA1:
+    """Abre o A1 ativo do tenant para apresentar em mTLS, com o uso registrado.
 
     Levanta `ErroDeCliente(CERTIFICADO_AUSENTE)` sem certificado ativo e `ErroCertificado` (código
     `CERTIFICADO_VENCIDO`) com certificado vencido — em ambos os casos antes de qualquer conexão.
@@ -74,20 +74,38 @@ async def transporte_do_tenant(
     # não resolve: levaria junto trabalho alheio da requisição. A sessão própria só contém a linha de uso.
     async with obter_sessionmaker()() as trilha:
         try:
-            certificado = await certificados.abrir_para_uso(
+            return await certificados.abrir_para_uso(
                 trilha, registro, operacao=operacao, ambiente=ambiente, settings=settings
             )
         finally:
             await trilha.commit()
+
+
+def contexto_tls(certificado: CertificadoA1) -> ssl.SSLContext:
+    """Contexto TLS com o certificado de cliente e a verificação do servidor ligada."""
     try:
-        contexto = certificado.ssl_context()
+        return certificado.ssl_context()
     except ssl.SSLError as exc:
         # `ssl.SSLError` é `OSError`: sem esta tradução, o `ClienteSefaz` o leria como queda de rede (transitória,
         # conta no circuito da UF). É defeito do certificado do tenant, não do autorizador.
         raise ErroCertificado(
             f"o certificado A1 deste tenant não pôde ser carregado para o TLS ({type(exc).__name__})"
         ) from exc
-    return TransporteHTTP(ssl_context=contexto)
+
+
+async def transporte_do_tenant(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    operacao: str = OPERACAO_TRANSMISSAO,
+    ambiente: str | None = None,
+    settings: Settings | None = None,
+) -> TransporteHTTP:
+    """Abre o A1 ativo do tenant e devolve o transporte HTTP com o certificado de cliente."""
+    certificado = await certificado_para_conexao(
+        sessao, tenant_id, operacao=operacao, ambiente=ambiente, settings=settings
+    )
+    return TransporteHTTP(ssl_context=contexto_tls(certificado))
 
 
 @dataclass
@@ -161,4 +179,10 @@ class TransporteDoTenant:
         )
 
 
-__all__ = ["OPERACAO_TRANSMISSAO", "TransporteDoTenant", "transporte_do_tenant"]
+__all__ = [
+    "OPERACAO_TRANSMISSAO",
+    "TransporteDoTenant",
+    "certificado_para_conexao",
+    "contexto_tls",
+    "transporte_do_tenant",
+]

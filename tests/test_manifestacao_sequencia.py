@@ -68,6 +68,8 @@ def _dubles(
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(manifestacao_servico.ClienteSefaz, "chamar", chamar)
+    # A identidade do retorno tem teste próprio; aqui importa a sequência enviada.
+    monkeypatch.setattr(manifestacao_servico, "exigir_retorno_do_evento", lambda *a, **k: None)
 
 
 async def test_segunda_manifestacao_usa_sequencia_dois(

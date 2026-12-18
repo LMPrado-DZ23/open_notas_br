@@ -13,7 +13,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
+          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão (app/rtc/nfe.py, NT 2025.002-RTC v1.61 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, tests/test_rtc_documentos_cte_rotas.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         },
         {
           "capacidade": "geração",
@@ -534,7 +534,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; nenhum valor fiscal presumido (ADR-023): CFOP, natureza, tpServ, início/fim, retira, indIEToma, papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 (tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que informar"
+          "nota": "POST /v1/transportes/cte: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; nenhum valor fiscal presumido (ADR-023): CFOP, natureza, tpServ, início/fim, retira, indIEToma, papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 (tests/test_cte_conteudo.py); CST, cClassTrib, indicadores e alíquota do IBS/CBS pelas tabelas da SVRS na data de emissão, antes do certificado e do número (311 a 315, 388, 316/321/326, 366 a 369, 381 a 385, 389/391/393, 319/324/328, 322, 330 a 332, 303/304, 1056/1057; tests/test_rtc_documentos_cte_rotas.py); pedido reduzido do contrato anterior recebe 422 com a lista do que informar"
         },
         {
           "capacidade": "validação XSD",
@@ -742,7 +742,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_ctesimp_rotas.py",
           "fonte": "",
-          "nota": "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py)"
+          "nota": "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item (CST, cClassTrib e alíquota pelas tabelas da SVRS, tests/test_rtc_documentos_cte_rotas.py) e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py)"
         },
         {
           "capacidade": "geração",
@@ -901,6 +901,30 @@
           "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e Simplificado (tpCTe 5/6)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "FS-DA (tpEmis 5)"
@@ -985,7 +1009,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; sem complementar, substituição, GTV-e e IBS/CBS"
+          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, substituição e GTV-e"
         },
         {
           "capacidade": "validação XSD",
@@ -1148,6 +1172,18 @@
           "nota": "reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e OS"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "EPEC (tpEmis 4)"
@@ -1223,6 +1259,18 @@
           "evidencia": "tests/test_mdfe_evento_rotas.py",
           "fonte": "",
           "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e 3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: MDF-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
         },
         {
           "capacidade": "geração",
@@ -3212,6 +3260,18 @@
           "evidencia": "",
           "fonte": "",
           "nota": "Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 (08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da publicação do XSD/Anexo da Release 4"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: NFS-e nacional"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_nfse.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota municipal ABRASF só na v1"
         }
       ]
     },

@@ -452,8 +452,18 @@ async def reconsultar(
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
     emissao_ativa = emissao_pode_estar_ativa(registro)
+    tenant_id = tenant.id
+    # A consulta só lê: a trava da referência sai antes da rede e volta, antes das linhas, para gravar.
+    await db.commit()
     try:
-        situacao = await servico.consultar(perfil, db, documento, transporte=transporte, url=url)
+        situacao = await servico.consultar(
+            perfil,
+            db,
+            documento,
+            transporte=transporte,
+            url=url,
+            ao_voltar=lambda: travar(db, tenant_id, f"v2:{modelo}:{referencia}"),
+        )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
         raise ErroDeCliente(

@@ -39,6 +39,13 @@ N = f"{{{NS_NFSE}}}"
 BASE = "/v1/nfse/municipal"
 
 
+@pytest.fixture(autouse=True)
+def _rede_sem_trava_estrita(rede_sem_trava):
+    """A consulta só lê: nada fica travado enquanto a autoridade não responde (vigia sempre no modo estrito)."""
+    yield
+    assert rede_sem_trava.avisos == {}
+
+
 def _get(cliente, tenant, caminho, **parametros):
     parametros = {"ambiente": "homologacao", **parametros}
     return cliente.get(f"{BASE}/{caminho}", params=parametros, headers=cabecalho(tenant))

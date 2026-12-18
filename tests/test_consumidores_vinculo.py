@@ -899,11 +899,42 @@ _ADMINISTRACAO = [
     "DELETE /v1/me/produtores-rurais/{serie}",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
+    # Integra Contador (ADR 0042): credencial do contrato com o Serpro e atos perante a Receita em nome do
+    # contratante — do dono do tenant, nunca de um vinculado.
+    "PUT /v1/me/integra-contador/credencial",
+    "GET /v1/me/integra-contador/credencial",
+    "DELETE /v1/me/integra-contador/credencial",
+    "GET /v1/integra-contador/pgdasd/declaracoes",
+    "GET /v1/integra-contador/pgdasd/declaracoes/ultima",
+    "GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}",
+    "GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato",
+    "POST /v1/integra-contador/pgdasd/declaracoes/calculo",
+    "POST /v1/integra-contador/pgdasd/declaracoes",
+    "POST /v1/integra-contador/pgdasd/das",
+    "GET /v1/integra-contador/operacoes/{operacao_id}",
+    "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+    # Teto e orçamento (D37), termo do procurador e os serviços pelas rotas genéricas: mesmos atos do dono.
+    "PUT /v1/me/integra-contador/limites",
+    "GET /v1/me/integra-contador/limites",
+    "GET /v1/integra-contador/consumo",
+    "POST /v1/integra-contador/procuradores/termo",
+    "POST /v1/integra-contador/consultas",
+    "POST /v1/integra-contador/transmissoes",
+    "POST /v1/integra-contador/emissoes",
+]
+
+#: Motores próprios do v2: rotas literais com a mesma forma das genéricas `/v2/{modelo}/documentos`, e a mesma decisão.
+_OPERACOES_V2_PROPRIAS = [
+    rota.replace("{modelo}", modelo)
+    for modelo in ("nfse-nacional", "cte", "cteos", "cte-simplificado", "mdfe")
+    for rota in _OPERACOES
+    if " /v2/{modelo}/documentos" in rota
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
+    **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
 }
 

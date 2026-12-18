@@ -731,7 +731,7 @@ class TestManifestacao:
         )
         assert nao_realizada.json()["documento"]["manifestacao"] == "nao_realizada"
 
-        an.eventos.append(ret_env_evento(chave_nfe, tipo="210220"))
+        an.eventos.append(ret_env_evento(chave_nfe, tipo="210220", sequencia=2))
         outra_justificativa = await self._manifestar(
             cliente,
             tenant_pronto,

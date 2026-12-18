@@ -415,7 +415,197 @@ export type CodigoErro =
   | "EXPORTACAO_LIMITE"
   | "EXPORTACAO_NAO_CONCLUIDA"
   | "EXPORTACAO_EXPIRADA"
-  | "EXPORTACAO_FORA_DA_DELEGACAO";
+  | "EXPORTACAO_FORA_DA_DELEGACAO"
+  | "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
+  | "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
+  | "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
+  | "INTEGRA_CONTADOR_ENTRADA_INVALIDA"
+  | "INTEGRA_CONTADOR_ACESSO_NEGADO"
+  | "INTEGRA_CONTADOR_PROCURACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_RECUSA_SERPRO"
+  | "INTEGRA_CONTADOR_INACESSIVEL"
+  | "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+  | "INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA"
+  | "INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+  | "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
+  | "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
+  | "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
+  | "INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA"
+  | "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+  | "INTEGRA_CONTADOR_LIMITE_EXCEDIDO"
+  | "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
+  | "INTEGRA_CONTADOR_TERMO_INVALIDO";
+
+/** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
+export type AmbienteIntegra = "simulacao" | "producao";
+
+/** `CredencialOut` — só se está configurada e de qual contratante; o segredo nunca volta. */
+export interface CredencialIntegra {
+  configurada: boolean;
+  contratante_cnpj: string | null;
+  atualizada_em: string | null;
+}
+
+/** `ConsultaOut` — `dados` é o objeto oficial do serviço, decodificado. */
+export interface ConsultaIntegra {
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  resposta_sha256: string;
+}
+
+/** `OperacaoOut` — declaração ou guia, com a situação e a prova (corpo da Receita como chegou). */
+export interface OperacaoIntegra {
+  operacao_id: string;
+  situacao: "enviando" | "concluida" | "recusada" | "nao_enviada" | "indeterminada";
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  contribuinte: string;
+  periodo_apuracao: string | null;
+  numero_declaracao: string | null;
+  numero_das: string | null;
+  http_status: number | null;
+  codigo_erro: string | null;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  confirmado_em: string | null;
+  concluido_em: string | null;
+  prova: { sha256: string; corpo: string } | null;
+  aviso: string | null;
+}
+
+/**
+ * `DeclaracaoIn` do PGDAS-D. `declaracao` segue o objeto oficial (camelCase, sem `tipoDeclaracao`);
+ * `conferencia` tem `previa` (rbt12 e anexo por atividade) **ou** `valores` (por código de tributo).
+ * Para transmitir, `confirmacao` repete o CNPJ e o período.
+ */
+export interface DeclaracaoPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  periodo_apuracao: string;
+  tipo: "original" | "retificadora";
+  declaracao: Record<string, unknown>;
+  conferencia:
+    | { previa: { rbt12: string; anexos: Record<string, "I" | "II" | "III" | "IV" | "V"> } }
+    | { valores: { codigoTributo: number; valor: string }[] };
+  confirmacao?: { contribuinte: string; periodo_apuracao: string };
+}
+
+/** `DasIn` — DAS mensal, de cobrança, de processo ou avulso. */
+export interface DasPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  tipo: "mensal" | "cobranca" | "processo" | "avulso";
+  periodo_apuracao?: string;
+  data_consolidacao?: string;
+  numero_processo?: number;
+  tributos?: { codigo: number; valor: string; codMunicipio?: number; uf?: string }[];
+  prorrogacao_especial?: number;
+}
+
+/** `LimitesIn`/`LimitesOut` — teto de requisições e orçamento por janela em produção (D37, só o dono). */
+export interface LimitesIntegra {
+  janela: "dia" | "mes";
+  teto_requisicoes: number;
+  orcamento_centavos: number;
+  aviso_percentual?: number;
+}
+
+/** `ConsumoOut` — uso da janela atual; `preco_centavos` é o preço estimado por tipo de caminho. */
+export interface ConsumoIntegra {
+  configurado: boolean;
+  inicio_janela: string | null;
+  requisicoes: number;
+  custo_centavos: number;
+  teto_requisicoes: number | null;
+  orcamento_centavos: number | null;
+  aviso: string | null;
+  preco_centavos: Record<string, number>;
+}
+
+/**
+ * Pedido de serviço pelas rotas genéricas: `servico` é o idServico do catálogo e os demais campos são os do
+ * `dados` da página oficial (por exemplo `{ servico: "CONSULTAROPCAOREGIME103", anoCalendario: 2027 }`).
+ */
+export type PedidoServicoIntegra = { servico: string } & Record<string, unknown>;
+
+/** `ConsultaIn` — `autor` é o procurador (exige termo enviado antes). */
+export interface ConsultaServicoIntegra {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  autor?: string;
+  pedido: PedidoServicoIntegra;
+}
+
+/** `TransmissaoIn` — declaração ou opção; `confirmacao.referencia` repete o ano ou o período do pedido. */
+export interface TransmissaoIntegra extends ConsultaServicoIntegra {
+  confirmacao?: { contribuinte: string; referencia: string };
+}
+
+/** Modelos com motor no contrato v2; o que cada um faz está em `GET /v2/capacidades`. */
+export type ModeloV2 =
+  | "nfe"
+  | "nfce"
+  | "nfse-nacional"
+  | "cte"
+  | "cteos"
+  | "cte-simplificado"
+  | "mdfe"
+  | "nfcom"
+  | "nfag"
+  | "nfgas"
+  | "nf3e"
+  | "dce"
+  | "bpe"
+  | "bpe-tm"
+  | "bpe-ta";
+
+/** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
+export interface DocumentoV2 {
+  modelo: string;
+  referencia: string;
+  estado:
+    | "recebido"
+    | "processando"
+    | "autorizado"
+    | "rejeitado"
+    | "denegado"
+    | "em_contingencia"
+    | "cancelamento_pendente"
+    | "cancelado"
+    | "encerrado"
+    | "situacao_incerta"
+    | "erro_envio";
+  ja_existia: boolean;
+  ambiente: string;
+  autoridade: "sefaz" | "sefin_nacional" | "simulador";
+  numero: number | null;
+  serie: number | null;
+  chave: string | null;
+  /** Campo ausente é `null`. A NFS-e não tem `nProt`: traz `nNFSe` e `dhProc`. */
+  prova: Record<string, string | null>;
+  /** `cStat` e `xMotivo` literais da autoridade. */
+  rejeicao: Record<string, unknown> | null;
+  leiaute: Record<string, string>;
+  calculo: Record<string, unknown>;
+  substitui_referencia: string | null;
+  sequencia_aviso: number;
+}
+
+/** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */
+export interface EventoV2 {
+  tipo: string;
+  idempotencia: string;
+  estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+  ja_existia: boolean;
+  sequencia: number | null;
+  prova_evento: Record<string, string | null>;
+  rejeicao: Record<string, unknown> | null;
+}
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
@@ -1294,6 +1484,201 @@ export class ClienteNotas {
     });
   }
 
+  /** `PUT /v1/me/integra-contador/credencial` — grava a credencial do contrato; o segredo nunca volta. */
+  gravarCredencialIntegra(dados: {
+    contratante_cnpj: string;
+    consumer_key: string;
+    consumer_secret: string;
+  }): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dados),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/credencial` */
+  credencialIntegra(): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial");
+  }
+
+  /** `DELETE /v1/me/integra-contador/credencial` */
+  apagarCredencialIntegra(): Promise<void> {
+    return this.pedir<void>("/v1/me/integra-contador/credencial", { method: "DELETE" });
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período. */
+  declaracoesPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    filtro: { ano_calendario: string } | { periodo_apuracao: string },
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, ...filtro });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/ultima` */
+  ultimaDeclaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    periodo_apuracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, periodo_apuracao });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes/ultima?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}` */
+  declaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_declaracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?${query}`,
+    );
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato` */
+  extratoDasPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_das: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?${query}`,
+    );
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir. */
+  calcularDeclaracaoPgdasd(pedido: DeclaracaoPgdasd): Promise<unknown> {
+    return this.pedir<unknown>("/v1/integra-contador/pgdasd/declaracoes/calculo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita. Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+   * `reconciliarOperacaoIntegra`, nunca outro envio.
+   */
+  declararPgdasd(pedido: DeclaracaoPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/declaracoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/das` — gera o DAS com idempotência. */
+  gerarDasPgdasd(pedido: DasPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/das", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/integra-contador/operacoes/{operacao_id}` */
+  operacaoIntegra(operacao_id: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}`,
+    );
+  }
+
+  /**
+   * `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia. Sem número
+   * novo no índice a operação continua aberta (`aviso`): ausência não prova que a Receita não recebeu.
+   * `liberarReenvio` é a decisão explícita de quem opera e só vale para operação `indeterminada`.
+   */
+  reconciliarOperacaoIntegra(operacao_id: string, liberarReenvio = false): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liberar_reenvio: liberarReenvio }),
+      },
+    );
+  }
+
+  /** `PUT /v1/me/integra-contador/limites` — teto e orçamento por janela; sem eles, produção não chama nada. */
+  gravarLimitesIntegra(limites: LimitesIntegra): Promise<LimitesIntegra & { configurado: boolean }> {
+    return this.pedir<LimitesIntegra & { configurado: boolean }>("/v1/me/integra-contador/limites", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(limites),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/limites` */
+  limitesIntegra(): Promise<Partial<LimitesIntegra> & { configurado: boolean }> {
+    return this.pedir<Partial<LimitesIntegra> & { configurado: boolean }>(
+      "/v1/me/integra-contador/limites",
+    );
+  }
+
+  /** `GET /v1/integra-contador/consumo` — consulte antes de gastar. */
+  consumoIntegra(): Promise<ConsumoIntegra> {
+    return this.pedir<ConsumoIntegra>("/v1/integra-contador/consumo");
+  }
+
+  /**
+   * `POST /v1/integra-contador/procuradores/termo` — envia o termo de autorização assinado pelo procurador
+   * (XML em base64, sem alteração); o token fica selado no tenant até a meia-noite do dia seguinte.
+   */
+  enviarTermoProcuradorIntegra(termo: {
+    ambiente: AmbienteIntegra;
+    procurador: string;
+    contribuinte: string;
+    xml_base64: string;
+  }): Promise<{ procurador: string; expira_em: string }> {
+    return this.pedir<{ procurador: string; expira_em: string }>(
+      "/v1/integra-contador/procuradores/termo",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(termo),
+      },
+    );
+  }
+
+  /** `POST /v1/integra-contador/consultas` — procurações, regime de apuração, DEFIS e demais leituras. */
+  consultarIntegra(pedido: ConsultaServicoIntegra): Promise<ConsultaIntegra> {
+    return this.pedir<ConsultaIntegra>("/v1/integra-contador/consultas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime). Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  transmitirIntegra(pedido: TransmissaoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/transmissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso. A mesma `idempotencyKey`
+   * nunca gera outro documento; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  emitirIntegra(pedido: ConsultaServicoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/emissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
   /** `GET /v1/me/certificados` */
   listarCertificados(): Promise<Certificado[]> {
     return this.pedir<Certificado[]>("/v1/me/certificados");
@@ -1747,11 +2132,17 @@ export class ClienteNotas {
    * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
    * `tipo_emissao` 2 off-line com `contingencia` (dhCont/xJust) ou 7/8 na SVC da UF; o CT-e OS também). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCte(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1766,11 +2157,17 @@ export class ClienteNotas {
    * `ufs_percurso`, `seguros` e `produto_predominante`, exigidos pelo MOC conforme o tipo.
    * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir; SOAP Fault do autorizador é 502
    * `AUTORIZADOR_RECUSOU` (não retentável).
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirMdfe(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1780,11 +2177,17 @@ export class ClienteNotas {
    *
    * O corpo é o `CTeSimplificadoTransmissaoIn` do OpenAPI. Depois de emitido é um CT-e: consulta, eventos e DACTE
    * são os do CT-e.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCteSimplificado(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCteSimplificado(
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte-simplificado/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...{ "Idempotency-Key": idempotencyKey } },
       body: JSON.stringify(pedido),
     });
   }
@@ -1793,11 +2196,18 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, sem transmitir.
    *
    * O corpo é o `CTeSimplificadoIn` do OpenAPI.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCteSimplificado(pedido: Record<string, unknown>): Promise<string> {
+  async gerarCteSimplificado(pedido: Record<string, unknown>, idempotencyKey: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-simplificado`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -1816,11 +2226,17 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (modelo 67).
    *
    * O corpo é o `CTeOSTransmissaoIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCteOs(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCteOs(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte-os/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1829,11 +2245,18 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, sem transmitir.
    *
    * O corpo é o `CTeOSIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCteOs(pedido: Record<string, unknown>): Promise<string> {
+  async gerarCteOs(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-os`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2814,14 +3237,21 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/transportes/cte` — gera o CT-e (DACTE) em PDF, sem transmitir.
+   * `POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), sem transmitir.
    *
    * O corpo é o `CTeIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número; com
+   * outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCte(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  async gerarCte(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2833,14 +3263,18 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
-  /** `POST /v1/transportes/mdfe` — gera o MDF-e (DAMDFE) em PDF, sem transmitir. */
-  async gerarMdfe(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  /** `POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), sem transmitir. `idempotencyKey` é opcional. */
+  async gerarMdfe(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/mdfe`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2852,7 +3286,7 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
   /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */
@@ -2948,6 +3382,92 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
+   * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
+   * `estado` e `rejeicao`.
+   */
+  emitirV2(
+    modelo: ModeloV2,
+    pedido: { referencia: string } & Record<string, unknown>,
+  ): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": pedido.referencia },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}` — estado com a prova, sem ir à autoridade. */
+  documentoV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/reconsultar` — pergunta à autoridade; nunca reenvia. */
+  reconsultarV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/reconsultar`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — o XML com a prova; sem ela é 409. */
+  async xmlV2(modelo: ModeloV2, referencia: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do modelo. */
+  async pdfV2(modelo: ModeloV2, referencia: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf`);
+    return resposta.arrayBuffer();
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento... (os tipos
+   * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia.
+   */
+  pedirEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    evento: { tipo: string; idempotencia: string; dados?: Record<string, unknown> },
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(evento),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos` — linha do tempo, com prova e recusas. */
+  eventosV2(modelo: ModeloV2, referencia: string): Promise<EventoV2[]> {
+    return this.pedir<EventoV2[]>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — decide o evento incerto. */
+  reconsultarEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    idempotencia: string,
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo. */
+  async xmlEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    tipo: string,
+    sequencia = 1,
+  ): Promise<string> {
+    const resposta = await this.obterBruto(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml`,
+    );
+    return resposta.text();
   }
 
   /**

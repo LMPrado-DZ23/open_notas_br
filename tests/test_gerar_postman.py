@@ -95,3 +95,173 @@ class TestEsqueleto:
             "properties": {"nome": {"type": "string"}, "n": {"type": "integer"}},
         }
         assert gerar_postman._esqueleto(schema) == {"nome": "", "n": 0}
+
+
+def _operacoes(contrato: dict):
+    for caminho, operacoes in contrato["paths"].items():
+        for metodo, operacao in operacoes.items():
+            if metodo.lower() in {"get", "post", "put", "patch", "delete"}:
+                yield metodo.upper(), caminho, operacao
+
+
+def _cabecalhos_da_colecao() -> dict[tuple[str, str], dict]:
+    colecao = json.loads(gerar_postman.DESTINO.read_text(encoding="utf-8"))
+    return {
+        (req["request"]["method"], "/" + "/".join(req["request"]["url"]["path"])): req
+        for pasta in colecao["item"]
+        for req in pasta["item"]
+    }
+
+
+def _parametros_de_cabecalho(contrato: dict, operacao: dict) -> list[dict]:
+    achados = []
+    for parametro in operacao.get("parameters", []):
+        if "$ref" in parametro:
+            parametro = contrato["components"]["parameters"][parametro["$ref"].rsplit("/", 1)[-1]]
+        if parametro["in"] == "header" and parametro["name"].lower() not in {
+            "x-api-key",
+            "content-type",
+        }:
+            achados.append(parametro)
+    return achados
+
+
+class TestCabecalhosDaOperacao:
+    """Quem importa a coleção não pode receber 422 por cabeçalho que o contrato exige."""
+
+    def test_todo_cabecalho_obrigatorio_do_contrato_vai_ligado_e_com_valor(self, contrato) -> None:
+        colecao = _cabecalhos_da_colecao()
+        obrigatorios = 0
+        for metodo, caminho, operacao in _operacoes(contrato):
+            requisicao = colecao[(metodo, caminho)]["request"]
+            na_colecao = {c["key"]: c for c in requisicao["header"]}
+            for parametro in _parametros_de_cabecalho(contrato, operacao):
+                item = na_colecao[parametro["name"]]
+                if parametro.get("required"):
+                    obrigatorios += 1
+                    assert not item.get("disabled"), (metodo, caminho, parametro["name"])
+                    assert item["value"], (metodo, caminho, parametro["name"])
+                else:
+                    assert item.get("disabled") is True, (metodo, caminho, parametro["name"])
+        assert obrigatorios, "nenhum cabeçalho obrigatório no contrato: o teste não prova nada"
+
+    def test_idempotency_key_cabe_nos_limites_do_parametro(self, contrato) -> None:
+        colecao = _cabecalhos_da_colecao()
+        vistos = 0
+        for metodo, caminho, operacao in _operacoes(contrato):
+            for parametro in _parametros_de_cabecalho(contrato, operacao):
+                if parametro["name"] != "Idempotency-Key" or not parametro.get("required"):
+                    continue
+                vistos += 1
+                item = {c["key"]: c for c in colecao[(metodo, caminho)]["request"]["header"]}
+                valor = item["Idempotency-Key"]["value"]
+                tamanho = (
+                    36 if valor == "{{$guid}}" else 32
+                )  # GUID, ou o GUID sem hífens da `referencia`
+                assert valor in {"{{$guid}}", "{{idempotency_key}}"}, (metodo, caminho)
+                assert parametro["schema"].get("minLength", 0) <= tamanho, (metodo, caminho)
+                assert tamanho <= parametro["schema"].get("maxLength", tamanho), (metodo, caminho)
+        assert vistos
+
+    def test_v2_cabecalho_e_referencia_do_corpo_saem_iguais(self, contrato) -> None:
+        """`IDEMPOTENCIA_CABECALHO_DIVERGENTE`: o cabeçalho tem de ser igual à `referencia` do corpo."""
+        colecao = _cabecalhos_da_colecao()
+        pareadas = 0
+        for caminho in ("/v2/{modelo}/documentos", "/v2/vendas"):
+            requisicao = colecao[("POST", caminho)]
+            cabecalho = {c["key"]: c for c in requisicao["request"]["header"]}["Idempotency-Key"]
+            corpo = json.loads(requisicao["request"]["body"]["raw"])
+            assert cabecalho["value"] == corpo["referencia"] == "{{idempotency_key}}"
+            (evento,) = requisicao["event"]
+            script = "\n".join(evento["script"]["exec"])
+            assert (
+                evento["listen"] == "prerequest" and 'pm.variables.set("idempotency_key"' in script
+            )
+            pareadas += 1
+        assert pareadas == 2
+
+    def test_sem_referencia_no_corpo_o_cabecalho_e_o_guid_direto(self) -> None:
+        colecao = _cabecalhos_da_colecao()
+        nfe = colecao[("POST", "/v1/nfe/emitir")]
+        cabecalho = {c["key"]: c for c in nfe["request"]["header"]}["Idempotency-Key"]
+        assert cabecalho["value"] == "{{$guid}}" and not cabecalho.get("disabled")
+        assert "event" not in nfe
+
+    def test_rota_nova_com_cabecalho_sai_certa_sem_lista_fixa(self) -> None:
+        contrato = {
+            "paths": {
+                "/v9/novo": {
+                    "post": {
+                        "tags": ["novo"],
+                        "parameters": [
+                            {
+                                "name": "Idempotency-Key",
+                                "in": "header",
+                                "required": True,
+                                "schema": {"type": "string", "minLength": 8, "maxLength": 120},
+                            },
+                            {"$ref": "#/components/parameters/Tenant"},
+                            {"name": "X-Opcional", "in": "header", "schema": {"type": "string"}},
+                        ],
+                    }
+                }
+            },
+            "components": {
+                "parameters": {
+                    "Tenant": {
+                        "name": "X-Tenant",
+                        "in": "header",
+                        "required": True,
+                        "schema": {"type": "string", "enum": ["a", "b"]},
+                    }
+                }
+            },
+        }
+        colecao = gerar_postman.construir(contrato)
+        cabecalhos = {c["key"]: c for c in colecao["item"][0]["item"][0]["request"]["header"]}
+        assert cabecalhos["Idempotency-Key"]["value"] == "{{$guid}}"
+        assert "disabled" not in cabecalhos["Idempotency-Key"]
+        assert cabecalhos["X-Tenant"]["value"] == "a"
+        assert cabecalhos["X-Opcional"] == {"key": "X-Opcional", "value": "", "disabled": True}
+
+
+class TestValorDoCabecalho:
+    def _valor(self, schema: dict, **extra) -> str:
+        argumentos = {"obrigatorio": True, "pareado": False, "variaveis": {}} | extra
+        return gerar_postman._valor_do_cabecalho("X-Qualquer", schema, **argumentos)
+
+    def test_exemplo_padrao_e_enum_do_schema(self) -> None:
+        assert self._valor({"type": "string", "example": "abc"}) == "abc"
+        assert self._valor({"type": "string", "default": "padrao"}) == "padrao"
+        assert (
+            self._valor({"anyOf": [{"type": "string", "enum": ["x", "y"]}, {"type": "null"}]})
+            == "x"
+        )
+
+    def test_obrigatorio_sem_valor_vira_variavel_da_colecao(self) -> None:
+        variaveis: dict[str, str] = {}
+        valor = self._valor({"type": "string"}, variaveis=variaveis)
+        assert valor == "{{x_qualquer}}" and variaveis == {"x_qualquer": ""}
+
+    def test_opcional_sem_valor_vai_vazio_e_sem_variavel(self) -> None:
+        variaveis: dict[str, str] = {}
+        assert self._valor({"type": "string"}, obrigatorio=False, variaveis=variaveis) == ""
+        assert variaveis == {}
+
+    def test_idempotency_key_fora_dos_limites_do_guid_reprova_a_geracao(self) -> None:
+        chamar = gerar_postman._valor_do_cabecalho
+        base = {"obrigatorio": True, "variaveis": {}}
+        with pytest.raises(AssertionError, match="fora dos limites"):
+            chamar("Idempotency-Key", {"type": "string", "maxLength": 20}, pareado=False, **base)
+        with pytest.raises(AssertionError, match="fora dos limites"):
+            chamar("Idempotency-Key", {"type": "string", "minLength": 40}, pareado=True, **base)
+        assert chamar("Idempotency-Key", {"type": "string"}, pareado=False, **base) == "{{$guid}}"
+        assert (
+            chamar(
+                "Idempotency-Key",
+                {"anyOf": [{"type": "string", "maxLength": 120}]},
+                pareado=True,
+                **base,
+            )
+            == "{{idempotency_key}}"
+        )

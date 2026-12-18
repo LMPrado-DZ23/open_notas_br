@@ -8,7 +8,9 @@ from decimal import Decimal
 
 from lxml import etree
 
+from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.db.models.enums import AmbienteFiscal
 from app.nfe import leiaute, reforma
 from app.nfe.base import (
     NS_NFE,
@@ -28,6 +30,7 @@ from app.nfe.qrcode import (
     montar_payload_offline_v3,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from app.rtc.nfe import ContextoNfe
 
 NS = f"{{{NS_NFE}}}"
 
@@ -78,6 +81,19 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         )
         return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
     destinatario = nota.destinatario
+    reforma.conferir(
+        [(n, i.reforma, i.ncm) for n, i in enumerate(nota.itens, start=1) if i.reforma is not None],
+        ContextoNfe(
+            modelo=nota.modelo,
+            crt=nota.emitente.crt,
+            fin_nfe="1",
+            emissao=emissao_fiscal.date(),
+            homologacao=ambiente_fiscal(nota.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+            cmun_emit=nota.emitente.codigo_municipio,
+            cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
+            isuf_emit=nota.emitente.inscricao_suframa,
+        ),
+    )
     inf = _sub(raiz, "infNFe", None)
     inf.set("versao", VERSAO)
     inf.set("Id", f"NFe{chave}")
@@ -116,6 +132,8 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
     _endereco(emit, "enderEmit", nota.emitente)
     _sub(emit, "IE", nota.emitente.ie)
     _sub(emit, "CRT", nota.emitente.crt)
+    if nota.emitente.inscricao_suframa is not None:
+        _sub(emit, "ISUFEmit", nota.emitente.inscricao_suframa)
 
     if destinatario is not None:
         leiaute.montar(inf, leiaute.elemento("dest"), dados_destinatario(destinatario), ns=NS)
@@ -410,6 +428,7 @@ def _infnfe_pronto(
             },
             "IE": emitente.ie,
             "CRT": emitente.crt,
+            **({"ISUFEmit": isuf} if (isuf := emitente.inscricao_suframa) is not None else {}),
         },
         "det": [{"@nItem": str(n), **det} for n, det in enumerate(conteudo.det, start=1)],
         "total": conteudo.total,

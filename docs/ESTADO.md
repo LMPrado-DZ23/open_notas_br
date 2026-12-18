@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `9f32542` (9f32542b79ef14f5f9358df388f84c71b4fbd97c) |
+| Commit | `c99e3d6` (c99e3d659ea3fc7f13dd7a8116604f74a5ec6399) |
 | Data da medição | 2026-12-17 |
-| Testes coletados | 15801 |
-| Rotas na API | 340 |
-| Tabelas ORM | 61 |
-| Migrations | 61 (head `0052`) |
-| Escopo fiscal universal V7 | 89.56%; 400 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 283/316, 84 N/A oficiais |
+| Testes coletados | 14399 |
+| Rotas na API | 281 |
+| Tabelas ORM | 60 |
+| Migrations | 56 (head `0054`) |
+| Escopo fiscal universal V7 | 90.66%; 313 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 233/257, 56 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -45,18 +45,14 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 |---|---|---|---|---|---|
 | **NFS-e nacional** | 25 | 17 | 1 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
-| **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
-| **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
+| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
+| **NFC-e (65)** | 19 | 16 | 0 | 1 | 0 |
 | **CT-e (57)** | 37 | 31 | 0 | 0 | 0 |
 | **CT-e OS (67)** | 23 | 16 | 1 | 0 | 0 |
 | **MDF-e (58)** | 20 | 15 | 0 | 0 | 0 |
-| **BP-e (63)** | 18 | 11 | 0 | 1 | 0 |
-| **BP-e TM (63)** | 19 | 10 | 0 | 2 | 0 |
-| **BP-e TA (63)** | 20 | 11 | 0 | 3 | 0 |
 | **NFCom (62)** | 20 | 13 | 0 | 0 | 0 |
 | **NFAg (75)** | 18 | 12 | 0 | 0 | 0 |
 | **NFGás (76)** | 18 | 12 | 0 | 0 | 0 |
-| **NF3e (66)** | 18 | 12 | 0 | 0 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
 | **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
@@ -102,8 +98,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
-são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
-v1.03) está em `sources/` com sha256.
+são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas
+oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`). O pacote oficial (PL 010h v1.03) está em
+`sources/` com sha256.
 
 ## O que um `PASS` **não** diz
 

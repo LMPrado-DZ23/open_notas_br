@@ -35,7 +35,8 @@ from lxml import etree
 
 from app.certificates.cofre import CertificadoA1
 from app.contingencia.assinatura import assinar_chave
-from app.contrato_v2.pedido import _Coletor, arredonda_par
+from app.contrato_v2.pedido import _Coletor
+from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
 from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn

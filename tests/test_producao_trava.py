@@ -35,6 +35,7 @@ from typing import Any
 import pytest
 from app.api.v1 import admin, emissoes
 from app.core.catalogo_erros import CodigoErro
+from app.core.modelos_producao import MODELOS_DOCUMENTO
 from app.core.transmissao import MODELOS_HABILITAVEIS, modelo_do_codigo
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
@@ -138,6 +139,12 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
     # responde 409 (ONB-106).
     "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
+    # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional no v2: a mesma recusa na emissão; nos eventos, a trava do
+    # serviço da v1 que eles chamam (`evento_registro`, `mdfe.evento_servico`, `cancelamento`, `eventos`).
+    "v2.transportes.emitir": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "v2.transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "nfse.emitir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "nfse.pedir_evento_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
     **{
         rota: (slug, AQUI)
@@ -219,6 +226,15 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
+    "v2.transportes.reconsultar": "v2 de transporte: consulta a chave do documento gravado; nunca reenvia",
+    "v2.transportes.reconsultar_evento": "v2 de transporte: lê a prova do evento na consulta da chave; nunca reenvia",
+    "nfse.reconsultar_nfse_v2": "v2 da NFS-e: consulta a DPS gravada; nunca reenvia",
+    "nfse.reconsultar_evento_nfse_v2": "v2 da NFS-e: consulta o evento na SEFIN; nunca reenvia",
+    "nfse.consultar_nfse_v2": "leitura local",
+    "nfse.xml_nfse_v2": "leitura local",
+    "nfse.pdf_nfse_v2": "representação local",
+    "nfse.listar_eventos_nfse_v2": "leitura local",
+    "nfse.xml_evento_nfse_v2": "leitura local",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
     **{
         rota: motivo
@@ -342,6 +358,7 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
     assert _chama(lote_service._processar_linha, "emitir")
     assert _chama(integracoes._processar, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+    assert _chama(servico._retomar, "exigir_producao_habilitada")
 
 
 def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
@@ -375,7 +392,7 @@ def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
     """`registrar_venda` e `confirmar_pagamento` → `_disparar` → `_emitir` → `documentos.emitir_documento`
-    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
+    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `_transmitir` → `servico.emitir` (trava da NFS-e)."""
     from app.api.v1 import emissoes as rota_nfse
     from app.api.v2 import documentos, vendas
     from app.nfse import servico
@@ -388,8 +405,31 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     # `exigir_ambiente` é público desde o núcleo dos DF-e de serviços (as rotas da NFCom, NFAg e NFGás o usam).
     assert _chama(documentos.emitir_documento, "exigir_ambiente")
     assert _chama(documentos.exigir_ambiente, "_exigir_producao")
-    assert _chama(rota_nfse.emitir_nfse, "emitir")
+    assert _chama(rota_nfse.emitir_nfse, "_transmitir")
+    assert _chama(rota_nfse._transmitir, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+    assert _chama(servico._retomar, "exigir_producao_habilitada")
+
+
+def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
+    """Emissão: `_exigir_ambiente` e, dentro do fluxo da v1, `exigir_producao_habilitada`. Evento: a trava do serviço."""
+    from app.api.v1 import transportes_transmissao
+    from app.api.v2 import nfse, transportes
+    from app.cte import evento_registro
+    from app.mdfe import evento_servico
+    from app.nfse import cancelamento, eventos
+
+    assert _chama(transportes._emitir, "exigir_ambiente")
+    assert _chama(transportes_transmissao._fluxo, "exigir_producao_habilitada")
+    assert _chama(transportes._pedir_evento, "registrar_evento")
+    assert _chama(evento_registro.registrar, "exigir_producao_habilitada")
+    assert _chama(evento_servico.registrar, "exigir_producao_habilitada")
+    assert _chama(nfse.emitir_nfse_v2, "exigir_ambiente")
+    assert _chama(nfse.emitir_nfse_v2, "emitir_nfse")
+    assert _chama(nfse.pedir_evento_nfse_v2, "cancelar_emissao")
+    assert _chama(nfse.pedir_evento_nfse_v2, "registrar_evento")
+    assert _chama(cancelamento.cancelar, "exigir_producao_habilitada")
+    assert _chama(eventos.registrar, "exigir_producao_habilitada")
 
 
 def test_nucleo_dfe_v2_chega_as_travas() -> None:
@@ -433,7 +473,9 @@ def test_v2_so_aceita_producao_com_trava_nos_eventos() -> None:
 def test_slugs_sao_os_do_modelo_v2_e_os_do_admin() -> None:
     from app.contrato_v2.modelos import ModeloV2
 
-    assert set(MODELOS_HABILITAVEIS) <= {str(modelo) for modelo in ModeloV2}
+    # O Integra Contador não é documento do /v2: habilita as chamadas ao Serpro (ADR 0042).
+    assert set(MODELOS_HABILITAVEIS) - set(MODELOS_DOCUMENTO) == {"integra-contador"}
+    assert set(MODELOS_DOCUMENTO) <= {str(modelo) for modelo in ModeloV2}
     campo = admin.ProducaoIn.model_fields["modelos"]
     (literal,) = typing.get_args(campo.annotation)
     assert typing.get_args(literal) == MODELOS_HABILITAVEIS
@@ -446,7 +488,7 @@ def test_todo_modelo_com_motor_pode_ser_habilitado() -> None:
     """Documento novo com motor (NFCom, NF3e, BP-e...) entra na lista única, ou não haveria como ligar a produção."""
     from app.contrato_v2.modelos import MODELOS
 
-    com_motor = {str(m.slug) for m in MODELOS.values() if m.motor_v1 or m.motor_v2}
+    com_motor = {m.modelo_de_producao for m in MODELOS.values() if m.motor_v1 or m.motor_v2}
     assert com_motor <= set(MODELOS_HABILITAVEIS), com_motor - set(MODELOS_HABILITAVEIS)
 
 

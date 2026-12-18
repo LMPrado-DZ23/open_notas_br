@@ -70,6 +70,11 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert {m for m, v in por_modelo.items() if v["motor_v2"]} == {
         "nfe",
         "nfce",
+        "nfse-nacional",
+        "cte",
+        "cteos",
+        "cte-simplificado",
+        "mdfe",
         "bpe",
         "bpe-tm",
         "bpe-ta",
@@ -89,7 +94,7 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert por_modelo["nfe"]["producao_habilitada"] is False
 
 
-@pytest.mark.parametrize("modelo", ["cte", "nfse-nacional", "gtve"])
+@pytest.mark.parametrize("modelo", ["nfse-municipal", "gtve"])
 async def test_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
     cab = tenant_pronto["cabecalho"]
     corpo = pedido()
