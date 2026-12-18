@@ -293,26 +293,26 @@ class TestIsolamento:
     async def test_vinculo_de_leitura_nao_escreve_pelo_mcp(
         self, cliente, sessao_db, cenario
     ) -> None:
+        """Sem `emissao` nem `recebidos`, a escrita para no MCP: nem token, nem requisição à rota."""
         antes = await _escritas(sessao_db)
         pedido = {"modelo": "nfe", "ambiente": "homologacao"}
-        token = await _token(cliente, cenario["b_em_a"], "sincronizar_recebidos", **pedido)
-        erro, corpo = await _chamar(
-            cliente, cenario["b_em_a"], "sincronizar_recebidos", **pedido, confirmacao=token
-        )
-        assert erro and corpo["codigo"] == "ESCOPO_INSUFICIENTE"
+        for extra in ({}, {"confirmacao": "AAAAAAAAAAAA"}):
+            erro, corpo = await _chamar(
+                cliente, cenario["b_em_a"], "sincronizar_recebidos", **pedido, **extra
+            )
+            assert erro and corpo["codigo"] == "ESCOPO_INSUFICIENTE"
+            assert "`emissao` ou `recebidos`" in corpo["detail"] and "leitura" in corpo["detail"]
         direto = await cliente.post(
-            "/v2/recebidos/sincronizar",
-            json={"modelo": "nfe", "ambiente": "homologacao"},
-            headers=cenario["b_em_a"],
+            "/v2/recebidos/sincronizar", json=pedido, headers=cenario["b_em_a"]
         )
-        assert direto.status_code == 403 and direto.json() == corpo
-        # A requisição interna chegou à rota (e foi contada), mas nada foi escrito no tenant.
+        assert direto.status_code == 403 and direto.json()["codigo"] == "ESCOPO_INSUFICIENTE"
         assert await sessao_db.scalar(select(func.count()).select_from(DocumentoRecebido)) == 2
-        assert await _escritas(sessao_db) >= antes
+        # Nem o MCP nem a rota (que recusa o escopo antes de contar o uso) chegaram a escrever.
+        assert await _escritas(sessao_db) == antes
 
     async def test_nenhuma_ferramenta_leva_a_rota_de_administracao(self) -> None:
         for ferramenta in FERRAMENTAS:
-            caminho = ferramenta.caminho.format(**{nome: "x" for nome in ferramenta.no_caminho})
+            caminho = ferramenta.caminho_exemplo()
             assert not any(padrao.match(caminho) for padrao in ROTAS_SO_DO_DONO), ferramenta.nome
 
 
@@ -482,7 +482,11 @@ class TestArgumentos:
             ("consultar_recebido", {"chave": "../../v1/me"}, "fora do formato"),
             ("consultar_recebido", {"chave": "1" * 44, "api_key": "x"}, "desconhecido"),
             ("consultar_recebido", {}, "obrigatório ausente"),
-            ("consultar_documento", {"modelo": "cte", "referencia": "abcdefgh"}, "fora do domínio"),
+            (
+                "consultar_documento",
+                {"modelo": "gtve", "referencia": "abcdefgh"},
+                "fora do domínio",
+            ),
             ("listar_rejeicoes", {"limite": 0}, "fora do intervalo"),
             ("listar_rejeicoes", {"limite": 501}, "fora do intervalo"),
             ("listar_rejeicoes", {"limite": True}, "deve ser integer"),
@@ -513,18 +517,45 @@ class TestFerramentasConferemComOpenapi:
             operacao = esquema["paths"][ferramenta.caminho][ferramenta.metodo.lower()]
             consulta = {p["name"] for p in operacao.get("parameters", []) if p["in"] == "query"}
             no_caminho = {p["name"] for p in operacao.get("parameters", []) if p["in"] == "path"}
-            assert no_caminho == set(ferramenta.no_caminho), ferramenta.nome
+            assert no_caminho == set(ferramenta.no_caminho) | set(ferramenta.caminho_fixo), (
+                ferramenta.nome
+            )
+            assert not set(ferramenta.no_caminho) & set(ferramenta.caminho_fixo), ferramenta.nome
             corpo: set[str] = set()
-            if ferramenta.escrita:
+            if "requestBody" in operacao:
                 referencia = operacao["requestBody"]["content"]["application/json"]["schema"][
                     "$ref"
                 ]
                 modelo = esquema["components"]["schemas"][referencia.rsplit("/", 1)[-1]]
                 corpo = set(modelo["properties"])
             argumentos = set(ferramenta.propriedades)
-            assert set(ferramenta.no_corpo) <= corpo, ferramenta.nome
+            if ferramenta.corpo_inteiro is not None:
+                # O argumento é o corpo inteiro, validado pela rota: nada mais vai no corpo.
+                assert ferramenta.corpo_inteiro in argumentos and not ferramenta.no_corpo
+                argumentos -= {ferramenta.corpo_inteiro}
+            assert set(ferramenta.no_corpo) | set(ferramenta.corpo_fixo) <= corpo, ferramenta.nome
+            assert not set(ferramenta.corpo_fixo) & argumentos, ferramenta.nome
             assert argumentos <= consulta | no_caminho | corpo, ferramenta.nome
-            assert set(ferramenta.no_corpo) | no_caminho <= argumentos
+            assert set(ferramenta.no_corpo) | (no_caminho - set(ferramenta.caminho_fixo)) <= (
+                argumentos
+            )
+            cabecalhos = {p["name"] for p in operacao.get("parameters", []) if p["in"] == "header"}
+            assert ("Idempotency-Key" in cabecalhos) is ferramenta.cabecalho_idempotencia, (
+                ferramenta.nome
+            )
+
+    def test_valores_fixos_existem_no_dominio_da_rota(self) -> None:
+        esquema = self._esquema()
+        modelos = esquema["components"]["schemas"]["ModeloV2"]["enum"]
+        conferidos = 0
+        for ferramenta in FERRAMENTAS:
+            for valor in ferramenta.caminho_fixo.values():
+                conferidos += 1
+                assert valor in modelos, ferramenta.nome
+            dominio = ferramenta.propriedades.get("modelo", {}).get("enum", [])
+            if ferramenta.caminho.startswith("/v2/{modelo}"):
+                assert set(dominio) <= set(modelos), ferramenta.nome
+        assert conferidos == 2
 
     def test_limites_da_ferramenta_nao_passam_dos_da_rota(self) -> None:
         esquema = self._esquema()
@@ -546,9 +577,24 @@ class TestFerramentasConferemComOpenapi:
                         )
         assert conferidos >= 4, "o teste não achou os limites da rota"
 
-    def test_escrita_e_toda_ferramenta_que_nao_e_get(self) -> None:
+    def test_escrita_e_toda_ferramenta_que_nao_e_get_menos_as_previas(self) -> None:
         assert {f.nome for f in FERRAMENTAS if f.escrita} == {
             "sincronizar_recebidos",
             "manifestar_recebido",
+            "emitir_nfe",
+            "emitir_nfce",
+            "emitir_nfse",
+            "emitir_cte",
+            "emitir_cteos",
+            "emitir_cte_simplificado",
+            "emitir_mdfe",
+            "reconsultar_documento",
+            "cancelar_documento",
+            "corrigir_documento",
+            "inutilizar_numeracao",
         }
+        # As prévias são `POST` na API, mas só calculam: sem confirmação e marcadas como leitura.
+        sem_efeito = {f.nome for f in FERRAMENTAS if f.metodo == "POST" and not f.escrita}
+        assert sem_efeito == {"previa_tributos", "previa_ibs_cbs_nfse"}
         assert all(f.metodo in {"GET", "POST"} for f in FERRAMENTAS)
+        assert all(f.metodo == "POST" for f in FERRAMENTAS if f.sem_efeito)

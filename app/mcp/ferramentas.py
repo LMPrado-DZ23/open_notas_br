@@ -1,14 +1,18 @@
 """Ferramentas do servidor MCP: cada uma é uma rota da API com os argumentos que ela aceita.
 
-A lista é curta de propósito e confere com o OpenAPI (`tests/test_mcp.py`): ferramenta cuja rota deixou de
-existir reprova o teste. Escrita é toda ferramenta que não é `GET`.
+A lista confere com o OpenAPI (`tests/test_mcp.py`): ferramenta cuja rota deixou de existir reprova o teste, e o
+contrato publicado (`docs/MCP-CONTRATO.json`, `scripts/gerar_contrato_mcp.py --check`) reprova a divergência entre
+o código e o arquivo versionado. Escrita é toda ferramenta que não é `GET`, menos as prévias de cálculo
+(`sem_efeito`), que a API recebe por `POST` mas não gravam nada. O escopo exigido é o da rota
+(`app.api.deps.escopos_aceitos`): a ferramenta não tem regra de acesso própria.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
+from app.api.deps import escopos_aceitos
 from app.core.identificadores import REGEX_CHAVE, REGEX_CNPJ, REGEX_CNPJ_OU_CPF
 
 CHAVE = {
@@ -30,6 +34,53 @@ CNPJ = {"type": "string", "pattern": REGEX_CNPJ}
 #: O máximo de cada ferramenta é o da rota que ela chama (`le` do `limite`); `tests/test_mcp.py` confere.
 LIMITE_CATALOGO = {"type": "integer", "minimum": 1, "maximum": 500}
 LIMITE_RECEBIDOS = {"type": "integer", "minimum": 1, "maximum": 100}
+LIMITE_LOTES = {"type": "integer", "minimum": 1, "maximum": 200}
+#: Modelos com motor no contrato v2 que as ferramentas do dia a dia operam (emitir, consultar, eventos, PDF).
+MODELOS_OPERACIONAIS: Final = (
+    "nfe",
+    "nfce",
+    "nfse-nacional",
+    "cte",
+    "cteos",
+    "cte-simplificado",
+    "mdfe",
+)
+MODELO_OPERACIONAL = {"type": "string", "enum": list(MODELOS_OPERACIONAIS)}
+REFERENCIA = {
+    "type": "string",
+    "pattern": "^[0-9A-Za-z_-]{8,64}$",
+    "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)",
+}
+IDEMPOTENCIA = {
+    "type": "string",
+    "pattern": "^[0-9A-Za-z_-]{8,64}$",
+    "description": (
+        "chave de idempotência do evento: repetir a mesma chave com os mesmos dados devolve o evento já "
+        "registrado, sem transmitir de novo; com outros dados, conflito"
+    ),
+}
+DADOS_EVENTO = {
+    "type": "object",
+    "description": (
+        "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta "
+        "de correção); `consultar_capacidades` lista os eventos de cada modelo"
+    ),
+}
+CHAVE_CONTINGENCIA = {
+    "type": "string",
+    "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+    "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)",
+}
+
+
+def _pedido(rota: str, esquema: str) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "description": (
+            f"corpo de `{rota}` como no OpenAPI (`{esquema}`); `referencia` é a chave de idempotência: a "
+            "mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+        ),
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,10 +94,32 @@ class Ferramenta:
     #: Onde cada argumento vai na requisição. O que não é de caminho nem de corpo vai na consulta.
     no_caminho: tuple[str, ...] = ()
     no_corpo: tuple[str, ...] = ()
+    #: Parâmetros de caminho que a ferramenta fixa (o modelo de `emitir_nfe`); não são argumentos.
+    caminho_fixo: dict[str, str] = field(default_factory=dict)
+    #: Campos que a ferramenta fixa no corpo (o `tipo` do evento de `cancelar_documento`).
+    corpo_fixo: dict[str, str] = field(default_factory=dict)
+    #: Argumento que é o corpo inteiro da rota (o pedido de emissão); quem o valida é a rota.
+    corpo_inteiro: str | None = None
+    #: Onde está a chave de idempotência da rota, em notação de ponto (`pedido.referencia`, `idempotencia`).
+    idempotencia: str | None = None
+    #: A rota exige a mesma chave no header `Idempotency-Key`.
+    cabecalho_idempotencia: bool = False
+    #: `POST` sem efeito (prévia de cálculo): sem confirmação nem trilha; o escopo continua o da rota.
+    sem_efeito: bool = False
+    #: `json`: o corpo da rota em texto. `pdf`: o PDF em base64, como recurso embutido com o media type.
+    resposta: str = "json"
 
     @property
     def escrita(self) -> bool:
-        return self.metodo != "GET"
+        return self.metodo != "GET" and not self.sem_efeito
+
+    def caminho_exemplo(self) -> str:
+        """O caminho com os valores fixos e `_` nos argumentos: basta para saber o escopo da rota."""
+        return self.caminho.format(**{n: "_" for n in self.no_caminho}, **self.caminho_fixo)
+
+    def escopos(self) -> tuple[str, ...]:
+        """Escopos que dão acesso à ferramenta: os da rota que ela chama (qualquer um basta)."""
+        return escopos_aceitos(self.metodo, self.caminho_exemplo())
 
     def esquema(self) -> dict[str, Any]:
         """JSON Schema dos argumentos; a escrita ganha o `confirmacao` (token da primeira chamada)."""
@@ -68,7 +141,7 @@ class Ferramenta:
         }
 
 
-FERRAMENTAS: Final = (
+_BASE: Final = (
     Ferramenta(
         "consultar_capacidades",
         "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, BP-e TM e TA, NFS-e), com o estado de cada "
@@ -133,15 +206,116 @@ FERRAMENTAS: Final = (
     ),
     Ferramenta(
         "consultar_documento",
-        "Consulta um documento emitido pelo contrato v2 pela referência: estado, prova e rejeição.",
+        "Andamento de um envio pelo contrato v2: estado, prova e rejeição do documento pela referência, sem ir "
+        "à autoridade.",
         "GET",
         "/v2/{modelo}/documentos/{referencia}",
         {
-            "modelo": {"type": "string", "enum": ["nfe", "nfce", "nf3e"]},
-            "referencia": {"type": "string", "pattern": "^[0-9A-Za-z_-]{8,64}$"},
+            "modelo": {
+                "type": "string",
+                "enum": ["nfe", "nfce", "nf3e", *MODELOS_OPERACIONAIS[2:]],
+            },
+            "referencia": REFERENCIA,
         },
         ("modelo", "referencia"),
         ("modelo", "referencia"),
+    ),
+    Ferramenta(
+        "listar_eventos_documento",
+        "Linha do tempo dos eventos (cancelamento, carta de correção...) de um documento do contrato v2, com "
+        "a prova de cada um.",
+        "GET",
+        "/v2/{modelo}/documentos/{referencia}/eventos",
+        {"modelo": MODELO_OPERACIONAL, "referencia": REFERENCIA},
+        ("modelo", "referencia"),
+        ("modelo", "referencia"),
+    ),
+    Ferramenta(
+        "gerar_representacao",
+        "Gera o PDF do documento (DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE) do XML guardado; sem "
+        "prova, com a marca de sem valor fiscal. Devolve o PDF em base64 com o media type.",
+        "GET",
+        "/v2/{modelo}/documentos/{referencia}/pdf",
+        {
+            "modelo": MODELO_OPERACIONAL,
+            "referencia": REFERENCIA,
+            "formato": {
+                "type": "string",
+                "enum": ["a4", "simplificado", "cupom"],
+                "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom; os demais modelos ignoram",
+            },
+        },
+        ("modelo", "referencia"),
+        ("modelo", "referencia"),
+        resposta="pdf",
+    ),
+    Ferramenta(
+        "listar_contingencia",
+        "Lista os documentos emitidos em contingência que a fila guarda: prazo de transmissão e situação.",
+        "GET",
+        "/v1/contingencia",
+        {
+            "status": {
+                "type": "string",
+                "enum": ["pendente", "autorizada", "rejeitada", "sem_confirmacao", "epec_recusado"],
+            },
+            "modelo": {
+                "type": "string",
+                "enum": ["55", "57", "58", "62", "63", "65", "66", "67", "75", "76", "99"],
+            },
+        },
+    ),
+    Ferramenta(
+        "consultar_contingencia",
+        "Situação da contingência de um documento pela chave de acesso.",
+        "GET",
+        "/v1/contingencia/{chave}",
+        {"chave": CHAVE_CONTINGENCIA},
+        ("chave",),
+        ("chave",),
+    ),
+    Ferramenta(
+        "listar_lotes",
+        "Lista os lotes de emissão (importação de CSV) do tenant, com a situação de processamento.",
+        "GET",
+        "/v1/lotes",
+        {"limite": LIMITE_LOTES, "deslocamento": {"type": "integer", "minimum": 0}},
+    ),
+    Ferramenta(
+        "consultar_lote",
+        "Detalha um lote de emissão, com o relatório linha a linha.",
+        "GET",
+        "/v1/lotes/{lote_id}",
+        {
+            "lote_id": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            }
+        },
+        ("lote_id",),
+        ("lote_id",),
+    ),
+    Ferramenta(
+        "previa_tributos",
+        "Prévia do documento antes de emitir: valores e tributos por item, com a memória de cálculo. Não grava "
+        "nada; a API recebe por POST, então exige o escopo de emissão.",
+        "POST",
+        "/v1/tributario/simular",
+        {"pedido": _pedido("POST /v1/tributario/simular", "SimulacaoIn: itens e tributos")},
+        ("pedido",),
+        corpo_inteiro="pedido",
+        sem_efeito=True,
+    ),
+    Ferramenta(
+        "previa_ibs_cbs_nfse",
+        "Simula CBS e IBS de uma NFS-e com parâmetros explícitos. Não grava nada; a API recebe por POST, então "
+        "exige o escopo de emissão.",
+        "POST",
+        "/v1/tax/simular",
+        {"pedido": _pedido("POST /v1/tax/simular", "SimulacaoIn: valor_servico e parâmetros")},
+        ("pedido",),
+        corpo_inteiro="pedido",
+        sem_efeito=True,
     ),
     Ferramenta(
         "sincronizar_recebidos",
@@ -179,4 +353,137 @@ FERRAMENTAS: Final = (
         ("tipo", "justificativa"),
     ),
 )
+
+
+def _emitir(nome: str, documento: str, caminho: str, esquema: str, **fixo: str) -> Ferramenta:
+    rota = f"POST {caminho.format(**fixo)}"
+    return Ferramenta(
+        nome,
+        f"ESCRITA: emite {documento}: valida, numera, assina e transmite ao autorizador (em `simulacao`, ao "
+        "simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+        "POST",
+        caminho,
+        {"pedido": _pedido(rota, esquema)},
+        ("pedido",),
+        caminho_fixo=fixo,
+        corpo_inteiro="pedido",
+        idempotencia="pedido.referencia",
+        cabecalho_idempotencia=True,
+    )
+
+
+FERRAMENTAS_DE_ESCRITA: Final = (
+    _emitir(
+        "emitir_nfe", "a NF-e (55)", "/v2/{modelo}/documentos", "PedidoV2NumeradoIn", modelo="nfe"
+    ),
+    _emitir(
+        "emitir_nfce",
+        "a NFC-e (65)",
+        "/v2/{modelo}/documentos",
+        "PedidoV2NumeradoIn",
+        modelo="nfce",
+    ),
+    _emitir("emitir_nfse", "a NFS-e nacional", "/v2/nfse-nacional/documentos", "NfseNacionalV2In"),
+    _emitir("emitir_cte", "o CT-e (57)", "/v2/cte/documentos", "CTeV2In"),
+    _emitir("emitir_cteos", "o CT-e OS (67)", "/v2/cteos/documentos", "CTeOSV2In"),
+    _emitir(
+        "emitir_cte_simplificado",
+        "o CT-e Simplificado (57)",
+        "/v2/cte-simplificado/documentos",
+        "CTeSimplificadoV2In",
+    ),
+    _emitir("emitir_mdfe", "o MDF-e (58)", "/v2/mdfe/documentos", "MDFeV2In"),
+    Ferramenta(
+        "reconsultar_documento",
+        "ESCRITA: pergunta à autoridade pela situação de um envio incerto e grava o veredito com prova; nunca "
+        "reenvia.",
+        "POST",
+        "/v2/{modelo}/documentos/{referencia}/reconsultar",
+        {"modelo": MODELO_OPERACIONAL, "referencia": REFERENCIA},
+        ("modelo", "referencia"),
+        ("modelo", "referencia"),
+    ),
+    Ferramenta(
+        "cancelar_documento",
+        "ESCRITA: pede o cancelamento do documento ao autorizador (evento com prova). Tem efeito fiscal. "
+        "Idempotente por `idempotencia`.",
+        "POST",
+        "/v2/{modelo}/documentos/{referencia}/eventos",
+        {
+            "modelo": MODELO_OPERACIONAL,
+            "referencia": REFERENCIA,
+            "idempotencia": IDEMPOTENCIA,
+            "dados": DADOS_EVENTO,
+        },
+        ("modelo", "referencia", "idempotencia"),
+        ("modelo", "referencia"),
+        ("idempotencia", "dados"),
+        corpo_fixo={"tipo": "cancelamento"},
+        idempotencia="idempotencia",
+    ),
+    Ferramenta(
+        "corrigir_documento",
+        "ESCRITA: registra carta de correção no autorizador (evento com prova). Tem efeito fiscal. Idempotente "
+        "por `idempotencia`.",
+        "POST",
+        "/v2/{modelo}/documentos/{referencia}/eventos",
+        {
+            "modelo": {"type": "string", "enum": ["nfe", "cte", "cteos", "cte-simplificado"]},
+            "referencia": REFERENCIA,
+            "idempotencia": IDEMPOTENCIA,
+            "dados": DADOS_EVENTO,
+        },
+        ("modelo", "referencia", "idempotencia", "dados"),
+        ("modelo", "referencia"),
+        ("idempotencia", "dados"),
+        corpo_fixo={"tipo": "carta_correcao"},
+        idempotencia="idempotencia",
+    ),
+    Ferramenta(
+        "inutilizar_numeracao",
+        "ESCRITA: inutiliza uma faixa de numeração de NF-e ou NFC-e no autorizador, com prova. Tem efeito "
+        "fiscal. Idempotente por `referencia`.",
+        "POST",
+        "/v2/{modelo}/inutilizacoes",
+        {
+            "modelo": {"type": "string", "enum": ["nfe", "nfce"]},
+            "referencia": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$",
+                "description": "chave de idempotência da inutilização (32 caracteres)",
+            },
+            "ambiente": {"type": "string", "enum": ["simulacao", "homologacao", "producao"]},
+            "uf": {"type": "string", "pattern": "^[A-Z]{2}$"},
+            "serie": {"type": "integer", "minimum": 0, "maximum": 999},
+            "numero_inicial": {"type": "integer", "minimum": 1, "maximum": 999999999},
+            "numero_final": {"type": "integer", "minimum": 1, "maximum": 999999999},
+            "justificativa": {"type": "string", "pattern": "^[\\s\\S]{15,255}$"},
+            "ano": {"type": "string", "pattern": "^[0-9]{2}$"},
+        },
+        (
+            "modelo",
+            "referencia",
+            "ambiente",
+            "uf",
+            "serie",
+            "numero_inicial",
+            "numero_final",
+            "justificativa",
+        ),
+        ("modelo",),
+        (
+            "referencia",
+            "ambiente",
+            "uf",
+            "serie",
+            "numero_inicial",
+            "numero_final",
+            "justificativa",
+            "ano",
+        ),
+        idempotencia="referencia",
+    ),
+)
+
+FERRAMENTAS: Final = (*_BASE, *FERRAMENTAS_DE_ESCRITA)
 POR_NOME: Final = {ferramenta.nome: ferramenta for ferramenta in FERRAMENTAS}

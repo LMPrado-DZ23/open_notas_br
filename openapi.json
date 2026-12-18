@@ -21140,7 +21140,8 @@
         "tags": [
           "mcp"
         ],
-        "summary": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+        "summary": "Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial",
+        "description": "JSON-RPC 2.0, uma mensagem por requisição (`initialize`, `ping`, `tools/list`, `tools/call`).\n\nCada ferramenta chama uma rota desta API com a mesma `X-API-Key`; `tools/list` mostra só as que os escopos da\ncredencial alcançam. Escrita (emissão, evento, inutilização, reconsulta, recebidos) tem duas etapas: a primeira\nchamada devolve um token de confirmação, a segunda executa; toda chamada de escrita entra na trilha de\nauditoria do tenant. Emissão, evento e inutilização são idempotentes pela chave da rota. O contrato\n(ferramentas, escopos, `inputSchema` e formato de resposta) está versionado em `docs/MCP-CONTRATO.json`.",
         "operationId": "mcp_mcp_post",
         "parameters": [
           {

@@ -3541,7 +3541,7 @@ Lista as entregas de webhook do tenant
 
 ### `POST /mcp`
 
-Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita
+Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial
 
 - `200`: Successful Response
 - `202`: Notificação aceita, sem corpo
