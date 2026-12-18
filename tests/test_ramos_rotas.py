@@ -134,7 +134,7 @@ class _Resultado:
         return self._item
 
 
-def _fatura_pendente(tenant_id: uuid.UUID) -> Invoice:
+def _fatura_pendente(tenant_id: uuid.UUID, *, competencia: str = "2026-11") -> Invoice:
     return Invoice(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
@@ -143,6 +143,9 @@ def _fatura_pendente(tenant_id: uuid.UUID) -> Invoice:
         tipo_documento=TipoDocumento.NFSE,
         valor_servico="150.50",
         descricao_servico="Corte + barba",
+        competencia=competencia,
+        tomador_nome="Ana Silva",
+        tomador_documento="11144477735",
     )
 
 

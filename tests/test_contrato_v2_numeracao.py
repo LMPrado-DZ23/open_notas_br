@@ -15,9 +15,10 @@ from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
-from tests.contrato_v2_comum import cabecalho, pedido
+from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
 
 
 @pytest.fixture(autouse=True)
@@ -83,11 +84,11 @@ async def test_numero_ja_reaproveitado_nao_e_usado_de_novo(cliente, tenant_pront
     assert segunda.json()["numero"] == 2
 
 
-@pytest.mark.parametrize("cstat", ["205", "206"])
+@pytest.mark.parametrize("cstat", ["205", "206", "218"])
 async def test_rejeicao_que_prende_o_numero_nao_reaproveita(
     cliente, tenant_pronto, sessao_db, cstat
 ):
-    """205 (denegada na base) e 206 (inutilizada): o número não está livre no autorizador."""
+    """205 (denegada), 206 (inutilizada) e 218 (cancelada na base): o número não está livre no autorizador."""
     anterior = await _rejeitado(cliente, tenant_pronto, serie=13)
     await sessao_db.execute(
         update(DocumentoV2)
@@ -410,3 +411,151 @@ async def test_numero_explicito_diferente_continua_sendo_conflito(cliente, tenan
 
     assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
     assert sem.status_code == 409 and sem.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_rejeicao_218_prende_o_numero_em_nfe_e_nfce(
+    cliente, tenant_pronto, sessao_db, modelo
+):
+    """218 ("já está cancelada na base"): o autorizador guardou o número; a substituta sai com número novo."""
+
+    def corpo_de(**extra):
+        return (pedido_nfce if modelo == "nfce" else pedido)(serie=21, **extra)
+
+    async def emitir(corpo):
+        return await cliente.post(
+            f"/v2/{modelo}/documentos",
+            json=corpo,
+            headers=cabecalho(tenant_pronto["cabecalho"], corpo),
+        )
+
+    anterior = corpo_de(cenario_simulacao="rejeitar")
+    primeira = await emitir(anterior)
+    assert primeira.status_code == 201 and primeira.json()["estado"] == "rejeitado", primeira.text
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == anterior["referencia"])
+        .values(
+            rejeicao={
+                "cStat": "218",
+                "xMotivo": "Rejeicao: NF-e ja esta cancelada na base de dados da SEFAZ",
+            }
+        )
+    )
+    await sessao_db.commit()
+
+    nova = await emitir(corpo_de(substitui_referencia=anterior["referencia"]))
+
+    assert nova.status_code == 201, nova.text
+    assert nova.json()["numero"] == primeira.json()["numero"] + 1
+
+
+async def _consulta_217(*, url, corpo: bytes, timeout_s) -> bytes:
+    from tests.test_contrato_v2 import _consulta_nao_consta
+
+    return _consulta_nao_consta(corpo)
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_539_prende_o_numero_mesmo_depois_do_217_e_a_substituta_sai_com_numero_novo(
+    cliente, tenant_pronto, transporte_falso, sessao_db, modelo
+):
+    """539 (duplicidade com diferença na chave): o número é de OUTRA nota. A reconsulta da nossa chave responde 217 e
+    a tentativa termina (`erro_envio`, substituível), mas o número não volta: a substituta e a emissão seguinte
+    usam números novos, sem repetir."""
+    from tests.nfe_comum import retorno_nfe
+    from tests.test_contrato_v2 import _consulta_cadastrada
+
+    await _consulta_cadastrada(sessao_db)
+    if modelo == "nfce":
+        for servico in (ServicoSefaz.NFE_AUTORIZACAO, ServicoSefaz.NFE_CONSULTA_PROTOCOLO):
+            sessao_db.add(
+                WebserviceSefaz(
+                    modelo="65",
+                    uf="GO",
+                    ambiente="2",
+                    servico=servico,
+                    url="https://homologacao.sefaz.invalida/nfce/ws",
+                    versao_soap="1.2",
+                    versao_layout="4.00",
+                    fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+                )
+            )
+        await sessao_db.commit()
+    fazer = pedido_nfce if modelo == "nfce" else pedido
+    cab = tenant_pronto["cabecalho"]
+
+    async def emitir(corpo):
+        return await cliente.post(
+            f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(cab, corpo)
+        )
+
+    transporte_falso["resposta"] = retorno_nfe(
+        "<cStat>539</cStat><xMotivo>Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso"
+        "</xMotivo>"
+    )
+    anterior = fazer(ambiente="homologacao", serie=31)
+    primeira = await emitir(anterior)
+    assert primeira.status_code == 201, primeira.text
+    assert primeira.json()["estado"] == "situacao_incerta"
+    assert primeira.json()["rejeicao"]["cStat"] == "539"
+    numero = primeira.json()["numero"]
+
+    transporte_falso["impl"] = _consulta_217
+    reconsulta = await cliente.post(
+        f"/v2/{modelo}/documentos/{anterior['referencia']}/reconsultar", headers=cab
+    )
+    assert reconsulta.json()["estado"] == "erro_envio", reconsulta.text
+    assert reconsulta.json()["rejeicao"]["cStat"] == "539"  # a marca sobrevive à reconsulta
+
+    transporte_falso["impl"] = None
+    transporte_falso["resposta"] = retorno_nfe(
+        "<cStat>539</cStat><xMotivo>Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso"
+        "</xMotivo>"
+    )
+    substituta = fazer(
+        ambiente="homologacao", serie=31, substitui_referencia=anterior["referencia"]
+    )
+    nova = await emitir(substituta)
+    assert nova.status_code == 201, nova.text
+    assert nova.json()["numero"] == numero + 1
+
+    seguinte = await emitir(fazer(ambiente="homologacao", serie=31))
+    assert seguinte.json()["numero"] == numero + 2
+
+
+async def test_cadeia_descartada_nao_inclui_tentativa_com_marca_de_numero_preso(
+    cliente, tenant_pronto, sessao_db
+):
+    """A tentativa 539 mantém o número dela (é de outra nota): só a rejeitada comum cede o número na cadeia."""
+    from app.contrato_v2.numeracao import documentos_descartados_da_cadeia
+
+    comum = await _rejeitado(cliente, tenant_pronto, serie=41)
+    marcada = await _rejeitado(cliente, tenant_pronto, serie=42)
+    for corpo, cstat in ((comum, "999"), (marcada, "539")):
+        await sessao_db.execute(
+            update(DocumentoV2)
+            .where(DocumentoV2.referencia == corpo["referencia"])
+            .values(rejeicao={"cStat": cstat, "xMotivo": "x"})
+        )
+    await sessao_db.commit()
+
+    async def cadeia(corpo):
+        registro = await sessao_db.scalar(
+            select(DocumentoV2).where(DocumentoV2.referencia == corpo["referencia"])
+        )
+        return await documentos_descartados_da_cadeia(sessao_db, registro)
+
+    assert len(await cadeia(comum)) == 1
+    assert await cadeia(marcada) == ()
+
+
+def test_marca_do_numero_so_se_mantem_para_rejeicao_que_prende():
+    from app.contrato_v2.numeracao import manter_marca_do_numero
+
+    nova = {"cStat": "217", "xMotivo": "nao consta"}
+    assert manter_marca_do_numero({"cStat": "539", "xMotivo": "dup"}, nova)["cStat"] == "539"
+    assert (
+        manter_marca_do_numero({"cStat": "204", "xMotivo": "dup"}, nova) == nova
+    )  # mesma chave: libera
+    assert manter_marca_do_numero(None, nova) == nova

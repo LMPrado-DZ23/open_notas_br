@@ -9,15 +9,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
-CHAVE = {"type": "string", "pattern": "^[0-9]{44}$", "description": "chave de acesso de 44 dígitos"}
+from app.core.identificadores import REGEX_CHAVE, REGEX_CNPJ, REGEX_CNPJ_OU_CPF
+
+CHAVE = {
+    "type": "string",
+    "pattern": REGEX_CHAVE,
+    "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)",
+}
 MODELO_RECEBIDO = {
     "type": "string",
     "enum": ["nfe", "cte", "mdfe"],
     "description": "documento recebido",
 }
-MODELO_REJEICAO = {"type": "string", "enum": ["55", "65", "57", "67", "58", "nfse-nacional"]}
+MODELO_REJEICAO = {
+    "type": "string",
+    "enum": ["55", "65", "57", "67", "58", "62", "63", "75", "76", "99", "nfse-nacional"],
+}
 AMBIENTE = {"type": "string", "enum": ["homologacao", "producao"]}
-CNPJ = {"type": "string", "pattern": "^([0-9]{14}|[0-9A-Z]{12}[0-9]{2})$"}
+CNPJ = {"type": "string", "pattern": REGEX_CNPJ}
 #: O máximo de cada ferramenta é o da rota que ela chama (`le` do `limite`); `tests/test_mcp.py` confere.
 LIMITE_CATALOGO = {"type": "integer", "minimum": 1, "maximum": 500}
 LIMITE_RECEBIDOS = {"type": "integer", "minimum": 1, "maximum": 100}
@@ -62,14 +71,14 @@ class Ferramenta:
 FERRAMENTAS: Final = (
     Ferramenta(
         "consultar_capacidades",
-        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, NFS-e), com o estado de cada "
+        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, BP-e TM e TA, NFS-e), com o estado de cada "
         "operação; com uf e ambiente, os serviços do autorizador cadastrados.",
         "GET",
         "/v1/capacidades",
         {
             "modelo": {
                 "type": "string",
-                "description": "55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal",
+                "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal",
             },
             "uf": {"type": "string", "pattern": "^[A-Za-z]{2}$"},
             "ambiente": {"type": "string", "enum": ["producao", "homologacao"]},
@@ -110,7 +119,7 @@ FERRAMENTAS: Final = (
             "ambiente": AMBIENTE,
             "cursor": {"type": "string", "maxLength": 200},
             "limite": LIMITE_RECEBIDOS,
-            "emitente": {"type": "string", "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"},
+            "emitente": {"type": "string", "pattern": REGEX_CNPJ_OU_CPF},
         },
     ),
     Ferramenta(
@@ -128,7 +137,7 @@ FERRAMENTAS: Final = (
         "GET",
         "/v2/{modelo}/documentos/{referencia}",
         {
-            "modelo": {"type": "string", "enum": ["nfe", "nfce"]},
+            "modelo": {"type": "string", "enum": ["nfe", "nfce", "nf3e"]},
             "referencia": {"type": "string", "pattern": "^[0-9A-Za-z_-]{8,64}$"},
         },
         ("modelo", "referencia"),

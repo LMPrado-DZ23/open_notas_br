@@ -39,6 +39,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
 from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
@@ -125,6 +126,7 @@ async def inutilizar_numeracao(
             detalhe="nenhum certificado A1 ativo: a inutilização precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    recusar_inutilizacao_de_cpf(certificado, pedido.serie)
     if not certificado.cnpj:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,

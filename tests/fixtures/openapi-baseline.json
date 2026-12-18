@@ -90,6 +90,22 @@
     ],
     "resposta": ""
   },
+  "DELETE /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -221,6 +237,219 @@
       ]
     ],
     "resposta": "#/components/schemas/ApuracaoDetalheOut"
+  },
+  "GET /v1/bpe-ta/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "GET /v1/bpe-ta/{chave}/dabpe": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/bpe-ta/{chave}/eventos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/bpe-ta/{chave}/protocolo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/bpe-ta/{chave}/xml-assinado": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/bpe-tm/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "GET /v1/bpe-tm/{chave}/eventos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/bpe-tm/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/bpe/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusBPeOut"
+  },
+  "GET /v1/bpe/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "GET /v1/bpe/{chave}/dabpe": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/bpe/{chave}/eventos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/bpe/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/cadastro/credenciamento": {
     "corpo_obrigatorio": [],
@@ -621,6 +850,80 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/dce/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusDCeOut"
+  },
+  "GET /v1/dce/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
+  },
+  "GET /v1/dce/{chave}/dace": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/dce/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/emissoes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1009,6 +1312,17 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/me/produtores-rurais": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
   "GET /v1/me/regras-documento": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1115,6 +1429,54 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/nf3e/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "GET /v1/nf3e/{chave}/pdf": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nf3e/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/nfag/status-servico": {
     "corpo_obrigatorio": [],
@@ -2406,6 +2768,207 @@
     ],
     "resposta": "#/components/schemas/GuiaOut"
   },
+  "POST /v1/bpe": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/bpe-ta": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/bpe-ta/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe-ta/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe-ta/{chave}/eventos": {
+    "corpo_obrigatorio": [
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoBPeOut"
+  },
+  "POST /v1/bpe-tm": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/bpe-tm/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe-tm/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe-tm/{chave}/eventos": {
+    "corpo_obrigatorio": [
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoBPeOut"
+  },
+  "POST /v1/bpe/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/BPeOut"
+  },
+  "POST /v1/bpe/{chave}/eventos": {
+    "corpo_obrigatorio": [
+      "tipo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoBPeOut"
+  },
   "POST /v1/consumidor/credenciais": {
     "corpo_obrigatorio": [
       "escopos",
@@ -2560,6 +3123,73 @@
       ]
     ],
     "resposta": "object"
+  },
+  "POST /v1/dce": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emissor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/dce/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emissor"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
+  },
+  "POST /v1/dce/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoDCeOut"
+  },
+  "POST /v1/dce/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/DCeOut"
   },
   "POST /v1/emissoes": {
     "corpo_obrigatorio": [
@@ -2799,6 +3429,67 @@
       ]
     ],
     "resposta": "#/components/schemas/RotacaoConfirmadaOut"
+  },
+  "POST /v1/nf3e/emitir": {
+    "corpo_obrigatorio": [
+      "acessante",
+      "cMunFG",
+      "dest",
+      "dhEmi",
+      "emit",
+      "gFat",
+      "gHistFat",
+      "itens",
+      "serie",
+      "vNF_cents"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "POST /v1/nf3e/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "POST /v1/nf3e/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
   },
   "POST /v1/nfag": {
     "corpo_obrigatorio": [
@@ -4338,6 +5029,26 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [
+      "cpf",
+      "ie",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ProdutorRuralOut"
   },
   "PUT /v1/me/regras-documento": {
     "corpo_obrigatorio": [

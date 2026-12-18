@@ -9,9 +9,13 @@ Fluxo, em ordem, com as decisões que importam:
 3. **Certificado ativo é obrigatório.** Abre em memória só durante a assinatura.
 4. **Número da DPS é consumido de forma monotônica**, com incremento no banco,
    para que dois workers não montem a mesma DPS.
-5. **Timeout é ambíguo.** Antes de marcar erro, consulta `GET /dps/{id}`: se a
+5. **Intenção antes da rede** (`app/nfse/tentativa.py`). Fatura, número e DPS assinada são confirmados no banco
+   antes do envio, e nada fica travado enquanto a SEFIN não responde. Recusa local acontece antes desse commit.
+6. **Timeout é ambíguo.** Antes de marcar erro, consulta `GET /dps/{id}`: se a
    SEFIN já gerou a nota, o resultado é sucesso, não falha. Sem isso, a
    retentativa duplicaria documento.
+7. **Retomada.** Emissão de fatura ainda `PROCESSANDO` não monta outra DPS: tentativa vigente responde
+   `IDEMPOTENCIA_EM_ANDAMENTO`; vencida, consulta e só reenvia a mesma DPS se a SEFIN não a conhece.
 
 Rota municipal: quando `decidir_rota` diz **municipal**, a nota sai pelo driver ABRASF 2.04 do
 município (`app/nfse/emissao_municipal.py`), com as mesmas garantias e na mesma ordem. O registro do
@@ -32,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -46,7 +50,7 @@ from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import grupos_nt009
+from app.nfse import grupos_nt009, tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
@@ -64,12 +68,12 @@ from app.nfse.dps import (
     dps_para_bytes,
     extrair_id,
 )
-from app.nfse.errors import ErroSefin, TipoErroFiscal
+from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
-from app.nfse.roteamento import decidir_rota
+from app.nfse.roteamento import DecisaoRota, decidir_rota
 from app.nfse.schemas import GruposNt009In
 from app.nfse.signer import ErroAssinatura, assinar_dps
 from app.tax import indicadores_operacao
@@ -179,6 +183,18 @@ async def _config_do_tenant(
     return configs[0]
 
 
+def rota_da_configuracao(config: TenantFiscalConfig, competencia: str | None) -> DecisaoRota:
+    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração e competência."""
+    return decidir_rota(
+        aderente_emissor_nacional=config.aderente_emissor_nacional,
+        aderente_confirmado=config.aderente_confirmado_em is not None,
+        simples_nacional=config.simples_nacional,
+        optante_mei=config.optante_mei,
+        competencia=competencia,
+        ambiente=str(config.ambiente),
+    )
+
+
 async def _notificar_autorizacao(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -219,10 +235,6 @@ async def _notificar_autorizacao(
         )
 
 
-def _somente_digitos(valor: str) -> str:
-    return "".join(caractere for caractere in valor if caractere.isdigit())
-
-
 def _data_da_emissao(invoice: Invoice) -> date:
     """Data considerada para a vigência da procuração.
 
@@ -246,8 +258,8 @@ async def _decidir_procuracao(
         await sessao.execute(
             select(Procuracao).where(
                 Procuracao.tenant_id == tenant_id,
-                Procuracao.outorgante_cnpj.in_([outorgante, _somente_digitos(outorgante)]),
-                Procuracao.procurador_cnpj.in_([procurador, _somente_digitos(procurador)]),
+                Procuracao.outorgante_cnpj.in_([outorgante, normalizar_cnpj(outorgante)]),
+                Procuracao.procurador_cnpj.in_([procurador, normalizar_cnpj(procurador)]),
                 Procuracao.tipo == "nfse_nacional",
             )
         )
@@ -453,20 +465,23 @@ async def emitir(
     conf = settings or get_settings()
 
     # 1) idempotência: documento já autorizado encerra aqui.
-    resultado = await sessao.execute(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == tenant.id,
-            FiscalDocument.invoice_id == invoice.id,
-            FiscalDocument.chave.is_not(None),
-        )
-    )
-    existente = resultado.scalars().first()
+    existente = await documento_autorizado(sessao, invoice)
     if existente is not None:
         logger.info(
             "emissao_idempotente",
             extra={"invoice_id": str(invoice.id), "chave": existente.chave},
         )
         return existente
+    if invoice.status is StatusFatura.PROCESSANDO:
+        # Há uma tentativa sem desfecho: montar outra DPS ou outro RPS poderia gerar a segunda nota do mesmo serviço.
+        return await _retomar(
+            sessao,
+            tenant,
+            invoice,
+            adapter=adapter,
+            conf=conf,
+            transporte_municipal=transporte_municipal,
+        )
 
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente, municipio_ibge)
 
@@ -475,14 +490,7 @@ async def emitir(
     # Antes disto o sistema sempre tentava o Emissor Nacional: para município cujo parâmetro oficial
     # diz "não aderente", o erro só aparecia como rejeição E0312 depois de gerar, assinar e enviar.
     # Bloquear aqui evita transmissão fadada e diz qual pré-requisito falta.
-    decisao = decidir_rota(
-        aderente_emissor_nacional=config.aderente_emissor_nacional,
-        aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=config.simples_nacional,
-        optante_mei=config.optante_mei,
-        competencia=invoice.competencia,
-        ambiente=str(config.ambiente),
-    )
+    decisao = rota_da_configuracao(config, invoice.competencia)
     # 1a) Produção é flag desligada por padrão, por tenant e documento (E9): a recusa vem antes de resolver o
     # município, abrir o certificado, reservar número ou transmitir. Homologação não passa por aqui.
     exigir_producao_habilitada(
@@ -634,10 +642,15 @@ async def emitir(
         await sessao.flush()
         raise ErroDeEmissao(str(exc)) from exc
 
-    id_dps = extrair_id(dps_assinada)
-    invoice.status = StatusFatura.PROCESSANDO
-    await sessao.flush()
-
+    requisicao = {
+        "id_dps": extrair_id(dps_assinada),
+        "numero_dps": numero_dps,
+        "serie": str(config.serie_dps or 1),
+        "ambiente": config.ambiente.value,
+        # A reconciliação consulta a DPS no endpoint da versão em que ela saiu.
+        "versao_leiaute": versao.value,
+    }
+    # O cliente vem antes do commit: configuração recusada (host, par ambiente e versão) é local e não grava nada.
     cliente = adapter or SefinNacionalClient(
         config.ambiente,
         certificado,
@@ -646,59 +659,278 @@ async def emitir(
         permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
         versao_leiaute=versao,
     )
-    proprio = adapter is None
+    try:
+        evento_id = await tentativa.iniciar(
+            sessao,
+            invoice,
+            requisicao=requisicao,
+            xml=dps_assinada.decode("utf-8"),
+            mensagem="intenção gravada antes do envio da DPS à SEFIN",
+        )
+        return await _transmitir_dps(
+            sessao,
+            tenant,
+            invoice,
+            cliente=cliente,
+            dps_assinada=dps_assinada,
+            requisicao=requisicao,
+            evento_id=evento_id,
+        )
+    finally:
+        if adapter is None:
+            cliente.fechar()
 
+
+async def documento_autorizado(sessao: AsyncSession, invoice: Invoice) -> FiscalDocument | None:
+    """A NFS-e gravada da fatura (documento com chave), ou `None`."""
+    resultado = await sessao.execute(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == invoice.tenant_id,
+            FiscalDocument.invoice_id == invoice.id,
+            FiscalDocument.chave.is_not(None),
+        )
+    )
+    return resultado.scalars().first()
+
+
+#: HTTP em que o pedido chegou ao outro lado e a resposta não diz o que aconteceu com ele (erro interno, gateway). O 503
+#: entra porque um gateway pode responder isso depois de repassar o pedido, e nenhuma fonte oficial garante o contrário.
+#: Só o 429 é recusa por limite, antes do processamento.
+_HTTP_SEM_VEREDITO = frozenset({500, 502, 503, 504})
+
+
+def sem_veredito_da_sefin(erro: ErroSefin) -> bool:
+    """A nota pode existir: queda depois do envio, resposta sem o XML ou erro interno do outro lado."""
+    return (
+        erro.pode_ter_sido_processada
+        or erro.tipo is TipoErroFiscal.RESPOSTA_INVALIDA
+        or erro.http_status in _HTTP_SEM_VEREDITO
+    )
+
+
+def como_ambiguo(erro: ErroSefin) -> ErroSefin:
+    """O mesmo erro, com o tipo que diz ao cliente para consultar antes de repetir."""
+    return ErroSefin(
+        TipoErroFiscal.AMBIGUO,
+        erro.resumo,
+        erro.mensagens,
+        http_status=erro.http_status,
+        corpo=erro.corpo,
+        ambiente=erro.ambiente,
+    )
+
+
+async def depois_da_rede(
+    sessao: AsyncSession, tenant: Tenant, invoice_id: Any, evento_id: uuid.UUID
+) -> tuple[Invoice, FiscalDocument | None, bool]:
+    """A fatura relida com trava, a nota que outra requisição já gravou e se esta ainda é a dona da tentativa.
+
+    Enquanto o autorizador respondia, a reconciliação (rota ou varredor) pode ter gravado a nota, e uma repetição pode
+    ter retomado a tentativa vencida. Quem não é mais o dono não grava falha nem dúvida por cima.
+    """
+    invoice = await _reler(sessao, tenant, invoice_id)
+    atual = await tentativa.ultima(sessao, invoice_id)
+    dona = (
+        invoice.status is StatusFatura.PROCESSANDO
+        and atual is not None
+        and atual.evento_id == evento_id
+    )
+    return invoice, await documento_autorizado(sessao, invoice), dona
+
+
+async def registrar_sem_desfecho(
+    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin, requisicao: dict[str, Any]
+) -> None:
+    """Encerra a tentativa sem desfecho. A nota **pode** existir: marcar ERRO seria mentir, e não registrar nada
+    deixaria a fatura em PROCESSANDO sem explicação (§101). A `requisicao` é o que a reconciliação consulta."""
+    await _registrar_evento(
+        sessao,
+        invoice,
+        tentativa.SEM_DESFECHO,
+        status=erro.tipo.value,
+        mensagem=str(erro),
+        resposta=erro.as_dict(),
+        requisicao=requisicao,
+    )
+
+
+async def _transmitir_dps(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    cliente: SefinAdapter,
+    dps_assinada: bytes,
+    requisicao: dict[str, Any],
+    evento_id: uuid.UUID,
+    reenvio: bool = False,
+) -> FiscalDocument:
+    """Envia a DPS da tentativa já gravada, sem trava nenhuma, e grava o desfecho com a fatura relida.
+
+    `reenvio`: a mesma DPS já pode ter chegado antes. A recusa então não prova nada sozinha (a SEFIN recusa a segunda
+    DPS de mesmo identificador), e a consulta decide.
+    """
+    invoice_id = invoice.id
+    resposta: RespostaEmissao | None = None
+    falha: ErroSefin | None = None
     try:
         resposta = await em_thread(cliente.emitir, dps_assinada)
     except ErroSefin as erro:
+        falha = erro
         # Timeout ambíguo: a nota pode existir. Consultar antes de acusar falha.
-        if erro.pode_ter_sido_processada and id_dps:
-            recuperada = await _tentar_recuperar(cliente, id_dps, erro)
-            if recuperada is None:
-                # A nota **pode** existir: marcar ERRO seria mentir, e não registrar nada deixa a
-                # fatura em PROCESSANDO sem explicação. Registra o evento e mantém o status para
-                # reconciliação — o operador precisa saber por que a fatura parou (§101).
-                await _registrar_evento(
-                    sessao,
-                    invoice,
-                    "timeout_ambiguo",
-                    status=erro.tipo.value,
-                    mensagem=str(erro),
-                    resposta=erro.as_dict(),
-                    # Sem o `id_dps` gravado, ninguém — nem o operador — consegue consultar a DPS
-                    # depois: o identificador só existia em memória. É o que torna a
-                    # reconciliação (rota e varredor) possível mais tarde.
-                    requisicao={
-                        "id_dps": id_dps,
-                        "numero_dps": numero_dps,
-                        "serie": str(config.serie_dps or 1),
-                        "ambiente": config.ambiente.value,
-                        # A reconciliação consulta a DPS no endpoint da versão em que ela saiu.
-                        "versao_leiaute": versao.value,
-                    },
-                )
-                raise
-            resposta = recuperada
+        if sem_veredito_da_sefin(erro) or reenvio:
+            resposta = await _tentar_recuperar(cliente, str(requisicao["id_dps"]), erro)
+
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if gravado is not None:
+        logger.warning(
+            "emissao_resposta_atrasada",
+            extra={"invoice_id": str(invoice_id), "chave": gravado.chave},
+        )
+        return gravado
+    if resposta is not None:
+        if falha is not None:
             logger.warning(
                 "emissao_recuperada_apos_timeout",
-                extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
+                extra={"invoice_id": str(invoice_id), "chave": resposta.chave_acesso},
             )
-        else:
-            await _registrar_falha(sessao, invoice, erro)
-            raise
+        documento = await _persistir_autorizacao(
+            sessao,
+            invoice=invoice,
+            resposta=resposta,
+            dps_assinada=dps_assinada,
+            ambiente=invoice.ambiente,
+        )
+        await _notificar_autorizacao(sessao, tenant, invoice, documento)
+        return documento
+    assert falha is not None  # sem resposta só se chega aqui pela exceção
+    if not dona:
+        raise tentativa.concluida_por_outra()
+    if sem_veredito_da_sefin(falha) or (reenvio and falha.indica_duplicidade):
+        ambiguo = como_ambiguo(falha)
+        await registrar_sem_desfecho(sessao, invoice, ambiguo, requisicao)
+        raise ambiguo from falha
+    await _registrar_falha(sessao, invoice, falha)
+    raise falha
+
+
+async def _retomar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    adapter: SefinAdapter | None,
+    conf: Settings,
+    transporte_municipal: TransporteSoapAbrasf | None,
+) -> FiscalDocument:
+    """Fatura `PROCESSANDO`: consulta a tentativa anterior e só reenvia o que o autorizador diz não conhecer.
+
+    O reenvio é o mesmo XML assinado, com o mesmo identificador. Sem resposta conclusiva, ou sem o XML guardado,
+    nada é reenviado.
+    """
+    from app.nfse import emissao_municipal
+
+    invoice_id = invoice.id
+    anterior = await tentativa.ultima(sessao, invoice_id)
+    requisicao = {} if anterior is None else anterior.requisicao
+    municipal = requisicao.get("rota") == emissao_municipal.ROTA_ABRASF
+    if anterior is None or not (municipal or requisicao.get("id_dps")):
+        raise ErroDeEmissao(
+            "a tentativa anterior desta fatura não guardou o identificador da DPS ou do RPS: consulte o autorizador "
+            "antes de emitir de novo; nada foi enviado"
+        )
+    tentativa.exigir_vencida(anterior)
+    exigir_producao_habilitada(
+        tenant,
+        modelo=MODELO_NFSE_MUNICIPAL if municipal else MODELO_NFSE_NACIONAL,
+        ambiente=invoice.ambiente,
+    )
+    cliente: SefinAdapter | None = None
+    try:
+        versao = _versao_gravada(requisicao)
+    except (ValueError, TypeError) as exc:
+        raise ErroDeEmissao(
+            "a versão de leiaute gravada na tentativa anterior não é conhecida: a DPS não foi consultada para não ir "
+            "ao endpoint errado; nada foi enviado"
+        ) from exc
+    if municipal:
+        transporte_municipal = transporte_municipal or TransporteAbrasfDoTenant(
+            sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
+        )
+    else:
+        # Antes da reserva: sem certificado a recusa é local, e a tentativa continua como estava.
+        cliente, _ = await _cliente_da_reconciliacao(
+            sessao, tenant, invoice.ambiente, adapter, conf, versao
+        )
+    try:
+        # Decide com a fatura travada: duas repetições da mesma tentativa vencida não podem retomar as duas.
+        invoice = await _reler(sessao, tenant, invoice_id)
+        gravado = await documento_autorizado(sessao, invoice)
+        if gravado is not None:
+            return gravado
+        atual = await tentativa.ultima(sessao, invoice_id)
+        if (
+            invoice.status is not StatusFatura.PROCESSANDO
+            or atual is None
+            or atual.evento_id != anterior.evento_id
+        ):
+            raise tentativa.concluida_por_outra()
+        evento_id = await tentativa.iniciar(
+            sessao,
+            invoice,
+            requisicao=requisicao,
+            xml=anterior.xml,
+            mensagem="retomada: consulta da tentativa anterior antes de qualquer reenvio",
+        )
+        invoice, nao_consta = await _consultar_e_concluir(
+            sessao,
+            tenant=tenant,
+            invoice_id=invoice_id,
+            adapter=cliente,
+            settings=conf,
+            transporte_municipal=transporte_municipal,
+        )
+        if nao_consta and anterior.xml is not None:
+            # A consulta abriu transação de leitura: termina aqui, antes do envio.
+            await sessao.commit()
+            if cliente is None:
+                assert transporte_municipal is not None  # rota municipal: definido acima
+                return await emissao_municipal.reenviar(
+                    sessao,
+                    tenant,
+                    invoice,
+                    requisicao=requisicao,
+                    xml=anterior.xml.encode("utf-8"),
+                    evento_id=evento_id,
+                    transporte=transporte_municipal,
+                    settings=conf,
+                )
+            return await _transmitir_dps(
+                sessao,
+                tenant,
+                invoice,
+                cliente=cliente,
+                dps_assinada=anterior.xml.encode("utf-8"),
+                requisicao=requisicao,
+                evento_id=evento_id,
+                reenvio=True,
+            )
     finally:
-        if proprio:
+        if cliente is not None and adapter is None:
             cliente.fechar()
 
-    documento = await _persistir_autorizacao(
-        sessao,
-        invoice=invoice,
-        resposta=resposta,
-        dps_assinada=dps_assinada,
-        ambiente=config.ambiente,
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if gravado is not None:
+        return gravado
+    if not dona:
+        raise tentativa.concluida_por_outra()
+    erro = ErroSefin(
+        TipoErroFiscal.AMBIGUO,
+        "a consulta da tentativa anterior não deu desfecho; nada foi reenviado",
+        [MensagemSefin(None, "consulte de novo em POST /v1/emissoes/{id}/reconciliar")],
     )
-    await _notificar_autorizacao(sessao, tenant, invoice, documento)
-    return documento
+    await registrar_sem_desfecho(sessao, invoice, erro, requisicao)
+    raise erro
 
 
 async def _conferir_grupos(
@@ -895,6 +1127,39 @@ async def reconciliar_emissao(
     Emissão municipal ABRASF: o evento guarda o RPS (não há `id_dps`) e a consulta é
     `ConsultarNfsePorRps` no município onde o RPS foi enviado.
     """
+    invoice, _ = await _consultar_e_concluir(
+        sessao,
+        tenant=tenant,
+        invoice_id=invoice_id,
+        adapter=adapter,
+        settings=settings,
+        transporte_municipal=transporte_municipal,
+    )
+    return invoice
+
+
+def _versao_gravada(requisicao: dict[str, Any]) -> VersaoLeiaute:
+    """A versão do leiaute em que a DPS saiu; `ValueError` quando o valor gravado não é conhecido.
+
+    Tentativa gravada antes do 1.02 não tem a chave: era 1.01, o único leiaute de então.
+    """
+    return VersaoLeiaute(requisicao.get("versao_leiaute") or VersaoLeiaute.V1_01.value)
+
+
+async def _consultar_e_concluir(
+    sessao: AsyncSession,
+    *,
+    tenant: Tenant,
+    invoice_id: Any,
+    adapter: SefinAdapter | None,
+    settings: Settings | None,
+    transporte_municipal: TransporteSoapAbrasf | None,
+) -> tuple[Invoice, bool]:
+    """`reconciliar_emissao`, dizendo também se o autorizador afirmou que **não conhece** o documento.
+
+    Só essa afirmação (404 da DPS; código do município para RPS inexistente) autoriza um reenvio. Consulta que falhou
+    ou que não é conclusiva devolve `False`.
+    """
     from app.nfse import emissao_municipal, substituicao
 
     conf = settings or get_settings()
@@ -925,7 +1190,7 @@ async def reconciliar_emissao(
         )
         assert documento is not None and documento.chave is not None  # autorizada
         if emissao_municipal.eh_municipal(documento):
-            return await emissao_municipal.reconciliar_confirmacao(
+            invoice = await emissao_municipal.reconciliar_confirmacao(
                 sessao,
                 tenant,
                 invoice,
@@ -936,13 +1201,15 @@ async def reconciliar_emissao(
                 ),
                 settings=conf,
             )
+            return invoice, False
         cliente, proprio = await _cliente_da_reconciliacao(
             sessao, tenant, invoice.ambiente, adapter, conf, versao_do_xml(documento.xml_autorizado)
         )
         try:
-            return await substituicao.reconciliar_confirmacao(
+            invoice = await substituicao.reconciliar_confirmacao(
                 sessao, tenant, invoice, vinculo_aberto, cliente
             )
+            return invoice, False
         finally:
             if proprio:
                 cliente.fechar()
@@ -951,25 +1218,19 @@ async def reconciliar_emissao(
             f"fatura não está em PROCESSANDO (status {invoice.status.value}); não há o que reconciliar"
         )
 
-    evento = await sessao.scalar(
-        select(InvoiceEvent)
-        .where(
-            InvoiceEvent.invoice_id == invoice.id,
-            InvoiceEvent.tipo.in_(("timeout_ambiguo", "envio_iniciado")),
-            InvoiceEvent.requisicao.isnot(None),
-        )
-        .order_by(InvoiceEvent.id)
-        .limit(1)
-    )
-    requisicao: dict[str, Any] = dict(evento.requisicao or {}) if evento is not None else {}
+    # A tentativa mais recente: a fatura recusada e emitida de novo pelo lote ou pela integração tem mais de uma DPS.
+    ultima = await tentativa.ultima(sessao, invoice.id)
+    requisicao: dict[str, Any] = {} if ultima is None else ultima.requisicao
+    xml_enviado = b"" if ultima is None or ultima.xml is None else ultima.xml.encode("utf-8")
     if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
         # A rota municipal segue a mesma regra: pergunta ao município sem trava e relê a fatura travada para
         # gravar, dentro de `emissao_municipal.reconciliar`.
-        return await emissao_municipal.reconciliar(
+        return await emissao_municipal.consultar_e_concluir(
             sessao,
             tenant,
             invoice,
             requisicao=requisicao,
+            xml_enviado=xml_enviado or None,
             transporte=transporte_municipal
             or TransporteAbrasfDoTenant(
                 sessao, tenant.id, ambiente=invoice.ambiente.value, settings=conf
@@ -982,12 +1243,12 @@ async def reconciliar_emissao(
             "a tentativa anterior não guardou o id da DPS; consulte a chave na SEFAZ antes de repetir"
         )
 
-    # Tentativa gravada antes do 1.02 não tem a chave: era 1.01, o único leiaute de então. Valor desconhecido não
-    # vira 1.01 nem 1.02 por palpite: a consulta iria ao endpoint errado. Fica PROCESSANDO, com o motivo na trilha.
-    gravada = requisicao.get("versao_leiaute") or VersaoLeiaute.V1_01.value
+    # Valor desconhecido não vira 1.01 nem 1.02 por palpite: a consulta iria ao endpoint errado. Fica PROCESSANDO, com
+    # o motivo na trilha.
     try:
-        versao = VersaoLeiaute(gravada)
+        versao = _versao_gravada(requisicao)
     except (ValueError, TypeError):
+        gravada = requisicao["versao_leiaute"]
         motivo = (
             f"versão de leiaute gravada na tentativa não é conhecida ({str(gravada)[:20]!r}); a DPS não foi "
             "consultada para não ir ao endpoint errado"
@@ -1003,11 +1264,11 @@ async def reconciliar_emissao(
             mensagem=motivo,
             resposta={"versao_leiaute": str(gravada)[:20]},
         )
-        return invoice
+        return invoice, False
 
-    config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente)
+    # O ambiente é o da fatura: a configuração fiscal não entra na consulta (o tenant pode ter mais de um município).
     cliente, proprio = await _cliente_da_reconciliacao(
-        sessao, tenant, config.ambiente, adapter, conf, versao
+        sessao, tenant, invoice.ambiente, adapter, conf, versao
     )
 
     substitui: dict[str, Any] | None = requisicao.get("substitui")
@@ -1016,7 +1277,7 @@ async def reconciliar_emissao(
         chave = await em_thread(cliente.consultar_dps, str(id_dps))
         if not chave:
             # A DPS não gerou nota: mantém PROCESSANDO e deixa a decisão com quem chamou.
-            return invoice
+            return invoice, True
         resposta = await em_thread(cliente.consultar_nfse, chave)
         if substitui is not None:
             # Substituta: a prova do cancelamento da substituída também é pergunta à SEFIN, antes de qualquer trava.
@@ -1026,7 +1287,7 @@ async def reconciliar_emissao(
             "reconciliacao_inconclusiva",
             extra={"invoice_id": str(invoice.id), "erro": erro.tipo.value},
         )
-        return invoice
+        return invoice, False
     finally:
         if proprio:
             cliente.fechar()
@@ -1039,7 +1300,7 @@ async def reconciliar_emissao(
             "reconciliacao_resposta_atrasada",
             extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
         )
-        return invoice
+        return invoice, False
 
     if substitui is not None:
         await substituicao.concluir(
@@ -1047,7 +1308,7 @@ async def reconciliar_emissao(
             tenant,
             invoice,
             resposta=resposta,
-            dps_assinada=b"",
+            dps_assinada=xml_enviado,
             substitui=substitui,
             evento_xml=evento_xml,
         )
@@ -1056,15 +1317,15 @@ async def reconciliar_emissao(
             sessao,
             invoice=invoice,
             resposta=resposta,
-            dps_assinada=b"",
-            ambiente=config.ambiente,
+            dps_assinada=xml_enviado,
+            ambiente=invoice.ambiente,
         )
         await _notificar_autorizacao(sessao, tenant, invoice, documento)
     logger.warning(
         "emissao_reconciliada",
         extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
     )
-    return invoice
+    return invoice, False
 
 
 async def _cliente_da_reconciliacao(
@@ -1086,6 +1347,8 @@ async def _cliente_da_reconciliacao(
     certificado = await certificados.abrir_para_uso(
         sessao, registro_cert, operacao="emissao", settings=conf
     )
+    # O uso do certificado é um fato e fica gravado já: a pergunta à SEFIN vem a seguir, e nada fica travado nela.
+    await sessao.commit()
     cliente = SefinNacionalClient(
         ambiente,
         certificado,
@@ -1123,12 +1386,14 @@ async def reconciliar_pendentes(
 ) -> list[Any]:
     """Varre faturas antigas em `PROCESSANDO` e tenta concluir cada uma.
 
-    Cada fatura é reconciliada na própria transação: uma falha não desfaz as anteriores.
+    Cada fatura é reconciliada na própria transação: uma falha não desfaz as anteriores. Só consulta, nunca reenvia.
+    Não toca em tentativa vigente: `tentativa.RESERVA` é menor que `idade_min`. A que continua sem desfecho vai para
+    o fim da fila (`updated_at`), senão as `limite` mais antigas ocupariam todas as varreduras.
     """
     conf = settings or get_settings()
     corte = datetime.now(UTC) - timedelta(minutes=idade_min)
     resultado = await sessao.execute(
-        select(Invoice)
+        select(Invoice.id, Invoice.tenant_id)
         .where(
             Invoice.status == StatusFatura.PROCESSANDO,
             Invoice.updated_at <= corte,
@@ -1138,21 +1403,19 @@ async def reconciliar_pendentes(
         .order_by(Invoice.updated_at)
         .limit(limite)
     )
-    faturas = list(resultado.scalars().all())
+    # Só os ids: o `rollback` de uma falha expira os objetos, e a próxima volta leria uma fatura expirada.
+    faturas = [(linha[0], linha[1]) for linha in resultado.all()]
 
     concluidas: list[Any] = []
-    for fatura in faturas:
-        fatura_id = fatura.id
-        tenant = await sessao.get(Tenant, fatura.tenant_id)
+    for fatura_id, tenant_id in faturas:
+        tenant = await sessao.get(Tenant, tenant_id, populate_existing=True)
         if tenant is None:  # pragma: no cover - integridade referencial impede
             continue
         try:
-            await reconciliar_emissao(
+            fatura = await reconciliar_emissao(
                 sessao, tenant=tenant, invoice_id=fatura_id, adapter=adapter, settings=conf
             )
-            # Lido ANTES do commit: depois dele o objeto é expirado e tocar no atributo fora do
-            # `await` vira `MissingGreenlet`.
-            resolvida = fatura.status is StatusFatura.AUTORIZADA
+            status = fatura.status
             await sessao.commit()
         except Exception as exc:
             await sessao.rollback()
@@ -1160,7 +1423,20 @@ async def reconciliar_pendentes(
                 "reconciliacao_varredura_falhou",
                 extra={"invoice_id": str(fatura_id), "erro": str(exc)[:200]},
             )
-            continue
-        if resolvida:
+            status = StatusFatura.PROCESSANDO
+        if status is StatusFatura.AUTORIZADA:
             concluidas.append(fatura_id)
+        if status is StatusFatura.PROCESSANDO:
+            # Condicional no banco: se alguém concluiu ou retomou a fatura neste meio-tempo, nada muda.
+            await sessao.execute(
+                update(Invoice)
+                .where(
+                    Invoice.id == fatura_id,
+                    Invoice.status == StatusFatura.PROCESSANDO,
+                    Invoice.updated_at <= corte,
+                )
+                .values(updated_at=func.now())
+                .execution_options(synchronize_session=False)
+            )
+            await sessao.commit()
     return concluidas

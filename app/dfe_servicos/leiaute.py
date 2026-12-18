@@ -22,14 +22,15 @@ from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
-from app.dfe_servicos.v1 import PagamentoIn
+from app.dfe_servicos.v1 import PagamentoDfeIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
-from notasbr.cadastros import cnpj_valido
-from notasbr.chave import calcular_dv
+from notasbr.cadastros import cnpj_valido, forma_cnpj, mesma_raiz, raiz_cnpj
+from notasbr.chave import calcular_dv, chave_valida, cnpj_da_chave, modelo_da_chave
 
 VERSAO_PROCESSO = "open-notas-br"
 TP_EMIS_NORMAL = "1"
@@ -51,7 +52,7 @@ def _data_do_calendario(valor: str) -> str:
 Data = Annotated[str, Field(pattern=DATA), AfterValidator(_data_do_calendario)]
 
 
-class EnderecoIn(Estrito):
+class EnderecoDfeIn(Estrito):
     """`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."""
 
     xLgr: str = Field(min_length=2, max_length=60)
@@ -70,7 +71,7 @@ class DestIn(Estrito):
     """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros; no máximo um de cNIS e NB (escolhas do XSD)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, min_length=2, max_length=20)
     IE: str | None = Field(default=None, pattern=r"^([0-9]{2,14}|ISENTO)$")
@@ -78,7 +79,7 @@ class DestIn(Estrito):
     cNIS: str | None = Field(default=None, pattern=r"^[0-9]{15}$")
     NB: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
     xNomeAdicional: str | None = Field(default=None, min_length=2, max_length=60)
-    enderDest: EnderecoIn
+    enderDest: EnderecoDfeIn
 
     @model_validator(mode="after")
     def _escolhas(self) -> DestIn:
@@ -92,7 +93,7 @@ class DestIn(Estrito):
 class AutXmlIn(Estrito):
     """`autXML`: CNPJ ou CPF autorizado ao download do XML."""
 
-    CNPJ: str | None = Field(default=None, pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
 
     @model_validator(mode="after")
@@ -113,19 +114,13 @@ class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
 
 
-#: `TChDFeRTC`: chave de DF-e com CNPJ que pode ser alfanumérico.
-CHAVE_DFE = r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
-
-
 class CompraGovIn(Estrito):
     """`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."""
 
     tpEnteGov: Literal["1", "2", "3", "4", "5", "6"]
     pRedutor_ppm: Ppm
     tpOperGov: Literal["1", "2", "3", "4"]
-    refDFeAnt: list[Annotated[str, Field(pattern=CHAVE_DFE)]] | None = Field(
-        default=None, min_length=1, max_length=99
-    )
+    refDFeAnt: list[ChaveDeAcesso] | None = Field(default=None, min_length=1, max_length=99)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +155,7 @@ def montar_chave(
     )
     if not (
         re.fullmatch(r"[0-9]{2}", cuf)
-        and re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj)
+        and forma_cnpj(cnpj)
         and 0 <= serie <= SERIE_MAXIMA
         and 1 <= numero <= NUMERO_MAXIMO
         and re.fullmatch(r"[0-9]{7}", cnf)
@@ -197,7 +192,7 @@ def decimal_leiaute(texto: str) -> str:
     return f"{valor:.{casas}f}"
 
 
-def escrever_endereco(pai: etree._Element, tag: str, endereco: EnderecoIn) -> None:
+def escrever_endereco(pai: etree._Element, tag: str, endereco: EnderecoDfeIn) -> None:
     grupo = sub(pai, tag)
     sub(grupo, "xLgr", endereco.xLgr)
     sub(grupo, "nro", endereco.nro)
@@ -295,7 +290,7 @@ def sign_do_certificado(identificacao: Identificacao, certificado) -> Callable[[
     return lambda texto: assinar_chave(texto, certificado)
 
 
-def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: str) -> None:
+def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoDfeIn, regras: str) -> None:
     achado = municipio(endereco.cMun)
     if achado is None:
         erros.add(
@@ -362,12 +357,12 @@ def conferir_compra_gov(
             ano_atual=ano_atual,
             tipos_emissao=None,
         )
-        if chave[6:14] != cnpj_emit[:8]:
+        if not mesma_raiz(cnpj_da_chave(chave), cnpj_emit):
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
                 regra=f"{fonte}, rejeição 1012: o DF-e referenciado tem de ser do CNPJ-base do emitente",
-                recebido=chave[6:14],
+                recebido=raiz_cnpj(cnpj_da_chave(chave)),
             )
 
 
@@ -398,17 +393,16 @@ def motivo_da_chave(
     ..., Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido"); `None` se nada recusa.
     `modelo` e `tipos_emissao` `None`: a chave pode ser de qualquer DF-e (referência da compra governamental).
 
-    Leiaute da chave: MOC, Visão Geral, §2.1.3. O DV de chave com CNPJ alfanumérico (`TChDFeRTC`) não é calculado aqui
-    (`notasbr.chave.calcular_dv` é só numérico): fica com o autorizador.
+    Leiaute da chave: MOC, Visão Geral, §2.1.3; com CNPJ alfanumérico o DV é o da mesma regra (`notasbr.chave`).
     """
     ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
-    if not cnpj_valido(chave[6:20]):
+    if not cnpj_valido(cnpj_da_chave(chave)):
         return "CNPJ zerado ou inválido"
     if ano > ano_atual or (ano_minimo is not None and ano < ano_minimo):
         return f"ano anterior a {ano_minimo} ou posterior ao atual"
     if not 1 <= mes <= 12:
         return "mês inválido"
-    if modelo is not None and chave[20:22] != modelo:
+    if modelo is not None and modelo_da_chave(chave) != modelo:
         return f"modelo diferente de {modelo}"
     if int(chave[25:34]) == 0:
         return "número zerado"
@@ -418,7 +412,7 @@ def motivo_da_chave(
         sigla_de(chave[:2])
     except UfDesconhecida:
         return "UF inválida"
-    if chave[:43].isdigit() and calcular_dv(chave[:43]) != chave[43]:
+    if not chave_valida(chave):
         return "dígito verificador inválido"
     return None
 
@@ -507,7 +501,7 @@ def escrever_proc_ref(pai: etree._Element, ref: ProcRefIn) -> None:
 class PagAntecipadoIn(Estrito):
     """`prod/gPagAntecipado` (NT 2026.002): a nota de antecipação (`chDFePagAnt`) e, se for o caso, o item dela."""
 
-    chDFePagAnt: str = Field(pattern=CHAVE_DFE)
+    chDFePagAnt: ChaveDeAcesso
     nItemPagAnt: str | None = Field(
         default=None, pattern=r"^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
     )
@@ -516,7 +510,7 @@ class PagAntecipadoIn(Estrito):
 class PgtoVincIn(Estrito):
     """`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."""
 
-    pgto: list[PagamentoIn] = Field(min_length=1, max_length=99)
+    pgto: list[PagamentoDfeIn] = Field(min_length=1, max_length=99)
 
 
 #: IT 2026.001 v1.01, p. 3: meios de pagamento aceitos na vinculação (regra 02 da NT 2026.001, rejeição 1003).
@@ -598,7 +592,7 @@ def conferir_pagamento_antecipado(
                 campo="prod.cClass",
                 regra=f"{fonte}, regra 011 (rejeição 1036): item de antecipação não pode ter cClass de dedução",
             )
-        if valida and grupo.chDFePagAnt[6:14] != cnpj_emit[:8]:
+        if valida and not mesma_raiz(cnpj_da_chave(grupo.chDFePagAnt), cnpj_emit):
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
@@ -683,7 +677,6 @@ def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
 
 
 __all__ = [
-    "CHAVE_DFE",
     "DATA",
     "EMAIL",
     "NUMERO_MAXIMO",
@@ -697,7 +690,7 @@ __all__ = [
     "CompraGovIn",
     "Data",
     "DestIn",
-    "EnderecoIn",
+    "EnderecoDfeIn",
     "Identificacao",
     "InfAdicIn",
     "PixIn",

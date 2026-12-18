@@ -35,14 +35,20 @@ from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.tipos import arredonda_par
+from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import ibscbs
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos, conferir_aliquotas, conferir_classificacao
-from notasbr.cadastros import cnpj_valido
-from notasbr.chave import calcular_dv
+from notasbr.cadastros import (
+    CnpjAlfanumericoNaoAceito,
+    cnpj_valido,
+    exigir_cnpj_alfa_vigente,
+)
+from notasbr.chave import chave_valida, cnpj_da_chave, modelo_da_chave
 
 MILHAO = Decimal(1_000_000)
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -89,7 +95,7 @@ def _data_do_calendario(valor: str) -> str:
 Data = Annotated[str, Field(pattern=DATA), AfterValidator(_data_do_calendario)]
 
 
-class EnderecoIn(Estrito):
+class EnderecoNFComIn(Estrito):
     """`TEndeEmi`/`TEndeDest`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."""
 
     xLgr: str = Field(min_length=2, max_length=60)
@@ -105,15 +111,15 @@ class EnderecoIn(Estrito):
 
 
 class EmitenteNFComIn(Estrito):
-    """Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não
-    usá-las até a NT que mude as validações (também no `dest`)."""
+    """Grupo `emit`. CNPJ com letras (também no `dest`) em emissão a partir de 06/04/2026 em homologação e de
+    06/07/2026 em produção (NT Conjunta DF-e 2025.001)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     CRT: Literal["1", "2", "3"]
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
-    enderEmit: EnderecoIn
+    enderEmit: EnderecoNFComIn
 
 
 class IdeNFComIn(Estrito):
@@ -132,13 +138,13 @@ class DestNFComIn(Estrito):
     """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros (escolha do XSD)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, min_length=2, max_length=20)
     indIEDest: Literal["1", "2", "9"]
     IE: str | None = Field(default=None, pattern=r"^([0-9]{2,14}|ISENTO)$")
     IM: str | None = Field(default=None, min_length=1, max_length=15)
-    enderDest: EnderecoIn
+    enderDest: EnderecoNFComIn
 
     @model_validator(mode="after")
     def _um_identificador(self) -> DestNFComIn:
@@ -191,7 +197,7 @@ class ProdNFComIn(Estrito):
         return Decimal(self.vItem_cents or 0) / 100
 
 
-class Icms00In(Estrito):
+class Icms00NFComIn(Estrito):
     CST: Literal["00"]
     vBC_cents: Centavos
     pICMS_ppm: Ppm
@@ -200,7 +206,7 @@ class Icms00In(Estrito):
     vFCP_cents: Centavos | None = None
 
 
-class Icms20In(Estrito):
+class Icms20NFComIn(Estrito):
     CST: Literal["20"]
     pRedBC_ppm: Ppm
     vBC_cents: Centavos
@@ -218,13 +224,13 @@ class Icms40In(Estrito):
     cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
 
 
-class Icms51In(Estrito):
+class Icms51NFComIn(Estrito):
     CST: Literal["51"]
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")
 
 
-class Icms90In(Estrito):
+class Icms90NFComIn(Estrito):
     CST: Literal["90"]
     vBC_cents: Centavos | None = None
     pICMS_ppm: Ppm | None = None
@@ -240,14 +246,14 @@ class IcmsSnIn(Estrito):
     indSN: Literal["1"]
 
 
-class PisIn(Estrito):
+class PisNFComIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pPIS_ppm: Ppm
     vPIS_cents: Centavos
 
 
-class CofinsIn(Estrito):
+class CofinsNFComIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pCOFINS_ppm: Ppm
@@ -266,55 +272,55 @@ class FunttelIn(Estrito):
     vFUNTTEL_cents: Centavos
 
 
-class IbsUfIn(Estrito):
+class IbsUfNFComIn(Estrito):
     pIBSUF_ppm: Ppm
     vIBSUF_cents: Centavos
 
 
-class IbsMunIn(Estrito):
+class IbsMunNFComIn(Estrito):
     pIBSMun_ppm: Ppm
     vIBSMun_cents: Centavos
 
 
-class CbsIn(Estrito):
+class CbsNFComIn(Estrito):
     pCBS_ppm: Ppm
     vCBS_cents: Centavos
 
 
-class GrupoIbsCbsIn(Estrito):
+class GrupoIbsCbsNFComIn(Estrito):
     """`gIBSCBS` sem diferimento, devolução nem redução (grupos `gDif`, `gDevTrib`, `gRed` não montados)."""
 
     vBC_cents: Centavos
-    gIBSUF: IbsUfIn
-    gIBSMun: IbsMunIn
+    gIBSUF: IbsUfNFComIn
+    gIBSMun: IbsMunNFComIn
     vIBS_cents: Centavos
-    gCBS: CbsIn
+    gCBS: CbsNFComIn
 
 
-class IbsCbsIn(Estrito):
+class IbsCbsNFComIn(Estrito):
     """Grupo `IBSCBS` do item (NT NFCom 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."""
 
     CST: str = Field(pattern=r"^[0-9]{3}$")
     cClassTrib: str = Field(pattern=r"^[0-9]{6}$")
     indDoacao: Literal["1"] | None = None
-    gIBSCBS: GrupoIbsCbsIn | None = None
+    gIBSCBS: GrupoIbsCbsNFComIn | None = None
 
 
 class ImpostoNFComIn(Estrito):
     """Exatamente um de: um grupo de ICMS ou `indSemCST` (escolha do `TImp`)."""
 
-    ICMS00: Icms00In | None = None
-    ICMS20: Icms20In | None = None
+    ICMS00: Icms00NFComIn | None = None
+    ICMS20: Icms20NFComIn | None = None
     ICMS40: Icms40In | None = None
-    ICMS51: Icms51In | None = None
-    ICMS90: Icms90In | None = None
+    ICMS51: Icms51NFComIn | None = None
+    ICMS90: Icms90NFComIn | None = None
     ICMSSN: IcmsSnIn | None = None
     indSemCST: Literal["1"] | None = None
-    PIS: PisIn | None = None
-    COFINS: CofinsIn | None = None
+    PIS: PisNFComIn | None = None
+    COFINS: CofinsNFComIn | None = None
     FUST: FustIn | None = None
     FUNTTEL: FunttelIn | None = None
-    IBSCBS: IbsCbsIn | None = None
+    IBSCBS: IbsCbsNFComIn | None = None
 
     @model_validator(mode="after")
     def _uma_tributacao_de_icms(self) -> ImpostoNFComIn:
@@ -339,14 +345,14 @@ class ImpostoNFComIn(Estrito):
 
 class DetNFComIn(Estrito):
     #: Atributos `chNFComAnt` e `nItemAnt` do `det`: a NFCom anterior e o item dela que este item ajusta (G58).
-    chNFComAnt: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chNFComAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     prod: ProdNFComIn
     imposto: ImpostoNFComIn
     infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
 
 
-class IcmsTotIn(Estrito):
+class IcmsTotNFComIn(Estrito):
     vBC_cents: Centavos
     vICMS_cents: Centavos
     vICMSDeson_cents: Centavos | None = None
@@ -371,7 +377,7 @@ class CbsTotIn(Estrito):
     vCBS_cents: Centavos
 
 
-class IbsCbsTotIn(Estrito):
+class IbsCbsTotNFComIn(Estrito):
     vBCIBSCBS_cents: Centavos
     gIBS: IbsTotIn
     gCBS: CbsTotIn
@@ -381,7 +387,7 @@ class TotalNFComIn(Estrito):
     """Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."""
 
     vProd_cents: Centavos
-    ICMSTot: IcmsTotIn
+    ICMSTot: IcmsTotNFComIn
     vCOFINS_cents: Centavos
     vPIS_cents: Centavos
     vFUNTTEL_cents: Centavos | None = None
@@ -389,7 +395,7 @@ class TotalNFComIn(Estrito):
     vDesc_cents: Centavos | None = None
     vOutro_cents: Centavos | None = None
     vNF_cents: Centavos
-    IBSCBSTot: IbsCbsTotIn | None = None
+    IBSCBSTot: IbsCbsTotNFComIn | None = None
     vTotDFe_cents: Centavos | None = None
 
 
@@ -397,7 +403,7 @@ class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
 
 
-class FaturaIn(Estrito):
+class FaturaNFComIn(Estrito):
     """Grupo `gFat`: competência (AAAAMM), vencimento, período de uso e código de barras."""
 
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
@@ -409,7 +415,7 @@ class FaturaIn(Estrito):
     gPIX: PixIn | None = None
 
     @model_validator(mode="after")
-    def _periodo_completo(self) -> FaturaIn:
+    def _periodo_completo(self) -> FaturaNFComIn:
         if (self.dPerUsoIni is None) != (self.dPerUsoFim is None):
             raise ValueError("gFat: dPerUsoIni e dPerUsoFim vão juntos")
         return self
@@ -423,10 +429,10 @@ class InfAdicIn(Estrito):
     )
 
 
-class NFPapelIn(Estrito):
+class NFPapelNFComIn(Estrito):
     """`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     mod: Literal["21", "22"]
     #: `serie` do `gNF`: 3 posições (TString: sem espaço nas pontas).
     serie: str = Field(pattern=r"^\S.\S$")
@@ -435,15 +441,15 @@ class NFPapelIn(Estrito):
     hash115: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+/]{32}$")
 
 
-class SubstituicaoIn(Estrito):
+class SubstituicaoNFComIn(Estrito):
     """Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."""
 
-    chNFCom: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
-    gNF: NFPapelIn | None = None
+    chNFCom: ChaveDeAcesso | None = None
+    gNF: NFPapelNFComIn | None = None
     motSub: Literal["01", "02", "03", "04", "05", "06"]
 
     @model_validator(mode="after")
-    def _uma_origem(self) -> SubstituicaoIn:
+    def _uma_origem(self) -> SubstituicaoNFComIn:
         if (self.chNFCom is None) == (self.gNF is None):
             raise ValueError("gSub: informe exatamente um de chNFCom e gNF")
         return self
@@ -455,10 +461,10 @@ class DocumentoNFComIn(Estrito):
     ide: IdeNFComIn
     dest: DestNFComIn
     assinante: AssinanteIn
-    gSub: SubstituicaoIn | None = None
+    gSub: SubstituicaoNFComIn | None = None
     det: list[DetNFComIn] = Field(min_length=1, max_length=990)
     total: TotalNFComIn
-    gFat: FaturaIn | None = None
+    gFat: FaturaNFComIn | None = None
     infAdic: InfAdicIn | None = None
 
 
@@ -543,7 +549,7 @@ def _aritmetica(
         )
 
 
-def _conferir_endereco(erros: _Coletor, onde: str, endereco: EnderecoIn, regras: str) -> None:
+def _conferir_endereco(erros: _Coletor, onde: str, endereco: EnderecoNFComIn, regras: str) -> None:
     achado = municipio(endereco.cMun)
     if achado is None:
         erros.add(
@@ -563,13 +569,13 @@ def _motivo_da_chave(chave: str, *, ano_atual: int) -> str | None:
     2021 ou depois do atual, mês inválido, modelo diferente de 62, número zerado, tipo de emissão inválido, UF
     inválida, DV inválido. Layout da chave: MOC NFCom 1.00a, Visão Geral, §2.1.3."""
     ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
-    if not cnpj_valido(chave[6:20]):
+    if not cnpj_valido(cnpj_da_chave(chave)):
         return "CNPJ zerado ou inválido"
     if not 2021 <= ano <= ano_atual:
         return "ano anterior a 2021 ou posterior ao atual"
     if not 1 <= mes <= 12:
         return "mês inválido"
-    if chave[20:22] != "62":
+    if modelo_da_chave(chave) != "62":
         return "modelo diferente de 62"
     if int(chave[25:34]) == 0:
         return "número zerado"
@@ -579,7 +585,7 @@ def _motivo_da_chave(chave: str, *, ano_atual: int) -> str | None:
         sigla_de(chave[:2])
     except UfDesconhecida:
         return "UF inválida"
-    if calcular_dv(chave[:43]) != chave[43]:
+    if not chave_valida(chave):
         return "dígito verificador inválido"
     return None
 
@@ -611,7 +617,7 @@ def _conferir_chave_referenciada(
     motivo = _motivo_da_chave(chave, ano_atual=ano_atual)
     if motivo is not None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=f"{regra_chave} [Motivo: {motivo}]")
-    elif chave[6:20] != emitente.CNPJ:
+    elif cnpj_da_chave(chave) != emitente.CNPJ:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra_cnpj)
     return motivo is None
 
@@ -639,7 +645,7 @@ def _conferir_substituicao(
             )
             aamm = (2000 + int(grupo.chNFCom[2:4]), int(grupo.chNFCom[4:6]))
         else:
-            assert grupo.gNF is not None  # exatamente um dos dois (`SubstituicaoIn`)
+            assert grupo.gNF is not None  # exatamente um dos dois (`SubstituicaoNFComIn`)
             if grupo.gNF.CNPJ != emitente.CNPJ:
                 erros.add(
                     CodigoErro.REGRA_LEIAUTE, campo="gSub.gNF.CNPJ", regra="G46 (rejeição 496)"
@@ -778,7 +784,9 @@ def _conferir_item(erros: _Coletor, n: int, det: DetNFComIn) -> None:
             getattr(grupo, "pFCP_ppm", None),
             getattr(grupo, "vFCP_cents", None),
         )
-    grupos: tuple[tuple[str, PisIn | CofinsIn | FustIn | FunttelIn | None, str, str], ...] = (
+    grupos: tuple[
+        tuple[str, PisNFComIn | CofinsNFComIn | FustIn | FunttelIn | None, str, str], ...
+    ] = (
         ("PIS", imposto.PIS, "pPIS_ppm", "vPIS_cents"),
         ("COFINS", imposto.COFINS, "pCOFINS_ppm", "vCOFINS_cents"),
         ("FUST", imposto.FUST, "pFUST_ppm", "vFUST_cents"),
@@ -921,7 +929,7 @@ def _icms(det: DetNFComIn, campo: str) -> int | None:
     return getattr(icms[1], campo, None) if icms else None
 
 
-def _gibscbs(det: DetNFComIn) -> GrupoIbsCbsIn | None:
+def _gibscbs(det: DetNFComIn) -> GrupoIbsCbsNFComIn | None:
     return det.imposto.IBSCBS.gIBSCBS if det.imposto.IBSCBS else None
 
 
@@ -1035,6 +1043,23 @@ def _conferir_totais(erros: _Coletor, informado: TotalNFComIn, totais: Totais) -
         )
 
 
+def _conferir_vigencia_do_cnpj(
+    emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, dia: date, ambiente: str
+) -> None:
+    """CNPJ com letra só a partir da implantação no ambiente: a NT Conjunta 2025.001 (p. 4) cita a NFCom.
+
+    É a nota que a NT NFCom 2025.001 RTC v1.14a, §15, mandava esperar. A chave referenciada não precisa da regra:
+    ela tem de ser do mesmo emitente (G53 e G64).
+    """
+    for cnpj in (emitente.CNPJ, documento.dest.CNPJ):
+        try:
+            exigir_cnpj_alfa_vigente(
+                cnpj, ambiente=tp_amb_do_contrato_v2(ambiente), quando=dia, documento="NFCom"
+            )
+        except CnpjAlfanumericoNaoAceito as exc:
+            raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
+
+
 def conferir(
     emitente: EmitenteNFComIn,
     documento: DocumentoNFComIn,
@@ -1045,8 +1070,10 @@ def conferir(
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas: a NT NFCom 2026.004 v1.02 §3 aceita em 2026, só em homologação, também as de 2027.
+    aceitas (a NT NFCom 2026.004 v1.02 §3 aceita em 2026, só em homologação, também as de 2027) e se o CNPJ já pode
+    ter letras.
     """
+    _conferir_vigencia_do_cnpj(emitente, documento, dia=dh_emissao.date(), ambiente=ambiente)
     erros = _Coletor()
     contexto = ibscbs.contexto(
         emissao=dh_emissao.date(),
@@ -1073,8 +1100,8 @@ __all__ = [
     "CFOP_NFCOM",
     "DocumentoNFComIn",
     "EmitenteNFComIn",
-    "NFPapelIn",
-    "SubstituicaoIn",
+    "NFPapelNFComIn",
+    "SubstituicaoNFComIn",
     "Totais",
     "TotaisIbsCbs",
     "calcular_totais",

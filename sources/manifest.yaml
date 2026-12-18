@@ -27,6 +27,12 @@ orgaos:
   - id: rfb
     nome: "Secretaria Especial da Receita Federal do Brasil"
     site: "https://www.gov.br/receitafederal/pt-br"
+  - id: serpro
+    nome: "Serviço Federal de Processamento de Dados (Serpro): API Center e Loja Serpro"
+    site: "https://www.serpro.gov.br"
+  - id: fazenda
+    nome: "Ministério da Fazenda"
+    site: "https://www.gov.br/fazenda/pt-br"
 
 fontes:
   - id: F-XSD-VIA-1.01
@@ -507,7 +513,8 @@ fontes:
     limitacao: >
       Derivado da LC 123 (F-LC123-2006, sha256 5f5869f4...). Celula com traco e null, nao zero (ICMS na
       6a faixa do Anexo I e II; ISS na 6a faixa dos Anexos III, IV e V). A tabela de redistribuicao do ISS
-      acima de 5% (continuacao da nota (*) dos Anexos III e IV) NAO foi extraida: o motor recusa esse caso.
+      acima de 5% (continuacao da nota (*) dos Anexos III e IV) nao esta neste JSON: app/tributario/simples_previa.py
+      le do HTML da LC 123 (F-LC123-2006), conferindo o hash; tests/test_simples_teto_sexta_faixa.py confere a leitura.
 
   - id: F-SIMPLES-VIGENCIA-JSON
     requisito: [REQ-11]
@@ -1696,6 +1703,33 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7 (zip deflate e"
     status_coleta: coletado
+  - id: F-NFCE-NT-2023-002-V1-00-EMITENTE-CPF
+    requisito: [REQ-2]
+    orgao: "SVRS (Sefaz Virtual do Rio Grande do Sul), portal da NFC-e"
+    titulo: "NT 2023.002 v1.00 da NFC-e - Emitente Pessoa Fisica (CPF) com Inscricao Estadual - NFC-e (maio/2023)"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCE/DownloadArquivoEstatico/?sistema=NFCE&tipoArquivo=3&nomeArquivo=NT2023.002_v1.0%20-%20Emitente%20CPF%20-%20NFCe%20.pdf"
+    arquivo: sources/oficiais/nfce-cpf-2026-12-15/NT2023.002_v1.0---Emitente-CPF---NFCe-.pdf
+    bytes: 450688
+    sha256: 36b10ffb2454331b351b57344ea83212b4a75f5ab50229fe3abdd7a1b73dff30
+    data_acesso: "2026-12-15"
+    tipo: "PDF, 11 paginas"
+    status_coleta: coletado
+    uso: >
+      NFC-e de produtor rural pessoa fisica: CPF com zeros na chave (2.1), serie 920-969 com aplicativo proprio e
+      assinatura por e-CPF (4.1, B07), regras C02a-10/20/30 e G04e. Nao confundir com a NT 2023.002 da NF-e (fim da
+      autorizacao assincrona). Usado por app/nfe/base.py e tests/test_nfe_emitente_cpf.py.
+  - id: F-NFCE-NT-2026-006-V1-00-VINCULACAO-PAGAMENTO
+    requisito: [REQ-2]
+    orgao: "SVRS (Sefaz Virtual do Rio Grande do Sul), portal da NFC-e"
+    titulo: "NT 2026.006 v1.00 - RTC - Vinculacao de pagamento"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCE/DownloadArquivoEstatico/?sistema=NFCE&tipoArquivo=3&nomeArquivo=NT_2026.006_v1.00_RTC_VinculacaoPagamento.pdf"
+    arquivo: sources/oficiais/nfce-cpf-2026-12-15/NT_2026.006_v1.00_RTC_VinculacaoPagamento.pdf
+    bytes: 781122
+    sha256: 68c22dbc2661a8ef1c55a1e0eaa91174d9457a2546ff86562ebb4e0d1ceed2cb
+    data_acesso: "2026-12-15"
+    tipo: "PDF, 10 paginas"
+    status_coleta: coletado
+    uso: "So referencia: baixada junto com a NT do emitente CPF; nenhum codigo deste lote a usa."
   - id: F-INS-nfe-nt-2017-002-v-1-40
     requisito: [REQ-2]
     titulo: "Nota Técnica 2017.002 - v.1.40 - Publicada em 15/01/2020"
@@ -4185,6 +4219,280 @@ fontes:
     limitacao: >
       Só endereços. Todos os `/docs` do ADN pedem certificado de cliente: o aperto de mão TLS 1.3 termina, e o
       servidor responde `handshake failure` ao pedido sem certificado (teste de 2026-12-13, Python isolado).
+  - id: F-IC-OPENAPI-PROD
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): OpenAPI 3.0.1 do envelope (produção)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/chamadas/api_reference/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/chamadas/api-integra-contador-sp.yaml"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/api-integra-contador-sp.yaml
+    bytes: 16444
+    sha256: 205a6368a895ba185e598b58aa11c3bae5bbf52765c5142018a6e9394334fa9f
+    data_acesso: "2026-12-13"
+    tipo: "OpenAPI 3.0.1, UTF-8 (YAML, 5 caminhos)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Cinco caminhos POST (/Apoiar, /Consultar, /Declarar, /Emitir, /Monitorar) em https://gateway.apiserpro.serpro.gov.br/integra-contador/v1, cabeçalhos jwt_token e autenticar_procurador_token, esquema DadosEntrada e ProblemDetails.
+    limitacao: >
+      É só o envelope: o campo `dados` é uma string JSON escapada e o contrato de cada serviço (entrada e saída) está nas páginas HTML da documentação, não em OpenAPI. As respostas 200 não têm esquema. A variante trial do YAML não foi baixada: traz uma chave de demonstração em texto e esta execução não chama a API.
+  - id: F-IC-CATALOGO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Catálogo de Serviços (roadmap de todos os serviços)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-catalogo-de-servicos.html
+    bytes: 216043
+    sha256: f1e5c73fe97f1b4ec3e1aeb622ddf011fbd6a1fdf12cbc4598c974f69d1c8f6e
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      119 serviços (sequencial 001 a 119) por solução: idSistema, idServico, tipo do caminho (Consultar, Declarar, Emitir, Apoiar, Monitorar), descrição e data de implantação. Integra-SN, MEI, DCTFWeb (com MIT), Procurações, Sicalc, Caixa Postal e DTE, Pagamento, Gerenciador, SITFIS, Parcelamentos (8 modalidades mais PARC-PAEX e PARC-SIPADE), Redesim e e-Processo.
+    limitacao: >
+      Sem página de especificação publicada: DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE e e-Processo 27.2 a 27.4 (sem data de implantação no catálogo) e Sicalc CONSOLIDAR54 (implantado em 15/10/2026).
+  - id: F-IC-SERVICOS-X-PROCURACOES
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Serviços x Procuração"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/servicos_vs_procuracoes/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-servicos-x-procuracoes.html
+    bytes: 159824
+    sha256: 099a4353b14a32592cc3b3c51fb057caa171d200f9e26a28b744c9506b5ca667
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Para cada idServico, o código do serviço de procuração no e-CAC (PGDAS-D e DEFIS 00146, DCTFWeb 00103, Caixa Postal 00006, DTE 00050, Pagamentos 00004, SITFIS 00002, Regime de apuração 00060, DASN-SIMEI 00229 nas consultas, parcelamentos 00076, 00188 e outros) ou n/a.
+    limitacao: >
+      Não diz quem paga o 403 de procuração ausente (ver F-IC-CODIGOS-RETORNO).
+  - id: F-IC-CODIGOS-RETORNO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Códigos de retorno HTTP e bilhetagem"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/codigos_retorno/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/codigos_retorno/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-codigos-de-retorno.html
+    bytes: 143848
+    sha256: 784f23ebfb07ccf67f50a1b75fc9bec70fce30325ccdddc228e0a8fe9ed5c976
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Códigos não bilhetados (204, 304, 400, 401, 404, 429, 500, 503, 504); /Apoiar e /Monitorar não são bilhetados; 200, 202 e 403 são sucesso ou acesso proibido (procuração ausente).
+    limitacao: >
+      A tabela de preços não diz em que janela o consumo é somado.
+  - id: F-IC-COMO-CONTRATAR
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Como contratar"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-como-contratar.html
+    bytes: 141602
+    sha256: 622d480e26d09292790c664009e5635d3b762a4cc9e8a05942a21b73bfc2e210
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Pré-requisito e-CNPJ; contratar em "Quero Contratar" na Loja Serpro, assinar contrato, acesso à Área do Cliente em até 10 minutos com as chaves; cancelamento a qualquer momento pela Central de Ajuda.
+    limitacao: >
+      O texto do contrato assinado não é público (ver nao_encontrado, EMENDA-02 termos).
+  - id: F-IC-FAQ
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Dúvidas/FAQ"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/faq/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/faq/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-faq.html
+    bytes: 157656
+    sha256: 321f5084149a21f5a0cbac1ed29695b037b05a0bf0514c088fab14a1c026859d
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Cobrança: todas as solicitações com retorno 200, 202 e 403 são cobradas, exceto serviços gratuitos acionados por /Apoiar ou /Monitorar; CNPJ alfanumérico aceito; erro 403 ICGERENCIADOR-016 (NI do contratante diferente do certificado); credenciais na Área do Cliente (cliente.serpro.gov.br).
+    limitacao: >
+      Não traz preço nem menciona gratuidade do PGDAS-D.
+  - id: F-IC-TIMEOUT
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Política de Timeout"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/timeout/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/timeout/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-timeout.html
+    bytes: 145517
+    sha256: e768c34f4c91640193bc7ed290c688234eec1db456f062eceeaae3ec1494d7ed
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Teto síncrono de 30 s; 504 é estado indeterminado (a operação pode ter sido concluída na RFB): não reenviar sem consultar o status.
+  - id: F-IC-ENVELOPE
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Integra Contador, base URL, caminhos e corpo do pedido"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/integra_contador/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/integra_contador/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-envelope.html
+    bytes: 152410
+    sha256: 95e24b80d12a064cd7174dd8b9dc67e5117ad4356ac2be93aa2eb2a1050f34c2
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Base https://gateway.apiserpro.serpro.gov.br/integra-contador/v1/; método POST; objetos contratante (CNPJ, tipo 2), autorPedidoDados, contribuinte e pedidoDados (idSistema, idServico, versaoSistema, dados como string JSON escapada).
+  - id: F-IC-MENSAGENS-GERENCIADOR
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): Mensagens do Gerenciador"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/mensagens/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/mensagens/"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-mensagens-do-gerenciador.html
+    bytes: 155671
+    sha256: ca6187fd29f1ee57eb0451d42529753d9c9893dc4c3bc5edffa610fa0a8218cb
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8 (mkdocs)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Códigos [Erro|AcessoNegado|EntradaIncorreta]-ICGERENCIADOR-nnn com ação recomendada e status HTTP.
+  - id: F-IC-LOJA-PRODUTO
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Loja Serpro: produto Integra Contador (JSON da vitrine, inclui tabela de preços e lista de funcionalidades por faixa)"
+    url_pagina: "https://loja.serpro.gov.br/product/integracontador"
+    url_arquivo: "https://loja.serpro.gov.br/ccstore/v1/products/integracontador?storePriceListGroupId=PrecosSerproJaneiro2022"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/loja-serpro-produto-integracontador.json
+    bytes: 1324569
+    sha256: e01c68d298d2e1b2fda3b062902a8e2c03c10a3fa27b5fe5e47a965c356c0455
+    data_acesso: "2026-12-13"
+    tipo: "JSON UTF-8 (resposta pública que a própria página da Loja consome; sem credencial)"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Tabela de preços por faixa de consumo em três categorias (Consulta R$ 0,24 a R$ 0,06; Emissão R$ 0,32 a R$ 0,08; Declaração R$ 0,40 a R$ 0,12), pós-pago, sem taxa de instalação, sem mensalidade, cancelamento sem multa, e a lista de funcionalidades de cada categoria (campos x_formasDeContratacaoColuna1 de um produto relacionado e x_caracteristicasColuna1).
+    limitacao: >
+      Os campos de preço estão em HTML dentro do JSON; a página renderizada mostra os mesmos valores (conferido no navegador em 2026-12-13). A tabela não diz a janela de apuração do consumo; a página tem uma calculadora "por mês". A lista da Loja não inclui os DAS de cobrança, processo e avulso do PGDAS-D.
+  - id: F-IC-RECEITA-NOTICIA-2022
+    requisito: [EMENDA-02]
+    orgao: rfb
+    titulo: "Receita Federal: \"Integra Contador já está disponível\" (2022-09-23, atualizada 2026-11-06)"
+    url_pagina: "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2022/setembro/receita-federal-e-serpro-disponibilizam-nova-plataforma-de-prestacao-de-servicos-contabeis-e-fiscais"
+    url_arquivo: "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2022/setembro/receita-federal-e-serpro-disponibilizam-nova-plataforma-de-prestacao-de-servicos-contabeis-e-fiscais"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/receita-noticia-integra-contador-20220923.html
+    bytes: 209011
+    sha256: eac5b1323ed2ab96a4e79496494bb1249bc888eef3059d21d363f751d4974d64
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Plataforma Receita e Serpro; exige e-CNPJ; o acesso a dados de terceiros só com procuração digital outorgada previamente; descrição das funcionalidades Integra SN (entrega e consulta do PGDAS-D e geração do DAS).
+    limitacao: >
+      Não cita custo.
+  - id: F-IC-SERPRO-NOTICIA-2024
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Serpro: novidades do Integra Contador para o Simples Nacional (2024)"
+    url_pagina: "https://www.serpro.gov.br/menu/noticias/noticias-2024/novidades-integra-contador"
+    url_arquivo: "https://www.serpro.gov.br/menu/noticias/noticias-2024/novidades-integra-contador"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/serpro-noticia-novidades-integra-contador-2024.html
+    bytes: 61904
+    sha256: c130a73c491bb129e266ab41f497975964f7dae1cebe4c443e6ee77b37b159c5
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      DAS de cobrança, de processo e avulso do PGDAS-D e novos serviços do Simples Nacional; remete ao catálogo de serviços.
+    limitacao: >
+      Notícia, não é especificação.
+  - id: F-IC-SERPRO-NOTICIA-2025
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Serpro: Integra Contador amplia funcionalidades (DCTFWeb e MIT, 2025)"
+    url_pagina: "https://www.serpro.gov.br/menu/noticias/noticias-2025/integra-contador-novas-funcionalidades"
+    url_arquivo: "https://www.serpro.gov.br/menu/noticias/noticias-2025/integra-contador-novas-funcionalidades"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/serpro-noticia-novas-funcionalidades-2025.html
+    bytes: 63726
+    sha256: 780951518fc802bff7d1c67d5699e63425f33e45e5cc60a4b4c65bb6714d1aa0
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Novos serviços de DCTFWeb e do Módulo de Inclusão de Tributos (MIT).
+    limitacao: >
+      Notícia, não é especificação.
+  - id: F-PGDASD-REFORMA-FAZENDA-20261113
+    requisito: [EMENDA-02]
+    orgao: fazenda
+    titulo: "Ministério da Fazenda: PGDAS-D atualizado para a Reforma Tributária a partir de novembro de 2026"
+    url_pagina: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/novembro/programa-gerador-do-documento-de-arrecadacao-do-simples-nacional-pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026"
+    url_arquivo: "https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/novembro/programa-gerador-do-documento-de-arrecadacao-do-simples-nacional-pgdas-d-e-atualizado-para-atender-a-reforma-tributaria-a-partir-de-novembro-de-2026"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/fazenda-noticia-pgdas-d-reforma-20261113.html
+    bytes: 143104
+    sha256: 2d601002389249564837d543340abd4aa929b41ae411e75f44d7aaf398394a2e
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      A partir dos PA 11/2026 e 12/2026: fim da escolha entre caixa e competência (de 2027 só competência) e folha de salários dos últimos 12 meses (FS12); as informações do PGDAS-D passam a determinar as alíquotas efetivas de IBS e CBS dos documentos fiscais eletrônicos.
+    limitacao: >
+      Publicada 13/11/2026, atualizada 03/12/2026. O texto diz FS12 "para todas as atividades"; a versão do Portal do Simples Nacional (F-PGDASD-REFORMA-SIMPLES-20261113) restringe a exigência aos PA 11 e 12/2026. A divergência não foi resolvida.
+  - id: F-PGDASD-REFORMA-SIMPLES-20261113
+    requisito: [EMENDA-02]
+    orgao: rfb
+    titulo: "Portal do Simples Nacional: PGDAS-D é atualizado para atender à Reforma Tributária a partir de novembro de 2026"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=92a6104d-cbde-490c-9aa0-aebcca3d3310"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=92a6104d-cbde-490c-9aa0-aebcca3d3310"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/simples-portal-noticia-pgdas-d-reforma-20261113.html
+    bytes: 30743
+    sha256: b3a63ae45822f8307401d7d3eea9a5d369654b1480ba23731a4e5608bd44e587
+    data_acesso: "2026-12-13"
+    tipo: "HTML, UTF-8"
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Mesma notícia no portal do Simples Nacional (publicada 13/11/2026, modificada 16/11/2026): regime de competência único a partir de 2027; FS12 exclusivamente nos PA nov e dez/2026; informações do PGDAS-D determinam as alíquotas efetivas de IBS e CBS.
+    limitacao: >
+      Ver a divergência anotada em F-PGDASD-REFORMA-FAZENDA-20261113.
+  - id: F-IC-DOC-PAGINAS-20261213
+    requisito: [EMENDA-02]
+    orgao: serpro
+    titulo: "Integra Contador (Serpro): 315 páginas da documentação técnica (soluções, serviços, mensagens, glossários, changelogs e exemplos de retorno)"
+    url_pagina: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/"
+    url_arquivo: "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/ (as 315 URLs estão em doc-integra-contador-indice-paginas.tsv)"
+    arquivo: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-paginas-20261213.tar.xz
+    bytes: 3988876
+    sha256: 032659c21b099a4a31e87da28fb086980f0681c5be86a92e4d4d6a040e43b97f
+    data_acesso: "2026-12-13"
+    tipo: "tar.xz com 315 arquivos HTML (UTF-8, mkdocs), bytes como baixados, mtime zerado no tar"
+    indice: sources/oficiais/integra-contador-2026-12-13/doc-integra-contador-indice-paginas.tsv
+    indice_bytes: 92870
+    indice_sha256: bf6173c505a989abe4e70c6a26e1bce798bfc0340ecbdd7a04fc30f669cafa82
+    status_coleta: coletado
+    oficial: true
+    conteudo: >
+      Para PGDAS-D, DEFIS, Regime de Apuração, PGMEI, CCMEI, DASN-SIMEI, Procurações, Autentica Procurador, SITFIS,
+      Sicalc, PagtoWeb, Caixa Postal, DTE, DCTFWeb, MIT e as oito modalidades de parcelamento: introdução, uma página
+      por serviço (pedidoDados, dados de entrada e de saída com campo, tipo e obrigatoriedade), mensagens de negócio,
+      dados de domínio, glossário, changelog e exemplos de retorno. Arquivo por URL no índice, com sha256 de cada página.
+    limitacao: >
+      Fora do recorte da Emenda 02 e não baixados: e-Processo, PNRCONTADOR (Redesim), EVENTOSATUALIZACAO e os
+      cenários de demonstração (cenarios_trial). A página guia rápido (quick_start) está só dentro do arquivo: traz
+      credenciais de exemplo da própria documentação. O contrato dos serviços é tabela HTML, não OpenAPI.
   # --- NFCom (modelo 62), E17.1. Os quatro primeiros vieram do insumo do dono (`MANIFESTO.tsv`, sha256 conferido
   # byte a byte em 2026-12-13); os demais foram baixados nesta data do Portal Nacional da NFCom (SVRS).
   - id: F-NFCOM-PL-NT2026004-101-INSUMO
@@ -4413,6 +4721,147 @@ fontes:
       Grande do Sul (RS/SVRS)"); o MOC §3.8 só descreve a SEFAZ virtual em termos gerais. As 23 UFs restantes ficam
       sem endpoint (FONTE_OFICIAL_INDISPONIVEL, ver nao_encontrado). MG e MT não têm sigla no título da tabela: a
       sigla vem do índice de âncoras da própria página. A homologação de MG não publica URL de QR Code.
+  - id: F-NF3E-PL-NT2026004-102
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Schemas NT 2026.004 RTC v1.02 (PL_NF3E_1.00a_NT2026.004 RTC_1.02.zip)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=2&nomeArquivo=PL_NF3E_1.00a_NT2026.004%20RTC_1.02.zip"
+    arquivo: sources/oficiais/nf3e-2026-12-13/PL_NF3E_1.00a_NT2026.004_RTC_1.02.zip
+    bytes: 47920
+    sha256: a4849898e2b43a8e742afeda752378a9354af334880a4485b50c777e254a0836
+    data_acesso: "2026-12-13"
+    versao_declarada: "PL_NF3E_1.00a, NT 2026.004 RTC v1.02 (publicado em 02/12/2026)"
+    tipo: "Zip archive data (23 XSD, sem alteração de bytes em src/notasbr/schemas/nf3e-1.00)"
+    status_coleta: coletado
+    conteudo: >
+      nf3e_v1.00.xsd, nf3eTiposBasico_v1.00.xsd, DFeTiposBasicos_v1.00.xsd, tiposGeralNF3e_v1.00.xsd,
+      retNF3e_v1.00.xsd, procNF3e_v1.00.xsd, consSitNF3e/retConsSitNF3e, consStatServNF3e/retConsStatServNF3e,
+      consReciNF3e/retConsReciNF3e, eventoNF3e/retEventoNF3e/procEventoNF3e, evCancNF3e, evVincPgto,
+      evCancVincPgto e xmldsig-core-schema_v1.01.xsd. Namespace http://www.portalfiscal.inf.br/nf3e.
+    limitacao: >
+      Não traz WSDL. Extraído sem executar nada do pacote; o sha256 de cada XSD está em data/xsd_manifest.json.
+  - id: F-NF3E-MOC-VG-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Visão Geral"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_VisaoGeral_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_VisaoGeral_v1.00a.pdf
+    bytes: 2105615
+    sha256: d2c9f5ed9182ce6a717247425bbfc2fc8fec967e0a7176cf99cdbc2fd91dc338
+    data_acesso: "2026-12-13"
+    versao_declarada: "MOC 1.00a (17/09/2020 no portal)"
+    tipo: "PDF document, 70 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §3.2 SOAP 1.2, nf3eDadosMsg/nf3eResultMsg, assinatura RSA-SHA1/C14N; §3.3 tabela de serviços (sem
+      inutilização); §3.4.1 recepção em GZip + Base64, demais em XML; §4.3 NF3eRecepcaoSinc/nf3eRecepcao; §4.5
+      NF3eConsulta/nf3eConsultaNF (cStat 100, 101, 102, 150); §5 NF3eRecepcaoEvento/nf3eRecepcaoEvento (135/134/136,
+      631); §6.1 cancelamento 110111 (L01 a L11); §7.3 DV da chave; §7.6 protocolo de 16 posições; §9 QR Code.
+    limitacao: >
+      O exemplo do §3.4.1 mostra o namespace do serviço assíncrono (NF3eRecepcaoLote); os demais namespaces seguem
+      a forma http://www.portalfiscal.inf.br/nf3e/wsdl/<NomeServiço> sem WSDL lido.
+  - id: F-NF3E-MOC-ANEXO-I-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Anexo I, Leiaute e Regras de Validação"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_Anexo%20I_Leiaute%20e%20Regras%20de%20Validacao_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_I_Leiaute_e_Regras_de_Validacao_v1.00a.pdf
+    bytes: 1459210
+    sha256: fbfa16cbbacd019109eb1440e065d000871b9b4ac429ab53de40c5148f0f260c
+    data_acesso: "2026-12-13"
+    versao_declarada: "MOC 1.00a (17/09/2021 no portal)"
+    tipo: "PDF document, 57 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      Grupo G: G110 vProd = vItem x qFaturada com tolerância de R$ 0,10 (435), G118 a G120 valor = base x
+      alíquota (444, 676, 679), G124 a G157 totais = soma dos itens (447 a 460, vNF = vProd - retenções).
+  - id: F-NF3E-MOC-ANEXO-II-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Anexo II, Manual de Especificações Técnicas do DANF3E"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_Anexo%20II_DANF3E_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_II_DANF3E_v1.00a.pdf
+    bytes: 1189115
+    sha256: 03a8e487188353ea5ed2f2a78e3cd08662469e791d3ce9b3e44414f2bb75b46b
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.00a, agosto de 2021"
+    tipo: "PDF document, 18 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      Divisões I (emitente), II (destinatário e acessante), III (identificação, chave em 11 blocos, protocolo,
+      QR Code de 25 mm), IV (itens com linha TOTAL), V (tributos), VIII (infAdFisco, contingência e "EMITIDO EM
+      AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL"), IX (infCpl), X e XI (ANEEL).
+    limitacao: >
+      Os leiautes de exemplo (Grupo A e Grupo B) são só figuras; posições e medidas não são reguladas (2.3 e 2.4).
+  - id: F-NF3E-NT-2024-002-101
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "NF3e Nota Técnica 2024.002 v1.01 — Desativação do Serviço Assíncrono"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=NF3e_Nota_Tecnica_2024_002_v1.01.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/NF3e_Nota_Tecnica_2024_002_v1.01.pdf
+    bytes: 546965
+    sha256: 9e2b690db63dd74fb0046de957b8f33f428e9e570edd74a6fc98475282a88c2e
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.01 (produção 07/10/2024)"
+    tipo: "PDF document, 4 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §1 desativação da recepção de lotes e do retorno recepção (rejeição 998); a autorização é só síncrona.
+  - id: F-NF3E-NT-2026-001-101
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "NF3e Nota Técnica 2026.001 RTC v1.01 — Vinculação com a transação de pagamento"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1129686
+    sha256: 381f176593e4966f7ce04462c796ba59fb1517a92cc7da736b423e55875cb32c
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.01"
+    tipo: "PDF document, 9 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §3 evento de vinculação da transação de pagamento (tpEvento 110300, evVincPgto) e §4 cancelamento da
+      vinculação (evCancVincPgto); fonte do evento ainda não implementado.
+  - id: F-NF3E-PORTAL-SERVICOS
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Portal NF3e — Serviços (relação de web services por autorizador e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos"
+    arquivo: sources/oficiais/nf3e-2026-12-13/nf3e-servicos.html
+    bytes: 54997
+    sha256: a8b7abb1aa20ac16776e00224c876879383eafad86d1138c73b6790b9c785d0f
+    data_acesso: "2026-12-13"
+    versao_declarada: "página HTML, versão 1.00 dos serviços"
+    tipo: "HTML document"
+    status_coleta: coletado
+    conteudo: >
+      Autorizadores MG, MS, MT, PR e RS/SVRS (produção e homologação): NF3eRecepcaoSinc, NF3eRecepcaoEvento,
+      NF3eConsulta e NF3eStatusServico; QR Code de MG, MT, RS/SVRS e SC; "Para obter do WSDL informe a URL do
+      respectivo serviço concatenado com o parâmetro ?wsdl". Origem de data/endpoints_nf3e_oficial.json.
+    limitacao: >
+      Não diz quais UFs, além de RS, autorizam na SVRS; o QR Code de MS repete a URL do WSDL e o de PR não existe.
+  - id: F-NF3E-PORTAL-DOCUMENTOS
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Portal NF3e — Documentos (lista de MOC, schemas e notas técnicas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    arquivo: sources/oficiais/nf3e-2026-12-13/nf3e-documentos.html
+    bytes: 65072
+    sha256: 4dcd5dfe7e30271d77675492053bd21a4bff7ba64cc13a215f9e75fe4b95cbde
+    data_acesso: "2026-12-13"
+    versao_declarada: "página HTML"
+    tipo: "HTML document"
+    status_coleta: coletado
+    conteudo: >
+      Nomes dos arquivos e a função download_arquivo_estatico, de onde saem as URLs de download desta seção.
   - id: F-NFE-NT-2025-002-RTC-V1-61
     requisito: [REQ-2]
     orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
@@ -4643,6 +5092,179 @@ fontes:
       Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
       v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
       anterior a esta versão da NT.
+  # --- BP-e (modelo 63), E17.3. MOC 1.00b, NTs e pacotes de XSD vêm do insumo do dono (entradas F-INS-bpe-*); as
+  # duas abaixo foram baixadas em 2026-12-15 do Portal Nacional do BP-e (SVRS) pelo coordenador do lote.
+  - id: F-SVRS-BPE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal do BP-e - Serviços (Web Services e URL de QR Code por autorizador)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos"
+    arquivo: sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html
+    bytes: 62554
+    sha256: 92f8bdee48adbaefdb77ad86aaa4a47d11f41307c5317aac6f611aa28c6d0d0a
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo MOC BP-e 1.00b §4 c), §10.2, §11.4 e §13 e pela regra F110 do §5.3. Fonte das URLs de
+      BPeRecepcao, BPeConsulta, BPeRecepcaoEvento e BPeStatusServico e da URL de QR Code dos autorizadores MG, MS,
+      MT, PR, SP e RS/SVRS, nos dois ambientes (e do QR Code da PB). Extração por `scripts/extrair_servicos_bpe.py`
+      para `data/bpe_servicos_svrs.json` e `data/endpoints_bpe_oficial.json`.
+    limitacao: >
+      A página não diz quais UFs a SVRS atende além do RS. Tem endereços que não conferem com o próprio
+      autorizador e ambiente e que não entram no catálogo (gravados em `anomalias`, nunca corrigidos): MG em
+      homologação aponta o BPeConsulta para o host de produção e o BPeStatusServico para o caminho do BPeConsulta;
+      MS em homologação aponta o BPeConsulta para o host de MG; a URL de produção do BPeRecepcao de MT tem um espaço
+      depois de "https://".
+  - id: F-SVRS-BPE-NT2026006-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2026.006 v1.00 (confirmação do embarque e seu cancelamento, eventos 110130/110131)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_T%C3%A9cnica_2026_006%20v1.00.pdf"
+    arquivo: sources/oficiais/bpe-servicos-2026-12-15/BPe-Nota-Tecnica-2026-006-v1.00.pdf
+    bytes: 446326
+    sha256: 097082b33fcbc5db50cbb108ba3b53fd18b93d2f5d31950ca27f582721475a18
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 02/2027, produção 03/2027)"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §2 evento 110130 (evConfirmacaoEmb: descEvento, nProt, dhEmbarque e o grupo opcional gIBSCBS com vBP, vBC,
+      alíquotas e valores do IBS/CBS na data do embarque e vTotDFe; nSeqEvento de 1 a 999); §3 evento 110131
+      (evCancConfirmacaoEmb: descEvento, nProt, nProtConfirmacaoEmb).
+    limitacao: >
+      O pacote de XSD dos dois eventos não foi publicado até 2026-12-15 (pendência "XSD da NT 2026.006"); o
+      registro de eventos do BP-e (app/bpe/evento.py) declara os dois tipos sem esquema e recusa o pedido.
+  # --- BP-e: NTs e pacotes que faltavam, baixados em 2026-12-15 do Portal do BP-e (SVRS) pelo coordenador
+  # (URL e SHA-256 também em sources/oficiais/bpe-nts-2026-12-15/ORIGEM.md).
+  - id: F-SVRS-BPE-NT2020001-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2020.001 v1.01 (evento de excesso de bagagem)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_NT%202020.001%20Evento%20Excesso%20Bagagem_v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.001-Evento-Excesso-Bagagem_v1.01.pdf
+    bytes: 563265
+    sha256: bc0341c2a63de18859e4d94e708df8b571ed6283ead269f0a32cc6f657d7b2c7
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (homologação 08/2020, produção 09/2020)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      §1 evento 110117 (evExcessoBagagem: descEvento "Excesso Bagagem", nProt, qBagagem, vTotBag), regras J01 a J09 (nSeqEvento até 99, 705 com não embarque, 706 fora de 24 h do embarque), 135 no final do processamento; §2 tpServ 10 (Cama).
+    limitacao: >
+      O grupo IBSCBS e o vTotDFe do evento são da NT 2025.001 RTC (opcionais no XSD vigente); a NT 2020.001 não os traz.
+  - id: F-SVRS-BPE-NT2020002-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2020.002 v1.01 (BP-e TM, transporte metropolitano)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_NT%202020.002%20BPeTM_v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf
+    bytes: 1060213
+    sha256: 1084e474136b25fdc8ecad756ee7738af50495ac547ea2f2459db3771eb1bd37
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      Leiaute do BPeTM (modelo 63, tpBPe 4), serviço de recepção próprio, regras de validação e mensagens.
+    limitacao: >
+      Lida para o motor do BP-e TM; o pacote vigente (PL NT 2026.005) é o que valida.
+  - id: F-SVRS-BPE-NT2021001-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2021.001 v1.00 (PIX, micro-ônibus, chave natural)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2021_001.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2021_001.pdf
+    bytes: 580179
+    sha256: e7a6d780c84df5fa2ea02fc7048e09d80f01cabd52a4ff62d1a02729658a5263
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 05/04/2021, produção 02/05/2021)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      tPag 06 (PIX); tpServ 10 (Cama) e 11 (Micro-ônibus); F99/H38 duplicidade da chave natural por ambiente de autorização.
+  - id: F-SVRS-BPE-NT2022001-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2022.001 v1.01 (infAdFisco em SC, site alternativo)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2022_001%20v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2022_001-v1.01.pdf
+    bytes: 590916
+    sha256: 565e1c1c79cacb1e825fdb3b02d4ef058172d1323a271ea7e8e9e8c03473416b
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (10/2022)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      F11a/F11b (708/709, facultativas, só SEFAZ SC, implementação futura); tipo de autorizador no 1º dígito do protocolo (1 SEFAZ, 2 site alternativo, 3 SVRS).
+  - id: F-SVRS-BPE-NT2024001-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2024.001 v1.00 (valor desonerado e código do benefício fiscal)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2024_001_v1.00.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2024_001_v1.00.pdf
+    bytes: 701756
+    sha256: b8ccd2428d4188a6acfdae27fee84dfea107b9b6a8d398b3f1f9263476425b7d
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 26/02/2024, produção 11/03/2024)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      vICMSDeson e cBenef nos CST 20, 45 e 90 do BPe e do BPeTM, sem regra de validação.
+  - id: F-SVRS-BPE-PL-NT012020-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Pacote de liberação PL_BPe_100b NT 2020.001 v1.01"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT012020_v1.01.zip"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/PL_BPe_100b_NT012020_v1.01.zip
+    bytes: 28036
+    sha256: 7cbdafbca74f316da210f7acd3c2ba5dadd2e365b4fbfe0691f3d56b7279191d
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01"
+    tipo: "ZIP (20 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      XSD do evento de excesso de bagagem na versão da NT 2020.001.
+    limitacao: >
+      Histórico: o pacote vigente (PL NT 2026.005 RTC SN 1.01, ADR 0043) já traz evExcessoBagagem_v1.00.xsd acumulado; este não é usado.
+  - id: F-SVRS-BPE-PL-NT022020
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Pacote de liberação PL_BPe_100b NT 2020.002"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT022020.zip"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/PL_BPe_100b_NT022020.zip
+    bytes: 29890
+    sha256: 3f67feeff10c66f0a61cd526bb1f39ac97ac2852cb576acc70ae258fca4ef8d8
+    data_acesso: "2026-12-15"
+    versao_declarada: "sem versão no nome"
+    tipo: "ZIP (22 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      XSD do BPeTM (bpeTM_v1.00.xsd e procBPeTM_v1.00.xsd) na versão da NT 2020.002.
+    limitacao: >
+      Histórico: o pacote vigente já traz bpeTM_v1.00.xsd e procBPeTM_v1.00.xsd acumulados; este não é usado.
+  - id: F-SVRS-BPE-NTS-ORIGEM
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Origem dos documentos baixados (URL e SHA-256)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/ORIGEM.md
+    bytes: 1899
+    sha256: e7588c8381d000272294167aaa69879432dba88f160e7446e1ea5528b9c187a5
+    data_acesso: "2026-12-15"
+    versao_declarada: "-"
+    tipo: "Markdown"
+    status_coleta: coletado
+    conteudo: >
+      Tabela com arquivo, data, URL e SHA-256 de cada documento da pasta.
   - id: F-SVRS-NFAG-SERVICOS
     requisito: [REQ-2]
     orgao: SVRS
@@ -4786,6 +5408,27 @@ fontes:
     tipo: "Markdown"
     status_coleta: coletado
     conteudo: "URL, data e SHA-256 de cada arquivo da pasta."
+  # --- DC-e (modelo 99), E17.6. Manual, NT e pacotes de XSD vêm do insumo do dono (entradas F-INS-dce-*); a página
+  # abaixo foi baixada em 2026-12-15 do Portal da DC-e (SVRS) pelo coordenador do lote.
+  - id: F-SVRS-DCE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal da Declaração de Conteúdo Eletrônica - Serviços (Web Services e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Dce/Servicos"
+    arquivo: sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html
+    bytes: 25500
+    sha256: da9911669f914715cda1a77bee777c40a0e03fa3663da3b70274b0384f3ca599
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo Manual DC-e, Anexo II §3.2.1 ("disponíveis no Portal Nacional do DCe"). Fonte das URLs de
+      DCeAutorizacao, DCeConsulta, DCeRecepcaoEvento e DCeStatusServico e da URL de QR Code do "Ambiente Nacional da
+      DCe", nos dois ambientes. Extração por `scripts/extrair_servicos_dce.py` para `data/dce_servicos.json`.
+    limitacao: >
+      Um único autorizador nacional (hosts da SEFAZ-PR), sem lista de UFs aderentes. As URLs publicadas terminam em
+      "?wsdl"; o endereço do serviço é a URL sem o sufixo (regra gravada no JSON). Não publica o `urlChave` do
+      `infDCeSupl` nem o WSDL (que exige certificado de cliente).
   - id: F-ENCAT-NFCE-QRCODE-UF
     requisito: [REQ-2]
     orgao: "ENCAT — Portal Nacional da NFC-e"
@@ -4977,6 +5620,7 @@ fontes:
       ORIGEM.md da pasta.
     limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
 
+
   - id: F-SVRS-RTC-CCLASSTRIB
     requisito: [REQ-2]
     orgao: "SVRS — Portal DF-e"
@@ -5145,6 +5789,69 @@ nao_encontrado:
       com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
       maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
     encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."
+  - requisito: EMENDA-02
+    procurado: >
+      confirmação oficial de que o PGDAS-D pela API do Integra Contador é gratuito a partir de janeiro de 2027
+      (informação do dono, Emenda 02 §1) e a data de início
+    onde_procurei:
+      - "https://loja.serpro.gov.br/product/integracontador (aba Preço e JSON da vitrine, F-IC-LOJA-PRODUTO)"
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/ (315 páginas, F-IC-DOC-PAGINAS-20261213; busca por gratuit, isen, 2027, sem custo)"
+      - "FAQ, códigos de retorno e catálogo do Integra Contador (F-IC-FAQ, F-IC-CODIGOS-RETORNO, F-IC-CATALOGO)"
+      - "notícias do Serpro (2024 e 2025) e da Receita (2022); notícias do Ministério da Fazenda e do Portal do Simples Nacional sobre o PGDAS-D de nov/2026"
+      - "buscas na web por 'PGDAS-D gratuita janeiro 2027', 'Integra Contador gratuito 2027' em gov.br, serpro.gov.br e cgsn.gov.br"
+    resultado: >
+      Não encontrado em fonte oficial. A tabela de preços oficial da Loja Serpro não exclui o PGDAS-D: os serviços
+      PGDASD (consultas, Gerar DAS, Entregar Declaração) aparecem nas categorias Consulta, Emissão e Declaração, cobradas
+      por requisição com retorno 200, 202 e 403. Nenhuma página oficial menciona gratuidade, data de início em janeiro de
+      2027 ou isenção. A informação só aparece em repositório de terceiro não oficial (README do pacote
+      github.com/caioagiani/pgdas, que a descreve como previsão), não baixado nem usado como fonte.
+    encaminhamento: "D34 em DEPENDENCIAS-DO-DONO: comprovante oficial da gratuidade (ofício, comunicado ou tabela de preços atualizada) ou aceitar o preço da tabela vigente."
+  - requisito: EMENDA-02
+    procurado: "termos de uso e contrato de adesão do Integra Contador (texto do contrato da Loja Serpro)"
+    onde_procurei:
+      - "https://loja.serpro.gov.br/product/integracontador (JSON da vitrine e aba Forma de Contratação)"
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/como_contratar/"
+      - "busca na web em serpro.gov.br, loja.serpro.gov.br e gov.br por contrato de adesão e termo de uso do Integra Contador"
+    resultado: >
+      Não localizado. A contratação é online e o contrato é assinado com o e-CNPJ no fluxo da Loja; o texto não é
+      publicado antes do aceite. Só há páginas de termos de outros produtos do Serpro (Assinador, CSS), que não valem para o
+      Integra Contador e não foram baixadas. Fazer o fluxo de contratação para ler o contrato foi descartado: é cadastro,
+      aceite e potencial custo, atos do dono.
+    encaminhamento: "D33 em DEPENDENCIAS-DO-DONO: o dono lê e aceita o contrato na Loja; o texto assinado deve ser guardado fora do Git."
+  - requisito: EMENDA-02
+    procurado: "especificação oficial dos serviços do Catálogo sem página publicada (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12; PARC-PAEX; PARC-SIPADE; Sicalc CONSOLIDAR54)"
+    onde_procurei:
+      - "https://apicenter.estaleiro.serpro.gov.br/documentacao/api-integra-contador/pt/catalogo_de_servicos/ (F-IC-CATALOGO)"
+      - "índice das 315 páginas (doc-integra-contador-indice-paginas.tsv): não há página para esses idServico"
+    resultado: "listados no catálogo (os dois primeiros grupos sem data de implantação; CONSOLIDAR54 com data de 15/10/2026) e sem página de especificação; as células ficam FONTE_OFICIAL_INDISPONIVEL"
+  - requisito: EMENDA-02
+    procurado: "campos de IBS e CBS na saída ou na entrada do PGDAS-D pela API do Integra Contador"
+    onde_procurei:
+      - "páginas pgdasd da documentação (serviços, dados de domínio, glossário, mensagens, changelog, exemplos de retorno)"
+    resultado: >
+      A especificação publicada (changelog de 2026-11-03) só acrescenta `folhasSalario` obrigatório para PA posterior a
+      10/2026. O domínio de tributos do PGDAS-D lista IRPJ, CSLL, COFINS, PIS, INSS/CPP, ICMS, IPI e ISS: nenhum código
+      de IBS ou CBS. O que a Receita informa (F-PGDASD-REFORMA-*) é que o PGDAS-D passa a determinar as alíquotas efetivas
+      de IBS e CBS dos documentos fiscais, sem dizer como a API as devolve.
+  - requisito: REQ-2
+    procurado: "relação oficial UF -> autorizador do BP-e para as UFs que não são MG, MS, MT, PR, SP ou RS"
+    onde_procurei:
+      - "sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html (só nomeia MG, MS, MT, PR, SP e RS/SVRS; da PB só o QR Code)"
+      - "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf (§3.8 descreve a SEFAZ virtual sem listar UFs)"
+    resultado: >
+      Nenhum documento do BP-e diz quais UFs a SVRS atende. O catálogo de endpoints fica só com MG, MS, MT, PR, SP e
+      RS (com os endereços que a página publica de forma coerente); emissão de outra UF é recusada em vez de supor a
+      SVRS. Dependência FONTE_OFICIAL_INDISPONIVEL na matriz do BP-e.
+    encaminhamento: "Confirmar com a SEFAZ da UF do emitente (ou ato do protocolo de cooperação) antes de cadastrar."
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços do BP-e (namespace, action e elemento de retorno)"
+    onde_procurei:
+      - "sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html"
+      - "MOC BP-e 1.00b Visão Geral §3.2.2, §3.4.1 e §13 ('digite o endereço desejado seguido do literal ?WSDL')"
+    resultado: >
+      O WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata
+      autorizador. O registro SOAP usa o que o MOC escreve (bpeDadosMsg, bpeResultMsg e o namespace dos exemplos
+      .../bpe/wsdl/BPeRecepcao e .../BPeRecepcaoEvento) e marca como não confirmado o que é inferido.
   - requisito: REQ-2
     procurado: "relação oficial UF -> autorizador da NFCom para as 23 UFs que não são MG, MS, MT ou RS"
     onde_procurei:
@@ -5184,3 +5891,53 @@ nao_encontrado:
       O WSDL fica no host da SVRS, atrás de TLS com certificado de cliente; o envelope segue os exemplos do §3.4.1
       e os nomes de serviço e método de §4.2 a §5 (app.core.servicos_soap, procedência nao_confirmado).
     encaminhamento: "Ler o WSDL com o certificado do emitente no credenciamento em homologação."
+  - requisito: E17.2
+    procurado: "WSDL dos serviços da NF3e (NF3eRecepcaoSinc, NF3eConsulta, NF3eRecepcaoEvento) para confirmar namespace, action e elemento de retorno"
+    onde_procurei:
+      - "https://nf3e-homologacao.svrs.rs.gov.br/ws/nf3eRecepcaoSinc/nf3eRecepcaoSinc.asmx?wsdl (HTTP 403 sem certificado de cliente, 2026-12-13)"
+      - "https://hnf3e.fazenda.mg.gov.br/nf3e/services/NF3eRecepcaoSinc?wsdl (aperto de mão TLS recusado, 2026-12-13)"
+      - "https://hom.nf3e.sefaz.ms.gov.br/ws/NF3eRecepcaoSinc?wsdl (conexão encerrada, 2026-12-13)"
+      - "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos (o pacote de schemas não traz WSDL)"
+    resultado: >
+      FONTE_OFICIAL_INDISPONIVEL: os WSDL exigem certificado de cliente ICP-Brasil e não foram lidos. Serviço,
+      método, SOAP 1.2, nf3eDadosMsg/nf3eResultMsg e compactação vêm do MOC NF3e 1.00a (Visão Geral §3.2, §3.4.1,
+      §4.3, §4.5 e §5); o namespace http://www.portalfiscal.inf.br/nf3e/wsdl/<NomeServiço> segue a forma do
+      exemplo do §3.4.1 e fica `nao_confirmado` em app/core/servicos_soap.py, com a pendência escrita.
+  - requisito: E17.2
+    procurado: "relação oficial das UFs que autorizam a NF3e na SVRS (além do RS) e a URL de QR Code de MS e PR"
+    onde_procurei:
+      - "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos (autorizadores MG, MS, MT, PR, RS/SVRS e SC só para QR Code)"
+      - "MOC NF3e 1.00a, Visão Geral, §9.2 (remete ao Portal Nacional da NF3e para os endereços por UF)"
+    resultado: >
+      FONTE_OFICIAL_INDISPONIVEL: a página não liga as demais UFs à SVRS; o QR Code de MS repete a URL do WSDL do
+      NF3eRecepcaoSinc e o de PR não existe. A emissão fica restrita às UFs com endpoint e QR Code publicados
+      (MG, MT e RS); as demais recusam com erro estável antes de qualquer chamada.
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços da DC-e (namespace, action e elemento de retorno do envelope SOAP)"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf (§4.2.2 e §5: só dceDadosMsg e os nomes dos métodos)"
+    resultado: >
+      O WSDL fica no host do autorizador, atrás de TLS com certificado de cliente, e este lote não contata autorizador.
+      O registro SOAP usa o que o manual escreve (SOAP 1.2, document/literal, dceDadosMsg, serviço e método) e marca
+      como não confirmado o namespace http://www.portalfiscal.inf.br/dce/wsdl/<serviço> e o elemento de retorno.
+    encaminhamento: "Ler o ?wsdl com o certificado de homologação do emitente antes da primeira transmissão real."
+  - requisito: REQ-2
+    procurado: "URL de consulta por chave (urlChave do infDCeSupl) da DC-e"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html (só a linha QRCode)"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DCe-Anexo-II-Especificaes-Tcnicas-da-DACE-e-QR-Code.pdf"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Anexo-I-Leiaute-DC-e-e-Regras-de-Validao.pdf (ZX03 sem regra)"
+    resultado: >
+      Nenhuma fonte publica o urlChave. O motor grava o endereço de consulta do QR Code da página oficial (o mesmo
+      portal de consulta da chave, Visão Geral §6.1); não há regra de validação do ZX03 no Anexo I nem na NT 2024.001.
+    encaminhamento: "Confirmar com o Portal da DC-e se o urlChave tem endereço próprio."
+  - requisito: REQ-2
+    procurado: "relação das UFs aderentes à DC-e e data de início por UF (regras B07-30, rejeição 315, e J02b)"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html (um 'Ambiente Nacional da DCe', sem UFs)"
+      - "sources/oficiais/insumos-2026-12-03/dce/ (manual, anexos e NT 2024.001 v1.40)"
+    resultado: >
+      Nenhuma fonte lista as UFs nem as datas de início. O motor aceita a UF do emitente e deixa ao autorizador as
+      rejeições 410 (UF não atendida) e 315 (emissão anterior ao início na UF).
+    encaminhamento: "Confirmar com o Portal da DC-e ou com a SEFAZ da UF do emitente."

@@ -409,6 +409,10 @@ async def test_rota_do_cte_recusa_antes_do_certificado_do_numero_e_da_rede(
         assert "certificado" in resposta.text.lower() and "rejeição" not in resposta.text
 
 
+def _com_chave(cabecalho: dict[str, str]) -> dict[str, str]:
+    return {**cabecalho, "Idempotency-Key": f"rtc-{uuid.uuid4().hex}"}
+
+
 @pytest.mark.parametrize("sufixo", ["", "/emitir"])
 async def test_rota_do_simplificado_junta_as_recusas_de_todas_as_entregas(
     cliente, sem_certificado, sessao_db, sufixo
@@ -421,14 +425,17 @@ async def test_rota_do_simplificado_junta_as_recusas_de_todas_as_entregas(
             for n, grupo in enumerate((item(c_class_trib="000999"), item(), item(**ERRADO)), 1)
         ]
     )
-    resposta = await cliente.post(rota, json=corpo, headers=sem_certificado)
+    # As duas rotas do Simplificado exigem `Idempotency-Key`: uma chave nova por chamada.
+    resposta = await cliente.post(rota, json=corpo, headers=_com_chave(sem_certificado))
     assert resposta.status_code == 422, resposta.text
     assert [(d["item"], d["regra"].rsplit(" ", 1)[1]) for d in resposta.json()["detalhes"]] == [
         (1, "312"),
         (3, "314"),
     ]
     await _nada_gravado(sessao_db)
-    resposta = await cliente.post(rota, json=ctesimp_comum.pedido(), headers=sem_certificado)
+    resposta = await cliente.post(
+        rota, json=ctesimp_comum.pedido(), headers=_com_chave(sem_certificado)
+    )
     assert "certificado" in resposta.text.lower() and "rejeição" not in resposta.text
 
 

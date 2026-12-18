@@ -27,8 +27,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado
 from app.mdfe import documento, rodoviario
 from app.mdfe.gerador import DadosMDFe, Descarga, Emitente, MunicipioCarregamento
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave, normalizar_chave
 
 #: `TUf` do MDF-e: as 27 UFs e `EX` (exterior).
 UF = Literal[
@@ -38,8 +40,7 @@ UF = Literal[
 #: `TPlaca`, com as âncoras que o XSD aplica implicitamente.
 Placa = Annotated[str, Field(pattern=r"^([A-Z]{2,3}[0-9]{4}|[A-Z]{3,4}[0-9]{3}|[A-Z0-9]{7})$")]
 Cpf = Annotated[str, Field(pattern=r"^[0-9]{11}$")]
-#: `TCnpj`/`TCnpjOpc` preenchido: numérico ou alfanumérico (12 posições e 2 dígitos).
-Cnpj = Annotated[str, Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")]
+#: `TCnpj`/`TCnpjOpc` preenchido: numérico ou alfanumérico (12 posições e 2 dígitos), da função comum.
 Rntrc = Annotated[str, Field(pattern=r"^[0-9]{8}$")]
 Nome = Annotated[str, Field(min_length=2, max_length=60)]
 #: `TDec_1302`: até 13 inteiros e 2 decimais, zero aceito.
@@ -366,7 +367,8 @@ class ModalRodoviarioIn(_Modal):
 
 
 class EmitenteIn(BaseModel):
-    cnpj: str = Field(min_length=14, max_length=14)
+    #: CNPJ (alfanumérico aceito); máscara e minúscula viram a forma canônica.
+    cnpj: CnpjNormalizado = Field(min_length=14, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
     ie: str = Field(min_length=2, max_length=14)
     municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
@@ -414,10 +416,11 @@ class DescargaIn(BaseModel):
     @field_validator("chaves_nfe", "chaves_cte")
     @classmethod
     def _chaves_validas(cls, valor: tuple[str, ...]) -> tuple[str, ...]:
-        for chave in valor:
-            if len(chave) != 44 or not chave.isdigit():
-                raise ValueError("cada chave de CT-e ou NF-e deve ter 44 dígitos")
-        return valor
+        canonicas = tuple(normalizar_chave(chave) for chave in valor)
+        for chave in canonicas:
+            if not forma_chave(chave):
+                raise ValueError(f"cada chave de CT-e ou NF-e: {MENSAGEM_CHAVE_INVALIDA}")
+        return canonicas
 
     @model_validator(mode="after")
     def _ao_menos_um_documento(self) -> DescargaIn:
@@ -559,7 +562,7 @@ class MDFeIn(BaseModel):
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     emitente: EmitenteIn
     uf_inicio: str = Field(min_length=2, max_length=2)
     uf_fim: str = Field(min_length=2, max_length=2)

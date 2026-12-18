@@ -70,6 +70,7 @@ MOTOR = Motor(
     ler=leitura_mdfe.ler,
     cstat_consumo_indevido=dfe.CSTAT_CONSUMO_INDEVIDO,
     espera_consumo_indevido=ESPERA_CONSUMO_INDEVIDO,
+    leiaute_cnpj_numerico=dfe.LEIAUTE,
 )
 
 __all__ = ["DOCUMENTO", "ESPERA_CONSUMO_INDEVIDO", "MOTOR", "interpretar_retorno"]

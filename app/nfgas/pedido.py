@@ -22,21 +22,21 @@ from typing import Annotated, Literal
 
 from pydantic import Discriminator, Field, Tag, model_validator
 
-from app.contrato_v2.grupos import Centavos, Estrito, Ppm
+from app.contrato_v2.grupos import Centavos, Estrito, Ppm, PpmMva
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
-from app.dfe_servicos.ibscbs import Coletor, IbsCbsIn, IbsCbsTotIn, TotaisIbsCbs
+from app.dfe_servicos.ibscbs import Coletor, IbsCbsDfeIn, IbsCbsTotDfeIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
-    CHAVE_DFE,
     AgregadoraIn,
     AutXmlIn,
     CompraGovIn,
     Data,
     DestIn,
-    EnderecoIn,
+    EnderecoDfeIn,
     InfAdicIn,
     PagAntecipadoIn,
     PgtoVincIn,
@@ -53,6 +53,7 @@ from app.nfgas.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
@@ -144,13 +145,14 @@ CBENEF = r"^([!-ÿ]{8}|[!-ÿ]{10})$"
 
 
 class EmitenteNFGasIn(Estrito):
-    """Grupo `emit` (IE obrigatória, G13). CNPJ numérico: a chave deste motor não monta CNPJ alfanumérico."""
+    """Grupo `emit` (IE obrigatória, G13). CNPJ com letras aceito: o MOC traz o DV do CNPJ e da chave alfanuméricos (Visão
+    Geral, "Cálculo do dígito verificador do CNPJ Alfanumérico" e da chave de acesso)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
-    enderEmit: EnderecoIn
+    enderEmit: EnderecoDfeIn
     ISUFEmit: str | None = Field(default=None, pattern=r"^[0-9]{8,9}$")
 
 
@@ -180,7 +182,7 @@ class InstalacaoIn(Estrito):
     codRoteiroLeitura: str | None = Field(default=None, min_length=2, max_length=100)
 
 
-class MedidorIn(Estrito):
+class MedidorNFGasIn(Estrito):
     """`gMed`: equipamento de medição (`nMed`, atributo), datas e leituras."""
 
     nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
@@ -195,7 +197,7 @@ class MedidorIn(Estrito):
     descPontoCons: str | None = Field(default=None, min_length=2, max_length=60)
 
 
-class TarifaIn(Estrito):
+class TarifaNFGasIn(Estrito):
     dIniTarif: Data
     dFimTarif: Data | None = None
     nAto: str = Field(min_length=4, max_length=4)
@@ -204,7 +206,7 @@ class TarifaIn(Estrito):
     vTarifAplic_dec: str = Field(pattern=r"^[0-9]{1,9}(\.[0-9]{1,8})?$")
 
 
-class MedidaIn(Estrito):
+class MedidaNFGasIn(Estrito):
     """`gMedida` (`TMedida` da NFGás): unidade (1, m³) e o valor medido."""
 
     uMed: Literal["1"]
@@ -219,15 +221,15 @@ class VolumeContratadoIn(Estrito):
     qUnidContrat_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{1,6})?$")
 
 
-class MedicaoIn(Estrito):
+class MedicaoNFGasIn(Estrito):
     nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
     nContrat: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-9]|20)$")
-    gMedida: MedidaIn | None = None
+    gMedida: MedidaNFGasIn | None = None
     tpMotNaoLeitura: Literal["1", "2", "3"] | None = None
     xMotNaoLeitura: str | None = Field(default=None, min_length=1, max_length=200)
 
     @model_validator(mode="after")
-    def _uma_escolha(self) -> MedicaoIn:
+    def _uma_escolha(self) -> MedicaoNFGasIn:
         if (self.gMedida is None) == (self.tpMotNaoLeitura is None) or (
             self.xMotNaoLeitura is not None and self.tpMotNaoLeitura is None
         ):
@@ -239,7 +241,7 @@ class MedicaoIn(Estrito):
 
 class ProdNFGasIn(Estrito):
     indOrigemQtd: Literal["1", "2", "3", "4", "5", "6", "7", "8"]
-    gMedicao: MedicaoIn | None = None
+    gMedicao: MedicaoNFGasIn | None = None
     cProd: str = Field(min_length=1, max_length=60)
     xProd: str = Field(min_length=1, max_length=120)
     cClass: str = Field(pattern=r"^[0-9]{7}$")
@@ -271,7 +273,7 @@ def _juntos(rotulo: str, *campos: object) -> None:
         raise ValueError(f"{rotulo}: os campos do grupo vão juntos (sequência opcional do XSD)")
 
 
-class Icms00In(Estrito):
+class Icms00NFGasIn(Estrito):
     CST: Literal["00"]
     vBC_cents: Centavos
     pICMS_ppm: Ppm
@@ -280,7 +282,7 @@ class Icms00In(Estrito):
     vFCP_cents: Centavos | None = None
 
     @model_validator(mode="after")
-    def _fcp(self) -> Icms00In:
+    def _fcp(self) -> Icms00NFGasIn:
         _juntos("ICMS00 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
         return self
 
@@ -296,7 +298,7 @@ class Icms40In(Estrito):
         return self
 
 
-class Icms90In(Estrito):
+class Icms90NFGasIn(Estrito):
     CST: Literal["90"]
     vBC_cents: Centavos | None = None
     pICMS_ppm: Ppm | None = None
@@ -307,7 +309,7 @@ class Icms90In(Estrito):
     vFCP_cents: Centavos | None = None
 
     @model_validator(mode="after")
-    def _grupos(self) -> Icms90In:
+    def _grupos(self) -> Icms90NFGasIn:
         _juntos("ICMS90 vBC, pICMS e vICMS", self.vBC_cents, self.pICMS_ppm, self.vICMS_cents)
         _juntos("ICMS90 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
         _juntos("ICMS90 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
@@ -325,7 +327,7 @@ class Icms10In(Estrito):
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
     modBCST: Literal["0", "1", "2"]
-    pMVAST_ppm: Ppm | None = None
+    pMVAST_ppm: PpmMva | None = None
     vBCST_cents: Centavos
     pICMSST_ppm: Ppm
     vICMSST_cents: Centavos
@@ -339,7 +341,7 @@ class Icms10In(Estrito):
         return self
 
 
-class Icms20In(Estrito):
+class Icms20NFGasIn(Estrito):
     """Tributada com redução de base de cálculo."""
 
     CST: Literal["20"]
@@ -353,13 +355,13 @@ class Icms20In(Estrito):
     vFCP_cents: Centavos | None = None
 
     @model_validator(mode="after")
-    def _sequencias(self) -> Icms20In:
+    def _sequencias(self) -> Icms20NFGasIn:
         _juntos("ICMS20 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
         _juntos("ICMS20 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
         return self
 
 
-class Icms51In(Estrito):
+class Icms51NFGasIn(Estrito):
     """Tributação com diferimento: o XSD não tem sequência opcional além do `cBenef`."""
 
     CST: Literal["51"]
@@ -372,7 +374,7 @@ class Icms51In(Estrito):
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
 
-class Icms60In(Estrito):
+class Icms60NFGasIn(Estrito):
     """ICMS cobrado anteriormente por ST: ou o grupo do ST retido, ou o da base efetiva (escolha do XSD)."""
 
     CST: Literal["60"]
@@ -391,7 +393,7 @@ class Icms60In(Estrito):
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
     @model_validator(mode="after")
-    def _escolha(self) -> Icms60In:
+    def _escolha(self) -> Icms60NFGasIn:
         retido = (self.vBCSTRet_cents, self.pICMSSTRet_ppm, self.vICMSSTRet_cents)
         efetivo = (
             self.pRedBCEfet_ppm,
@@ -439,7 +441,7 @@ class Icms70In(Estrito):
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
     modBCST: Literal["0", "1", "2"]
-    pMVAST_ppm: Ppm | None = None
+    pMVAST_ppm: PpmMva | None = None
     pRedBCST_ppm: Ppm | None = None
     vBCST_cents: Centavos
     pICMSST_ppm: Ppm
@@ -475,14 +477,14 @@ class IcmsPrevistoIn(Estrito):
     vICMSPrevisto_cents: Centavos
 
 
-class PisIn(Estrito):
+class PisNFGasIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pPIS_ppm: Ppm
     vPIS_cents: Centavos
 
 
-class CofinsIn(Estrito):
+class CofinsNFGasIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pCOFINS_ppm: Ppm
@@ -517,19 +519,19 @@ class ImpostoNFGasIn(Estrito):
     """`TImp`: `orig` com um grupo de ICMS, ou `indSemCST` (escolha do XSD); `IBSCBS` obrigatório."""
 
     orig: Literal["0", "1", "2", "3", "4", "5", "6", "7", "8"] | None = None
-    ICMS00: Icms00In | None = None
+    ICMS00: Icms00NFGasIn | None = None
     ICMS10: Icms10In | None = None
-    ICMS20: Icms20In | None = None
+    ICMS20: Icms20NFGasIn | None = None
     ICMS40: Icms40In | None = None
-    ICMS51: Icms51In | None = None
-    ICMS60: Icms60In | None = None
+    ICMS51: Icms51NFGasIn | None = None
+    ICMS60: Icms60NFGasIn | None = None
     ICMS70: Icms70In | None = None
-    ICMS90: Icms90In | None = None
+    ICMS90: Icms90NFGasIn | None = None
     gICMSPrevistoPagtoAntecip: IcmsPrevistoIn | None = None
     indSemCST: Literal["1"] | None = None
-    IBSCBS: IbsCbsIn
-    PIS: PisIn | None = None
-    COFINS: CofinsIn | None = None
+    IBSCBS: IbsCbsDfeIn
+    PIS: PisNFGasIn | None = None
+    COFINS: CofinsNFGasIn | None = None
     retTrib: RetTribIn | None = None
     TxReg: TaxaRegulatoriaIn | None = None
 
@@ -569,9 +571,9 @@ class DetNFGasIn(Estrito):
     """Item do faturamento normal (`det/gNormal`)."""
 
     #: Item de devolução ou de ajuste aponta a NFGás anterior (atributos de `det`, G48 e G56).
-    chNFGasAnt: str | None = Field(default=None, pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
+    chNFGasAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
-    gTarif: list[TarifaIn] | None = Field(default=None, max_length=20)
+    gTarif: list[TarifaNFGasIn] | None = Field(default=None, max_length=20)
     prod: ProdNFGasIn
     imposto: ImpostoNFGasIn
     gProcRef: ProcRefIn | None = None
@@ -581,7 +583,7 @@ class DetNFGasIn(Estrito):
 class DetAgregadoraNFGasIn(Estrito):
     """Item do faturamento agregador (`det/gAgregadora`, tpFat 3): a NFGás agregada (`chNFGasAnt`, G49) e o valor dela."""
 
-    chNFGasAnt: str | None = Field(default=None, pattern=CHAVE_DFE)
+    chNFGasAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     gAgregadora: AgregadoraIn
 
@@ -600,33 +602,35 @@ ItemNFGas = Annotated[
 ]
 
 
-class NFPapelIn(Estrito):
+class NFPapelNFGasIn(Estrito):
     """`gSub/gNF`: a NF em papel (convênio 115) que a NFGás de substituição troca."""
 
-    CNPJ: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJ: Cnpj
     serie: str = Field(min_length=1, max_length=3, pattern=r"^\S(.*\S)?$")
     nNF: str = Field(pattern=r"^[1-9][0-9]{0,8}$")
     CompetEmis: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
     CompetApur: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
     #: 32 bytes em base64 (`xs:base64Binary` de comprimento 32).
-    hash115: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+/]{43}=$")
+    hash115: str | None = Field(
+        default=None, min_length=44, max_length=44, pattern=r"^[A-Za-z0-9+/]+=$"
+    )
 
 
-class SubstituicaoIn(Estrito):
+class SubstituicaoNFGasIn(Estrito):
     """`gSub`: a NFGás (`chNFGas`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."""
 
-    chNFGas: str | None = Field(default=None, pattern=CHAVE_DFE)
-    gNF: NFPapelIn | None = None
+    chNFGas: ChaveDeAcesso | None = None
+    gNF: NFPapelNFGasIn | None = None
     motSub: Literal["01", "02", "03", "04", "05", "06"]
 
     @model_validator(mode="after")
-    def _uma_origem(self) -> SubstituicaoIn:
+    def _uma_origem(self) -> SubstituicaoNFGasIn:
         if (self.chNFGas is None) == (self.gNF is None):
             raise ValueError("gSub: informe exatamente um de chNFGas e gNF")
         return self
 
 
-class IcmsTotIn(Estrito):
+class IcmsTotNFGasIn(Estrito):
     vBC_cents: Centavos
     vICMS_cents: Centavos
     vICMSDeson_cents: Centavos
@@ -641,17 +645,17 @@ class TotalNFGasIn(Estrito):
 
     vProd_cents: Centavos
     vProdLiq_cents: Centavos | None = None
-    ICMSTot: IcmsTotIn
+    ICMSTot: IcmsTotNFGasIn
     vCOFINS_cents: Centavos
     vPIS_cents: Centavos
     vTxReg_cents: Centavos
     vNF_cents: Centavos
     vRetTribTot: RetTribTotIn = RetTribTotIn()
-    IBSCBSTot: IbsCbsTotIn
+    IBSCBSTot: IbsCbsTotDfeIn
     vTotDFe_cents: Centavos | None = None
 
 
-class FaturaIn(Estrito):
+class FaturaNFGasIn(Estrito):
     """`gFat` (obrigatório no faturamento normal, G167, rejeição 270)."""
 
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
@@ -663,12 +667,12 @@ class FaturaIn(Estrito):
     codDebAuto: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
     codBanco: str | None = Field(default=None, min_length=3, max_length=5)
     codAgencia: str | None = Field(default=None, min_length=1, max_length=10)
-    enderCorresp: EnderecoIn | None = None
+    enderCorresp: EnderecoDfeIn | None = None
     gPIX: PixIn | None = None
     infAdFat: str | None = Field(default=None, min_length=1, max_length=5000)
 
     @model_validator(mode="after")
-    def _debito(self) -> FaturaIn:
+    def _debito(self) -> FaturaNFGasIn:
         banco = self.codBanco is not None or self.codAgencia is not None
         if (self.codDebAuto is not None) == banco or (
             banco and (self.codBanco is None or self.codAgencia is None)
@@ -677,7 +681,7 @@ class FaturaIn(Estrito):
         return self
 
 
-class ConsumoIn(Estrito):
+class ConsumoNFGasIn(Estrito):
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
     uMed: Literal["1"]
     qtdDias: str = Field(pattern=r"^[0-9]{2,4}$")
@@ -686,19 +690,19 @@ class ConsumoIn(Estrito):
     vFat_dec: str = Field(pattern=MEDIDA)
 
 
-class HistoricoIn(Estrito):
+class HistoricoNFGasIn(Estrito):
     xHistorico: str = Field(min_length=2, max_length=60)
-    gCons: list[ConsumoIn] = Field(min_length=1, max_length=13)
+    gCons: list[ConsumoNFGasIn] = Field(min_length=1, max_length=13)
     medMensal_dec: str = Field(pattern=MEDIDA)
 
 
-class AgenciaIn(Estrito):
+class AgenciaNFGasIn(Estrito):
     """`gAgencia` (obrigatório no faturamento normal e agregado, rejeição 271)."""
 
     nomeAgenciaAtend: str | None = Field(default=None, min_length=2, max_length=60)
     enderAgenciaAtend: str | None = Field(default=None, min_length=2, max_length=200)
     sitioAgenciaAtend: str | None = Field(default=None, min_length=2, max_length=200)
-    gHistCons: list[HistoricoIn] = Field(min_length=1, max_length=5)
+    gHistCons: list[HistoricoNFGasIn] = Field(min_length=1, max_length=5)
     infAdReg: str | None = Field(default=None, min_length=1, max_length=5000)
 
 
@@ -708,15 +712,15 @@ class DocumentoNFGasIn(Estrito):
     ide: IdeNFGasIn
     dest: DestIn
     instalacao: InstalacaoIn | None = None
-    gSub: SubstituicaoIn | None = None
+    gSub: SubstituicaoNFGasIn | None = None
     gVolContrat: list[VolumeContratadoIn] | None = Field(default=None, max_length=20)
-    gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
+    gMed: list[MedidorNFGasIn] | None = Field(default=None, max_length=99)
     det: list[ItemNFGas] = Field(min_length=1, max_length=990)
     total: TotalNFGasIn
     #: Vinculação com a transação de pagamento iniciada antes da emissão (NT 2026.001 v1.01 §2).
     pgtoVinc: PgtoVincIn | None = None
-    gFat: FaturaIn | None = None
-    gAgencia: AgenciaIn | None = None
+    gFat: FaturaNFGasIn | None = None
+    gAgencia: AgenciaNFGasIn | None = None
     autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
     infAdic: InfAdicIn | None = None
 
@@ -787,7 +791,7 @@ def _conferir_substituicao(
             ano_minimo=2026,
             ano_atual=ano_atual,
         )
-        if valida and grupo.chNFGas[6:20] != emitente.CNPJ:
+        if valida and cnpj_da_chave(grupo.chNFGas) != emitente.CNPJ:
             erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub.chNFGas", regra=regra_cnpj)
     elif grupo.gNF is not None and grupo.gNF.CNPJ != emitente.CNPJ:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub.gNF.CNPJ", regra=regra_cnpj)
@@ -927,7 +931,7 @@ def _conferir_cabecalho(
             ano_atual=ano_atual,
             item=n,
         )
-        if valida and item.chNFGasAnt[6:20] != emitente.CNPJ:
+        if valida and cnpj_da_chave(item.chNFGasAnt) != emitente.CNPJ:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,

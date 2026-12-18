@@ -18,7 +18,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.consumidores import contexto as contexto_consumidor
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ratelimit import (
     ArmazenamentoContagem,
     ArmazenamentoMemoria,
@@ -89,7 +88,14 @@ class EmissaoCota:
 
 
 async def exigir_cota(cota: EmissaoCota, tenant_id: str) -> None:
-    """Conta a emissão; cota excedida (429) ou limitador fora (503) no vocabulário do catálogo."""
+    """Conta a emissão na cota e traduz a recusa em erro do catálogo (429 `COTA_EXCEDIDA`, 503 `LIMITADOR_INDISPONIVEL`).
+
+    Ordem na rota de emissão: **depois** da repetição pela `Idempotency-Key` (devolver o gravado, ou recusar o corpo
+    diferente, não gasta cota nem é barrado por ela: o retry legítimo depois de a cota esgotar continua devolvendo a
+    nota) e **antes** da produção, do número, do certificado e da rede.
+    """
+    from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+
     try:
         await cota.verificar(tenant_id)
     except CotaDeEmissaoExcedida as exc:
@@ -100,7 +106,10 @@ async def exigir_cota(cota: EmissaoCota, tenant_id: str) -> None:
     except LimitadorIndisponivel as exc:
         raise ErroDeCliente(
             CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=f"não foi possível contar a cota de emissão; repita em {exc.retry_after_s}s",
+            detalhe=(
+                "não foi possível contar a cota de emissão e a política é falhar fechada: "
+                f"repita em {exc.retry_after_s}s"
+            ),
         ) from exc
 
 

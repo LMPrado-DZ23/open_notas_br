@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
-from app.db.models.enums import StatusFatura, StatusLote
+from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
 
 
@@ -42,6 +42,7 @@ class SessaoFalsa:
         self.adicionados: list = []
         self.flushes = 0
         self.rollbacks = 0
+        self.commits = 0
         self.executadas: list = []
 
     def add(self, objeto: object) -> None:
@@ -55,6 +56,9 @@ class SessaoFalsa:
             if getattr(objeto, "id", None) is None:
                 objeto.id = uuid.uuid4()
 
+    async def commit(self) -> None:
+        self.commits += 1
+
     async def rollback(self) -> None:
         self.rollbacks += 1
 
@@ -66,8 +70,8 @@ class SessaoFalsa:
         self.executadas.append(consulta)
         return ResultadoFalso(self._existente)
 
-    def begin_nested(self) -> SavepointFalso:
-        return SavepointFalso(self)
+    def __contains__(self, _objeto: object) -> bool:
+        return False  # objetos soltos: nada a reler depois do rollback
 
 
 class ResultadoTrava:
@@ -75,21 +79,6 @@ class ResultadoTrava:
 
     def scalar_one_or_none(self) -> bool:
         return True
-
-
-class SavepointFalso:
-    """SAVEPOINT por linha: o rollback conta, mas não derruba o resto da transação."""
-
-    def __init__(self, sessao: SessaoFalsa) -> None:
-        self._sessao = sessao
-
-    async def __aenter__(self) -> SavepointFalso:
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb) -> bool:
-        if exc_type is not None:
-            self._sessao.rollbacks += 1
-        return False
 
 
 def _job() -> BatchJob:
@@ -213,7 +202,15 @@ class TestProcessar:
 
 class TestProcessarLinha:
     async def test_chave_ja_autorizada_nao_reemite(self, monkeypatch) -> None:
-        fatura = SimpleNamespace(id=uuid.uuid4(), status=StatusFatura.AUTORIZADA)
+        fatura = SimpleNamespace(
+            id=uuid.uuid4(),
+            status=StatusFatura.AUTORIZADA,
+            tipo_documento=TipoDocumento.NFSE,
+            valor_servico="10.00",
+            descricao_servico="servico",
+            tomador_nome="Tomador",
+            tomador_documento="11222333000181",
+        )
         sessao = SessaoFalsa(existente=fatura)
         chamou: list = []
 
@@ -247,7 +244,7 @@ class TestProcessarLinha:
         assert desfecho["chave"] == documento.chave
         assert sessao.adicionados, "fatura nova precisa ser adicionada à sessão"
 
-    async def test_erro_na_linha_vira_falha_e_usa_savepoint(self, monkeypatch) -> None:
+    async def test_erro_na_linha_vira_falha_e_desfaz_so_a_linha(self, monkeypatch) -> None:
         """A falha de uma linha não pode derrubar a transação inteira (nem as linhas anteriores)."""
         sessao = SessaoFalsa()
 
@@ -261,7 +258,7 @@ class TestProcessarLinha:
 
         assert processado.relatorio[0]["status"] == "falhou"
         assert "SEFIN recusou" in processado.relatorio[0]["erro"]
-        assert sessao.rollbacks == 1, "o SAVEPOINT da linha deve ser desfeito"
+        assert sessao.rollbacks == 1, "a transação da linha deve ser desfeita"
         assert processado.status is StatusLote.PARCIAL
 
 

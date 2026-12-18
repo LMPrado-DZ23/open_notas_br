@@ -25,7 +25,7 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cte/schemas.py", "self.emitente"),
     # Pagamento do evento 110116 do MDF-e (`infPag`): submodelo sem ambiente.
     ("app/api/v1/transportes_eventos_mdfe.py", "item"),
-    ("app/api/v1/transportes_eventos_mdfe.py", "pedido.pagamento"),
+    ("app/api/v1/transportes_eventos_mdfe.py", "self.pagamento"),
     # Submodelos do pedido do CT-e Simplificado (entregas, documentos, pessoas, carga e impostos).
     ("app/ctesimp/schemas.py", "self.inicio"),
     ("app/ctesimp/schemas.py", "self.fim"),

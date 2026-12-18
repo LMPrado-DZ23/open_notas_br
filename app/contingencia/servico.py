@@ -2,11 +2,18 @@
 
 Sempre por tenant + chave: nenhuma consulta procura chave global (isolamento entre tenants). A linha nasce junto
 com o documento — no mesmo commit — para não existir documento em contingência sem prazo registrado.
+
+**Envio em voo.** Antes da rede a linha é marcada (`reservar_envio`) e confirmada: `sem_confirmacao`, com `EM_VOO` no
+motivo e o prazo da reserva em `proxima_tentativa`, a mesma coluna que o worker da NFC-e usa para a reserva dele. Nada
+fica travado enquanto o autorizador não responde; quem chega com o envio vigente recebe `IDEMPOTENCIA_EM_ANDAMENTO`, e
+quem chega depois de vencido consulta a chave antes de reenviar. O instante gravado é a identidade do dono, como em
+`app/core/retorno_de_evento.py`.
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
@@ -14,7 +21,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
+from app.core import retorno_de_evento
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_EPEC_RECUSADO,
@@ -26,11 +35,19 @@ from app.db.models.contingencia import (
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
+#: `ultimo_motivo` da linha marcada antes da rede; todo desfecho o troca.
+EM_VOO = "transmissão em andamento: aguardando o autorizador"
+#: `epec_motivo` da linha enquanto o EPEC está na rede. O estado da linha não muda: EPEC não é autorização da nota.
+EPEC_EM_VOO = "EPEC em andamento: aguardando a resposta do autorizador"
+#: Por quanto tempo o envio da rota fica reservado: o mesmo da reserva do evento. Cobre a consulta da chave e o envio,
+#: cada um com timeout de 30 s e sem nova tentativa.
+RESERVA_DO_ENVIO = retorno_de_evento.RESERVA_DO_EVENTO
+
 
 class ContingenciaOut(BaseModel):
     """Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."""
 
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     modelo: str
     tp_emis: str = Field(description="tpEmis do XML (faz parte da chave de acesso)")
     modalidade: str = Field(description="SVC-AN, SVC-RS, SVC-SP, EPEC, FS-DA ou off-line")
@@ -158,7 +175,8 @@ async def obter(
         DocumentoContingencia.chave == chave,
     )
     if para_atualizar:
-        consulta = consulta.with_for_update()
+        # `populate_existing`: depois da rede o objeto da sessão é de antes dela; vale o que está gravado agora.
+        consulta = consulta.with_for_update().execution_options(populate_existing=True)
     linha: DocumentoContingencia | None = await sessao.scalar(consulta)
     return linha
 
@@ -220,6 +238,8 @@ def anotar_duplicidade(linha: DocumentoContingencia, *, cstat: str, motivo: str 
 
 def anotar_autorizada_por_consulta(linha: DocumentoContingencia) -> None:
     """O documento recebeu protocolo por consulta/reconciliação: a linha passa a autorizada."""
+    if linha.ultimo_motivo == EM_VOO:
+        linha.ultimo_motivo = None
     linha.status = STATUS_AUTORIZADA
     linha.autorizado_em = datetime.now(UTC)
 
@@ -230,6 +250,86 @@ def anotar_sem_confirmacao(linha: DocumentoContingencia, *, motivo: str) -> None
     linha.status = STATUS_SEM_CONFIRMACAO
     linha.ultimo_cstat = None
     linha.ultimo_motivo = motivo[:500] or None
+
+
+@dataclass(frozen=True, slots=True)
+class EnvioReservado:
+    """O envio em voo: o dono (o prazo gravado) e o que a linha era, para voltar a ser se nada sair."""
+
+    dono: datetime
+    status: str
+    ultimo_motivo: str | None
+    proxima_tentativa: datetime | None
+
+
+def envio_vigente(linha: DocumentoContingencia) -> bool:
+    """Há um envio desta linha em voo (a transmissão, da rota ou do worker, ou o EPEC) dentro do prazo da reserva."""
+    transmissao = linha.status == STATUS_SEM_CONFIRMACAO and linha.ultimo_motivo == EM_VOO
+    return (
+        (transmissao or linha.epec_motivo == EPEC_EM_VOO)
+        and linha.proxima_tentativa is not None
+        and linha.proxima_tentativa > retorno_de_evento.agora()
+    )
+
+
+def exigir_sem_envio_vigente(linha: DocumentoContingencia) -> None:
+    if envio_vigente(linha):
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=(
+                "este documento já está sendo transmitido por outra requisição; nada foi reenviado. Repita o mesmo "
+                "pedido em instantes para ver o desfecho"
+            ),
+        )
+
+
+def reservar_envio(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReservado:
+    """Marca o envio em voo (sem commit). Se o processo cair, a linha já diz que o desfecho não é conhecido."""
+    reservado = EnvioReservado(
+        dono=ate,
+        status=linha.status,
+        ultimo_motivo=linha.ultimo_motivo,
+        proxima_tentativa=linha.proxima_tentativa,
+    )
+    linha.status = STATUS_SEM_CONFIRMACAO
+    linha.ultimo_motivo = EM_VOO
+    linha.proxima_tentativa = ate
+    return reservado
+
+
+def e_dono(linha: DocumentoContingencia, dono: datetime) -> bool:
+    """A linha relida ainda é desta tentativa? Só o dono grava recusa, dúvida ou espera."""
+    return linha.proxima_tentativa == dono
+
+
+def desfazer_envio(linha: DocumentoContingencia, reservado: EnvioReservado) -> None:
+    """Nada saiu (ou a consulta não deu desfecho): a linha volta a ser o que era."""
+    linha.status = reservado.status
+    linha.ultimo_motivo = reservado.ultimo_motivo
+    linha.proxima_tentativa = reservado.proxima_tentativa
+
+
+def reservar_epec(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReservado:
+    """Marca o EPEC em voo (sem commit); `ultimo_motivo` guarda o `epec_motivo` de antes.
+
+    Documento com EPEC não está na fila do worker: fora do envio, `proxima_tentativa` é sempre nula.
+    """
+    reservado = EnvioReservado(
+        dono=ate,
+        status=linha.status,
+        ultimo_motivo=None if linha.epec_motivo == EPEC_EM_VOO else linha.epec_motivo,
+        proxima_tentativa=None,
+    )
+    linha.epec_motivo = EPEC_EM_VOO
+    linha.proxima_tentativa = ate
+    return reservado
+
+
+def devolver_a_fila(linha: DocumentoContingencia) -> None:
+    """Fim do envio da rota: solta a reserva. A NFC-e off-line sem desfecho volta já à fila do worker."""
+    na_fila = linha.modelo == "65" and linha.tp_emis == "9"
+    sem_desfecho = linha.status == STATUS_SEM_CONFIRMACAO
+    linha.proxima_tentativa = retorno_de_evento.agora() if na_fila and sem_desfecho else None
 
 
 def instante_do_registro(valor: str | None) -> datetime | None:
@@ -300,18 +400,29 @@ def anotar_epec_a_confirmar(
 
 
 __all__ = [
+    "EM_VOO",
+    "EPEC_EM_VOO",
+    "RESERVA_DO_ENVIO",
     "ContingenciaOut",
+    "EnvioReservado",
     "anotar_autorizada_por_consulta",
     "anotar_duplicidade",
     "anotar_epec",
     "anotar_epec_a_confirmar",
     "anotar_sem_confirmacao",
     "anotar_tentativa",
+    "desfazer_envio",
+    "devolver_a_fila",
+    "e_dono",
+    "envio_vigente",
     "epec_registro",
+    "exigir_sem_envio_vigente",
     "instante_do_registro",
     "listar",
     "obter",
     "para_saida",
     "registrar",
+    "reservar_envio",
+    "reservar_epec",
     "url_do_servico",
 ]

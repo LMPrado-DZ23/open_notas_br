@@ -16,6 +16,117 @@
           "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão (app/rtc/nfe.py, NT 2025.002-RTC v1.61 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, tests/test_rtc_documentos_cte_rotas.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         },
         {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "/v1/nfe/gerar e /v1/nfe/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2018.001 v1.10). Motor e golden em tests/test_nfe_emitente_cpf.py"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)",
+          "nota": "POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento 110110, assinado pelo e-CPF (NT 2018.001 v1.10, 11.1)"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "EPEC (tpEmis 4)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 13.1: 'o ambiente de contingência do EPEC não será disponibilizado para este tipo de emitente'; P12-32 (EPEC só na série 0-889, 266)",
+          "nota": "tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "SVC (tpEmis 6 e 7)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "OUTRA_DEPENDENCIA",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente pessoa física, de que NT 2018.001 v1.10, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {
+            "identidade": "interessado CPF (pessoa física)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_recebidos_cpf.py",
+          "fonte": "",
+          "nota": "POST /v2/recebidos/sincronizar com e-CPF: distDFeInt com CPF (NT 2014.002 v1.40, 3.4.2, A06; H05 472: só o CPF do certificado), CPF cadastrado no tenant; NSU, espera e trava por (tipo, documento) na migration 0072, sem confundir o CPF com o CNPJ de mesmos dígitos; lista, controle, detalhe, XML e webhook com o CPF mascarado"
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {
+            "identidade": "interessado CPF (pessoa física)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_recebidos_cpf.py",
+          "fonte": "",
+          "nota": "POST /v2/recebidos/{chave}/manifestacao do destinatário pessoa física: autor CPF (NT 2020.001 v1.60, P11), assinado pelo e-CPF do mesmo CPF; e-CPF de outro CPF recusado"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "eventos da reforma (autor CPF)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_eventos_rtc_cpf.py",
+          "fonte": "",
+          "nota": "eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, 112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no XSD; autor = titular do e-CPF, cadastrado no tenant"
+        },
+        {
           "capacidade": "validação XSD",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -189,6 +300,42 @@
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
           "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL (app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 (tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e (data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "/v1/nfce/gerar e /v1/nfce/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2023.002 v1.00 da NFC-e). Motor e golden em tests/test_nfe_emitente_cpf.py"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)",
+          "nota": "POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO"
         },
         {
           "capacidade": "validação XSD",
@@ -754,6 +901,30 @@
           "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e Simplificado (tpCTe 5/6)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "FS-DA (tpEmis 5)"
@@ -1001,6 +1172,18 @@
           "nota": "reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e OS"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "EPEC (tpEmis 4)"
@@ -1076,6 +1259,18 @@
           "evidencia": "tests/test_mdfe_evento_rotas.py",
           "fonte": "",
           "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e 3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: MDF-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
         },
         {
           "capacidade": "geração",
@@ -1260,7 +1455,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfcom_rotas_v1.py",
           "fonte": "",
-          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpFat 1/2, ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+          "nota": "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 (TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento 409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) (tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); CNPJ com letras da emissão ao cancelamento, no QR Code e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL); endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
         },
         {
           "capacidade": "validação XSD",
@@ -1454,6 +1649,607 @@
           "evidencia": "tests/test_nfcom_vinculacao.py",
           "fonte": "",
           "nota": "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e 110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo núcleo comum com a NFAg e a NFGás (POST /v1/nfcom/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2/nfcom/documentos/{ref}/eventos; tests/test_dfe_servicos_vinculacao.py): evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do versionado), sequência 1 a 999 por tipo (L02/Q02), nPag 1 a 990, CNPJ do recebedor conferido (L11, 1001), prova só do retorno deste evento, nenhuma trava durante a rede, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado. O grupo pgtoVinc da própria NFCom (NT §2) não é montado"
+        }
+      ]
+    },
+    "63": {
+      "nome": "BP-e (63)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
+          "nota": "POST /v1/bpe e /v2/bpe/documentos (BP-e normal, modais 1, 3 e 4): XML conferido contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1 (cBP de 8), dhValidade da regra F55, xMun do IBGE, regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/test_bpe_gerador.py). CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001: aceito do pedido ao cancelamento, 422 CNPJ_ALFANUMERICO_NAO_ACEITO antes da implantação do ambiente; o TA sem data, docs/DECISOES.md). Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422; endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML da rota validado no bpe_v1.00.xsd (PL_BPe_100b NT 2026.005 RTC SN 1.01, bytes do pacote oficial) carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem gravar e sem consumir número; bpeProc, procEventoBPe, consSitBPe e consStatServBPe no XSD"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "infBPe assinado (RSA-SHA1, C14N, MOC §3.2); DigestValue e SignatureValue recalculados sem signxml com a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03); sign do QR Code da contingência conferido com a chave pública"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a URL do catálogo; documento gravado e commitado antes da rede, já em voo (SEM_CONF: nada fica travado durante a rede) e relido com trava depois da resposta; `Idempotency-Key` obrigatória no /v1 (app.core.idempotencia_corpo, o modo de emissão fora da impressão: 422 sem ela, mesma chave e mesmo corpo, inclusive refeito em contingência, devolve o mesmo bilhete sem reenviar, outro corpo é IDEMPOTENCIA_CONFLITO, cota de emissão depois da repetição, envio em voo é IDEMPOTENCIA_EM_ANDAMENTO e a repetição depois de queda manda consultar); timeout é SEM_CONF (504), SOAP Fault 502, circuito aberto não envia e desfaz o em voo; produção desligada por padrão, por variante (bpe, bpe-tm, bpe-ta), conferida antes do certificado, do número, da linha e da rede, e a consulta em produção exige o escopo de emissão; cancelado e substituído não devolvem o 100 do protocolo; XML do autorizador pelo parser endurecido (ADR 0013); transporte falso, sem autorizador real; endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos (§8.5) e bpeProc válido no XSD; rejeição, 100 sem protocolo, nProt de 16, protBPe fora do leiaute e resposta atrasada sobre autorização gravada por outra transação não autorizam nem rebaixam; /v2 ONB-031 (tests/test_bpe_v2.py)"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos e §4.1 ('síncrona sem a formação de lotes')",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe/{chave}/consultar e /v2 reconsultar: consSitBPe no XSD, completa a prova (bpeProc) e eventos sem desfecho (procEventoBPe 135 desta chave, ambiente e sequência), 101 marca cancelado; GET /v1/bpe/status (BPeStatusServico, §4.3: 107/108/109)"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3), 110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; 135 grava procEventoBPe (só com prova válida no XSD, da mesma chave, tipo, sequência e ambiente; o evento lido pela consulta passa pela mesma conferência, no retorno e no pedido igual ao enviado) e só ela cancela; 134/136 registram sem cancelar, 631 sem prova NÃO é aceite (504, a tentativa fica pendente com o retorno bruto, a consulta fecha), rejeição grava; tentativa reservada sob a trava e a trava solta antes da rede (reservado_ate: duas iguais enviam uma, a reserva vencida reenvia os mesmos bytes, a resposta tardia não sobrescreve o desfecho); produção por variante (bpe, bpe-tm, bpe-ta) conferida antes do certificado e da rede; estado relido depois da trava, evento único compara o pedido; /v2 ONB-040/041/052"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "eventos 110130/110131 (NT 2026.006)",
+            "vigencia": "homologação 02/2027"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "XSD da NT 2026.006: eventos 110130 (confirmação do embarque) e 110131 (cancelamento dela), homologação 02/2027 e produção 03/2027; o pacote de esquema não foi publicado até 2026-12-15 (sources/manifest.yaml, F-SVRS-BPE-NT2026006-100). Declarados no registro de eventos e recusados (409) até o XSD sair"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; 110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há carta de correção",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; 110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco; não há evento do destinatário",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e registro de eventos; não há serviço de distribuição de DF-e",
+          "nota": ""
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "off-line do MOC §12 (tpEmis 2): dhCont e xJust no ide (F07), sign RSA-SHA1 da chave no QR Code (§10.2), linha em documentos_contingencia com prazo até o fim do primeiro dia útil seguinte, DABPE 'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' e 2ª via, transmissão posterior com a mesma chave por /v1/contingencia (204 vira sem_confirmacao); só no /v1"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_dabpe.py",
+          "fonte": "",
+          "nota": "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML assinado e bpeProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404 (tests/test_seguranca_bola.py)"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_rotas_v1.py",
+          "fonte": "",
+          "nota": "reserva atômica por tenant + CNPJ emitente + modelo 63 + série + tpAmb (numeracao_identidade, a função comum app.dfe_servicos.numeracao; sem tabela própria); cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; série esgotada recusa; /v2 reaproveita o número da rejeitada (ONB-022)"
+        }
+      ]
+    },
+    "bpe-tm": {
+      "nome": "BP-e TM (63)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
+          "nota": "POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409); BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_tm_gerador.py",
+          "fonte": "",
+          "nota": "infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe-tm/emitir e /v2/bpe-tm/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão (modelo bpe-tm no tenant e escopo producao); transporte falso, sem autorizador real; BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos e bpeTMProc válido no XSD; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): recepção 'síncrona sem a formação de lotes'",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): sem lote não há recibo",
+          "nota": ""
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): não há carta de correção entre os eventos do emitente",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): não há serviço de inutilização",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): não há evento do destinatário",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (§1): não há serviço de distribuição de DF-e",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe-tm/{chave}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal (a NT só muda a recepção): completa a prova e os eventos sem desfecho"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "110111 (prazo de 168 h, J07a, é do autorizador), 110300 e 110301; o não embarque, o excesso de bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente. Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "off-line (tpEmis 2, regras H05 a H08): dhCont e xJust no ide, sem QR Code nem sign (o TM não tem infBPeSupl); linha de regularização e transmissão posterior ao BPeRecepcaoTM por /v1/contingencia"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_dabpe.py",
+          "fonte": "NT BP-e 2020.002 v1.01 (sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf): a NT não cita DABPE nem leiaute de impressão e o TBPeTM termina em infRespTec e na assinatura, sem infBPeSupl/qrCodBPe, que a Divisão X do Anexo II do MOC exige; o motor recusa o DABPE do TM (409)",
+          "nota": ""
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 (tests/test_seguranca_bola.py)"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela numeracao_identidade, modelo 63): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40)"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "versao": "BPeTM",
+            "tributo": "IBS/CBS no TM"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "IBS/CBS do TM (det/imp/IBSCBS e total/IBSCBSTot) e gCompraGov: o grupo existe no XSD e é opcional; o motor recusa (409) até montá-lo; o vTotDFe sai só conferido, sem IBS/CBS"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "evento 110116 no TM"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "evento 110116 (alteração de poltrona) para tpBPe 4: a NT 2020.002 v1.01 não diz se o TM o aceita e o TM não tem poltrona; declarado e recusado (409) até a regra ser conhecida"
+        }
+      ]
+    },
+    "bpe-ta": {
+      "nome": "BP-e TA (63)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
+          "nota": "POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, devolução e tributação regular do IBS/CBS (409); BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_ta_gerador.py",
+          "fonte": "",
+          "nota": "infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe-ta/emitir e /v2/bpe-ta/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão (modelo bpe-ta no tenant e escopo producao); transporte falso, sem autorizador real; BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb e nProt de 15 dígitos; a prova gravada é o protBPe (GET .../protocolo), sem processado; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): recepção 'síncrona sem a formação de lotes'",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): sem lote não há recibo",
+          "nota": ""
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): não há carta de correção entre os eventos do emitente",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): não há serviço de inutilização",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): não há evento do destinatário",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_fontes.py",
+          "fonte": "NT BP-e TA 2025.002 v2.00 (§4.1): não há serviço de distribuição de DF-e",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/bpe-ta/{chave}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal (a NT só muda a recepção): completa a prova e os eventos sem desfecho"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "110111, 110115, 112140, 110300 e 110301 (NT TA §2.6 e §6, NT 2026.004 §6, NT 2026.001): cancelamento recusado com não embarque (504) ou fornecimento não realizado (1086) e 112140 com não embarque (1084), antes da rede; 110116 e 110117 não constam da relação do TA (422). Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "off-line (tpEmis 2, regras F05 a F08): dhCont e xJust no ide, sign RSA-SHA1 no QR Code, linha de regularização e transmissão posterior ao BPeRecepcaoTA por /v1/contingencia"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_dabpe.py",
+          "fonte": "",
+          "nota": "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 (tests/test_seguranca_bola.py)"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_bpe_variantes_rotas_v1.py",
+          "fonte": "",
+          "nota": "a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela numeracao_identidade, modelo 63): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40)"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {
+            "versao": "BPeTA",
+            "operacao": "XML processado (procBPeTA)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "XML processado do TA: nenhum pacote oficial traz procBPeTA (o procBPe_v1.00.xsd só aceita BPe); o motor grava o protBPe como prova e não inventa a raiz do processado"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "eventos 112130, 110130 e 110131 no TA"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "evento 112130 (Ajuste do BPe TA: NT TA §6.4 'PENDENTE DE ESPECIFICAÇÃO', sem XSD) e eventos 110130/110131 no TA (NT 2026.006: XSD não publicado, homologação 02/2027); declarados e recusados (409)"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "versao": "BPeTA",
+            "requisito": "dhValidade e F13"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "dhValidade do TA: a NT TA não traz a conta; o cliente informa e o autorizador decide. Regra F13 (UF de início = UF do emitente, 505): o corpo da NT a traz, o histórico da v1.06 a retira; o motor não a aplica (dúvida de interpretação relatada no ADR 0043 §4)"
         }
       ]
     },
@@ -1831,6 +2627,369 @@
         }
       ]
     },
+    "66": {
+      "nome": "NF3e (66)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC (G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 (CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste (descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_gerador.py",
+          "fonte": "",
+          "nota": "nf3e_v1.00.xsd do pacote da NT 2026.004 v1.02 (bytes oficiais, tests/test_nf3e_fontes.py) antes de gravar; retNF3e, retConsSitNF3e, retEventoNF3e, nf3eProc e procEventoNF3e validados ao chegar; fora do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "RSA-SHA1 + C14N em infNF3e (Visão Geral §3.2), Reference #NF3e<chave>; NF3e e evento conferidos sem signxml contra o A1 de TESTE do tenant (tests/verificacao_xmldsig.py), um byte adulterado reprova"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, Fault grava FAULT, circuito aberto não grava; Idempotency-Key obrigatória no /v1 (repetida devolve a NF3e gravada, em voo é 409); produção pela habilitação nf3e do operador e o escopo da chave"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_contrato_v2.py",
+          "fonte": "",
+          "nota": "retNF3e sintético autorizado (100 com nProt de 16), rejeitado, 100 sem protocolo e duplicidade (204/539, situação incerta até a consulta; o número do 539 não volta nem depois do 217); prova da ONB-031 (cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por referência, substituição reaproveita o número; sem SEFAZ real"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: 'Migrar para recepção síncrona!')",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado)",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o cancelamento listado (101/102 sem o evento com prova não é autorizada), 110 (ajuste homologado, §4.5) só autoriza com o protNF3e da autorização; protocolo de outra chave ou de rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada; em produção exige o escopo de emissão"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), 135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção reservada por 3 min antes do envio, sem trava durante a rede; retorno sem ambiente, chave, tipo e sequência deste evento não é prova; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, 240170) são do Fisco; carta de correção e manifestação não existem",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e)",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, 240170) são do Fisco; carta de correção e manifestação não existem",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_fontes.py",
+          "fonte": "MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e)",
+          "nota": ""
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_contingencia.py",
+          "fonte": "",
+          "nota": "off-line (tpEmis 2, Visão Geral §11 e §11.1): POST /v1/nf3e/emitir com tipo_emissao 2 emite sem transmitir, com tpEmis 2 na chave, dhCont/xJust (Anexo I G04 a G06, G08) e sign RSA-SHA1 da chave no QR Code (§9.2; G167/G169); prazo até o fim do 1º dia útil seguinte (sem feriados); DANF3E com 'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' na Divisão III (Anexo II §2.7); transmissão posterior por /v1/contingencia com a mesma chave e o mesmo XML, prova só do protocolo da chave, resposta atrasada relida com trava. Não há SVC na NF3e; a UF pode recusar o off-line (G07, 418)"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_danf3e.py",
+          "fonte": "",
+          "nota": "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; /v2/.../xml só com prova, com ETag; 404 para outro tenant"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nf3e_rotas_v1.py",
+          "fonte": "",
+          "nota": "numeracao_identidade (núcleo comum, migration 0049) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada"
+        },
+        {
+          "capacidade": "vinculação de pagamento",
+          "escopo": {
+            "operacao": "110300 e 110301",
+            "vigencia": "hom. 2026-04-06; prod. 2026-05-04"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_nf3e_vinculacao.py",
+          "fonte": "",
+          "nota": "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e 110301 Cancelamento da vinculação (NT NF3e 2026.001 v1.01 §3 e §4), pelo /v2/nf3e/documentos/{ref}/eventos: evVincPgto/evCancVincPgto no XSD oficial, sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, reconsulta do incerto e cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado"
+        }
+      ]
+    },
+    "99": {
+      "nome": "DC-e (99)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML da rota validado no dce_v1.00.xsd (PL_DCe_v1.00a NT 2024.001 v1.00, bytes do pacote conferidos pelo teste) carregado pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE com o caminho do elemento e sem o valor recusado, sem consumir número; dceProc, eventoDCe, procEventoDCe, consSitDCe e consStatServDCe no XSD"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "infDCe assinado (RSA-SHA1, C14N, Visão Geral §4.2.4); DigestValue e SignatureValue recalculados sem signxml; um byte adulterado invalida; CNPJ-base do certificado = CNPJ de quem assina (F03/F05/F05a); QR Code em CDATA fora do trecho assinado (ZX02-10)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral §4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1, com a conferência comum do corpo e do tipo (o modo de emissão fica fora da impressão), e cota de emissão (429/503); documento gravado em voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o registro do /v2 com trava; transporte falso; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR); dependência externa: WSDL da DC-e, que não existe em fonte oficial (namespace e elemento de retorno ficam nao_confirmado no registro SOAP)"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do leiaute não autorizam; a duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30) fica sem confirmação no /v1, situacao_incerta no /v2 e manda consultar, sem devolver o número; o veredito de outra DC-e não rejeita esta (tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos ('Processo: síncrono', §5.1)",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe e retConsSitDCe no XSD, chave e ambiente conferidos, completa a prova de DC-e sem confirmação e grava o procEventoDCe listado; 101 sem o evento com prova não é cancelamento nem autorização; consulta em produção exige o escopo emissao; GET /v1/dce/status (DCeStatusServico, 107); 217 depois da emissão encerrada vira erro_envio no /v2 e libera o número"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "evento 110111, sequência 1, com tpEmit, CNPJAutor = CNPJ da chave e o identificador do usuário emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 sem prova não é aceite (a consulta ou a reconsulta do evento no /v2 a traz, com o pedido e o retorno listados conferidos campo a campo, tests/test_dce_evento_listado.py); rejeição (501) não cancela; intenção gravada e reservada antes do envio, sem trava durante a rede; /v2 ONB-040/041/052"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'; não há evento do destinatário",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; a página oficial de serviços não publica distribuição, e o pacote PL_DCe_100_BT2024.001_SVD não tem seção no manual (ADR 0030, item 1)",
+          "nota": ""
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_contingencia.py",
+          "fonte": "",
+          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; o /v2 não grava em_contingencia (como os demais modelos)"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dace.py",
+          "fonte": "",
+          "nota": "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e 'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML assinado e dceProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404; CPF, nome e endereço fora de log (mesmo com LOG_LEVEL DEBUG), de métrica e do 422"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "reserva atômica por tenant + CNPJ de quem assina + série (0 a 909, NT 2024.001 §8.1) + ambiente (numeracao_identidade, CHECK com o 99 na migration 0055); cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        }
+      ]
+    },
     "nfse-nacional": {
       "nome": "NFS-e nacional",
       "operacoes": [
@@ -2101,6 +3260,18 @@
           "evidencia": "",
           "fonte": "",
           "nota": "Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 (08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da publicação do XSD/Anexo da Release 4"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: NFS-e nacional"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_nfse.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota municipal ABRASF só na v1"
         }
       ]
     },

@@ -36,10 +36,11 @@ from app.nfcom import MODELO, NS, VERSAO, ErroNFCom, qrcode, xsd
 from app.nfcom.pedido import (
     DocumentoNFComIn,
     EmitenteNFComIn,
-    EnderecoIn,
+    EnderecoNFComIn,
     ImpostoNFComIn,
     Totais,
 )
+from notasbr.cadastros import forma_cnpj
 from notasbr.chave import calcular_dv
 
 VERSAO_PROCESSO = "open-notas-br"
@@ -86,7 +87,7 @@ def montar_chave(
     """Chave do §2.1.3; campo fora da largura (número além de 999.999.999, série além de 999) é recusado."""
     if not (
         re.fullmatch(r"[0-9]{2}", cuf)
-        and re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj)
+        and forma_cnpj(cnpj)
         and 0 <= serie <= SERIE_MAXIMA
         and 1 <= numero <= NUMERO_MAXIMO
         and re.fullmatch(r"[0-9]{7}", cnf)
@@ -133,7 +134,7 @@ def decimal_leiaute(texto: str) -> str:
     return f"{valor:.{casas}f}"
 
 
-def _endereco(pai: etree._Element, tag: str, endereco: EnderecoIn) -> None:
+def _endereco(pai: etree._Element, tag: str, endereco: EnderecoNFComIn) -> None:
     grupo = _sub(pai, tag)
     _sub(grupo, "xLgr", endereco.xLgr)
     _sub(grupo, "nro", endereco.nro)
@@ -159,7 +160,7 @@ def _substituicao(inf: etree._Element, documento: DocumentoNFComIn) -> None:
         _sub(grupo, "chNFCom", grupo_in.chNFCom)
     else:
         papel = grupo_in.gNF
-        assert papel is not None  # exatamente um dos dois (`SubstituicaoIn`)
+        assert papel is not None  # exatamente um dos dois (`SubstituicaoNFComIn`)
         g_nf = _sub(grupo, "gNF")
         for tag in ("CNPJ", "mod", "serie", "nNF", "CompetEmis", "hash115"):
             _opcional(g_nf, tag, getattr(papel, tag))

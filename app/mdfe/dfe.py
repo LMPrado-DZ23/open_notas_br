@@ -37,6 +37,7 @@ from app.core.schemas import raiz_schemas
 from app.nfe.dfe import DocumentoDFe, descomprimir_doc_zip
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_numerico
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "1.00"
@@ -52,6 +53,9 @@ LOTE_MAXIMO = 50
 DIR_SCHEMAS = "mdfe-distdfe-1.00"
 SCHEMA_PEDIDO = "distDFeInt_v1.00.xsd"
 SCHEMA_RETORNO = "retDistDFeInt_v1.00.xsd"
+#: `TCnpj` do `tiposDistDFe_v1.00.xsd` (PL_MDFeDistDFe_100) ainda só aceita dígitos: CNPJ alfanumérico não
+#: consulta a distribuição do MDF-e até sair leiaute novo.
+LEIAUTE = "da distribuição DF-e do MDF-e (PL_MDFeDistDFe_100, distDFeInt v1.00)"
 
 
 class ErroDistribuicao(ValueError):
@@ -92,6 +96,10 @@ def nsu_15(valor: str, *, rotulo: str = "NSU") -> str:
 def _montar(*, cnpj: str, ambiente: str, grupo: str, campo: str, nsu: str) -> bytes:
     if ambiente not in ("1", "2"):
         raise ErroDistribuicao(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
+    try:
+        cnpj = exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ErroDistribuicao(str(erro)) from erro
     raiz = etree.Element(f"{{{NS}}}distDFeInt", nsmap={None: NS}, versao=VERSAO)
     etree.SubElement(raiz, f"{{{NS}}}tpAmb").text = ambiente
     etree.SubElement(raiz, f"{{{NS}}}CNPJ").text = cnpj

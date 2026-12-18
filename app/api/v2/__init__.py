@@ -6,23 +6,30 @@ from fastapi import APIRouter
 
 from app.api.v2 import (
     credenciais,
+    dce,
     documentos,
     nfag,
     nfcom,
     nfgas,
+    nfse,
     operacoes,
     preflight,
     recebidos,
     representacao,
+    transportes,
     vendas,
     webhooks,
 )
 
 router = APIRouter()
-# Antes do genérico: `/{modelo}/documentos` capturaria `nfcom`, `nfag` e `nfgas`, que têm router próprio.
+# Motores próprios (`documentos.MOTORES_PROPRIOS`): rotas literais (`/v2/cte/...`, `/v2/dce/...`), antes das
+# genéricas (`/v2/{modelo}/...`), que as capturariam.
+router.include_router(transportes.router)
+router.include_router(nfse.router)
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
 router.include_router(nfgas.router)
+router.include_router(dce.router)
 router.include_router(documentos.router)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)

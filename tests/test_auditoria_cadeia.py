@@ -226,25 +226,71 @@ class TestAdulteracao:
         await _adulterar(sessao_db, f"UPDATE {TABELA} {comando} WHERE {_onde(tenant, 2)}")
         assert await _quebra(sessao_db, tenant) == (2, motivo)
 
-    async def test_seq_duplicado(self, sessao_db) -> None:
-        """Cópia do elo 2 com outro `id` (maior, para vir depois na ordem da verificação): o índice único fora."""
-        tenant = await _tenant_com_eventos(sessao_db, "adult-duplo", 3)
+    @pytest.mark.parametrize("lote", [1000, 2, 1])
+    async def test_seq_duplicado(self, sessao_db, lote: int) -> None:
+        """Cópia do elo 2 com outro `id` (maior, para vir depois na ordem da verificação): o índice único fora. Com lote
+        pequeno, a cópia cai na virada da página e continua aparecendo."""
+        tenant = await _tenant_com_eventos(sessao_db, f"adult-duplo-{lote}", 3)
         colunas = (
             "tenant_id, consumidor_id, acao, recurso_tipo, recurso_id, ator, resultado, detalhe, criado_em, "
             "cadeia_id, seq, hash_anterior, hash, versao_hash, chave_id, sal, compromisso_pessoal"
         )
+        copia = "ffffffff-ffff-4fff-bfff-ffffffffffff"
         await sessao_db.execute(text("DROP INDEX ux_auditoria_eventos_cadeia_seq"))
-        await sessao_db.execute(text(f"ALTER TABLE {TABELA} DISABLE TRIGGER USER"))
-        await sessao_db.execute(
-            text(
-                f"INSERT INTO {TABELA} (id, {colunas}) SELECT 'ffffffff-ffff-4fff-bfff-ffffffffffff', {colunas} "
-                f"FROM {TABELA} WHERE {_onde(tenant, 2)}"
-            )
+        await _adulterar(
+            sessao_db,
+            f"INSERT INTO {TABELA} (id, {colunas}) SELECT '{copia}', {colunas} "
+            f"FROM {TABELA} WHERE {_onde(tenant, 2)}",
         )
         try:
-            assert await _quebra(sessao_db, tenant) == (3, "seq_duplicado")
+            relatorio = await auditoria_cadeia.verificar(sessao_db, cadeia_id=tenant, lote=lote)
+            quebra = relatorio.cadeias[0].primeira_quebra
+            assert quebra is not None and (quebra.seq, quebra.motivo) == (3, "seq_duplicado")
+            assert relatorio.cadeias[0].eventos == 4
         finally:
-            await sessao_db.rollback()
+            await _adulterar(
+                sessao_db,
+                f"DELETE FROM {TABELA} WHERE id = '{copia}'",
+                f"CREATE UNIQUE INDEX ux_auditoria_eventos_cadeia_seq ON {TABELA} (cadeia_id, seq)",
+            )
+
+    @pytest.mark.parametrize("seq", [0, -1])
+    async def test_seq_antes_do_primeiro_elo_aparece(self, sessao_db, seq: int) -> None:
+        """Linha forjada sem a chave, com a sequência antes do 1: a cabeça continua batendo e nada falta na cadeia."""
+        tenant = await _tenant_com_eventos(sessao_db, f"adult-antes-{abs(seq)}", 2)
+        await _adulterar(
+            sessao_db,
+            f"INSERT INTO {TABELA} (id, tenant_id, acao, recurso_tipo, resultado, criado_em, cadeia_id, seq, "
+            "hash_anterior, hash, versao_hash, chave_id) "
+            f"VALUES (gen_random_uuid(), '{tenant}', 'teste.forjado', 'x', 'ok', now(), '{tenant}', {seq}, "
+            f"'{'0' * 64}', '{'a' * 64}', 1, 'forjada')",
+        )
+        relatorio = await auditoria_cadeia.verificar(sessao_db, cadeia_id=tenant)
+        assert not relatorio.integra
+        quebra = relatorio.cadeias[0].primeira_quebra
+        assert quebra is not None and quebra.motivo == "seq_invalido"
+
+    async def test_evento_gravado_durante_a_conferencia_nao_e_quebra(
+        self, sessao_db, monkeypatch
+    ) -> None:
+        """A cabeça e os elos vêm da mesma foto: o evento confirmado entre as duas leituras fica para a próxima."""
+        tenant = await _tenant_com_eventos(sessao_db, "adult-foto", 2)
+        ler = auditoria_cadeia._ler_cabecas
+
+        async def ler_e_gravar(sessao, cadeia_id):
+            cabecas = await ler(sessao, cadeia_id)
+            await _evento(sessao_db, tenant, 3)
+            await sessao_db.commit()
+            return cabecas
+
+        monkeypatch.setattr(auditoria_cadeia, "_ler_cabecas", ler_e_gravar)
+        relatorio = await auditoria_cadeia.verificar(sessao_db, cadeia_id=tenant)
+        assert relatorio.integra, relatorio.para_dict()
+        assert relatorio.cadeias[0].eventos == 2
+        monkeypatch.setattr(auditoria_cadeia, "_ler_cabecas", ler)
+        assert (await auditoria_cadeia.verificar(sessao_db, cadeia_id=tenant)).cadeias[
+            0
+        ].eventos == 3
 
     async def test_chave_errada_na_verificacao(self, sessao_db) -> None:
         tenant = await _tenant_com_eventos(sessao_db, "adult-chave", 1)

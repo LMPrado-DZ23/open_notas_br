@@ -6,8 +6,8 @@ fonte que prova, depois de um timeout, se um cancelamento ou uma carta de corre�
 é a mesma consulta que pode trazer de volta os campos de um protocolo que veio incompleto na autorização.
 
 Este módulo só **lê**: monta o pedido, valida pedido e retorno nos XSD oficiais, separa os eventos e diz se
-cada um tem prova (ONB-031: `cStat` 135/136/155, `nProt` de 15 dígitos e `dhRegEvento` com fuso). Quem decide
-o que gravar é a rota, sob a trava da referência.
+cada um tem prova (ONB-031: `cStat` 135/136/155, `nProt` de 15 dígitos e `dhRegEvento` com fuso, com chave, tipo,
+sequência e ambiente iguais no evento e no retorno). Quem decide o que gravar é a rota, sob a trava da referência.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
+from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO, fala_do_evento
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
@@ -34,6 +35,16 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 #: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de
 #: códigos de retorno do Web Service NFeRecepcaoEvento.
 CSTAT_EVENTO_REGISTRADO = frozenset({"135", "136", "155"})
+#: Cancelamento (110111 e 110112) homologado: 135, ou 155 "Cancelamento homologado fora de prazo" (MOC 7.0 Visão Geral,
+#: §5.9.4, p. 109; NT 2018.004 v1.00, §2.8, p. 11). O 136 não cabe: ele é o registro sem a NF-e na base (MOC 7.0, §5.8.5,
+#: p. 104), e o cancelamento de chave inexistente é rejeitado com 494 (regra 2P12-10, p. 107).
+CSTAT_CANCELAMENTO_HOMOLOGADO = frozenset({"135", "155"})
+
+
+def cstat_registrado(tipo: str) -> frozenset[str]:
+    """Os `cStat` que dizem que um evento deste tipo está registrado."""
+    cancela = tipo in (TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO)
+    return CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_EVENTO_REGISTRADO
 
 
 class RespostaDeOutraChave(ValueError):
@@ -52,11 +63,14 @@ class EventoConsultado:
     dh_registro: str | None
     xml_evento: str
     xml_retorno: str
+    #: Evento e retorno falam desta nota, deste tipo, desta sequência e deste ambiente.
+    confere: bool
 
     @property
     def com_prova(self) -> bool:
         return (
-            self.cstat in CSTAT_EVENTO_REGISTRADO
+            self.confere
+            and self.cstat in cstat_registrado(self.tp_evento)
             and bool(re.fullmatch(r"\d{15}", self.protocolo or ""))
             and instante(self.dh_registro) is not None
         )
@@ -81,7 +95,9 @@ def _texto(elemento: etree._Element, caminho: str) -> str | None:
     return (elemento.findtext(caminho) or "").strip() or None
 
 
-def _eventos(raiz: etree._Element, chave: str) -> tuple[EventoConsultado, ...]:
+def _eventos(raiz: etree._Element, *, chave: str, tp_amb: str) -> tuple[EventoConsultado, ...]:
+    """Todos os eventos listados. O que não fala desta nota fica com `confere` falso: não prova, e também não conta como
+    evento ausente."""
     lidos: list[EventoConsultado] = []
     for proc in raiz.iter(f"{{{NS}}}procEventoNFe"):
         inf_evento = proc.find(f"{{{NS}}}evento/{{{NS}}}infEvento")
@@ -89,18 +105,22 @@ def _eventos(raiz: etree._Element, chave: str) -> tuple[EventoConsultado, ...]:
         # `TProcEvento` exige `evento/infEvento` e `retEvento/infEvento`; o retorno já passou no XSD.
         assert inf_evento is not None and inf_retorno is not None
         evento, retorno = inf_evento.getparent(), inf_retorno.getparent()
-        if _texto(inf_evento, f"{{{NS}}}chNFe") != chave:
-            continue
+        tipo = _texto(inf_evento, f"{{{NS}}}tpEvento") or ""
+        sequencia = int(_texto(inf_evento, f"{{{NS}}}nSeqEvento") or "0")
         lidos.append(
             EventoConsultado(
-                tp_evento=_texto(inf_evento, f"{{{NS}}}tpEvento") or "",
-                sequencia=int(_texto(inf_evento, f"{{{NS}}}nSeqEvento") or "0"),
+                tp_evento=tipo,
+                sequencia=sequencia,
                 cstat=_texto(inf_retorno, f"{{{NS}}}cStat") or "",
                 motivo=_texto(inf_retorno, f"{{{NS}}}xMotivo"),
                 protocolo=_texto(inf_retorno, f"{{{NS}}}nProt"),
                 dh_registro=_texto(inf_retorno, f"{{{NS}}}dhRegEvento"),
                 xml_evento=etree.tostring(evento, encoding="unicode"),
                 xml_retorno=etree.tostring(retorno, encoding="unicode"),
+                confere=all(
+                    fala_do_evento(inf, chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb)
+                    for inf in (inf_evento, inf_retorno)
+                ),
             )
         )
     return tuple(lidos)
@@ -130,7 +150,7 @@ async def consultar(
         motivo=situacao.motivo,
         protocolo=situacao.protocolo,
         protocolo_xml=situacao.protocolo_xml,
-        eventos=_eventos(raiz, chave),
+        eventos=_eventos(raiz, chave=chave, tp_amb=tp_amb),
     )
 
 
@@ -154,10 +174,12 @@ def nfeproc_da_consulta(
 
 
 __all__ = [
+    "CSTAT_CANCELAMENTO_HOMOLOGADO",
     "CSTAT_EVENTO_REGISTRADO",
     "EventoConsultado",
     "RespostaDeOutraChave",
     "SituacaoConsultada",
     "consultar",
+    "cstat_registrado",
     "nfeproc_da_consulta",
 ]

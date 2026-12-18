@@ -8,6 +8,7 @@ from lxml import etree
 
 from app.core import servicos_soap, xml_seguro
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
@@ -35,8 +36,8 @@ class SituacaoMDFe:
 
 def montar_cons_sit_mdfe(*, chave: str, ambiente: str) -> bytes:
     """Monta ``consSitMDFe`` conforme o XSD oficial do MDF-e 3.00."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ValueError(f"chave do MDF-e precisa ter 44 dígitos: {chave!r}")
+    if not forma_chave(chave):
+        raise ValueError(f"chave do MDF-e: {MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     if ambiente not in ("1", "2"):
         raise ValueError(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
     raiz = etree.Element(f"{{{NS_MDFE}}}consSitMDFe", nsmap={None: NS_MDFE}, versao=VERSAO)

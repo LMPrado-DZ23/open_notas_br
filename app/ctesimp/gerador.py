@@ -52,6 +52,7 @@ from app.cte.comum import (
     conferir_cfop,
     conferir_chave,
     conferir_chaves,
+    conferir_cnpj_vigente,
     conferir_documento_do_tomador,
     conferir_ie_do_tomador,
     conferir_municipio,
@@ -69,7 +70,7 @@ from app.cte.gerador import Carga, DocumentoNFe, Emitente, Observacao, Pessoa, S
 from app.ctesimp import VERSAO, validar
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
-from notasbr.cadastros import cnpj_valido
+from notasbr.cadastros import cnpj_valido, mesma_raiz
 from notasbr.chave import ChaveAcesso
 
 NT = "NT CT-e 2024.002 v1.05"
@@ -260,6 +261,7 @@ def _validar_tomador(dados: DadosCTeSimp) -> None:
     if (tomador.cnpj is None) == (tomador.cpf is None):
         raise ValueError("tomador exige exatamente um documento: CNPJ ou CPF")
     conferir_documento_do_tomador(tomador.cnpj, tomador.cpf, nota=f"{NT}, ")
+    conferir_cnpj_vigente(tomador.cnpj, ambiente=dados.ambiente, emissao=dados.data_emissao)
     if tomador.nome_fantasia is not None:
         raise ValueError("o tomador do CT-e Simplificado não tem nome fantasia (xFant) no leiaute")
     endereco = tomador.endereco
@@ -320,7 +322,7 @@ def _validar_documentos(dados: DadosCTeSimp, emissao: datetime) -> None:
                     f"[chCTe: {anterior.chave}] {_item(numero)}"
                 )
             emissor = anterior.chave[6:20]
-            if (tomador.cnpj is not None and emissor[:8] != tomador.cnpj[:8]) or (
+            if (tomador.cnpj is not None and not mesma_raiz(emissor, tomador.cnpj)) or (
                 tomador.cpf is not None and emissor != tomador.cpf.rjust(14, "0")
             ):
                 raise ValueError(
@@ -474,6 +476,8 @@ def validar_regras(dados: DadosCTeSimp) -> ChaveAcesso:
         numero=dados.numero,
         cnpj=dados.emitente.cnpj,
         uf=dados.emitente.endereco.uf,
+        ambiente=dados.ambiente,
+        emissao=dados.data_emissao,
     )
     conferir_dhcont_xjust(
         tipo_emissao=dados.tipo_emissao,
@@ -506,7 +510,10 @@ def validar_regras(dados: DadosCTeSimp) -> ChaveAcesso:
     _validar_documentos(dados, emissao)
     _validar_valores(dados, emissao)
     conferir_autorizados(
-        dados.autorizados_xml, atores={dados.tomador.cnpj or dados.tomador.cpf or ""}
+        dados.autorizados_xml,
+        atores={dados.tomador.cnpj or dados.tomador.cpf or ""},
+        ambiente=dados.ambiente,
+        emissao=dados.data_emissao,
     )
     responsavel = dados.responsavel_tecnico
     if responsavel is not None:

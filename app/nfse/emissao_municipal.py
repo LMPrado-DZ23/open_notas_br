@@ -14,6 +14,7 @@ As garantias são as do caminho nacional (`app/nfse/servico.py`), na mesma ordem
 4. **Desfecho ambíguo não vira erro**: falha de transporte, retorno ilegível ou retorno que não
    corresponde ao pedido levam a `ConsultarNfsePorRps` antes de qualquer conclusão. Sem nota encontrada,
    a fatura fica em `PROCESSANDO` com o evento `timeout_ambiguo` (com o RPS), que a reconciliação usa.
+   Fatura, número e RPS assinado são confirmados no banco **antes** do envio (`app/nfse/tentativa.py`).
 5. **Recusa do município** (`ListaMensagemRetorno`) vira `ErroSefin(REJEICAO)` com os códigos do
    município: a rota responde 502 e a fatura fica `REJEITADA`, como no nacional.
 
@@ -46,16 +47,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.certificates.cofre import CertificadoA1
+from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings
 from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import cancelamento_em_voo, tentativa
+from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import (
     CODIGO_RETORNO_DIVERGENTE,
     DriverAbrasf204,
+    PedidoPreparado,
     TransporteSoapAbrasf,
 )
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -101,8 +106,10 @@ from app.nfse.servico import (
     _notificar_autorizacao,
     _registrar_evento,
     _registrar_falha,
+    depois_da_rede,
+    registrar_sem_desfecho,
 )
-from notasbr.cadastros import normalizar_cnpj
+from notasbr.cadastros import forma_cnpj, forma_cnpj_ou_cpf, normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
@@ -124,16 +131,26 @@ MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
 }
 
 
-async def chamar_sem_excecao(chamada: Awaitable[ResultadoDriver]) -> ResultadoDriver:
+#: O A1 do tenant não abriu (ausente, vencido, ilegível para o TLS): levantadas antes de qualquer conexão.
+FALHAS_DO_A1 = (ErroDeCliente, ErroCertificado)
+
+
+async def chamar_sem_excecao(
+    chamada: Awaitable[ResultadoDriver], *, locais: tuple[type[Exception], ...] = ()
+) -> ResultadoDriver:
     """Chamada ao driver em que qualquer exceção do transporte vira desfecho **ambíguo**, nunca erro 500.
 
     O driver só trata `ErroTransporteAbrasf`. Uma exceção de outro tipo depois da decisão de enviar não diz
     se o município recebeu o pedido: deixá-la subir desfaria a transação (fatura, número do RPS, protocolo) e
     um reenvio poderia duplicar a nota. Vira resultado do município sem código, que os fluxos já tratam
     consultando o RPS antes de concluir. Só o nome do tipo vai à mensagem: a exceção pode citar segredo.
+
+    `locais` são as exceções que provam que nada saiu: sobem como estão, para quem sabe registrá-las.
     """
     try:
         return await chamada
+    except locais:
+        raise
     except Exception as exc:
         logger.warning("abrasf204_excecao_no_envio", extra={"tipo": type(exc).__name__})
         return ResultadoDriver(
@@ -179,9 +196,9 @@ async def resolver(
 def _cpf_cnpj(documento: str, *, papel: str) -> CpfCnpj:
     """CNPJ pelo utilitário do projeto (`normalizar_cnpj`, que aceita o alfanumérico) ou CPF de 11 dígitos."""
     normalizado = normalizar_cnpj(documento)
-    if len(normalizado) == 14:
+    if forma_cnpj(normalizado):
         return CpfCnpj(cnpj=normalizado)
-    if len(normalizado) == 11 and normalizado.isdigit():
+    if forma_cnpj_ou_cpf(normalizado):
         return CpfCnpj(cpf=normalizado)
     raise ErroDeEmissao(
         f"documento do {papel} com {len(normalizado)} caracteres: o RPS aceita CPF (11) ou CNPJ (14)"
@@ -358,9 +375,20 @@ def _retorno(resultado: ResultadoDriver) -> RetornoAbrasf:
     return retorno
 
 
-def _local(resultado: ResultadoDriver) -> bool:
-    """Recusa antes do envio: leiaute ou assinatura. Nada saiu para o município."""
-    return resultado.erro_categoria in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
+#: O município afirma que não conhece o RPS ou que ele não gerou nota ("Erros e Alertas" da ABRASF 2.04: E4 e E91, RPS
+#: fora da base de dados; E89, não existe NFS-e para o RPS; E212, NFS-e não encontrada). O E92 ("RPS ainda não
+#: convertido em NFS-e", consultar mais tarde) diz o contrário: o RPS está lá.
+CODIGOS_RPS_INEXISTENTE = frozenset({"E4", "E89", "E91", "E212"})
+#: "RPS já informado": o mesmo número, série e tipo já chegou. Num reenvio, é a nota que falta achar, não recusa.
+CODIGO_RPS_JA_INFORMADO = "E10"
+
+
+def _rps_nao_consta(resultado: ResultadoDriver) -> bool:
+    """A consulta por RPS respondeu, só com códigos de RPS ou nota inexistente."""
+    return (
+        _rejeitado(resultado)
+        and {erro.codigo for erro in _retorno(resultado).erros} <= CODIGOS_RPS_INEXISTENTE
+    )
 
 
 def _rejeitado(resultado: ResultadoDriver) -> bool:
@@ -527,66 +555,154 @@ async def emitir(
         codigo_ibge=config.municipio_ibge, rps=rps.identificacao, prestador=prestador
     )
     driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    try:
+        preparado = driver.preparar_geracao(rps)
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        # Nada saiu: a recusa é local, e quem chama confirma ou desfaz a transação inteira, como nas outras.
+        mensagem = str(exc)
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+        await sessao.flush()
+        raise ErroDeEmissao(mensagem) from exc
 
-    invoice.status = StatusFatura.PROCESSANDO
-    await sessao.flush()
-    resultado = await driver.gerar_nfse(rps)
+    requisicao = {**referencia.como_dict(), "ambiente": config.ambiente.value}
+    evento_id = await tentativa.iniciar(
+        sessao,
+        invoice,
+        requisicao=requisicao,
+        xml=preparado.xml.decode("utf-8"),
+        mensagem="intenção gravada antes do envio do RPS ao município",
+    )
+    return await _transmitir(
+        sessao,
+        tenant,
+        invoice,
+        driver=driver,
+        preparado=preparado,
+        referencia=referencia,
+        requisicao=requisicao,
+        evento_id=evento_id,
+    )
 
+
+async def reenviar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    requisicao: dict[str, Any],
+    xml: bytes,
+    evento_id: uuid.UUID,
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> FiscalDocument:
+    """O mesmo `GerarNfse` (RPS e assinatura) da tentativa anterior, depois de o município dizer que não o conhece."""
+    referencia = _Referencia.de_dict(requisicao)
+    emissor = await _emissor_da_referencia(
+        sessao, tenant, referencia, str(requisicao["ambiente"]), settings
+    )
+    driver = emissor.montar_driver(transporte=transporte)
+    return await _transmitir(
+        sessao,
+        tenant,
+        invoice,
+        driver=driver,
+        preparado=driver.retomar_geracao(xml, referencia.rps, referencia.prestador),
+        referencia=referencia,
+        requisicao=requisicao,
+        evento_id=evento_id,
+        reenvio=True,
+    )
+
+
+async def _encerrar_sem_envio(
+    sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID, evento_id: uuid.UUID, mensagem: str
+) -> None:
+    """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
+    deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
+    """
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if dona and gravado is None:
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+    await sessao.commit()
+
+
+async def _transmitir(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    driver: DriverAbrasf204,
+    preparado: PedidoPreparado,
+    referencia: _Referencia,
+    requisicao: dict[str, Any],
+    evento_id: uuid.UUID,
+    reenvio: bool = False,
+) -> FiscalDocument:
+    """Envia o RPS da tentativa já gravada, sem trava nenhuma, e grava o desfecho com a fatura relida.
+
+    Desfecho ambíguo: o RPS pode ter virado nota, e o município é consultado antes de concluir. No reenvio a recusa
+    também é conferida, porque o mesmo RPS já pode ter chegado antes.
+    """
+    invoice_id = invoice.id
+    try:
+        resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    except FALHAS_DO_A1 as exc:
+        # O A1 não abriu para o mTLS: nenhuma conexão foi feita, e o desfecho é conhecido. É a única falha local que
+        # sobra aqui: o RPS já saiu de `preparar_geracao` assinado e validado no XSD, e `transmitir` não monta nada.
+        await _encerrar_sem_envio(sessao, tenant, invoice_id, evento_id, str(exc))
+        raise
+    origem = resultado
     nfse = _nota_do_rps(resultado)
+    if nfse is None and (reenvio or not _rejeitado(resultado)):
+        origem = await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+        )
+        nfse = _nota_do_rps(origem)
+
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if gravado is not None:
+        logger.warning(
+            "emissao_municipal_resposta_atrasada",
+            extra={"invoice_id": str(invoice_id), "chave": gravado.chave},
+        )
+        return gravado
     if nfse is not None:
+        if origem is not resultado:
+            logger.warning(
+                "emissao_municipal_recuperada",
+                extra={"invoice_id": str(invoice_id), "numero_nfse": nfse.numero},
+            )
         return await _persistir(
             sessao,
             tenant,
             invoice,
             referencia=referencia,
             nfse=nfse,
-            retorno=_retorno(resultado),
-            xml_enviado=resultado.xml_enviado,
-            ambiente=config.ambiente,
+            retorno=_retorno(origem),
+            xml_enviado=preparado.xml,
+            ambiente=invoice.ambiente,
         )
-
-    if _local(resultado):
-        mensagem = resultado.mensagem or "falha local ao montar ou assinar o RPS"
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
-        invoice.status = StatusFatura.ERRO
-        invoice.erro = mensagem
-        await sessao.flush()
-        raise ErroDeEmissao(mensagem)
-
-    if _rejeitado(resultado):
-        erro = _rejeicao(resultado, "o município recusou o RPS", config.ambiente.value)
+    if not dona:
+        raise tentativa.concluida_por_outra()
+    # Em qualquer posição: o município pode listar outros erros antes do "RPS já informado".
+    ja_informado = (
+        reenvio
+        and _rejeitado(resultado)
+        and any(erro.codigo == CODIGO_RPS_JA_INFORMADO for erro in _retorno(resultado).erros)
+    )
+    if _rejeitado(resultado) and not ja_informado:
+        erro = _rejeicao(resultado, "o município recusou o RPS", invoice.ambiente.value)
         await _registrar_falha(sessao, invoice, erro)
         raise erro
 
-    # Desfecho ambíguo: o RPS pode ter virado nota. Consultar antes de concluir.
-    consulta = await driver.consultar_nfse_por_rps(rps.identificacao, prestador)
-    recuperada = _nota_do_rps(consulta)
-    if recuperada is not None:
-        logger.warning(
-            "emissao_municipal_recuperada",
-            extra={"invoice_id": str(invoice.id), "numero_nfse": recuperada.numero},
-        )
-        return await _persistir(
-            sessao,
-            tenant,
-            invoice,
-            referencia=referencia,
-            nfse=recuperada,
-            retorno=_retorno(consulta),
-            xml_enviado=resultado.xml_enviado,
-            ambiente=config.ambiente,
-        )
-
     erro = _ambiguo(resultado, "o município não confirmou o RPS e a consulta não achou a nota")
-    await _registrar_evento(
-        sessao,
-        invoice,
-        "timeout_ambiguo",
-        status=erro.tipo.value,
-        mensagem=str(erro),
-        resposta=erro.as_dict(),
-        requisicao={**referencia.como_dict(), "ambiente": config.ambiente.value},
-    )
+    await registrar_sem_desfecho(sessao, invoice, erro, requisicao)
     raise erro
 
 
@@ -607,16 +723,32 @@ async def _reler_fatura(sessao: AsyncSession, invoice: Invoice) -> Invoice:
     return relida
 
 
-async def reconciliar(
+async def _emissor_da_referencia(
+    sessao: AsyncSession, tenant: Tenant, referencia: _Referencia, ambiente: str, settings: Settings
+) -> Emissor:
+    """O emissor do município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota."""
+    return await emissor_do_registro(
+        sessao,
+        codigo_ibge=referencia.codigo_ibge,
+        ambiente=_ambiente(ambiente),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=CREDENCIAL_SUPORTADA,
+    )
+
+
+async def consultar_e_concluir(
     sessao: AsyncSession,
     tenant: Tenant,
     invoice: Invoice,
     *,
     requisicao: dict[str, Any],
+    xml_enviado: bytes | None,
     transporte: TransporteSoapAbrasf,
     settings: Settings,
-) -> Invoice:
-    """`ConsultarNfsePorRps` do RPS gravado no evento ambíguo; conclui a fatura se a nota existir.
+) -> tuple[Invoice, bool]:
+    """`ConsultarNfsePorRps` do RPS gravado na tentativa; conclui a fatura se a nota existir. O segundo valor diz se o
+    município afirmou que não conhece o RPS (`CODIGOS_RPS_INEXISTENTE`).
 
     Pergunta ao município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota: a
     configuração pode ter mudado depois, a nota não. `invoice` chega **sem trava**: toda pergunta ao município (a
@@ -624,13 +756,8 @@ async def reconciliar(
     encontra a fatura já concluída (outra reconciliação, resposta atrasada) devolve o que está gravado.
     """
     referencia = _Referencia.de_dict(requisicao)
-    emissor = await emissor_do_registro(
-        sessao,
-        codigo_ibge=referencia.codigo_ibge,
-        ambiente=_ambiente(str(requisicao["ambiente"])),
-        tenant_id=tenant.id,
-        cofre=obter_cofre(settings),
-        credencial_suportada=CREDENCIAL_SUPORTADA,
+    emissor = await _emissor_da_referencia(
+        sessao, tenant, referencia, str(requisicao["ambiente"]), settings
     )
     driver = emissor.montar_driver(transporte=transporte)
     consulta = await chamar_sem_excecao(
@@ -642,7 +769,7 @@ async def reconciliar(
             "reconciliacao_municipal_inconclusiva",
             extra={"invoice_id": str(invoice.id), "codigo": consulta.codigo},
         )
-        return invoice
+        return invoice, _rps_nao_consta(consulta)
     substitui = requisicao.get("substitui")
     cancelada = (
         await substituida_cancelada(sessao, tenant, substitui, driver=driver)
@@ -656,7 +783,7 @@ async def reconciliar(
             "reconciliacao_municipal_resposta_atrasada",
             extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
         )
-        return invoice
+        return invoice, False
     await _persistir(
         sessao,
         tenant,
@@ -664,7 +791,7 @@ async def reconciliar(
         referencia=referencia,
         nfse=nfse,
         retorno=_retorno(consulta),
-        xml_enviado=None,
+        xml_enviado=xml_enviado,
         ambiente=invoice.ambiente,
     )
     if substitui is not None:
@@ -673,7 +800,7 @@ async def reconciliar(
         "emissao_municipal_reconciliada",
         extra={"invoice_id": str(invoice.id), "numero_nfse": nfse.numero},
     )
-    return invoice
+    return invoice, False
 
 
 # ---------------------------------------------------------------------------------------------
@@ -731,7 +858,7 @@ async def cancelar_substituida(
             sequencia=1,
             status="registrado",
             mensagem=f"NFS-e {substitui['numero_nfse']} substituída pela fatura {nova.id}"[:500],
-            xml_evento=None if xml is None else xml.decode("utf-8", errors="replace")[:20000],
+            xml_evento=None if xml is None else xml.decode("utf-8", errors="replace"),
             requisicao={
                 "rota": ROTA_ABRASF,
                 "chave": documento.chave,
@@ -952,27 +1079,56 @@ async def cancelar(
         codigo_municipio=referencia.codigo_ibge,
         codigo_cancelamento=CodigoCancelamento(int(c_motivo)),
     )
-    resultado = await driver.cancelar_nfse(pedido)
+    try:
+        preparado = driver.preparar_cancelamento(pedido)
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        mensagem = str(exc)
+        await _registrar_falha_de_cancelamento(
+            sessao, invoice, ErroSefin(TipoErroFiscal.VALIDACAO_LOCAL, mensagem)
+        )
+        raise FalhaLocalDeCancelamento(mensagem) from exc
+    requisicao = {
+        "rota": ROTA_ABRASF,
+        "id_pedido": pedido.id_pedido,
+        "codigo_cancelamento": c_motivo,
+        "x_motivo": x_motivo,
+        "chave": documento.chave,
+        "numero_nfse": numero,
+        "codigo_ibge": referencia.codigo_ibge,
+    }
+    invoice_id = invoice.id
+    em_voo = await cancelamento_em_voo.iniciar(
+        sessao, tenant, invoice, requisicao=requisicao, xml=preparado.xml
+    )
+    if em_voo is None:
+        raise ErroDeCancelamento("esta fatura já está cancelada")
+    local: Exception | None = None
+    resultado, nota = None, None
+    try:
+        resultado, nota = await _cancelar_no_municipio(
+            driver, preparado, referencia, numero=numero, consultar_antes=em_voo.consultar_antes
+        )
+    except FALHAS_DO_A1 as exc:
+        local = exc
 
-    if not resultado.sucesso:
-        if _local(resultado):
-            mensagem = resultado.mensagem or "falha local no pedido de cancelamento"
-            await _registrar_falha_de_cancelamento(
-                sessao, invoice, ErroSefin(TipoErroFiscal.VALIDACAO_LOCAL, mensagem)
+    invoice, dona = await cancelamento_em_voo.depois_da_rede(sessao, tenant, invoice_id, em_voo)
+    if invoice.status is StatusFatura.CANCELADA:
+        # Outra requisição gravou o cancelamento enquanto esta esperava: ele vale, e nada é gravado de novo.
+        return RespostaEvento(evento_xml=b"")
+    if local is not None:
+        # O A1 não abriu para o mTLS: nada saiu. Confirma já, para a repetição não esperar a reserva.
+        if dona:
+            # Havia um pedido anterior sem desfecho? Ele continua sem desfecho: a dúvida passa para este.
+            tipo = (
+                TipoErroFiscal.AMBIGUO if em_voo.consultar_antes else TipoErroFiscal.VALIDACAO_LOCAL
             )
-            raise FalhaLocalDeCancelamento(mensagem)
-        if _rejeitado(resultado):
-            erro = _rejeicao(
-                resultado, "o município recusou o cancelamento", documento.ambiente.value
-            )
-            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-            raise erro
-        consulta = await driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
-        nota = _nota_do_rps(consulta)
-        if nota is None or not nota.cancelada:
-            erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
-            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-            raise erro
+            await _registrar_falha_de_cancelamento(sessao, invoice, ErroSefin(tipo, str(local)))
+        await sessao.commit()
+        raise local
+    if resultado is not None and resultado.sucesso:
+        data = _retorno(resultado).data_hora_cancelamento
+        xml, confirmacao = resultado.xml_retorno or b"", "CancelarNfse"
+    elif nota is not None and nota.cancelada:
         logger.warning(
             "cancelamento_municipal_recuperado",
             extra={"invoice_id": str(invoice.id), "numero_nfse": numero},
@@ -980,8 +1136,23 @@ async def cancelar(
         # A consulta confirma o estado, não traz o retorno do pedido: o XML da nota não é o do evento.
         data, xml, confirmacao = None, b"", "ConsultarNfsePorRps"
     else:
-        data = _retorno(resultado).data_hora_cancelamento
-        xml, confirmacao = resultado.xml_retorno or b"", "CancelarNfse"
+        if not dona:
+            raise cancelamento_em_voo.concluido_por_outra()
+        if resultado is None:
+            erro = ErroSefin(
+                TipoErroFiscal.AMBIGUO,
+                "o cancelamento anterior ficou sem desfecho e a consulta do RPS não mostrou a nota; nada foi reenviado",
+            )
+        elif _rejeitado(resultado) and (nota is not None or not em_voo.consultar_antes):
+            erro = _rejeicao(
+                resultado, "o município recusou o cancelamento", documento.ambiente.value
+            )
+        else:
+            erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
+        # Em dúvida, o retorno recebido (ilegível, ou de outra nota) fica na trilha para diagnóstico.
+        recebido = resultado.xml_retorno if resultado is not None and erro.transitorio else None
+        await _registrar_falha_de_cancelamento(sessao, invoice, erro, xml_recebido=recebido)
+        raise erro
     invoice.status = StatusFatura.CANCELADA
     invoice.erro = None
     documento.cancelado_em = datetime.now(UTC)
@@ -994,16 +1165,8 @@ async def cancelar(
             sequencia=1,
             status="registrado",
             mensagem=f"CodigoCancelamento {c_motivo}: {x_motivo}"[:500],
-            xml_evento=xml.decode("utf-8", errors="replace")[:20000] or None,
-            requisicao={
-                "rota": ROTA_ABRASF,
-                "id_pedido": pedido.id_pedido,
-                "codigo_cancelamento": c_motivo,
-                "x_motivo": x_motivo,
-                "chave": documento.chave,
-                "numero_nfse": numero,
-                "codigo_ibge": referencia.codigo_ibge,
-            },
+            xml_evento=xml.decode("utf-8", errors="replace") or None,
+            requisicao=requisicao,
             resposta={"data_processamento": data, "confirmado_por": confirmacao},
         )
     )
@@ -1012,3 +1175,45 @@ async def cancelar(
         "nfse_municipal_cancelada", extra={"invoice_id": str(invoice.id), "numero_nfse": numero}
     )
     return RespostaEvento(evento_xml=xml, data_processamento=data)
+
+
+async def _cancelar_no_municipio(
+    driver: DriverAbrasf204,
+    preparado: PedidoPreparado,
+    referencia: _Referencia,
+    *,
+    numero: str,
+    consultar_antes: bool,
+) -> tuple[ResultadoDriver | None, NfseRetornada | None]:
+    """Toda a rede do cancelamento, sem trava nenhuma: `(resultado do envio, a nota como o município a mostra)`.
+
+    Com pedido anterior sem desfecho, a nota é consultada antes: cancelada, é a prova; ativa, o pedido sai de novo; sem
+    nota na resposta, nada é enviado (`resultado` é `None`). Depois do envio, desfecho ambíguo é consultado, e a recusa
+    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem: nenhuma conexão foi feita.
+
+    A identidade é provada dos dois lados: no retorno do pedido, o driver exige número, CNPJ e município da nota pedida;
+    na consulta, RPS e prestador (e o `NfseCancelamento` da própria nota), e aqui o número que o município deu a ela.
+    """
+
+    async def consultar() -> NfseRetornada | None:
+        nota = _nota_do_rps(
+            await chamar_sem_excecao(
+                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+            )
+        )
+        if nota is not None and int(nota.numero) != int(numero):
+            logger.warning(
+                "cancelamento_municipal_outra_nota",
+                extra={"esperada": numero, "devolvida": nota.numero},
+            )
+            return None
+        return nota
+
+    if consultar_antes:
+        nota = await consultar()
+        if nota is None or nota.cancelada:
+            return None, nota
+    resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    if resultado.sucesso or (_rejeitado(resultado) and not consultar_antes):
+        return resultado, None
+    return resultado, await consultar()

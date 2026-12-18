@@ -13,10 +13,28 @@
 XML, geração local de DANFSe/DANFE/DACTE/DAMDFE/DANFE-COM e etiquetas de volume, apuração com
 guias plugáveis, fila de trabalho e webhook assinado.
 
+> **BP-e (modelo 63)** por `/v1/bpe` e `/v2/bpe/documentos`: geração, XSD do PL NT 2026.005 RTC SN 1.01, assinatura,
+> recepção síncrona, consulta, status, eventos (110111, 110115, 110116, 110117, 110300, 110301, 112140), contingência
+> off-line e DABPE (ADR 0043). As variantes têm rota própria: **BP-e TM** (transporte metropolitano) em `/v1/bpe-tm` e
+> `/v2/bpe-tm/documentos`, e **BP-e TA** (transporte aéreo) em `/v1/bpe-ta` e `/v2/bpe-ta/documentos`, com a mesma
+> chave e numeração do BP-e normal e serviço de recepção próprio (`BPeRecepcaoTM`, só MG e SVRS; `BPeRecepcaoTA`, só
+> SVRS). O TM não tem documento auxiliar; o TA não tem XSD de processado (a prova é o `protBPe`). Os eventos 110130 e
+> 110131 (NT 2026.006), o 112130 (ajuste do TA) e o que o ADR 0043 §4 lista como pendente ainda não; nada foi transmitido
+> a autorizador real. A emissão `/v1/<rota>/emitir` do BP-e, do TM e do TA exige `Idempotency-Key` (8 a 120
+> caracteres, como a NF-e): a mesma chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia`), com outro corpo é
+> `IDEMPOTENCIA_CONFLITO`, e depois de uma queda manda consultar a chave antes de repetir.
+
 > **NFC-e é gerada localmente** por `POST /v1/nfce/gerar` (`mod="65"`), com QR Code v3 e assinatura XML.
 > A rota devolve `transmitido=false`: não autoriza nem transmite a nota. A rota NF-e continua recusando
 > `modelo: "65"` com `422 NFCE_NAO_SUPORTADA` para preservar contratos separados.
 > O estado completo, documento por documento, está em [`docs/ESTADO.md`](docs/ESTADO.md).
+
+> **DC-e (Declaração de Conteúdo eletrônica, modelo 99)** em `/v1/dce` e `/v2/dce/documentos`, com DACE. Serve só para
+> o transporte de bens por quem **não é contribuinte do ICMS**, quando o documento fiscal não é exigido (Ajuste SINIEF
+> 05/2021): não é documento de venda e não substitui NF-e/NFC-e. O pedido declara o enquadramento do remetente
+> (`emit.condicao`), e o motor recusa o que a regra C02-30 proíbe. Emitem marketplace, transportadora e o próprio
+> remetente com CNPJ (emissão própria). `POST /v1/dce/emitir` exige `Idempotency-Key`. Provado só com transporte
+> falso: nenhuma DC-e foi transmitida nem homologada, e a produção é desligada por tenant; decisões e fontes no [ADR 0030](docs/adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md).
 
 > Feito para plugar em qualquer ERP, CRM, e-commerce ou plataforma de serviços.
 > Integração nativa com **[DZ23](https://dz23.com.br)** e **[Brizu](https://brizu.com.br)**;
@@ -360,6 +378,10 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
+| `EMITENTE_CPF_NAO_SUPORTADO` | 422 | operação que a NT 2018.001 v1.10 não prevê para o emitente pessoa física: inutilização (6.1), EPEC (13.1) e SVC (2.4.4); `fonte` no corpo |
+| `EMITENTE_CPF_NAO_CADASTRADO` | 422 | `emitente.cpf` numa série sem cadastro em `PUT /v1/me/produtores-rurais/{serie}` (920 a 969) ou cadastrada para outro CPF, UF ou IE; nada é numerado |
+| `SERIE_DO_PRODUTOR_EM_USO` | 409 | `PUT` que troca CPF, UF ou IE, ou `DELETE`, em série do produtor rural que já teve número reservado ou documento; o vínculo fica e o novo emitente vai para outra série |
+| `CERTIFICADO_CPF_DIVERGENTE` | 422 | o certificado ativo não é o e-CPF do emitente pessoa física (NT 2018.001 v1.10, F03A, rejeição 227) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
@@ -371,7 +393,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
-| `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
+| `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra implementada (teto, sublimite excedido na 6ª faixa, 6ª faixa e ISS acima do teto a partir de 2027, fator R, sublimite estadual, ST, monofásico); `motivo` e `fonte_faltante` no corpo. Até 2026 o ISS acima de 5% e a 6ª faixa com sublimite não excedido (`sublimite_excedido: false`) são calculados (Resolução CGSN 140/2018, art. 21, III) |
 | `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` quando o ano não tem alíquota oficial nem informada em `PUT /v1/me/aliquotas-ibscbs/{ano}` |
@@ -390,6 +412,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
+| `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | o leiaute oficial vigente da operação ainda só aceita CNPJ e chave numéricos: distribuição DF-e do CT-e e do MDF-e (distDFeInt v1.00), manifestação do destinatário da NF-e (PL_EventoManDest_v1.01), EPEC (Evento EPEC v1.01) e emissão de MDF-e de emitente alfanumérico (`infMDFe/@Id` ainda `MDFe[0-9]{44}` no PL_MDFe_300b_NT012025_1.05); também CT-e e CT-e OS com data de emissão anterior à implantação no ambiente (NT 2025.001: homologação 06/04/2026, produção 06/07/2026; na NF-e/NFC-e a mesma recusa sai como `PEDIDO_INVALIDO`); o `detail` diz o leiaute. O CNPJ alfanumérico não está errado (NT Conjunta DF-e 2025.001) |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
 | `NFSE_ROTA_INDEFINIDA` | 422 | NFS-e municipal (ABRASF 2.04): a rota nacional/municipal não pôde ser decidida para o município |
 | `NFSE_MUNICIPIO_SEM_REGISTRO` | 422 | NFS-e de rota municipal (não aderente ao Emissor Nacional) e o município não está em `municipios_nfse`; nada foi enviado — `pendencia` no corpo |
@@ -415,6 +438,28 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
+| `INTEGRA_CONTADOR_CREDENCIAL_AUSENTE` | 422 | Integra Contador (`/v1/integra-contador`): o tenant não tem a credencial do contrato do Integra Contador configurada; nada foi enviado |
+| `INTEGRA_CONTADOR_CREDENCIAL_INVALIDA` | 502 | Integra Contador (`/v1/integra-contador`): o Serpro recusou a autenticação do contratante; nada foi enviado ao serviço |
+| `INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL` | 422 | Integra Contador (`/v1/integra-contador`): a credencial selada deste tenant não abre com a chave-mestra atual (chave trocada, banco restaurado de outro ambiente ou registro adulterado); nada foi enviado |
+| `INTEGRA_CONTADOR_ENTRADA_INVALIDA` | 422 | Integra Contador (`/v1/integra-contador`): o gateway recusou o pedido (400 ou 404); nada mudou na Receita |
+| `INTEGRA_CONTADOR_ACESSO_NEGADO` | 502 | Integra Contador (`/v1/integra-contador`): o gerenciador do Integra Contador negou o acesso (403); a requisição é cobrada |
+| `INTEGRA_CONTADOR_PROCURACAO_AUSENTE` | 502 | Integra Contador (`/v1/integra-contador`): o autor do pedido não tem procuração do contribuinte no e-CAC para o serviço, ou falta o termo de autorização do procurador (403, cobrado) |
+| `INTEGRA_CONTADOR_RECUSA_SERPRO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço recusou o pedido com mensagem de negócio; nada foi gravado na Receita |
+| `INTEGRA_CONTADOR_INACESSIVEL` | 503 | Integra Contador (`/v1/integra-contador`): o Integra Contador não respondeu ou respondeu erro transitório; nada mudou na Receita |
+| `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | 504 | Integra Contador (`/v1/integra-contador`): a declaração ou a guia foi enviada e a resposta se perdeu (504, 5xx, 429 ou queda): a Receita pode ter concluído |
+| `INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA` | 403 | Integra Contador (`/v1/integra-contador`): a transmissão de declaração e a emissão de guia ou documento em produção estão desligadas nesta instalação (padrão) |
+| `INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE` | 422 | Integra Contador (`/v1/integra-contador`): declarar é ato oficial perante a Receita e exige confirmação explícita; nada foi enviado |
+| `INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA` | 422 | Integra Contador (`/v1/integra-contador`): abrir uma mensagem da Caixa Postal registra a ciência da intimação na Receita (art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo para o contribuinte; nada foi enviado |
+| `INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço tem página de especificação, mas o Catálogo de Serviços oficial baixado não o lista: tipo de caminho e procuração não são confirmados e o motor não os deduz; nada foi enviado |
+| `INTEGRA_CONTADOR_OPERACAO_EM_ABERTO` | 409 | Integra Contador (`/v1/integra-contador`): há operação do mesmo contribuinte e período ainda sem desfecho; nada foi enviado |
+| `INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA` | 404 | Integra Contador (`/v1/integra-contador`): não há operação com este identificador para este tenant |
+| `INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE` | 409 | Integra Contador (`/v1/integra-contador`): o tipo pedido (original ou retificadora) não confere com o que a Receita já tem para o período; nada foi enviado |
+| `INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE` | 422 | Integra Contador (`/v1/integra-contador`): o certificado A1 ativo não é do CNPJ do contratante cadastrado; o Serpro recusaria (ICGERENCIADOR-016) e cobraria |
+| `INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA` | 422 | Integra Contador (`/v1/integra-contador`): a prévia do Simples não cobre esta declaração com fonte oficial; nada foi enviado |
+| `INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO` | 403 | Integra Contador (`/v1/integra-contador`): em produção cada requisição é cobrada pelo Serpro e o dono ainda não definiu teto e orçamento (D37); nada foi enviado |
+| `INTEGRA_CONTADOR_LIMITE_EXCEDIDO` | 429 | Integra Contador (`/v1/integra-contador`): o pedido passaria do teto de requisições ou do orçamento da janela definidos pelo dono; nada foi enviado |
+| `INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO` | 422 | Integra Contador (`/v1/integra-contador`): o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro recusaria com 403 cobrado, então nada foi enviado |
+| `INTEGRA_CONTADOR_TERMO_INVALIDO` | 422 | Integra Contador (`/v1/integra-contador`): o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao (Autentica Procurador, mensagens 019 e 020); nada foi enviado |
 | `EXPORTACAO_NAO_ENCONTRADA` | 404 | exportação em lote (`/v1/exportacoes`): não há exportação com este identificador para esta credencial |
 | `EXPORTACAO_LIMITE` | 429 | exportação em lote: o tenant já tem o máximo de exportações em andamento; nada foi criado |
 | `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
@@ -540,6 +585,7 @@ etiquetas.
 | NF-e com IBS/CBS | **`BLOCKED`** com código `NFE_REFORMA_SEM_FONTE`: o leiaute permite o grupo (`minOccurs=0`), mas falta o PL oficial de vigência com hash em `sources/` |
 | Emissão de NFC-e | representação (cupom, QR local) pronta; **sem CSC e sem transmissão** |
 | Emissão de CT-e / CT-e OS / MDF-e | **geração, assinatura e validação contra o XSD oficial** (`POST /v1/transportes/cte`, `/cte-os` e `/mdfe`, sem transmitir); **transmissão implementada** (`POST /v1/transportes/cte/emitir`, `/cte-os/emitir` e `/mdfe/emitir`), com consulta por chave (`GET /v1/transportes/consulta`) e eventos (CT-e e CT-e OS: cancelamento e carta de correção; MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e). Tudo provado só com transporte falso na suíte: **nenhum documento foi transmitido nem homologado** em autorizador real — falta credenciamento (D2) e autorização escrita do dono. Contingência do MDF-e (off-line, tpEmis 2) existe; a do CT-e e do CT-e OS ainda não |
+| Emissão de NF3e (modelo 66) | **geração, assinatura, XSD 1.00 (NT 2026.004 v1.02), transmissão, consulta, cancelamento e DANF3E** por `POST /v1/nf3e/emitir`, `/v1/nf3e/{chave}` (`/xml`, `/pdf`, `/consultar`, `/cancelar`) e pelo contrato `/v2/nf3e/documentos` (inclusive `simulacao`); numeração por tenant + CNPJ + série + ambiente, e `Idempotency-Key` obrigatória no `/v1` (repetida devolve a NF3e gravada). Provado só com transporte falso: **nenhuma NF3e foi transmitida nem homologada**. Produção desligada por tenant; endpoints e QR Code só das UFs publicadas no Portal NF3e (MG, MT e RS emitem; MS e PR sem QR Code publicado). Contingência off-line (`tipo_emissao` 2, regularizada por `/v1/contingencia`) e eventos de vinculação de pagamento (110300/110301, NT 2026.001, pelo `/v2`) também. Fora: ajuste, dedução, retenções e ICMS-ST |
 | NFP-e | **fora de escopo** — não há padrão nacional publicado (ver `docs/DOCUMENTOS-FISCAIS.md`) |
 | Etiquetas de volume por volume | **pronto** (`formato=etiquetas`) |
 | MAN/DNA, DAS e guia municipal reais | provedores são determinísticos, sem integração oficial |
@@ -579,7 +625,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
-| CNPJ alfanumérico (IN RFB 2.229/2024) | implementado, validado contra o exemplo oficial |
+| CNPJ alfanumérico (IN RFB 2.229/2024, NT Conjunta DF-e 2025.001) | implementado em NF-e, NFC-e, CT-e, CT-e OS, MDF-e e NFS-e (nacional e municipal): chave com letras em toda rota `{chave}`, DV por ASCII-48, vigência por ambiente, código de barras CODE-128 C/A; distribuição DF-e do CT-e/MDF-e, manifestação, EPEC e emissão de MDF-e de emitente alfanumérico recusam com `CNPJ_ALFANUMERICO_NAO_ACEITO` (leiaute ainda numérico). Uma função só: `notasbr.cadastros` e `notasbr.chave` |
 | Consulta de CNPJ com cache Redis e cadeia de fontes (404 ≠ 503) | **implementado**: `GET /v1/cnpj/{cnpj}`, `app/cnpj/service.py` |
 | Simulação IBS/CBS (RTC) com alíquotas por ano e catálogo `cClassTrib` | **implementado**: `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
 | DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |

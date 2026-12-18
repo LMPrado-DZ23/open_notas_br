@@ -556,7 +556,7 @@ class TestGeracao:
 
         assert recusado.status_code == 422, recusado.text
 
-    async def test_fora_do_xsd_recusa_sem_consumir_numero(self, cliente, tenant, sessao_db) -> None:
+    async def test_serie_esgotada_recusa_sem_gravar(self, cliente, tenant, sessao_db) -> None:
         from app.db.models import NumeracaoIdentidade
 
         assert (
@@ -569,7 +569,8 @@ class TestGeracao:
         recusado = await cliente.post("/v1/nfgas", json=_pedido(), headers=tenant["cabecalho"])
 
         assert recusado.status_code == 422, recusado.text
-        assert "§2.1.3" in recusado.json()["detalhes"][0]["regra"]
+        assert recusado.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "use outra série" in recusado.json()["detail"]
         assert len((await sessao_db.scalars(select(FiscalDocument))).all()) == 1
 
     async def test_qualquer_uf_vai_a_svrs_e_sem_certificado_recusa(

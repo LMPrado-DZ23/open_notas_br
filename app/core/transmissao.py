@@ -19,9 +19,12 @@ from typing import TYPE_CHECKING
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.modelos_producao import (
+    MODELO_BPE,
     MODELO_CTE,
     MODELO_CTEOS,
+    MODELO_DCE,
     MODELO_MDFE,
+    MODELO_NF3E,
     MODELO_NFAG,
     MODELO_NFCE,
     MODELO_NFCOM,
@@ -44,14 +47,19 @@ _MODELO_DO_CODIGO = {
     "57": MODELO_CTE,
     "67": MODELO_CTEOS,
     "58": MODELO_MDFE,
+    # O BP-e TM e o TA são variantes do 63 com credenciamento próprio: o slug delas vem da raiz do XML
+    # (`app.bpe.variante.da_raiz`), e este é o do BP-e normal.
+    "63": MODELO_BPE,
     "62": MODELO_NFCOM,
     "75": MODELO_NFAG,
     "76": MODELO_NFGAS,
+    "66": MODELO_NF3E,
+    "99": MODELO_DCE,
 }
 
 
 def modelo_do_codigo(codigo: str) -> str:
-    """`mod` ("55", "65", "57", "67", "58") → slug de `producao_modelos`.
+    """`mod` ("55", "65", "57", "67", "58", "63", "66", "99") → slug de `producao_modelos`.
 
     Código fora da tabela volta como está: nenhum slug habilitável coincide com ele, então a produção é recusada
     (falha fechada) e a homologação segue.
@@ -135,9 +143,12 @@ def exigir_escopo_de_consulta(tenant: Tenant, *, ambiente: AmbienteFiscal | str)
 #: Re-exportados: quem trava importa os slugs daqui; a lista mora em `app.core.modelos_producao`.
 __all__ = [
     "MODELOS_HABILITAVEIS",
+    "MODELO_BPE",
     "MODELO_CTE",
     "MODELO_CTEOS",
+    "MODELO_DCE",
     "MODELO_MDFE",
+    "MODELO_NF3E",
     "MODELO_NFCE",
     "MODELO_NFE",
     "MODELO_NFSE_MUNICIPAL",

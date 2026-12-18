@@ -22,6 +22,7 @@ from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.chave import cnpj_da_chave
 
 Arvore = Mapping[str, object]
 MOC = "MOC 7.0, Anexo I"
@@ -53,6 +54,7 @@ class Contexto:
     modelo: str
     crt: str
     uf_emitente: str
+    #: Emitente como na chave de acesso: CNPJ, ou CPF com zeros à esquerda até 14 posições (NT 2018.001, 2.1).
     cnpj_emitente: str
     ide: Mapping[str, str]
     #: `None` = sem destinatário (NFC-e de consumidor não identificado).
@@ -439,7 +441,7 @@ def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
         return
     mesma_uf = uf_dest == ctx.uf_emitente
     documento = caminho(dest, "CNPJ") or caminho(dest, "CPF")
-    if ctx.ide["idDest"] == "2" and mesma_uf and documento != ctx.cnpj_emitente:
+    if ctx.ide["idDest"] == "2" and mesma_uf and _texto(documento).zfill(14) != ctx.cnpj_emitente:
         _regra(
             registrar,
             f"{MOC}, E12 (772): operação interestadual e UF de destino igual à UF do emitente",
@@ -468,12 +470,12 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             _regra(registrar, f"{MOC}, B25 ({texto})", tag="NFref", recebido=len(refs), esperado=1)
         for ref in refs:
             chave = _texto(ref.get("refNFe"))
-            if chave and chave[6:20] != ctx.cnpj_emitente:
+            if chave and cnpj_da_chave(chave) != ctx.cnpj_emitente:
                 _regra(
                     registrar,
                     f"{MOC}, B25 (269): emitente da NF complementar difere do emitente da NF referenciada",
                     tag="NFref/refNFe",
-                    recebido=chave[6:20],
+                    recebido=cnpj_da_chave(chave),
                     esperado=ctx.cnpj_emitente,
                 )
     if (

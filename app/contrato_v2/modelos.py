@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
 
+from pydantic import BaseModel, ConfigDict
+
 from app.nfe.cancelamento_substituicao import FONTE_PRAZO, PRAZO
 
 
@@ -29,6 +31,8 @@ class ModeloV2(StrEnum):
     NF3E = "nf3e"
     NFAG = "nfag"
     BPE = "bpe"
+    BPE_TM = "bpe-tm"
+    BPE_TA = "bpe-ta"
     GTVE = "gtve"
 
 
@@ -52,6 +56,11 @@ class Modelo:
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
 
+    @property
+    def modelo_de_producao(self) -> str:
+        """O nome que o operador habilita. O CT-e Simplificado é CT-e modelo 57: vale a habilitação do `cte`, como na v1."""
+        return str(ModeloV2.CTE if self.slug is ModeloV2.CTE_SIMPLIFICADO else self.slug)
+
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
 
@@ -62,6 +71,56 @@ _CANCELAMENTO_NFE = EventoModelo(
     True,
     prazo=timedelta(hours=24),
     fonte_prazo="Ajuste SINIEF 07/05, cláusula 12",
+)
+
+
+class ConteudoFiscal(BaseModel):
+    """Como o conteúdo fiscal entra no pedido de um modelo com motor próprio."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: De onde saem os tributos: `pedido` (prontos, conferidos e nunca recalculados) ou `configuracao_do_tenant`.
+    tributos: str
+    valores: str
+    campos: str
+    contingencia: tuple[str, ...] = ()
+
+
+#: CT-e e CT-e Simplificado (modelo 57) têm os mesmos eventos: MOC CT-e 4.00, Visão Geral §3.7.1 e §6. O prazo do
+#: cancelamento (§6.2.1 O06, 168 h) é da autoridade: o fisco pode liberá-lo por evento que este serviço não vê.
+_EVENTOS_CTE = (
+    EventoModelo("cancelamento", "110111", True),
+    EventoModelo("carta_correcao", "110110", True),
+    EventoModelo("registro_multimodal", "110160", True),
+    EventoModelo("comprovante_entrega", "110180", True),
+    EventoModelo("cancelamento_comprovante", "110181", True),
+    EventoModelo("insucesso_entrega", "110190", True),
+    EventoModelo("cancelamento_insucesso", "110191", True),
+    # Deixou de existir como forma de emissão (NT CT-e 2026.004 v1.02 §6).
+    EventoModelo("epec", "110113", False),
+)
+LEIAUTE_CTE = {"versao": "4.00", "pacote": "PL_CTe_400 NT 2026.005 RTC SN 1.01"}
+CONTEUDO_CTE = ConteudoFiscal(
+    tributos="pedido",
+    valores="texto decimal, como na v1",
+    campos="os da rota v1 do documento",
+    contingencia=("offline", "svc_rs", "svc_sp"),
+)
+LEIAUTE_MDFE = {"versao": "3.00", "pacote": "MDF-e 3.00b"}
+CONTEUDO_MDFE = ConteudoFiscal(
+    tributos="pedido",
+    valores="texto decimal, como na v1",
+    campos="os da rota v1 do documento",
+    contingencia=("offline",),
+)
+LEIAUTE_NFSE = {
+    "versao": "1.02",
+    "pacote": "DPS/NFS-e nacional 1.01 ou 1.02, pela data e pelo ambiente",
+}
+CONTEUDO_NFSE = ConteudoFiscal(
+    tributos="configuracao_do_tenant",
+    valores="texto decimal, como na v1",
+    campos="os de POST /v1/emissoes",
 )
 
 MODELOS: dict[ModeloV2, Modelo] = {
@@ -89,35 +148,70 @@ MODELOS: dict[ModeloV2, Modelo] = {
         ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(
-        ModeloV2.NFSE_NACIONAL, None, False, True, (EventoModelo("cancelamento", None, False),)
+        ModeloV2.NFSE_NACIONAL,
+        None,
+        True,
+        True,
+        (
+            # Anexo II da NFS-e nacional; o prazo do cancelamento é do município (regra E0822).
+            EventoModelo("cancelamento", "101101", True),
+            EventoModelo("confirmacao_prestador", "202201", True),
+            EventoModelo("rejeicao_prestador", "202205", True),
+            # Registrado pelo Sistema Nacional ao gerar a substituta: só em POST /v1/emissoes/{id}/substituicao.
+            EventoModelo("cancelamento_substituicao", "105102", False),
+        ),
     ),
-    ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, False),
+    # A rota municipal ABRASF existe só na v1 (POST /v1/emissoes decide pela configuração do tenant).
+    ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, True),
     ModeloV2.CTE: Modelo(
         ModeloV2.CTE,
         "57",
-        False,
+        True,
+        True,
+        _EVENTOS_CTE,
+    ),
+    ModeloV2.CTEOS: Modelo(
+        ModeloV2.CTEOS,
+        "67",
+        True,
         True,
         (
-            EventoModelo("cancelamento", "110111", False),
-            EventoModelo("carta_correcao", "110110", False),
-            EventoModelo("epec", "110113", False),
-            EventoModelo("comprovante_entrega", "110180", False),
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("carta_correcao", "110110", True),
+            EventoModelo("gtv", "110170", True),
         ),
     ),
-    ModeloV2.CTEOS: Modelo(ModeloV2.CTEOS, "67", False, False),
-    ModeloV2.CTE_SIMPLIFICADO: Modelo(ModeloV2.CTE_SIMPLIFICADO, "57", False, False),
+    ModeloV2.CTE_SIMPLIFICADO: Modelo(
+        ModeloV2.CTE_SIMPLIFICADO,
+        "57",
+        True,
+        True,
+        _EVENTOS_CTE,
+    ),
     ModeloV2.MDFE: Modelo(
         ModeloV2.MDFE,
         "58",
-        False,
+        True,
         True,
         (
-            EventoModelo("cancelamento", "110111", False),
-            EventoModelo("encerramento", "110112", False),
-            EventoModelo("inclusao_condutor", "110114", False),
+            # MOC MDF-e 3.00b §6.1 a §6.7; as 24 h do cancelamento (K04) são conferidas pela autoridade.
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("encerramento", "110112", True),
+            EventoModelo("inclusao_condutor", "110114", True),
+            EventoModelo("inclusao_dfe", "110115", True),
+            EventoModelo("pagamento_operacao", "110116", True),
+            EventoModelo("alteracao_pagamento", "110118", True),
         ),
     ),
-    ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
+    # Manual DC-e, Visão Geral §3.1: "A DCe somente possui o evento de Cancelamento"; o prazo de 24 h (rejeição 501) é
+    # do autorizador, que pode aceitar fora dele (155, §5.5.4).
+    ModeloV2.DCE: Modelo(
+        ModeloV2.DCE,
+        "99",
+        True,
+        True,
+        (EventoModelo("cancelamento", "110111", True),),
+    ),
     # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
     # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
     # (vigência por data em app.nfcom.evento).
@@ -145,7 +239,20 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento_vinculacao", "110301", True),
         ),
     ),
-    ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
+    ModeloV2.NF3E: Modelo(
+        ModeloV2.NF3E,
+        "66",
+        True,
+        True,
+        (
+            # MOC NF3e 1.00a, Visão Geral §6.1. O prazo (L11: até o último dia do mês anterior, mais 120 h a
+            # critério da UF) é decidido pela autoridade.
+            EventoModelo("cancelamento", "110111", True),
+            # NT NF3e 2026.001 v1.01 §3 (evVincPgto) e §4 (evCancVincPgto); vigência por data em app.nf3e.evento.
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
     # MOC NFAg 1.00l §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
     # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
     ModeloV2.NFAG: Modelo(
@@ -159,6 +266,55 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento_vinculacao", "110301", True),
         ),
     ),
-    ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
+    # MOC BP-e 1.00b §3.6 e §7, NTs BP-e 2020.001, 2026.001, 2026.004 v1.02 §6 e 2026.006 v1.00: a mesma lista do
+    # registro de eventos do motor (`app.bpe.evento.TIPOS`; um teste confere). Os prazos (J07 do cancelamento, 24 h
+    # do não embarque, da alteração de poltrona e do excesso de bagagem) são conferidos pelo autorizador.
+    ModeloV2.BPE: Modelo(
+        ModeloV2.BPE,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("nao_embarque", "110115", True),
+            EventoModelo("alteracao_poltrona", "110116", True),
+            EventoModelo("fornecimento_nao_realizado", "112140", True),
+            EventoModelo("excesso_bagagem", "110117", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("confirmacao_embarque", "110130", False),
+            EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
+        ),
+    ),
+    # BP-e TM: NT 2020.002 v1.01 §3 e §4 (só cancelamento; não embarque, excesso de bagagem e substituição vedados),
+    # NT 2026.004 v1.02 §6 (112140 vedado), NT 2026.006 (não aplicável ao TM) e NT 2026.001 (vinculação).
+    ModeloV2.BPE_TM: Modelo(
+        ModeloV2.BPE_TM,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # BP-e TA: NT TA 2025.002 v2.00 §2.6 e §6, NT 2026.004 v1.02 §6, NT 2026.006 e NT 2026.001.
+    ModeloV2.BPE_TA: Modelo(
+        ModeloV2.BPE_TA,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("nao_embarque", "110115", True),
+            EventoModelo("fornecimento_nao_realizado", "112140", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("ajuste_bpe_ta", "112130", False),
+            EventoModelo("confirmacao_embarque", "110130", False),
+            EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
+        ),
+    ),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }

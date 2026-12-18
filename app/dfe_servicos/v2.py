@@ -65,6 +65,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -80,6 +81,8 @@ from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import normalizar_cnpj
+from notasbr.chave import cnpj_da_chave
 
 HTTP_200 = 200
 _PARSER = provas.PARSER_SEGURO
@@ -260,7 +263,7 @@ async def _numero_reaproveitado(
         or ja_reaproveitado is not None
         or documento.protocolo
         or documento.codigo_status in NUMERO_GUARDADO_NO_AUTORIZADOR
-        or (documento.chave or "")[6:20] != pedido.emitente.CNPJ
+        or cnpj_da_chave(documento.chave) != pedido.emitente.CNPJ
         or documento.serie != str(pedido.serie)
         or anterior.ambiente != pedido.ambiente
     ):
@@ -449,8 +452,18 @@ async def reconsultar(
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
     emissao_ativa = emissao_pode_estar_ativa(registro)
+    tenant_id = tenant.id
+    # A consulta só lê: a trava da referência sai antes da rede e volta, antes das linhas, para gravar.
+    await db.commit()
     try:
-        situacao = await servico.consultar(perfil, db, documento, transporte=transporte, url=url)
+        situacao = await servico.consultar(
+            perfil,
+            db,
+            documento,
+            transporte=transporte,
+            url=url,
+            ao_voltar=lambda: travar(db, tenant_id, f"v2:{modelo}:{referencia}"),
+        )
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
         raise ErroDeCliente(
@@ -545,12 +558,17 @@ async def pdf_documento(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
         )
-    pdf = gerar_representacao(
-        motor.perfil.slug,
-        xml.encode("utf-8"),
-        formato=formato or motor.perfil.formato_pdf,
-        simulacao=_simulacao(registro),
-    )
+    try:
+        pdf = gerar_representacao(
+            motor.perfil.slug,
+            xml.encode("utf-8"),
+            formato=formato or motor.perfil.formato_pdf,
+            simulacao=_simulacao(registro),
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     resumo = hashlib.sha256(pdf).hexdigest()
     cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
     if if_none_match == cabecalhos["ETag"]:
@@ -684,11 +702,18 @@ def _pagamento(dados: dict[str, str]) -> evento.Pagamento:
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"`dados.nPag` vai de 1 a {evento.NPAG_MAXIMO} (TPagamentoRTC, NT 2026.001 v1.01 §3)",
         )
+    for campo, forma in evento.CAMPOS_DO_PAGAMENTO.items():
+        if not re.fullmatch(forma, dados[campo]):
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=f"`dados.{campo}` fora do leiaute (TPagamentoRTC, NT 2026.001 v1.01 §3): {forma}",
+                detalhes=[{"campo": f"dados.{campo}", "esperado": forma}],
+            )
     return evento.Pagamento(
         nPag=int(n_pag),
         idTransacao=dados["idTransacao"],
         tpMeioPgto=dados["tpMeioPgto"],
-        CNPJReceb=dados["CNPJReceb"],
+        CNPJReceb=normalizar_cnpj(dados["CNPJReceb"]),
         CNPJBasePSP=dados["CNPJBasePSP"],
     )
 

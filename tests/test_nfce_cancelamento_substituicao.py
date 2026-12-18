@@ -29,7 +29,16 @@ from lxml import etree
 from sqlalchemy import delete, select, update
 
 from tests.nfe_comum import NS, retorno_evento, retorno_nfe, tenant_com_escopo
-from tests.test_contingencia_nfce import _offline, _pedido
+from tests.test_contingencia_nfce import CONTINGENCIA, _offline, _pedido
+from tests.test_produtor_rural_rotas import (
+    CPF,
+    NFCE,
+    OUTRO_CPF,
+    _cadastrar,
+    _subir_certificado,
+    _v1,
+    pfx_e_cpf,
+)
 
 URL_EVENTO_65 = "https://homologacao.sefaz.invalida/nfce/evento"
 JUSTIFICATIVA = "NFC-e emitida em duplicidade com a de contingencia"
@@ -323,42 +332,44 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
 
 
 async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
-    cliente, tenant_pronto, endpoints, sefaz, transporte_falso, monkeypatch
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso
 ) -> None:
-    """O primeiro só recebe a resposta depois que o segundo está esperando a trava; o segundo relê a nota
-    cancelada e devolve o mesmo evento, sem enviar."""
+    """O segundo chega com o primeiro na rede: 409, sem esperar nem enviar. Depois, devolve o mesmo evento."""
     chave, substituta = await _par(cliente, tenant_pronto)
-    original = evento_servico.travar
-    chamadas = 0
-    segundo_esperando = asyncio.Event()
-
-    async def travar(sessao, tenant_id, alvo):
-        nonlocal chamadas
-        chamadas += 1
-        if chamadas == 2:
-            segundo_esperando.set()
-        await original(sessao, tenant_id, alvo)
+    no_meio = []
 
     async def segura(*, url, corpo, timeout_s):
-        await asyncio.wait_for(segundo_esperando.wait(), timeout=30)
+        no_meio.append(
+            await asyncio.wait_for(_cancelar(cliente, tenant_pronto, chave, substituta), 30)
+        )
         return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
 
-    monkeypatch.setattr(evento_servico, "travar", travar)
     transporte_falso["impl"] = segura
-    primeira, segunda = await asyncio.gather(
-        _cancelar(cliente, tenant_pronto, chave, substituta),
-        _cancelar(cliente, tenant_pronto, chave, substituta),
-    )
-    assert sorted([primeira.status_code, segunda.status_code]) == [200, 201], (
-        primeira.text,
-        segunda.text,
-    )
-    assert len(sefaz.eventos) == 1
-    assert {primeira.json()["protocolo"], segunda.json()["protocolo"]} == {"135260000000099"}
-    assert {primeira.json()["ja_estava_registrado"], segunda.json()["ja_estava_registrado"]} == {
-        True,
-        False,
-    }
+    primeira = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert primeira.status_code == 201, primeira.text
+    assert no_meio[0].status_code == 409, no_meio[0].text
+    assert no_meio[0].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    depois = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert depois.status_code == 200, depois.text
+    assert depois.json()["ja_estava_registrado"] is True
+    assert primeira.json()["protocolo"] == depois.json()["protocolo"] == "135260000000099"
+    assert len(sefaz.eventos) == len(no_meio) == 1
+
+
+async def test_soap_fault_e_502_e_nada_fica_registrado(
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso
+) -> None:
+    from tests.test_nfce_regularizacao_worker import FAULT
+
+    chave, substituta = await _par(cliente, tenant_pronto)
+
+    async def fault(*, url, corpo, timeout_s):
+        return FAULT
+
+    transporte_falso["impl"] = fault
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 502, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
 
 
 async def test_recusa_local_pelas_regras_da_nt_nao_envia_nada(
@@ -461,6 +472,25 @@ async def test_nota_cancelada_por_outro_evento_enquanto_esperava(
     assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
 
 
+async def test_mesmo_evento_registrado_por_outro_pedido_antes_do_envio(
+    cliente, tenant_pronto, endpoints, sefaz, monkeypatch
+) -> None:
+    """Outro pedido registra entre a conferência da rota e a do serviço: o mesmo evento volta, e nada sai de novo."""
+    chave, substituta = await _par(cliente, tenant_pronto)
+    original = evento_servico.registrar
+
+    async def outro_antes(*args, **kwargs):
+        monkeypatch.setattr(evento_servico, "registrar", original)
+        outro = await _cancelar(cliente, tenant_pronto, chave, substituta)
+        assert outro.status_code == 201, outro.text
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(evento_servico, "registrar", outro_antes)
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["ja_estava_registrado"] is True and len(sefaz.eventos) == 1
+
+
 def test_matriz_tem_linha_propria_do_cancelamento_por_substituicao() -> None:
     """A célula genérica de cancelamento não mostra o 110112; a linha própria some só se alguém a apagar."""
     from scripts.matriz import CELULAS, Implementacao, Validacao
@@ -501,3 +531,40 @@ async def test_chave_substituta_com_digito_errado_e_recusada_sem_envio(
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["detalhes"][0]["regra"] == "NT 2018.004 P31-14 (910)"
     assert sefaz.eventos == []
+
+
+async def test_produtor_rural_cancela_por_substituicao_com_o_e_cpf_dele(
+    cliente, tenant_pronto, endpoints, sefaz, sessao_db
+) -> None:
+    """Emitente pessoa física: o autor do 110112 é o CPF (leiauteEventoCancSubst_v1.00; MOC, G08, 574), e o e-CPF de
+    outro titular é recusado antes de sair qualquer coisa."""
+    cab = tenant_pronto["cabecalho"]
+    await _subir_certificado(cliente, cab, pfx_e_cpf())
+    assert (await _cadastrar(cliente, cab)).status_code == 200
+    normal = await cliente.post(
+        "/v1/nfce/emitir", json=_v1(**NFCE), headers=_cabecalho(tenant_pronto)
+    )
+    off_line = await cliente.post(
+        "/v1/nfce/emitir",
+        json=_v1(**NFCE, tipo_emissao="9", contingencia=CONTINGENCIA),
+        headers=_cabecalho(tenant_pronto),
+    )
+    assert normal.status_code == off_line.status_code == 201, (normal.text, off_line.text)
+    chave, substituta = normal.json()["chave"], off_line.json()["chave"]
+    transmitida = await cliente.post(f"/v1/contingencia/{substituta}/transmitir", headers=cab)
+    assert transmitida.json()["autorizado"] is True, transmitida.text
+
+    await _subir_certificado(cliente, cab, pfx_e_cpf(OUTRO_CPF))
+    recusado = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "CERTIFICADO_CPF_DIVERGENTE"
+    assert CPF not in recusado.text.replace(chave, "") and OUTRO_CPF not in recusado.text
+    assert sefaz.eventos == []
+
+    await _subir_certificado(cliente, cab, pfx_e_cpf())
+    registrado = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert registrado.status_code == 201, registrado.text
+    ((_, envelope),) = sefaz.eventos
+    inf = etree.fromstring(envelope).find(f".//{{{NS}}}infEvento")
+    assert inf.findtext(f"{{{NS}}}CPF") == CPF and inf.find(f"{{{NS}}}CNPJ") is None
+    assert (await _documento(sessao_db, chave)).codigo_status == "CANCELADA"

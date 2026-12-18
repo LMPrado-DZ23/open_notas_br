@@ -23,10 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.certificates.service import ErroDeCertificadoDeTenant
+from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
-from app.db.models.enums import FATURA_ENCERRADA, StatusFatura
+from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -96,6 +97,22 @@ async def _processar(
         )
     )
     anterior = existente.scalars().first()
+    if anterior is not None:
+        # O mesmo `evento_id` com outro conteúdo (ou uma chave de outro tipo de documento) não é reenvio: é outro
+        # pedido, e devolver a nota antiga o deixaria sem nota.
+        idempotencia_corpo.conferir_campos(
+            anterior,
+            tipo=TipoDocumento.NFSE,
+            campos={
+                "valor_servico": pedido.valor,
+                "descricao_servico": pedido.descricao,
+                "competencia": pedido.competencia,
+                "tomador_nome": pedido.tomador_nome,
+                "tomador_documento": pedido.tomador_documento,
+                "tomador_email": pedido.tomador_email,
+                "referencia_externa": pedido.referencia_externa,
+            },
+        )
     if anterior is not None and anterior.status in FATURA_ENCERRADA:
         await db.commit()
         return (
@@ -124,6 +141,7 @@ async def _processar(
         referencia_externa=pedido.referencia_externa,
         payload={"origem": pedido.parceiro, **pedido.origem_payload},
     )
+    retomada = anterior is not None and anterior.status is StatusFatura.PROCESSANDO
     if anterior is None:
         db.add(invoice)
         await db.flush()
@@ -160,7 +178,9 @@ async def _processar(
             detail={"motivo": "certificado_invalido", "mensagem": str(exc)},
         ) from exc
     except ErroSefin as exc:
-        await db.rollback()
+        # O documento saiu: a fatura, o número e o desfecho (recusa ou dúvida) ficam gravados. Na dúvida, o mesmo
+        # evento reenviado pelo parceiro consulta antes de transmitir de novo.
+        await db.commit()
         raise HTTPException(
             status_code=HTTP_422,
             detail={"motivo": exc.tipo.value, "mensagem": str(exc)},
@@ -173,11 +193,11 @@ async def _processar(
             evento_id=str(payload.get("evento_id")),
             idempotency_key=pedido.idempotency_key,
             status=invoice.status.value,
-            ja_existia=False,
+            ja_existia=retomada,
             invoice_id=str(invoice.id),
             chave=documento.chave,
         ),
-        HTTP_201,
+        HTTP_200 if retomada else HTTP_201,
     )
 
 
@@ -188,6 +208,9 @@ async def _processar(
     summary="DZ23: venda/fatura paga vira NFS-e",
     responses={
         200: {"description": "Evento já processado (idempotente)"},
+        409: {
+            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+        },
         422: {"description": "Payload inválido"},
     },
 )
@@ -212,6 +235,9 @@ async def dz23_venda(
     summary="Brizu: atendimento pago vira NFS-e",
     responses={
         200: {"description": "Evento já processado (idempotente)"},
+        409: {
+            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+        },
         422: {"description": "Payload inválido"},
     },
 )

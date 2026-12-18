@@ -29,7 +29,8 @@ from pydantic import Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1 import transportes_idempotencia as idempotencia
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
@@ -38,6 +39,7 @@ from app.api.v1.transportes import (
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
+from app.api.v1.transportes_idempotencia import ChaveObrigatoria, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -48,6 +50,8 @@ from app.api.v1.transportes_transmissao import (
 )
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.cota_emissao import EmissaoCota
+from app.core.identificadores import ChaveDeAcesso
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import ibscbs_pedido
 from app.ctesimp import MODELO, REGRA_XSD, ErroCTeSimp
@@ -83,7 +87,7 @@ PERFIL_CTE_SIMPLIFICADO = _Perfil(
 
 class CTeSimplificadoTransmissaoIn(CTeSimplificadoIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -139,7 +143,20 @@ async def gerar_cte_simplificado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveObrigatoria,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte-simplificado",
+        corpo=payload,
+    )
+    if idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
     _conferir_ibscbs(payload, ambiente)
@@ -161,18 +178,18 @@ async def gerar_cte_simplificado(
         # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.CTE,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.CTE,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    idem.vincular(documento)
     await sessao.commit()
     logger.info(
         "CT-e Simplificado gerado e assinado",
@@ -190,10 +207,36 @@ async def gerar_cte_simplificado(
 )
 async def emitir_cte_simplificado(
     pedido: CTeSimplificadoTransmissaoIn,
+    idempotency_key: ChaveObrigatoria,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte-simplificado/emitir",
+        corpo=pedido,
+    )
+    return await transmitir_cte_simplificado(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cte_simplificado(
+    pedido: CTeSimplificadoTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e Simplificado com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     dados = pedido.para_dominio(ambiente=tp_amb(ambiente))
     return await _fluxo(
@@ -215,6 +258,9 @@ async def emitir_cte_simplificado(
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
         validar_proc=cte_autorizacao.validar_proc,
+        cota=cota,
+        idem=idem,
+        simulado=simulado,
     )
 
 

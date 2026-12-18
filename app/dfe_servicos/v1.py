@@ -31,19 +31,21 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.nfe_emissao import MODO_DE_EMISSAO
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
-from app.contrato_v2.pedido import hash_canonico
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
@@ -53,6 +55,7 @@ from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.chave import normalizar_chave
 
 MEDIA_XML = "application/xml"
 TP_EMIS_OFFLINE = "2"
@@ -182,7 +185,7 @@ async def documento(perfil: Perfil, db: AsyncSession, tenant: Tenant, chave: str
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id,
             FiscalDocument.tipo_documento == perfil.tipo_documento,
-            FiscalDocument.chave == chave,
+            FiscalDocument.chave == normalizar_chave(chave),
         )
     )
     if achado is None:
@@ -206,6 +209,8 @@ async def gerar(
     ambiente: AmbienteFiscal,
     quando: datetime,
     dados: ContingenciaOfflineIn | None = None,
+    *,
+    numero: int | None = None,
 ) -> FiscalDocument:
     totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando)
     if dados is not None and dados.dh_cont > quando:
@@ -227,6 +232,7 @@ async def gerar(
         ambiente=ambiente,
         dh_emissao=quando,
         certificado=certificado,
+        numero=numero,
         contingencia=(
             (dados.dh_cont.astimezone(FUSO_BRASILIA), dados.justificativa.strip())
             if dados is not None
@@ -251,8 +257,13 @@ class Emissao:
     ja_existia: bool = False
 
 
+def _rota_emitir(perfil: Perfil) -> str:
+    """Rota na impressão do corpo, como em `nfe_emissao.ROTA_EMITIR`."""
+    return f"POST /v1/{perfil.slug}/emitir"
+
+
 async def _emissao_da_chave(
-    perfil: Perfil, db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+    perfil: Perfil, db: AsyncSession, tenant: Tenant, idempotency_key: str, assinatura: str
 ) -> tuple[Invoice, FiscalDocument] | None:
     """A emissão que a chave já criou (a fatura e o documento nascem no mesmo commit). Outro corpo, ou chave já
     usada em outro documento fiscal, é conflito."""
@@ -263,12 +274,7 @@ async def _emissao_da_chave(
     )
     if fatura is None:
         return None
-    if (fatura.payload or {}).get("hash_pedido") != hash_pedido:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_CONFLITO,
-            detalhe="esta Idempotency-Key já foi usada com outro pedido; nada foi emitido",
-            proxima_acao="repita o pedido original com a mesma chave, ou use outra chave para outro documento",
-        )
+    idempotencia_corpo.conferir(fatura, tipo=perfil.tipo_documento, assinatura=assinatura)
     gravado = await db.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id
@@ -315,7 +321,7 @@ async def _abrir_fatura(
     tenant: Tenant,
     gerado: FiscalDocument,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
 ) -> None:
     """A fatura que prende a `Idempotency-Key` ao documento (`uq_invoices_tenant_idempotency_key`), no mesmo commit
     dele: pedido recusado antes daqui não gasta a chave."""
@@ -327,7 +333,7 @@ async def _abrir_fatura(
         ambiente=gerado.ambiente,
         valor_servico="0",
         descricao_servico=f"{perfil.rotulo} emitida por /v1/{perfil.slug}/emitir",
-        payload={"hash_pedido": hash_pedido},
+        payload=idempotencia_corpo.marca(_rota_emitir(perfil), assinatura),
     )
     db.add(fatura)
     await db.flush()
@@ -351,9 +357,10 @@ async def emitir(
     """
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
-    hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
+    # Como emitir (normal ou off-line) não muda a venda: a mesma chave refeita em contingência vale (como na NF-e).
+    assinatura = idempotencia_corpo.impressao(_rota_emitir(perfil), pedido, fora=MODO_DE_EMISSAO)
     await travar(db, tenant.id, idempotency_key)
-    anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, hash_pedido)
+    anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, assinatura)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
         return await _repeticao(perfil, db, tenant, anterior[1])
     # Daqui em diante é emissão: conta na cota (a mesma do /v2 e da NF-e) e passa pela trava de produção, também o
@@ -365,7 +372,7 @@ async def emitir(
     quando = momento(pedido)
     if pedido.contingencia is not None:
         return await _emitir_offline(
-            motor, db, tenant, pedido, ambiente, quando, idempotency_key, hash_pedido
+            motor, db, tenant, pedido, ambiente, quando, idempotency_key, assinatura, anterior
         )
     url = await servico.url_servico(
         perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_recepcao
@@ -375,7 +382,7 @@ async def emitir(
         fatura.status = StatusFatura.PROCESSANDO
     else:
         gerado = await gerar(motor, db, tenant, pedido, ambiente, quando)
-        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
+        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
     # Gravado antes do envio: uma queda depois de transmitir deixa o documento aqui, para a consulta resolver. O
     # commit solta a trava da chave: a repetição simultânea encontra o documento e não envia.
     await db.commit()
@@ -450,13 +457,28 @@ async def _emitir_offline(
     ambiente: AmbienteFiscal,
     quando: datetime,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
+    anterior: tuple[Invoice, FiscalDocument] | None,
 ) -> Emissao:
-    """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite."""
+    """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite.
+
+    `anterior`: a tentativa normal da mesma venda que comprovadamente não chegou ao autorizador. A off-line fica com a
+    fatura e com o número dela (a chave de acesso muda pelo `tpEmis`), e a que não saiu deixa de valer.
+    """
     perfil = motor.perfil
     dados: ContingenciaOfflineIn = pedido.contingencia
-    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados)
-    await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
+    numero = int(anterior[1].numero or 0) if anterior is not None else None
+    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados, numero=numero)
+    if anterior is None:
+        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
+    else:
+        fatura, nao_enviada = anterior
+        nao_enviada.invoice_id = None
+        nao_enviada.mensagem_status = (
+            f"não chegou ao autorizador; a venda seguiu em contingência off-line na {gerado.chave}"
+        )
+        gerado.invoice_id = fatura.id
+        fatura.status = StatusFatura.PROCESSANDO
     uf = pedido.emitente.enderEmit.UF
     linha = contingencia.registrar(
         db,
@@ -594,9 +616,14 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"a {motor.perfil.rotulo} {chave} não tem XML gravado para representar",
         )
-    pdf = gerar_representacao(
-        motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
-    )
+    try:
+        pdf = gerar_representacao(
+            motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     return Response(content=pdf, media_type="application/pdf")
 
 
@@ -624,7 +651,7 @@ async def cancelar(
     )
 
 
-class PagamentoIn(Estrito):
+class PagamentoDfeIn(Estrito):
     """Um `pgto` do `TPagamentoRTC` (NT 2026.001 v1.01 §3)."""
 
     nPag: int = Field(
@@ -632,16 +659,17 @@ class PagamentoIn(Estrito):
     )
     idTransacao: str = Field(min_length=2, max_length=35, pattern=r"^[!-ÿ]([ -ÿ]*[!-ÿ])?$")
     tpMeioPgto: str = Field(
-        pattern=r"^[0-9]{2}$", description="código do meio de pagamento (IT 2026.001)"
+        pattern=evento.CAMPOS_DO_PAGAMENTO["tpMeioPgto"],
+        description="código do meio de pagamento (IT 2026.001)",
     )
-    CNPJReceb: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
-    CNPJBasePSP: str = Field(pattern=r"^[A-Z0-9]{8}$")
+    CNPJReceb: Cnpj
+    CNPJBasePSP: str = Field(pattern=evento.CAMPOS_DO_PAGAMENTO["CNPJBasePSP"])
 
 
 class VinculacaoIn(Estrito):
     """Evento 110300: o pagamento vinculado à nota autorizada (`pgto` é 1-1 no `evVincPgto`, NT 2026.001 §3)."""
 
-    pgto: PagamentoIn
+    pgto: PagamentoDfeIn
 
 
 class CancelamentoVinculacaoIn(Estrito):
@@ -765,7 +793,7 @@ __all__ = [
     "EmissaoV1",
     "EventoFiscoOut",
     "Motor",
-    "PagamentoIn",
+    "PagamentoDfeIn",
     "VinculacaoIn",
     "campos_evento",
     "campos_saida",

@@ -12,6 +12,7 @@ schema produz erro explícito — nunca "passou porque não achei".
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
 from lxml import etree
 
@@ -22,6 +23,11 @@ from app.core.schemas import raiz_schemas
 # Limite defensivo para XML fiscal recebido de transporte/armazenamento. O limite é deliberadamente
 # separado do limite de HTTP: esta camada também é chamada por jobs e por reconciliação local.
 MAX_XML_BYTES = 2_000_000
+
+#: Leiaute e pacote de liberação dos XSD em `nfe-4.00/` (origem em `ORIGEM.md` da pasta). É a fonte única do que o
+#: contrato v2 declara; `tests/test_nfe_leiaute_pacote.py` confere o XSD instalado contra o ZIP oficial do pacote.
+VERSAO_LEIAUTE: Final = "4.00"
+PACOTE_LEIAUTE: Final = "PL_010i"
 
 
 class ErroValidacaoNFe(Exception):

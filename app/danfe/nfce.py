@@ -37,6 +37,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
+from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -71,6 +72,8 @@ class DadosCupom:
     contingencia_motivo: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
+    #: "CNPJ" ou "CPF": o emitente pessoa física da NFC-e (NT 2023.002 v1.00 da NFC-e) não é CNPJ.
+    emitente_rotulo: str = "CNPJ"
     emitente_endereco: str = ""
     consumidor_documento: str = ""
     consumidor_identificacao: str = ""
@@ -148,12 +151,7 @@ def _data(valor: str) -> str:
 
 
 def _documento(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) == 14:
-        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _procurar_qr_code(raiz) -> str:
@@ -247,6 +245,7 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         emitente_documento=_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
         ),
+        emitente_rotulo="CPF" if _procurar(raiz, "NFe/infNFe/emit/CPF") else "CNPJ",
         emitente_endereco=_procurar(raiz, "NFe/infNFe/emit/enderEmit/xLgr"),
         consumidor_documento=_documento(
             _procurar(raiz, "NFe/infNFe/dest/CNPJ") or _procurar(raiz, "NFe/infNFe/dest/CPF")
@@ -353,7 +352,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     y -= 2 * mm
 
     centralizado(dados.emitente_nome or "—", 8, negrito=True)
-    centralizado(f"CNPJ {dados.emitente_documento}", 6)
+    centralizado(f"{dados.emitente_rotulo} {dados.emitente_documento}", 6)
     if dados.emitente_endereco:
         centralizado(dados.emitente_endereco, 5.6)
     # Homologação, documento sem protocolo, contingência ou uso não autorizado: logo abaixo do

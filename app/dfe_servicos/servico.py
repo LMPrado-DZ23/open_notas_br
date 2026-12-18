@@ -17,7 +17,6 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 
 from __future__ import annotations
 
-import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -58,6 +57,7 @@ from app.dfe_servicos.autorizacao import (
 from app.dfe_servicos.qrcode import SemFonteOficial
 from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from notasbr.cadastros import mesma_raiz, raiz_cnpj
 
 SEM_CONFIRMACAO = "SEM_CONF"
 #: `fin*` 3: documento de substituição (L07 dos três MOC: não pode ser cancelado, rejeição 524).
@@ -107,13 +107,13 @@ async def certificado_do_emitente(perfil: Perfil, db: AsyncSession, tenant: Tena
             detalhe=f"nenhum certificado A1 ativo: a {perfil.rotulo} precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj[:8]:
+    do_certificado = getattr(certificado, "cnpj", None)
+    if not mesma_raiz(do_certificado, cnpj):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {do_certificado[:8] or 'ausente'} ≠ CNPJ-base do emitente "
-                f"{cnpj[:8]} ({perfil.moc}, regra E03, rejeição 213)"
+                f"CNPJ-base do certificado {raiz_cnpj(do_certificado) or 'ausente'} ≠ CNPJ-base do emitente "
+                f"{raiz_cnpj(cnpj)} ({perfil.moc}, regra E03, rejeição 213)"
             ),
         )
     return certificado
@@ -352,6 +352,7 @@ async def consultar(
     *,
     transporte: TransporteSOAP,
     url: str,
+    ao_voltar: Callable[[], Awaitable[None]] | None = None,
 ) -> consulta.Situacao:
     """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
 
@@ -359,6 +360,8 @@ async def consultar(
     marcado (`cancelado_em`) com o `procEvento*` do cancelamento que a consulta lista e que prova este evento
     (`prova_listada`); o cStat 101 sem ele deixa a situação incerta (`encerrado_sem_prova`). Os eventos de
     pagamento do emitente sem desfecho ganham a prova do evento assinado aqui. Nada que já tem prova é trocado.
+
+    `ao_voltar` roda depois da rede e antes de qualquer trava daqui: é onde quem chama retoma a dele.
     """
     situacao = await consulta.consultar(
         perfil,
@@ -367,6 +370,8 @@ async def consultar(
         chave=documento.chave or "",
         tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)),
     )
+    if ao_voltar is not None:
+        await ao_voltar()
     if any(item.tipo == evento.TIPO_CANCELAMENTO for item in situacao.eventos):
         # Mesma trava e mesma ordem do cancelamento (evento, depois documento): a prova pode criar o registro.
         await travar(
@@ -1042,7 +1047,10 @@ async def enviar_evento(
 def proc_do_evento(
     perfil: Perfil, assinado: bytes, retorno: etree._Element, resultado: evento.ResultadoEvento
 ) -> str | None:
-    """`procEvento*` do registro com prova; o que não monta um processado válido no XSD não é aceite (504)."""
+    """`procEvento*` do registro com prova; o que não monta um processado válido no XSD não é aceite (504).
+
+    A mensagem não repete a do validador: ela cita o valor recebido, que pode ser chave ou CNPJ de outro documento.
+    """
     if not resultado.registrado:
         return None
     try:
@@ -1050,7 +1058,10 @@ def proc_do_evento(
     except ErroLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
+            detalhe=(
+                f"o retorno do evento não forma um {perfil.proc_evento} válido no XSD oficial; o desfecho não foi "
+                "gravado. Repita o mesmo pedido"
+            ),
         ) from exc
 
 

@@ -32,7 +32,7 @@ from sqlalchemy import select
 from tests import seguranca_rotas
 from tests.consumidor_comum import ROTAS_MULTICONSUMIDOR
 from tests.nfe_comum import tenant_com_escopo
-from tests.seguranca_rotas import CASOS, _chamar
+from tests.seguranca_rotas import CASOS, MODELOS_V2_LITERAIS, _chamar
 
 #: Fixture do cenário A/B (definida no módulo de apoio, exposta aqui para o pytest achar).
 cenario = seguranca_rotas.cenario
@@ -179,7 +179,18 @@ async def _foto_de_a(sessao_db, tenant_id: uuid.UUID) -> dict[str, list[str]]:
 
 
 #: Campos que mudam a cada requisição e não dizem nada sobre o recurso.
-_VOLATEIS = frozenset({"instance", "request_id", "trace_id", "correlation_id", "timestamp"})
+#: `criado_em`/`atualizado_em`: instante da gravação do próprio B (PUT no espaço dele), não do recurso de A.
+_VOLATEIS = frozenset(
+    {
+        "instance",
+        "request_id",
+        "trace_id",
+        "correlation_id",
+        "timestamp",
+        "criado_em",
+        "atualizado_em",
+    }
+)
 
 
 def _normalizar(texto: str, *identificadores: str) -> Any:
@@ -235,6 +246,10 @@ class TestAtaque:
         cab = cenario["cab_a"]
         caminhos: list[tuple[str, Callable[[str], str]]] = [
             ("invoice", lambda i: f"/v1/emissoes/{i}"),
+            *(
+                (f"referencia_{modelo}", lambda i, m=modelo: f"/v2/{m}/documentos/{i}")
+                for modelo in MODELOS_V2_LITERAIS
+            ),
             ("certificado", lambda i: f"/v1/me/certificados/{i}/usos"),
             ("apuracao", lambda i: f"/v1/apuracoes/{i}"),
             ("lote", lambda i: f"/v1/lotes/{i}"),

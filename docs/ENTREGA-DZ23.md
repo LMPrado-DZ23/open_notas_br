@@ -24,6 +24,14 @@ Requisitos: `open-notas-br-requisitos-dz23.md` do DZ23 (ONB-001 a ONB-224). Deta
 | 072 | certificado escolhido e conferido pelo CNPJ-base (regra 213) | `tests/test_contrato_v2.py` |
 | 080 | 15 códigos novos no catálogo, `pode_ter_sido_processada` e `detalhes` no corpo do erro | `tests/test_catalogo_erros.py` |
 
+**Acréscimo de 17/12/2026 — CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional no v2** (autorizador falso):
+
+| ONB | O que ficou pronto | Prova |
+|---|---|---|
+| 140 a 142, 150, 151, 160, 170, 171, 173, 174 | emissão, leitura, reconsulta, XML, PDF, contingência por `tipo_emissao` e eventos dos quatro documentos de transporte, com idempotência por `referencia` e por `idempotencia` | `tests/test_contrato_v2_transportes.py` |
+| 121, 122 (cancelamento) | NFS-e nacional com tentativa nova por `substitui_referencia` e XML do evento por rota | `tests/test_contrato_v2_nfse.py` |
+| 011, 012, 120, 123, 130 a 133 | **não atendidas** nestes modelos: valores em texto decimal com os campos da v1; serviço e tributos da NFS-e vêm da configuração do tenant; sem `apurado_pela_autoridade`; NFS-e municipal só na v1 | — |
+
 Correção de defeito antigo achada nesta entrega: o gerador escrevia `vDesc` logo depois de `vProd`, e o
 XSD 4.00 recusava **toda** NF-e com desconto no item. Agora `vDesc` vem depois de `vUnTrib`, como o schema manda.
 

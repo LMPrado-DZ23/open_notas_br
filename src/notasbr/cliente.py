@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -170,11 +171,16 @@ class Cliente:
             corpo=problema,
         )
 
-    def _json(self, resposta: Resposta) -> dict[str, Any]:
+    @staticmethod
+    def _decodificar(resposta: Resposta) -> Any:
+        """JSON da resposta; corpo que não é JSON é `ErroDeRede`, nunca `JSONDecodeError` solto."""
         try:
-            dados = json.loads(resposta.corpo.decode("utf-8"))
+            return json.loads(resposta.corpo.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             raise ErroDeRede(f"resposta não é JSON: {exc}") from exc
+
+    def _json(self, resposta: Resposta) -> dict[str, Any]:
+        dados = self._decodificar(resposta)
         if not isinstance(dados, dict):
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
@@ -187,7 +193,7 @@ class Cliente:
         `origem` filtra por SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO.
         """
         sufixo = f"?origem={origem}" if origem else ""
-        dados = json.loads(self._pedir("GET", f"/v1/erros{sufixo}").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", f"/v1/erros{sufixo}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de erros")
         return [dict(item) for item in dados]
@@ -211,7 +217,7 @@ class Cliente:
 
     def ufs_credenciamento(self) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/credenciamento` — UFs com roteiro próprio e estado de cada uma."""
-        dados = json.loads(self._pedir("GET", "/v1/cadastro/credenciamento").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/cadastro/credenciamento"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de UFs")
         return [dict(item) for item in dados]
@@ -222,10 +228,8 @@ class Cliente:
 
     def municipios_nfse(self, uf: str, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/nfse/municipios` — municípios da UF, priorizados por adesão e população."""
-        dados = json.loads(
-            self._pedir(
-                "GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}"
-            ).corpo.decode("utf-8")
+        dados = self._decodificar(
+            self._pedir("GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}")
         )
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de municípios")
@@ -385,7 +389,7 @@ class Cliente:
         A rota devolve **lista**, não objeto: por isso não passa por `_json` (que exige dicionário).
         """
         resposta = self._pedir("GET", f"/v1/tributario/grupos?tag={tag}")
-        dados = json.loads(resposta.corpo.decode("utf-8"))
+        dados = self._decodificar(resposta)
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de grupos")
         return [str(item) for item in dados]
@@ -417,8 +421,10 @@ class Cliente:
     def emitir_nfe(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         """`POST /v1/nfe/emitir` — transmite.
 
-        A chave de idempotência é obrigatória e é o **único** retry seguro: repetir a mesma chave devolve o
-        mesmo documento (`ja_existia: True`) em vez de criar outro.
+        A chave de idempotência é obrigatória e é o **único** retry seguro: repetir a mesma chave com o **mesmo
+        pedido** devolve o mesmo documento (`ja_existia: True`) em vez de criar outro. A mesma chave com outro
+        pedido, ou usada por outro tipo de documento, é `ErroApi` 409 `IDEMPOTENCIA_CONFLITO` (nada é emitido):
+        uma venda nova precisa de chave nova.
         """
         if not idempotency_key:
             raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
@@ -516,6 +522,111 @@ class Cliente:
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
+    # --- NF3e (modelo 66) -------------------------------------------------------------------------
+
+    def emitir_nf3e(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/emitir` — numera, assina e transmite a NF3e (`NF3eEmissaoIn`).
+
+        A chave de idempotência é obrigatória: repetir a mesma chave devolve a NF3e já gravada, sem novo envio.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/nf3e/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def obter_nf3e(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nf3e/{chave}` — situação da NF3e gravada, com os eventos."""
+        return self._json(self._pedir("GET", f"/v1/nf3e/{chave}"))
+
+    def xml_nf3e(self, chave: str) -> bytes:
+        """`GET /v1/nf3e/{chave}/xml` — `nf3eProc` guardado (ou o assinado, sem autorização)."""
+        resposta = self._pedir("GET", f"/v1/nf3e/{chave}/xml")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def danf3e(self, chave: str) -> bytes:
+        """`GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado."""
+        resposta = self._pedir("GET", f"/v1/nf3e/{chave}/pdf")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def consultar_nf3e(self, chave: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v1/nf3e/{chave}/consultar"))
+
+    def cancelar_nf3e(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/{chave}/cancelar` — evento 110111."""
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/nf3e/{chave}/cancelar", corpo={"justificativa": justificativa}
+            )
+        )
+
+    # --- DC-e (modelo 99) -------------------------------------------------------------------------
+
+    def gerar_dce(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML."""
+        return self._xml_da_resposta(self._pedir("POST", "/v1/dce", corpo=pedido))
+
+    def emitir_dce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/dce/emitir` — numera, assina e transmite a DC-e (`DCeEmitirIn`).
+
+        A chave de idempotência é obrigatória: repetir a mesma chave devolve a DC-e já gravada, sem novo envio.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/dce/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_dce(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF."""
+        consulta = urllib.parse.urlencode({"uf": uf, "ambiente": ambiente})
+        return self._json(self._pedir("GET", f"/v1/dce/status?{consulta}"))
+
+    def obter_dce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"/v1/dce/{chave}"))
+
+    def xml_dce(self, chave: str) -> bytes:
+        """`GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização)."""
+        return self._xml_da_resposta(self._pedir("GET", f"/v1/dce/{chave}/xml"))
+
+    def dace(self, chave: str, modelo: str = "completa") -> bytes:
+        """`GET /v1/dce/{chave}/dace` — DACE `completa` ou `resumida`, gerada do XML guardado."""
+        consulta = urllib.parse.urlencode({"modelo": modelo})
+        resposta = self._pedir("GET", f"/v1/dce/{chave}/dace?{consulta}")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def consultar_dce(self, chave: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v1/dce/{chave}/consultar"))
+
+    def cancelar_dce(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/cancelar` — evento 110111; `aceito` só com o `procEventoDCe` gravado."""
+        return self._json(
+            self._pedir("POST", f"/v1/dce/{chave}/cancelar", corpo={"justificativa": justificativa})
+        )
+
+    @staticmethod
+    def _xml_da_resposta(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     # --- NFC-e (modelo 65) ------------------------------------------------------------------------
 
     def gerar_nfce(self, pedido: dict[str, Any]) -> dict[str, Any]:
@@ -528,7 +639,8 @@ class Cliente:
     def emitir_nfce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
         """`POST /v1/nfce/emitir` — transmite a NFC-e.
 
-        Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro.
+        Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro; com outro pedido (ou
+        outro tipo de documento) a mesma chave é `ErroApi` 409 `IDEMPOTENCIA_CONFLITO`.
         Em contingência offline o pedido precisa de `tipo_emissao="9"` e do grupo `contingencia`; o QR Code
         off-line é assinado pelo motor (`assinatura_qrcode` é obsoleto e ignorado).
         """
@@ -586,7 +698,7 @@ class Cliente:
 
         Não consulta a SEFAZ: diz se o motor pode usar cada serviço e, se não, por quê.
         """
-        dados = json.loads(self._pedir("GET", "/v1/nfce/epec/servicos").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/nfce/epec/servicos"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem a lista de serviços do EPEC")
         return [dict(item) for item in dados]
@@ -672,58 +784,137 @@ class Cliente:
             )
         )
 
-    def gerar_cte(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte", corpo=pedido)
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+    @staticmethod
+    def _chave_de_idempotencia(chave: str | None, *, obrigatoria: bool) -> dict[str, str] | None:
+        """Cabeçalho `Idempotency-Key` das rotas de transporte; obrigatório só no CT-e Simplificado (rota nova)."""
+        if not chave:
+            if obrigatoria:
+                raise ValueError(
+                    "idempotency_key é obrigatória: é o que impede documento e número em duplicidade"
+                )
+            return None
+        return {"Idempotency-Key": chave}
+
+    def gerar_cte(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), **sem** transmissão.
+
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def gerar_mdfe(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/mdfe", corpo=pedido)
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+    def gerar_mdfe(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), **sem** transmissão. `idempotency_key` é opcional."""
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/mdfe",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def emitir_cte(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte/emitir", corpo=pedido))
+    def emitir_cte(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`).
 
-    def emitir_mdfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio;
+        com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
+
+    def emitir_mdfe(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`).
 
         O corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga própria ou "3" CT-e
         globalizado com `chaves_nfe`). SOAP Fault do autorizador é 502 `AUTORIZADOR_RECUSOU`, não retentável.
         """
-        return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
-
-    def gerar_cte_simplificado(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte-simplificado", corpo=pedido)
-        if not resposta.corpo.lstrip().startswith(b"<"):
-            raise ErroDeRede("a API respondeu sem XML")
-        return resposta.corpo
-
-    def emitir_cte_simplificado(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
-
-        Depois de emitido é um CT-e (modelo 57): consulta, eventos e DACTE são os métodos do CT-e.
-        """
         return self._json(
-            self._pedir("POST", "/v1/transportes/cte-simplificado/emitir", corpo=pedido)
+            self._pedir(
+                "POST",
+                "/v1/transportes/mdfe/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
         )
 
-    def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte-os", corpo=pedido)
+    def gerar_cte_simplificado(self, pedido: dict[str, Any], idempotency_key: str) -> bytes:
+        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão.
+
+        `idempotency_key` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo XML.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-simplificado",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+        )
         if not resposta.corpo.lstrip().startswith(b"<"):
             raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def emitir_cteos(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte-os/emitir", corpo=pedido))
+    def emitir_cte_simplificado(
+        self, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
+
+        `idempotency_key` é obrigatória (rota nova). Depois de emitido é um CT-e (modelo 57): consulta, eventos e
+        DACTE são os métodos do CT-e.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-simplificado/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+            )
+        )
+
+    def gerar_cteos(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão.
+
+        `idempotency_key` é opcional.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-os",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def emitir_cteos(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`). `idempotency_key` é opcional."""
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-os/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
 
     def obter_cteos(self, chave: str) -> dict[str, Any]:
         """`GET /v1/transportes/cte-os/{chave}` — situação do CT-e OS gravado, com os eventos."""
@@ -979,6 +1170,92 @@ class Cliente:
             caminho += f"?ambiente={ambiente}"
         return self._json(self._pedir("GET", caminho))
 
+    # --- Contrato v2: o mesmo envelope para todo modelo com motor (`GET /v2/capacidades`) ----------
+
+    def emitir_v2(self, modelo: str, referencia: str, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos` — emite um documento de qualquer modelo com motor no v2.
+
+        `modelo` é o do contrato (`nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado`, `mdfe`,
+        `nfcom`, `nfag`, `nfgas`, `nf3e`, `dce`, `bpe`, `bpe-tm`, `bpe-ta`). A
+        `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
+        mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
+        """
+        if not referencia:
+            raise ValueError("referencia é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"/v2/{modelo}/documentos",
+            corpo={**pedido, "referencia": referencia},
+            cabecalhos={"Idempotency-Key": referencia},
+        )
+        return self._json(resposta)
+
+    def documento_v2(self, modelo: str, referencia: str) -> dict[str, Any]:
+        """`GET /v2/{modelo}/documentos/{referencia}` — estado com a prova, sem ir à autoridade."""
+        return self._json(self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}"))
+
+    def reconsultar_v2(self, modelo: str, referencia: str) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/reconsultar` — pergunta à autoridade; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v2/{modelo}/documentos/{referencia}/reconsultar"))
+
+    def xml_v2(self, modelo: str, referencia: str) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/xml` — o XML com a prova; sem ela é 409."""
+        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/xml")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def pdf_v2(self, modelo: str, referencia: str) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/pdf` — DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE."""
+        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/pdf")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def pedir_evento_v2(
+        self,
+        modelo: str,
+        referencia: str,
+        tipo: str,
+        idempotencia: str,
+        dados: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento...
+
+        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia.
+        """
+        corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}
+        return self._json(
+            self._pedir("POST", f"/v2/{modelo}/documentos/{referencia}/eventos", corpo=corpo)
+        )
+
+    def eventos_v2(self, modelo: str, referencia: str) -> list[dict[str, Any]]:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos` — linha do tempo, com prova e recusas."""
+        dados = self._decodificar(
+            self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/eventos")
+        )
+        return list(dados)
+
+    def reconsultar_evento_v2(
+        self, modelo: str, referencia: str, idempotencia: str
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — decide o evento incerto."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+            )
+        )
+
+    def xml_evento_v2(self, modelo: str, referencia: str, tipo: str, sequencia: int = 1) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo."""
+        resposta = self._pedir(
+            "GET", f"/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml"
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     def nao_encerrados_mdfe(
         self, uf: str, ambiente: str = "2", cnpj: str | None = None
     ) -> dict[str, Any]:
@@ -1000,6 +1277,285 @@ class Cliente:
             )
         )
 
+    # --- Integra Contador (ADR 0042) --------------------------------------------------------------
+
+    def gravar_credencial_integra(
+        self, *, contratante_cnpj: str, consumer_key: str, consumer_secret: str
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/credencial` — só do dono do tenant; o segredo nunca volta."""
+        corpo = {
+            "contratante_cnpj": contratante_cnpj,
+            "consumer_key": consumer_key,
+            "consumer_secret": consumer_secret,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/credencial", corpo=corpo))
+
+    def credencial_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/credencial` — `configurada` e o CNPJ do contratante."""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/credencial"))
+
+    def apagar_credencial_integra(self) -> None:
+        """`DELETE /v1/me/integra-contador/credencial` — idempotente."""
+        self._pedir("DELETE", "/v1/me/integra-contador/credencial")
+
+    def _consulta_integra(self, caminho: str, **query: str | None) -> dict[str, Any]:
+        texto = urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
+        return self._json(self._pedir("GET", f"/v1/integra-contador/pgdasd/{caminho}?{texto}"))
+
+    def declaracoes_pgdasd(
+        self,
+        contribuinte: str,
+        *,
+        ambiente: str,
+        ano_calendario: str | None = None,
+        periodo_apuracao: str | None = None,
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período."""
+        return self._consulta_integra(
+            "declaracoes",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            ano_calendario=ano_calendario,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def ultima_declaracao_pgdasd(
+        self, contribuinte: str, periodo_apuracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/ultima` — declaração e recibo em PDF base64."""
+        return self._consulta_integra(
+            "declaracoes/ultima",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def declaracao_pgdasd(
+        self, contribuinte: str, numero_declaracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`"""
+        return self._consulta_integra(
+            f"declaracoes/{numero_declaracao}", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def extrato_das_pgdasd(
+        self, contribuinte: str, numero_das: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`"""
+        return self._consulta_integra(
+            f"das/{numero_das}/extrato", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def calcular_declaracao_pgdasd(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir."""
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/pgdasd/declaracoes/calculo", corpo=pedido)
+        )
+
+    def _escrita_integra(
+        self, caminho: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        if not idempotency_key:
+            raise ValueError(
+                "idempotency_key é obrigatória: é o que impede ato duplicado na Receita"
+            )
+        resposta = self._pedir(
+            "POST", caminho, corpo=pedido, cabecalhos={"Idempotency-Key": idempotency_key}
+        )
+        return self._json(resposta)
+
+    def declarar_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita.
+
+        Repetir a mesma chave nunca transmite de novo. 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+        `reconciliar_operacao_integra`, nunca outro envio.
+        """
+        return self._escrita_integra(
+            "/v1/integra-contador/pgdasd/declaracoes", pedido, idempotency_key
+        )
+
+    def gerar_das_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/das` — DAS mensal, de cobrança, de processo ou avulso."""
+        return self._escrita_integra("/v1/integra-contador/pgdasd/das", pedido, idempotency_key)
+
+    def operacao_integra(self, operacao_id: str) -> dict[str, Any]:
+        """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
+        return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
+
+    def gravar_limites_integra(
+        self,
+        *,
+        janela: str,
+        teto_requisicoes: int,
+        orcamento_centavos: int,
+        aviso_percentual: int = 80,
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/limites` — teto e orçamento por janela (D37); sem eles, produção não chama."""
+        corpo = {
+            "janela": janela,
+            "teto_requisicoes": teto_requisicoes,
+            "orcamento_centavos": orcamento_centavos,
+            "aviso_percentual": aviso_percentual,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/limites", corpo=corpo))
+
+    def limites_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/limites`"""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/limites"))
+
+    def consumo_integra(self) -> dict[str, Any]:
+        """`GET /v1/integra-contador/consumo` — uso da janela contra o teto e o orçamento."""
+        return self._json(self._pedir("GET", "/v1/integra-contador/consumo"))
+
+    def enviar_termo_procurador_integra(
+        self, *, ambiente: str, procurador: str, contribuinte: str, xml_base64: str
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/procuradores/termo` — o termo assinado vai como veio; o token fica selado."""
+        corpo = {
+            "ambiente": ambiente,
+            "procurador": procurador,
+            "contribuinte": contribuinte,
+            "xml_base64": xml_base64,
+        }
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/procuradores/termo", corpo=corpo)
+        )
+
+    def consultar_integra(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/consultas` — `pedido.pedido.servico` é o idServico do catálogo."""
+        return self._json(self._pedir("POST", "/v1/integra-contador/consultas", corpo=pedido))
+
+    def transmitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime) com confirmação."""
+        return self._escrita_integra("/v1/integra-contador/transmissoes", pedido, idempotency_key)
+
+    def emitir_integra(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso, com idempotência."""
+        return self._escrita_integra("/v1/integra-contador/emissoes", pedido, idempotency_key)
+
+    def reconciliar_operacao_integra(
+        self, operacao_id: str, *, liberar_reenvio: bool = False
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia.
+
+        Sem declaração ou DAS novo no índice a operação continua aberta (com `aviso`): ausência na consulta não
+        prova que a Receita não recebeu. `liberar_reenvio=True` é a decisão explícita de quem opera, depois de
+        conferir no portal, e só vale para operação `indeterminada`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+                corpo={"liberar_reenvio": liberar_reenvio},
+            )
+        )
+
+    # --- BP-e (modelo 63): normal, TM e TA --------------------------------------------------------
+
+    #: Rota de cada variante: `bpe` (normal), `bpe-tm` (transporte metropolitano) e `bpe-ta` (transporte aéreo).
+    VARIANTES_BPE: Final = ("bpe", "bpe-tm", "bpe-ta")
+
+    @classmethod
+    def _rota_bpe(
+        cls, variante: str, so_em: tuple[str, ...] | None = None, *, o_que: str = ""
+    ) -> str:
+        """`/v1/<variante>`; recusa variante desconhecida e operação que a variante não tem (sem ir à rede)."""
+        if variante not in cls.VARIANTES_BPE:
+            raise ValueError(
+                f"variante do BP-e desconhecida: {variante!r} (use {cls.VARIANTES_BPE})"
+            )
+        if so_em is not None and variante not in so_em:
+            raise ValueError(f"{o_que} não existe no {variante}; existe em {so_em}")
+        return f"/v1/{variante}"
+
+    def gerar_bpe(self, variante: str, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/<variante>` — XML assinado em homologação, **sem** transmissão."""
+        return self._xml(self._pedir("POST", self._rota_bpe(variante), corpo=pedido))
+
+    def emitir_bpe(
+        self, variante: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/emitir` — numera, assina e transmite (ou, com `contingencia`, gera off-line).
+
+        A `Idempotency-Key` (8 a 120 caracteres) é obrigatória e é o **único** retry seguro: a mesma chave com o
+        mesmo corpo devolve o mesmo bilhete (`ja_existia: True`); com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de
+        `AUTORIZADOR_INACESSIVEL`, consulte o bilhete (`consultar_bpe`) antes de repetir.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"{self._rota_bpe(variante)}/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_bpe(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (`cStat 107` não autoriza nada)."""
+        return self._json(self._pedir("GET", f"/v1/bpe/status?uf={uf}&ambiente={ambiente}"))
+
+    def obter_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`GET /v1/<variante>/{chave}` — situação gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}"))
+
+    def consultar_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/consultar` — pergunta ao autorizador e completa a prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"{self._rota_bpe(variante)}/{chave}/consultar"))
+
+    def evento_bpe(
+        self, variante: str, chave: str, tipo: str, dados: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona etc.
+
+        Os tipos aceitos dependem da variante (a API recusa com 422 o que ela não tem).
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"{self._rota_bpe(variante)}/{chave}/eventos",
+                corpo={"tipo": tipo, "dados": dados or {}},
+            )
+        )
+
+    def eventos_bpe(self, variante: str, chave: str) -> list[dict[str, Any]]:
+        """`GET /v1/<variante>/{chave}/eventos` — eventos gravados, com a prova."""
+        resposta = self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}/eventos")
+        dados = self._decodificar(resposta)
+        if not isinstance(dados, list):
+            raise ErroDeRede("resposta JSON não é uma lista")
+        return dados
+
+    def xml_bpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/xml` — `bpeProc` (ou `bpeTMProc`) guardado; só no BP-e normal e no TM.
+
+        O BP-e TA não tem XSD de processado: use `protocolo_bpe` e `xml_assinado_bpe`.
+        """
+        rota = self._rota_bpe(variante, ("bpe", "bpe-tm"), o_que="o XML processado")
+        return self._xml(self._pedir("GET", f"{rota}/{chave}/xml"))
+
+    def protocolo_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/protocolo` — `protBPe`, a prova de autorização do BP-e TA."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/protocolo"))
+
+    def xml_assinado_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/xml-assinado` — `BPeTA` assinado, como foi transmitido."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/xml-assinado"))
+
+    def dabpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/dabpe` — DABPE em PDF; o BP-e TM não tem documento auxiliar."""
+        rota = self._rota_bpe(variante, ("bpe", "bpe-ta"), o_que="o DABPE")
+        resposta = self._pedir("GET", f"{rota}/{chave}/dabpe")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    @staticmethod
+    def _xml(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     # --- exportação de XML em lote (ADR 0025) ---------------------------------------------------
 
     def solicitar_exportacao(self, *, inicio: str, fim: str, **filtros: Any) -> dict[str, Any]:
@@ -1014,9 +1570,7 @@ class Cliente:
 
     def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
-        dados = json.loads(
-            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
-        )
+        dados = self._decodificar(self._pedir("GET", f"/v1/exportacoes?limite={limite}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de exportações")
         return [dict(item) for item in dados]

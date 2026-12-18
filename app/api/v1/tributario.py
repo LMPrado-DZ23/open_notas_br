@@ -185,6 +185,15 @@ class PreviaSimplesIn(BaseModel):
         default=None,
         description="se informado, a prévia recusa: o sublimite não tem regra extraída",
     )
+    sublimite_excedido: bool | None = Field(
+        default=None,
+        description=(
+            "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do "
+            "sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS "
+            "segue a fórmula da 5ª faixa (art. 21, III, b); `true`: recusa (art. 24 não implementado); ausente "
+            "na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO"
+        ),
+    )
     substituicao_tributaria: bool = Field(
         default=False, description="receita com ST: a prévia recusa (segregação não extraída)"
     )
@@ -533,6 +542,18 @@ async def calcular_regime(
     )
 
 
+def erro_do_simples(exc: ErroSimples) -> ErroDeCliente:
+    """Erro da prévia do Simples no catálogo: também serve à conferência do PGDAS-D (Integra Contador)."""
+    codigo = CodigoErro.PEDIDO_INVALIDO
+    if isinstance(exc, SemTabelaVigente):
+        codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
+    elif isinstance(exc, NaoSuportado):
+        codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
+    return ErroDeCliente(
+        codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
+    )
+
+
 @router.post(
     "/simples/previa",
     response_model=PreviaSimplesOut,
@@ -558,18 +579,12 @@ async def previa_simples(
             receita_mes=pedido.receita_mes,
             fator_r=pedido.fator_r,
             sublimite_estadual=pedido.sublimite_estadual,
+            sublimite_excedido=pedido.sublimite_excedido,
             substituicao_tributaria=pedido.substituicao_tributaria,
             monofasico=pedido.monofasico,
         )
     except ErroSimples as exc:
-        codigo = CodigoErro.PEDIDO_INVALIDO
-        if isinstance(exc, SemTabelaVigente):
-            codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
-        elif isinstance(exc, NaoSuportado):
-            codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
-        raise ErroDeCliente(
-            codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
-        ) from exc
+        raise erro_do_simples(exc) from exc
 
     return PreviaSimplesOut(
         anexo=previa.anexo,

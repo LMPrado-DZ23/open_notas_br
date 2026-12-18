@@ -29,6 +29,40 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/tax/audit`: Listar Por Trace
 - `GET /v1/tax/audit/{registro_id}/integridade`: Verificar Laudo
 
+## bpe
+
+- `POST /v1/bpe`: Gera e assina um BP-e em homologação (não transmite)
+- `POST /v1/bpe/emitir`: Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/bpe/status`: Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)
+- `GET /v1/bpe/{chave}`: Situação gravada do BP-e (sem ir ao autorizador)
+- `POST /v1/bpe/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)
+- `GET /v1/bpe/{chave}/xml`: XML autorizado com o protocolo (bpeProc)
+- `GET /v1/bpe/{chave}/dabpe`: DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)
+- `POST /v1/bpe/{chave}/eventos`: Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe
+- `GET /v1/bpe/{chave}/eventos`: Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver
+
+## bpe-ta
+
+- `POST /v1/bpe-ta`: Gera e assina um BP-e TA em homologação (não transmite)
+- `POST /v1/bpe-ta/emitir`: Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/bpe-ta/{chave}`: Situação gravada do BP-e TA
+- `POST /v1/bpe-ta/{chave}/consultar`: Consulta a situação do BP-e TA no autorizador e completa a prova
+- `GET /v1/bpe-ta/{chave}/protocolo`: protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)
+- `GET /v1/bpe-ta/{chave}/xml-assinado`: BPeTA assinado, como foi transmitido
+- `GET /v1/bpe-ta/{chave}/dabpe`: DABPE em PDF (Anexo II do MOC); sem protocolo, com a marca de sem valor fiscal
+- `POST /v1/bpe-ta/{chave}/eventos`: Registra evento do BP-e TA (ajuste_bpe_ta, cancelamento, cancelamento_confirmacao_embarque, cancelamento_vinculacao, confirmacao_embarque, fornecimento_nao_realizado, nao_embarque, vinculacao_pagamento) e grava o procEventoBPe
+- `GET /v1/bpe-ta/{chave}/eventos`: Eventos do BP-e TA gravados aqui, com a prova (procEventoBPe) quando houver
+
+## bpe-tm
+
+- `POST /v1/bpe-tm`: Gera e assina um BP-e TM em homologação (não transmite)
+- `POST /v1/bpe-tm/emitir`: Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/bpe-tm/{chave}`: Situação gravada do BP-e TM
+- `POST /v1/bpe-tm/{chave}/consultar`: Consulta a situação do BP-e TM no autorizador e completa a prova
+- `GET /v1/bpe-tm/{chave}/xml`: XML autorizado do BP-e TM com o protocolo (bpeTMProc)
+- `POST /v1/bpe-tm/{chave}/eventos`: Registra evento do BP-e TM (cancelamento, cancelamento_vinculacao, vinculacao_pagamento) e grava o procEventoBPe
+- `GET /v1/bpe-tm/{chave}/eventos`: Eventos do BP-e TM gravados aqui, com a prova (procEventoBPe) quando houver
+
 ## cadastro
 
 - `GET /v1/cadastro/credenciamento`: Lista as UFs com roteiro próprio e o estado de cada uma
@@ -93,10 +127,88 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
 - `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
 - `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
-- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em contingência
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas ou DABPE do documento em contingência
 
 ## contrato-v2
 
+- `POST /v2/bpe/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/bpe/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
+- `POST /v2/bpe/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/bpe/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeProc)
+- `GET /v2/bpe/documentos/{referencia}/pdf`: DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+- `POST /v2/bpe/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/bpe/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
+- `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
+- `POST /v2/bpe-tm/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/bpe-tm/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
+- `POST /v2/bpe-tm/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/bpe-tm/documentos/{referencia}/xml`: XML autorizado com o protocolo (bpeTMProc)
+- `POST /v2/bpe-tm/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/bpe-tm/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
+- `GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
+- `POST /v2/bpe-ta/documentos`: Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/bpe-ta/documentos/{referencia}`: Estado do BP-e com prova, sem ir à autoridade
+- `POST /v2/bpe-ta/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/bpe-ta/documentos/{referencia}/protocolo`: protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)
+- `GET /v2/bpe-ta/documentos/{referencia}/xml-assinado`: BPeTA assinado, como foi transmitido
+- `GET /v2/bpe-ta/documentos/{referencia}/pdf`: DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+- `POST /v2/bpe-ta/documentos/{referencia}/eventos`: Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/bpe-ta/documentos/{referencia}/eventos`: Linha do tempo de eventos do BP-e com prova
+- `GET /v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoBPe, ONB-052)
+- `POST /v2/nf3e/documentos`: Emite a NF3e: confere, monta, assina, valida no XSD e transmite
+- `GET /v2/nf3e/documentos/{referencia}`: Estado da NF3e com prova, sem ir à autoridade
+- `POST /v2/nf3e/documentos/{referencia}/reconsultar`: Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nf3e/documentos/{referencia}/xml`: XML autorizado com o protocolo (nf3eProc)
+- `GET /v2/nf3e/documentos/{referencia}/pdf`: DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal
+- `POST /v2/nf3e/documentos/{referencia}/eventos`: Pede o cancelamento (110111) da NF3e, com prova
+- `GET /v2/nf3e/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNF3e)
+- `POST /v2/cte/documentos`: Emite CT-e: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cte/documentos/{referencia}`: Estado do CT-e com prova, sem ir à autoridade
+- `POST /v2/cte/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteProc); em contingência, o assinado
+- `GET /v2/cte/documentos/{referencia}/pdf`: Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cte/documentos/{referencia}/eventos`: Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+- `GET /v2/cte/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/cteos/documentos`: Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cteos/documentos/{referencia}`: Estado do CT-e OS com prova, sem ir à autoridade
+- `POST /v2/cteos/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cteos/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteOSProc); em contingência, o assinado
+- `GET /v2/cteos/documentos/{referencia}/pdf`: Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cteos/documentos/{referencia}/eventos`: Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv
+- `GET /v2/cteos/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/cte-simplificado/documentos`: Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cte-simplificado/documentos/{referencia}`: Estado do CT-e Simplificado com prova, sem ir à autoridade
+- `POST /v2/cte-simplificado/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte-simplificado/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado
+- `GET /v2/cte-simplificado/documentos/{referencia}/pdf`: Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cte-simplificado/documentos/{referencia}/eventos`: Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+- `GET /v2/cte-simplificado/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/mdfe/documentos`: Emite MDF-e: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/mdfe/documentos/{referencia}`: Estado do MDF-e com prova, sem ir à autoridade
+- `POST /v2/mdfe/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)
+- `GET /v2/mdfe/documentos/{referencia}/xml`: XML autorizado com o protocolo (mdfeProc); em contingência, o assinado
+- `GET /v2/mdfe/documentos/{referencia}/pdf`: Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal
+- `POST /v2/mdfe/documentos/{referencia}/eventos`: Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento
+- `GET /v2/mdfe/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoMDFe)
+- `POST /v2/nfse-nacional/documentos`: Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+- `GET /v2/nfse-nacional/documentos/{referencia}`: Estado da NFS-e com prova, sem ir à autoridade
+- `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`: Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-nacional/documentos/{referencia}/xml`: XML da NFS-e autorizada
+- `GET /v2/nfse-nacional/documentos/{referencia}/pdf`: DANFSe gerado do XML autorizado
+- `POST /v2/nfse-nacional/documentos/{referencia}/eventos`: Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador
+- `GET /v2/nfse-nacional/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento da NFS-e como a SEFIN o devolveu
 - `GET /v2/nfcom/status-servico`: Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
@@ -127,6 +239,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfgas/documentos/{referencia}/eventos`: Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfgas/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFGás com prova
 - `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFGas, ONB-052)
+- `POST /v2/dce/documentos`: Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/dce/documentos/{referencia}`: Estado da DC-e com prova, sem ir à autoridade
+- `POST /v2/dce/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/dce/documentos/{referencia}/xml`: XML autorizado com o protocolo (dceProc)
+- `GET /v2/dce/documentos/{referencia}/pdf`: DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+- `POST /v2/dce/documentos/{referencia}/eventos`: Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/dce/documentos/{referencia}/eventos`: Linha do tempo de eventos da DC-e com prova
+- `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoDCe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
 - `GET /v2/capacidades`: O que cada modelo faz no contrato v2
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
@@ -158,6 +279,17 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/credenciais-municipais`: Listar
 - `POST /v1/credenciais-municipais`: Salvar
 - `DELETE /v1/credenciais-municipais/{codigo_ibge}`: Desativar
+
+## dce
+
+- `POST /v1/dce`: Gera e assina uma DC-e em homologação (não transmite)
+- `POST /v1/dce/emitir`: Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/dce/status`: Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco)
+- `GET /v1/dce/{chave}`: Situação gravada da DC-e (sem ir ao autorizador)
+- `POST /v1/dce/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+- `GET /v1/dce/{chave}/xml`: XML autorizado com o protocolo (dceProc)
+- `GET /v1/dce/{chave}/dace`: DACE em PDF (completa ou resumida); sem protocolo, com a marca de sem valor fiscal ou de contingência
+- `POST /v1/dce/{chave}/cancelar`: Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe
 
 ## emissao
 
@@ -205,6 +337,28 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/admin/permissoes`: Catálogo de permissões e papéis (para os painéis master)
 - `GET /v1/admin/tenants-alvo`: Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 
+## integra-contador
+
+- `PUT /v1/me/integra-contador/credencial`: Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam
+- `GET /v1/me/integra-contador/credencial`: Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)
+- `DELETE /v1/me/integra-contador/credencial`: Apaga a credencial do Integra Contador; idempotente
+- `GET /v1/integra-contador/pgdasd/declaracoes`: Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)
+- `POST /v1/integra-contador/pgdasd/declaracoes`: Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência
+- `GET /v1/integra-contador/pgdasd/declaracoes/ultima`: Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)
+- `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`: Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)
+- `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`: Extrato do DAS, em PDF base64 (CONSEXTRATO16)
+- `POST /v1/integra-contador/pgdasd/declaracoes/calculo`: Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)
+- `POST /v1/integra-contador/pgdasd/das`: Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
+- `GET /v1/integra-contador/operacoes/{operacao_id}`: Situação e prova de uma declaração ou guia
+- `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar`: Decide a operação sem desfecho consultando a Receita; nunca reenvia
+- `PUT /v1/me/integra-contador/limites`: Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono)
+- `GET /v1/me/integra-contador/limites`: Teto e orçamento do Integra Contador definidos pelo dono
+- `GET /v1/integra-contador/consumo`: Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar)
+- `POST /v1/integra-contador/procuradores/termo`: Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado
+- `POST /v1/integra-contador/consultas`: Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)
+- `POST /v1/integra-contador/transmissoes`: Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação
+- `POST /v1/integra-contador/emissoes`: Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova
+
 ## integracoes
 
 - `POST /v1/integracoes/dz23/vendas`: DZ23: venda/fatura paga vira NFS-e
@@ -239,6 +393,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 - `GET /v1/municipios`: Listar
 - `GET /v1/municipios/{codigo_ibge}`: Obter
+
+## nf3e
+
+- `POST /v1/nf3e/emitir`: Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
+- `GET /v1/nf3e/{chave}`: Situação da NF3e gravada neste tenant
+- `GET /v1/nf3e/{chave}/xml`: XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)
+- `GET /v1/nf3e/{chave}/pdf`: DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)
+- `POST /v1/nf3e/{chave}/consultar`: Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia
+- `POST /v1/nf3e/{chave}/cancelar`: Cancela a NF3e autorizada (evento 110111)
 
 ## nfag
 
@@ -331,6 +494,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 ## preflight
 
 - `GET /v2/preflight`: O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente
+
+## produtores-rurais
+
+- `PUT /v1/me/produtores-rurais/{serie}`: Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)
+- `DELETE /v1/me/produtores-rurais/{serie}`: Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
+- `GET /v1/me/produtores-rurais`: Séries de emitente pessoa física do tenant
 
 ## rejeicoes
 

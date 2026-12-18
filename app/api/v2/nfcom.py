@@ -87,7 +87,7 @@ class PedidoNFComV2In(Estrito):
     cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
 
 
-class StatusV2Out(BaseModel):
+class StatusNFComV2Out(BaseModel):
     """Status do serviço da NFCom na UF (MOC NFCom 1.00a §4.4): 107 em operação, 108/109 paralisado."""
 
     modelo: str
@@ -102,7 +102,7 @@ class StatusV2Out(BaseModel):
 
 @router.get(
     "/status-servico",
-    response_model=StatusV2Out,
+    response_model=StatusNFComV2Out,
     summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107",
 )
 async def status_servico(
@@ -112,7 +112,7 @@ async def status_servico(
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
-) -> StatusV2Out:
+) -> StatusNFComV2Out:
     status = await v2.status_servico(
         MOTOR,
         uf=uf,
@@ -122,7 +122,7 @@ async def status_servico(
         settings=settings,
         transporte_real=transporte_real,
     )
-    return StatusV2Out(
+    return StatusNFComV2Out(
         modelo=str(MODELO),
         uf=uf,
         ambiente=ambiente,

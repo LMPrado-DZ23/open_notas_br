@@ -13,7 +13,11 @@ tenant (`TenantFiscalConfig.ambiente`) e o certificado A1 dele. Por isso esta f�
 
 from __future__ import annotations
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import Settings
+from app.db.models.invoice import Invoice, InvoiceEvent
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 
 
@@ -26,3 +30,24 @@ def montar_adapter(settings: Settings) -> SefinAdapter | None:
     if settings.nfse_adapter == "mock":
         return SefinMockAdapter()
     return None
+
+
+async def duble_da_nota(sessao: AsyncSession, invoice: Invoice) -> SefinMockAdapter:
+    """O dublê com os eventos já registrados nesta nota.
+
+    Cada requisição cria o seu, e quem numera o evento é a SEFIN: sem memória, o segundo evento do mesmo tipo sairia
+    com `nSeqEvento` 1, o do primeiro, e não provaria o pedido.
+    """
+    duble = SefinMockAdapter(invoice.ambiente)
+    linhas = await sessao.scalars(
+        select(InvoiceEvent).where(
+            InvoiceEvent.invoice_id == invoice.id,
+            InvoiceEvent.tipo.like("evento_%"),
+            InvoiceEvent.status == "registrado",
+        )
+    )
+    for linha in linhas:
+        requisicao = linha.requisicao or {}
+        chave = (str(requisicao.get("chave")), str(requisicao.get("codigo")), linha.sequencia)
+        duble._eventos[chave] = (linha.xml_evento or "").encode()
+    return duble

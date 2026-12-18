@@ -20,6 +20,7 @@ from lxml import etree
 from sqlalchemy import delete, select
 
 from tests.eventos_rtc_comum import CHAVE, NS, endpoints_svrs, retorno_evento
+from tests.nfe_comum import ecoar
 
 __all__ = ["CHAVE", "NS", "retorno_evento"]
 
@@ -35,12 +36,13 @@ def transporte_rtc(app_teste):
     """Dublê ligado à dependência **desta** rota (`obter_transporte`), não à da emissão."""
     from app.api.v1 import nfe_eventos_rtc
 
-    estado: dict[str, object] = {"resposta": retorno_evento(), "enviados": []}
+    estado: dict[str, object] = {"resposta": None, "enviados": []}
 
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
             estado["enviados"].append(corpo)  # type: ignore[union-attr]
-            return estado["resposta"]  # type: ignore[return-value]
+            # Sem resposta fixada pelo teste, o autorizador fala do evento que recebeu.
+            return estado["resposta"] or ecoar(retorno_evento(), corpo)  # type: ignore[return-value]
 
     app_teste.dependency_overrides[nfe_eventos_rtc.obter_transporte] = lambda: Duble()
     yield estado

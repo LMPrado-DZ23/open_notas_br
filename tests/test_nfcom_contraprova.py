@@ -124,34 +124,19 @@ async def test_ponto_5_protnfcom_sem_infprot_na_recepcao_fica_sem_confirmacao(
 
 
 @pytest.mark.parametrize(
-    ("grupo", "cnpj"),
-    [
-        ("emitente", "11.222.333/0001-81"),
-        ("emitente", "ab222333000181"),
-        ("emitente", "AB222333000181"),
-        ("dest", "AB222333000181"),
-    ],
-    ids=["emitente-formatado", "emitente-minusculo", "emitente-alfanumerico", "dest-alfanumerico"],
+    "cnpj", ["11.222.333/0001-81", " 11222333000181 "], ids=["com-mascara", "com-espaco"]
 )
-async def test_pontos_6_e_7_cnpj_so_numerico_sem_mascara_na_entrada(
-    cliente, tenant, grupo, cnpj
-) -> None:
-    """NT 2025.001-RTC v1.14a §15 (test_nfcom_fontes): o XSD aceita [A-Z0-9]{12}[0-9]{2}, mas as letras não devem
-    ser usadas até nova NT. Máscara nunca: o CNPJ do pedido chega à comparação com o certificado só com dígitos."""
-    emitente, documento = c.emitente(), c.documento()
-    if grupo == "emitente":
-        emitente["CNPJ"] = cnpj
-    else:
-        documento["dest"].update({"CPF": None, "CNPJ": cnpj})
-
+async def test_ponto_6_cnpj_do_pedido_e_normalizado_na_entrada(cliente, tenant, cnpj) -> None:
+    """A forma do leiaute sai do tipo comum (`app.core.identificadores`): o certificado é comparado com ela."""
+    emitente = {**c.emitente(), "CNPJ": cnpj}
     resposta = await cliente.post(
         "/v1/nfcom",
-        json={"serie": 1, "emitente": emitente, "documento": documento},
+        json={"serie": 1, "emitente": emitente, "documento": c.documento()},
         headers=tenant["cabecalho"],
     )
 
-    assert resposta.status_code == 422, resposta.text
-    assert resposta.json()["detail"][0]["loc"][-1] == "CNPJ"
+    assert resposta.status_code == 200, resposta.text
+    assert "<emit><CNPJ>11222333000181</CNPJ>" in resposta.text
 
 
 @pytest.mark.parametrize("do_certificado", ["11.222.333/0001-81", "11222333000181"])

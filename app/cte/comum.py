@@ -15,6 +15,7 @@ conferir.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -22,8 +23,8 @@ from lxml import etree
 
 from app.cte import EMISSAO_OFFLINE
 from app.danfse.localidades import municipio
-from notasbr.cadastros import cnpj_valido, cpf_valido
-from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
+from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, chave_valida, codigo_uf, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -176,12 +177,33 @@ def conferir_chaves(
         vistas.add(chave)
 
 
+def conferir_cnpj_vigente(
+    cnpj: str | None, *, ambiente: str, emissao: datetime, documento: str = "CT-e"
+) -> None:
+    """CNPJ com letra só onde o ambiente já o aceita (NT 2025.001, cronograma).
+
+    `CnpjAlfanumericoNaoAceito` é `ValueError`: a rota a converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`. CT-e e CT-e
+    Simplificado usam esta mesma regra.
+    """
+    exigir_cnpj_alfa_vigente(cnpj, ambiente=ambiente, quando=emissao.date(), documento=documento)
+
+
 def conferir_chave(
-    chave: str, *, tipo_emissao: str, serie: int, numero: int, cnpj: str, uf: str
+    chave: str,
+    *,
+    tipo_emissao: str,
+    serie: int,
+    numero: int,
+    cnpj: str,
+    uf: str,
+    ambiente: str,
+    emissao: datetime,
 ) -> ChaveAcesso:
-    """A chave do próprio CT-e: DV, modelo 57 (732), `tpEmis`, série, número, CNPJ e UF (247) do documento."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ValueError("chave precisa ter 44 dígitos")
+    """A chave do próprio CT-e: forma (44 posições, letras só no CNPJ), DV, modelo 57 (732), `tpEmis`, série, número,
+    CNPJ (e a vigência do CNPJ com letra) e UF (247) do documento."""
+    if not forma_chave(chave):
+        raise ValueError(MENSAGEM_CHAVE_INVALIDA)
+    conferir_cnpj_vigente(cnpj, ambiente=ambiente, emissao=emissao)
     try:
         lida = ChaveAcesso.parse(chave)
     except ChaveInvalida as exc:
@@ -247,8 +269,10 @@ def conferir_cfop(
 LIMITE_AUTORIZADOS = 10
 
 
-def conferir_autorizados(autorizados: tuple[str, ...], *, atores: set[str]) -> None:
-    """Autorizados ao XML: 699 (CNPJ), 700 (CPF), 715 (duplicado) e 828 (já é ator do CT-e)."""
+def conferir_autorizados(
+    autorizados: tuple[str, ...], *, atores: set[str], ambiente: str, emissao: datetime
+) -> None:
+    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator)."""
     if len(autorizados) > LIMITE_AUTORIZADOS:
         raise ValueError("autorizados ao XML (autXML): no máximo 10")
     vistos: set[str] = set()
@@ -259,6 +283,8 @@ def conferir_autorizados(autorizados: tuple[str, ...], *, atores: set[str]) -> N
             )
         if len(documento) == 14 and not cnpj_valido(documento):
             raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
+        if len(documento) == 14:
+            conferir_cnpj_vigente(documento, ambiente=ambiente, emissao=emissao)
         if len(documento) == 11 and not cpf_valido(documento):
             raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
         if documento in vistos:

@@ -38,6 +38,13 @@ from app.db.models.enums import (
 )
 from app.db.models.exportacao import Exportacao, ExportacaoItem, ExportacaoParte
 from app.db.models.frete import FreteCredencial
+from app.db.models.integra_contador import (
+    CredencialIntegraContador,
+    LimiteIntegraContador,
+    OperacaoIntegraContador,
+    ProcuradorIntegraContador,
+    UsoIntegraContador,
+)
 from app.db.models.invoice import (
     FiscalDocument,
     Invoice,
@@ -53,6 +60,7 @@ from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunic
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.rbac import (
     CredencialServico,
     Papel,
@@ -74,6 +82,7 @@ __all__ = [
     "CertificadoUso",
     "Consumidor",
     "CredencialConsumidor",
+    "CredencialIntegraContador",
     "CredencialMunicipalTenant",
     "CredencialServico",
     "CsrtTenant",
@@ -94,6 +103,7 @@ __all__ = [
     "Invoice",
     "InvoiceEvent",
     "ItemDLQ",
+    "LimiteIntegraContador",
     "MunicipioNFSe",
     "NfceCancelamento",
     "NfceConsultaRecibo",
@@ -103,10 +113,13 @@ __all__ = [
     "NfseLoteMunicipal",
     "NumeracaoIdentidade",
     "NumeracaoNFe",
+    "OperacaoIntegraContador",
     "OrigemFatura",
     "Papel",
     "PapelPermissao",
     "Procuracao",
+    "ProcuradorIntegraContador",
+    "ProdutorRural",
     "ProvedorFiscal",
     "ProvedorGuia",
     "RegrasDocumento",
@@ -127,6 +140,7 @@ __all__ = [
     "TenantFiscalConfig",
     "TipoDocumento",
     "UsoConsumidor",
+    "UsoIntegraContador",
     "Usuario",
     "UsuarioPapel",
     "Venda",

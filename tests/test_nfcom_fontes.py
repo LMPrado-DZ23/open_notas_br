@@ -18,12 +18,19 @@ from pathlib import Path
 
 import pytest
 import yaml
+from lxml import etree
 from pypdf import PdfReader
 from scripts import extrair_servicos_svrs as svrs
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources" / "oficiais" / "nfcom-2026-12-13"
 SCHEMAS = RAIZ / "src" / "notasbr" / "schemas" / "nfcom-1.00"
+NT_CONJUNTA = (
+    RAIZ
+    / "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/notas-tecnicas-conjuntas"
+    / "DFe-NTCJ-2025.001-CNPJ-Alfa-v1.00.pdf"
+)
+XS = "http://www.w3.org/2001/XMLSchema"
 NFCOM = svrs.NFCOM
 
 
@@ -173,13 +180,39 @@ def test_frases_do_anexo_ii_e_da_nt_2026_004() -> None:
     assert nt.count(excecao) == 2
 
 
-def test_nt_2025_001_veda_letras_no_cnpj_e_na_chave_ate_nova_nt() -> None:
-    """NT 2025.001-RTC v1.14a §15: o XSD já aceita CNPJ alfanumérico, mas as letras não devem ser usadas."""
+def test_letras_no_cnpj_e_na_chave_so_depois_da_nt_que_as_valida() -> None:
+    """NT 2025.001-RTC v1.14a §15: o XSD aceita as letras, que esperam a nota que mude as validações. A NT Conjunta DF-e
+    2025.001 (p. 4) abrange a NFCom e a NT NFCom 2026.001 v1.01 (p. 6 e 8) já valida o CNPJ com letras."""
     nt = _texto_pdf("NFCom_Nota_Tecnica_2025_001_RTC_v1.14a.pdf")
     assert (
         "até que seja publicada uma Nota Técnica que modifica as validações desses campos, as letras não "
         "devem ser utilizadas"
     ) in nt
+    conjunta = PdfReader(NT_CONJUNTA).pages[3].extract_text() or ""
+    assert "NF3e e NFCom" in " ".join(conjunta.split())
+    vinculacao = _texto_pdf_nts("NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf")
+    assert vinculacao.count("validação CNPJ Alfanumérico") == 2
+
+
+def test_xsd_da_nfcom_aceitam_letras_no_cnpj_na_chave_no_id_e_no_qr_code() -> None:
+    padroes = {
+        nome: "".join(
+            p.get("value", "") for p in etree.parse(str(SCHEMAS / nome)).iter(f"{{{XS}}}pattern")
+        )
+        for nome in (
+            "tiposGeralNFCom_v1.00.xsd",
+            "nfcomTiposBasico_v1.00.xsd",
+            "eventoNFComTiposBasico_v1.00.xsd",
+        )
+    }
+    chave, cnpj = "[0-9]{6}[A-Z0-9]{12}[0-9]{26}", "[A-Z0-9]{12}[0-9]{2}"
+    tipos = etree.parse(str(SCHEMAS / "tiposGeralNFCom_v1.00.xsd"))
+    for tipo, padrao in (("TCnpj", cnpj), ("TChDFe", chave)):
+        achado = tipos.find(f".//{{{XS}}}simpleType[@name='{tipo}']//{{{XS}}}pattern")
+        assert achado is not None and achado.get("value") == padrao
+    assert f"NFCom{chave}" in padroes["nfcomTiposBasico_v1.00.xsd"]
+    assert rf"\?chNFCom={chave}&tpAmb=[1-2]" in padroes["nfcomTiposBasico_v1.00.xsd"]
+    assert "ID[0-9]{12}[A-Z0-9]{12}[0-9]{28}" in padroes["eventoNFComTiposBasico_v1.00.xsd"]
 
 
 def test_anexo_i_totais_com_o_sinal_do_cclass_e_da_devolucao() -> None:

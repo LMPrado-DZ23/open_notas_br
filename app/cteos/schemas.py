@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.cte.pedido_comum import (
     UF_OU_EXTERIOR,
     ComponenteIn,
@@ -41,8 +42,8 @@ from notasbr.erros import ChaveInvalida
 
 
 class EmitenteOSIn(BaseModel):
-    #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
-    cnpj: str = Field(pattern=r"^\d{14}$")
+    #: CNPJ numérico ou alfanumérico (NT Conjunta 2025.001; `TCnpj` do CT-e 4.00).
+    cnpj: Cnpj
     ie: str = Field(pattern=r"^\d{2,14}$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
@@ -71,8 +72,8 @@ class EmitenteOSIn(BaseModel):
 
 
 class TomadorIn(BaseModel):
-    cnpj: str | None = Field(default=None, pattern=r"^\d{14}$")
-    cpf: str | None = Field(default=None, pattern=r"^\d{11}$")
+    cnpj: Cnpj | None = None
+    cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
@@ -113,7 +114,7 @@ class TributosFederaisIn(BaseModel):
 
 
 class DocumentoReferenciadoIn(BaseModel):
-    chave_bpe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chave_bpe: ChaveDeAcesso | None = None
     numero: str | None = Field(default=None, min_length=1, max_length=20)
     serie: str | None = Field(default=None, min_length=1, max_length=3)
     subserie: str | None = Field(default=None, min_length=1, max_length=3)
@@ -186,7 +187,7 @@ class CTeOSIn(BaseModel):
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     #: A numeração transacional do projeto exige série >= 1; 890-899 é faixa reservada (regra 670).
     serie: int = Field(ge=1, le=999)
-    chave: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     tipo_servico: TipoServicoOS
     cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
     natureza_operacao: str = Field(min_length=1, max_length=60)

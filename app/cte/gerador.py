@@ -65,6 +65,7 @@ from app.cte.comum import (
     conferir_cfop,
     conferir_chave,
     conferir_chaves,
+    conferir_cnpj_vigente,
     conferir_ie_do_tomador,
     conferir_municipio,
     decimal_formatado,
@@ -327,6 +328,8 @@ def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
         numero=dados.numero,
         cnpj=dados.emitente.cnpj,
         uf=dados.emitente.endereco.uf,
+        ambiente=dados.ambiente,
+        emissao=dados.data_emissao,
     )
     conferir_dhcont_xjust(
         tipo_emissao=dados.tipo_emissao,
@@ -354,6 +357,10 @@ PESSOA_DO_TOMADOR = {
 }
 
 
+def _exigir_cnpj_vigente(dados: DadosCTe, cnpj: str | None) -> None:
+    conferir_cnpj_vigente(cnpj, ambiente=dados.ambiente, emissao=dados.data_emissao)
+
+
 def _validar_pessoas(dados: DadosCTe) -> None:
     for atributo, nome, regra_mun, regra_cnpj, regra_cpf in PAPEIS:
         pessoa: Pessoa | None = getattr(dados, atributo)
@@ -363,6 +370,7 @@ def _validar_pessoas(dados: DadosCTe) -> None:
             raise ValueError(f"{nome} exige exatamente um documento: CNPJ ou CPF")
         if pessoa.cnpj is not None and not cnpj_valido(pessoa.cnpj):
             raise ValueError(f"rejeição {regra_cnpj}: CNPJ do {nome} inválido")
+        _exigir_cnpj_vigente(dados, pessoa.cnpj)
         if pessoa.cpf is not None and not cpf_valido(pessoa.cpf):
             raise ValueError(f"rejeição {regra_cpf}: CPF do {nome} inválido")
         conferir_municipio(
@@ -567,7 +575,9 @@ def _validar_autorizados(dados: DadosCTe) -> None:
         )
         if p is not None
     }
-    conferir_autorizados(dados.autorizados_xml, atores=atores)
+    conferir_autorizados(
+        dados.autorizados_xml, atores=atores, ambiente=dados.ambiente, emissao=dados.data_emissao
+    )
 
 
 #: Grupos de `infCTeNorm`, que o complementar não tem (Anexo I, G016/G017: rejeições 458 e 459).

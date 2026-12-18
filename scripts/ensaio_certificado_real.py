@@ -137,7 +137,8 @@ def ensaiar(pfx: bytes, senha: str) -> tuple[dict, bytes | None]:
     convertido = converter(
         PedidoV2In.model_validate(pedido_de_teste(certificado.cnpj)), modelo_codigo="55"
     )
-    nota = montar_nota(convertido.pedido, numero=1, serie=999)
+    # 889: a última série do emitente CNPJ com aplicativo próprio (NT 2018.001 v1.10, 3.2); não colide com série em uso.
+    nota = montar_nota(convertido.pedido, numero=1, serie=889)
     nota.ambiente = "2"
     assinado = assinar_nfe(gerar_nfe(nota), certificado)
     try:

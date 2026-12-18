@@ -194,6 +194,32 @@ class TestRecorte:
         assert por_capacidade["transmissão"] == "implementado"
         assert por_capacidade["contingência"] == "implementado"
 
+    async def test_nf3e_e_documento_de_sefaz_com_servicos_registrados(
+        self, cliente, cabecalho, sessao_db
+    ) -> None:
+        """A NF3e (66) tem endpoints em `webservices_sefaz`: o recorte por UF e ambiente vale para ela."""
+        for servico in (ServicoSefaz.NF3E_RECEPCAO_SINC, ServicoSefaz.NF3E_CONSULTA):
+            sessao_db.add(
+                WebserviceSefaz(
+                    uf="MG",
+                    modelo="66",
+                    ambiente="2",
+                    servico=servico,
+                    url="https://homologacao.sefaz.invalida/nf3e/ws",
+                    versao_soap="1.2",
+                    fonte_url="https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos",
+                )
+            )
+        await sessao_db.commit()
+        resposta = await cliente.get(
+            "/v1/capacidades?modelo=66&uf=MG&ambiente=homologacao", headers=cabecalho
+        )
+        assert resposta.status_code == 200, resposta.text
+        (documento,) = resposta.json()["documentos"]
+        assert documento["nome"] == "NF3e (66)"
+        assert documento["servicos_registrados"] == ["NF3eConsulta", "NF3eRecepcaoSinc"]
+        assert documento["credenciamento"] is None, "sem roteiro de credenciamento da NF3e na fonte"
+
     async def test_sem_uf_ou_sem_ambiente_nao_ha_recorte(
         self, cliente, cabecalho, sessao_db
     ) -> None:
@@ -213,7 +239,7 @@ class TestRecorte:
 
     @pytest.mark.parametrize(
         "consulta",
-        ["modelo=99", "uf=ZZ", "uf=G", "ambiente=teste"],
+        ["modelo=64", "uf=ZZ", "uf=G", "ambiente=teste"],
     )
     async def test_filtro_fora_do_catalogo_e_422(self, cliente, cabecalho, consulta) -> None:
         resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
@@ -222,7 +248,7 @@ class TestRecorte:
     async def test_modelo_e_uf_invalidos_usam_o_codigo_do_catalogo(
         self, cliente, cabecalho
     ) -> None:
-        for consulta in ("modelo=99", "uf=ZZ"):
+        for consulta in ("modelo=64", "uf=ZZ"):
             resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
             assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
 

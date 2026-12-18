@@ -145,7 +145,7 @@ async def test_outro_corpo_ou_chave_de_outro_documento_e_conflito(
     for recusado in (outro_corpo, de_outro):
         assert recusado.status_code == 409, recusado.text
         assert recusado.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
-        assert "outra chave" in recusado.json()["proxima_acao"]
+        assert "Idempotency-Key nova" in recusado.json()["proxima_acao"]
     assert len(enviados) == 1 and len(await _todos(FiscalDocument)) == 1
     # A chave é do tenant: a mesma em outro tenant é outro pedido.
     outro = await getattr(doc.comum, f"tenant_{doc.slug}")(cliente, sessao_db)
@@ -336,6 +336,85 @@ async def test_offline_repetido_devolve_a_mesma_contingencia(
     assert depois["ja_existia"] is True and depois["chave"] == antes["chave"]
     assert depois["contingencia"]["modalidade"] == "off-line"
     assert enviados == [] and len(await _todos(FiscalDocument)) == len(await _todos(Invoice)) == 1
+
+
+OFFLINE = {
+    "tipo_emissao": "2",
+    "contingencia": {
+        "dh_cont": "2026-12-11T09:30:00-03:00",
+        "justificativa": "queda do link com o autorizador",
+    },
+}
+
+
+@pytest.mark.parametrize("primeiro", ["normal", "offline"])
+async def test_mesma_venda_refeita_em_outro_modo_devolve_a_nota_gravada(
+    cliente, sessao_db, transporte_falso, doc, primeiro
+) -> None:
+    """O modo de emissão fica fora da impressão, como na NF-e, na NFC-e e na NF3e."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    enviados = _envios(doc, transporte_falso)
+    modos: list[dict] = [{}, OFFLINE] if primeiro == "normal" else [OFFLINE, {}]
+
+    gravada = await _emitir(cliente, tenant, doc, **modos[0])
+    refeita = await _emitir(cliente, tenant, doc, **modos[1])
+
+    assert gravada.status_code == refeita.status_code == 200, refeita.text
+    assert refeita.json()["ja_existia"] is True
+    assert refeita.json()["chave"] == gravada.json()["chave"]
+    assert bool(refeita.json()["contingencia"]) is (primeiro == "offline")
+    assert len(enviados) == (1 if primeiro == "normal" else 0)
+    assert len(await _todos(FiscalDocument)) == len(await _todos(Invoice)) == 1
+
+
+async def test_sem_desfecho_refeita_em_contingencia_manda_consultar(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """A primeira pode ter sido autorizada: a off-line da mesma venda duplicaria a nota."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    _envios(doc, transporte_falso, _cai)
+    assert (await _emitir(cliente, tenant, doc)).status_code == 504
+
+    refeita = await _emitir(cliente, tenant, doc, **OFFLINE)
+
+    assert refeita.status_code == 504, refeita.text
+    assert refeita.json()["proxima_acao"].endswith("/consultar")
+    assert len(await _todos(FiscalDocument)) == 1
+
+
+async def test_a_que_nunca_saiu_segue_em_contingencia_com_o_mesmo_numero(
+    cliente, sessao_db, transporte_falso, monkeypatch, doc
+) -> None:
+    """Circuito aberto (nada foi enviado): a venda segue off-line, com a fatura e o número da que não saiu."""
+    tenant = await doc.tenant(cliente, sessao_db)
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    with monkeypatch.context() as fora:
+        fora.setattr(servico, "executar", aberto)
+        assert (await _emitir(cliente, tenant, doc)).status_code == 504
+    nao_enviada = (await _todos(FiscalDocument))[0]
+    enviados = _envios(doc, transporte_falso)
+
+    offline = await _emitir(cliente, tenant, doc, **OFFLINE)
+    repetida = await _emitir(cliente, tenant, doc)
+
+    assert offline.status_code == 200 and offline.json()["contingencia"], offline.text
+    assert offline.json()["ja_existia"] is False
+    assert offline.json()["numero"] == int(nao_enviada.numero)
+    assert offline.json()["chave"] != nao_enviada.chave
+    # Dali em diante a chave é da off-line, também para quem repete no modo normal.
+    assert repetida.json()["chave"] == offline.json()["chave"] and enviados == []
+    antiga = await cliente.get(f"/v1/{doc.slug}/{nao_enviada.chave}", headers=tenant["cabecalho"])
+    assert "não chegou ao autorizador" in antiga.json()["motivo"]
+    fatura = (await _todos(Invoice))[0]
+    assert fatura.status is StatusFatura.PROCESSANDO
+    # A fatura é só da off-line: com as duas presas a ela, a repetição devolveria qualquer uma.
+    donos = {d.chave: d.invoice_id for d in await _todos(FiscalDocument)}
+    assert donos == {nao_enviada.chave: None, offline.json()["chave"]: fatura.id}
+    seguinte = await _emitir(cliente, tenant, doc, "venda-seguinte")
+    assert seguinte.json()["numero"] == int(nao_enviada.numero) + 1
 
 
 async def test_documento_removido_e_cancelado_sem_autorizacao(

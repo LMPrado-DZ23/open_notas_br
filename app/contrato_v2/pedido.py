@@ -63,6 +63,7 @@ from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.identificadores import Cnpj, CnpjOuCpf
 from app.db.models.enums import AmbienteFiscal
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
@@ -179,7 +180,7 @@ class DestinatarioV2In(Estrito):
     Exatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior).
     """
 
-    documento: str | None = Field(default=None, pattern=r"^(\d{11}|\d{14})$")
+    documento: CnpjOuCpf | None = None
     idEstrangeiro: str | None = Field(default=None, max_length=20)
     nome: str | None = Field(default=None, min_length=1, max_length=60)
     logradouro: str | None = Field(default=None, min_length=1, max_length=60)
@@ -212,7 +213,7 @@ class ItemV2In(Estrito):
         description="1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)",
     )
     indEscala: str | None = Field(default=None, pattern=r"^[SN]$")
-    CNPJFab: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJFab: Cnpj | None = None
     cBenef: str | None = Field(default=None, min_length=8, max_length=10)
     EXTIPI: str | None = Field(default=None, pattern=r"^\d{2,3}$")
     CFOP: str = Field(pattern=r"^\d{4}$")
@@ -942,7 +943,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             modelo=modelo_codigo,
             crt=pedido.emitente.crt,
             uf_emitente=pedido.emitente.uf,
-            cnpj_emitente=pedido.emitente.cnpj,
+            cnpj_emitente=pedido.emitente.identificador,
             ide=ide_efetivo,
             destinatario=dest,
             det=det,

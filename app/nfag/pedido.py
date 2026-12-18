@@ -30,17 +30,17 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
-from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
+from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotDfeIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
-    CHAVE_DFE,
     AgregadoraIn,
     AutXmlIn,
     CompraGovIn,
     Data,
     DestIn,
-    EnderecoIn,
+    EnderecoDfeIn,
     InfAdicIn,
     PagAntecipadoIn,
     PgtoVincIn,
@@ -57,6 +57,7 @@ from app.nfag.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
@@ -141,13 +142,14 @@ ROTULOS_IBSCBS = Rotulos(
 
 
 class EmitenteNFAgIn(Estrito):
-    """Grupo `emit` (IE opcional no `TNFAg`). CNPJ numérico: a chave deste motor não monta CNPJ alfanumérico."""
+    """Grupo `emit` (IE opcional no `TNFAg`). CNPJ com letras aceito: o MOC traz o DV do CNPJ e da chave alfanuméricos (Visão
+    Geral, "Cálculo do dígito verificador do CNPJ Alfanumérico" e da chave de acesso)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
-    enderEmit: EnderecoIn
+    enderEmit: EnderecoDfeIn
     ISUFEmit: str | None = Field(default=None, pattern=r"^[0-9]{8,9}$")
 
 
@@ -175,7 +177,7 @@ class LigacaoIn(Estrito):
     codRoteiroLeitura: str | None = Field(default=None, min_length=2, max_length=100)
 
 
-class MedidorIn(Estrito):
+class MedidorNFAgIn(Estrito):
     """`gMed`: um medidor, com o número da medição (`nMed`, atributo) e as datas das leituras."""
 
     nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
@@ -184,7 +186,7 @@ class MedidorIn(Estrito):
     dMedAtu: Data
 
 
-class TarifaIn(Estrito):
+class TarifaNFAgIn(Estrito):
     dIniTarif: Data
     dFimTarif: Data | None = None
     nAto: str = Field(min_length=4, max_length=4)
@@ -192,7 +194,7 @@ class TarifaIn(Estrito):
     tpFaixaCons: Literal["1", "2", "3"] | None = None
 
 
-class MedidaIn(Estrito):
+class MedidaNFAgIn(Estrito):
     """`gMedida` (`TMedidaAG`): leituras e consumo medido."""
 
     tpGrMed: Literal["01", "02", "03", "04", "05", "06", "07", "08", "99"]
@@ -205,15 +207,15 @@ class MedidaIn(Estrito):
     vMed_dec: str = Field(pattern=MEDIDA)
 
 
-class MedicaoIn(Estrito):
+class MedicaoNFAgIn(Estrito):
     """`gMedicao`: a medição (`nMed`) e a medida, ou o motivo da não leitura (escolha do XSD)."""
 
     nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
-    gMedida: MedidaIn | None = None
+    gMedida: MedidaNFAgIn | None = None
     tpMotNaoLeitura: Literal["1", "2", "3"] | None = None
 
     @model_validator(mode="after")
-    def _uma_escolha(self) -> MedicaoIn:
+    def _uma_escolha(self) -> MedicaoNFAgIn:
         if (self.gMedida is None) == (self.tpMotNaoLeitura is None):
             raise ValueError("gMedicao: informe exatamente um de gMedida e tpMotNaoLeitura")
         return self
@@ -221,7 +223,7 @@ class MedicaoIn(Estrito):
 
 class ProdNFAgIn(Estrito):
     indOrigemQtd: Literal["1", "2", "3", "4", "5", "6", "7", "8"]
-    gMedicao: MedicaoIn | None = None
+    gMedicao: MedicaoNFAgIn | None = None
     cProd: str = Field(min_length=1, max_length=60)
     xProd: str = Field(min_length=1, max_length=120)
     cClass: str = Field(pattern=r"^[0-9]{7}$")
@@ -250,14 +252,14 @@ class ProdNFAgIn(Estrito):
         return self
 
 
-class PisIn(Estrito):
+class PisNFAgIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pPIS_ppm: Ppm
     vPIS_cents: Centavos
 
 
-class CofinsIn(Estrito):
+class CofinsNFAgIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
     pCOFINS_ppm: Ppm
@@ -298,8 +300,8 @@ class ImpostoNFAgIn(Estrito):
     """`imposto` do item: `IBSCBS` obrigatório (NT 2026.002); PIS, COFINS, TFS e TFU opcionais."""
 
     IBSCBS: IbsCbsComSnIn
-    PIS: PisIn | None = None
-    COFINS: CofinsIn | None = None
+    PIS: PisNFAgIn | None = None
+    COFINS: CofinsNFAgIn | None = None
     retTrib: RetTribIn | None = None
     TFS: TfsIn | None = None
     TFU: TfuIn | None = None
@@ -307,9 +309,9 @@ class ImpostoNFAgIn(Estrito):
 
 class DetNFAgIn(Estrito):
     #: Item de devolução aponta a NFAg anterior (atributos de `det`, G47 e G53).
-    chNFAgAnt: str | None = Field(default=None, pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
+    chNFAgAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
-    gTarif: list[TarifaIn] | None = Field(default=None, max_length=6)
+    gTarif: list[TarifaNFAgIn] | None = Field(default=None, max_length=6)
     prod: ProdNFAgIn
     imposto: ImpostoNFAgIn
     #: Valores sem a decisão do processo (NT 2026.004 v1.02 §6): informativo, fora dos totais.
@@ -320,7 +322,7 @@ class DetNFAgIn(Estrito):
 class DetAgregadoraNFAgIn(Estrito):
     """Item do faturamento agregador (`det/gAgregadora`, tpFat 5): a NFAg agregada (`chNFAgAnt`) e o valor dela."""
 
-    chNFAgAnt: str | None = Field(default=None, pattern=CHAVE_DFE)
+    chNFAgAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     gAgregadora: AgregadoraIn
 
@@ -339,23 +341,23 @@ ItemNFAg = Annotated[
 ]
 
 
-class SubstituicaoIn(Estrito):
+class SubstituicaoNFAgIn(Estrito):
     """`gSub`: a NFAg substituída e o motivo (`motSub` 01 a 09 do XSD)."""
 
-    chNFAg: str = Field(pattern=CHAVE_DFE)
+    chNFAg: ChaveDeAcesso
     motSub: Literal["01", "02", "03", "04", "05", "06", "07", "08", "09"]
 
 
 class FatConjuntoIn(Estrito):
     """`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."""
 
-    chNFAgFat: str = Field(pattern=CHAVE_DFE)
+    chNFAgFat: ChaveDeAcesso
 
 
 class PaaIn(Estrito):
     """`infPAA`: o provedor de assinatura e autorização do faturamento por terceiro (tpFat 2)."""
 
-    CNPJPAA: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJPAA: Cnpj
 
 
 class TotalNFAgIn(Estrito):
@@ -369,11 +371,11 @@ class TotalNFAgIn(Estrito):
     vTFU_cents: Centavos
     vNF_cents: Centavos
     vRetTribTot: RetTribTotIn = RetTribTotIn()
-    IBSCBSTot: IbsCbsTotIn
+    IBSCBSTot: IbsCbsTotDfeIn
     vTotDFe_cents: Centavos | None = None
 
 
-class FaturaIn(Estrito):
+class FaturaNFAgIn(Estrito):
     """Grupo `gFat` (obrigatório no faturamento normal, G67): débito automático ou banco e agência."""
 
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
@@ -385,11 +387,11 @@ class FaturaIn(Estrito):
     codDebAuto: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
     codBanco: str | None = Field(default=None, min_length=3, max_length=5)
     codAgencia: str | None = Field(default=None, min_length=1, max_length=10)
-    enderCorresp: EnderecoIn | None = None
+    enderCorresp: EnderecoDfeIn | None = None
     gPIX: PixIn | None = None
 
     @model_validator(mode="after")
-    def _debito(self) -> FaturaIn:
+    def _debito(self) -> FaturaNFAgIn:
         banco = self.codBanco is not None or self.codAgencia is not None
         if (self.codDebAuto is not None) == banco or (
             banco and (self.codBanco is None or self.codAgencia is None)
@@ -398,7 +400,7 @@ class FaturaIn(Estrito):
         return self
 
 
-class ConsumoIn(Estrito):
+class ConsumoNFAgIn(Estrito):
     CompetFat: str = Field(pattern=r"^[0-9]{6}$")
     uMed: Literal["1", "2"]
     qtdDias: str = Field(pattern=r"^[0-9]{5}$")
@@ -407,13 +409,13 @@ class ConsumoIn(Estrito):
     volFat_cents: Centavos
 
 
-class HistoricoIn(Estrito):
+class HistoricoNFAgIn(Estrito):
     xHistorico: str = Field(min_length=2, max_length=60)
-    gCons: list[ConsumoIn] = Field(min_length=1, max_length=13)
+    gCons: list[ConsumoNFAgIn] = Field(min_length=1, max_length=13)
     medMensal_dec: str = Field(pattern=MEDIDA)
 
 
-class AgenciaIn(Estrito):
+class AgenciaNFAgIn(Estrito):
     """`gAgencia` (obrigatório fora do faturamento agregador, NT 2026.004 regra 09, rejeição 1068)."""
 
     econ: str | None = Field(default=None, min_length=2, max_length=10)
@@ -423,7 +425,7 @@ class AgenciaIn(Estrito):
     sRegulador: str | None = Field(default=None, min_length=2, max_length=10)
     nAgenciaAtend: str = Field(min_length=2, max_length=20)
     enderAgenciaAtend: str = Field(min_length=2, max_length=200)
-    gHistCons: list[HistoricoIn] = Field(min_length=1, max_length=5)
+    gHistCons: list[HistoricoNFAgIn] = Field(min_length=1, max_length=5)
 
 
 class AnaliseIn(Estrito):
@@ -450,15 +452,15 @@ class DocumentoNFAgIn(Estrito):
     ide: IdeNFAgIn
     dest: DestIn
     ligacao: LigacaoIn | None = None
-    gSub: SubstituicaoIn | None = None
-    gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
+    gSub: SubstituicaoNFAgIn | None = None
+    gMed: list[MedidorNFAgIn] | None = Field(default=None, max_length=99)
     gFatConjunto: FatConjuntoIn | None = None
     det: list[ItemNFAg] = Field(min_length=1, max_length=990)
     total: TotalNFAgIn
     #: Vinculação com a transação de pagamento iniciada antes da emissão (NT 2026.001 v1.01 §2).
     pgtoVinc: PgtoVincIn | None = None
-    gFat: FaturaIn | None = None
-    gAgencia: AgenciaIn | None = None
+    gFat: FaturaNFAgIn | None = None
+    gAgencia: AgenciaNFAgIn | None = None
     gQualiAgua: QualidadeAguaIn | None = None
     autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
     infAdic: InfAdicIn | None = None
@@ -529,7 +531,7 @@ def _conferir_substituicao(
         ano_minimo=2025,
         ano_atual=ano_atual,
     )
-    if valida and grupo.chNFAg[6:20] != emitente.CNPJ:
+    if valida and cnpj_da_chave(grupo.chNFAg) != emitente.CNPJ:
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             campo="gSub.chNFAg",
@@ -589,7 +591,7 @@ def _conferir_faturamento(
             ano_minimo=2025,
             ano_atual=ano_atual,
         )
-        if valida and conjunto.chNFAgFat[6:20] == emitente.CNPJ:
+        if valida and cnpj_da_chave(conjunto.chNFAgFat) == emitente.CNPJ:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 campo="gFatConjunto.chNFAgFat",
@@ -714,7 +716,7 @@ def _conferir_cabecalho(
             ano_atual=ano_atual,
             item=n,
         )
-        if valida and item.chNFAgAnt[6:20] != emitente.CNPJ:
+        if valida and cnpj_da_chave(item.chNFAgAnt) != emitente.CNPJ:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,

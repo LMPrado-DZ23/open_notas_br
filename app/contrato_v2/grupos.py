@@ -30,6 +30,7 @@ from app.contrato_v2.tipos import (
     PpmMva,
     Texto,
 )
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.rtc.grupos import (
     CbsSnIn,
     DevTribIn,
@@ -138,7 +139,7 @@ class IcmsUfDestIn(Estrito):
 class IpiIn(Estrito):
     """IPI: o grupo `IPITrib` ou `IPINT` sai do `CST` (enumerações do XSD)."""
 
-    CNPJProd: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJProd: Cnpj | None = None
     cSelo: Codigo | None = None
     qSelo: str | None = Field(default=None, pattern=r"^\d{1,12}$")
     cEnq: str = Field(min_length=1, max_length=3)
@@ -370,8 +371,8 @@ class DiIn(Estrito):
     tpViaTransp: str = Field(pattern=r"^\d{1,2}$")
     vAFRMM_cents: Centavos | None = None
     tpIntermedio: str = Field(pattern=r"^\d$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     UFTerceiro: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     cExportador: Codigo
     adi: list[AdiIn] = Field(min_length=1, max_length=999)
@@ -383,7 +384,7 @@ class DiIn(Estrito):
 class RefNfIn(Estrito):
     cUF: str = Field(pattern=r"^\d{2}$")
     AAMM: str = Field(pattern=r"^\d{4}$")
-    CNPJ: str = Field(pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj
     mod: str = Field(pattern=r"^\d{2}$")
     serie: str = Field(pattern=r"^\d{1,3}$")
     nNF: str = Field(pattern=r"^\d{1,9}$")
@@ -392,8 +393,8 @@ class RefNfIn(Estrito):
 class RefNfpIn(Estrito):
     cUF: str = Field(pattern=r"^\d{2}$")
     AAMM: str = Field(pattern=r"^\d{4}$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     IE: str = Field(min_length=1, max_length=14)
     mod: str = Field(pattern=r"^\d{2}$")
     serie: str = Field(pattern=r"^\d{1,3}$")
@@ -409,17 +410,17 @@ class RefEcfIn(Estrito):
 class NfRefIn(Estrito):
     """Uma ocorrência de `NFref` (grupo BA): exatamente uma das referências (escolha do XSD)."""
 
-    refNFe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
-    refNFeSig: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    refNFe: ChaveDeAcesso | None = None
+    refNFeSig: ChaveDeAcesso | None = None
     refNF: RefNfIn | None = None
     refNFP: RefNfpIn | None = None
-    refCTe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    refCTe: ChaveDeAcesso | None = None
     refECF: RefEcfIn | None = None
 
 
 class TransportaIn(Estrito):
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     xNome: Codigo | None = None
     IE: str | None = Field(default=None, max_length=14)
     xEnder: Codigo | None = None
@@ -471,10 +472,10 @@ class TranspIn(Estrito):
 
 class CardIn(Estrito):
     tpIntegra: str = Field(pattern=r"^\d$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj | None = None
     tBand: str | None = Field(default=None, pattern=r"^\d{2}$")
     cAut: Codigo | None = None
-    CNPJReceb: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJReceb: Cnpj | None = None
     idTermPag: Codigo | None = None
 
 
@@ -484,7 +485,7 @@ class DetPagIn(Estrito):
     xPag: Codigo | None = None
     vPag_cents: Centavos
     dPag: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    CNPJPag: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJPag: Cnpj | None = None
     UFPag: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     card: CardIn | None = None
 
@@ -497,7 +498,7 @@ class PagIn(Estrito):
 
 
 class InfIntermedIn(Estrito):
-    CNPJ: str = Field(pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj
     idCadIntTran: str = Field(min_length=2, max_length=60)
 
 

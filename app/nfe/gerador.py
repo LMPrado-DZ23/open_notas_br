@@ -124,7 +124,10 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
         _sub(ide, "xJust", (nota.justificativa_contingencia or "").strip())
 
     emit = _sub(inf, "emit", None)
-    _sub(emit, "CNPJ", nota.emitente.cnpj)
+    if nota.emitente.cpf is not None:
+        _sub(emit, "CPF", nota.emitente.cpf)
+    else:
+        _sub(emit, "CNPJ", nota.emitente.cnpj)
     _sub(emit, "xNome", nota.emitente.nome)
     _endereco(emit, "enderEmit", nota.emitente)
     _sub(emit, "IE", nota.emitente.ie)
@@ -412,7 +415,7 @@ def _infnfe_pronto(
         "@Id": f"NFe{chave}",
         "ide": ide,
         "emit": {
-            "CNPJ": emitente.cnpj,
+            **({"CPF": emitente.cpf} if emitente.cpf is not None else {"CNPJ": emitente.cnpj}),
             "xNome": emitente.nome,
             "enderEmit": {
                 "xLgr": emitente.logradouro,
