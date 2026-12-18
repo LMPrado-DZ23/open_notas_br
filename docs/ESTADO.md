@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `e0c29d9` (e0c29d9333db0806c5c9f88ef5aeab3c0105573f) |
-| Data da medição | 2026-12-17 |
-| Testes coletados | 13313 |
-| Rotas na API | 224 |
-| Tabelas ORM | 59 |
-| Migrations | 52 (head `0070`) |
-| Escopo fiscal universal V7 | 90.45%; 257 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 199/220, 37 N/A oficiais |
+| Commit | `a83f5d6` (a83f5d6229054d50834212e5f94d7a0215aed87e) |
+| Data da medição | 2026-12-18 |
+| Testes coletados | 19708 |
+| Rotas na API | 411 |
+| Tabelas ORM | 66 |
+| Migrations | 64 (head `0068`) |
+| Escopo fiscal universal V7 | 89.51%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 350/391, 90 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -34,7 +34,7 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `CONTRATO_SERPRO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
@@ -43,18 +43,27 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 25 | 17 | 1 | 1 | 6 |
+| **NFS-e nacional** | 26 | 18 | 1 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
-| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
-| **NFC-e (65)** | 19 | 16 | 0 | 1 | 0 |
-| **CT-e (57)** | 37 | 31 | 0 | 0 | 0 |
-| **CT-e OS (67)** | 23 | 16 | 1 | 0 | 0 |
-| **MDF-e (58)** | 20 | 15 | 0 | 0 | 0 |
+| **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
+| **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
+| **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
+| **CT-e OS (67)** | 24 | 17 | 1 | 0 | 0 |
+| **MDF-e (58)** | 21 | 16 | 0 | 0 | 0 |
+| **BP-e (63)** | 18 | 11 | 0 | 1 | 0 |
+| **BP-e TM (63)** | 19 | 10 | 0 | 2 | 0 |
+| **BP-e TA (63)** | 20 | 11 | 0 | 3 | 0 |
+| **NFCom (62)** | 20 | 13 | 0 | 0 | 0 |
+| **NFAg (75)** | 18 | 12 | 0 | 0 | 0 |
+| **NFGás (76)** | 18 | 12 | 0 | 0 | 0 |
+| **NF3e (66)** | 18 | 12 | 0 | 0 | 0 |
+| **DC-e (99)** | 17 | 11 | 0 | 0 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
 | **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
 | **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 9 | 1 | 0 | 0 |
+| **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
@@ -95,8 +104,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
-são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
-v1.03) está em `sources/` com sha256.
+são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas
+oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`). O pacote oficial (PL 010h v1.03) está em
+`sources/` com sha256.
 
 ## O que um `PASS` **não** diz
 
