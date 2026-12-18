@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import pathlib
+import uuid
 
 import httpx
 import pytest
@@ -425,3 +426,85 @@ def test_tipo_ni_do_corpo_normaliza_cpf_e_cnpj_mascarados() -> None:
     ni = TypeAdapter(Ni)
     assert ni.validate_python("111.444.777-35") == "11144477735"
     assert ni.validate_python("11.444.777/0001-61") == "11444777000161"
+
+
+# -- linha de base: sem índice capturado antes do envio, a conciliação não conclui pelo índice -----------------------------
+
+
+async def _declaracao_que_nao_saiu(cliente, tenant, sessao_db, chave: str, tipo: str):
+    """Uma declaração que existe na Receita (outra) e uma operação que ficou `indeterminada` sem envio."""
+    from tests.test_integra_contador_rotas import (
+        _declaracao,
+        _declarar,
+        _simulador,
+    )
+
+    simulador = _simulador(tenant)
+    assert (await _declarar(cliente, tenant, "base-1")).status_code == 200  # a de outro pedido
+    simulador.falhar("TRANSDECLARACAO11", 504)  # esta não chega à Receita
+    perdida = await _declarar(
+        cliente,
+        tenant,
+        chave,
+        _declaracao(tipo="retificadora" if tipo == "retificadora" else "original"),
+    )
+    return simulador, perdida.json()["operacao_id"]
+
+
+async def test_conciliacao_sem_linha_de_base_nao_conclui_com_a_prova_de_outro_documento(
+    cliente, configuracao, sessao_db
+) -> None:
+    from tests.test_integra_contador_rotas import _cab, _configurar, _tenant
+
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    _, operacao_id = await _declaracao_que_nao_saiu(
+        cliente, tenant, sessao_db, "perdida-1", "retificadora"
+    )
+    # A janela: a operação foi registrada e o índice inicial nunca foi gravado (`antes` vazio, sem a chave).
+    await sessao_db.execute(
+        update(OperacaoIntegraContador)
+        .where(OperacaoIntegraContador.id == uuid.UUID(operacao_id))
+        .values(antes={}, situacao="indeterminada")
+    )
+    await sessao_db.commit()
+
+    resposta = await cliente.post(
+        f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar", headers=_cab(tenant)
+    )
+
+    assert resposta.status_code != 200, resposta.text
+    lida = (
+        await cliente.get(f"/v1/integra-contador/operacoes/{operacao_id}", headers=_cab(tenant))
+    ).json()
+    assert lida["situacao"] == "indeterminada"
+    assert lida["prova"] is None and lida["numero_declaracao"] is None
+
+    # Quem opera decide: sem a linha de base, nada foi enviado, e o reenvio pode ser liberado.
+    liberada = await cliente.post(
+        f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+        json={"liberar_reenvio": True},
+        headers=_cab(tenant),
+    )
+    assert liberada.status_code == 200, liberada.text
+    assert liberada.json()["situacao"] == "nao_enviada"
+
+
+async def test_conciliacao_com_indice_vazio_capturado_conclui_quando_aparece_documento_novo(
+    cliente, configuracao
+) -> None:
+    from tests.test_integra_contador_rotas import _cab, _configurar, _declarar, _simulador, _tenant
+
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    _simulador(tenant).falhar(
+        "TRANSDECLARACAO11", 504, depois=True
+    )  # a Receita grava, a resposta se perde
+    perdida = await _declarar(cliente, tenant, "vazio-1")
+    reconciliada = await cliente.post(
+        f"/v1/integra-contador/operacoes/{perdida.json()['operacao_id']}/reconciliar",
+        headers=_cab(tenant),
+    )
+    assert reconciliada.status_code == 200, reconciliada.text
+    assert reconciliada.json()["situacao"] == "concluida"
+    assert reconciliada.json()["numero_declaracao"]
