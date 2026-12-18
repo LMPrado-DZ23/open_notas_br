@@ -1050,6 +1050,112 @@ class Cliente:
             )
         )
 
+    # --- BP-e (modelo 63): normal, TM e TA --------------------------------------------------------
+
+    #: Rota de cada variante: `bpe` (normal), `bpe-tm` (transporte metropolitano) e `bpe-ta` (transporte aéreo).
+    VARIANTES_BPE: Final = ("bpe", "bpe-tm", "bpe-ta")
+
+    @classmethod
+    def _rota_bpe(
+        cls, variante: str, so_em: tuple[str, ...] | None = None, *, o_que: str = ""
+    ) -> str:
+        """`/v1/<variante>`; recusa variante desconhecida e operação que a variante não tem (sem ir à rede)."""
+        if variante not in cls.VARIANTES_BPE:
+            raise ValueError(
+                f"variante do BP-e desconhecida: {variante!r} (use {cls.VARIANTES_BPE})"
+            )
+        if so_em is not None and variante not in so_em:
+            raise ValueError(f"{o_que} não existe no {variante}; existe em {so_em}")
+        return f"/v1/{variante}"
+
+    def gerar_bpe(self, variante: str, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/<variante>` — XML assinado em homologação, **sem** transmissão."""
+        return self._xml(self._pedir("POST", self._rota_bpe(variante), corpo=pedido))
+
+    def emitir_bpe(
+        self, variante: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/emitir` — numera, assina e transmite (ou, com `contingencia`, gera off-line).
+
+        A `Idempotency-Key` (8 a 120 caracteres) é obrigatória e é o **único** retry seguro: a mesma chave com o
+        mesmo corpo devolve o mesmo bilhete (`ja_existia: True`); com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de
+        `AUTORIZADOR_INACESSIVEL`, consulte o bilhete (`consultar_bpe`) antes de repetir.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"{self._rota_bpe(variante)}/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_bpe(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (`cStat 107` não autoriza nada)."""
+        return self._json(self._pedir("GET", f"/v1/bpe/status?uf={uf}&ambiente={ambiente}"))
+
+    def obter_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`GET /v1/<variante>/{chave}` — situação gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}"))
+
+    def consultar_bpe(self, variante: str, chave: str) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/consultar` — pergunta ao autorizador e completa a prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"{self._rota_bpe(variante)}/{chave}/consultar"))
+
+    def evento_bpe(
+        self, variante: str, chave: str, tipo: str, dados: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/<variante>/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona etc.
+
+        Os tipos aceitos dependem da variante (a API recusa com 422 o que ela não tem).
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"{self._rota_bpe(variante)}/{chave}/eventos",
+                corpo={"tipo": tipo, "dados": dados or {}},
+            )
+        )
+
+    def eventos_bpe(self, variante: str, chave: str) -> list[dict[str, Any]]:
+        """`GET /v1/<variante>/{chave}/eventos` — eventos gravados, com a prova."""
+        resposta = self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}/eventos")
+        dados = json.loads(resposta.corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("resposta JSON não é uma lista")
+        return dados
+
+    def xml_bpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/xml` — `bpeProc` (ou `bpeTMProc`) guardado; só no BP-e normal e no TM.
+
+        O BP-e TA não tem XSD de processado: use `protocolo_bpe` e `xml_assinado_bpe`.
+        """
+        rota = self._rota_bpe(variante, ("bpe", "bpe-tm"), o_que="o XML processado")
+        return self._xml(self._pedir("GET", f"{rota}/{chave}/xml"))
+
+    def protocolo_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/protocolo` — `protBPe`, a prova de autorização do BP-e TA."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/protocolo"))
+
+    def xml_assinado_bpe(self, chave: str) -> bytes:
+        """`GET /v1/bpe-ta/{chave}/xml-assinado` — `BPeTA` assinado, como foi transmitido."""
+        return self._xml(self._pedir("GET", f"/v1/bpe-ta/{chave}/xml-assinado"))
+
+    def dabpe(self, variante: str, chave: str) -> bytes:
+        """`GET /v1/<variante>/{chave}/dabpe` — DABPE em PDF; o BP-e TM não tem documento auxiliar."""
+        rota = self._rota_bpe(variante, ("bpe", "bpe-ta"), o_que="o DABPE")
+        resposta = self._pedir("GET", f"{rota}/{chave}/dabpe")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    @staticmethod
+    def _xml(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     # --- exportação de XML em lote (ADR 0025) ---------------------------------------------------
 
     def solicitar_exportacao(self, *, inicio: str, fim: str, **filtros: Any) -> dict[str, Any]:

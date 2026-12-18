@@ -806,6 +806,146 @@ MDFE_DISTRIBUICAO_DFE = ServicoSoap(
     ),
 )
 
+# ------------------------------------------------------------------------------------------------ BP-e
+#: MOC BP-e 1.00b, Visão Geral (`sources/oficiais/insumos-2026-12-03/bpe/manuais/`): §3.2 ("SOAP versão 1.2",
+#: "Document/Literal", "campo bpeDadosMsg", resposta "através do campo bpeResultMsg", e o exemplo
+#: <bpeDadosMsg xmlns="http://www.portalfiscal.inf.br/bpe/wsdl/BPeRecepcao">) e §3.4 (recepção em GZip + Base64;
+#: consulta, recepção de eventos e status em XML puro, com o exemplo .../bpe/wsdl/BPeRecepcaoEvento; "A área referente
+#: ao SOAP Header não deverá ser informada").
+NS_BPE = "http://www.portalfiscal.inf.br/bpe"
+_WSDL_BPE = "http://www.portalfiscal.inf.br/bpe/wsdl"
+_SCHEMAS_BPE = "src/notasbr/schemas/bpe-1.00"
+_MOC_BPE = "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf"
+_SEM_WSDL_BPE = (
+    "o WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata "
+    "autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_BPE = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.2 (SOAP 1.2, document/literal, bpeDadosMsg) e §3.4 (XML sem compactação na "
+    "consulta, nos eventos e no status; sem SOAP Header)",
+    arquivo=_MOC_BPE,
+)
+_ENVELOPE_BPE_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.4 e §4.1 (recepção 'Compactada utilizando GZip (Base64)', SOAP 1.2, "
+    "bpeDadosMsg, sem SOAP Header)",
+    arquivo=_MOC_BPE,
+)
+_RETORNO_BPE = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.2: 'A resposta do processamento [...] será realizada através de uma mensagem "
+    "XML através do campo bpeResultMsg'",
+    arquivo=_MOC_BPE,
+)
+
+
+def _servico_bpe(servico_ws: str, metodo: str, secao: str, *, exemplo_no_moc: bool) -> Fonte:
+    """Fonte do namespace/método/action: oficial onde o MOC mostra o namespace; inferido nos demais."""
+    base = f"MOC BP-e 1.00b {secao}: 'Método: {metodo}' e o serviço {servico_ws} da página oficial de serviços"
+    if exemplo_no_moc:
+        texto = (
+            f"{base}; o namespace {_WSDL_BPE}/{servico_ws} é o do exemplo do §3.2/§3.4 (oficiais); a action "
+            "<namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido"
+        )
+    else:
+        texto = (
+            f"{base} (oficiais); o namespace {_WSDL_BPE}/{servico_ws} segue a forma que o §3.2/§3.4 escreve para a "
+            "recepção e os eventos, e a action <namespace>/<método> a dos demais DF-e"
+        )
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        texto,
+        arquivo=_MOC_BPE,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_BPE}",
+    )
+
+
+_NT_BPE_TM = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
+_NT_BPE_TA = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
+
+
+def _servico_variante(servico_ws: str, metodo: str, nota: str, arquivo: str) -> Fonte:
+    """Fonte do serviço de recepção do BP-e TM e do TA: a NT dá o método e o formato; o WSDL não foi lido."""
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"{nota}: 'Método: {metodo}', processo síncrono, área de dados 'Compactada utilizando GZip (Base64)' e o "
+        f"serviço {servico_ws} da página oficial de serviços (oficiais); o namespace {_WSDL_BPE}/{servico_ws} segue a "
+        "forma que o MOC §3.2/§3.4 escreve para a recepção, e a action <namespace>/<método> a dos demais DF-e",
+        arquivo=arquivo,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_BPE}",
+    )
+
+
+def _bpe(
+    nome: str,
+    servico_ws: str,
+    metodo: str,
+    retorno: str,
+    secao: str,
+    *,
+    recepcao: bool = False,
+    fonte_variante: Fonte | None = None,
+    documento: str = "BP-e",
+) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento=documento,
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_BPE}/{servico_ws}",
+        elemento_dados="bpeDadosMsg",
+        compactado=recepcao,
+        acao=f"{_WSDL_BPE}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_BPE}}}{retorno}",
+        retornos_envelope=(("bpeResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_BPE_RECEPCAO if recepcao else _ENVELOPE_BPE,
+        fonte_servico=fonte_variante
+        or _servico_bpe(
+            servico_ws,
+            metodo,
+            secao,
+            exemplo_no_moc=servico_ws in ("BPeRecepcao", "BPeRecepcaoEvento"),
+        ),
+        fonte_retorno=_RETORNO_BPE,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_BPE}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+BPE_RECEPCAO = _bpe("bpe.recepcao", "BPeRecepcao", "bpeRecepcao", "retBPe", "§4.1", recepcao=True)
+BPE_CONSULTA = _bpe("bpe.consulta", "BPeConsulta", "bpeConsultaBP", "retConsSitBPe", "§4.2")
+BPE_STATUS = _bpe(
+    "bpe.status", "BPeStatusServico", "bpeStatusServicoBP", "retConsStatServBPe", "§4.3"
+)
+BPE_RECEPCAO_EVENTO = _bpe(
+    "bpe.recepcao_evento", "BPeRecepcaoEvento", "bpeRecepcaoEvento", "retEventoBPe", "§6"
+)
+BPE_RECEPCAO_TM = _bpe(
+    "bpe.recepcao_tm",
+    "BPeRecepcaoTM",
+    "bpeRecepcaoTM",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTM", "bpeRecepcaoTM", "NT BP-e 2020.002 v1.01 §1", _NT_BPE_TM
+    ),
+    documento="BP-e TM",
+)
+BPE_RECEPCAO_TA = _bpe(
+    "bpe.recepcao_ta",
+    "BPeRecepcaoTA",
+    "bpeRecepcaoTA",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTA", "bpeRecepcaoTA", "NT BP-e TA 2025.002 v2.00 §4.1", _NT_BPE_TA
+    ),
+    documento="BP-e TA",
+)
+
 # ------------------------------------------------------------------------------------------------ NFCom
 #: MOC NFCom 1.00a, Visão Geral (`sources/oficiais/nfcom-2026-12-13/`): §3.2.2 ("SOAP versão 1.2",
 #: "Document/Literal", "campo NFComDadosMsg", resposta "através do campo NFComResultMsg") e §3.4.1 (recepção em GZip
@@ -1204,6 +1344,12 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     MDFE_RECEPCAO_EVENTO,
     MDFE_CONS_NAO_ENC,
     MDFE_DISTRIBUICAO_DFE,
+    BPE_RECEPCAO,
+    BPE_CONSULTA,
+    BPE_STATUS,
+    BPE_RECEPCAO_EVENTO,
+    BPE_RECEPCAO_TM,
+    BPE_RECEPCAO_TA,
     NFCOM_RECEPCAO,
     NFCOM_CONSULTA,
     NFCOM_RECEPCAO_EVENTO,
@@ -1222,6 +1368,12 @@ SERVICOS: tuple[ServicoSoap, ...] = (
 )
 
 __all__ = [
+    "BPE_CONSULTA",
+    "BPE_RECEPCAO",
+    "BPE_RECEPCAO_EVENTO",
+    "BPE_RECEPCAO_TA",
+    "BPE_RECEPCAO_TM",
+    "BPE_STATUS",
     "CTE_CONSULTA",
     "CTE_DISTRIBUICAO_DFE",
     "CTE_RECEPCAO_EVENTO",
@@ -1249,6 +1401,7 @@ __all__ = [
     "NFE_RECEPCAO_EVENTO",
     "NFE_RET_AUTORIZACAO",
     "NFE_STATUS",
+    "NS_BPE",
     "NS_CTE",
     "NS_MDFE",
     "NS_NF3E",

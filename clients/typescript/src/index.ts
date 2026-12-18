@@ -13,6 +13,8 @@
  *   reconciliação, recibo e DANFE;
  * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
  *   imprimir em contingência (`/v1/contingencia`);
+ * - BP-e modelo 63 (`/v1/bpe`): emitir (normal ou contingência off-line), consultar, status e eventos;
+ * - BP-e TM (`/v1/bpe-tm`) e BP-e TA (`/v1/bpe-ta`): as mesmas operações, com o leiaute e o serviço de cada uma;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -553,7 +555,54 @@ export interface Problema {
   [extra: string]: unknown;
 }
 
-/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
+ * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
+export interface BPeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmitida depois por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** A consulta deu a situação 102 (substituição homologada, MOC BP-e §4.2): o bilhete não vale mais. */
+  substituido: boolean;
+  proxima_acao?: string | null;
+  /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
+  ja_existia?: boolean;
+}
+
+/** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
+export interface EventoBPeOut {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+}
+
+/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
+ * 2026.004 v1.02 §6). */
+export type TipoEventoBPe =
+  | "cancelamento"
+  | "nao_embarque"
+  | "alteracao_poltrona"
+  | "excesso_bagagem"
+  | "vinculacao_pagamento"
+  | "cancelamento_vinculacao"
+  | "fornecimento_nao_realizado";
+
+/** Variantes do modelo 63 com rota própria: BP-e TM (transporte metropolitano) e BP-e TA (transporte aéreo). */
+export type VarianteBPe = "bpe-tm" | "bpe-ta";
+
 /** Exportação de XML em lote (ADR 0025): o que pedir. Período pela data de emissão, com fuso. */
 export interface PedidoExportacao {
   inicio: string;
@@ -588,6 +637,7 @@ export interface Exportacao {
   expira_em?: string | null;
 }
 
+/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -2943,6 +2993,23 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/bpe/emitir` — BP-e (modelo 63): confere, numera, gera, assina e transmite; com `contingencia`
+   * (dhCont e xJust), gera off-line e não transmite.
+   *
+   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). A `Idempotency-Key` (8 a 120
+   * caracteres) é obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia:
+   * true`) sem reenviar, e a mesma chave com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de uma queda
+   * (`AUTORIZADOR_INACESSIVEL`), consulte o bilhete antes de repetir. Estado com prova: `POST /v2/bpe/documentos`.
+   */
+  emitirBpe(pedido: Record<string, unknown>, idempotencyKey: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>("/v1/bpe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
    * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
    */
@@ -2952,6 +3019,64 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /** `POST /v1/bpe/{chave}/consultar` — consulta o BP-e no autorizador e completa a prova. */
+  consultarBpe(chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona, excesso de bagagem,
+   * vinculação do pagamento (e o cancelamento dela) ou fornecimento não realizado. */
+  eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /**
+   * `POST /v1/bpe-tm/emitir` e `POST /v1/bpe-ta/emitir` — BP-e TM ou TA: confere, numera (a numeração é a do BP-e
+   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI; a
+   * `Idempotency-Key` é obrigatória e se comporta como em `emitirBpe`.
+   */
+  emitirBpeVariante(
+    variante: VarianteBPe,
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/emitir`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/consultar` e `POST /v1/bpe-ta/{chave}/consultar`. */
+  consultarBpeVariante(variante: VarianteBPe, chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/eventos` e `POST /v1/bpe-ta/{chave}/eventos`: o TM aceita cancelamento e vinculação do
+   * pagamento; o TA, cancelamento, não embarque, fornecimento não realizado e vinculação do pagamento. */
+  eventoBpeVariante(
+    variante: VarianteBPe,
+    chave: string,
+    tipo: TipoEventoBPe,
+    dados: Record<string, unknown>,
+  ): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /** `GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (BPeStatusServico). */
+  statusBpe(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<Record<string, unknown>> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir(`/v1/bpe/status?${parametros.toString()}`);
   }
 
   /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */

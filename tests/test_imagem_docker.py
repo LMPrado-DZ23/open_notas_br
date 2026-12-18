@@ -58,6 +58,15 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),
+    "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços do BP-e, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da recepção do BP-e TM, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` da recepção do BP-e TA, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf": (
         "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da NFCom, procedência exibida; só os testes abrem"
     ),

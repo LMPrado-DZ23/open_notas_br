@@ -81,3 +81,11 @@ sources/oficiais/rtc-tabelas-svrs-2026-12-15/*.html -text
 app/tax/data/tabelas_rtc_svrs.json -text
 # Gerado por scripts/extrair_qrcode_nfce.py; o --check compara bytes.
 data/nfce_qrcode_uf.json -text
+
+# BP-e (E17.3): página oficial de serviços do Portal BP-e e NT 2026.006 com o sha256 dos bytes baixados (CRLF), e os
+# JSON gerados por scripts/extrair_servicos_bpe.py, que o --check compara por bytes.
+sources/oficiais/bpe-servicos-2026-12-15/* -text
+data/bpe_servicos_svrs.json -text
+data/endpoints_bpe_oficial.json -text
+
+sources/oficiais/bpe-nts-2026-12-15/* -text

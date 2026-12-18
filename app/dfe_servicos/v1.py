@@ -45,6 +45,7 @@ from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.documento_travado import fechar_fatura
 from app.db.models.enums import AmbienteFiscal, StatusFatura
@@ -615,9 +616,14 @@ async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSe
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"a {motor.perfil.rotulo} {chave} não tem XML gravado para representar",
         )
-    pdf = gerar_representacao(
-        motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
-    )
+    try:
+        pdf = gerar_representacao(
+            motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     return Response(content=pdf, media_type="application/pdf")
 
 

@@ -4812,6 +4812,179 @@ fontes:
       Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
       v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
       anterior a esta versão da NT.
+  # --- BP-e (modelo 63), E17.3. MOC 1.00b, NTs e pacotes de XSD vêm do insumo do dono (entradas F-INS-bpe-*); as
+  # duas abaixo foram baixadas em 2026-12-15 do Portal Nacional do BP-e (SVRS) pelo coordenador do lote.
+  - id: F-SVRS-BPE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal do BP-e - Serviços (Web Services e URL de QR Code por autorizador)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos"
+    arquivo: sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html
+    bytes: 62554
+    sha256: 92f8bdee48adbaefdb77ad86aaa4a47d11f41307c5317aac6f611aa28c6d0d0a
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo MOC BP-e 1.00b §4 c), §10.2, §11.4 e §13 e pela regra F110 do §5.3. Fonte das URLs de
+      BPeRecepcao, BPeConsulta, BPeRecepcaoEvento e BPeStatusServico e da URL de QR Code dos autorizadores MG, MS,
+      MT, PR, SP e RS/SVRS, nos dois ambientes (e do QR Code da PB). Extração por `scripts/extrair_servicos_bpe.py`
+      para `data/bpe_servicos_svrs.json` e `data/endpoints_bpe_oficial.json`.
+    limitacao: >
+      A página não diz quais UFs a SVRS atende além do RS. Tem endereços que não conferem com o próprio
+      autorizador e ambiente e que não entram no catálogo (gravados em `anomalias`, nunca corrigidos): MG em
+      homologação aponta o BPeConsulta para o host de produção e o BPeStatusServico para o caminho do BPeConsulta;
+      MS em homologação aponta o BPeConsulta para o host de MG; a URL de produção do BPeRecepcao de MT tem um espaço
+      depois de "https://".
+  - id: F-SVRS-BPE-NT2026006-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2026.006 v1.00 (confirmação do embarque e seu cancelamento, eventos 110130/110131)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_T%C3%A9cnica_2026_006%20v1.00.pdf"
+    arquivo: sources/oficiais/bpe-servicos-2026-12-15/BPe-Nota-Tecnica-2026-006-v1.00.pdf
+    bytes: 446326
+    sha256: 097082b33fcbc5db50cbb108ba3b53fd18b93d2f5d31950ca27f582721475a18
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 02/2027, produção 03/2027)"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §2 evento 110130 (evConfirmacaoEmb: descEvento, nProt, dhEmbarque e o grupo opcional gIBSCBS com vBP, vBC,
+      alíquotas e valores do IBS/CBS na data do embarque e vTotDFe; nSeqEvento de 1 a 999); §3 evento 110131
+      (evCancConfirmacaoEmb: descEvento, nProt, nProtConfirmacaoEmb).
+    limitacao: >
+      O pacote de XSD dos dois eventos não foi publicado até 2026-12-15 (pendência "XSD da NT 2026.006"); o
+      registro de eventos do BP-e (app/bpe/evento.py) declara os dois tipos sem esquema e recusa o pedido.
+  # --- BP-e: NTs e pacotes que faltavam, baixados em 2026-12-15 do Portal do BP-e (SVRS) pelo coordenador
+  # (URL e SHA-256 também em sources/oficiais/bpe-nts-2026-12-15/ORIGEM.md).
+  - id: F-SVRS-BPE-NT2020001-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2020.001 v1.01 (evento de excesso de bagagem)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_NT%202020.001%20Evento%20Excesso%20Bagagem_v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.001-Evento-Excesso-Bagagem_v1.01.pdf
+    bytes: 563265
+    sha256: bc0341c2a63de18859e4d94e708df8b571ed6283ead269f0a32cc6f657d7b2c7
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (homologação 08/2020, produção 09/2020)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      §1 evento 110117 (evExcessoBagagem: descEvento "Excesso Bagagem", nProt, qBagagem, vTotBag), regras J01 a J09 (nSeqEvento até 99, 705 com não embarque, 706 fora de 24 h do embarque), 135 no final do processamento; §2 tpServ 10 (Cama).
+    limitacao: >
+      O grupo IBSCBS e o vTotDFe do evento são da NT 2025.001 RTC (opcionais no XSD vigente); a NT 2020.001 não os traz.
+  - id: F-SVRS-BPE-NT2020002-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2020.002 v1.01 (BP-e TM, transporte metropolitano)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_NT%202020.002%20BPeTM_v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf
+    bytes: 1060213
+    sha256: 1084e474136b25fdc8ecad756ee7738af50495ac547ea2f2459db3771eb1bd37
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      Leiaute do BPeTM (modelo 63, tpBPe 4), serviço de recepção próprio, regras de validação e mensagens.
+    limitacao: >
+      Lida para o motor do BP-e TM; o pacote vigente (PL NT 2026.005) é o que valida.
+  - id: F-SVRS-BPE-NT2021001-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2021.001 v1.00 (PIX, micro-ônibus, chave natural)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2021_001.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2021_001.pdf
+    bytes: 580179
+    sha256: e7a6d780c84df5fa2ea02fc7048e09d80f01cabd52a4ff62d1a02729658a5263
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 05/04/2021, produção 02/05/2021)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      tPag 06 (PIX); tpServ 10 (Cama) e 11 (Micro-ônibus); F99/H38 duplicidade da chave natural por ambiente de autorização.
+  - id: F-SVRS-BPE-NT2022001-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2022.001 v1.01 (infAdFisco em SC, site alternativo)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2022_001%20v1.01.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2022_001-v1.01.pdf
+    bytes: 590916
+    sha256: 565e1c1c79cacb1e825fdb3b02d4ef058172d1323a271ea7e8e9e8c03473416b
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (10/2022)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      F11a/F11b (708/709, facultativas, só SEFAZ SC, implementação futura); tipo de autorizador no 1º dígito do protocolo (1 SEFAZ, 2 site alternativo, 3 SVRS).
+  - id: F-SVRS-BPE-NT2024001-100
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica BP-e 2024.001 v1.00 (valor desonerado e código do benefício fiscal)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=3&nomeArquivo=BPe_Nota_Tecnica_2024_001_v1.00.pdf"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/BPe_Nota_Tecnica_2024_001_v1.00.pdf
+    bytes: 701756
+    sha256: b8ccd2428d4188a6acfdae27fee84dfea107b9b6a8d398b3f1f9263476425b7d
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.00 (homologação 26/02/2024, produção 11/03/2024)"
+    tipo: "PDF"
+    status_coleta: coletado
+    conteudo: >
+      vICMSDeson e cBenef nos CST 20, 45 e 90 do BPe e do BPeTM, sem regra de validação.
+  - id: F-SVRS-BPE-PL-NT012020-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Pacote de liberação PL_BPe_100b NT 2020.001 v1.01"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT012020_v1.01.zip"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/PL_BPe_100b_NT012020_v1.01.zip
+    bytes: 28036
+    sha256: 7cbdafbca74f316da210f7acd3c2ba5dadd2e365b4fbfe0691f3d56b7279191d
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01"
+    tipo: "ZIP (20 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      XSD do evento de excesso de bagagem na versão da NT 2020.001.
+    limitacao: >
+      Histórico: o pacote vigente (PL NT 2026.005 RTC SN 1.01, ADR 0043) já traz evExcessoBagagem_v1.00.xsd acumulado; este não é usado.
+  - id: F-SVRS-BPE-PL-NT022020
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Pacote de liberação PL_BPe_100b NT 2020.002"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/BPE/DownloadArquivoEstatico/?sistema=BPE&tipoArquivo=2&nomeArquivo=PL_BPe_100b_NT022020.zip"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/PL_BPe_100b_NT022020.zip
+    bytes: 29890
+    sha256: 3f67feeff10c66f0a61cd526bb1f39ac97ac2852cb576acc70ae258fca4ef8d8
+    data_acesso: "2026-12-15"
+    versao_declarada: "sem versão no nome"
+    tipo: "ZIP (22 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      XSD do BPeTM (bpeTM_v1.00.xsd e procBPeTM_v1.00.xsd) na versão da NT 2020.002.
+    limitacao: >
+      Histórico: o pacote vigente já traz bpeTM_v1.00.xsd e procBPeTM_v1.00.xsd acumulados; este não é usado.
+  - id: F-SVRS-BPE-NTS-ORIGEM
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Origem dos documentos baixados (URL e SHA-256)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    arquivo: sources/oficiais/bpe-nts-2026-12-15/ORIGEM.md
+    bytes: 1899
+    sha256: e7588c8381d000272294167aaa69879432dba88f160e7446e1ea5528b9c187a5
+    data_acesso: "2026-12-15"
+    versao_declarada: "-"
+    tipo: "Markdown"
+    status_coleta: coletado
+    conteudo: >
+      Tabela com arquivo, data, URL e SHA-256 de cada documento da pasta.
   - id: F-SVRS-NFAG-SERVICOS
     requisito: [REQ-2]
     orgao: SVRS
@@ -5146,6 +5319,7 @@ fontes:
       ORIGEM.md da pasta.
     limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
 
+
   - id: F-SVRS-RTC-CCLASSTRIB
     requisito: [REQ-2]
     orgao: "SVRS — Portal DF-e"
@@ -5314,6 +5488,25 @@ nao_encontrado:
       com lote vazio (docs/REFERENCIAS.md §7.2 e §11), não de documento oficial; nenhum deles traz último NSU nem
       maior NSU, de que a regra de espera depende. A NFS-e tomada em /v2/recebidos não foi implementada.
     encaminhamento: "D31 em DEPENDENCIAS-DO-DONO: Swagger oficial da API de contribuintes do ADN."
+  - requisito: REQ-2
+    procurado: "relação oficial UF -> autorizador do BP-e para as UFs que não são MG, MS, MT, PR, SP ou RS"
+    onde_procurei:
+      - "sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html (só nomeia MG, MS, MT, PR, SP e RS/SVRS; da PB só o QR Code)"
+      - "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf (§3.8 descreve a SEFAZ virtual sem listar UFs)"
+    resultado: >
+      Nenhum documento do BP-e diz quais UFs a SVRS atende. O catálogo de endpoints fica só com MG, MS, MT, PR, SP e
+      RS (com os endereços que a página publica de forma coerente); emissão de outra UF é recusada em vez de supor a
+      SVRS. Dependência FONTE_OFICIAL_INDISPONIVEL na matriz do BP-e.
+    encaminhamento: "Confirmar com a SEFAZ da UF do emitente (ou ato do protocolo de cooperação) antes de cadastrar."
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços do BP-e (namespace, action e elemento de retorno)"
+    onde_procurei:
+      - "sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html"
+      - "MOC BP-e 1.00b Visão Geral §3.2.2, §3.4.1 e §13 ('digite o endereço desejado seguido do literal ?WSDL')"
+    resultado: >
+      O WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata
+      autorizador. O registro SOAP usa o que o MOC escreve (bpeDadosMsg, bpeResultMsg e o namespace dos exemplos
+      .../bpe/wsdl/BPeRecepcao e .../BPeRecepcaoEvento) e marca como não confirmado o que é inferido.
   - requisito: REQ-2
     procurado: "relação oficial UF -> autorizador da NFCom para as 23 UFs que não são MG, MS, MT ou RS"
     onde_procurei:

@@ -12,6 +12,7 @@ Fontes dos textos (manuais em `projects/open_notas_br/`):
   HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL", centralizado e em caixa alta.
 * CT-e: MOC CT-e 4.00 Anexo II, item 2.20 — o mesmo texto no masculino ("EMITIDO EM AMBIENTE...").
 * MDF-e: MOC MDF-e 3.00b Anexo II, item 2.5 — o mesmo texto do CT-e.
+* BP-e: MOC BP-e 1.00b Anexo II, item 2.2.10 — o mesmo texto do CT-e.
 * NFCom: MOC NFCom Anexo II v1.00, item 2.1.6 — o mesmo texto do CT-e.
 * NFAg e NFGás: os Anexos II (DANFAG v1.02, DANFGas v1.00a) não trazem texto de homologação. A regra do produto é
   a frase da NFC-e no feminino (a NFAg e a NFGás são "notas"), para o impresso de homologação nunca parecer válido.
@@ -55,6 +56,7 @@ TEXTO_HOMOLOGACAO = {
     "nfce": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "cte": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "mdfe": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
+    "bpe": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfcom": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfag": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfgas": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
@@ -121,6 +123,12 @@ TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 #: normativo da FS-DA. Falta só a confirmação por um Anexo II (DACTE) atualizado.
 TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
+
+
+#: BP-e off-line (`tpEmis` 2), ainda sem protocolo: "EMITIDO EM CONTINGÊNCIA Pendente de autorização", em duas
+#: linhas (MOC BP-e 1.00b Anexo II §2.2.10; Visão Geral §12.1 e §12.2).
+TIPO_EMISSAO_BPE_OFFLINE = "2"
+TEXTO_BPE_CONTINGENCIA = ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização")
 
 
 #: Off-line (`tpEmis` 2) da NFCom, NF3e, NFAg e NFGás, ainda sem protocolo, no lugar do protocolo de autorização:
@@ -221,6 +229,11 @@ def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> b
     return documento == "mdfe" and tipo_emissao == TIPO_EMISSAO_MDFE_OFFLINE and not protocolo
 
 
+def bpe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """BP-e emitido off-line e ainda sem protocolo de autorização."""
+    return documento == "bpe" and tipo_emissao == TIPO_EMISSAO_BPE_OFFLINE and not protocolo
+
+
 def em_contingencia_offline(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     """NFC-e emitida em contingência off-line e ainda sem protocolo de autorização."""
     return (
@@ -263,6 +276,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_CTE_CONTINGENCIA)
+    elif bpe_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.extend(TEXTO_BPE_CONTINGENCIA)
     elif fatura_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTOS_CONTINGENCIA_FATURA[documento])
     elif not protocolo:

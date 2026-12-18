@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import nf3e, nfag, nfcom, nfgas
+from app import bpe, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -207,6 +207,9 @@ class MotorProprio:
 
 #: Registro único dos modelos com motor próprio; um modelo novo entra aqui e no seu router.
 MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
+    ModeloV2.BPE: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES),
+    ModeloV2.BPE_TM: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TM),
+    ModeloV2.BPE_TA: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TA),
     ModeloV2.NFCOM: MotorProprio(
         leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES, status_servico=True
     ),
