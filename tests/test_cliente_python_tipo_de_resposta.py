@@ -57,6 +57,10 @@ PARAMETROS: dict[str, Any] = {
     "recibo": "123456789012345",
     "inicio": "2026-01-01",
     "fim": "2026-01-31",
+    # Métodos que chegaram com a rede livre (BP-e e Integra Contador).
+    "variante": "bpe",
+    "teto_requisicoes": 10,
+    "orcamento_centavos": 1000,
     "anexo": "I",
     "competencia": "2026-01",
     "rbt12": "100000",

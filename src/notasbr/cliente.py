@@ -1521,7 +1521,7 @@ class Cliente:
     def eventos_bpe(self, variante: str, chave: str) -> list[dict[str, Any]]:
         """`GET /v1/<variante>/{chave}/eventos` — eventos gravados, com a prova."""
         resposta = self._pedir("GET", f"{self._rota_bpe(variante)}/{chave}/eventos")
-        dados = json.loads(resposta.corpo.decode("utf-8"))
+        dados = self._decodificar(resposta)
         if not isinstance(dados, list):
             raise ErroDeRede("resposta JSON não é uma lista")
         return dados
