@@ -1,0 +1,1373 @@
+"""`/v2/{cte,cteos,cte-simplificado,mdfe}/documentos` — o envelope único (ONB-003) sobre o motor de transporte.
+
+As rotas têm a forma das genéricas de `app.api.v2.documentos` e são incluídas **antes** delas. Nada aqui refaz regra
+fiscal nem fluxo: a emissão é a das rotas v1 (`transportes_transmissao._fluxo`), os eventos são os de
+`app.cte.evento_registro` e `app.mdfe.evento_servico`, a consulta é a de `transportes_consulta`. O que o v2 acrescenta:
+
+- **emitir** — ONB-020/021: idempotente por `referencia`; corpo diferente é 409; tentativa nova só com outra referência
+  e `substitui_referencia` de uma tentativa terminada sem documento. ONB-022: o número da rejeitada é reaproveitado,
+  salvo 218/539/609, que dizem que ele está ocupado no autorizador. ONB-023: número e chave são do serviço.
+  ONB-070/074: `simulacao`, `homologacao` e `producao` (recusada até a homologação real, ONB-106). ONB-142/150/173:
+  contingência por `tipo_emissao`;
+- **consultar / reconsultar** — ONB-030/031/032: o estado sai do que o documento fiscal prova **agora** (a regularização
+  da contingência ou o cancelamento feitos pela v1 aparecem aqui); `autorizado` só com cStat 100/150, `nProt` de 15
+  dígitos, chave do modelo, `tpAmb` e `dhRecbto`; a reconsulta nunca reenvia, e duplicidade (204/539) é incerta;
+- **xml / pdf** — ONB-050/051: o `proc` com `ETag` e `X-Sha256`; DACTE, DACTE OS e DAMDFE;
+- **eventos** — ONB-040/041/052/142/151/171: idempotentes por `idempotencia`, com a linha do evento gravada antes da
+  rede; `registrado` só com o `procEvento` (o 631 sozinho fica incerto) e a reconsulta lê a prova na consulta da chave;
+- **avisos** — ONB-060: toda mudança de estado gera `documento.estado_alterado` com `sequencia_aviso`.
+
+Os campos do documento são os da v1, com valores em texto decimal: as escalas e os nomes da ONB-011/012 (centavos, ppm,
+tag do leiaute) não foram aplicados a estes modelos. O conteúdo fiscal chega pronto do cliente e é conferido, nunca
+recalculado (ONB-010/140/150/160/170).
+"""
+
+import copy
+import hashlib
+import secrets
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Header, Response
+from lxml import etree
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1 import (
+    nfe_emissao,
+    transportes_consulta,
+    transportes_cteos,
+    transportes_ctesimp,
+    transportes_transmissao,
+)
+from app.api.v1 import transportes_eventos as ev_cte
+from app.api.v1 import transportes_eventos_mdfe as ev_mdfe
+from app.api.v1.transportes import recusa_de_leiaute
+from app.api.v2.documentos import (
+    A_RECONSULTAR,
+    EVENTO_ATIVO_MAXIMO,
+    HTTP_200,
+    HTTP_201,
+    MOTORES_PROPRIOS,
+    SUBSTITUIVEIS,
+    DocumentoV2Out,
+    EventoV2Out,
+    ProvaEventoOut,
+    ProvaOut,
+    _documento,
+    avisar,
+    buscar_registro,
+    emissao_pode_estar_ativa,
+    exigir_ambiente,
+    registro_obrigatorio,
+)
+from app.contingencia import servico as contingencia
+from app.contrato_v2 import prova as provas
+from app.contrato_v2.modelos import MODELOS, ModeloV2
+from app.contrato_v2.numeracao import manter_marca_do_numero
+from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
+from app.core import auditoria
+from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import Settings, get_settings
+from app.core.cota_emissao import EmissaoCota
+from app.core.idempotencia import travar
+from app.core.rejeicoes import com_orientacao
+from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
+from app.core.ufs import sigla_de
+from app.cte import evento as evento_cte
+from app.cte import evento_retorno as retorno_cte
+from app.cte import evento_servico as servico_cte
+from app.cteos import evento_servico as servico_cteos
+from app.danfe import ErroRepresentacao
+from app.danfe import gerar as gerar_representacao
+from app.danfe.nfe import registrar_todas as registrar_representacoes
+from app.db.documento_travado import reler_com_trava
+from app.db.models.contingencia import STATUS_PENDENTE
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.enums import TipoDocumento
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.session import get_session
+from app.mdfe import evento as evento_mdfe
+from app.mdfe import evento_retorno as retorno_mdfe
+from app.mdfe import evento_servico as servico_mdfe
+from app.nfe import numeracao
+from app.nfe.reconciliacao import veredito_gravado
+from app.nfe.transporte import TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
+from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
+from notasbr.chave import codigo_uf, montar_chave
+from notasbr.erros import XmlInvalido
+
+REFERENCIA = r"^[A-Za-z0-9]{32}$"
+TIPO_CANCELAMENTO = "110111"
+TIPO_ENCERRAMENTO = "110112"
+#: Estados com documento no autorizador (ou emitido em contingência): têm XML por rota (ONB-050).
+COM_XML = frozenset(
+    {"autorizado", "cancelado", "cancelamento_pendente", "encerrado", "em_contingencia"}
+)
+#: Documento já cancelado (218), número de outro documento (539) e MDF-e já encerrado (609): o autorizador tem o número
+#: e ele não volta (`data/rejeicoes.json`, fontes `cte` e `mdfe`).
+CSTAT_NUMERO_OCUPADO = frozenset({"218", "539", "609"})
+CSTAT_NAO_CONSTA = "217"
+#: Campos do envelope que não são do documento fiscal.
+ENVELOPE = frozenset(
+    {"referencia", "ambiente", "calculo", "substitui_referencia", "cenario_simulacao"}
+)
+
+
+# ---------------------------------------------------------------------------- corpos
+
+
+class _Envelope(BaseModel):
+    """O que todo pedido v2 traz além do documento. `numero` e `chave` são do serviço (ONB-023)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    referencia: str = Field(pattern=REFERENCIA)
+    ambiente: Literal["simulacao", "homologacao", "producao"]
+    calculo: CalculoIn
+    substitui_referencia: str | None = Field(default=None, pattern=REFERENCIA)
+    cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
+    numero: None = Field(default=None, description="o número é do serviço (ONB-023): não envie")
+    chave: None = Field(default=None, description="a chave é do serviço (ONB-023): não envie")
+
+
+class CTeV2In(_Envelope, transportes_transmissao.CTeTransmissaoIn):
+    pass
+
+
+class CTeOSV2In(_Envelope, transportes_cteos.CTeOSTransmissaoIn):
+    pass
+
+
+class CTeSimplificadoV2In(_Envelope, transportes_ctesimp.CTeSimplificadoTransmissaoIn):
+    pass
+
+
+class MDFeV2In(_Envelope, transportes_transmissao.MDFeTransmissaoIn):
+    pass
+
+
+class EventoTransporteV2In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tipo: str = Field(min_length=1, max_length=30)
+    idempotencia: str = Field(min_length=8, max_length=64)
+    dados: dict[str, Any] = Field(
+        default_factory=dict, description="os campos do evento, os mesmos da rota v1 dele"
+    )
+
+
+class ProvaEventoTransporteOut(ProvaEventoOut):
+    chave: str | None = None
+    tpAmb: str | None = None
+
+
+class EventoTransporteV2Out(EventoV2Out):
+    prova_evento: ProvaEventoTransporteOut
+
+
+# ---------------------------------------------------------------------------- o que muda por documento
+
+
+@dataclass(frozen=True, slots=True)
+class _Leiaute:
+    """O evento de cada família: onde está a chave, o `procEvento` e quem o valida no XSD."""
+
+    ns: str
+    tag_chave: str
+    proc: str
+    evento: str
+    retorno: str
+    registrado: frozenset[str]
+    validar: Callable[[bytes], None]
+
+
+_CTE = _Leiaute(
+    evento_cte.NS_CTE,
+    "chCTe",
+    "procEventoCTe",
+    "eventoCTe",
+    "retEventoCTe",
+    frozenset(retorno_cte.CSTAT_REGISTRADO),
+    retorno_cte.validar_proc,
+)
+_MDFE = _Leiaute(
+    evento_mdfe.NS_MDFE,
+    "chMDFe",
+    "procEventoMDFe",
+    "eventoMDFe",
+    "retEventoMDFe",
+    frozenset(retorno_mdfe.CSTAT_REGISTRADO),
+    retorno_mdfe.validar_proc,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _Doc:
+    modelo: ModeloV2
+    nome: str
+    tipo: TipoDocumento
+    pedido: type[BaseModel]
+    pedido_v1: type[BaseModel]
+    emitir: Callable[..., Awaitable[transportes_transmissao.DocumentoEmitidoOut]]
+    #: Nome do documento na consulta da v1.
+    consulta: Literal["cte", "cteos", "mdfe"]
+    #: (documento, formato) do gerador de representações.
+    representacao: tuple[str, str]
+    #: Corpo de `dados` por tipo de evento: o da rota v1, que monta o pedido do serviço (`para_servico`).
+    eventos: dict[str, type[BaseModel]]
+    registrar_evento: Callable[..., Awaitable[Any]]
+    leiaute: _Leiaute
+    proc: str
+
+    @property
+    def codigo(self) -> str:
+        return str(MODELOS[self.modelo].codigo)
+
+
+_EVENTOS_CTE: dict[str, type[BaseModel]] = {
+    "cancelamento": ev_cte.CancelamentoIn,
+    "carta_correcao": ev_cte.CartaCorrecaoIn,
+    "registro_multimodal": ev_cte.RegistroMultimodalIn,
+    "comprovante_entrega": ev_cte.ComprovanteEntregaIn,
+    "cancelamento_comprovante": ev_cte.CancelamentoComprovanteIn,
+    "insucesso_entrega": ev_cte.InsucessoEntregaIn,
+    "cancelamento_insucesso": ev_cte.CancelamentoInsucessoIn,
+}
+
+DOCUMENTOS = (
+    _Doc(
+        modelo=ModeloV2.CTE,
+        nome="CT-e",
+        tipo=TipoDocumento.CTE,
+        pedido=CTeV2In,
+        pedido_v1=transportes_transmissao.CTeTransmissaoIn,
+        emitir=transportes_transmissao.transmitir_cte,
+        consulta="cte",
+        representacao=("cte", "dacte"),
+        eventos=_EVENTOS_CTE,
+        registrar_evento=servico_cte.registrar_pedido,
+        leiaute=_CTE,
+        proc="cteProc",
+    ),
+    _Doc(
+        modelo=ModeloV2.CTEOS,
+        nome="CT-e OS",
+        tipo=TipoDocumento.CTE_OS,
+        pedido=CTeOSV2In,
+        pedido_v1=transportes_cteos.CTeOSTransmissaoIn,
+        emitir=transportes_cteos.transmitir_cteos,
+        consulta="cteos",
+        representacao=("cteos", "dacte_os"),
+        eventos={
+            "cancelamento": ev_cte.CancelamentoIn,
+            "carta_correcao": ev_cte.CartaCorrecaoIn,
+            "gtv": ev_cte.GTVIn,
+        },
+        registrar_evento=servico_cteos.registrar,
+        leiaute=_CTE,
+        proc="cteOSProc",
+    ),
+    _Doc(
+        modelo=ModeloV2.CTE_SIMPLIFICADO,
+        nome="CT-e Simplificado",
+        tipo=TipoDocumento.CTE,
+        pedido=CTeSimplificadoV2In,
+        pedido_v1=transportes_ctesimp.CTeSimplificadoTransmissaoIn,
+        emitir=transportes_ctesimp.transmitir_cte_simplificado,
+        consulta="cte",
+        representacao=("cte", "dacte"),
+        eventos=_EVENTOS_CTE,
+        registrar_evento=servico_cte.registrar_pedido,
+        leiaute=_CTE,
+        proc="cteSimpProc",
+    ),
+    _Doc(
+        modelo=ModeloV2.MDFE,
+        nome="MDF-e",
+        tipo=TipoDocumento.MDFE,
+        pedido=MDFeV2In,
+        pedido_v1=transportes_transmissao.MDFeTransmissaoIn,
+        emitir=transportes_transmissao.transmitir_mdfe,
+        consulta="mdfe",
+        representacao=("mdfe", "damdfe"),
+        eventos={
+            "cancelamento": ev_mdfe.CancelamentoMDFeIn,
+            "encerramento": ev_mdfe.EncerramentoMDFeIn,
+            "inclusao_condutor": ev_mdfe.CondutorMDFeIn,
+            "inclusao_dfe": ev_mdfe.InclusaoDFeMDFeIn,
+            "pagamento_operacao": ev_mdfe.PagamentoOperacaoMDFeIn,
+            "alteracao_pagamento": ev_mdfe.AlteracaoPagamentoMDFeIn,
+        },
+        registrar_evento=servico_mdfe.registrar,
+        leiaute=_MDFE,
+        proc="mdfeProc",
+    ),
+)
+
+
+# ---------------------------------------------------------------------------- estado e saída
+
+
+async def _com_prova(db: AsyncSession, documento: FiscalDocument, tipo: str) -> bool:
+    """Há `procEvento` gravado deste tipo? (O 631 marca a data do cancelamento sem trazer o protocolo.)"""
+    achado = await db.scalar(
+        select(NfeEvento.id)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == tipo,
+            NfeEvento.proc_evento.is_not(None),
+        )
+        .limit(1)
+    )
+    return achado is not None
+
+
+async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None) -> str:
+    """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031)."""
+    if documento is None:
+        return registro.estado
+    if documento.xml_autorizado:
+        if documento.cancelado_em is not None:
+            com_prova = await _com_prova(db, documento, TIPO_CANCELAMENTO)
+            return "cancelado" if com_prova else "cancelamento_pendente"
+        if not provas.prova_completa(
+            provas.extrair_prova_de_transporte(documento.xml_autorizado),
+            modelo=str(MODELOS[ModeloV2(registro.modelo)].codigo),
+            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+        ):
+            return "situacao_incerta"
+        if documento.encerrado_em is not None and await _com_prova(
+            db, documento, TIPO_ENCERRAMENTO
+        ):
+            return "encerrado"
+        return "autorizado"
+    linha = await contingencia.obter(db, tenant_id=registro.tenant_id, chave=documento.chave or "")
+    if linha is not None and linha.status == STATUS_PENDENTE:
+        return "em_contingencia"
+    if veredito_gravado(documento):
+        return "rejeitado"
+    if (
+        documento.codigo_status in (None, CSTAT_NAO_CONSTA)
+        or documento.mensagem_status == transportes_transmissao.EM_VOO
+    ):
+        return registro.estado
+    if documento.codigo_status in provas.CSTAT_PROCESSANDO:
+        return "processando"
+    return "situacao_incerta"
+
+
+def _resposta_gravada(documento: FiscalDocument) -> dict[str, Any] | None:
+    """`cStat` e `xMotivo` literais da autoridade; `SEM_CONF` é rótulo interno e não sai (ONB-033)."""
+    cstat = documento.codigo_status or ""
+    if not cstat.isdigit():
+        return None
+    return {"cStat": cstat, "xMotivo": documento.mensagem_status}
+
+
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
+) -> DocumentoV2Out:
+    cfg = MODELOS[ModeloV2(registro.modelo)]
+    estado = await _estado(db, registro, documento)
+    rejeicao = None
+    if documento is not None and estado == "rejeitado":
+        rejeicao = _resposta_gravada(documento)
+    elif estado in ("erro_envio", "situacao_incerta"):
+        rejeicao = registro.rejeicao
+    return DocumentoV2Out(
+        modelo=registro.modelo,
+        referencia=registro.referencia,
+        estado=estado,
+        ja_existia=ja_existia,
+        ambiente=registro.ambiente,
+        autoridade="simulador" if registro.ambiente == "simulacao" else "sefaz",
+        numero=int(documento.numero or 0) if documento else None,
+        serie=int(documento.serie or 0) if documento else None,
+        chave=documento.chave if documento else None,
+        prova=ProvaOut(
+            **provas.extrair_prova_de_transporte(documento.xml_autorizado if documento else None)
+        ),
+        rejeicao=com_orientacao(cfg.codigo, rejeicao),
+        leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
+        calculo=registro.calculo,
+        substitui_referencia=registro.substitui_referencia,
+        sequencia_aviso=registro.sequencia_aviso,
+    )
+
+
+async def _reler(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument | None:
+    """Depois da rede: documento e registro relidos com trava, nessa ordem (a do v2, que evita deadlock)."""
+    documento = (
+        await reler_com_trava(
+            db, registro.tenant_id, FiscalDocument.id == registro.fiscal_document_id
+        )
+        if registro.fiscal_document_id is not None
+        else None
+    )
+    await db.refresh(registro, with_for_update=True)
+    return documento
+
+
+async def _gravar_estado(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument | None
+) -> None:
+    """Leva ao registro o que o documento prova, com aviso quando muda."""
+    estado = await _estado(db, registro, documento)
+    if estado == registro.estado:
+        return
+    registro.estado = estado
+    registro.rejeicao = (
+        _resposta_gravada(documento)
+        if documento is not None and estado in ("rejeitado", "situacao_incerta")
+        else None
+    )
+    await avisar(db, tenant, registro)
+
+
+# ---------------------------------------------------------------------------- emissão
+
+
+async def _tentativa_anterior(
+    db: AsyncSession, tenant: Tenant, doc: _Doc, substitui: str, *, serie: int
+) -> int | None:
+    """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre."""
+    await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
+    anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
+    if anterior is None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
+        )
+    documento = await _documento(db, anterior)
+    estado = await _estado(db, anterior, documento)
+    if estado not in SUBSTITUIVEIS:
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=f"a referência anterior está em {estado}",
+        )
+    ja_substituida = await db.scalar(
+        select(DocumentoV2.referencia).where(
+            DocumentoV2.tenant_id == tenant.id,
+            DocumentoV2.modelo == str(doc.modelo),
+            DocumentoV2.substitui_referencia == substitui,
+        )
+    )
+    if ja_substituida is not None:
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
+        )
+    if documento is None or documento.serie != str(serie):
+        return None
+    if {(anterior.rejeicao or {}).get("cStat"), documento.codigo_status} & CSTAT_NUMERO_OCUPADO:
+        return None
+    return int(documento.numero or 0)
+
+
+async def _emitir(
+    doc: _Doc,
+    pedido: Any,
+    response: Response,
+    idempotency_key: str,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+    transporte_real: TransporteSOAP,
+    cota: EmissaoCota,
+) -> DocumentoV2Out:
+    if idempotency_key != pedido.referencia:
+        raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
+    exigir_ambiente(pedido.ambiente, settings, tenant, doc.modelo)
+    exigir_escopo_de_transmissao(tenant)
+    simulado = pedido.ambiente == "simulacao"
+    if simulado and pedido.tipo_emissao not in ("1", "2"):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe="a simulação não tem SVC: use tipo_emissao 1 ou 2"
+        )
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
+    tenant_id = tenant.id
+    await travar(db, tenant_id, f"v2:{doc.modelo}:{pedido.referencia}")
+    existente = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
+    if existente is not None:
+        if existente.hash_pedido != hash_pedido:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_CONFLITO,
+                hash_guardado=existente.hash_pedido,
+                hash_recebido=hash_pedido,
+            )
+        response.status_code = HTTP_200
+        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+
+    numero: int | None = None
+    if pedido.substitui_referencia is not None:
+        numero = await _tentativa_anterior(
+            db, tenant, doc, pedido.substitui_referencia, serie=pedido.serie
+        )
+    if numero is None:
+        numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
+    chave = montar_chave(
+        c_uf=codigo_uf(pedido.emitente.uf),
+        aamm=pedido.data_emissao.strftime("%y%m"),
+        cnpj=pedido.emitente.cnpj,
+        modelo=doc.codigo,
+        serie=pedido.serie,
+        numero=numero,
+        tp_emis=pedido.tipo_emissao,
+        c_nf=f"{secrets.randbelow(100_000_000):08d}",
+    )
+    ambiente = ambiente_do_contrato_v2(pedido.ambiente)
+    # A linha nasce como a das rotas que só geram: `_fluxo` a transforma na reserva do envio e, se nada sair (SOAP
+    # Fault, circuito aberto), ela volta a ser o que era, com o número pronto para a tentativa que a substituir.
+    gerado = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=doc.tipo,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(pedido.serie),
+        emitido_em=datetime.now(UTC),
+    )
+    db.add(gerado)
+    await db.flush()
+    db.add(
+        DocumentoV2(
+            tenant_id=tenant_id,
+            modelo=str(doc.modelo),
+            referencia=pedido.referencia,
+            hash_pedido=hash_pedido,
+            substitui_referencia=pedido.substitui_referencia,
+            ambiente=pedido.ambiente,
+            estado="processando",
+            fiscal_document_id=gerado.id,
+            calculo=pedido.calculo.model_dump(mode="json"),
+            sequencia_aviso=0,
+        )
+    )
+    await db.flush()
+    pedido_v1 = doc.pedido_v1.model_validate(
+        {
+            **pedido.model_dump(exclude=ENVELOPE | {"numero", "chave"}),
+            "numero": numero,
+            "chave": chave,
+            "ambiente": ambiente.value,
+        }
+    )
+    falha: ErroDeCliente | None = None
+    try:
+        # A cota é contada dentro do fluxo: depois da repetição e antes do certificado e da rede. O número reservado
+        # acima está na mesma transação e volta com ela.
+        await doc.emitir(
+            pedido_v1,
+            db=db,
+            tenant=tenant,
+            transporte=_transporte(pedido.ambiente, transporte_real, pedido.cenario_simulacao),
+            cota=cota,
+            simulado=simulado,
+        )
+    except ErroDeCliente as exc:
+        # O `rollback` desfaz a recusa local inteira (número e registro voltam) e expira os objetos; o que o fluxo
+        # confirmou antes da rede continua gravado, e é isso que diz o que aconteceu.
+        await db.rollback()
+        await db.refresh(tenant)
+        falha = exc
+    registro = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
+    if registro is None:
+        assert falha is not None
+        raise falha
+    documento = await _reler(db, registro)
+    assert documento is not None  # ligado na mesma transação da reserva
+    nao_saiu = falha is not None and documento.codigo_status is None
+    if nao_saiu:
+        registro.estado = "erro_envio"
+        registro.rejeicao = {"cStat": None, "xMotivo": str(falha)[:255]}
+        await avisar(db, tenant, registro)
+    else:
+        await _gravar_estado(db, tenant, registro, documento)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{doc.modelo}.emitir",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant_id,
+        recurso_id=chave,
+        resultado=registro.estado,
+        detalhe={
+            "idempotency_key": pedido.referencia,
+            "cstat": documento.codigo_status,
+            "ambiente": pedido.ambiente,
+            "modelo": str(doc.modelo),
+        },
+    )
+    await db.commit()
+    if falha is not None and nao_saiu:
+        raise falha
+    if falha is not None and registro.estado == "situacao_incerta":
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_TIMEOUT,
+            detalhe="o autorizador não confirmou o desfecho; reconsulte antes de qualquer reenvio",
+            pode_ter_sido_processada=True,
+            referencia=pedido.referencia,
+        ) from falha
+    return await _saida(db, registro, documento)
+
+
+def _transporte(ambiente: str, real: TransporteSOAP, cenario: str | None = None) -> TransporteSOAP:
+    if ambiente == "simulacao":
+        return AutorizadorDeTransporteSimulado(cenario or "autorizar")
+    return real
+
+
+# ---------------------------------------------------------------------------- consulta
+
+
+async def _consultar(
+    db: AsyncSession,
+    doc: _Doc,
+    registro: DocumentoV2,
+    chave: str,
+    transporte_real: TransporteSOAP,
+) -> etree._Element:
+    """Pergunta a situação da chave, sem trava nenhuma durante a rede. A resposta volta crua."""
+    destino = await transportes_consulta.destino(
+        db,
+        documento=doc.consulta,
+        chave=chave,
+        uf=sigla_de(chave[:2]),
+        ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+        simulado=registro.ambiente == "simulacao",
+    )
+    await db.commit()
+    return await transportes_consulta.perguntar(
+        destino, _transporte(registro.ambiente, transporte_real)
+    )
+
+
+def _resposta_invalida(referencia: str, exc: Exception) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=f"consulta com resposta inválida ({exc}); nada foi gravado",
+        pode_ter_sido_processada=True,
+        referencia=referencia,
+    )
+
+
+async def _reconsultar(
+    doc: _Doc, referencia: str, *, tenant: Tenant, db: AsyncSession, transporte_real: TransporteSOAP
+) -> DocumentoV2Out:
+    await travar(db, tenant.id, f"v2:{doc.modelo}:{referencia}")
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    documento = await _reler(db, registro)
+    # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
+    await _gravar_estado(db, tenant, registro, documento)
+    if registro.estado not in A_RECONSULTAR or documento is None:
+        await db.commit()
+        return await _saida(db, registro, documento)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
+    # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
+    emissao_ativa = emissao_pode_estar_ativa(registro)
+    chave = documento.chave or ""
+    elemento = await _consultar(db, doc, registro, chave, transporte_real)
+    try:
+        resultado = await transportes_consulta.aplicar(
+            db, tenant_id=tenant.id, documento=doc.consulta, chave=chave, elemento=elemento
+        )
+    except (ValueError, RetornoInconsistente, ErroValidacaoNFe, DocumentoNaoEncontrado) as exc:
+        raise _resposta_invalida(referencia, exc) from exc
+    documento = await _reler(db, registro)
+    if (
+        resultado.cstat == CSTAT_NAO_CONSTA
+        and registro.estado in A_RECONSULTAR
+        and not emissao_ativa
+        and not (documento is not None and documento.xml_autorizado)
+    ):
+        # "Não consta" depois que a emissão original terminou: nada chegou à autoridade e a tentativa pode ser
+        # substituída. O 539 (número de outro documento) segue marcado: o número não volta.
+        registro.estado = "erro_envio"
+        registro.rejeicao = manter_marca_do_numero(
+            registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        )
+        await avisar(db, tenant, registro)
+    else:
+        await _gravar_estado(db, tenant, registro, documento)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{doc.modelo}.reconsultar",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=chave,
+        resultado=registro.estado,
+        detalhe={"chave": chave, "cstat": resultado.cstat, "idempotency_key": referencia},
+    )
+    await db.commit()
+    return await _saida(db, registro, documento)
+
+
+def com_sha(corpo: bytes, media: str, if_none_match: str | None = None) -> Response:
+    """Corpo com `ETag` e `X-Sha256` (ONB-050); `If-None-Match` igual devolve 304 sem corpo."""
+    resumo = hashlib.sha256(corpo).hexdigest()
+    cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo}
+    if if_none_match == cabecalhos["ETag"]:
+        return Response(status_code=304, headers=cabecalhos)
+    return Response(content=corpo, media_type=media, headers=cabecalhos)
+
+
+async def _xml_do_documento(
+    doc: _Doc, referencia: str, *, tenant: Tenant, db: AsyncSession, com_prova: bool
+) -> tuple[str, DocumentoV2]:
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    documento = await _documento(db, registro)
+    estado = await _estado(db, registro, documento)
+    xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
+    if not xml or (com_prova and estado not in COM_XML):
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {estado}"
+        )
+    return xml, registro
+
+
+async def _pdf(
+    doc: _Doc, referencia: str, if_none_match: str | None, *, tenant: Tenant, db: AsyncSession
+) -> Response:
+    xml, registro = await _xml_do_documento(doc, referencia, tenant=tenant, db=db, com_prova=False)
+    registrar_representacoes()
+    tipo, formato = doc.representacao
+    try:
+        pdf = gerar_representacao(
+            tipo,
+            xml.encode("utf-8"),
+            formato=formato,
+            simulacao=registro.ambiente == "simulacao",
+        )
+    except (ErroRepresentacao, XmlInvalido) as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
+    return com_sha(pdf, "application/pdf", if_none_match)
+
+
+# ---------------------------------------------------------------------------- eventos
+
+
+def _prova_evento(doc: _Doc, proc: str | None) -> ProvaEventoTransporteOut:
+    """A prova da ONB-031, com a chave e o ambiente do retorno (ONB-T28)."""
+    if not proc:
+        return ProvaEventoTransporteOut()
+    ns = doc.leiaute.ns
+    inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(
+        f"{{{ns}}}{doc.leiaute.retorno}/{{{ns}}}infEvento"
+    )
+    assert inf is not None  # `procEvento` gravado só depois de validado no XSD
+
+    def campo(tag: str) -> str | None:
+        return (inf.findtext(f"{{{ns}}}{tag}") or "").strip() or None
+
+    return ProvaEventoTransporteOut(
+        cStat=campo("cStat"),
+        xMotivo=campo("xMotivo"),
+        nProt=campo("nProt"),
+        tpEvento=campo("tpEvento"),
+        nSeqEvento=campo("nSeqEvento"),
+        dhRegEvento=campo("dhRegEvento"),
+        chave=campo(doc.leiaute.tag_chave),
+        tpAmb=campo("tpAmb"),
+    )
+
+
+async def _saida_evento(
+    db: AsyncSession, doc: _Doc, evento: EventoV2, *, ja_existia: bool
+) -> EventoTransporteV2Out:
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id) if evento.nfe_evento_id else None
+    return EventoTransporteV2Out(
+        tipo=evento.tipo,
+        idempotencia=evento.idempotencia,
+        estado=evento.estado,
+        ja_existia=ja_existia,
+        sequencia=gravado.sequencia if gravado else None,
+        prova_evento=_prova_evento(doc, gravado.proc_evento if gravado else None),
+        rejeicao=com_orientacao(doc.codigo, evento.rejeicao),
+    )
+
+
+def conferir_dados(corpo: type[BaseModel], tipo: str, dados: dict[str, Any]) -> Any:
+    """`dados` conferido com o corpo da rota v1 do evento; campo desconhecido é recusado, nunca ignorado."""
+    aceitos = set(corpo.model_fields) - {"ambiente"}
+    sobra = sorted(set(dados) - aceitos)
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {tipo} não aceita {sobra}; aceita {sorted(aceitos)}",
+        )
+    # Caractere que o XML 1.0 não aceita não chega aqui: a entrada da API o recusa (`app.core.texto_limpo`).
+    try:
+        return corpo.model_validate(dados)
+    except ValidationError as exc:
+        # Só o campo e a regra, sem o valor recebido: `dados` pode trazer nome e CPF.
+        detalhes = [
+            {"campo": ".".join(["dados", *map(str, erro["loc"])]), "regra": erro["msg"]}
+            for erro in exc.errors(include_input=False, include_url=False)
+        ]
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {tipo} inválido: {detalhes[0]['campo']}",
+            detalhes=detalhes,
+        ) from None
+
+
+def evento_implementado(modelo: ModeloV2, tipo: str) -> None:
+    definicao = MODELOS[modelo].evento(tipo)
+    if definicao is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+            detalhe=f"o modelo {modelo} não tem o evento {tipo!r}",
+        )
+    if not definicao.implementado:
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"o evento {tipo} ({definicao.codigo}) não é transmitido pelo v2",
+        )
+
+
+async def evento_gravado(
+    db: AsyncSession, registro_id: uuid.UUID, idempotencia: str
+) -> EventoV2 | None:
+    achado: EventoV2 | None = await db.scalar(
+        select(EventoV2)
+        .where(EventoV2.documento_id == registro_id, EventoV2.idempotencia == idempotencia)
+        # O que está gravado agora: depois da rede, o objeto da sessão pode ser o de antes da espera.
+        .execution_options(populate_existing=True)
+    )
+    return achado
+
+
+async def evento_obrigatorio(
+    db: AsyncSession, registro: DocumentoV2, idempotencia: str
+) -> EventoV2:
+    evento = await evento_gravado(db, registro.id, idempotencia)
+    if evento is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO,
+            detalhe=f"não há evento com idempotência {idempotencia} na referência {registro.referencia}",
+        )
+    return evento
+
+
+def conferir_hash(guardado: str, recebido: str) -> None:
+    if guardado != recebido:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=guardado, hash_recebido=recebido
+        )
+
+
+async def _pedir_evento(
+    doc: _Doc,
+    referencia: str,
+    pedido: EventoTransporteV2In,
+    response: Response,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte_real: TransporteSOAP,
+) -> EventoTransporteV2Out:
+    exigir_escopo_de_transmissao(tenant)
+    evento_implementado(doc.modelo, pedido.tipo)
+    dados = conferir_dados(doc.eventos[pedido.tipo], pedido.tipo, pedido.dados)
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    tenant_id, registro_id = tenant.id, registro.id
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    await travar(db, tenant_id, f"v2ev:{registro_id}:{pedido.idempotencia}")
+    existente = await evento_gravado(db, registro_id, pedido.idempotencia)
+    if existente is not None:
+        conferir_hash(existente.hash_pedido, hash_pedido)
+        if existente.estado != "nao_registrado":
+            response.status_code = HTTP_200
+            return await _saida_evento(db, doc, existente, ja_existia=True)
+        # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
+    documento = await _documento(db, registro)
+    estado = await _estado(db, registro, documento)
+    if estado != "autorizado" or documento is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
+        )
+    chave, documento_id = documento.chave or "", documento.id
+    evento = existente or EventoV2(
+        tenant_id=tenant_id,
+        documento_id=registro_id,
+        tipo=pedido.tipo,
+        idempotencia=pedido.idempotencia,
+        hash_pedido=hash_pedido,
+    )
+    enviado = False
+
+    def ligar(linha: NfeEvento) -> None:
+        """Na transação que grava a intenção, antes da rede: a queda do processo deixa o evento incerto, com a linha."""
+        nonlocal enviado
+        enviado = True
+        evento.nfe_evento_id = linha.id
+        evento.estado = "situacao_incerta"
+        evento.rejeicao = None
+        # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
+        evento.created_at = datetime.now(UTC)
+        db.add(evento)
+
+    try:
+        resultado = await doc.registrar_evento(
+            db,
+            tenant=tenant,
+            transporte=_transporte(registro.ambiente, transporte_real),
+            chave=chave,
+            pedido=dados.para_servico(),
+            ao_reservar=ligar,
+            simulado=registro.ambiente == "simulacao",
+        )
+    except evento_cte.ErroLeiauteEventoCTe as exc:
+        raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    except ErroDeCliente as exc:
+        await db.rollback()
+        if enviado:
+            raise await _falha_do_evento(
+                db, exc, registro_id=registro_id, pedido=pedido, referencia=referencia
+            ) from exc
+        raise  # recusa local: nada foi gravado nem enviado
+
+    documento = await _reler(db, registro)
+    gravado = await db.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento_id,
+            NfeEvento.tipo_evento == resultado.tipo_evento,
+            NfeEvento.sequencia == resultado.sequencia,
+        )
+    )
+    assert gravado is not None  # o serviço só responde sobre linha gravada
+    if enviado:
+        await db.refresh(evento, with_for_update=True)
+    else:
+        # O mesmo evento já estava registrado (pela v1 ou por outra `idempotencia`): nada foi enviado agora.
+        ligar(gravado)
+        await db.flush()
+    if evento.estado == "situacao_incerta":
+        if gravado.proc_evento is not None:
+            await _marcar_registrado(db, tenant, registro, evento)
+        elif not resultado.aceito:
+            evento.estado = "rejeitado"
+            evento.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
+            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        await _gravar_estado(db, tenant, registro, documento)
+    await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
+    await db.commit()
+    return await _saida_evento(db, doc, evento, ja_existia=False)
+
+
+async def _falha_do_evento(
+    db: AsyncSession,
+    falha: ErroDeCliente,
+    *,
+    registro_id: uuid.UUID,
+    pedido: EventoTransporteV2In,
+    referencia: str,
+) -> ErroDeCliente:
+    """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
+    if falha.codigo in (CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO):
+        # SOAP Fault (não recebido) ou sequência ocupada por evento de outra origem: este pedido não foi registrado, e
+        # a mesma `idempotencia` pode ir de novo.
+        evento = await evento_gravado(db, registro_id, pedido.idempotencia)
+        if evento is not None and evento.estado == "situacao_incerta":
+            await db.delete(evento)
+            await db.commit()
+        return falha
+    if falha.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
+        return falha
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_TIMEOUT,
+        detalhe="o autorizador não confirmou o evento; reconsulte o evento antes de repetir",
+        pode_ter_sido_processada=True,
+        referencia=referencia,
+    )
+
+
+async def _marcar_registrado(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, evento: EventoV2
+) -> None:
+    evento.estado = "registrado"
+    evento.rejeicao = None
+    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+
+
+async def _auditar_evento(
+    db: AsyncSession,
+    tenant: Tenant,
+    doc: _Doc,
+    evento: EventoV2,
+    gravado: NfeEvento,
+    *,
+    chave: str,
+    acao: str,
+) -> None:
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{doc.modelo}.{acao}",
+        recurso_tipo="evento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=chave,
+        resultado=evento.estado,
+        detalhe={
+            "chave": chave,
+            "tipo_evento": gravado.tipo_evento,
+            "sequencia": gravado.sequencia,
+            "cstat": gravado.cstat,
+            "idempotency_key": evento.idempotencia,
+        },
+    )
+
+
+def _detalhe(evento: etree._Element | None, ns: str) -> bytes:
+    """`detEvento` em C14N exclusiva: a mesma coisa pedida, dentro ou fora do envelope do autorizador."""
+    detalhe = None if evento is None else evento.find(f"{{{ns}}}infEvento/{{{ns}}}detEvento")
+    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
+
+
+def _prova_na_consulta(
+    doc: _Doc, elemento: etree._Element, gravado: NfeEvento, *, chave: str, tp_amb: str
+) -> etree._Element | None:
+    """O `procEvento` da consulta que prova **este** evento: chave, ambiente, tipo, sequência e conteúdo iguais,
+    `cStat` de registro e protocolo. Fora do XSD, ou divergindo em qualquer um, não prova nada."""
+    leiaute = doc.leiaute
+    ns = leiaute.ns
+    nosso = _detalhe(
+        etree.fromstring((gravado.xml_evento or "").encode("utf-8"), provas.PARSER_SEGURO), ns
+    )
+    esperado = {
+        leiaute.tag_chave: chave,
+        "tpAmb": tp_amb,
+        "tpEvento": gravado.tipo_evento,
+        "nSeqEvento": str(gravado.sequencia),
+    }
+    for achado in elemento.iter(f"{{{ns}}}{leiaute.proc}"):
+        item = copy.deepcopy(achado)
+        etree.cleanup_namespaces(item)
+        prefixo = f"{{{ns}}}{leiaute.retorno}/{{{ns}}}infEvento/{{{ns}}}"
+        recebido = {tag: (item.findtext(prefixo + tag) or "").lstrip("0") for tag in esperado}
+        if (
+            recebido != {tag: valor.lstrip("0") for tag, valor in esperado.items()}
+            or item.findtext(f"{prefixo}cStat") not in leiaute.registrado
+            or not item.findtext(f"{prefixo}nProt")
+            or _detalhe(item.find(f"{{{ns}}}{leiaute.evento}"), ns) != nosso
+        ):
+            continue
+        try:
+            leiaute.validar(etree.tostring(item))
+        except (ValueError, ErroValidacaoNFe):
+            continue
+        return item
+    return None
+
+
+async def _reconsultar_evento(
+    doc: _Doc,
+    referencia: str,
+    idempotencia: str,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte_real: TransporteSOAP,
+) -> EventoTransporteV2Out:
+    """ONB-040: a consulta da chave lista os eventos com prova → `registrado`; o autorizador conhece o documento, não
+    lista o evento e a transmissão já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer
+    outra resposta mantém `situacao_incerta`."""
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
+    evento = await evento_obrigatorio(db, registro, idempotencia)
+    if evento.estado != "situacao_incerta":
+        return await _saida_evento(db, doc, evento, ja_existia=True)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
+    documento = await _documento(db, registro)
+    assert documento is not None  # evento só é gravado para documento autorizado
+    chave = documento.chave or ""
+    elemento = await _consultar(db, doc, registro, chave, transporte_real)
+    try:
+        situacao = transportes_consulta.interpretar(doc.consulta, elemento, chave=chave)
+    except ValueError as exc:
+        raise _resposta_invalida(referencia, exc) from exc
+
+    documento = await _reler(db, registro)
+    await db.refresh(evento, with_for_update=True)
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+    assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
+    if evento.estado != "situacao_incerta":
+        # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).
+        await db.commit()
+        return await _saida_evento(db, doc, evento, ja_existia=True)
+    if gravado.proc_evento is None:
+        item = _prova_na_consulta(
+            doc,
+            elemento,
+            gravado,
+            chave=chave,
+            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+        )
+        if item is not None:
+            _gravar_prova(doc, documento, gravado, item)
+            await db.flush()
+    if gravado.proc_evento is not None:
+        await _marcar_registrado(db, tenant, registro, evento)
+        await _gravar_estado(db, tenant, registro, documento)
+    elif (
+        gravado.cstat is None
+        and situacao.protocolo_xml is not None
+        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+    ):
+        # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
+        evento.estado = "nao_registrado"
+    await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento.reconsultar")
+    await db.commit()
+    return await _saida_evento(db, doc, evento, ja_existia=False)
+
+
+def _gravar_prova(
+    doc: _Doc, documento: FiscalDocument, gravado: NfeEvento, item: etree._Element
+) -> None:
+    ns, leiaute = doc.leiaute.ns, doc.leiaute
+    prefixo = f"{{{ns}}}{leiaute.retorno}/{{{ns}}}infEvento/{{{ns}}}"
+    gravado.cstat = item.findtext(f"{prefixo}cStat")
+    gravado.motivo = item.findtext(f"{prefixo}xMotivo")
+    gravado.protocolo_evento = item.findtext(f"{prefixo}nProt")
+    gravado.xml_evento = etree.tostring(item.find(f"{{{ns}}}{leiaute.evento}"), encoding="unicode")
+    gravado.proc_evento = etree.tostring(item, encoding="unicode")
+    gravado.reservado_ate = None
+    if gravado.tipo_evento == TIPO_CANCELAMENTO:
+        documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
+    if gravado.tipo_evento == TIPO_ENCERRAMENTO:
+        documento.encerrado_em = documento.encerrado_em or datetime.now(UTC)
+
+
+# ---------------------------------------------------------------------------- rotas
+
+
+def _rotas(doc: _Doc) -> APIRouter:
+    """As rotas do contrato v2 para um documento de transporte. O corpo da emissão é o do modelo (ONB-003)."""
+    router = APIRouter(prefix=f"/{doc.modelo}", tags=["contrato-v2"])
+    nome = doc.nome
+    Pedido = doc.pedido
+
+    @router.post(
+        "/documentos",
+        response_model=DocumentoV2Out,
+        status_code=HTTP_201,
+        summary=f"Emite {nome}: numera, monta, assina, valida no XSD e transmite",
+        responses={
+            200: {
+                "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+            },
+            409: {"description": "Referência com outro corpo, ou tentativa anterior não final"},
+            422: {"description": "Pedido inválido ou fora do leiaute"},
+            504: {"description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"},
+        },
+    )
+    async def emitir(
+        pedido: Pedido,  # type: ignore[valid-type]
+        response: Response,
+        idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+        transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+        cota: EmissaoCota = Depends(nfe_emissao.obter_cota),
+    ) -> DocumentoV2Out:
+        return await _emitir(
+            doc,
+            pedido,
+            response,
+            idempotency_key,
+            tenant=tenant,
+            db=db,
+            settings=settings,
+            transporte_real=transporte_real,
+            cota=cota,
+        )
+
+    @router.get(
+        "/documentos/{referencia}",
+        response_model=DocumentoV2Out,
+        summary=f"Estado do {nome} com prova, sem ir à autoridade",
+    )
+    async def consultar(
+        referencia: str,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+    ) -> DocumentoV2Out:
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        return await _saida(db, registro, await _documento(db, registro))
+
+    @router.post(
+        "/documentos/{referencia}/reconsultar",
+        response_model=DocumentoV2Out,
+        summary=f"Consulta a autoridade pela chave do {nome} e grava o veredito com prova (nunca reenvia)",
+    )
+    async def reconsultar(
+        referencia: str,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+        transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+    ) -> DocumentoV2Out:
+        return await _reconsultar(
+            doc, referencia, tenant=tenant, db=db, transporte_real=transporte_real
+        )
+
+    @router.get(
+        "/documentos/{referencia}/xml",
+        summary=f"XML autorizado com o protocolo ({doc.proc}); em contingência, o assinado",
+        response_class=Response,
+        responses={200: {"content": {"application/xml": {}}}, 409: {"description": "Sem prova"}},
+    )
+    async def xml(
+        referencia: str,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+    ) -> Response:
+        conteudo, _ = await _xml_do_documento(doc, referencia, tenant=tenant, db=db, com_prova=True)
+        return com_sha(conteudo.encode("utf-8"), "application/xml")
+
+    @router.get(
+        "/documentos/{referencia}/pdf",
+        summary=f"Representação impressa do {nome}; sem prova, com a marca de sem valor fiscal",
+        response_class=Response,
+        responses={
+            200: {"content": {"application/pdf": {}}, "description": "PDF"},
+            304: {"description": "If-None-Match igual ao ETag: o PDF não mudou"},
+            409: {"description": "Documento sem XML gerado"},
+        },
+    )
+    async def pdf(
+        referencia: str,
+        if_none_match: str | None = Header(default=None, alias="If-None-Match"),
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+    ) -> Response:
+        return await _pdf(doc, referencia, if_none_match, tenant=tenant, db=db)
+
+    @router.post(
+        "/documentos/{referencia}/eventos",
+        response_model=EventoTransporteV2Out,
+        status_code=HTTP_201,
+        summary=f"Pede um evento do {nome}, com prova: {', '.join(doc.eventos)}",
+        responses={
+            200: {"description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"},
+            409: {"description": "Idempotência com outro corpo, ou estado que não permite evento"},
+            422: {"description": "Evento inexistente no modelo ou `dados` inválido"},
+        },
+    )
+    async def pedir_evento(
+        referencia: str,
+        pedido: EventoTransporteV2In,
+        response: Response,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+        transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+    ) -> EventoTransporteV2Out:
+        return await _pedir_evento(
+            doc,
+            referencia,
+            pedido,
+            response,
+            tenant=tenant,
+            db=db,
+            transporte_real=transporte_real,
+        )
+
+    @router.post(
+        "/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+        response_model=EventoTransporteV2Out,
+        summary="Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        responses={404: {"description": "Referência ou evento inexistente para este tenant"}},
+    )
+    async def reconsultar_evento(
+        referencia: str,
+        idempotencia: str,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+        transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+    ) -> EventoTransporteV2Out:
+        return await _reconsultar_evento(
+            doc, referencia, idempotencia, tenant=tenant, db=db, transporte_real=transporte_real
+        )
+
+    @router.get(
+        "/documentos/{referencia}/eventos",
+        response_model=list[EventoTransporteV2Out],
+        summary="Linha do tempo de eventos com prova",
+    )
+    async def listar_eventos(
+        referencia: str,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+    ) -> list[EventoTransporteV2Out]:
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        eventos = await db.scalars(
+            select(EventoV2)
+            .where(EventoV2.documento_id == registro.id)
+            .order_by(EventoV2.created_at, EventoV2.id)
+        )
+        return [await _saida_evento(db, doc, item, ja_existia=False) for item in eventos.all()]
+
+    @router.get(
+        "/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        summary=f"XML do evento com o protocolo ({doc.leiaute.proc})",
+        response_class=Response,
+        responses={200: {"content": {"application/xml": {}}}},
+    )
+    async def xml_evento(
+        referencia: str,
+        tipo: str,
+        sequencia: int,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+    ) -> Response:
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        definicao = MODELOS[doc.modelo].evento(tipo)
+        proc = await db.scalar(
+            select(NfeEvento.proc_evento).where(
+                NfeEvento.fiscal_document_id == registro.fiscal_document_id,
+                NfeEvento.tipo_evento == (definicao.codigo if definicao else None),
+                NfeEvento.sequencia == sequencia,
+            )
+        )
+        if proc is None:
+            raise ErroDeCliente(
+                CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+                detalhe=f"não há evento {tipo} sequência {sequencia} registrado com prova",
+            )
+        return com_sha(proc.encode("utf-8"), "application/xml")
+
+    return router
+
+
+router = APIRouter()
+for _doc in DOCUMENTOS:
+    router.include_router(_rotas(_doc))
+
+__all__ = [
+    "DOCUMENTOS",
+    "com_sha",
+    "conferir_dados",
+    "conferir_hash",
+    "evento_gravado",
+    "evento_implementado",
+    "evento_obrigatorio",
+    "router",
+]

@@ -38,7 +38,14 @@ def test_matriz_v7_inclui_documentos_e_dominios_universais_sem_inferir_estado() 
             matriz.Validacao.NONE,
             matriz.Dependencia.NONE,
         )
-        assert inicial or matriz._evidencia_existe(c), f"{c.documento} x {c.capacidade}"
+        pesquisada = (
+            c.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
+            and c.validacao is matriz.Validacao.NONE
+            and bool(c.nota)
+        )
+        assert inicial or pesquisada or matriz._evidencia_existe(c), (
+            f"{c.documento} x {c.capacidade}"
+        )
 
 
 def test_matriz_v7_tem_taxa_por_regime_e_tributo_com_chave_estruturada() -> None:

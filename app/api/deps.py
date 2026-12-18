@@ -100,6 +100,8 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v1/fretes/(oauth|credencial|status)(/|$)"),
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
+    # Integra Contador (ADR 0042): credencial do contrato e atos perante a Receita em nome do contratante.
+    re.compile(r"^/v1/integra-contador(/|$)"),
 )
 
 

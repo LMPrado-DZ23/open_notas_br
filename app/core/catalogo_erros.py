@@ -73,9 +73,17 @@ class CodigoErro(StrEnum):
     CANCELAMENTO_NFCE_CONFLITO = "CANCELAMENTO_NFCE_CONFLITO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
-    #: Prévia do Simples com combinação sem regra extraída (teto, fator R, sublimite, ISS > 5%, ST, monofásico,
-    #: faixa sem percentual). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
+    #: Prévia do Simples com combinação sem regra implementada (teto, fator R, sublimite, sublimite excedido, ST,
+    #: monofásico, 6ª faixa e ISS > teto de 2027 em diante). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
+    #: Operação que a NT não prevê para emitente pessoa física (inutilização, EPEC, SVC); `fonte` cita o item.
+    EMITENTE_CPF_NAO_SUPORTADO = "EMITENTE_CPF_NAO_SUPORTADO"
+    #: Emitente CPF sem cadastro no tenant para a série (`PUT /v1/me/produtores-rurais/{serie}`).
+    EMITENTE_CPF_NAO_CADASTRADO = "EMITENTE_CPF_NAO_CADASTRADO"
+    #: Série do produtor rural já numerada: trocar o CPF, a UF ou a IE (ou apagar) daria a sequência a outro dono.
+    SERIE_DO_PRODUTOR_EM_USO = "SERIE_DO_PRODUTOR_EM_USO"
+    #: Certificado ativo que não é o e-CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227).
+    CERTIFICADO_CPF_DIVERGENTE = "CERTIFICADO_CPF_DIVERGENTE"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
     #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
@@ -112,6 +120,8 @@ class CodigoErro(StrEnum):
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+    #: O leiaute oficial vigente do documento ainda só aceita CNPJ (e chave) numérico.
+    CNPJ_ALFANUMERICO_NAO_ACEITO = "CNPJ_ALFANUMERICO_NAO_ACEITO"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
@@ -151,6 +161,50 @@ class CodigoErro(StrEnum):
     VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
     #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
     CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Integra Contador (ADR 0042): o tenant não configurou a credencial do contrato com o Serpro.
+    INTEGRA_CONTADOR_CREDENCIAL_AUSENTE = "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
+    #: Autenticação ou token recusado pelo Serpro (consumer key/secret, ou 401 depois da renovação).
+    INTEGRA_CONTADOR_CREDENCIAL_INVALIDA = "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
+    #: A credencial selada não abre (chave-mestra trocada, banco restaurado de outro ambiente ou blob adulterado).
+    INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL = "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
+    #: 400/404 do gateway: o pedido não passou da entrada; nada mudou na Receita.
+    INTEGRA_CONTADOR_ENTRADA_INVALIDA = "INTEGRA_CONTADOR_ENTRADA_INVALIDA"
+    #: 403 `AcessoNegado-ICGERENCIADOR-*` (credencial, jwt, contratante diferente do certificado).
+    INTEGRA_CONTADOR_ACESSO_NEGADO = "INTEGRA_CONTADOR_ACESSO_NEGADO"
+    #: 403 por falta de procuração no e-CAC ou de termo de autorização do procurador.
+    INTEGRA_CONTADOR_PROCURACAO_AUSENTE = "INTEGRA_CONTADOR_PROCURACAO_AUSENTE"
+    #: Recusa de negócio do serviço (`EntradaIncorreta-*`), com `codigo` e `texto` oficiais preservados.
+    INTEGRA_CONTADOR_RECUSA_SERPRO = "INTEGRA_CONTADOR_RECUSA_SERPRO"
+    #: Falha transitória sem efeito na Receita (leitura esgotou as tentativas, ou a escrita nem saiu).
+    INTEGRA_CONTADOR_INACESSIVEL = "INTEGRA_CONTADOR_INACESSIVEL"
+    #: `/Declarar` ou `/Emitir` falhou depois do envio: pode ter sido concluído. Reconciliar antes de repetir.
+    INTEGRA_CONTADOR_RESULTADO_INDETERMINADO = "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+    #: Transmissão de declaração em produção desligada (padrão): só o operador liga.
+    INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA = "INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA"
+    #: Declaração sem a confirmação explícita do ato perante a Receita.
+    INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE = "INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE"
+    #: Leitura de mensagem da Caixa Postal sem a confirmação da ciência da intimação (efeito legal).
+    INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA = "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+    #: Serviço com página de especificação que o Catálogo oficial baixado não lista: só no simulador.
+    INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO = "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
+    #: Há operação do mesmo contribuinte e período ainda sem desfecho: reconciliar antes de outra.
+    INTEGRA_CONTADOR_OPERACAO_EM_ABERTO = "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
+    #: A operação pedida não existe para este tenant.
+    INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA = "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
+    #: Tipo de declaração (original/retificadora) diferente do que a Receita já tem para o período.
+    INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE = "INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE"
+    #: O CNPJ do certificado A1 ativo não é o do contratante cadastrado.
+    INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE = "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
+    #: Conferência pela prévia do Simples pedida para caso que o motor não cobre com fonte.
+    INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA = "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA"
+    #: Produção sem teto e orçamento definidos pelo dono (D37): nenhuma chamada cobrada sai.
+    INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO = "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+    #: O pedido estouraria o teto de requisições ou o orçamento da janela; nada foi enviado.
+    INTEGRA_CONTADOR_LIMITE_EXCEDIDO = "INTEGRA_CONTADOR_LIMITE_EXCEDIDO"
+    #: Pedido em nome de procurador sem termo de autorização válido (Autentica Procurador).
+    INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO = "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
+    #: Termo de autorização que não é XML base64 com raiz `termoDeAutorizacao`; nada foi enviado.
+    INTEGRA_CONTADOR_TERMO_INVALIDO = "INTEGRA_CONTADOR_TERMO_INVALIDO"
     #: Exportação em lote (ADR 0025): pedido inexistente, de outro tenant ou de outro solicitante (mesma resposta).
     EXPORTACAO_NAO_ENCONTRADA = "EXPORTACAO_NAO_ENCONTRADA"
     #: O tenant já tem o máximo de exportações em andamento.
@@ -379,6 +433,37 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "Se a prévia recusou, veja se POST /v1/tributario/simples/apuracao cobre o caso"
         ),
     ),
+    CodigoErro.EMITENTE_CPF_NAO_SUPORTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Operação não prevista para emitente pessoa física",
+        mensagem="a NT do emitente CPF não prevê esta operação para pessoa física",
+        proxima_acao="leia `fonte`; nada foi numerado nem transmitido. Use a operação que a NT prevê para o CPF",
+    ),
+    CodigoErro.EMITENTE_CPF_NAO_CADASTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Emitente pessoa física sem cadastro para a série",
+        mensagem="o CPF, a UF e a IE do emitente não estão cadastrados no tenant para a série pedida",
+        proxima_acao="cadastre em PUT /v1/me/produtores-rurais/{serie} (série 920 a 969) e repita o pedido",
+    ),
+    CodigoErro.SERIE_DO_PRODUTOR_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Série do produtor rural já numerada",
+        mensagem="a série já teve número reservado ou documento; o emitente dela não muda nem é apagado",
+        proxima_acao=(
+            "cadastre o novo CPF, UF ou IE em outra série de 920 a 969; o vínculo desta série fica como está "
+            "(NT 2018.001 v1.10, 3.2: numeração sequencial por CPF)"
+        ),
+    ),
+    CodigoErro.CERTIFICADO_CPF_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado não é o e-CPF do emitente",
+        mensagem="o certificado ativo não tem o CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227)",
+        proxima_acao="ative o e-CPF do produtor em POST /v1/me/certificados",
+    ),
     CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
@@ -569,6 +654,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213)",
         proxima_acao="ative o certificado do CNPJ emitente em POST /v1/me/certificados",
     ),
+    CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute sem CNPJ alfanumérico",
+        mensagem=(
+            "o leiaute oficial vigente deste documento ainda só aceita CNPJ e chave de acesso numéricos "
+            "(o XSD ainda exige 14 e 44 dígitos)"
+        ),
+        proxima_acao=(
+            "use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; "
+            "o CNPJ alfanumérico não está errado"
+        ),
+    ),
     CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=403,
@@ -661,6 +759,232 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "apague um CSRT revogado em DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt} "
             "ou regrave um idCSRT existente"
         ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Credencial do Integra Contador ausente",
+        mensagem="o tenant não tem a credencial do contrato do Integra Contador configurada; nada foi enviado",
+        proxima_acao=(
+            "o dono do tenant grava consumer key, consumer secret e CNPJ do contratante em "
+            "PUT /v1/me/integra-contador/credencial (contrato na Loja Serpro: D33 a D35)"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_INVALIDA: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=502,
+        titulo="Credencial do Integra Contador recusada",
+        mensagem="o Serpro recusou a autenticação do contratante; nada foi enviado ao serviço",
+        proxima_acao=(
+            "confira consumer key e secret na Área do Cliente do Serpro e regrave a credencial; repetir com a "
+            "mesma credencial dá a mesma recusa"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Credencial do Integra Contador ilegível",
+        mensagem=(
+            "a credencial selada deste tenant não abre com a chave-mestra atual (chave trocada, banco restaurado "
+            "de outro ambiente ou registro adulterado); nada foi enviado"
+        ),
+        proxima_acao=(
+            "o dono do tenant grava de novo consumer key e secret em PUT /v1/me/integra-contador/credencial"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_ENTRADA_INVALIDA: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=422,
+        titulo="Pedido recusado na entrada do Integra Contador",
+        mensagem="o gateway recusou o pedido (400 ou 404); nada mudou na Receita",
+        proxima_acao="leia `mensagens` (código e texto oficiais), corrija o pedido e envie de novo",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_ACESSO_NEGADO: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=502,
+        titulo="Acesso negado pelo Integra Contador",
+        mensagem="o gerenciador do Integra Contador negou o acesso (403); a requisição é cobrada",
+        proxima_acao=(
+            "confira se o CNPJ do contratante é o do e-CNPJ da contratação e se o contrato está ativo; não "
+            "repita antes de corrigir"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_PROCURACAO_AUSENTE: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=502,
+        titulo="Procuração ausente no e-CAC",
+        mensagem=(
+            "o autor do pedido não tem procuração do contribuinte no e-CAC para o serviço, ou falta o termo de "
+            "autorização do procurador (403, cobrado)"
+        ),
+        proxima_acao=(
+            "o contribuinte outorga a procuração no e-CAC com o código do serviço (PGDAS-D: 00146) e só então se "
+            "repete o pedido"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_RECUSA_SERPRO: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=422,
+        titulo="Recusa do serviço da Receita",
+        mensagem="o serviço recusou o pedido com mensagem de negócio; nada foi gravado na Receita",
+        proxima_acao="leia `mensagens` (código e texto oficiais), corrija a causa e envie de novo",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_INACESSIVEL: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=503,
+        titulo="Integra Contador inacessível",
+        mensagem="o Integra Contador não respondeu ou respondeu erro transitório; nada mudou na Receita",
+        proxima_acao="tente de novo em instantes, com a mesma `Idempotency-Key` quando houver",
+        retryable=True,
+    ),
+    CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=504,
+        titulo="Resultado indeterminado no Integra Contador",
+        mensagem=(
+            "a declaração ou a guia foi enviada e a resposta se perdeu (504, 5xx, 429 ou queda): a Receita pode "
+            "ter concluído"
+        ),
+        proxima_acao=(
+            "não envie de novo: chame POST /v1/integra-contador/operacoes/{id}/reconciliar, que consulta a "
+            "Receita e decide"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Transmissão ao Integra Contador desligada",
+        mensagem="a transmissão de declaração e a emissão de guia ou documento em produção estão desligadas nesta instalação (padrão)",
+        proxima_acao=(
+            "o operador liga INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA só com a autorização escrita do dono para o "
+            "CNPJ (D38); use ambiente=simulacao para testar o fluxo"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Confirmação da declaração ausente",
+        mensagem="declarar é ato oficial perante a Receita e exige confirmação explícita; nada foi enviado",
+        proxima_acao="envie `confirmacao` com o CNPJ do contribuinte e o período de apuração do próprio pedido",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Ciência da intimação não confirmada",
+        mensagem=(
+            "abrir uma mensagem da Caixa Postal registra a ciência da intimação na Receita (art. 23, § 2º, III, do "
+            "Decreto 70.235/1972) e abre prazo para o contribuinte; nada foi enviado"
+        ),
+        proxima_acao=(
+            "se o efeito é desejado, envie `confirmar_ciencia: true` no pedido de MSGDETALHAMENTO62; para só ver a "
+            "lista, use MSGCONTRIBUINTE61, que não registra ciência"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Serviço do Integra Contador sem catálogo oficial",
+        mensagem=(
+            "o serviço tem página de especificação, mas o Catálogo de Serviços oficial baixado não o lista: tipo de "
+            "caminho e procuração não são confirmados e o motor não os deduz; nada foi enviado"
+        ),
+        proxima_acao="use ambiente=simulacao; em produção o serviço só abre quando o catálogo oficial o listar",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_OPERACAO_EM_ABERTO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Operação do Integra Contador sem desfecho",
+        mensagem="há operação do mesmo contribuinte e período ainda sem desfecho; nada foi enviado",
+        proxima_acao=(
+            "reconcilie a operação indicada em `operacao_id` (POST /v1/integra-contador/operacoes/{id}/reconciliar) "
+            "antes de enviar outra"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Operação do Integra Contador não encontrada",
+        mensagem="não há operação com este identificador para este tenant",
+        proxima_acao="use o `operacao_id` devolvido pela declaração ou pela geração de guia deste tenant",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Tipo de declaração divergente da Receita",
+        mensagem=(
+            "o tipo pedido (original ou retificadora) não confere com o que a Receita já tem para o período; "
+            "nada foi enviado"
+        ),
+        proxima_acao="envie `tipo` igual a `tipo_esperado`; períodos com declaração só aceitam retificadora",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado de outro CNPJ",
+        mensagem=(
+            "o certificado A1 ativo não é do CNPJ do contratante cadastrado; o Serpro recusaria "
+            "(ICGERENCIADOR-016) e cobraria"
+        ),
+        proxima_acao="ative o e-CNPJ do contratante ou corrija o CNPJ na credencial do Integra Contador",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Conferência pela prévia não suportada",
+        mensagem="a prévia do Simples não cobre esta declaração com fonte oficial; nada foi enviado",
+        proxima_acao=(
+            "informe `conferencia.valores` com os valores devidos por código de tributo, ou ajuste a declaração; "
+            "o campo `motivo` diz o que falta"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Teto e orçamento do Integra Contador não definidos",
+        mensagem=(
+            "em produção cada requisição é cobrada pelo Serpro e o dono ainda não definiu teto e orçamento (D37); "
+            "nada foi enviado"
+        ),
+        proxima_acao=(
+            "o dono do tenant define teto de requisições, orçamento e janela em "
+            "PUT /v1/me/integra-contador/limites"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_LIMITE_EXCEDIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Teto ou orçamento do Integra Contador atingido",
+        mensagem=(
+            "o pedido passaria do teto de requisições ou do orçamento da janela definidos pelo dono; nada foi "
+            "enviado"
+        ),
+        proxima_acao=(
+            "espere a próxima janela (GET /v1/integra-contador/consumo) ou o dono amplia o limite em "
+            "PUT /v1/me/integra-contador/limites"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Procurador sem termo de autorização",
+        mensagem=(
+            "o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro "
+            "recusaria com 403 cobrado, então nada foi enviado"
+        ),
+        proxima_acao=(
+            "o procurador assina o termo de autorização (XMLDSig, A1 ou A3) e ele é enviado em "
+            "POST /v1/integra-contador/procuradores/termo; o token vale até a meia-noite do dia seguinte"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_TERMO_INVALIDO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Termo de autorização inválido",
+        mensagem=(
+            "o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao "
+            "(Autentica Procurador, mensagens 019 e 020); nada foi enviado"
+        ),
+        proxima_acao="envie o XML assinado pelo procurador, sem alteração, codificado em base64",
     ),
     CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
         origem=OrigemErro.SEFAZ,

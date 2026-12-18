@@ -15,7 +15,7 @@ mensagem foi aceita e chegou à validação fiscal** — que é o que se quer pr
 Diferença em relação ao status: a consulta exige `chCTe` (a chave), e `cUF` **não** entra.
 
 O mesmo `consSitCTe` serve ao CT-e (57) e ao CT-e OS (67). Antes de sair, o pedido passa no
-`consSitCTe_v4.00.xsd`: `str.isdigit()` aceita dígitos de outros alfabetos, e o `TChDFe` do schema só `[0-9]`.
+`consSitCTe_v4.00.xsd`: o `TChDFe` do schema é `[0-9]{6}[A-Z0-9]{12}[0-9]{26}` (CNPJ alfanumérico, NT 2025.001).
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from lxml import etree
 from app.core import servicos_soap, xml_seguro
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
@@ -64,8 +65,8 @@ class SituacaoCTe:
 
 def montar_cons_sit_cte(*, chave: str, ambiente: str) -> bytes:
     """Monta o `consSitCTe` para uma chave de 44 dígitos."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ValueError(f"chave do CT-e precisa ter 44 dígitos: {chave!r}")
+    if not forma_chave(chave):
+        raise ValueError(f"chave do CT-e: {MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     if ambiente not in ("1", "2"):
         raise ValueError(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
 
@@ -73,9 +74,8 @@ def montar_cons_sit_cte(*, chave: str, ambiente: str) -> bytes:
     etree.SubElement(raiz, f"{{{NS_CTE}}}tpAmb").text = ambiente
     etree.SubElement(raiz, f"{{{NS_CTE}}}xServ").text = "CONSULTAR"
     etree.SubElement(raiz, f"{{{NS_CTE}}}chCTe").text = chave
-    schema = _schema_pedido()
-    if not schema.validate(raiz):
-        raise ValueError(f"consSitCTe fora do leiaute: {schema.error_log.last_error}")
+    # A chave e o ambiente já foram conferidos acima: aqui o XSD só prova o pedido montado.
+    _schema_pedido().assertValid(raiz)
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 

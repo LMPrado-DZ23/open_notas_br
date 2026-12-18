@@ -17,6 +17,8 @@ from app.nfse import substituicao
 from app.nfse.constants import FUSO_BR
 from app.nfse.substituicao import NotaOriginal, SubstituicaoRecusada, conferir_campos_fixos
 
+from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_xml, sem_prova
+
 CNPJ_TOMADOR = "11222333000181"
 
 
@@ -159,15 +161,11 @@ class TestDesfechoDaTroca:
         ).encode()
 
     def _evento(self, antiga: str, substituta: str) -> bytes:
-        return (
-            '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento><pedRegEvento><infPedReg>'
-            f"<chNFSe>{antiga}</chNFSe><e105102><chSubstituta>{substituta}</chSubstituta></e105102>"
-            "</infPedReg></pedRegEvento></infEvento></evento>"
-        ).encode()
+        return evento_xml(antiga, "105102", grupo=f"<chSubstituta>{substituta}</chSubstituta>")
 
     def _desfecho(self, nfse: bytes, evento: bytes | None) -> bool | None:
         return substituicao.desfecho_da_troca(
-            nfse, evento, chave_antiga=self.ANTIGA, chave_substituta=self.NOVA
+            nfse, evento, chave_antiga=self.ANTIGA, chave_substituta=self.NOVA, ambiente="2"
         )
 
     def test_chave_na_substituta_prova_a_troca(self) -> None:
@@ -190,6 +188,7 @@ class TestDesfechoDaTroca:
             ("valida", b"<evento"),
             ("valida", "evento-de-outra-troca"),
             ("valida", "evento-de-outra-nota"),
+            *(("valida", f"sem-prova:{motivo}") for motivo in MOTIVOS_SEM_PROVA),
         ],
     )
     def test_o_que_nao_prova_e_inconclusivo(self, nfse, evento) -> None:
@@ -202,5 +201,11 @@ class TestDesfechoDaTroca:
         eventos = {
             "evento-de-outra-troca": self._evento(self.ANTIGA, "5" * 50),
             "evento-de-outra-nota": self._evento("6" * 50, self.NOVA),
+            **{
+                f"sem-prova:{motivo}": xml
+                for motivo, xml in sem_prova(
+                    self.ANTIGA, "105102", f"<chSubstituta>{self.NOVA}</chSubstituta>"
+                ).items()
+            },
         }
         assert self._desfecho(nfses.get(nfse, nfse), eventos.get(evento, evento)) is None

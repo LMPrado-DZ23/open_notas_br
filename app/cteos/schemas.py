@@ -4,7 +4,7 @@ Separado das dataclasses de domínio porque a borda precisa de erro de campo (42
 tamanhos do XSD, dinheiro em `Decimal` com as casas do leiaute (nada de arredondar), datas **com fuso**.
 
 **Não contém `tenant_id`**: o tenant vem da API key. Os valores fiscais (CFOP, CRT, ICMS, tributos federais)
-são informados pelo chamador; a API não calcula tributo.
+são informados pelo chamador; a API não calcula tributo. O IBS/CBS (`ibscbs`, opcional) tem o formato do CT-e 57.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.cte.pedido_comum import (
     UF_OU_EXTERIOR,
     ComponenteIn,
@@ -24,6 +25,7 @@ from app.cte.pedido_comum import (
     Texto60,
 )
 from app.cte.pedido_comum import IcmsOSIn as IcmsIn
+from app.cte.schemas import IbsCbsIn
 from app.cteos import MODELO, TipoServicoOS
 from app.cteos.gerador import (
     DadosCTeOS,
@@ -40,14 +42,16 @@ from notasbr.erros import ChaveInvalida
 
 
 class EmitenteOSIn(BaseModel):
-    #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
-    cnpj: str = Field(pattern=r"^\d{14}$")
+    #: CNPJ numérico ou alfanumérico (NT Conjunta 2025.001; `TCnpj` do CT-e 4.00).
+    cnpj: Cnpj
     ie: str = Field(pattern=r"^\d{2,14}$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
     crt: Literal["1", "2", "3", "4"]
     endereco: EnderecoIn
     fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.01, §3): 1 para o CRT 1 ou 2; 2, 3 ou 4 para o CRT 3.
+    regime_ibscbs: Literal["1", "2", "3", "4"] | None = None
 
     @property
     def uf(self) -> str:
@@ -63,12 +67,13 @@ class EmitenteOSIn(BaseModel):
             crt=self.crt,
             endereco=self.endereco.para_dominio(),
             fone=self.fone,
+            regime_ibscbs=self.regime_ibscbs,
         )
 
 
 class TomadorIn(BaseModel):
-    cnpj: str | None = Field(default=None, pattern=r"^\d{14}$")
-    cpf: str | None = Field(default=None, pattern=r"^\d{11}$")
+    cnpj: Cnpj | None = None
+    cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
@@ -109,7 +114,7 @@ class TributosFederaisIn(BaseModel):
 
 
 class DocumentoReferenciadoIn(BaseModel):
-    chave_bpe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chave_bpe: ChaveDeAcesso | None = None
     numero: str | None = Field(default=None, min_length=1, max_length=20)
     serie: str | None = Field(default=None, min_length=1, max_length=3)
     subserie: str | None = Field(default=None, min_length=1, max_length=3)
@@ -182,7 +187,7 @@ class CTeOSIn(BaseModel):
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     #: A numeração transacional do projeto exige série >= 1; 890-899 é faixa reservada (regra 670).
     serie: int = Field(ge=1, le=999)
-    chave: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     tipo_servico: TipoServicoOS
     cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
     natureza_operacao: str = Field(min_length=1, max_length=60)
@@ -193,7 +198,13 @@ class CTeOSIn(BaseModel):
     emitente: EmitenteOSIn
     tomador: TomadorIn | None = None
     inicio: LocalIn | None = None
-    fim: LocalIn | None = None
+    fim: LocalIn | None = Field(
+        default=None,
+        description=(
+            "fim da prestação: obrigatório no transporte de pessoas (751/752) e no de valores (H020a, 380; em produção "
+            "para emissão desde 05/01/2026)"
+        ),
+    )
     percurso: list[UF_OU_EXTERIOR] = Field(default_factory=list, max_length=25)
     valor_total: Dinheiro
     valor_receber: Dinheiro
@@ -202,6 +213,18 @@ class CTeOSIn(BaseModel):
     valor_total_tributos: Dinheiro | None = None
     informacoes_fisco: str | None = Field(default=None, min_length=1, max_length=2000)
     tributos_federais: TributosFederaisIn | None = None
+    ibscbs: IbsCbsIn | None = Field(
+        default=None,
+        description="opcional: a exigência do grupo é futura, sem data (NT CT-e 2025.001 v1.14b §5, 001/310)",
+    )
+    valor_total_dfe: Dinheiro | None = Field(
+        default=None,
+        description="vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)",
+    )
+    valor_liquido: Dinheiro | None = Field(
+        default=None,
+        description="vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)",
+    )
     descricao_servico: str = Field(min_length=1, max_length=30)
     quantidade: Quantidade | None = None
     modal: ModalRodoviarioOSIn | None = None
@@ -249,6 +272,9 @@ class CTeOSIn(BaseModel):
             tributos_federais=(
                 self.tributos_federais.para_dominio() if self.tributos_federais else None
             ),
+            ibscbs=self.ibscbs.para_dominio() if self.ibscbs else None,
+            valor_total_dfe=self.valor_total_dfe,
+            valor_liquido=self.valor_liquido,
             descricao_servico=self.descricao_servico,
             quantidade=self.quantidade,
             modal=self.modal.para_dominio() if self.modal else None,

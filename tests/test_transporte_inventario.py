@@ -255,8 +255,9 @@ def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
 
 
 def test_as_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
-    """CT-e 57, CT-e Simplificado (57), CT-e OS 67 e MDF-e 58 vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada
-    informa a entrada do módulo do serviço (`servico=SERVICO`), nunca namespace, elemento ou action soltos."""
+    """CT-e 57, CT-e Simplificado (57), CT-e OS 67, MDF-e 58, BP-e 63 (normal, TM e TA), NF3e 66 e os DF-e do núcleo comum (NFCom 62, NFAg 75,
+    NFGás 76) vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada informa a entrada do serviço
+    (`servico=`, do módulo ou do perfil do documento), nunca namespace, elemento ou action soltos."""
     chamadores: dict[str, set[str]] = {}
     for relativo, arvore in _arvores():
         for no in ast.walk(arvore):
@@ -273,6 +274,10 @@ def test_as_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
         "cteos/transmissao.py",
         "ctesimp/transmissao.py",
         "mdfe/transmissao.py",
+        "bpe/transmissao.py",
+        "dfe_servicos/servico.py",
+        "contingencia/transmissao.py",
+        "nf3e/transmissao.py",
     }
     for relativo, palavras in chamadores.items():
         assert "servico" in palavras, relativo
@@ -296,7 +301,10 @@ _ENVELOPADORES = {"chamar", "envelopar", "desenvelopar"}
 _LITERAL_DE_ENVELOPE = re.compile(
     r"^(http://www\.portalfiscal\.inf\.br/(nfe|cte|mdfe)/wsdl/.*|(nfe|cte|mdfe)(DadosMsg|DadosMsgZip|ResultMsg))$"
 )
-_FORA_DO_ESCOPO = ("nfse/",)  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
+_FORA_DO_ESCOPO = (
+    "nfse/",  # NFS-e (REST e ABRASF) tem envelope próprio, fora deste registro.
+    "integra_contador/",  # REST do Serpro (ADR 0042): `SERVICO` é um `catalogo.Servico`, não um `servicos_soap`.
+)
 
 
 def _arvores_do_autorizador():

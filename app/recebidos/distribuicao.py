@@ -129,6 +129,8 @@ class Motor:
     ler: Callable[[bytes], Conteudo]
     cstat_consumo_indevido: str
     espera_consumo_indevido: timedelta
+    #: Nome do leiaute quando o `TCnpj` do pedido ainda é só numérico (`None`: CNPJ alfanumérico aceito).
+    leiaute_cnpj_numerico: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +176,7 @@ async def ler_controle(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeC
         select(DistribuicaoDfeControle).where(
             DistribuicaoDfeControle.tenant_id == escopo.tenant_id,
             DistribuicaoDfeControle.documento == escopo.modelo,
+            DistribuicaoDfeControle.tipo_interessado == escopo.tipo,
             DistribuicaoDfeControle.cnpj == escopo.cnpj,
             DistribuicaoDfeControle.ambiente == escopo.ambiente,
         )
@@ -188,6 +191,7 @@ async def _controle_ou_novo(sessao: AsyncSession, escopo: Escopo) -> Distribuica
     novo = DistribuicaoDfeControle(
         tenant_id=escopo.tenant_id,
         documento=escopo.modelo,
+        tipo_interessado=escopo.tipo,
         cnpj=escopo.cnpj,
         ambiente=escopo.ambiente,
         ultimo_nsu=NSU_ZERO,
@@ -272,6 +276,7 @@ async def _gravar(
                 select(DistribuicaoDfeDocumento.nsu).where(
                     DistribuicaoDfeDocumento.tenant_id == escopo.tenant_id,
                     DistribuicaoDfeDocumento.documento == escopo.modelo,
+                    DistribuicaoDfeDocumento.tipo_interessado == escopo.tipo,
                     DistribuicaoDfeDocumento.cnpj == escopo.cnpj,
                     DistribuicaoDfeDocumento.ambiente == escopo.ambiente,
                     DistribuicaoDfeDocumento.nsu.in_(
@@ -292,6 +297,7 @@ async def _gravar(
             DistribuicaoDfeDocumento(
                 tenant_id=escopo.tenant_id,
                 documento=escopo.modelo,
+                tipo_interessado=escopo.tipo,
                 cnpj=escopo.cnpj,
                 ambiente=escopo.ambiente,
                 nsu=documento.nsu,
@@ -330,7 +336,12 @@ async def sincronizar(
     nsu: str | None = None,
 ) -> ResumoSincronizacao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou."""
-    await travar(sessao, escopo.tenant_id, f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}")
+    # Sem o tipo na chave: 11 ou 14 posições já separam CPF de CNPJ, e worker da versão anterior trava na mesma.
+    await travar(
+        sessao,
+        escopo.tenant_id,
+        f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}",
+    )
     estado = await _controle_ou_novo(sessao, escopo)
     espera = estado.proxima_consulta_em
     if (

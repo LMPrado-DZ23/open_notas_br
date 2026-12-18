@@ -1,0 +1,7740 @@
+{
+ "cclass": {
+  "nfag": {
+   "0601001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Água",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "060",
+    "tipo_servico": "1"
+   },
+   "0601002": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Esgoto",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "060",
+    "tipo_servico": "1"
+   },
+   "0601003": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Resíduos",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "060",
+    "tipo_servico": "1"
+   },
+   "0611001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Serviços Acessórios Água",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "061",
+    "tipo_servico": "3"
+   },
+   "0611002": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Serviços Acessórios Esgoto",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "061",
+    "tipo_servico": "3"
+   },
+   "0621001": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Serviços de Terceiros",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "062",
+    "tipo_servico": "0"
+   },
+   "0631001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Demais Receitas do Contrato de Concessão",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "063",
+    "tipo_servico": "0"
+   },
+   "0641001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Outros Serviços",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "064",
+    "tipo_servico": "3"
+   },
+   "0651001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Multa",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "065",
+    "tipo_servico": "0"
+   },
+   "0651002": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Juros",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "065",
+    "tipo_servico": "0"
+   },
+   "0651003": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Correção Monetária",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "065",
+    "tipo_servico": "0"
+   },
+   "0651004": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Outros acréscimos",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "065",
+    "tipo_servico": "0"
+   },
+   "0701001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Parcelamento",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "070",
+    "tipo_servico": "0"
+   },
+   "0801001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Subvenção econômica/Subsidio",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "080",
+    "tipo_servico": "0"
+   },
+   "0801002": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Cobranças de taxas especiais",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "080",
+    "tipo_servico": "0"
+   },
+   "0801003": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Outras Cobranças",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "080",
+    "tipo_servico": "0"
+   },
+   "0801004": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Cobranças Retroativas de Reajuste de Tarifa",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "080",
+    "tipo_servico": "0"
+   },
+   "0801005": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Multa por infração",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "080",
+    "tipo_servico": "0"
+   },
+   "0921001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Faturamento Conjunto",
+    "fat_agregado": false,
+    "fat_conjunto": true,
+    "grupo": "092",
+    "tipo_servico": "0"
+   },
+   "0931001": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Faturamento Agregado",
+    "fat_agregado": true,
+    "fat_conjunto": false,
+    "grupo": "093",
+    "tipo_servico": "0"
+   },
+   "5901001": {
+    "cbs_zero": false,
+    "deducao": true,
+    "descricao": "Descontos incondicionais",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "590",
+    "tipo_servico": "0"
+   },
+   "5901002": {
+    "cbs_zero": false,
+    "deducao": true,
+    "descricao": "Descontos condicionais",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "590",
+    "tipo_servico": "0"
+   },
+   "5901003": {
+    "cbs_zero": false,
+    "deducao": true,
+    "descricao": "Subvenção econômica/Subsidio",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "590",
+    "tipo_servico": "0"
+   },
+   "5901004": {
+    "cbs_zero": false,
+    "deducao": true,
+    "descricao": "Outras Deduções",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "590",
+    "tipo_servico": "0"
+   },
+   "5901005": {
+    "cbs_zero": false,
+    "deducao": true,
+    "descricao": "Desconto em Faturamento Conjunto",
+    "fat_agregado": false,
+    "fat_conjunto": false,
+    "grupo": "590",
+    "tipo_servico": "0"
+   }
+  },
+  "nfcom": {
+   "0100101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Assinatura de serviços de telefonia",
+    "fat_centralizado": false,
+    "grupo": "010",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0100201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Assinatura de serviços de comunicação de dados",
+    "fat_centralizado": false,
+    "grupo": "010",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0100301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Assinatura de serviços de TV por Assinatura",
+    "fat_centralizado": false,
+    "grupo": "010",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0100401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Assinatura de serviços de comunicação multimídia",
+    "fat_centralizado": false,
+    "grupo": "010",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0200101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Habilitação de serviços de telefonia",
+    "fat_centralizado": false,
+    "grupo": "020",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0200201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Habilitação de serviços de comunicação de dados",
+    "fat_centralizado": false,
+    "grupo": "020",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0200301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Habilitação de TV por Assinatura",
+    "fat_centralizado": false,
+    "grupo": "020",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0300101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Chamadas locais",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300102": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Chamadas longa distância nacional",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300103": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Chamadas longa distância  internacionais",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300104": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Chamadas originadas em Roaming",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300105": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Chamadas recebidas em Roaming",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300106": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Adicional de chamada",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300107": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Números Especiais (0300/0500/0600/0800/etc.)",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300108": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Mensagem SMS",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300109": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Mensagem MMS",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Comunicação de dados",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Pay-per-view (programação TV)",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0300401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Medido - Comunicação multimidia",
+    "fat_centralizado": false,
+    "grupo": "030",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0400101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Não Medido - Telefonia",
+    "fat_centralizado": false,
+    "grupo": "040",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0400201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Não Medido - Comunicação de dados",
+    "fat_centralizado": false,
+    "grupo": "040",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0400301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Não Medido - TV por Assinatura",
+    "fat_centralizado": false,
+    "grupo": "040",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0400401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Não Medido - Provimento à internet",
+    "fat_centralizado": false,
+    "grupo": "040",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0400501": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço Não Medido - Comunicação multimídia",
+    "fat_centralizado": false,
+    "grupo": "040",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0450101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviços Combinados (dados, voz, mensagens e outros)",
+    "fat_centralizado": false,
+    "grupo": "045",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0500101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cartão Telefônico - Telefonia Fixa",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500102": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Carga / Recarga de Créditos - Telefonia Fixa",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Carga / Recarga de Créditos - Telefonia Móvel",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Carga / Recarga de Créditos - Serviço de Comunicação Multimídia",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Carga / Recarga de Créditos - TV por assinatura",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500501": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Recarga de Créditos - Antecipação",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0500601": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Repasse de Pré-pago",
+    "fat_centralizado": false,
+    "grupo": "050",
+    "pre_pago": true,
+    "tipo_servico": "0"
+   },
+   "0600101": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Facilidades Adicionais (identificador, caixa postal, não-perturbe, etc)",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0600201": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Streaming de vídeo e audio",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0600301": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Serviço de Rastreamento",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0600401": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Veiculação de publicidade e propaganda em qualquer meio",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0600402": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Veiculação de publicidade por rádio e TV de recepção livre e gratuita",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0600501": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Outros Serviços (substituição de número, troca de aparelho, instalação, software, visita técnica, etc.)",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "0600601": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Outros serviços de valor adicionado",
+    "fat_centralizado": false,
+    "grupo": "060",
+    "pre_pago": false,
+    "tipo_servico": "3"
+   },
+   "0700101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Interconexão",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0700201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Roaming",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0700301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Exploração Industrial de Linha Dedicada - EILD",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0700401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Lançamento de ICMS proporcional às saídas isentas, não tributadas ou com redução de base de cálculo (§ 1º, Cláusula terceira, Convênio ICMS 17/2013)",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "0700501": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Lançamento de ICMS proporcional às cessões de meio destinadas a consumo próprio (§ 1º Cláusula terceira, Convênio ICMS 17/2013)",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "0700601": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Lançamento de ICMS complementar, na condição de responsável tributário",
+    "fat_centralizado": false,
+    "grupo": "070",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "0800101": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Aparelho telefônico",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800201": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Aparelho Identificador de chamadas",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800301": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Modem",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800401": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Rack",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800501": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Sala/Recinto",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800601": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Roteador",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800701": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Servidor",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800801": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Multiplexador",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0800901": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Decodificador/Conversor",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0801001": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Outros equipamentos",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0801101": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Fibra apagada",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0801201": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Capacidade Satelital",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0801301": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Antenas",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "0801401": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Dutos e Postes",
+    "fat_centralizado": false,
+    "grupo": "080",
+    "pre_pago": false,
+    "tipo_servico": "1"
+   },
+   "1000101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de seguros",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de parcelamento",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de juros de mora",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de multa de mora",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000402": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de multa por descumprimento de contrato (fidelização)",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000501": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de conta de meses anteriores",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000601": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Correção monetária",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000701": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Taxas",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1000801": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Adiantamento relativo a serviços de comunicação por radiodifusão de recepção livre e gratuita",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "3"
+   },
+   "1000901": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança por venda de mercadorias",
+    "fat_centralizado": false,
+    "grupo": "100",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "1100101": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de Serviços de Terceiros",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100201": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de Seguros",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100301": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de Juros de Mora",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100401": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de Multa de Mora",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100501": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança de Conta de meses anteriores",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100601": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Correção Monetária",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100701": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Doações",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100801": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança por disponibilização de equipamentos",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1100901": {
+    "cbs_zero": true,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Cobrança por venda de mercadorias",
+    "fat_centralizado": false,
+    "grupo": "110",
+    "pre_pago": false,
+    "tipo_servico": "2"
+   },
+   "1200101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": false,
+    "descricao": "Item lançado em outra NFCom - Cobrança centralizada",
+    "fat_centralizado": true,
+    "grupo": "120",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "1300101": {
+    "cbs_zero": false,
+    "cofaturamento": true,
+    "deducao": false,
+    "descricao": "Item lançado em outra NFCom - Cobrança por cofaturamento",
+    "fat_centralizado": false,
+    "grupo": "130",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "5900101": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": true,
+    "descricao": "Dedução relativa a impugnação de serviços",
+    "fat_centralizado": false,
+    "grupo": "590",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "5900201": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": true,
+    "descricao": "Dedução referente ajuste de conta",
+    "fat_centralizado": false,
+    "grupo": "590",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "5900301": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": true,
+    "descricao": "Dedução relativa à multa pela interrupção de fornecimento",
+    "fat_centralizado": false,
+    "grupo": "590",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "5900401": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": true,
+    "descricao": "Dedução por pagamento em duplicidade",
+    "fat_centralizado": false,
+    "grupo": "590",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   },
+   "5900501": {
+    "cbs_zero": false,
+    "cofaturamento": false,
+    "deducao": true,
+    "descricao": "Outras deduções",
+    "fat_centralizado": false,
+    "grupo": "590",
+    "pre_pago": false,
+    "tipo_servico": "0"
+   }
+  },
+  "nfgas": {
+   "0100101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - termo fixo",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - demanda",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100104": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - sobre demanda (PGU)",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100105": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - subvenção Tarifária",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100106": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - consumo mínimo",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0100199": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Gas natural - demais",
+    "fat_agregado": false,
+    "grupo": "010",
+    "tipo_servico": "1"
+   },
+   "0110101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - termo fixo",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - demanda",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110104": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - sobre demanda (PGU)",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110105": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - Subvenção Tarifária",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110106": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - consumo mínimo",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0110199": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Biometano - demais",
+    "fat_agregado": false,
+    "grupo": "011",
+    "tipo_servico": "1"
+   },
+   "0200101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Uso do Sistema de Distribuição / Movimentação (TUSD | TMOV)",
+    "fat_agregado": false,
+    "grupo": "020",
+    "tipo_servico": "1"
+   },
+   "0200102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Uso do Sistema de Distribuição / Movimentação (TUSD | TMOV) - sobre demanda",
+    "fat_agregado": false,
+    "grupo": "020",
+    "tipo_servico": "1"
+   },
+   "0200103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Reserva de capacidade",
+    "fat_agregado": false,
+    "grupo": "020",
+    "tipo_servico": "1"
+   },
+   "0200104": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Compromisso Mínimo de Capacidade",
+    "fat_agregado": false,
+    "grupo": "020",
+    "tipo_servico": "1"
+   },
+   "0200199": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Demais serviços de distribuição",
+    "fat_agregado": false,
+    "grupo": "020",
+    "tipo_servico": "1"
+   },
+   "0210101": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Serviços correlatos",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "3"
+   },
+   "0210102": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Serviços acessórios",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "3"
+   },
+   "0210103": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Serviços atípicos",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "2"
+   },
+   "0210104": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Comissionamento de rede interna",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "2"
+   },
+   "0210105": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Participação financeira",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "2"
+   },
+   "0210199": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Demais serviços",
+    "fat_agregado": false,
+    "grupo": "021",
+    "tipo_servico": "2"
+   },
+   "0300101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Quantidade mímina não retirada (Take or pay)",
+    "fat_agregado": false,
+    "grupo": "030",
+    "tipo_servico": "1"
+   },
+   "0300102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Compromisso mínimo de capacidade (Ship or pay)",
+    "fat_agregado": false,
+    "grupo": "030",
+    "tipo_servico": "1"
+   },
+   "0300103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Penalidade por desvio de programação a maior",
+    "fat_agregado": false,
+    "grupo": "030",
+    "tipo_servico": "1"
+   },
+   "0300104": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Penalidade por desvio de programação a menor",
+    "fat_agregado": false,
+    "grupo": "030",
+    "tipo_servico": "1"
+   },
+   "0300199": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Demais penalidades",
+    "fat_agregado": false,
+    "grupo": "030",
+    "tipo_servico": "3"
+   },
+   "0600101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Fatura agregadora",
+    "fat_agregado": true,
+    "grupo": "060",
+    "tipo_servico": "0"
+   },
+   "0700101": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Segunda via de fatura",
+    "fat_agregado": false,
+    "grupo": "070",
+    "tipo_servico": "0"
+   },
+   "0700102": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Ajuste de conta positivo",
+    "fat_agregado": false,
+    "grupo": "070",
+    "tipo_servico": "0"
+   },
+   "0700199": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Demais Cobranças",
+    "fat_agregado": false,
+    "grupo": "070",
+    "tipo_servico": "0"
+   },
+   "0710101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Cobrança de Multa de Mora",
+    "fat_agregado": false,
+    "grupo": "071",
+    "tipo_servico": "0"
+   },
+   "0710102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Cobrança de Juros de Mora",
+    "fat_agregado": false,
+    "grupo": "071",
+    "tipo_servico": "0"
+   },
+   "0710103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Correção Monetária",
+    "fat_agregado": false,
+    "grupo": "071",
+    "tipo_servico": "0"
+   },
+   "0720101": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Juros sobre parcelamento",
+    "fat_agregado": false,
+    "grupo": "072",
+    "tipo_servico": "0"
+   },
+   "0720102": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Multa parcelamento",
+    "fat_agregado": false,
+    "grupo": "072",
+    "tipo_servico": "0"
+   },
+   "0720103": {
+    "cbs_zero": false,
+    "deducao": false,
+    "descricao": "Correção Monetária parcelamento",
+    "fat_agregado": false,
+    "grupo": "072",
+    "tipo_servico": "0"
+   },
+   "0730101": {
+    "cbs_zero": true,
+    "deducao": false,
+    "descricao": "Parcelamento valor principal",
+    "fat_agregado": false,
+    "grupo": "073",
+    "tipo_servico": "0"
+   },
+   "5001001": {
+    "cbs_zero": true,
+    "deducao": true,
+    "descricao": "Ajuste de conta negativo",
+    "fat_agregado": false,
+    "grupo": "500",
+    "tipo_servico": "0"
+   },
+   "5001002": {
+    "cbs_zero": true,
+    "deducao": true,
+    "descricao": "Recuperação quantidade paga não retirada (TOP)",
+    "fat_agregado": false,
+    "grupo": "500",
+    "tipo_servico": "0"
+   },
+   "5001003": {
+    "cbs_zero": true,
+    "deducao": true,
+    "descricao": "Dedução de pagamento antecipado",
+    "fat_agregado": false,
+    "grupo": "500",
+    "tipo_servico": "0"
+   },
+   "5001004": {
+    "cbs_zero": true,
+    "deducao": true,
+    "descricao": "Dedução por pagamento em duplicidade",
+    "fat_agregado": false,
+    "grupo": "500",
+    "tipo_servico": "0"
+   },
+   "5001099": {
+    "cbs_zero": true,
+    "deducao": true,
+    "descricao": "Outras deduções",
+    "fat_agregado": false,
+    "grupo": "500",
+    "tipo_servico": "0"
+   }
+  }
+ },
+ "classificacoes": [
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "000001",
+   "cst": "000",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cte",
+    "cteos",
+    "dir",
+    "duimp",
+    "nf3e",
+    "nfag",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Situações tributadas integralmente pelo IBS e CBS.",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "000002",
+   "cst": "000",
+   "documentos": [
+    "nfsvia"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exploração de via",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": true,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "000003",
+   "cst": "000",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime automotivo - projetos incentivados (art. 311)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": true,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "000004",
+   "cst": "000",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime automotivo - projetos incentivados (art. 312)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "000005",
+   "cst": "000",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Operação com EAC destinado à mistura com gasolina A, mas com saída do biocombustível com destinação diversa",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "000006",
+   "cst": "000",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Situações tributadas integralmente pelo IBS e CBS.realizadas por autônomo",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 9,
+   "codigo": "010001",
+   "cst": "010",
+   "documentos": [
+    "dere",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações do FGTS não realizadas pela Caixa Econômica Federal",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "010002",
+   "cst": "010",
+   "documentos": [
+    "dere",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Operações do serviço financeiro",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "011001",
+   "cst": "011",
+   "documentos": [
+    "dere"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Planos de assistência funerária.",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "011002",
+   "cst": "011",
+   "documentos": [
+    "dere"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Planos de assistência à saúde",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "011003",
+   "cst": "011",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Intermediação de planos de assistência à saúde",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "011004",
+   "cst": "011",
+   "documentos": [
+    "dere"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Concursos e prognósticos",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "011005",
+   "cst": "011",
+   "documentos": [
+    "dere"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Planos de assistência à saúde de animais domésticos",
+   "pRedCBS_ppm": 300000,
+   "pRedIBS_ppm": 300000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 3,
+   "codigo": "200001",
+   "cst": "200",
+   "documentos": [
+    "cte",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Serviços de transporte de bens até as zonas de processamento de exportação e bens exportados a partir das zonas de processamento de exportação",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200002",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento ou importação para produtor rural não contribuinte ou TAC",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200003",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Vendas de produtos destinados à alimentação humana (Anexo I)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200004",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de dispositivos médicos (Anexo XII)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200005",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de dispositivos médicos para órgãos da administração pública e entidades de saúde imunes (Anexo IV)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200006",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Situação de emergência de saúde pública reconhecida pelo Poder público",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200007",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência (Anexo XIII)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200008",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência adquiridos por órgãos da administração pública (Anexo V)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200009",
+   "cst": "200",
+   "documentos": [
+    "dir",
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos medicamentos registrados na Anvisa",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200010",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos medicamentos registrados na Anvisa, adquiridos por órgãos da administração pública",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200011",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento das composições para nutrição enteral e parenteral quando adquiridas por órgãos da administração pública (Anexo VI)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200012",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Situação de emergência de saúde pública reconhecida pelo Poder público",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200013",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de tampões higiênicos, absorventes higiênicos internos ou externos",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200014",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos produtos hortícolas, frutas e ovos (Anexo XV) ",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200015",
+   "cst": "200",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Venda de automóveis de passageiros de fabricação nacional adquiridos por motoristas profissionais ou pessoas com deficiência",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "200016",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Prestação de serviços de pesquisa e desenvolvimento por Instituição Científica, Tecnológica e de Inovação (ICT)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "200017",
+   "cst": "200",
+   "documentos": [
+    "dere",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações relacionadas ao FGTS",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "200018",
+   "cst": "200",
+   "documentos": [
+    "dere"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações de resseguro e retrocessão",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "200019",
+   "cst": "200",
+   "documentos": [
+    "dere",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Importador dos serviços financeiros contribuinte",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200020",
+   "cst": "200",
+   "documentos": [
+    "cte",
+    "nf3e",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operação praticada por sociedades cooperativas optantes por regime específico do IBS e CBS",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200021",
+   "cst": "200",
+   "documentos": [
+    "bpetm",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Serviços de transporte público coletivo de passageiros ferroviário e hidroviário",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200022",
+   "cst": "200",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operação originada fora da ZFM que destine bem material industrializado a contribuinte estabelecido na ZFM",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200023",
+   "cst": "200",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operação realizada por indústria incentivada que destine bem material intermediário para outra indústria incentivada na ZFM",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200024",
+   "cst": "200",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operação originada fora das Áreas de Livre Comércio destinadas a contribuinte estabelecido nas Áreas de Livre Comércio",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200025",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos serviços de educação relacionados ao Programa Universidade para Todos (Prouni)",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 9,
+   "codigo": "200026",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Locação de imóveis localizados nas zonas reabilitadas",
+   "pRedCBS_ppm": 800000,
+   "pRedIBS_ppm": 800000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200027",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações de locação, cessão onerosa e arrendamento de bens imóveis",
+   "pRedCBS_ppm": 700000,
+   "pRedIBS_ppm": 700000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200028",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos serviços de educação (Anexo II)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200029",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos serviços de saúde humana (Anexo III)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200030",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Venda dos dispositivos médicos  (Anexo IV)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200031",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos dispositivos de acessibilidade próprios para pessoas com deficiência (Anexo V) ",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200032",
+   "cst": "200",
+   "documentos": [
+    "dir",
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos medicamentos registrados na Anvisa ou produzidos por farmácias de manipulação, ressalvados os medicamentos sujeitos à alíquota zero",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200033",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento das composições para nutrição enteral e parenteral (Anexo VI)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200034",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos alimentos destinados ao consumo humano (Anexo VII)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200035",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos produtos de higiene pessoal e limpeza (Anexo VIII)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200036",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de produtos agropecuários, aquícolas, pesqueiros, florestais e extrativistas vegetais in natura",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200037",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de serviços ambientais de conservação ou recuperação da vegetação nativa",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200038",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos insumos agropecuários e aquícolas (Anexo IX)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200039",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento dos bens e serviços relacionados com produções nacionais artísticas, culturais, de eventos, jornalísticas e audiovisuais (Anexo X)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200040",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de serviços de comunicação institucional à administração pública",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200041",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de serviço de educação desportiva (art. 141. I)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200042",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de serviço de gestão e exploração do desporto (art. 141. II)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200043",
+   "cst": "200",
+   "documentos": [
+    "duimp",
+    "nfcom",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento à administração pública dos serviços e dos bens relativos à soberania (Anexo XI)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200044",
+   "cst": "200",
+   "documentos": [
+    "nfcom",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações e prestações de serviços de segurança da informação e segurança cibernética desenv por sociedade que tenha sócio brasileiro (Anexo XI)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200045",
+   "cst": "200",
+   "documentos": [
+    "nfabi",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações relacionadas a projetos de reabilitação urbana de zonas históricas e de áreas críticas de recuperação e reconversão urbanística",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200046",
+   "cst": "200",
+   "documentos": [
+    "nfabi",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações com bens imóveis",
+   "pRedCBS_ppm": 500000,
+   "pRedIBS_ppm": 500000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200047",
+   "cst": "200",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Bares e Restaurantes",
+   "pRedCBS_ppm": 400000,
+   "pRedIBS_ppm": 400000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200048",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Hotelaria, Parques de Diversão e Parques Temáticos",
+   "pRedCBS_ppm": 400000,
+   "pRedIBS_ppm": 400000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200049",
+   "cst": "200",
+   "documentos": [
+    "bpe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Transporte coletivo de passageiros rodoviário, ferroviário e hidroviário",
+   "pRedCBS_ppm": 400000,
+   "pRedIBS_ppm": 400000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200050",
+   "cst": "200",
+   "documentos": [
+    "bpeta",
+    "cte",
+    "cteos"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Serviços de transporte aéreo regional coletivo de passageiros ou de carga",
+   "pRedCBS_ppm": 400000,
+   "pRedIBS_ppm": 400000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200051",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Agências de Turismo",
+   "pRedCBS_ppm": 400000,
+   "pRedIBS_ppm": 400000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200052",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Prestação de serviços de profissões intelectuais",
+   "pRedCBS_ppm": 300000,
+   "pRedIBS_ppm": 300000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "200053",
+   "cst": "200",
+   "documentos": [
+    "dir",
+    "duimp",
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento de medicamentos registrados na Anvisa, quando  classificados como soros ou vacinas",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": true,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "200054",
+   "cst": "200",
+   "documentos": [
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento de bem material pela cooperativa de produção agropecuária a associado não sujeito ao regime regular do IBS e da CBS",
+   "pRedCBS_ppm": 1000000,
+   "pRedIBS_ppm": 1000000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200055",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento dos serviços com redução de alíquota de 60% realizado por autônomo",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 1,
+   "codigo": "200056",
+   "cst": "200",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento dos serviços com redução de alíquota de 30% realizado por autônomo",
+   "pRedCBS_ppm": 300000,
+   "pRedIBS_ppm": 300000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "220001",
+   "cst": "220",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "2026-01-01",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Incorporação imobiliária submetida ao regime especial de tributação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "220002",
+   "cst": "220",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "2026-01-01",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Incorporação imobiliária submetida ao regime especial de tributação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "220003",
+   "cst": "220",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "2026-01-01",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Alienação de imóvel decorrente de parcelamento do solo",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "221001",
+   "cst": "221",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Locação, cessão onerosa ou arrendamento de bem imóvel com alíquota sobre a receita bruta",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "221002",
+   "cst": "221",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Incorporação imobiliária submetida ao regime especial de tributação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "221003",
+   "cst": "221",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Incorporação imobiliária submetida ao regime especial de tributação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "221004",
+   "cst": "221",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Alienação de imóvel decorrente de parcelamento do solo",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 2,
+   "TipoRbSn": 5,
+   "codigo": "222001",
+   "cst": "222",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cteos"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Transporte internacional de passageiros, caso os trechos de ida e volta sejam vendidos em conjunto",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "400001",
+   "cst": "400",
+   "documentos": [
+    "bpe",
+    "bpetm",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de serviços de transporte público coletivo de passageiros rodoviário e metroviário",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "400002",
+   "cst": "400",
+   "documentos": [
+    "cteos"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento de serviços de transporte público coletivo de passageiros rodoviário e metroviário com medição por quilômetro rodado",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "400003",
+   "cst": "400",
+   "documentos": [
+    "dir",
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Bagagens",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "400004",
+   "cst": "400",
+   "documentos": [
+    "dir",
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Remessas internacionais",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410001",
+   "cst": "410",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cte",
+    "cteos",
+    "duimp",
+    "nf3e",
+    "nfabi",
+    "nfag",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de bonificações quando constem no documento fiscal e que não dependam de evento posterior",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410002",
+   "cst": "410",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Transferências entre estabelecimentos pertencentes ao mesmo contribuinte",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 1,
+   "TipoRbSn": 0,
+   "codigo": "410003",
+   "cst": "410",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cte",
+    "cteos",
+    "dere",
+    "dir",
+    "duimp",
+    "nf3e",
+    "nfabi",
+    "nfag",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Doações e amostras grátis sem contraprestação em benefício do doador",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 3,
+   "codigo": "410004",
+   "cst": "410",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cte",
+    "cteos",
+    "nf3e",
+    "nfcom",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exportações de bens e serviços",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410005",
+   "cst": "410",
+   "documentos": [
+    "nfag",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos realizados pela União, pelos Estados, pelo Distrito Federal e pelos Municípios",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410006",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos realizados por entidades religiosas e templos de qualquer culto",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410007",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos realizados por partidos políticos, entidades sindicais e instituições de educação e de assistência social",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "410008",
+   "cst": "410",
+   "documentos": [
+    "dir",
+    "duimp",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos de livros, jornais, periódicos e do papel destinado a sua impressão",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "410009",
+   "cst": "410",
+   "documentos": [
+    "dir",
+    "duimp",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos de fonogramas e videofonogramas musicais produzidos no Brasil",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "410010",
+   "cst": "410",
+   "documentos": [
+    "dere",
+    "nfcom",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos de serviço de comunicação nas modalidades de radiodifusão sonora e de sons e imagens de recepção livre e gratuita",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "410011",
+   "cst": "410",
+   "documentos": [],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimentos de ouro, quando definido em lei como ativo financeiro ou instrumento cambial",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410012",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de condomínio edilício não optante pelo regime regular",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 3,
+   "codigo": "410013",
+   "cst": "410",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exportações de combustíveis",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410014",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento de produtor rural não contribuinte",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410015",
+   "cst": "410",
+   "documentos": [
+    "cte",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento por transportador autônomo não contribuinte",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": true,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410016",
+   "cst": "410",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fornecimento ou aquisição de resíduos sólidos",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410017",
+   "cst": "410",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Aquisição de bem móvel com crédito presumido sob condição de revenda realizada",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410018",
+   "cst": "410",
+   "documentos": [
+    "dere",
+    "nfabi"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações relacionadas aos fundos garantidores e executores de políticas públicas",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410019",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exclusão da gorjeta na base de cálculo no fornecimento de alimentação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410020",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exclusão do valor de intermediação na base de cálculo no fornecimento de alimentação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410021",
+   "cst": "410",
+   "documentos": [
+    "nf3e"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Contribuição de que trata o art. 149-A da Constituição Federal",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410022",
+   "cst": "410",
+   "documentos": [
+    "nfabi",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Consolidação da propriedade do bem pelo credor\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410023",
+   "cst": "410",
+   "documentos": [
+    "nfabi",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Alienação de bens móveis ou imóveis que tenham sido objeto de garantia em que o prestador da garantia não seja contribuinte\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410024",
+   "cst": "410",
+   "documentos": [
+    "nfabi",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Consolidação da propriedade do bem pelo grupo de consórcio\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410025",
+   "cst": "410",
+   "documentos": [
+    "nfabi",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Alienação de bem que tenha sido objeto de garantia em que o prestador da garantia não seja contribuinte\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": true,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 1,
+   "TipoRbSn": 0,
+   "codigo": "410026",
+   "cst": "410",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "cte",
+    "cteos",
+    "dere",
+    "nf3e",
+    "nfabi",
+    "nfag",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Doações e amostras grátis com anulação de crédito",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 3,
+   "codigo": "410027",
+   "cst": "410",
+   "documentos": [
+    "cte",
+    "cteos",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Exportação de serviço ou de bem imaterial",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410028",
+   "cst": "410",
+   "documentos": [],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Operações com bens imóveis realizadas por pessoas físicas não consideradas contribuintes",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410029",
+   "cst": "410",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Operações acobertadas somente pelo ICMS",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": true,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410030",
+   "cst": "410",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Estorno de crédito por perecimento, deteriorização, roubo, furto ou extravio.",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "410031",
+   "cst": "410",
+   "documentos": [
+    "nf3e",
+    "nfag",
+    "nfcom",
+    "nfe",
+    "nfgas"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Fornecimento em período anterior ao início de vigência de incidências de CBS e IBS",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410032",
+   "cst": "410",
+   "documentos": [
+    "nf3e",
+    "nfag",
+    "nfcom",
+    "nfgas"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Tributos incidentes na operação que não integram a base de cálculo do IBS e da CBS",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410033",
+   "cst": "410",
+   "documentos": [
+    "nfabi",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Operações de Fundos de Investimento Imobiliário (FII) e Fundos de Investimento nas Cadeias Produtivas do Agronegócio (Fiagro)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410034",
+   "cst": "410",
+   "documentos": [],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Operações de fundos de investimento",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "410035",
+   "cst": "410",
+   "documentos": [
+    "cte",
+    "cteos",
+    "nfce",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimento realizado por nanoempreendedor",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410036",
+   "cst": "410",
+   "documentos": [
+    "nf3e",
+    "nfag",
+    "nfcom",
+    "nfgas"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Descontos financeiros em nota fatura",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410037",
+   "cst": "410",
+   "documentos": [
+    "dir",
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Importação de bens materiais sem incidência de IBS e CBS",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "410999",
+   "cst": "410",
+   "documentos": [
+    "bpe",
+    "bpeta",
+    "bpetm",
+    "cte",
+    "cteos",
+    "dir",
+    "duimp",
+    "nf3e",
+    "nfabi",
+    "nfag",
+    "nfce",
+    "nfcom",
+    "nfe",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações não onerosas sem previsão de tributação, não especificadas anteriormente",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "510001",
+   "cst": "510",
+   "documentos": [
+    "duimp",
+    "nf3e",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Operações, sujeitas a diferimento, com energia elétrica, relativas à importação, geração, comercialização, distribuição e transmissão",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "515001",
+   "cst": "515",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Operações, sujeitas a diferimento, com insumos agropecuários e aquícolas (Anexo IX)",
+   "pRedCBS_ppm": 600000,
+   "pRedIBS_ppm": 600000
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550001",
+   "cst": "550",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exportações de bens materiais",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550002",
+   "cst": "550",
+   "documentos": [
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime de Trânsito",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550003",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regimes de Depósito  (art. 85)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550004",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regimes de Depósito (art. 87)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550005",
+   "cst": "550",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regimes de Depósito (art. 87, Parágrafo único)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550006",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regimes de Permanência Temporária com suspensão total",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550007",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regimes de Aperfeiçoamento (Recof)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550008",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Importação de bens para o Regime de Repetro-Temporário",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550009",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "GNL-Temporário",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550010",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Repetro-Permanente",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550011",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Repetro-Industrialização",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550012",
+   "cst": "550",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Repetro-Nacional",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550013",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Repetro-Entreposto",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550014",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Zona de Processamento de Exportação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550015",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime Tributário para Incentivo à Modernização e à Ampliação da Estrutura Portuária",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550016",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime Especial de Incentivos para o Desenvolvimento da Infraestrutura",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550017",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Regime Tributário para Incentivo à Atividade Econômica Naval",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550018",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Desoneração da aquisição de bens de capital",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550019",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Importação de bem material por indústria incentivada para utilização na ZFM",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550020",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Áreas de livre comércio",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550021",
+   "cst": "550",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Industrialização destinada a exportações\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550022",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regime Especial de Incentivos para a Produção de Hidrogênio de Baixa Emissão de Carbono (Rehidro)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550023",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Operações com hidrocarbonetos líquidos derivados de petróleo não combustíveis ou de gás natural, inclusive nafta",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550024",
+   "cst": "550",
+   "documentos": [
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regime Tributário para Incentivo à Atividade Naval - Renaval (Art. 107, II)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 1,
+   "codigo": "550025",
+   "cst": "550",
+   "documentos": [
+    "duimp"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regime Tributário para Incentivo à Atividade Naval - Renaval (Art. 107, III)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550026",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regimes de admissão temporária com suspensão total do pagamento dos tributos (ZFM)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550027",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regimes de Aperfeiçoamento (Drawback)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "550028",
+   "cst": "550",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Regimes de Aperfeiçoamento (Admissão temporária)",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": true,
+   "TipoDoacao": 0,
+   "TipoRbSn": 4,
+   "codigo": "550029",
+   "cst": "550",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Zona de Processamento de Exportação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": true,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "620001",
+   "cst": "620",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica sobre combustíveis",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": true,
+   "IndMonoVal": true,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "620002",
+   "cst": "620",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica com responsabilidade pela retenção sobre combustíveis",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "620003",
+   "cst": "620",
+   "documentos": [
+    "duimp",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica com responsabilidade de retenção de tributos por terceiros",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": true,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": true,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "620004",
+   "cst": "620",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica sobre mistura de EAC com gasolina A em percentual superior ao obrigatório",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": true,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": true,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "620005",
+   "cst": "620",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica sobre mistura de EAC com gasolina A em percentual inferior ao obrigatório",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": true,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 2,
+   "codigo": "620006",
+   "cst": "620",
+   "documentos": [
+    "nfce",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Tributação monofásica sobre combustíveis cobrada anteriormente",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "620007",
+   "cst": "620",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Perecimento, deteriorização, roubo, furto ou extravio no regime monofásico",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "800001",
+   "cst": "800",
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Fusão, cisão ou incorporação",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "800002",
+   "cst": "800",
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Transferência de crédito do associado, inclusive as cooperativas singulares",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "810001",
+   "cst": "810",
+   "documentos": [
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Crédito presumido sobre o valor apurado nos fornecimentos a partir da ZFM",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "811001",
+   "cst": "811",
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Anulação de Crédito por Saídas Imunes/Isentas\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "811002",
+   "cst": "811",
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Débitos de notas fiscais não processadas na apuração\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "811003",
+   "cst": "811",
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Desenquadramento do Simples Nacional\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "820001",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com informações de fornecimento de serviços de planos de assistência à saúde elencados no art. 234 da Lei Complementar nº214, de 2025",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "820002",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com informações de fornecimento de serviços de planos de assinstência funerária",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "820003",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com informações de fornecimento de serviços de planos de assistência à saúde de animais domésticos",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "820004",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com informações de prestação de serviços de consursos de prognósticos",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "820005",
+   "cst": "820",
+   "documentos": [
+    "nfabi"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com informações de alienação de bens imóveis",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "820006",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Documento com informações de fornecimento de serviços de exploração de via\r\n",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 9,
+   "codigo": "820007",
+   "cst": "820",
+   "documentos": [
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Documento com informações de fornecimento de serviços financeiros",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "820008",
+   "cst": "820",
+   "documentos": [
+    "nf3e",
+    "nfag",
+    "nfcom",
+    "nfgas"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-11-19",
+   "nome": "Documento com informações de fornecimento de serviço continuado, mas com tributação realizada em fatura anterior",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "820009",
+   "cst": "820",
+   "documentos": [
+    "cteos",
+    "nf3e",
+    "nfag",
+    "nfcom",
+    "nfgas",
+    "nfse"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2026-01-01",
+   "nome": "Fornecimentos declarados e tributados em outro documento",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  },
+  {
+   "IndEstornoCred": false,
+   "IndMonoRet": false,
+   "IndMonoRetem": false,
+   "IndMonoVal": false,
+   "IndPbioDiferenca": false,
+   "IndPermiteCredPres": false,
+   "IndTribRegular": false,
+   "TipoDoacao": 0,
+   "TipoRbSn": 0,
+   "codigo": "830001",
+   "cst": "830",
+   "documentos": [
+    "nf3e",
+    "nfe"
+   ],
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Documento com exclusão da BC da CBS e do IBS de energia elétrica fornecida pela distribuidora à UC",
+   "pRedCBS_ppm": 0,
+   "pRedIBS_ppm": 0
+  }
+ ],
+ "concordancia": {
+  "so_calculadora": [
+   "000007",
+   "000008",
+   "000009",
+   "000010",
+   "100001",
+   "300001",
+   "300002",
+   "500001",
+   "500003",
+   "500004",
+   "500007",
+   "500008",
+   "600001",
+   "600002"
+  ],
+  "so_svrs": [],
+  "vigencia_diferente": [
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "000001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "000002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "000003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "000004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "010001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "010002",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "011001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "011002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "011003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "011004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "011005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200006",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200007",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200008",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200009",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200010",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200011",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200012",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200013",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200014",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200015",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200016",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200017",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200018",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200019",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200020",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200021",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200022",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200023",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200024",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200025",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200026",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200027",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200028",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200029",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200030",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200031",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200032",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200033",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200034",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200035",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200036",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200037",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200038",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200039",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200040",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200041",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200042",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200043",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200044",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200045",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200046",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200047",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200048",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200049",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200050",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200051",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "200052",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      "2026-01-01"
+     ]
+    ],
+    "codigo": "220001",
+    "svrs": [
+     "2025-05-05",
+     "2026-01-01"
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      "2026-01-01"
+     ]
+    ],
+    "codigo": "220002",
+    "svrs": [
+     "2025-05-05",
+     "2026-01-01"
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      "2026-01-01"
+     ]
+    ],
+    "codigo": "220003",
+    "svrs": [
+     "2025-05-05",
+     "2026-01-01"
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "221001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "222001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ],
+     [
+      "2027-01-01",
+      ""
+     ]
+    ],
+    "codigo": "400001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410006",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410007",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410008",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410009",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410010",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410011",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410012",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410013",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410014",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410015",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410016",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410017",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410018",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410019",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410020",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410021",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410022",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410023",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410024",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410025",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410026",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410027",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410028",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410029",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410030",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410031",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "410999",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "510001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "515001",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550006",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550007",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550008",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550009",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550010",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550011",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550012",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550013",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550014",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550015",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550016",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550017",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550018",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550019",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550020",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "550021",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "620006",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "800001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "800002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "810001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "811001",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "811002",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "811003",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820002",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820003",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820004",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820005",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820006",
+    "svrs": [
+     "2025-09-30",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820007",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "820008",
+    "svrs": [
+     "2025-11-19",
+     ""
+    ]
+   },
+   {
+    "calculadora": [
+     [
+      "2026-01-01",
+      ""
+     ]
+    ],
+    "codigo": "830001",
+    "svrs": [
+     "2025-05-05",
+     ""
+    ]
+   }
+  ]
+ },
+ "contagens": {
+  "cclass_nfag": 25,
+  "cclass_nfcom": 85,
+  "cclass_nfgas": 46,
+  "cclasstrib": 173,
+  "cst": 18
+ },
+ "credito_presumido": [
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "01",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe",
+    "nfse"
+   ],
+   "ind_dec_pag": true,
+   "tributos": [
+    "cbs",
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "02",
+   "deduz_valor_total": false,
+   "documentos": [
+    "cte",
+    "nfse"
+   ],
+   "ind_dec_pag": true,
+   "tributos": [
+    "cbs",
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "03",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": true,
+   "tributos": [
+    "cbs",
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": true,
+   "cCredPres": "04",
+   "deduz_valor_total": true,
+   "documentos": [
+    "nfe",
+    "nfce"
+   ],
+   "ind_dec_pag": true,
+   "tributos": [
+    "cbs",
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "05",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "cbs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "06",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "cbs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "07",
+   "deduz_valor_total": true,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "08",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "09",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "10",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "cbs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "11",
+   "deduz_valor_total": true,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": false,
+   "apropria_evento": true,
+   "cCredPres": "12",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "ibs"
+   ]
+  },
+  {
+   "apropria_dfe": true,
+   "apropria_evento": false,
+   "cCredPres": "13",
+   "deduz_valor_total": false,
+   "documentos": [
+    "nfe"
+   ],
+   "ind_dec_pag": false,
+   "tributos": [
+    "cbs"
+   ]
+  }
+ ],
+ "cst": [
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "000",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Tributação integral"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "010",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Tributação com alíquotas uniformes"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": true,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "011",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Tributação com alíquotas uniformes reduzidas"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": true,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "200",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Alíquota reduzida"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "220",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Alíquota fixa"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "221",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Alíquota fixa proporcional"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": true,
+   "IndTransferenciaCred": false,
+   "cst": "222",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Redução de Base de Cálculo"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "400",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Isenção"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "410",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Imunidade e não incidência"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": true,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "510",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Diferimento"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": true,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": true,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "515",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Diferimento com redução de alíquota"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "550",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Suspensão"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": true,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "620",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Tributação Monofásica"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": true,
+   "cst": "800",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Transferência de crédito"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": true,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "810",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Ajuste de IBS na ZFM"
+  },
+  {
+   "IndAjusteCompet": true,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "811",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-09-30",
+   "nome": "Ajustes"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": false,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "820",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-01",
+   "nome": "Tributação em documento específico"
+  },
+  {
+   "IndAjusteCompet": false,
+   "IndCredPresIbsZfm": false,
+   "IndDiferimento": false,
+   "IndExigeTrib": true,
+   "IndMonofasica": false,
+   "IndReducaoAliq": false,
+   "IndReducaoBc": false,
+   "IndTransferenciaCred": false,
+   "cst": "830",
+   "fim_vigencia": "",
+   "inicio_vigencia": "2025-05-05",
+   "nome": "Exclusão da Base de Cálculo"
+  }
+ ],
+ "divergencias_da_fonte": [
+  "nfag-cclass.html: colunas da tabela de exportação ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Centralizado'] e da tabela visual ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Agregado']"
+ ],
+ "fonte": "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md)",
+ "gerado_por": "scripts/extrair_tabelas_rtc.py",
+ "sha256": {
+  "cclasstrib.html": "cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568",
+  "credito-presumido.html": "771044240e571ccd9e04eb87a868f1948414f032b98e992464470b9932888c8a",
+  "nfag-cclass.html": "bc51cf78229ec6cb0dafe0f5858cce64c65813b0d271d48e44766204526e5ffe",
+  "nfcom-cclass.html": "aead35e0a633551f6544dd8e13dfa23b2b2a174f820393559107bf510686a16c",
+  "nfgas-cclass.html": "ae2ba9d61a29b081dbe14c2d0f14e3f92dbb17db9a67edb1df7a36255f2cdb63"
+ }
+}

@@ -18,14 +18,16 @@ from zoneinfo import ZoneInfo
 FUSO_BRASILIA = ZoneInfo("America/Sao_Paulo")
 
 
+def em_brasilia(valor: datetime) -> datetime:
+    """O instante no fuso de Brasília; sem fuso, a data e a hora já são as de Brasília."""
+    if valor.tzinfo is None:
+        return valor.replace(tzinfo=FUSO_BRASILIA)
+    return valor.astimezone(FUSO_BRASILIA)
+
+
 def dh_emi(valor: datetime) -> str:
     """`dhEmi` no fuso de Brasília, com o offset que o leiaute espera (`-03:00`)."""
-    local = (
-        valor.astimezone(FUSO_BRASILIA)
-        if valor.tzinfo is not None
-        else valor.replace(tzinfo=FUSO_BRASILIA)
-    )
-    return local.isoformat(timespec="seconds")
+    return em_brasilia(valor).isoformat(timespec="seconds")
 
 
-__all__ = ["FUSO_BRASILIA", "dh_emi"]
+__all__ = ["FUSO_BRASILIA", "dh_emi", "em_brasilia"]

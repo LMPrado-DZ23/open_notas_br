@@ -9,6 +9,8 @@ Regras de negócio que o serviço garante:
   assinar por outra pessoa jurídica se os dois divergirem.
 - **Cancelamento é idempotente por chave.** Segunda chamada no mesmo documento já
   cancelado devolve o estado atual em vez de reenviar evento.
+- **Pedido gravado antes da rede** (`app/nfse/cancelamento_em_voo.py`). Nada fica travado enquanto o autorizador não
+  responde. Se o processo cair depois do cancelamento aceito, a repetição consulta e grava o cancelamento com a prova.
 - **A nota continua guardada.** Cancelar muda status e registra evento; o XML
   autorizado permanece para auditoria — nota cancelada ainda precisa ser
   demonstrável.
@@ -20,7 +22,6 @@ município por `CancelarNfse` (`app/nfse/emissao_municipal.py`), com os códigos
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -35,8 +36,9 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.db.models.enums import AmbienteFiscal, StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
+from app.nfse import cancelamento_em_voo, evento_em_voo
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
@@ -51,7 +53,7 @@ from app.nfse.evento import (
     construir_pedido_evento,
     id_pedido_evento,
 )
-from app.nfse.executor import em_thread
+from app.nfse.eventos_tipos import ErroDeEventoCatalogo, conferir_no_xsd
 
 logger = logging.getLogger(__name__)
 
@@ -186,10 +188,20 @@ async def cancelar(
     )
     try:
         pedido_xml = construir_pedido_evento(pedido)
+        conferir_no_xsd(pedido_xml, versao)
         assinado = assinar_pedido_evento(pedido_xml, certificado)
-    except ErroDeEvento as exc:
+    except (ErroDeEvento, ErroDeEventoCatalogo) as exc:
         raise MotivoInvalido(str(exc)) from exc
 
+    requisicao = {
+        "id_pedido": id_pedido_evento(chave, TIPO_CANCELAMENTO, versao),
+        "c_motivo": c_motivo,
+        "x_motivo": x_motivo,
+        "chave": chave,
+        "cnpj_autor": pedido.cnpj_autor,
+        "ambiente": pedido.ambiente,
+        "versao_leiaute": versao.value,
+    }
     cliente = adapter
     if cliente is None:
         from app.nfse.adapter import SefinNacionalClient
@@ -204,50 +216,42 @@ async def cancelar(
         )
 
     try:
-        resposta = await em_thread(cliente.registrar_evento, chave, assinado)
-    except ErroSefin as erro:
-        # Desfecho ambíguo: a conexão caiu depois do envio, então o evento pode estar registrado.
-        # Reenviar às cegas pode ser recusado como duplicado e deixar a fatura autorizada aqui
-        # embora cancelada lá. Consultar o evento é o que a emissão já faz com a DPS.
-        recuperado = (
-            _evento_ja_registrado(cliente, chave) if erro.pode_ter_sido_processada else None
+        em_voo = await cancelamento_em_voo.iniciar(
+            sessao, tenant, invoice, requisicao=requisicao, xml=assinado
         )
-        if recuperado is None:
-            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-            raise
-        logger.warning(
-            "cancelamento_recuperado_apos_timeout",
-            extra={"invoice_id": str(invoice.id), "chave": chave},
+        if em_voo is None:
+            raise ErroDeCancelamento("esta fatura já está cancelada")
+        resposta, erro = await evento_em_voo.pedir_a_sefin(
+            cliente,
+            chave,
+            assinado,
+            codigo=TIPO_CANCELAMENTO,
+            passos=cancelamento_em_voo.PASSOS,
+            em_voo=em_voo,
+            tp_amb=pedido.ambiente,
         )
-        resposta = recuperado
     finally:
         if adapter is None:
             cliente.fechar()
 
-    invoice.status = StatusFatura.CANCELADA
-    invoice.erro = None
-    documento.cancelado_em = datetime.now(UTC)
-    sessao.add(
-        InvoiceEvent(
-            tenant_id=tenant.id,
-            invoice_id=invoice.id,
-            fiscal_document_id=documento.id,
-            tipo="cancelamento",
-            sequencia=1,
-            status="registrado",
-            mensagem=f"cMotivo {c_motivo}: {x_motivo}"[:500],
-            xml_evento=resposta.evento_xml.decode("utf-8", errors="replace")[:20000],
-            requisicao={
-                "id_pedido": id_pedido_evento(chave, TIPO_CANCELAMENTO, versao),
-                "c_motivo": c_motivo,
-                "x_motivo": x_motivo,
-                "chave": chave,
-                "cnpj_autor": pedido.cnpj_autor,
-                "ambiente": pedido.ambiente,
-                "versao_leiaute": versao.value,
-            },
-            resposta={"data_processamento": resposta.data_processamento},
+    invoice, dona = await cancelamento_em_voo.depois_da_rede(sessao, tenant, invoice.id, em_voo)
+    if invoice.status is StatusFatura.CANCELADA:
+        # Outra requisição gravou o cancelamento enquanto esta esperava: ele vale, e nada é gravado de novo.
+        return resposta or RespostaEvento(evento_xml=b"")
+    if resposta is None:
+        assert erro is not None  # sem resposta só se a SEFIN falhou ou recusou
+        if not dona:
+            raise cancelamento_em_voo.concluido_por_outra()
+        await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+        raise erro
+    if erro is not None:
+        logger.warning(
+            "cancelamento_recuperado_por_consulta",
+            extra={"invoice_id": str(invoice.id), "chave": chave},
         )
+
+    cancelamento_em_voo.gravar_cancelamento(
+        sessao, invoice, documento, requisicao=requisicao, resposta=resposta
     )
     await sessao.flush()
     logger.info(
@@ -257,39 +261,10 @@ async def cancelar(
     return resposta
 
 
-def _evento_ja_registrado(cliente: SefinAdapter, chave: str) -> RespostaEvento | None:
-    """Consulta o evento de cancelamento depois de um desfecho ambíguo.
-
-    Devolve a resposta quando a SEFIN já registrou o evento, e ``None`` quando não existe ou
-    quando a própria consulta falhou (aí não há como saber, e o erro original prevalece).
-    """
-    try:
-        xml = cliente.consultar_evento(chave, TIPO_CANCELAMENTO, 1)
-    except ErroSefin:
-        return None
-    if not xml:
-        return None
-    return RespostaEvento(evento_xml=xml)
-
-
 async def _registrar_falha_de_cancelamento(
-    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin
+    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin, *, xml_recebido: bytes | None = None
 ) -> None:
     """Preserva a tentativa que falhou, sem mudar o status da nota."""
-    sessao.add(
-        InvoiceEvent(
-            tenant_id=invoice.tenant_id,
-            invoice_id=invoice.id,
-            tipo="cancelamento_falhou",
-            sequencia=1,
-            status="falhou",
-            mensagem=str(erro)[:500],
-            resposta={
-                "tipo": erro.tipo.value,
-                "http_status": erro.http_status,
-                "mensagens": [m.texto() for m in erro.mensagens],
-                "transitorio": erro.transitorio,
-            },
-        )
+    await evento_em_voo.registrar_falha(
+        sessao, invoice, erro, passos=cancelamento_em_voo.PASSOS, xml_recebido=xml_recebido
     )
-    await sessao.flush()

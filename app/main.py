@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -31,8 +31,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import documentacao, mcp
+from app.api.v1 import bpe as bpe_v1
+from app.api.v1 import bpe_variantes as bpe_variantes_v1
 from app.api.v1 import capacidades, health, rejeicoes
+from app.api.v1 import nf3e as nf3e_v1
 from app.api.v1.router import router as v1_router
+from app.api.v2 import bpe as bpe_v2
+from app.api.v2 import nf3e as nf3e_v2
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
@@ -47,6 +52,7 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
+from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -57,10 +63,39 @@ from app.versao import APP_VERSION
 ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
     {
         "/v1/credenciais-municipais",
+        "/v1/me/integra-contador/credencial",
         "/v1/me/responsavel-tecnico/csrt",
         "/v2/nfce/credenciais/csc",
     }
 )
+#: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo) ou, na DC-e, do remetente e do
+#: destinatário, que costumam ser pessoas físicas (ADR 0030): o 422 de validação não ecoa o
+#: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
+PREFIXOS_COM_DADO_DO_CONSUMIDOR = (
+    "/v1/nfag",
+    "/v2/nfag/",
+    "/v1/nfgas",
+    "/v2/nfgas/",
+    "/v1/dce",
+    "/v2/dce/",
+)
+
+#: Rotas cujo corpo traz CPF (emitente pessoa física, destinatário consumidor, cadastro de produtor rural): o `input`
+#: do erro de validação ecoaria o documento. Fica fora; `loc`, `msg` e `ctx` dizem o campo e o motivo.
+PREFIXOS_COM_CPF_NO_CORPO = (
+    "/v1/nfe/",
+    "/v1/nfce/",
+    "/v1/me/produtores-rurais",
+    "/v2/nfe/",
+    "/v2/nfce/",
+    # BP-e, TM e TA: o passageiro (CPF) e o comprador entram em `comp`, `autXML` e no cartão.
+    "/v1/bpe",
+    "/v2/bpe",
+)
+
+#: Prefixos cujo corpo traz dado do contribuinte (CNPJ, CPF, declaração, XML assinado, termo do procurador): o `input`
+#: do 422 não é ecoado (ADR 0042). Prefixo, e não lista, para que rota nova do Integra Contador já nasça protegida.
+PREFIXOS_SEM_ECO_DO_CORPO = ("/v1/integra-contador/", "/v1/me/integra-contador/")
 
 logger = logging.getLogger(__name__)
 
@@ -261,6 +296,8 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
+        dependencies=[Depends(exigir_texto_limpo)],
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
@@ -288,12 +325,24 @@ def criar_app() -> FastAPI:
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
+    # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.
+    app.include_router(bpe_v1.router, prefix="/v1")
+    app.include_router(bpe_variantes_v1.router_tm, prefix="/v1")
+    app.include_router(bpe_variantes_v1.router_ta, prefix="/v1")
+    # NF3e antes do agregado do v1: rota genérica de lá nunca captura `/v1/nf3e/...`.
+    app.include_router(nf3e_v1.router, prefix="/v1")
     app.include_router(v1_router, prefix="/v1")
     app.include_router(capacidades.router, prefix="/v1")
     app.include_router(rejeicoes.router, prefix="/v1")
     app.include_router(documentacao.router)
     app.include_router(mcp.router)
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
+    # BP-e com motor próprio: as rotas literais `/v2/bpe/...` precisam vir antes das genéricas `/{modelo}`.
+    app.include_router(bpe_v2.router, prefix="/v2")
+    app.include_router(bpe_v2.router_tm, prefix="/v2")
+    app.include_router(bpe_v2.router_ta, prefix="/v2")
+    # NF3e com motor próprio: as rotas literais `/v2/nf3e/...` precisam vir antes das genéricas `/{modelo}`.
+    app.include_router(nf3e_v2.router, prefix="/v2")
     app.include_router(v2_router, prefix="/v2")
 
     # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.
@@ -531,10 +580,21 @@ def criar_app() -> FastAPI:
         """
         from fastapi.encoders import jsonable_encoder
 
-        erros = jsonable_encoder(exc.errors())
-        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
+        # Corpo que não é texto (bytes fora de UTF-8) chega aqui como `input` em bytes: o codificador tentaria decodificá-lo
+        # (500) e, decodificado, ecoaria o que o cliente mandou. Sai o `input`; ficam o campo e o motivo.
+        erros = jsonable_encoder(
+            [
+                {k: v for k, v in erro.items() if not isinstance(v, bytes | bytearray)}
+                for erro in exc.errors()
+            ]
+        )
+        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
+            PREFIXOS_COM_DADO_DO_CONSUMIDOR + PREFIXOS_SEM_ECO_DO_CORPO
+        ):
             # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
             erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
+        elif request.url.path.startswith(PREFIXOS_COM_CPF_NO_CORPO):
+            erros = [{k: v for k, v in erro.items() if k != "input"} for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

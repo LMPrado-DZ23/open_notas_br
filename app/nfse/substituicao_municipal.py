@@ -41,6 +41,7 @@ from app.nfse.abrasf204.roteamento import emissor_do_registro
 from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
+    FALHAS_DO_A1,
     _ambiente,
     _ambiguo,
     _nota_do_rps,
@@ -239,7 +240,18 @@ async def substituir(
     # Commit ANTES da rede (como a NF-e): interrompido o envio, a substituta (PROCESSANDO, com o RPS e a nota
     # que ela substitui) já existe e a reconciliação consulta antes de qualquer reenvio.
     await sessao.commit()
-    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+    try:
+        resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    except FALHAS_DO_A1 as exc:
+        # O A1 não abriu para o mTLS: nada saiu. Sem gravar isso, a substituta ficaria em dúvida para sempre e
+        # bloquearia outra substituição da mesma nota.
+        nova = await _reler(sessao, nova)
+        if nova.status is StatusFatura.PROCESSANDO:
+            await _registrar_evento(sessao, nova, "erro_local", mensagem=str(exc))
+            nova.status = StatusFatura.ERRO
+            nova.erro = str(exc)
+        await sessao.commit()
+        raise
 
     # Toda a rede primeiro, sem trava nenhuma (`app/db/documento_travado.py`): no desfecho ambíguo, o RPS da
     # substituta e, achada a nota, a NFS-e antiga (achar a nova não prova o cancelamento da antiga).

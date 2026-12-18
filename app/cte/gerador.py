@@ -39,7 +39,7 @@ from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
 from app.core.ambiente import ambiente_fiscal
-from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.core.fiscal import dh_emi, em_brasilia
 from app.cte import (
     EMISSAO_OFFLINE,
     NS,
@@ -55,6 +55,7 @@ from app.cte.comum import (
     FORMAS_DE_EMISSAO,
     LIMITE_VALOR_PRESTACAO,
     SERIES_RESERVADAS,
+    UFS_SEM_TOMADOR_ISENTO,
     Componente,
     Endereco,
     Icms,
@@ -64,6 +65,8 @@ from app.cte.comum import (
     conferir_cfop,
     conferir_chave,
     conferir_chaves,
+    conferir_cnpj_vigente,
+    conferir_ie_do_tomador,
     conferir_municipio,
     decimal_formatado,
     dinheiro,
@@ -102,16 +105,10 @@ SERVICOS_COM_DOCUMENTO_ANTERIOR = ("1", "2", "3")
 #: Serviço vinculado a multimodal (651/814).
 SERVICO_VINCULADO_MULTIMODAL = "4"
 
-#: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, regra 617.
-UFS_SEM_TOMADOR_ISENTO = frozenset(
-    {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
-)
 #: Regra 601: limite de documentos transportados.
 LIMITE_DOCUMENTOS = 2000
 #: `tpDoc` aceitos em `infOutros` na operação interestadual (regra 813): NC-e SAT (59) e NFC-e (65).
 OUTROS_INTERESTADUAIS = frozenset({"59", "65"})
-#: `IE` do tomador isento (regra 482).
-ISENTO = "ISENTO"
 
 
 # ---------------------------------------------------------------------------
@@ -320,8 +317,7 @@ class DadosCTe:
 
 def _emissao(dados: DadosCTe) -> datetime:
     """Emissão com fuso: sem fuso é a hora de Brasília, como `app.core.fiscal.dh_emi` faz no `dhEmi`."""
-    emissao = dados.data_emissao
-    return emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)
+    return em_brasilia(dados.data_emissao)
 
 
 def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
@@ -332,6 +328,8 @@ def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
         numero=dados.numero,
         cnpj=dados.emitente.cnpj,
         uf=dados.emitente.endereco.uf,
+        ambiente=dados.ambiente,
+        emissao=dados.data_emissao,
     )
     conferir_dhcont_xjust(
         tipo_emissao=dados.tipo_emissao,
@@ -359,6 +357,10 @@ PESSOA_DO_TOMADOR = {
 }
 
 
+def _exigir_cnpj_vigente(dados: DadosCTe, cnpj: str | None) -> None:
+    conferir_cnpj_vigente(cnpj, ambiente=dados.ambiente, emissao=dados.data_emissao)
+
+
 def _validar_pessoas(dados: DadosCTe) -> None:
     for atributo, nome, regra_mun, regra_cnpj, regra_cpf in PAPEIS:
         pessoa: Pessoa | None = getattr(dados, atributo)
@@ -368,6 +370,7 @@ def _validar_pessoas(dados: DadosCTe) -> None:
             raise ValueError(f"{nome} exige exatamente um documento: CNPJ ou CPF")
         if pessoa.cnpj is not None and not cnpj_valido(pessoa.cnpj):
             raise ValueError(f"rejeição {regra_cnpj}: CNPJ do {nome} inválido")
+        _exigir_cnpj_vigente(dados, pessoa.cnpj)
         if pessoa.cpf is not None and not cpf_valido(pessoa.cpf):
             raise ValueError(f"rejeição {regra_cpf}: CPF do {nome} inválido")
         conferir_municipio(
@@ -406,20 +409,12 @@ def _tomador(dados: DadosCTe) -> Pessoa:
 
 def _validar_tomador(dados: DadosCTe) -> Pessoa:
     tomador = _tomador(dados)
-    ie = tomador.ie
-    if dados.ind_ie_tomador == "1" and (not ie or ie == ISENTO):
-        raise ValueError(
-            "rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
-        )
-    if dados.ind_ie_tomador == "2":
-        if ie != ISENTO:
-            raise ValueError(
-                "rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
-            )
-        if tomador.endereco.uf in UFS_SEM_TOMADOR_ISENTO:
-            raise ValueError(
-                f"rejeição 617: UF do tomador ({tomador.endereco.uf}) não aceita contribuinte isento de inscrição"
-            )
+    conferir_ie_do_tomador(
+        tomador.ie,
+        uf=tomador.endereco.uf,
+        indicador=dados.ind_ie_tomador,
+        ufs_sem_isento=UFS_SEM_TOMADOR_ISENTO,
+    )
     if dados.tomador is not None:
         for atributo, _nome, *_ in PAPEIS[:4]:
             outra: Pessoa | None = getattr(dados, atributo)
@@ -553,37 +548,19 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
             "ICMSUFFim (partilha com a UF de término) só na prestação interestadual a tomador não contribuinte "
             "(indIEToma 9): Anexo I, item 236"
         )
-    emissao = _emissao(dados)
-    tributos = dados.ibscbs
-    reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
-    if tributos is not None:
-        reforma.validar(
-            tributos,
-            emissao=emissao.date(),
-            homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
-        )
-        if tributos.doacao and dados.emitente.cnpj == tomador.documento:
-            raise ValueError(
-                "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
-            )
-        if dados.valor_total_dfe is None:
-            raise ValueError(
-                f"{reforma.NT}, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com o grupo IBSCBS"
-            )
-    if dados.valor_total_dfe is not None:
-        # NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
-        esperado = dados.valor_total
-        if tributos is not None and emissao.year >= 2027:
-            esperado += tributos.valor_ibs + tributos.valor_cbs
-        if dados.valor_total_dfe != esperado:
-            raise ValueError(
-                f"rejeição 365: vTotDFe ({dados.valor_total_dfe}) difere de vTPrest + IBS + CBS ({esperado})"
-            )
-    teto = dados.valor_total_dfe if dados.valor_total_dfe is not None else dados.valor_total
-    if dados.valor_receber > teto:
-        raise ValueError(
-            "rejeição 531: valor a receber deve ser menor ou igual ao valor da prestação (ou ao vTotDFe)"
-        )
+    reforma.conferir_documento(
+        dados.ibscbs,
+        emissao=_emissao(dados).date(),
+        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        crt=dados.emitente.crt,
+        regime=dados.emitente.regime_ibscbs,
+        uf_emitente=dados.emitente.endereco.uf,
+        cnpj_emitente=dados.emitente.cnpj,
+        tomador=tomador.documento,
+        valor_total=dados.valor_total,
+        valor_total_dfe=dados.valor_total_dfe,
+        valor_receber=dados.valor_receber,
+    )
 
 
 def _validar_autorizados(dados: DadosCTe) -> None:
@@ -598,7 +575,9 @@ def _validar_autorizados(dados: DadosCTe) -> None:
         )
         if p is not None
     }
-    conferir_autorizados(dados.autorizados_xml, atores=atores)
+    conferir_autorizados(
+        dados.autorizados_xml, atores=atores, ambiente=dados.ambiente, emissao=dados.data_emissao
+    )
 
 
 #: Grupos de `infCTeNorm`, que o complementar não tem (Anexo I, G016/G017: rejeições 458 e 459).

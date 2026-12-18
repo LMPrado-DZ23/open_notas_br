@@ -5,15 +5,18 @@ resultar em *rejeição* — "a NF-e será descartada, não sendo armazenada no 
 e novamente transmitida" —, *autorização* ou *denegação* — "a NF-e será armazenada no Banco de Dados". Número
 rejeitado, portanto, **não** foi consumido no autorizador e pode ir de novo numa nota corrigida; número
 denegado foi consumido e não volta. O Anexo I (regra 3B08-100 e tabela de códigos) completa: número
-inutilizado é recusado com 206 ("NF-e já está inutilizada"), e 205 diz que a NF-e está denegada — nesses dois
-casos o número também não está livre. A consulta que responde 217 ("NF-e não consta") é a mesma situação da
+inutilizado é recusado com 206 ("NF-e já está inutilizada"), 205 diz que a NF-e está denegada e 218 que está
+cancelada ("NF-e já está cancelada na base de dados da SEFAZ", `data/rejeicoes.json`, fonte `nfe`) — nesses três
+casos o autorizador guardou o número, que também não está livre. O 539 ("Duplicidade de NF-e com diferença na
+Chave de Acesso") vai além: o número é de outra nota, e a reconsulta da nossa chave (217) não o liberta; a marca
+fica em `rejeicao` e a reconsulta não a apaga (`manter_marca_do_numero`). A consulta que responde 217 ("NF-e não consta") é a mesma situação da
 rejeição: o autorizador não tem a chave.
 
 Daí as regras daqui:
 
 - **reaproveitamento** (ONB-022): a tentativa nova que aponta para uma anterior `rejeitado`/`erro_envio`
   (`substitui_referencia`) reusa o número dela, se a anterior chegou a ter número, na mesma série, sem protocolo,
-  sem 205/206 e sem outra tentativa que já o tenha reaproveitado. Sem isso o número vira lacuna que exigiria
+  sem 205/206/218/539 e sem outra tentativa que já o tenha reaproveitado. Sem isso o número vira lacuna que exigiria
   inutilização (MOC 7.0 §5.3);
 - **número explícito** (ONB-023): só em `regularizacao` e `migracao`, e só se ninguém o usou (documento do
   tenant na série) nem ele está numa faixa inutilizada;
@@ -43,8 +46,11 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoNFe
 
-#: Rejeições que dizem que o número **não** está livre no autorizador (Anexo I do MOC 7.0).
-CSTAT_NUMERO_PRESO = frozenset({"205", "206"})
+#: Rejeições que dizem que o número **não** está livre no autorizador (Anexo I do MOC 7.0): 205 denegada, 206
+#: inutilizada, 218 "NF-e já está cancelada na base de dados da SEFAZ" e 539 "Duplicidade de NF-e com diferença na
+#: Chave de Acesso" (`data/rejeicoes.json`, fonte `nfe`). No 539 o número é de **outra** nota: a reconsulta da nossa
+#: chave responde 217, mas isso não o devolve. (O 204, duplicidade com a mesma chave, não prende: a chave era a nossa.)
+CSTAT_NUMERO_PRESO = frozenset({"205", "206", "218", "539"})
 #: Inutilização homologada (102) ou já existente no autorizador (256): a faixa está fora de uso.
 CSTAT_INUTILIZADA = ("102", "256")
 
@@ -98,6 +104,15 @@ def conferir_numero_explicito(pedido: PedidoV2NumeradoIn) -> None:
         )
 
 
+def manter_marca_do_numero(
+    anterior: dict[str, object] | None, nova: dict[str, object]
+) -> dict[str, object]:
+    """`rejeicao` que fica depois de uma reconsulta 217: a nova, salvo se a anterior prende o número (539, etc.)."""
+    if (anterior or {}).get("cStat") in CSTAT_NUMERO_PRESO:
+        return anterior or nova
+    return nova
+
+
 async def numero_reaproveitavel(
     db: AsyncSession,
     *,
@@ -135,7 +150,7 @@ async def documentos_descartados_da_cadeia(
 
     A rejeitada A cede o número à substituta B; se B também é rejeitada, a substituta C reaproveita o mesmo
     número — e o documento de A, ainda com ele, não pode contar como uso. Só entram tentativas `rejeitado` ou
-    `erro_envio` sem protocolo: documento autorizado, em processamento ou fora da cadeia continua bloqueando.
+    `erro_envio` sem protocolo e sem marca de número preso (205/206/218/539: o número é do autorizador ou de outra nota): documento autorizado, em processamento ou fora da cadeia continua bloqueando.
     """
     descartados: list[uuid.UUID] = []
     vistas: set[uuid.UUID] = set()
@@ -147,7 +162,13 @@ async def documentos_descartados_da_cadeia(
             if atual.fiscal_document_id
             else None
         )
-        if atual.estado in DESCARTADAS and documento is not None and not documento.protocolo:
+        preso = (atual.rejeicao or {}).get("cStat") in CSTAT_NUMERO_PRESO
+        if (
+            atual.estado in DESCARTADAS
+            and documento is not None
+            and not documento.protocolo
+            and not preso
+        ):
             descartados.append(documento.id)
         atual = (
             await db.scalar(
@@ -266,6 +287,7 @@ __all__ = [
     "CSTAT_NUMERO_PRESO",
     "PedidoV2NumeradoIn",
     "conferir_numero_explicito",
+    "manter_marca_do_numero",
     "numero_reaproveitavel",
     "preparar",
 ]

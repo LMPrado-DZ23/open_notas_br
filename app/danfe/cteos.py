@@ -7,7 +7,8 @@ para o que é comum ao DACTE, os itens 2.4 (chave em onze blocos), 2.12 (folhas 
 
 Mesma regra do DACTE: **todo campo sai do XML**; o que não estiver no XML imprime vazio, e os obrigatórios
 ausentes são listados no rodapé. Aceita o `cteOSProc` (com protocolo) ou o `CTeOS` sozinho (sai com a marca de
-documento sem protocolo).
+documento sem protocolo). O Anexo II é anterior à reforma e não prevê o IBS/CBS: o quadro "IBS E CBS" é o do DACTE, só
+quando o XML tem o grupo.
 
 O que fica de fora, e por quê: as medidas e posições exatas dos quadros, que no anexo só existem como figura
 (item 6.1); o conteúdo é o do item 4, em leiaute legível e estável, como no DACTE.
@@ -17,7 +18,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
@@ -25,6 +25,7 @@ from reportlab.pdfgen import canvas
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     ZONA_AVISO_PAISAGEM,
+    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
@@ -34,7 +35,7 @@ from app.danfe.comum import (
     qr_para_imagem,
     titulo_contingencia_cte,
 )
-from app.danfe.cte import MODAIS, _campo_icms, _data, _documento, _moeda, _procurar
+from app.danfe.cte import MODAIS, _campo_icms, _data, _documento, _moeda, _procurar, campos_ibs_cbs
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -100,6 +101,8 @@ class DadosDacteOS:
     aliquota_icms: str = ""
     valor_icms: str = ""
     reducao_bc_icms: str = ""
+    ibs_cbs: list[tuple[str, str]] = field(default_factory=list)
+    valor_total_dfe: str = ""
 
     observacoes: str = ""
     tipo_emissao: str = ""
@@ -252,6 +255,10 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
             for comp in inf.iterfind("{*}vPrest/{*}Comp")
         ],
     )
+    imp = next(inf.iterfind("{*}imp"), None)
+    if imp is not None:
+        dados.ibs_cbs = campos_ibs_cbs(imp)
+        dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
     obrigatorios = {
         "chave": dados.chave,
         "numero": dados.numero,
@@ -319,7 +326,9 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(pdf, margem, y - 7 * mm)
+        CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(
+            pdf, margem, y - 7 * mm
+        )
         y -= 9 * mm
     if f.folha > 1:
         pdf.setFont("Helvetica-Bold", 7)
@@ -418,6 +427,12 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
         ],
         recuo=48,
     )
+    if dados.ibs_cbs:
+        f.bloco(
+            "IBS E CBS",
+            [*dados.ibs_cbs, ("VALOR TOTAL DO DOCUMENTO", dados.valor_total_dfe)],
+            recuo=48,
+        )
     f.bloco("OBSERVAÇÕES GERAIS", [("OBSERVAÇÕES", dados.observacoes)])
     f.bloco(
         "SEGURO DA VIAGEM",

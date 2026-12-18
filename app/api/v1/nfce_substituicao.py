@@ -30,11 +30,12 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.nfe_eventos import _emitente
 from app.certificates import service as certificados
 from app.contingencia.servico import url_do_servico
-from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
+from app.contrato_v2.reconsulta import CSTAT_CANCELAMENTO_HOMOLOGADO
 from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
@@ -46,8 +47,9 @@ from app.db.session import get_session
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
+from app.nfe.identidade import exigir_certificado_do_emitente
 from app.nfe.reconciliacao import foi_cancelada
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -62,8 +64,7 @@ class CancelamentoSubstituicaoIn(BaseModel):
     justificativa: str = Field(
         min_length=15, max_length=255, description="xJust, 15 a 255 caracteres (NT 2018.004 P30)"
     )
-    chave_substituta: str = Field(
-        pattern=r"^[0-9]{44}$",
+    chave_substituta: ChaveDeAcesso = Field(
         description="chave da NFC-e emitida em contingência off-line para a mesma operação (chNFeRef, P31)",
     )
 
@@ -85,8 +86,8 @@ class CancelamentoSubstituicaoOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a "
-            "prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+            "true quando o autorizador diz que o evento já consta (573), ou o registra (135 ou 155) sem a "
+            "prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )
 
@@ -101,13 +102,13 @@ def _chave_referenciada(evento: NfeEvento) -> str | None:
 async def _ja_registrado(
     db: AsyncSession, *, documento_id: uuid.UUID, chave: str, chave_substituta: str
 ) -> CancelamentoSubstituicaoOut | None:
-    """O mesmo cancelamento por substituição já registrado com prova (135): a repetição devolve o mesmo evento."""
+    """O mesmo cancelamento por substituição já registrado com prova (135 ou 155): a repetição devolve o mesmo evento."""
     registrados = (
         await db.scalars(
             select(NfeEvento).where(
                 NfeEvento.fiscal_document_id == documento_id,
                 NfeEvento.tipo_evento == TP_CANCELAMENTO_SUBSTITUICAO,
-                NfeEvento.cstat.in_(CSTAT_EVENTO_REGISTRADO),
+                NfeEvento.cstat.in_(CSTAT_CANCELAMENTO_HOMOLOGADO),
                 NfeEvento.protocolo_evento.is_not(None),
             )
         )
@@ -150,8 +151,14 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | No
     responses={
         200: {"description": "Já estava registrado: nada foi enviado de novo"},
         404: {"description": "NFC-e inexistente para este tenant"},
-        409: {"description": "Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada"},
+        409: {
+            "description": (
+                "Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro "
+                "cancelamento desta nota está na rede)"
+            )
+        },
         422: {"description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"},
+        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"},
         504: {"description": "Autorizador inacessível; repetir é seguro"},
     },
 )
@@ -191,7 +198,7 @@ async def cancelar_por_substituicao(
         raise substituicao.erro_de_cliente(exc) from exc
 
     documento = par.cancelada
-    cnpj, uf = _emitente(documento)
+    emitente, uf = _emitente(documento)
     url = await url_do_servico(
         db,
         uf=uf,
@@ -208,6 +215,8 @@ async def cancelar_por_substituicao(
             detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    # Como no 110111: o autor do evento é o emitente da nota (MOC, G08, rejeição 574), CNPJ ou CPF.
+    exigir_certificado_do_emitente(certificado, emitente)
 
     async def chamada() -> evento_servico.ResultadoRegistro:
         return await evento_servico.registrar(
@@ -216,7 +225,7 @@ async def cancelar_por_substituicao(
             chave=chave,
             tipo=TP_CANCELAMENTO_SUBSTITUICAO,
             texto=pedido.justificativa,
-            cnpj=cnpj,
+            cnpj=emitente.documento,
             url=url,
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,
@@ -266,6 +275,13 @@ async def cancelar_por_substituicao(
             proxima_acao=(
                 "repita o mesmo pedido: se o primeiro envio chegou, o autorizador responde 573 (duplicidade)"
             ),
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            motivo=str(exc),
         ) from exc
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(

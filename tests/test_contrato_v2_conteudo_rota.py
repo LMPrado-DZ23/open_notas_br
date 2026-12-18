@@ -34,7 +34,8 @@ async def test_capacidades_descrevem_o_conteudo_fiscal_aceito(cliente, tenant_pr
     assert {"capacidade": "finNFe=5", "motivo": "nota de débito (tpNFDebito)"} in conteudo[
         "indisponiveis"
     ]
-    assert por_modelo["cte"]["conteudo_fiscal"] is None
+    assert por_modelo["cte"]["conteudo_fiscal"]["tributos"] == "pedido"
+    assert por_modelo["gtve"]["conteudo_fiscal"] is None
 
 
 @pytest.mark.parametrize(

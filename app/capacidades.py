@@ -15,7 +15,7 @@ from typing import Any, Final
 
 ARQUIVO: Final = Path(__file__).resolve().parent.parent / "data" / "capacidades.json"
 #: Modelos cujo autorizador é uma SEFAZ com serviços em `webservices_sefaz`.
-MODELOS_SEFAZ: Final = ("55", "65", "57", "67", "58")
+MODELOS_SEFAZ: Final = ("55", "65", "57", "67", "58", "62", "63", "66", "75", "76")
 ESTADOS: Final = (
     "implementado",
     "dependencia_externa",

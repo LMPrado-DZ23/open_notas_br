@@ -654,17 +654,9 @@ def test_arvore_livre_com_tipo_errado_e_pedido_invalido(mono):
 
 
 def test_arvore_livre_valida_vai_para_o_xml():
-    corpo = c.com_ibs_cbs()
-    ibscbs = corpo["itens"][0]["IBSCBS"]
-    ibscbs.pop("gIBSCBS")
-    ibscbs["gIBSCBSMono"] = {
-        "gIBSMonoAdRem": {
-            "gMonoPadrao": {"qBCMono_dec": "10.0000", "adRemIBS_ppm": 10000, "vIBSMono_cents": 10}
-        },
-        "vTotIBSMonoItem_cents": 10,
-        "vTotCBSMonoItem_cents": 0,
-        "lista": [1],
-    }
+    corpo = c.monofasico()
+    _aceita(corpo, "55")
+    corpo["itens"][0]["IBSCBS"]["gIBSCBSMono"]["lista"] = [1]
     erro = _recusa(corpo, "55")
     # `lista` não existe no XSD: a árvore livre é conferida inteira contra o leiaute.
     assert erro.codigo == R

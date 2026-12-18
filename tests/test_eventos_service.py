@@ -21,6 +21,8 @@ from app.nfse.adapter import RespostaEvento
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 
+from tests.apoio_evento_nfse import evento_xml
+
 TENANT = SimpleNamespace(id=uuid.uuid4())
 CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
 CODIGO_CONTRIBUINTE = "202201"
@@ -53,6 +55,9 @@ class SessaoFila:
 
     async def flush(self) -> None:
         self.flushes += 1
+
+    async def commit(self) -> None:
+        """O uso do certificado é confirmado antes de a SEFIN ser chamada."""
 
     async def execute(self, consulta: object) -> ResultadoFalso:
         return self._fila.pop(0) if self._fila else ResultadoFalso()
@@ -121,6 +126,11 @@ class TestDocumento:
         assert "não há nota" in str(erro.value)
 
 
+def _grupo(*_a, campos: dict[str, str], **_k) -> bytes:
+    """No lugar do pedido, só os campos: a SEFIN falsa os devolve dentro do evento."""
+    return "".join(f"<{nome}>{valor}</{nome}>" for nome, valor in campos.items()).encode()
+
+
 def _preparar(monkeypatch, *, certificado=None, erro=None):
     monkeypatch.setattr(servico.certificados, "ativo", lambda *a: _async(SimpleNamespace(id="c")))
     monkeypatch.setattr(
@@ -128,8 +138,28 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
         "abrir_para_uso",
         lambda *a, **k: _async(certificado or SimpleNamespace(cnpj="64339333000122")),
     )
-    monkeypatch.setattr(servico, "construir_evento", lambda *a, **k: b"<evento/>")
+    monkeypatch.setattr(servico, "construir_evento", _grupo)
+    # O pedido é só os campos; o XSD tem prova própria em `tests/test_contrato_v2_nfse.py`.
+    monkeypatch.setattr(servico, "conferir_no_xsd", lambda *_a: None)
     monkeypatch.setattr(servico, "assinar_pedido_evento", lambda xml, cert: xml)
+
+    # A gravação antes da rede, a sequência e a releitura travada são provadas com PostgreSQL em
+    # `tests/test_nfse_eventos_rede_livre.py`; aqui a sessão é falsa e o pedido é sempre desta requisição.
+    guardadas: list = []
+
+    async def iniciar(_sessao, _tenant, invoice, **_k):
+        guardadas.append(invoice)
+        return servico.evento_em_voo.EmVoo(uuid.uuid4(), consultar_antes=False, sequencia=3)
+
+    async def depois_da_rede(*_a, **_k):
+        return guardadas[-1], True
+
+    async def registrada(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(servico.evento_em_voo, "iniciar", iniciar)
+    monkeypatch.setattr(servico.evento_em_voo, "depois_da_rede", depois_da_rede)
+    monkeypatch.setattr(servico.evento_em_voo, "registrada", registrada)
 
     class AdapterFalso:
         def __init__(self) -> None:
@@ -139,7 +169,10 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
             self.chamadas.append(operacao)
             if erro is not None:
                 raise erro
-            return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+            return RespostaEvento(
+                evento_xml=evento_xml(chave, CODIGO_CONTRIBUINTE, 3, grupo=xml.decode()),
+                data_processamento="2026-11-28",
+            )
 
         def fechar(self) -> None:
             return None
@@ -212,7 +245,7 @@ class TestRegistrar:
 
     async def test_sucesso_registra_com_sequencia(self, monkeypatch) -> None:
         adapter = _preparar(monkeypatch)
-        sessao = SessaoFila(ResultadoFalso(_documento()), ResultadoFalso(escalar=2))
+        sessao = SessaoFila(ResultadoFalso(_documento()))
         invoice = _invoice()
 
         resposta = await servico.registrar(
@@ -227,11 +260,11 @@ class TestRegistrar:
 
         assert resposta.data_processamento
         eventos = [e for e in sessao.adicionados if e.tipo == f"evento_{CODIGO_CONTRIBUINTE}"]
-        assert eventos and eventos[0].sequencia == 3, "sequência começa em max+1"
+        assert eventos and eventos[0].sequencia == 3, "a sequência é a reservada antes do envio"
         assert adapter.chamadas == [f"evento {CODIGO_CONTRIBUINTE}"]
 
     async def test_falha_da_sefin_preserva_trilha(self, monkeypatch) -> None:
-        erro = ErroSefin(tipo=TipoErroFiscal.INDISPONIVEL, resumo="fora do ar", http_status=503)
+        erro = ErroSefin(tipo=TipoErroFiscal.INDISPONIVEL, resumo="recusado", http_status=429)
         adapter = _preparar(monkeypatch, erro=erro)
         sessao = SessaoFila(ResultadoFalso(_documento()))
 
@@ -249,6 +282,29 @@ class TestRegistrar:
         falhas = [e for e in sessao.adicionados if e.tipo == f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
         assert falhas and falhas[0].status == "falhou"
 
+    async def test_evento_de_outra_nota_nao_e_gravado(self, monkeypatch) -> None:
+        """A SEFIN devolve o evento de outra nota: fica a falha ambígua na trilha, nunca o registro."""
+        adapter = _preparar(monkeypatch)
+        adapter.registrar_evento = lambda *_a, **_k: RespostaEvento(
+            evento_xml=evento_xml("9" * 50, CODIGO_CONTRIBUINTE, 3)
+        )
+        adapter.consultar_evento = lambda *_a, **_k: None
+        sessao = SessaoFila(ResultadoFalso(_documento()))
+
+        with pytest.raises(ErroSefin) as erro:
+            await servico.registrar(
+                sessao,
+                TENANT,
+                _invoice(),
+                codigo=CODIGO_CONTRIBUINTE,
+                campos={},
+                adapter=adapter,
+                settings=CONF,
+            )
+
+        assert erro.value.tipo is TipoErroFiscal.AMBIGUO
+        assert [e.tipo for e in sessao.adicionados] == [f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
+
     async def test_sem_adapter_monta_e_fecha_cliente(self, monkeypatch) -> None:
         _preparar(monkeypatch)
         fechados: list[bool] = []
@@ -258,7 +314,10 @@ class TestRegistrar:
                 pass
 
             def registrar_evento(self, chave, xml, operacao=""):
-                return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+                return RespostaEvento(
+                    evento_xml=evento_xml(chave, CODIGO_CONTRIBUINTE, 3, grupo=xml.decode()),
+                    data_processamento="2026-11-28",
+                )
 
             def fechar(self) -> None:
                 fechados.append(True)
@@ -266,7 +325,7 @@ class TestRegistrar:
         monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient", ClienteFalso)
 
         await servico.registrar(
-            SessaoFila(ResultadoFalso(_documento()), ResultadoFalso()),
+            SessaoFila(ResultadoFalso(_documento())),
             TENANT,
             _invoice(),
             codigo=CODIGO_CONTRIBUINTE,

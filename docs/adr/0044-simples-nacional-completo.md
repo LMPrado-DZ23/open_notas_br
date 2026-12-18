@@ -171,15 +171,25 @@ entra na parcela que mais deve. A prévia não o aplica, porque não é o valor 
 
 Folha ausente não é recusa do mês: a parcela sujeita ao Fator R fica `pendente`, com motivo, e os totais ficam nulos.
 
-## Junção com o PGDAS-D (não feita neste lote)
+## Junção com o PGDAS-D e com a prévia do main (feita na junção com `claude/texto-limpo`)
 
-A receita segregada foi desenhada para o conector do Integra Contador (branch `claude/integra-contador-fontes`)
-preencher e conferir, sem importar nada dele:
+A receita segregada foi desenhada para o conector do Integra Contador preencher e conferir, sem importar nada dele.
+Na junção:
 
-- estabelecimento, atividade, mercado e qualificação por tributo seguem os grupos do manual (6.5 e 6.6); cada
-  combinação corresponde a um `idAtividade` do serviço;
-- o conector monta a `Apuracao` a partir da declaração e compara `total_por_tributo` com o declarado, tributo a
-  tributo;
-- **cuidado na junção**: a conferência de hoje soma por anexo e liga `substituicao_tributaria` se qualquer atividade
-  do grupo tiver ST. Isso era inofensivo porque a prévia recusava; agora ela calcula e tiraria o ICMS de toda a
-  receita do anexo. O conector precisa passar à apuração segregada antes de usar esse parâmetro.
+- **conferência** (`app/integra_contador/conferencia_simples.py`): `ESTRATEGIA` passou de `anexo_inteiro` a
+  `segregada_por_atividade`. Cada atividade declarada é uma parcela; o percentual de cada tributo vem de
+  `percentuais_efetivos`, a regra da apuração, e cada tributo de cada parcela é arredondado ao centavo (decisão 1).
+  `tests/test_integra_contador_conferencia_simples.py` compara com `apurar` para a declaração equivalente. A
+  conferência não recebe a qualificação por tributo nem a receita acumulada no ano: atividade com substituição,
+  retenção ou monofásica e 6ª faixa são recusa, nunca o ICMS tirado do anexo inteiro;
+- **prévia**: o main trouxe `sublimite_excedido` (6ª faixa sem a receita acumulada) e a leitura da nota (*) do HTML da
+  LC 123 (`tabelas_do_teto_do_iss`). Os dois ficam: `sublimite_excedido=false` passa pela mesma regra da apuração
+  (`percentuais_efetivos`, art. 21, III, b, e IV), `true` é recusa que aponta `receita_acumulada_ano`, e informar os
+  dois é `SIMPLES_SUBLIMITE_INVALIDO`. A 6ª faixa sem nenhum dos dois é `SIMPLES_SUBLIMITE_NAO_INFORMADO` em qualquer
+  ano. A tabela lida do HTML é conferida com `simples_regras.REDISTRIBUICAO_ISS` (2018), número a número;
+- **excedente do ISS fora da 5ª faixa**: o main repartia na proporção dos federais da própria faixa (6ª, no caso). O
+  exemplo 8 do manual (6ª faixa do Anexo III, `test_simples_exemplos_oficiais.py`) só fecha com os percentuais da nota
+  (*), que são a proporção da 5ª faixa, de onde veio o ISS: ficou a regra deste lote, e os dois testes do main (Anexos
+  III e V na 6ª faixa) passaram aos valores dela, com a conta no docstring;
+- **alíquota efetiva** da prévia continua a da faixa (art. 18, §1º-A); quando a partilha deixa de ser a da tabela, o
+  passo 4 da memória mostra a soma dos percentuais efetivos que multiplica a receita.

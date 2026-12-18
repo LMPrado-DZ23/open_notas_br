@@ -1679,9 +1679,9 @@ são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro e
 | I07-10/20/30, UB16a-20/30, UB16b-10, UB16c-10, UB56a-10/20, UB118a-20/30/40 | etapa 2: 22/02/2027 hom., 22/03/2027 prod. | `regras_rtc.py` | idem, véspera e dia |
 | VB01-05 (1137), W60-05 (1004), I17c-10, UB12-05, UB122-20/30/40 | etapa 3: 29/03/2027 hom., 26/04/2027 prod. | `regras_rtc.py` | idem, véspera e dia |
 
-**Pendências nomeadas (sem fonte versionada ou sem grupo montado).** Tabela de Indicadores de CST e tabela de
-`cClassTrib` com `ind_g*` (UB62-10, UB120-20, UB116-40, UB118a-10, UB18-20, UB37-20); tabela de Crédito Presumido com
-"Apropria via NF" e `indDecPag` (UB122-10, UB122-12 da v1.61, UB122a-10/20); Tabela de Combustíveis Monofásicos
+**Pendências nomeadas (sem fonte versionada ou sem grupo montado).** As regras das tabelas de CST, de `cClassTrib` e de
+crédito presumido deixaram de ser pendência em 2026-12-17 (`app/rtc/nfe.py`, item 37). Continuam: UB62-10, UB116-40,
+UB118a-10, UB18-20 e UB37-20 (`gCompraGov` não é montado); Tabela de Combustíveis Monofásicos
 (N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
 `409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
 grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
@@ -1710,3 +1710,18 @@ linha `AN` da tabela de serviços; os demais (112110 a 112150 e 211134, todos na
 emitente (4.2), colunas de IBS/CBS/IS por item (4.3) com as regras de monofásico Ad Rem e do IS (4.4 e 4.5, novas na
 v1.10), quadros facultativos (4.6), QR Code no modelo 55 (4.7) e os valores comerciais transitórios (4.8 a 4.10), que
 não estão no XML e a NT não autoriza inventar.
+
+## 37. CST, cClassTrib e crédito presumido nas regras da NF-e e do CT-e (2026-12-17)
+
+**Tabelas.** `app/tax/data/tabelas_rtc_svrs.json` (gerado por `scripts/extrair_tabelas_rtc.py`, `--check` nos testes) tem
+coluna para todos os modelos: `nfe` (104 códigos), `nfce` (40), `cte` (12), `cteos` (12), `nf3e` (15), `bpe` (9), `bpeta`
+(8) e `bpetm` (3), entre outros. Passaram a ser extraídos `IndPermiteCredPres`, `IndMonoVal`, `IndMonoRetem`, `IndMonoRet`
+e `IndPbioDiferenca`; a planilha do IT 2025.002 v1.71 (`F-INS-tabelas-e-informes-tabela-it-2025-002-v-1-71-cclasstrib`),
+que usa os nomes que a NT cita (`ind_gCredPresOper`, `ind_gMonoPadrao`, `ind_gMonoReten`, `ind_gMonoRet`,
+`ind_gpBioDiferenca`), dá o mesmo valor nos 173 códigos. O `indDecPag` não está na página e vem da planilha do cCredPres
+v1.70 (`F-INS-tabelas-e-informes-it-2025-002-v-1-70-ccredpres`); divergência entre ela e a página nas colunas comuns aborta
+a extração. O código 620003 tem só `IndMonoDif` ("com diferimento"), sem grupo no leiaute da v1.61: nenhuma regra o usa.
+
+**Regras ligadas.** A lista com número e rejeição está em `app/rtc/nfe.py` (NT 2025.002-RTC v1.61) e em `app/cte/ibscbs.py`
+(NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.01 §6), com o que fica com o autorizador. Testes:
+`tests/test_rtc_documentos.py` e `tests/test_rtc_documentos_cte_rotas.py`.

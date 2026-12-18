@@ -13,7 +13,7 @@ import uuid
 from typing import Any
 
 import pytest
-from app.main import ROTAS_COM_SEGREDO_NO_CORPO, criar_app
+from app.main import PREFIXOS_COM_CPF_NO_CORPO, ROTAS_COM_SEGREDO_NO_CORPO, criar_app
 
 CSRT = "SEGREDOCSRT" + uuid.uuid4().hex[:25].upper()
 SENHA = "SENHAWS" + uuid.uuid4().hex.upper()
@@ -42,7 +42,12 @@ def test_toda_rota_com_secretstr_no_corpo_esta_na_lista_de_redacao() -> None:
         for operacao in operacoes.values()
         if _tem_segredo(operacao.get("requestBody", {}), componentes)
     }
-    assert com_segredo == ROTAS_COM_SEGREDO_NO_CORPO
+    # O CPF do produtor rural também é `SecretStr`: a redação dele é por prefixo (a rota tem a série no caminho), e
+    # `tests/test_produtor_rural_rotas.py` prova que o 422 não o devolve.
+    assert com_segredo >= ROTAS_COM_SEGREDO_NO_CORPO
+    por_prefixo = com_segredo - ROTAS_COM_SEGREDO_NO_CORPO
+    assert por_prefixo == {"/v1/me/produtores-rurais/{serie}"}
+    assert all(rota.startswith(PREFIXOS_COM_CPF_NO_CORPO) for rota in por_prefixo)
     # O handler compara o caminho exato: rota com parâmetro de caminho não casaria.
     assert not any("{" in caminho for caminho in ROTAS_COM_SEGREDO_NO_CORPO)
 
@@ -91,6 +96,30 @@ async def test_422_do_csrt_nunca_ecoa_o_csrt(cliente, tenant_pronto, caplog, cor
     _sem_eco(resposta, CSRT, "9" * 20)
     assert CSRT not in caplog.text
     # A redação tira só `input`/`ctx`: o cliente ainda sabe qual campo e por quê.
+    assert all({"loc", "msg", "type"} <= set(erro) for erro in resposta.json()["errors"])
+
+
+CPF_DA_DCE = "11144477735"
+
+
+@pytest.mark.parametrize("rota", ["/v1/dce", "/v1/dce/emitir", "/v2/dce/documentos"])
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        {"documento": {"emit": {"CPF": CPF_DA_DCE}}},
+        {"documento": {"emit": {"CPF": CPF_DA_DCE + "0"}}, "serie": 1},
+        {"documento": {"dest": {"CPF": int(CPF_DA_DCE), "extra": CPF_DA_DCE}}},
+    ],
+    ids=["campo_faltando", "cpf_longo", "cpf_numero"],
+)
+async def test_422_da_dce_nunca_ecoa_o_cpf(cliente, tenant_pronto, caplog, rota, corpo) -> None:
+    """Remetente e destinatário da DC-e costumam ser pessoas físicas (ADR 0030)."""
+    caplog.set_level(logging.DEBUG)
+    resposta = await cliente.post(
+        rota, json=corpo, headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "idem-dce-422"}
+    )
+    _sem_eco(resposta, CPF_DA_DCE)
+    assert CPF_DA_DCE not in caplog.text
     assert all({"loc", "msg", "type"} <= set(erro) for erro in resposta.json()["errors"])
 
 

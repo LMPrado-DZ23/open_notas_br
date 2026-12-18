@@ -257,18 +257,26 @@ class TestUf:
 
 
 class TestEmitente:
-    async def test_cnpj_so_em_14_posicoes_sem_pontuacao(self, cliente, tenant_pronto) -> None:
-        resposta = await cliente.get(
+    async def test_cnpj_com_mascara_vira_a_forma_canonica_e_fora_da_forma_e_422(
+        self, cliente, tenant_pronto
+    ) -> None:
+        """Máscara e minúscula na entrada viram a forma canônica (NT 2025.001: CNPJ é `[0-9A-Z]{12}[0-9]{2}`);
+        o que não tem a forma do CNPJ continua 422."""
+        parametros = {"modelo": "nfe", "ambiente": "simulacao", "uf": "GO"}
+        mascarado = await cliente.get(
             "/v2/preflight",
-            params={
-                "cnpj": "11.222.333/0001-81",
-                "modelo": "nfe",
-                "ambiente": "simulacao",
-                "uf": "GO",
-            },
+            params={"cnpj": "11.222.333/0001-81", **parametros},
             headers=tenant_pronto["cabecalho"],
         )
-        assert resposta.status_code == 422
+        assert mascarado.status_code == 200, mascarado.text
+        assert mascarado.json()["cnpj"] == "11222333000181"
+        for invalido in ("11.222.333/0001-8", "1122233300018A"):
+            resposta = await cliente.get(
+                "/v2/preflight",
+                params={"cnpj": invalido, **parametros},
+                headers=tenant_pronto["cabecalho"],
+            )
+            assert resposta.status_code == 422, invalido
 
     async def test_cnpj_de_outro_tenant_e_igual_a_cnpj_de_ninguem(
         self, cliente, tenant_pronto, sessao_db

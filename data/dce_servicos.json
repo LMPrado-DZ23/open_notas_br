@@ -1,0 +1,31 @@
+{
+  "fonte": {
+    "arquivo": "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html",
+    "sha256": "da9911669f914715cda1a77bee777c40a0e03fa3663da3b70274b0384f3ca599",
+    "url_pagina": "https://dfe-portal.svrs.rs.gov.br/Dce/Servicos",
+    "data_acesso": "2026-12-15"
+  },
+  "regra": "o endereço do serviço é a URL publicada sem o sufixo '?wsdl'; o último segmento do caminho tem de ser o nome do serviço da linha; a linha QRCode é o endereço de consulta do QR Code (Anexo II §3.2.1)",
+  "autorizador": "Ambiente Nacional da DCe",
+  "versao": "1.00",
+  "ambientes": {
+    "1": {
+      "qrcode": "https://www.fazenda.pr.gov.br/dce/qrcode",
+      "servicos": {
+        "DCeAutorizacao": "https://dce.fazenda.pr.gov.br/dce/DCeAutorizacao",
+        "DCeConsulta": "https://dce.fazenda.pr.gov.br/dce/DCeConsulta",
+        "DCeRecepcaoEvento": "https://dce.fazenda.pr.gov.br/dce/DCeRecepcaoEvento",
+        "DCeStatusServico": "https://dce.fazenda.pr.gov.br/dce/DCeStatusServico"
+      }
+    },
+    "2": {
+      "qrcode": "https://www.fazenda.pr.gov.br/dce/qrcode",
+      "servicos": {
+        "DCeAutorizacao": "https://homologacao.dce.fazenda.pr.gov.br/dce/DCeAutorizacao",
+        "DCeConsulta": "https://homologacao.dce.fazenda.pr.gov.br/dce/DCeConsulta",
+        "DCeRecepcaoEvento": "https://homologacao.dce.fazenda.pr.gov.br/dce/DCeRecepcaoEvento",
+        "DCeStatusServico": "https://homologacao.dce.fazenda.pr.gov.br/dce/DCeStatusServico"
+      }
+    }
+  }
+}

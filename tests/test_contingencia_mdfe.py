@@ -308,3 +308,13 @@ def test_sign_exige_chave_rsa() -> None:
 
 def test_prazo_do_mdfe_e_168_horas() -> None:
     assert regras.prazo_de("58", "2", EMISSAO) == EMISSAO + timedelta(hours=168)
+
+
+async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
+    cliente, tenant_pronto, endpoint_mdfe, transporte_falso, sessao_db
+) -> None:
+    from tests.test_transportes_idempotencia import conferir_idempotencia_offline
+
+    await conferir_idempotencia_offline(
+        cliente, tenant_pronto, sessao_db, "/v1/transportes/mdfe/emitir", payload()
+    )

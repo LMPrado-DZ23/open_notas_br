@@ -22,10 +22,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from typing import TypedDict
 
+from lxml import etree
+
+from app.core.schemas import raiz_schemas
+from app.core.xml_seguro import parser_endurecido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
+from notasbr.cadastros import forma_cnpj
 
 
 #: Restrições lidas do schema, por tipo de campo.
@@ -305,6 +311,31 @@ def _escapar(valor: str) -> str:
     )
 
 
+@cache
+def _schema_do_pedido(versao: VersaoLeiaute) -> etree.XMLSchema:
+    regra = perfil(versao)
+    caminho = raiz_schemas() / regra.pasta_schemas / regra.xsd("pedRegEvento")
+    return etree.XMLSchema(etree.parse(str(caminho), parser_endurecido()))
+
+
+def conferir_no_xsd(pedido_xml: bytes, versao: VersaoLeiaute) -> None:
+    """O `pedRegEvento` no XSD da versão, antes de assinar, gravar ou enviar.
+
+    Pega o que as regras de campo não veem: o `TSString` só aceita de `!` a `ÿ`, sem espaço nas pontas. A mensagem diz o
+    campo, sem o valor, que pode trazer nome de pessoa.
+    """
+    # O pedido é montado aqui, com o texto escapado, e o caractere que o XML 1.0 não aceita é recusado na entrada da
+    # API (`app.core.texto_limpo`): ele sempre se lê.
+    raiz = etree.fromstring(pedido_xml, etree.XMLParser(resolve_entities=False, no_network=True))
+    schema = _schema_do_pedido(versao)
+    if not schema.validate(raiz):
+        campos = re.findall(r"Element '\{[^}]*\}(\w+)'", str(schema.error_log))
+        raise ErroDeEventoCatalogo(
+            f"campo {campos[0] if campos else 'do pedido'} fora do leiaute {versao.value}: só os caracteres de "
+            "`TSString` (latinos, de ! a ÿ), sem espaço no começo ou no fim"
+        )
+
+
 def construir_evento(
     codigo: str,
     *,
@@ -324,7 +355,7 @@ def construir_evento(
     tipo = obter_tipo(codigo)
     if ambiente not in ("1", "2"):
         raise ErroDeEventoCatalogo("tpAmb deve ser '1' ou '2'")
-    if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", cnpj_autor):
+    if not forma_cnpj(cnpj_autor):
         raise ErroDeEventoCatalogo(f"CNPJAutor inválido: {cnpj_autor!r}")
     regra = perfil(versao)
     if not regra.chave_valida(chave):

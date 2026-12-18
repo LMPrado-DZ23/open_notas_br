@@ -34,9 +34,9 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     _circuito,
-    _exigir_ambiente,
     _modelo_com_motor,
     _url,
+    exigir_ambiente,
 )
 from app.certificates import service as certificados
 from app.contingencia import regras
@@ -62,6 +62,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe import contingencia, numeracao
+from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.lote import montar_consStatServ
@@ -201,7 +202,7 @@ async def inutilizar_faixa(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> InutilizacaoV2Out:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
+    exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     exigir_escopo_de_transmissao(tenant)
     if pedido.numero_final < pedido.numero_inicial:
         raise ErroDeCliente(
@@ -242,6 +243,7 @@ async def inutilizar_faixa(
             detalhe="nenhum certificado A1 ativo: a inutilização é assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    recusar_inutilizacao_de_cpf(certificado, pedido.serie)
     url = await _url(
         db,
         ambiente=pedido.ambiente,
@@ -501,7 +503,7 @@ async def status_servico(
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> StatusServicoOut:
     cfg = _modelo_com_motor(modelo)
-    _exigir_ambiente(ambiente, settings, tenant, modelo)
+    exigir_ambiente(ambiente, settings, tenant, modelo)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:
@@ -580,6 +582,15 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
 _TRANSPORTE: dict[ModeloV2, str] = {
     ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
     ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
+    ModeloV2.CTE_SIMPLIFICADO: "POST /v1/transportes/cte-simplificado/emitir",
+    ModeloV2.MDFE: "POST /v1/transportes/mdfe/emitir",
+    # NF3e: só o off-line (tpEmis 2, MOC NF3e 1.00a Visão Geral §11); não há SVC.
+    ModeloV2.NF3E: "POST /v1/nf3e/emitir",
+}
+#: O v2 do transporte (`app/api/v2/transportes.py`) emite em contingência pelo mesmo fluxo da rota v1.
+_TAMBEM_NO_V2 = {
+    modelo: f" ou POST /v2/{modelo}/documentos"
+    for modelo in (ModeloV2.CTE, ModeloV2.CTEOS, ModeloV2.CTE_SIMPLIFICADO, ModeloV2.MDFE)
 }
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.
@@ -662,7 +673,7 @@ def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
             capacidade=f"contingencia.{_CAPACIDADE_TRANSPORTE[regra.tp_emis]}",
             transmite=True,
             no_motor=(
-                f"{rota} com tipo_emissao {regra.tp_emis}"
+                f"{rota}{_TAMBEM_NO_V2.get(modelo, '')} com tipo_emissao {regra.tp_emis}"
                 + (
                     ": dhCont/xJust e sign no QR Code, sem transmitir; transmissão posterior por "
                     "POST /v1/contingencia/{chave}/transmitir"

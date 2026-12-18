@@ -219,8 +219,9 @@ class TestXml:
 
     def test_ibscbs_do_simples_e_estorno_somados_nos_totais(self, certificado) -> None:
         simples = reforma.IbsCbs(
-            cst="000",
-            c_class_trib="000001",
+            cst="410",
+            c_class_trib="410026",  # doação com estorno do crédito: o estorno só cabe com ele
+            doacao=True,
             simples=reforma.SimplesNacional(
                 aliquota_ibs=Decimal("0.10"),
                 valor_ibs=Decimal("0.05"),
@@ -272,9 +273,23 @@ class TestXml:
         assert gerar(sem).find(f"{{{NS}}}infCte/{{{NS}}}total/{{{NS}}}IBSCBSTot") is None
 
     def test_em_2027_o_total_do_dfe_soma_ibs_e_cbs(self) -> None:
+        # IBS de 2027: 0,05 % + 0,05 % de 50,00 = 0,025 cada, informados 0,03 e 0,02 (tolerância de 0,01 da NT).
+        uf = reforma.Parcela(aliquota=Decimal("0.05"), valor=Decimal("0.03"))
+        mun = reforma.Parcela(aliquota=Decimal("0.05"), valor=Decimal("0.02"))
+        entregas = tuple(
+            replace(
+                entrega,
+                ibscbs=replace(
+                    entrega.ibscbs,
+                    valores=replace(entrega.ibscbs.valores, ibs_uf=uf, ibs_mun=mun),
+                ),
+            )
+            for entrega in dados().entregas
+        )
         de_2027 = dados(
             data_emissao=datetime(2027, 1, 10, 12, 0, tzinfo=FUSO),
             valor_total_dfe=Decimal("101.00"),
+            entregas=entregas,
         )
         validar_regras(de_2027)
         with pytest.raises(ValueError, match="rejeição 365"):

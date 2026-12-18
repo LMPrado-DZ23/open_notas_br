@@ -220,8 +220,11 @@ async def test_duplicidade_apos_queda_nao_rejeita_e_a_consulta_fecha_com_o_proc(
     assert queda.status_code == 504
     assert ("contingencia.transmitir", "sem_confirmacao") in await _acoes(sessao_db, chave)
 
-    transporte_falso["impl"] = None
-    transporte_falso["resposta"] = _duplicidade()
+    # A repetição consulta antes: o autorizador ainda não mostra a chave (217), e só então o documento é reenviado.
+    async def nao_consta_e_duplicada(*, url, corpo, timeout_s):
+        return situacao(chave, cstat="217") if b"<consSitNFe" in corpo else _duplicidade()
+
+    transporte_falso["impl"] = nao_consta_e_duplicada
     dup = await cliente.post(
         f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
     )
@@ -246,6 +249,7 @@ async def test_duplicidade_apos_queda_nao_rejeita_e_a_consulta_fecha_com_o_proc(
         ".//{http://www.w3.org/2000/09/xmldsig#}DigestValue"
     )
     prot.find(f".//{{{NS}}}digVal").text = digest
+    transporte_falso["impl"] = None
     transporte_falso["resposta"] = situacao(
         chave, cstat="100", protocolo=etree.tostring(prot, encoding="unicode")
     )
@@ -451,7 +455,7 @@ def test_proc_de_desenho_leva_a_versao_do_leiaute() -> None:
 def test_modelo_sem_perfil_de_transmissao_e_erro_de_dominio() -> None:
     """Modelo sem contingência com transmissão posterior não tem perfil."""
     with pytest.raises(ErroDeCliente) as erro:
-        perfil_de("99")
+        perfil_de("64")
     assert erro.value.codigo.value == "CONTINGENCIA_NAO_SUPORTADA"
 
 

@@ -1,4 +1,4 @@
-"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS e MDF-e.
+"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS, MDF-e, NF3e e DC-e.
 
 Cada entrada declara **tudo** o que o envelope e a leitura do retorno precisam: versão SOAP, namespace do WSDL,
 elemento de dados (`nfeDadosMsg`/`cteDadosMsg`/`mdfeDadosMsg`), elemento de operação quando o serviço tem dois
@@ -45,6 +45,7 @@ from urllib.parse import urlsplit
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
+NS_NF3E = "http://www.portalfiscal.inf.br/nf3e"
 
 
 class Procedencia(StrEnum):
@@ -805,6 +806,584 @@ MDFE_DISTRIBUICAO_DFE = ServicoSoap(
     ),
 )
 
+# ------------------------------------------------------------------------------------------------ BP-e
+#: MOC BP-e 1.00b, Visão Geral (`sources/oficiais/insumos-2026-12-03/bpe/manuais/`): §3.2 ("SOAP versão 1.2",
+#: "Document/Literal", "campo bpeDadosMsg", resposta "através do campo bpeResultMsg", e o exemplo
+#: <bpeDadosMsg xmlns="http://www.portalfiscal.inf.br/bpe/wsdl/BPeRecepcao">) e §3.4 (recepção em GZip + Base64;
+#: consulta, recepção de eventos e status em XML puro, com o exemplo .../bpe/wsdl/BPeRecepcaoEvento; "A área referente
+#: ao SOAP Header não deverá ser informada").
+NS_BPE = "http://www.portalfiscal.inf.br/bpe"
+_WSDL_BPE = "http://www.portalfiscal.inf.br/bpe/wsdl"
+_SCHEMAS_BPE = "src/notasbr/schemas/bpe-1.00"
+_MOC_BPE = "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf"
+_SEM_WSDL_BPE = (
+    "o WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata "
+    "autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_BPE = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.2 (SOAP 1.2, document/literal, bpeDadosMsg) e §3.4 (XML sem compactação na "
+    "consulta, nos eventos e no status; sem SOAP Header)",
+    arquivo=_MOC_BPE,
+)
+_ENVELOPE_BPE_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.4 e §4.1 (recepção 'Compactada utilizando GZip (Base64)', SOAP 1.2, "
+    "bpeDadosMsg, sem SOAP Header)",
+    arquivo=_MOC_BPE,
+)
+_RETORNO_BPE = Fonte(
+    Procedencia.OFICIAL,
+    "MOC BP-e 1.00b, Visão Geral, §3.2: 'A resposta do processamento [...] será realizada através de uma mensagem "
+    "XML através do campo bpeResultMsg'",
+    arquivo=_MOC_BPE,
+)
+
+
+def _servico_bpe(servico_ws: str, metodo: str, secao: str, *, exemplo_no_moc: bool) -> Fonte:
+    """Fonte do namespace/método/action: oficial onde o MOC mostra o namespace; inferido nos demais."""
+    base = f"MOC BP-e 1.00b {secao}: 'Método: {metodo}' e o serviço {servico_ws} da página oficial de serviços"
+    if exemplo_no_moc:
+        texto = (
+            f"{base}; o namespace {_WSDL_BPE}/{servico_ws} é o do exemplo do §3.2/§3.4 (oficiais); a action "
+            "<namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido"
+        )
+    else:
+        texto = (
+            f"{base} (oficiais); o namespace {_WSDL_BPE}/{servico_ws} segue a forma que o §3.2/§3.4 escreve para a "
+            "recepção e os eventos, e a action <namespace>/<método> a dos demais DF-e"
+        )
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        texto,
+        arquivo=_MOC_BPE,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_BPE}",
+    )
+
+
+_NT_BPE_TM = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
+_NT_BPE_TA = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
+
+
+def _servico_variante(servico_ws: str, metodo: str, nota: str, arquivo: str) -> Fonte:
+    """Fonte do serviço de recepção do BP-e TM e do TA: a NT dá o método e o formato; o WSDL não foi lido."""
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"{nota}: 'Método: {metodo}', processo síncrono, área de dados 'Compactada utilizando GZip (Base64)' e o "
+        f"serviço {servico_ws} da página oficial de serviços (oficiais); o namespace {_WSDL_BPE}/{servico_ws} segue a "
+        "forma que o MOC §3.2/§3.4 escreve para a recepção, e a action <namespace>/<método> a dos demais DF-e",
+        arquivo=arquivo,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_BPE}",
+    )
+
+
+def _bpe(
+    nome: str,
+    servico_ws: str,
+    metodo: str,
+    retorno: str,
+    secao: str,
+    *,
+    recepcao: bool = False,
+    fonte_variante: Fonte | None = None,
+    documento: str = "BP-e",
+) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento=documento,
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_BPE}/{servico_ws}",
+        elemento_dados="bpeDadosMsg",
+        compactado=recepcao,
+        acao=f"{_WSDL_BPE}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_BPE}}}{retorno}",
+        retornos_envelope=(("bpeResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_BPE_RECEPCAO if recepcao else _ENVELOPE_BPE,
+        fonte_servico=fonte_variante
+        or _servico_bpe(
+            servico_ws,
+            metodo,
+            secao,
+            exemplo_no_moc=servico_ws in ("BPeRecepcao", "BPeRecepcaoEvento"),
+        ),
+        fonte_retorno=_RETORNO_BPE,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_BPE}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+BPE_RECEPCAO = _bpe("bpe.recepcao", "BPeRecepcao", "bpeRecepcao", "retBPe", "§4.1", recepcao=True)
+BPE_CONSULTA = _bpe("bpe.consulta", "BPeConsulta", "bpeConsultaBP", "retConsSitBPe", "§4.2")
+BPE_STATUS = _bpe(
+    "bpe.status", "BPeStatusServico", "bpeStatusServicoBP", "retConsStatServBPe", "§4.3"
+)
+BPE_RECEPCAO_EVENTO = _bpe(
+    "bpe.recepcao_evento", "BPeRecepcaoEvento", "bpeRecepcaoEvento", "retEventoBPe", "§6"
+)
+BPE_RECEPCAO_TM = _bpe(
+    "bpe.recepcao_tm",
+    "BPeRecepcaoTM",
+    "bpeRecepcaoTM",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTM", "bpeRecepcaoTM", "NT BP-e 2020.002 v1.01 §1", _NT_BPE_TM
+    ),
+    documento="BP-e TM",
+)
+BPE_RECEPCAO_TA = _bpe(
+    "bpe.recepcao_ta",
+    "BPeRecepcaoTA",
+    "bpeRecepcaoTA",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTA", "bpeRecepcaoTA", "NT BP-e TA 2025.002 v2.00 §4.1", _NT_BPE_TA
+    ),
+    documento="BP-e TA",
+)
+
+# ------------------------------------------------------------------------------------------------ NFCom
+#: MOC NFCom 1.00a, Visão Geral (`sources/oficiais/nfcom-2026-12-13/`): §3.2.2 ("SOAP versão 1.2",
+#: "Document/Literal", "campo NFComDadosMsg", resposta "através do campo NFComResultMsg") e §3.4.1 (recepção em GZip
+#: + Base64; consulta, eventos e status em XML puro; "A área referente ao SOAP Header não deverá ser informada").
+#: Os exemplos do §3.4.1 escrevem o namespace dos serviços de recepção e de eventos como
+#: http://www.portalfiscal.inf.br/NFCom/wsdl/<serviço>, com "NFCom" maiúsculo — o do leiaute é "nfcom". Vale o
+#: exemplo, que é o único documento oficial do envelope; o WSDL (que confirmaria) exige certificado de cliente.
+NS_NFCOM = "http://www.portalfiscal.inf.br/nfcom"
+_WSDL_NFCOM = "http://www.portalfiscal.inf.br/NFCom/wsdl"
+_SCHEMAS_NFCOM = "src/notasbr/schemas/nfcom-1.00"
+_MOC_NFCOM = "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_VisaoGeral_v1.00a.pdf"
+_SEM_WSDL_NFCOM = (
+    "o WSDL fica nos hosts dos autorizadores, atrás de TLS com certificado de cliente, e este lote não contata "
+    "autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_NFCOM = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.2.2 (SOAP 1.2, document/literal, NFComDadosMsg) e §3.4.1 (XML sem "
+    "compactação na consulta, nos eventos e no status; sem SOAP Header)",
+    arquivo=_MOC_NFCOM,
+)
+_ENVELOPE_NFCOM_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.4.1 e §4.2 (recepção 'Compactada utilizando GZip (Base64)', SOAP 1.2, "
+    "NFComDadosMsg, sem SOAP Header)",
+    arquivo=_MOC_NFCOM,
+)
+_RETORNO_NFCOM = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NFCom 1.00a, Visão Geral, §3.2.2: 'A resposta [...] será realizada através de uma mensagem XML através "
+    "do campo NFComResultMsg'",
+    arquivo=_MOC_NFCOM,
+)
+
+
+def _servico_nfcom(servico_ws: str, metodo: str, secao: str, *, exemplo_no_moc: bool) -> Fonte:
+    """Fonte do namespace/método/action: oficial onde o §3.4.1 mostra o namespace; inferido nos demais."""
+    if exemplo_no_moc:
+        return Fonte(
+            Procedencia.NAO_CONFIRMADO,
+            f"MOC NFCom 1.00a {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' e o exemplo "
+            f'<NFComDadosMsg xmlns="{_WSDL_NFCOM}/{servico_ws}"> do §3.4.1 (oficiais); a action '
+            "<namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido",
+            arquivo=_MOC_NFCOM,
+            pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NFCOM}",
+        )
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"MOC NFCom 1.00a {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); o namespace "
+        f"{_WSDL_NFCOM}/{servico_ws} segue a forma que o §3.4.1 escreve para a recepção e os eventos, e a action "
+        "<namespace>/<método> a dos demais DF-e",
+        arquivo=_MOC_NFCOM,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NFCOM}",
+    )
+
+
+def _nfcom(
+    nome: str, servico_ws: str, metodo: str, retorno: str, secao: str, *, recepcao: bool = False
+) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento="NFCom",
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_NFCOM}/{servico_ws}",
+        elemento_dados="NFComDadosMsg",
+        compactado=recepcao,
+        acao=f"{_WSDL_NFCOM}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_NFCOM}}}{retorno}",
+        retornos_envelope=(("NFComResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_NFCOM_RECEPCAO if recepcao else _ENVELOPE_NFCOM,
+        fonte_servico=_servico_nfcom(
+            servico_ws,
+            metodo,
+            secao,
+            exemplo_no_moc=servico_ws in ("NFComRecepcao", "NFComRecepcaoEvento"),
+        ),
+        fonte_retorno=_RETORNO_NFCOM,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NFCOM}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+NFCOM_RECEPCAO = _nfcom(
+    "nfcom.recepcao", "NFComRecepcao", "nfcomRecepcao", "retNFCom", "§4.2", recepcao=True
+)
+NFCOM_CONSULTA = _nfcom(
+    "nfcom.consulta", "NFComConsulta", "nfcomConsultaNF", "retConsSitNFCom", "§4.3"
+)
+NFCOM_RECEPCAO_EVENTO = _nfcom(
+    "nfcom.recepcao_evento", "NFComRecepcaoEvento", "nfcomRecepcaoEvento", "retEventoNFCom", "§5"
+)
+NFCOM_STATUS = _nfcom(
+    "nfcom.status_servico",
+    "NFComStatusServico",
+    "nfcomStatusServicoNF",
+    "retConsStatServNFCom",
+    "§4.4",
+)
+
+# ------------------------------------------------------------------------------------------ NFAg e NFGás
+#: MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral (`sources/oficiais/insumos-2026-12-03/{nfag,nfgas}/manuais/`):
+#: §3.2.2 ("SOAP versão 1.2", "Document/Literal", mensagem "através do campo nfagDadosMsg"/"nfgasDadosMsg" e
+#: resposta "através do campo nfagResultMsg"/"nfgasResultMsg") e §3.4.1 (recepção em GZip + Base64; consulta,
+#: eventos e status em XML puro; sem SOAP Header). Diferente da NFCom, o elemento de dados começa em minúsculo e o
+#: namespace dos exemplos do §3.4.1 usa o nome do documento com maiúsculas (".../NFAg/wsdl/NFAgRecepcao"). Os
+#: métodos são os de "Nome Serviço"/"Método" de §4.2 a §4.4 e §5 de cada MOC.
+_SEM_WSDL_SVRS = (
+    "o WSDL fica no host da SVRS, atrás de TLS com certificado de cliente, e este lote não contata o autorizador "
+    "(sources/manifest.yaml, nao_encontrado)"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _DocumentoSvrs:
+    documento: str
+    radical: str
+    ns: str
+    moc: str
+    rotulo_moc: str
+    pasta: str
+
+
+def _svrs(
+    doc: _DocumentoSvrs,
+    *,
+    nome: str,
+    servico_ws: str,
+    metodo: str,
+    retorno: str,
+    secao: str,
+    recepcao: bool = False,
+) -> ServicoSoap:
+    """Entrada do registro de um serviço da NFAg ou da NFGás (o mesmo desenho, com o radical do documento)."""
+    documento, radical, ns, moc, rotulo_moc, pasta = (
+        doc.documento,
+        doc.radical,
+        doc.ns,
+        doc.moc,
+        doc.rotulo_moc,
+        doc.pasta,
+    )
+    wsdl = f"http://www.portalfiscal.inf.br/{radical}/wsdl"
+    minusculo = radical.lower()
+    envelope = Fonte(
+        Procedencia.OFICIAL,
+        f"{rotulo_moc}, Visão Geral, §3.2.2 (SOAP 1.2, document/literal, {minusculo}DadosMsg) e §3.4.1 "
+        + (
+            "(recepção 'compactada no padrão GZip [...] convertido para Base64', sem SOAP Header)"
+            if recepcao
+            else "(XML sem compactação na consulta, nos eventos e no status; sem SOAP Header)"
+        ),
+        arquivo=moc,
+    )
+    exemplo = servico_ws in (f"{radical}Recepcao", f"{radical}RecepcaoEvento")
+    servico = Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"{rotulo_moc} {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); "
+        + (
+            f'o namespace é o do exemplo <{minusculo}DadosMsg xmlns="{wsdl}/{servico_ws}"> do §3.4.1'
+            if exemplo
+            else f"o namespace {wsdl}/{servico_ws} segue a forma que o §3.4.1 escreve para a recepção e os eventos"
+        )
+        + "; a action <namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido",
+        arquivo=moc,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_SVRS}",
+    )
+    return ServicoSoap(
+        nome=nome,
+        documento=documento,
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{wsdl}/{servico_ws}",
+        elemento_dados=f"{minusculo}DadosMsg",
+        compactado=recepcao,
+        acao=f"{wsdl}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{ns}}}{retorno}",
+        retornos_envelope=((f"{minusculo}ResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=envelope,
+        fonte_servico=servico,
+        fonte_retorno=Fonte(
+            Procedencia.OFICIAL,
+            f"{rotulo_moc}, Visão Geral, §3.2.2: a resposta vem 'através do campo {minusculo}ResultMsg'",
+            arquivo=moc,
+        ),
+        fonte_retorno_fiscal=_xsd(f"src/notasbr/schemas/{pasta}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+NS_NFAG = "http://www.portalfiscal.inf.br/nfag"
+_NFAG = _DocumentoSvrs(
+    documento="NFAg",
+    radical="NFAg",
+    ns=NS_NFAG,
+    moc="sources/oficiais/insumos-2026-12-03/nfag/manuais/MOC-da-NFAg-Viso-Geral-v.1.00l.pdf",
+    rotulo_moc="MOC NFAg 1.00l",
+    pasta="nfag-1.00",
+)
+NFAG_RECEPCAO = _svrs(
+    _NFAG,
+    nome="nfag.recepcao",
+    servico_ws="NFAgRecepcao",
+    metodo="NFAgRecepcao",
+    retorno="retNFAg",
+    secao="§4.2",
+    recepcao=True,
+)
+NFAG_CONSULTA = _svrs(
+    _NFAG,
+    nome="nfag.consulta",
+    servico_ws="NFAgConsulta",
+    metodo="NFAgConsultaNF",
+    retorno="retConsSitNFAg",
+    secao="§4.3",
+)
+NFAG_STATUS = _svrs(
+    _NFAG,
+    nome="nfag.status",
+    servico_ws="NFAgStatusServico",
+    metodo="NFAgStatusServicoNF",
+    retorno="retConsStatServNFAg",
+    secao="§4.4",
+)
+NFAG_RECEPCAO_EVENTO = _svrs(
+    _NFAG,
+    nome="nfag.recepcao_evento",
+    servico_ws="NFAgRecepcaoEvento",
+    metodo="NFAgRecepcaoEvento",
+    retorno="retEventoNFAg",
+    secao="§5",
+)
+
+NS_NFGAS = "http://www.portalfiscal.inf.br/nfgas"
+_NFGAS = _DocumentoSvrs(
+    documento="NFGas",
+    radical="NFGas",
+    ns=NS_NFGAS,
+    moc="sources/oficiais/insumos-2026-12-03/nfgas/manuais/MOC-da-NFGas-Viso-Geral-v.1.00g.pdf",
+    rotulo_moc="MOC NFGas 1.00g",
+    pasta="nfgas-1.00",
+)
+NFGAS_RECEPCAO = _svrs(
+    _NFGAS,
+    nome="nfgas.recepcao",
+    servico_ws="NFGasRecepcao",
+    metodo="NFGasRecepcao",
+    retorno="retNFGas",
+    secao="'Serviço de Recepção NFGas' (p. 26)",
+    recepcao=True,
+)
+NFGAS_CONSULTA = _svrs(
+    _NFGAS,
+    nome="nfgas.consulta",
+    servico_ws="NFGasConsulta",
+    metodo="NFGasConsultaNF",
+    retorno="retConsSitNFGas",
+    secao="'Serviço de Consulta Situação da NFGas' (p. 29)",
+)
+NFGAS_STATUS = _svrs(
+    _NFGAS,
+    nome="nfgas.status",
+    servico_ws="NFGasStatusServico",
+    metodo="NFGasStatusServicoNF",
+    retorno="retConsStatServNFGas",
+    secao="'Serviço de Consulta Status do Serviço de Autorização' (p. 32)",
+)
+NFGAS_RECEPCAO_EVENTO = _svrs(
+    _NFGAS,
+    nome="nfgas.recepcao_evento",
+    servico_ws="NFGasRecepcaoEvento",
+    metodo="NFGasRecepcaoEvento",
+    retorno="retEventoNFGas",
+    secao="§5 'Sistema de Registro de Eventos' (p. 34)",
+)
+
+
+# ------------------------------------------------------------------------------------------------ NF3e
+_WSDL_NF3E = "http://www.portalfiscal.inf.br/nf3e/wsdl"
+_SCHEMAS_NF3E = "src/notasbr/schemas/nf3e-1.00"
+_SEM_WSDL_NF3E = (
+    "o WSDL exige certificado de cliente (mTLS) e não foi lido; sondagem sem certificado em 2026-12-13: HTTP 403 "
+    "no .asmx da SVRS, aperto de mão recusado em MG e conexão encerrada em MS (sources/manifest.yaml, "
+    "nao_encontrado E17.2)"
+)
+_ENVELOPE_NF3E = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, document/literal, campo nf3eDadosMsg, resposta em "
+    "nf3eResultMsg) e §3.4.1 (XML sem compactação nos demais serviços; 'A área referente ao SOAP Header não "
+    "deverá ser informada')",
+)
+_ENVELOPE_NF3E_RECEPCAO = Fonte(
+    Procedencia.OFICIAL,
+    "MOC NF3e 1.00a, Visão Geral, §3.2 (SOAP 1.2, nf3eDadosMsg) e §3.4.1 (recepção compactada em GZip "
+    "convertido para Base64; sem SOAP Header)",
+)
+
+
+def _servico_nf3e(servico_ws: str, metodo: str, secao: str) -> Fonte:
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"MOC NF3e 1.00a, Visão Geral {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); o "
+        f"namespace http://www.portalfiscal.inf.br/nf3e/wsdl/{servico_ws} segue a forma do exemplo do §3.4.1 "
+        "(.../nf3e/wsdl/<NomeServiço>) e a action <namespace>/<método>, não o WSDL deste serviço",
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
+    )
+
+
+def _retorno_nf3e(servico_ws: str, metodo: str) -> Fonte:
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"nf3eResultMsg (MOC NF3e 1.00a, Visão Geral §3.2) ou {metodo}Result (padrão medido nos .asmx da SVRS "
+        f"para CT-e, docs/auditoria_inicial.md §31) no namespace de {servico_ws}; a raiz fiscal e o namespace do "
+        "serviço continuam conferidos à risca",
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_NF3E}",
+    )
+
+
+NF3E_RECEPCAO_SINC = ServicoSoap(
+    nome="nf3e.recepcao_sinc",
+    documento="NF3e",
+    servico_ws="NF3eRecepcaoSinc",
+    metodo="nf3eRecepcao",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eRecepcaoSinc",
+    elemento_dados="nf3eDadosMsg",
+    compactado=True,
+    acao=f"{_WSDL_NF3E}/NF3eRecepcaoSinc/nf3eRecepcao",
+    retorno_fiscal=f"{{{NS_NF3E}}}retNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eRecepcaoResult",)),
+    fonte_envelope=_ENVELOPE_NF3E_RECEPCAO,
+    fonte_servico=_servico_nf3e("NF3eRecepcaoSinc", "nf3eRecepcao", "§4.3"),
+    fonte_retorno=_retorno_nf3e("NF3eRecepcaoSinc", "nf3eRecepcao"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retNF3e_v1.00.xsd", "retNF3e"),
+)
+
+NF3E_CONSULTA = ServicoSoap(
+    nome="nf3e.consulta",
+    documento="NF3e",
+    servico_ws="NF3eConsulta",
+    metodo="nf3eConsultaNF",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eConsulta",
+    elemento_dados="nf3eDadosMsg",
+    acao=f"{_WSDL_NF3E}/NF3eConsulta/nf3eConsultaNF",
+    retorno_fiscal=f"{{{NS_NF3E}}}retConsSitNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eConsultaNFResult",)),
+    fonte_envelope=_ENVELOPE_NF3E,
+    fonte_servico=_servico_nf3e("NF3eConsulta", "nf3eConsultaNF", "§4.5"),
+    fonte_retorno=_retorno_nf3e("NF3eConsulta", "nf3eConsultaNF"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retConsSitNF3e_v1.00.xsd", "retConsSitNF3e"),
+)
+
+NF3E_RECEPCAO_EVENTO = ServicoSoap(
+    nome="nf3e.recepcao_evento",
+    documento="NF3e",
+    servico_ws="NF3eRecepcaoEvento",
+    metodo="nf3eRecepcaoEvento",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_NF3E}/NF3eRecepcaoEvento",
+    elemento_dados="nf3eDadosMsg",
+    acao=f"{_WSDL_NF3E}/NF3eRecepcaoEvento/nf3eRecepcaoEvento",
+    retorno_fiscal=f"{{{NS_NF3E}}}retEventoNF3e",
+    retornos_envelope=(("nf3eResultMsg",), ("nf3eRecepcaoEventoResult",)),
+    fonte_envelope=_ENVELOPE_NF3E,
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "MOC NF3e 1.00a, Visão Geral §5: 'Nome Serviço: NF3eRecepcaoEvento', 'Método: nf3eRecepcaoEvento' "
+        '(oficial); o namespace é o do exemplo do §3.4.1 (<nf3eDadosMsg xmlns=".../nf3e/wsdl/'
+        'NF3eRecepcaoEvento">); a action <namespace>/<método> segue a forma dos demais serviços, sem WSDL lido',
+        pendencia=f"WSDL do NF3eRecepcaoEvento — {_SEM_WSDL_NF3E}",
+    ),
+    fonte_retorno=_retorno_nf3e("NF3eRecepcaoEvento", "nf3eRecepcaoEvento"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retEventoNF3e_v1.00.xsd", "retEventoNF3e"),
+)
+
+# ------------------------------------------------------------------------------------------------ DC-e
+#: Manual DC-e, Visão Geral (`sources/oficiais/insumos-2026-12-03/dce/manuais/`): §4.2.2 ("SOAP versão 1.2",
+#: "Document/Literal", "parâmetro dceDadosMsg") e §5 (nome de cada serviço e método; serviços síncronos, sem lote). A
+#: autorização vai em XML puro: o método compactado `DCeAutorizacaoZip` é "a critério da SEFAZ" (§5.1.1) e não é
+#: usado. O namespace do WSDL e o elemento de retorno não estão em fonte nenhuma (ADR 0030, item 5).
+NS_DCE = "http://www.portalfiscal.inf.br/dce"
+_WSDL_DCE = "http://www.portalfiscal.inf.br/dce/wsdl"
+_SCHEMAS_DCE = "src/notasbr/schemas/dce-1.00"
+_MANUAL_DCE = "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf"
+_SEM_WSDL_DCE = (
+    "o WSDL fica no host do Ambiente Nacional da DCe, atrás de TLS com certificado de cliente, e este lote não "
+    "contata autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_DCE = Fonte(
+    Procedencia.OFICIAL,
+    "Manual DC-e, Visão Geral, §4.2.2 (SOAP 1.2, document/literal, parâmetro dceDadosMsg) e §5.1.1 (mensagem sem "
+    "compactação no método dceAutorizacao)",
+    arquivo=_MANUAL_DCE,
+)
+_RETORNO_DCE = Fonte(
+    Procedencia.NAO_CONFIRMADO,
+    "o manual não nomeia o elemento de retorno do envelope: dceResultMsg e <método>Result seguem a forma dos "
+    "demais DF-e",
+    arquivo=_MANUAL_DCE,
+    pendencia=f"WSDL da DC-e — {_SEM_WSDL_DCE}",
+)
+
+
+def _dce(nome: str, servico_ws: str, metodo: str, retorno: str, secao: str) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento="DC-e",
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_DCE}/{servico_ws}",
+        elemento_dados="dceDadosMsg",
+        acao=f"{_WSDL_DCE}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_DCE}}}{retorno}",
+        retornos_envelope=(("dceResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_DCE,
+        fonte_servico=Fonte(
+            Procedencia.NAO_CONFIRMADO,
+            f"Manual DC-e, Visão Geral {secao}: serviço {servico_ws}, 'Método: {metodo}' (oficial); o namespace "
+            f"{_WSDL_DCE}/{servico_ws} e a action <namespace>/<método> seguem a forma dos demais DF-e",
+            arquivo=_MANUAL_DCE,
+            pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_DCE}",
+        ),
+        fonte_retorno=_RETORNO_DCE,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_DCE}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+DCE_AUTORIZACAO = _dce("dce.autorizacao", "DCeAutorizacao", "dceAutorizacao", "retDCe", "§5.1")
+DCE_CONSULTA = _dce("dce.consulta", "DCeConsulta", "dceConsulta", "retConsSitDCe", "§5.2")
+DCE_STATUS = _dce(
+    "dce.status", "DCeStatusServico", "dceStatusServico", "retConsStatServDCe", "§5.3"
+)
+DCE_RECEPCAO_EVENTO = _dce(
+    "dce.recepcao_evento", "DCeRecepcaoEvento", "dceRecepcaoEvento", "retEventoDCe", "§5.4"
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -827,9 +1406,40 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     MDFE_RECEPCAO_EVENTO,
     MDFE_CONS_NAO_ENC,
     MDFE_DISTRIBUICAO_DFE,
+    BPE_RECEPCAO,
+    BPE_CONSULTA,
+    BPE_STATUS,
+    BPE_RECEPCAO_EVENTO,
+    BPE_RECEPCAO_TM,
+    BPE_RECEPCAO_TA,
+    NFCOM_RECEPCAO,
+    NFCOM_CONSULTA,
+    NFCOM_RECEPCAO_EVENTO,
+    NFAG_RECEPCAO,
+    NFAG_CONSULTA,
+    NFAG_STATUS,
+    NFAG_RECEPCAO_EVENTO,
+    NFGAS_RECEPCAO,
+    NFGAS_CONSULTA,
+    NFGAS_STATUS,
+    NFGAS_RECEPCAO_EVENTO,
+    NFCOM_STATUS,
+    NF3E_RECEPCAO_SINC,
+    NF3E_CONSULTA,
+    NF3E_RECEPCAO_EVENTO,
+    DCE_AUTORIZACAO,
+    DCE_CONSULTA,
+    DCE_STATUS,
+    DCE_RECEPCAO_EVENTO,
 )
 
 __all__ = [
+    "BPE_CONSULTA",
+    "BPE_RECEPCAO",
+    "BPE_RECEPCAO_EVENTO",
+    "BPE_RECEPCAO_TA",
+    "BPE_RECEPCAO_TM",
+    "BPE_STATUS",
     "CTE_CONSULTA",
     "CTE_DISTRIBUICAO_DFE",
     "CTE_RECEPCAO_EVENTO",
@@ -837,12 +1447,23 @@ __all__ = [
     "CTE_RECEPCAO_SIMP",
     "CTE_RECEPCAO_SINC",
     "CTE_STATUS",
+    "DCE_AUTORIZACAO",
+    "DCE_CONSULTA",
+    "DCE_RECEPCAO_EVENTO",
+    "DCE_STATUS",
     "MDFE_CONSULTA",
     "MDFE_CONS_NAO_ENC",
     "MDFE_DISTRIBUICAO_DFE",
     "MDFE_RECEPCAO_EVENTO",
     "MDFE_RECEPCAO_SINC",
     "MDFE_STATUS",
+    "NF3E_CONSULTA",
+    "NF3E_RECEPCAO_EVENTO",
+    "NF3E_RECEPCAO_SINC",
+    "NFCOM_CONSULTA",
+    "NFCOM_RECEPCAO",
+    "NFCOM_RECEPCAO_EVENTO",
+    "NFCOM_STATUS",
     "NFE_AUTORIZACAO",
     "NFE_CONSULTA_PROTOCOLO",
     "NFE_DISTRIBUICAO_DFE",
@@ -850,8 +1471,12 @@ __all__ = [
     "NFE_RECEPCAO_EVENTO",
     "NFE_RET_AUTORIZACAO",
     "NFE_STATUS",
+    "NS_BPE",
     "NS_CTE",
+    "NS_DCE",
     "NS_MDFE",
+    "NS_NF3E",
+    "NS_NFCOM",
     "NS_NFE",
     "SERVICOS",
     "Fonte",

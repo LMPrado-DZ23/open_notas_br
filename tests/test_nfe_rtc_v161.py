@@ -23,6 +23,7 @@ from app.nfe import totais
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import digito_verificador
 from app.nfe.validacao import validar_xsd
+from app.rtc import nfe as rtc_nfe
 from lxml import etree
 
 from tests import nfe_conteudo_comum as c
@@ -90,7 +91,7 @@ def _ibs(dh: str = c.DH_EMISSAO, ambiente: str = "simulacao") -> dict:
     corpo = c.com_ibs_cbs()
     corpo["dhEmi"] = dh
     corpo["ambiente"] = ambiente
-    return corpo
+    return c.ibs_cbs_no_ano(corpo, int(dh[:4]))
 
 
 def _com_v_item(corpo: dict) -> dict:
@@ -122,12 +123,29 @@ def test_grupos_com_campos_novos_validam_no_pl_010i(certificado):
         for e in etree.parse(str(raiz_schemas() / "nfe-4.00/DFeTiposBasicos_v1.00.xsd")).iter()
         if e.tag.endswith("enumeration") and (e.get("value") or "").startswith("Declaro, para")
     )
+    # cClassTrib 410026 exige o estorno (UB116-20) e veda o gIBSCBS; bem móvel usado dispensa o ind_gCredPresOper
+    # (UB120-20) e o cCredPres 04 se apropria via NF, para os dois tributos e com a declaração de pagamento.
     corpo = _ibs()
-    corpo["itens"][0]["IBSCBS"].update(
-        gEstornoCred={"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0, "dPerda": "2026-12-01"},
-        gCredPresOper={"vBCCredPres_cents": 0, "cCredPres": "01", "xDecPag": texto},
-    )
-    corpo["total"]["IBSCBSTot"]["gEstornoCred"] = {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0}
+    item = corpo["itens"][0]
+    item["indBemMovelUsado"] = "1"
+    credito = {"pCredPres_ppm": 0, "vCredPres_cents": 0}
+    item["IBSCBS"] = {
+        "CST": "410",
+        "cClassTrib": "410026",
+        "indDoacao": "1",
+        "gEstornoCred": {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0, "dPerda": "2026-12-01"},
+        "gCredPresOper": {
+            "vBCCredPres_cents": 0,
+            "cCredPres": "04",
+            "xDecPag": texto,
+            "gIBSCredPres": credito,
+            "gCBSCredPres": credito,
+        },
+    }
+    corpo["total"]["IBSCBSTot"] = {
+        "vBCIBSCBS_cents": 0,
+        "gEstornoCred": {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0},
+    }
     xml = c.gerar(corpo, "55")
     assert validar_xsd(assinar_nfe(xml, certificado)) is None
     for tag in ("dPerda", "xDecPag"):
@@ -143,7 +161,13 @@ def _transf_cred(**grupo) -> dict:
     return corpo
 
 
-def test_transf_cred_com_competapur_valida_no_pl_010i(certificado):
+def test_transf_cred_com_competapur_valida_no_pl_010i(certificado, monkeypatch):
+    """Só a montagem e o XSD: pelo pedido o grupo é recusado, porque só existe em nota de débito ou de crédito
+    (UB13-44 com o CST da venda, UB14-60 com o 800), que o motor não emite."""
+    assert "UB13-44" in _regras(
+        _recusa(_transf_cred(competApur="2026-11", vIBS_cents=0, vCBS_cents=0))
+    )
+    monkeypatch.setattr(rtc_nfe, "conferir_item", lambda *_args, **_kwargs: None)
     xml = c.gerar(_transf_cred(competApur="2026-11", vIBS_cents=0, vCBS_cents=0), "55")
     assert validar_xsd(assinar_nfe(xml, certificado)) is None
     assert etree.fromstring(xml).find(f".//{NS}gTransfCred/{NS}competApur").text == "2026-11"
@@ -525,9 +549,8 @@ def test_sem_dhemi_a_data_e_a_de_hoje_em_brasilia(monkeypatch):
 
         return Relogio
 
-    corpo = _ibs()
+    corpo = _ibs("2027-04-25T12:00:00-03:00", "producao")
     del corpo["dhEmi"]
-    corpo["ambiente"] = "producao"
     monkeypatch.setattr(pedido, "datetime", relogio(25))
     _converter(corpo)  # véspera da etapa 3
     monkeypatch.setattr(pedido, "datetime", relogio(26))
@@ -565,8 +588,9 @@ def test_achado_1_ub122_dispara_pelo_pedido_inteiro(c_cred, c_class, regra):
     ibscbs["cClassTrib"] = c_class
     ibscbs["gCredPresOper"] = {"vBCCredPres_cents": 0, "cCredPres": c_cred}
     assert regra in _regras(_recusa(corpo))
+    # Antes da etapa 3 a UB122-20/30/40 não vale; o crédito destes pares já é recusado pela tabela (UB122-12 etc.).
     corpo["dhEmi"] = "2027-04-25T10:00:00-03:00"
-    _converter(corpo)
+    assert regra not in _regras(_recusa(corpo))
 
 
 def test_achado_2_nota_mista_zera_o_ii_da_nota_inteira():

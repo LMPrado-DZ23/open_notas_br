@@ -198,6 +198,16 @@ class PreviaSimplesIn(BaseModel):
             "use /simples/apuracao"
         ),
     )
+    sublimite_excedido: bool | None = Field(
+        default=None,
+        description=(
+            "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do "
+            "sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS "
+            "(e o IBS, de 2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com "
+            "SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); "
+            "ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
+        ),
+    )
     substituicao_tributaria: bool = Field(
         default=False, description="toda a receita com ICMS já recolhido por ST: o ICMS sai do DAS"
     )
@@ -546,7 +556,8 @@ async def calcular_regime(
     )
 
 
-def _erro_simples(exc: ErroSimples) -> ErroDeCliente:
+def erro_do_simples(exc: ErroSimples) -> ErroDeCliente:
+    """Erro da prévia do Simples no catálogo: também serve à conferência do PGDAS-D (Integra Contador)."""
     codigo = CodigoErro.PEDIDO_INVALIDO
     if isinstance(exc, SemTabelaVigente):
         codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
@@ -580,7 +591,7 @@ async def apurar_simples(
     try:
         return ApuracaoSimplesOut.de(apurar(pedido.para_apuracao()))
     except ErroSimples as exc:
-        raise _erro_simples(exc) from exc
+        raise erro_do_simples(exc) from exc
 
 
 @router.post(
@@ -601,12 +612,13 @@ async def previa_simples(
             receita_mes=pedido.receita_mes,
             fator_r=pedido.fator_r,
             sublimite_estadual=pedido.sublimite_estadual,
+            sublimite_excedido=pedido.sublimite_excedido,
             substituicao_tributaria=pedido.substituicao_tributaria,
             monofasico=pedido.monofasico,
             receita_acumulada_ano=pedido.receita_acumulada_ano,
         )
     except ErroSimples as exc:
-        raise _erro_simples(exc) from exc
+        raise erro_do_simples(exc) from exc
 
     return PreviaSimplesOut(
         anexo=previa.anexo,

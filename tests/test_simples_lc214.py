@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 import yaml
 from app.tributario import regimes, simples_previa
-from app.tributario.simples import NaoSuportado
+from app.tributario.simples import SimplesInvalido
 from app.tributario.simples_previa import (
     FonteCorrompida,
     calcular_previa,
@@ -230,10 +230,10 @@ def test_ultima_competencia_da_lc_123_e_primeira_da_lc_214() -> None:
 
 
 def test_sexta_faixa_sem_icms_e_ibs_e_recusa() -> None:
-    """Na 6ª faixa a célula do ICMS e a do IBS estão vazias (sublimite): recusa, nunca zero."""
-    with pytest.raises(NaoSuportado) as erro:
+    """Na 6ª faixa a célula do ICMS e a do IBS estão vazias (sublimite): sem dizer o sublimite, recusa, nunca zero."""
+    with pytest.raises(SimplesInvalido) as erro:
         calcular_previa(anexo="I", competencia="2027-01", rbt12="4000000.00", receita_mes="1000.00")
-    assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+    assert erro.value.codigo == "SIMPLES_SUBLIMITE_NAO_INFORMADO"
     assert "ICMS" in str(erro.value) and "IBS" in str(erro.value)
 
 

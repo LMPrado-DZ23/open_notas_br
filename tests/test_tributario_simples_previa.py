@@ -108,14 +108,51 @@ class TestAnexoI:
         assert no_teto.aliquota_efetiva == depois.aliquota_efetiva == Decimal("4.0000")
         assert no_teto.valor_devido == depois.valor_devido == Decimal("400.00")
 
-    def test_sexta_faixa_icms_sem_percentual_e_recusa(self) -> None:
-        """Faixa 6 do Anexo I: ICMS é traço na lei. Traço não vira zero: a prévia recusa."""
-        with pytest.raises(NaoSuportado) as erro:
+    def test_sexta_faixa_sem_dizer_o_sublimite_e_recusa(self) -> None:
+        """Faixa 6 do Anexo I: ICMS é traço na lei. Sem saber se o sublimite foi excedido no ano não há conta."""
+        with pytest.raises(SimplesInvalido) as erro:
             _previa("I", "4000000.00", "10000.00")
-        assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+        assert erro.value.codigo == "SIMPLES_SUBLIMITE_NAO_INFORMADO"
         assert "ICMS" in str(erro.value)
+        assert "21, III, b" in str(erro.value)
+
+    def test_sexta_faixa_com_sublimite_excedido_recusa(self) -> None:
+        with pytest.raises(NaoSuportado) as erro:
+            _previa("I", "4000000.00", "10000.00", sublimite_excedido=True)
+        assert erro.value.codigo == "SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO"
         assert erro.value.fonte_faltante is not None
-        assert "13-A" in erro.value.fonte_faltante
+        assert "art. 24" in erro.value.fonte_faltante
+
+    def test_sexta_faixa_icms_pela_quinta_faixa(self) -> None:
+        """Resolução CGSN 140/2018, art. 21, III, b. RBT12 4.000.000, mês 10.000:
+        federais pela 6ª faixa: (760.000 - 378.000) / 4.000.000 = 9,55%;
+        ICMS: (4.000.000 x 14,30% - 87.300) / 4.000.000 = 12,1175% x 33,50% = 4,0593625%.
+        Total 13,6093625%: 10.000 x 13,6093625% = 1.360,93625 -> 1.360,94. ICMS exato 405,936... -> 405,94;
+        IRPJ 1.360,94 x 9,55 x 13,5% / 13,6093625 = 128,9253... -> 128,92.
+
+        A alíquota efetiva devolvida é a da faixa (art. 18, §1º-A), 9,55%; a soma dos percentuais efetivos dos
+        tributos, 13,6093625%, é a que multiplica a receita no passo 4, como na apuração segregada (ADR 0044)."""
+        previa = _previa("I", "4000000.00", "10000.00", sublimite_excedido=False)
+        assert previa.faixa.numero == 6
+        assert previa.aliquota_efetiva_exata == Decimal("9.55")
+        assert previa.valor_devido == Decimal("1360.94")
+        assert _partes(previa) == {
+            "IRPJ": "128.92",
+            "CSLL": "95.50",
+            "Cofins": "269.98",
+            "PIS/Pasep": "58.54",
+            "CPP": "402.06",
+            "ICMS": "405.94",
+        }
+        assert _soma(previa) == previa.valor_devido
+        assert any(
+            "6ª faixa com sublimite não excedido" in passo and "21, III, b" in passo
+            for passo in previa.passos
+        )
+        assert any(
+            "ICMS pela 5ª faixa" in passo and "12.117500%" in passo for passo in previa.passos
+        )
+        assert any("1360.93625 (fração exata 1088749/800)" in passo for passo in previa.passos)
 
 
 class TestAnexoII:
@@ -167,10 +204,15 @@ class TestAnexoII:
         ajustados = {parte.tributo for parte in previa.partilha if parte.ajuste_residuo}
         assert ajustados == {"PIS/Pasep", "IRPJ", "CSLL"}
 
-    def test_um_centavo_depois_cai_na_sexta_faixa_e_recusa(self) -> None:
-        with pytest.raises(NaoSuportado) as erro:
-            _previa("II", "3600000.01", "300000.00")
-        assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+    def test_um_centavo_depois_cai_na_sexta_faixa_e_o_icms_continua(self) -> None:
+        """RBT12 3.600.000,01 (6ª faixa), mês 300.000, sublimite não excedido: o ICMS segue a fórmula da 5ª faixa
+        com o RBT12 real, 12,325000006...% x 32% = 3,944%: 300.000 x 3,944% = 11.832,00, o mesmo ICMS do teto
+        da 5ª faixa (teste acima). Os federais vão para a 6ª faixa: IRPJ 300.000 x 10,0000000555...% x 8,5%."""
+        previa = _previa("II", "3600000.01", "300000.00", sublimite_excedido=False)
+        assert previa.faixa.numero == 6
+        assert _partes(previa)["ICMS"] == "11832.00"
+        assert _partes(previa)["IRPJ"] == "2550.00"
+        assert _soma(previa) == previa.valor_devido == Decimal("41832.00")
 
 
 class TestAnexoIII:
@@ -244,6 +286,25 @@ class TestAnexoIII:
         assert _soma(previa) == previa.valor_devido
         assert any("ISS limitado a 5%" in passo for passo in previa.passos)
 
+    def test_sexta_faixa_iss_acima_do_teto_vai_aos_federais_pela_nota(self) -> None:
+        """RBT12 4.000.000, mês 100.000: federais 6ª faixa (1.320.000 - 648.000) / 4.000.000 = 16,8%; ISS pela
+        5ª faixa (840.000 - 125.640) / 4.000.000 = 17,859% x 33,5% = 5,982765% > 5%: ISS 5% e o excesso
+        0,982765% vai aos federais pelos percentuais da nota (*) do Anexo III, como no exemplo 8 do manual do
+        PGDAS-D (6ª faixa, `test_simples_exemplos_oficiais.py`): IRPJ 16,8 x 35% + 0,982765 x 6,02% =
+        5,9391624...% -> 5.939,16. A proporção dos federais da própria 6ª faixa (IRPJ 35% do excesso) daria
+        6.223,97, e o exemplo oficial não fecha com ela. Total 22,782765% -> 22.782,77 (o mesmo nas duas leituras)."""
+        previa = _previa("III", "4000000.00", "100000.00", sublimite_excedido=False)
+        assert previa.valor_devido == Decimal("22782.77")
+        assert _partes(previa) == {
+            "IRPJ": "5939.16",
+            "CSLL": "2571.70",
+            "Cofins": "2882.52",
+            "PIS/Pasep": "624.04",
+            "CPP": "5765.35",
+            "ISS": "5000.00",
+        }
+        assert any("ISS limitado a 5%" in passo and "nota (*)" in passo for passo in previa.passos)
+
 
 class TestAnexoIV:
     def test_teto_da_primeira_faixa(self) -> None:
@@ -302,6 +363,24 @@ class TestAnexoIV:
 
 
 class TestAnexoV:
+    def test_sexta_faixa_iss_acima_do_teto_sem_nota_no_anexo(self) -> None:
+        """O Anexo V não tem a nota (*), mas a Resolução CGSN 140/2018, art. 21, III, a, limita todo ISS a 5%.
+        RBT12 4.800.000, mês 100.000: federais (1.464.000 - 540.000) / 4.800.000 = 19,25%; ISS pela 5ª faixa
+        (1.104.000 - 62.100) / 4.800.000 = 21,70625% x 23,5% = 5,10096875% -> 5%, excesso 0,10096875% aos
+        federais na proporção dos da 5ª faixa, de onde veio o ISS (somam 76,5; ADR 0044, decisão 2, pela leitura
+        do exemplo 8 do manual): IRPJ 19,25 x 35% + 0,10096875 x 23 / 76,5 = 6,76785...% -> 6.767,86.
+        Total 24,35096875% -> 24.350,97."""
+        previa = _previa("V", "4800000.00", "100000.00", sublimite_excedido=False)
+        assert previa.valor_devido == Decimal("24350.97")
+        assert _partes(previa) == {
+            "IRPJ": "6767.86",
+            "CSLL": "3000.25",
+            "Cofins": "3183.31",
+            "PIS/Pasep": "689.32",
+            "CPP": "5710.23",
+            "ISS": "5000.00",
+        }
+
     def test_primeira_faixa(self) -> None:
         """RBT12 120.000: efetiva 15,5%. 10.000 → 1.550,00. PIS 3,05% = 47,275 e CPP 28,85% = 447,175
         empatam em 0,005; o centavo vai ao PIS (coluna anterior)."""

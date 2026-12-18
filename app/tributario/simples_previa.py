@@ -44,6 +44,7 @@ ST ou monofásica em anexo de serviço.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 from collections.abc import Sequence
@@ -80,9 +81,11 @@ from app.tributario.simples import (
 )
 from app.tributario.simples_regras import (
     LIMITE_ANUAL,
+    LOCAIS,
     REFORMA,
     SUBLIMITE_FACULTATIVO,
     SUBLIMITE_OBRIGATORIO,
+    TETO_ISS,
     Percentuais,
     Trecho,
     anexo_do_fator,
@@ -129,6 +132,25 @@ FONTE_FAIXA_SEM_PERCENTUAL: Final = (
     "receita_acumulada_ano e sublimite_estadual: a 6ª faixa não traz percentual, e o cálculo depende de o sublimite "
     "da LC 123/2006, art. 13-A, ter sido excedido ou não"
 )
+FONTE_SEXTA_FAIXA: Final = (
+    "Resolução CGSN 140/2018, art. 21, III, b (até 2026) e IV (de 2027 em diante, redação da Resolução CGSN "
+    "190/2026); LC 123/2006, art. 13-A"
+)
+FONTE_SUBLIMITE_EXCEDIDO: Final = (
+    "Resolução CGSN 140/2018, art. 24 (parcela da receita que excede o sublimite): o cálculo pede a receita "
+    "acumulada no ano; informe receita_acumulada_ano e sublimite_estadual no lugar de sublimite_excedido, ou use "
+    "POST /v1/tributario/simples/apuracao"
+)
+#: HTML da LC 123 de onde saíram os anexos; a nota (*) dos Anexos III e IV é lida dele e conferida com
+#: `simples_regras.REDISTRIBUICAO_ISS` (`tests/test_simples_teto_sexta_faixa.py`).
+ARQUIVO_LEI: Final = PASTA / "lcp123.htm"
+_RE_NOTA_TABELA: Final = re.compile(
+    r"Sendo assim, na 5 ?a faixa, quando a alíquota efetiva for superior a (?P<limiar>\d+(?:,\d+)?)%, a "
+    r"repartição será: (?P<cabecalho>.*?) 5 ?a Faixa, ?com ?alíquota efetiva superior a (?P=limiar)%"
+    r"(?P<corpo>.*?)Percentual de ISS fixo em (?P<fixo>\d+(?:,\d+)?)%"
+)
+#: O travessão é o do texto da lei, não um hífen.
+_RE_PARCELA: Final = re.compile(r"\(?Alíquota efetiva – (\d+(?:,\d+)?)%\) x (\d+,\d+)%")  # noqa: RUF001
 
 
 class FonteCorrompida(RuntimeError):
@@ -315,6 +337,84 @@ def fontes() -> tuple[Fonte, ...]:
             sha256=_sha256(ARQUIVO_VIGENCIA),
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class TabelaTetoIss:
+    """A repartição da nota (*) de um anexo na 5ª faixa: `(Alíquota efetiva - teto) x percentual` por federal."""
+
+    limiar: Decimal
+    teto: Decimal
+    federais: tuple[tuple[str, Decimal], ...]
+
+
+def _texto_da_lei(bruto: bytes) -> str:
+    """HTML do Planalto (cp1252) achatado: sem tags, entidades resolvidas e espaços colapsados."""
+    texto = re.sub(r"<[^>]+>", " ", bruto.decode("cp1252"))
+    return re.sub(r"\s+", " ", html.unescape(texto))
+
+
+def _br(valor: str) -> Decimal:
+    return Decimal(valor.replace(",", "."))
+
+
+def montar_tabelas_do_teto(
+    texto: str, partilha: dict[str, AnexoPartilha]
+) -> dict[str, TabelaTetoIss]:
+    """Lê do texto da lei a repartição da nota (*) de cada anexo com teto; o que não fecha é `FonteCorrompida`.
+
+    A nota de cada anexo é achada pelo limiar que a partilha já registrou ("superior a 14,92537%"). Confere: uma
+    tabela por limiar, cabeçalho igual às colunas da partilha, um percentual por tributo federal, o teto da
+    fórmula igual ao da nota e ao fixo do ISS, e soma 100,00.
+    """
+    achadas: dict[str, list[re.Match[str]]] = {}
+    for casamento in _RE_NOTA_TABELA.finditer(texto):
+        achadas.setdefault(casamento.group("limiar"), []).append(casamento)
+    resultado: dict[str, TabelaTetoIss] = {}
+    for anexo, tabela in partilha.items():
+        if tabela.tributo_com_teto is None or tabela.teto_percentual is None:
+            continue
+        limiar = re.search(r"superior a (\d+(?:,\d+)?)%", tabela.nota or "")
+        if limiar is None:
+            raise FonteCorrompida(
+                f"Anexo {anexo}: a nota (*) não diz a partir de que alíquota vale a tabela"
+            )
+        casamentos = achadas.get(limiar.group(1), [])
+        if len(casamentos) != 1:
+            raise FonteCorrompida(
+                f"Anexo {anexo}: esperada uma tabela da nota (*), achei {len(casamentos)}"
+            )
+        casamento = casamentos[0]
+        cabecalho = casamento.group("cabecalho").removeprefix("Faixa ").split(" ")
+        federais = [nome for nome in tabela.colunas if nome != tabela.tributo_com_teto]
+        parcelas = _RE_PARCELA.findall(casamento.group("corpo"))
+        tetos = {_br(teto) for teto, _ in parcelas} | {_br(casamento.group("fixo"))}
+        percentuais = tuple(_br(pct) for _, pct in parcelas)
+        if (
+            cabecalho != list(tabela.colunas)
+            or len(percentuais) != len(federais)
+            or tetos != {tabela.teto_percentual}
+            or sum(percentuais, Decimal("0")) != PERCENTUAL
+        ):
+            raise FonteCorrompida(
+                f"Anexo {anexo}: a tabela da nota (*) não fecha com a partilha ({cabecalho}, {parcelas})"
+            )
+        resultado[anexo] = TabelaTetoIss(
+            limiar=_br(limiar.group(1)),
+            teto=tabela.teto_percentual,
+            federais=tuple(zip(federais, percentuais, strict=True)),
+        )
+    return resultado
+
+
+@lru_cache(maxsize=1)
+def tabelas_do_teto_do_iss() -> dict[str, TabelaTetoIss]:
+    """Tabelas da nota (*) dos Anexos III e IV, lidas do HTML cujo hash os JSON da LC 123 declaram."""
+    bruto = ARQUIVO_LEI.read_bytes()
+    esperado = json.loads(ARQUIVO_ANEXOS.read_text(encoding="utf-8"))["fonte"]["sha256"]
+    if hashlib.sha256(bruto).hexdigest() != esperado:
+        raise FonteCorrompida(f"{ARQUIVO_LEI.name} não é o HTML de onde os anexos foram extraídos")
+    return montar_tabelas_do_teto(_texto_da_lei(bruto), partilhas())
 
 
 def competencia_de(texto: str) -> date:
@@ -578,6 +678,42 @@ def _excesso(
     )
 
 
+def _sexta_faixa_sem_acumulado(
+    anexo: str, janela: TabelaSimples, *, sublimite_excedido: bool | None
+) -> str:
+    """6ª faixa sem a receita acumulada no ano: o chamador diz se o sublimite foi excedido.
+
+    `False`: federais pela 6ª faixa e ICMS, ISS e (de 2027 em diante) IBS pela fórmula da 5ª, como na apuração
+    (`percentuais_efetivos`). `True`: o art. 24 precisa da receita acumulada, que aqui não veio. Ausente: recusa.
+    Traço fora dos tributos locais, ou 5ª faixa sem percentual deles, é `FonteCorrompida`, nunca conta. Devolve a
+    linha da memória de cálculo.
+    """
+    partilha = janela.partilhas[anexo]
+    locais = [nome for nome, valor in partilha.faixas[6] if valor is None]
+    if sublimite_excedido is None:
+        raise SimplesInvalido(
+            f"Anexo {anexo}, 6ª faixa: o percentual de {', '.join(locais)} depende de o sublimite de R$ 3.600.000,00 "
+            f"ter sido excedido no ano-calendário; informe `sublimite_excedido` ou `receita_acumulada_ano` com "
+            f"`sublimite_estadual` ({FONTE_SEXTA_FAIXA})",
+            codigo="SIMPLES_SUBLIMITE_NAO_INFORMADO",
+        )
+    if sublimite_excedido:
+        raise NaoSuportado(
+            f"não suportado: sublimite excedido sem a receita acumulada no ano ({FONTE_SUBLIMITE_EXCEDIDO})",
+            codigo="SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO",
+            fonte_faltante=FONTE_SUBLIMITE_EXCEDIDO,
+        )
+    if not locais or not set(locais) <= LOCAIS:
+        raise FonteCorrompida(f"Anexo {anexo}, 6ª faixa: traço fora do ICMS/ISS ({locais})")
+    quinta = dict(partilha.faixas[5])
+    if janela.faixas[anexo][4].numero != 5 or any(quinta.get(nome) is None for nome in locais):
+        raise FonteCorrompida(f"Anexo {anexo}: 5ª faixa sem alíquota ou sem percentual de {locais}")
+    return (
+        f"6ª faixa com sublimite não excedido (sublimite_excedido=false): federais pela 6ª faixa e "
+        f"{', '.join(locais)} pela fórmula da 5ª ({FONTE_SEXTA_FAIXA})"
+    )
+
+
 def percentuais_da_faixa(
     anexo: str, faixa: int, tabela: AnexoPartilha
 ) -> tuple[tuple[str, Decimal], ...]:
@@ -658,8 +794,14 @@ def calcular_previa(
     substituicao_tributaria: bool = False,
     monofasico: bool = False,
     receita_acumulada_ano: Decimal | str | None = None,
+    sublimite_excedido: bool | None = None,
 ) -> PreviaSimples:
-    """Valor devido no mês e partilha por tributo, com memória, versão da regra e fontes."""
+    """Valor devido no mês e partilha por tributo, com memória, versão da regra e fontes.
+
+    `sublimite_excedido` só é lido na 6ª faixa, sem `receita_acumulada_ano`: diz se a receita acumulada no
+    ano-calendário passou do sublimite de R$ 3.600.000,00 (Res. CGSN 140/2018, arts. 9º, §1º, 12 e 21, III, b). Com
+    a receita acumulada a prévia decide sozinha, e informar os dois é recusa.
+    """
     identificador = anexo.upper()
     faixas(identificador)  # anexo inexistente para aqui, antes de qualquer conta
     data = competencia_de(competencia)
@@ -688,10 +830,23 @@ def calcular_previa(
         sublimite_estadual=sublimite_estadual,
         receita_acumulada_ano=receita_acumulada_ano,
     )
+    if excesso is not None and sublimite_excedido is not None:
+        raise SimplesInvalido(
+            "informe sublimite_excedido ou receita_acumulada_ano, não os dois: com a receita acumulada a prévia "
+            "decide se o sublimite foi excedido (Res. CGSN 140/2018, arts. 12 e 24)",
+            codigo="SIMPLES_SUBLIMITE_INVALIDO",
+        )
     if excesso is None:
-        # Sem a receita do ano, a 6ª faixa e o que passa do teto são recusa: nada de supor que o ICMS continua no DAS.
+        # Sem a receita do ano, a 6ª faixa depende do que o chamador diz do sublimite; acima do teto é recusa.
         numero = faixa_de(identificador, receita, janela.faixas[identificador]).numero
-        percentuais_da_faixa(identificador, numero, janela.partilhas[identificador])
+        if numero == janela.faixas[identificador][-1].numero:
+            notas.append(
+                _sexta_faixa_sem_acumulado(
+                    identificador, janela, sublimite_excedido=sublimite_excedido
+                )
+            )
+        else:
+            percentuais_da_faixa(identificador, numero, janela.partilhas[identificador])
         excesso = _Excesso()
     trechos = [
         (
@@ -787,6 +942,7 @@ __all__ = [
     "FONTE_FORMULA",
     "FORMULA",
     "REGRA_ARREDONDAMENTO",
+    "TETO_ISS",
     "AnexoPartilha",
     "Fonte",
     "FonteCorrompida",
@@ -800,11 +956,13 @@ __all__ = [
     "fontes",
     "montar_partilha",
     "montar_tabelas_de_2027",
+    "montar_tabelas_do_teto",
     "montar_vigencia",
     "partilhas",
     "percentuais_da_faixa",
     "repartir",
     "tabela_vigente",
     "tabelas_de_2027",
+    "tabelas_do_teto_do_iss",
     "vigencia",
 ]
