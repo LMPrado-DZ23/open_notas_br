@@ -82,6 +82,8 @@ from app.nfse.servico import (
     _reler,
     _reservar_numero_dps_no_banco,
     _tentar_recuperar,
+    como_ambiguo,
+    sem_veredito_da_sefin,
 )
 from app.nfse.signer import ErroAssinatura, assinar_dps
 from app.tax import auditoria_service, integracao_emissao
@@ -544,7 +546,7 @@ async def substituir(
             resposta = await em_thread(cliente.emitir, dps_assinada)
         except ErroSefin as falha:
             erro = falha
-            if falha.pode_ter_sido_processada and id_dps:
+            if sem_veredito_da_sefin(falha) and id_dps:
                 resposta = await _tentar_recuperar(cliente, id_dps, falha)
         if resposta is not None:
             evento_xml = await evento_da_substituicao(cliente, chave_original)
@@ -563,7 +565,8 @@ async def substituir(
         return nova
     if resposta is None:
         assert erro is not None  # sem resposta só se a emissão levantou
-        if erro.pode_ter_sido_processada:
+        if sem_veredito_da_sefin(erro):
+            erro = como_ambiguo(erro)
             await _registrar_evento(
                 sessao,
                 nova,

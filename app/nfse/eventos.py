@@ -42,8 +42,8 @@ from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
 from app.nfse.emissao_municipal import eh_municipal
-from app.nfse.errors import ErroSefin
-from app.nfse.evento import assinar_pedido_evento
+from app.nfse.errors import ErroSefin, TipoErroFiscal
+from app.nfse.evento import assinar_pedido_evento, prova_do_evento
 from app.nfse.eventos_tipos import (
     TIPOS_DO_CONTRIBUINTE,
     ErroDeEventoCatalogo,
@@ -186,6 +186,14 @@ async def registrar(
         resposta = await asyncio.to_thread(
             cliente.registrar_evento, chave, assinado, operacao=f"evento {codigo}"
         )
+        if not prova_do_evento(
+            resposta.evento_xml, chave=chave, tipo=codigo, ambiente=tp_amb(documento.ambiente)
+        ):
+            raise ErroSefin(
+                TipoErroFiscal.AMBIGUO,
+                f"o evento devolvido pela SEFIN não prova o evento {codigo} desta nota: consulte a nota antes de repetir",
+                ambiente=tp_amb(documento.ambiente),
+            )
     except ErroSefin as erro:
         await _registrar_falha(sessao, tenant, invoice, documento, codigo, erro)
         raise

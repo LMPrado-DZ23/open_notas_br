@@ -136,6 +136,20 @@ async def test_sucesso_transmite_grava_a_prova_cancela_e_avisa(
     assert consulta.status_code == 200 and consulta.json()["cstat"] == "135"
 
 
+async def test_155_com_prova_cancela_e_avisa(
+    cliente, tenant_pronto, sessao_db, endpoints, sefaz
+) -> None:
+    """O MOC 7.0 (§5.9.4, p. 109) espera a rejeição 501 na NFC-e fora do prazo. Se o autorizador homologar (155) com a
+    prova completa, a nota está cancelada lá, e aqui também."""
+    chave = await _autorizada(cliente, tenant_pronto, sessao_db)
+    sefaz.cstat = "155"
+    resposta = await _cancelar(cliente, tenant_pronto["cabecalho"], chave)
+    assert resposta.status_code == 200, resposta.text
+    assert (resposta.json()["cstat"], resposta.json()["registrado"]) == ("155", True)
+    assert (await _documento(sessao_db, chave)).codigo_status == "CANCELADA"
+    assert await _avisos(sessao_db) == 1
+
+
 async def test_repeticao_devolve_o_evento_gravado_sem_enviar(
     cliente, tenant_pronto, sessao_db, endpoints, sefaz
 ) -> None:

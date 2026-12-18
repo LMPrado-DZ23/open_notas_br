@@ -33,6 +33,7 @@ from xml.sax.saxutils import escape
 from lxml import etree
 
 from app.certificates.cofre import CertificadoA1
+from app.core.xml_seguro import ler_xml_externo
 from app.nfse.abrasf204 import assinatura
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -390,13 +391,35 @@ class DriverAbrasf204:
 
     async def gerar_nfse(self, rps: Rps) -> ResultadoDriver:
         """`GerarNfse`: um RPS, processamento síncrono (manual 7.2.3)."""
-        operacao = Operacao.GERAR_NFSE
         try:
-            envio = montar_gerar_nfse(self._rps_pronto(rps))
+            preparado = self.preparar_geracao(rps)
         except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
-            return self._falha_local(operacao, exc)
-        esperado = _Esperado(prestador=_documento(rps.prestador.cpf_cnpj), rps=_ids([rps]))
-        return await self._executar(operacao, envio, esperado)
+            return self._falha_local(Operacao.GERAR_NFSE, exc)
+        return await self.transmitir(preparado)
+
+    def preparar_geracao(self, rps: Rps) -> PedidoPreparado:
+        """`GerarNfse` montado, assinado e validado no XSD, para gravar a intenção antes do envio.
+
+        Levanta `ErroLeiauteAbrasf`/`ErroAssinaturaAbrasf`: nada saiu da máquina.
+        """
+        return self._geracao(
+            montar_gerar_nfse(self._rps_pronto(rps)), rps.identificacao, rps.prestador
+        )
+
+    def retomar_geracao(
+        self, xml: bytes, identificacao: IdentificacaoRps, prestador: IdentificacaoPessoa
+    ) -> PedidoPreparado:
+        """O `GerarNfse` que já foi gravado, como saiu: mesmo RPS e mesma assinatura. Nada é montado de novo."""
+        return self._geracao(ler_xml_externo(xml), identificacao, prestador)
+
+    @staticmethod
+    def _geracao(
+        envio: etree._Element, identificacao: IdentificacaoRps, prestador: IdentificacaoPessoa
+    ) -> PedidoPreparado:
+        esperado = _Esperado(
+            prestador=_documento(prestador.cpf_cnpj), rps=frozenset({_id(identificacao)})
+        )
+        return PedidoPreparado(Operacao.GERAR_NFSE, envio, esperado)
 
     def preparar_lote(self, lote: Lote, *, sincrono: bool) -> PedidoPreparado:
         """Manual 7.3.3: assina cada RPS isolado, agrupa e então assina o lote; valida no XSD.
@@ -575,12 +598,19 @@ class DriverAbrasf204:
 
     async def cancelar_nfse(self, pedido: PedidoCancelamento) -> ResultadoDriver:
         """`CancelarNfse` (manual 7.2.4) com o pedido assinado pelo contribuinte (manual 7.3.5)."""
-        operacao = Operacao.CANCELAR_NFSE
         try:
-            assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
-            envio = montar_cancelar(assinado)
+            preparado = self.preparar_cancelamento(pedido)
         except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
-            return self._falha_local(operacao, exc)
+            return self._falha_local(Operacao.CANCELAR_NFSE, exc)
+        return await self.transmitir(preparado)
+
+    def preparar_cancelamento(self, pedido: PedidoCancelamento) -> PedidoPreparado:
+        """`CancelarNfse` montado, assinado e validado no XSD, para gravar a intenção antes do envio.
+
+        Levanta `ErroLeiauteAbrasf`/`ErroAssinaturaAbrasf`: nada saiu da máquina.
+        """
+        assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
+        envio = montar_cancelar(assinado)
         esperado = _Esperado(
             nfse_cancelada=(
                 pedido.numero_nfse,
@@ -588,4 +618,4 @@ class DriverAbrasf204:
                 int(pedido.codigo_municipio),
             )
         )
-        return await self._executar(operacao, envio, esperado)
+        return PedidoPreparado(Operacao.CANCELAR_NFSE, envio, esperado)

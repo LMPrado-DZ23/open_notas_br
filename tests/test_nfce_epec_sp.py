@@ -332,42 +332,34 @@ async def test_epec_vencido_bloqueia_novo_epec_sem_gastar_numero(
 
 
 async def test_dois_pedidos_de_epec_ao_mesmo_tempo_enviam_um_so(
-    cliente, tenant_pronto, sefaz, transporte_falso, sessao_db, fonte_resolvida, monkeypatch
+    cliente, tenant_pronto, sefaz, transporte_falso, sessao_db, fonte_resolvida
 ) -> None:
-    from app.api.v1 import contingencia as rota
-
+    """O segundo chega com o primeiro na rede: 409, sem esperar nem enviar. Depois, a repetição devolve o registrado."""
     sefaz.resposta_epec = TimeoutError("sem resposta")
     await _emitir(cliente, tenant_pronto)
     chave = (await sessao_db.scalar(select(FiscalDocument.chave))) or ""
     sefaz.epec.clear()
     sefaz.resposta_epec = epec_ret("136")
+    no_meio = []
 
-    original = rota.travar
-    chamadas = 0
-    segundo_esperando = asyncio.Event()
-
-    async def travar(sessao, tenant_id, alvo):
-        nonlocal chamadas
-        chamadas += 1
-        if chamadas == 2:
-            segundo_esperando.set()
-        await original(sessao, tenant_id, alvo)
+    async def pedir():
+        return await cliente.post(
+            f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]
+        )
 
     async def segura(*, url, corpo, timeout_s):
-        await asyncio.wait_for(segundo_esperando.wait(), timeout=30)
+        no_meio.append(await asyncio.wait_for(pedir(), timeout=30))
         return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
 
-    monkeypatch.setattr(rota, "travar", travar)
     transporte_falso["impl"] = segura
-    primeira, segunda = await asyncio.gather(
-        cliente.post(f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]),
-        cliente.post(f"/v1/contingencia/{chave}/epec", headers=tenant_pronto["cabecalho"]),
-    )
-    assert primeira.status_code == segunda.status_code == 200, (primeira.text, segunda.text)
-    assert len(sefaz.epec) == 1
-    assert (
-        primeira.json()["epec_protocolo"] == segunda.json()["epec_protocolo"] == "535260000000001"
-    )
+    primeira = await pedir()
+    assert no_meio[0].status_code == 409, no_meio[0].text
+    assert no_meio[0].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    depois = await pedir()
+    assert primeira.status_code == depois.status_code == 200, (primeira.text, depois.text)
+    assert len(sefaz.epec) == len(no_meio) == 1
+    assert primeira.json()["epec_protocolo"] == depois.json()["epec_protocolo"] == "535260000000001"
+    assert primeira.json()["epec_motivo"] == depois.json()["epec_motivo"]
 
 
 async def test_gerar_em_epec_e_recusado(cliente, tenant_pronto, sessao_db) -> None:

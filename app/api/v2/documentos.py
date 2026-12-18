@@ -84,7 +84,7 @@ from app.nfe.identidade import (
 )
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
@@ -846,6 +846,8 @@ async def reconsultar_documento(
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
     emissao_ativa = emissao_pode_estar_ativa(registro)
+    # A consulta só lê: a trava da referência sai antes da rede e volta para gravar.
+    await db.commit()
     try:
         resultado = await reconciliar(
             db,
@@ -866,6 +868,7 @@ async def reconsultar_documento(
     except DocumentoFiscalRemovido as exc:
         raise _documento_fiscal_removido(referencia) from exc
 
+    await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
@@ -922,8 +925,10 @@ async def _consultar_situacao(
     *,
     referencia: str,
 ) -> reconsulta.SituacaoConsultada:
+    """Pergunta a situação sem nada travado: confirma a transação antes, e quem chama retoma a trava depois."""
     url = await _url_consulta(db, cfg, registro, documento)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    await db.commit()
     try:
         return await reconsulta.consultar(
             transporte,
@@ -978,6 +983,7 @@ async def _completar_prova(
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
+        await travar(db, tenant.id, f"v2:{registro.modelo}:{referencia}")
         nfeproc = reconsulta.nfeproc_da_consulta(
             documento.xml_assinado or "", situacao, tp_amb=tp_amb
         )
@@ -1253,6 +1259,11 @@ async def pedir_evento(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"o documento {referencia} foi cancelado por outro pedido; nada foi enviado",
         ) from exc
+    except evento_servico.EventoEmAndamento:
+        # O mesmo evento está na rede por outro pedido: nada saiu deste, e a `idempotencia` continua livre.
+        await db.delete(evento)
+        await db.commit()
+        raise
     except evento_servico.EventoRecusado as exc:
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
@@ -1278,6 +1289,15 @@ async def pedir_evento(
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
             referencia=referencia,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
+        await db.delete(evento)
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -1395,8 +1415,8 @@ async def _registro_local_orfao(
 
 
 def _com_prova_local(gravado: NfeEvento) -> bool:
-    """Registrado (135/136/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
-    return gravado.cstat in reconsulta.CSTAT_EVENTO_REGISTRADO and bool(
+    """Registrado (135/136/155; no cancelamento, 135/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
+    return gravado.cstat in reconsulta.cstat_registrado(gravado.tipo_evento) and bool(
         re.fullmatch(r"\d{15}", gravado.protocolo_evento or "")
     )
 
@@ -1476,6 +1496,13 @@ async def reconsultar_evento(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         cstat_consulta = situacao.cstat
+        # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
+        await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
+        await db.refresh(evento)
+        if evento.estado != "situacao_incerta":
+            await db.commit()
+            return await _saida_evento(db, evento, ja_existia=True)
+        orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
                 await db.scalars(
@@ -1496,7 +1523,8 @@ async def reconsultar_evento(
                 for item in situacao.eventos
                 if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
             ),
-            key=lambda item: item.sequencia,
+            # O que prova vem antes: um evento listado que não confere não esconde o que confere.
+            key=lambda item: (not item.com_prova, item.sequencia),
             default=None,
         )
         if candidato is not None and candidato.com_prova:
@@ -1507,12 +1535,15 @@ async def reconsultar_evento(
             await marcar_registrado(gravado)
         elif (
             candidato is None
-            and orfao is None
+            and (orfao is None or orfao.cstat is None)
             and situacao.documento_conhecido
             and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
         ):
-            # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova).
+            # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova). A linha
+            # pendente não é registro: é a intenção gravada antes da rede, que não chegou lá, e sai com a sequência.
             evento.estado = "nao_registrado"
+            if orfao is not None:
+                await db.delete(orfao)
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento.reconsultar",

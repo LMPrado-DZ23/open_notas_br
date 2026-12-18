@@ -343,6 +343,7 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
     assert _chama(lote_service._processar_linha, "emitir")
     assert _chama(integracoes._processar, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+    assert _chama(servico._retomar, "exigir_producao_habilitada")
 
 
 def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
@@ -376,7 +377,7 @@ def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
     """`registrar_venda` e `confirmar_pagamento` → `_disparar` → `_emitir` → `documentos.emitir_documento`
-    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
+    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `_transmitir` → `servico.emitir` (trava da NFS-e)."""
     from app.api.v1 import emissoes as rota_nfse
     from app.api.v2 import documentos, vendas
     from app.nfse import servico
@@ -389,8 +390,10 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     # `exigir_ambiente` é público desde o núcleo dos DF-e de serviços (as rotas da NFCom, NFAg e NFGás o usam).
     assert _chama(documentos.emitir_documento, "exigir_ambiente")
     assert _chama(documentos.exigir_ambiente, "_exigir_producao")
-    assert _chama(rota_nfse.emitir_nfse, "emitir")
+    assert _chama(rota_nfse.emitir_nfse, "_transmitir")
+    assert _chama(rota_nfse._transmitir, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+    assert _chama(servico._retomar, "exigir_producao_habilitada")
 
 
 def test_nucleo_dfe_v2_chega_as_travas() -> None:

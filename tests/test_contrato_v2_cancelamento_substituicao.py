@@ -308,34 +308,44 @@ async def test_queda_fica_incerto_e_a_reconsulta_com_prova_cancela(
 
 
 async def test_dois_pedidos_com_idempotencias_diferentes_enviam_um_so(
-    cliente, tenant_pronto, endpoints_65, sefaz, transporte_falso, sessao_db, monkeypatch
+    cliente, tenant_pronto, endpoints_65, sefaz, transporte_falso, sessao_db
+) -> None:
+    """O segundo chega com o primeiro na rede: 409, nada sai, e a `idempotencia` dele não fica presa."""
+    ref, chave = await _emitida(cliente, tenant_pronto)
+    substituta = await _gravar_substituta(sessao_db, chave)
+    no_meio = []
+
+    async def segura(*, url, corpo, timeout_s):
+        no_meio.append(
+            await asyncio.wait_for(_pedir(cliente, tenant_pronto, ref, _pedido(substituta)), 30)
+        )
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = segura
+    primeira = await _pedir(cliente, tenant_pronto, ref, _pedido(substituta))
+    assert primeira.status_code == 201, primeira.text
+    assert no_meio[0].status_code == 409, no_meio[0].text
+    assert no_meio[0].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    assert len(sefaz.eventos) == len(no_meio) == 1
+    assert len((await sessao_db.scalars(select(EventoV2))).all()) == 1
+
+
+async def test_cancelada_por_outro_pedido_antes_do_envio_nao_prende_a_idempotencia(
+    cliente, tenant_pronto, endpoints_65, sefaz, sessao_db, monkeypatch
 ) -> None:
     ref, chave = await _emitida(cliente, tenant_pronto)
     substituta = await _gravar_substituta(sessao_db, chave)
-    original = evento_servico.travar
-    chamadas = 0
-    segundo_esperando = asyncio.Event()
+    original = evento_servico.registrar
 
-    async def travar(sessao, tenant_id, alvo):
-        nonlocal chamadas
-        chamadas += 1
-        if chamadas == 2:
-            segundo_esperando.set()
-        await original(sessao, tenant_id, alvo)
+    async def outro_antes(*args, **kwargs):
+        monkeypatch.setattr(evento_servico, "registrar", original)
+        outro = await _pedir(cliente, tenant_pronto, ref, _pedido(substituta))
+        assert outro.status_code == 201, outro.text
+        return await original(*args, **kwargs)
 
-    async def segura(*, url, corpo, timeout_s):
-        await asyncio.wait_for(segundo_esperando.wait(), timeout=30)
-        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
-
-    monkeypatch.setattr(evento_servico, "travar", travar)
-    transporte_falso["impl"] = segura
-    primeira, segunda = await asyncio.gather(
-        _pedir(cliente, tenant_pronto, ref, _pedido(substituta)),
-        _pedir(cliente, tenant_pronto, ref, _pedido(substituta)),
-    )
-    codigos = sorted([primeira.status_code, segunda.status_code])
-    assert codigos == [201, 409], (primeira.text, segunda.text)
-    recusada = primeira if primeira.status_code == 409 else segunda
+    monkeypatch.setattr(evento_servico, "registrar", outro_antes)
+    recusada = await _pedir(cliente, tenant_pronto, ref, _pedido(substituta))
+    assert recusada.status_code == 409, recusada.text
     assert recusada.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     assert len(sefaz.eventos) == 1
     assert len((await sessao_db.scalars(select(EventoV2))).all()) == 1

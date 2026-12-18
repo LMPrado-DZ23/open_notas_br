@@ -28,6 +28,7 @@ como `AUTENTICACAO`, não como indisponibilidade.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol, runtime_checkable
@@ -333,7 +334,16 @@ class SefinNacionalClient:
             return None
         if resultado.status_code != 200:
             raise erro_http(resultado, "falha ao consultar a DPS", ambiente=self.ambiente_tpamb)
-        return _get(resultado.json, "chaveAcesso")
+        chave = _get(resultado.json, "chaveAcesso")
+        if not chave:
+            # Só o 404 diz que a DPS não gerou nota; 200 sem a chave não diz nada, e ninguém pode reenviar por ele.
+            raise ErroSefin(
+                TipoErroFiscal.RESPOSTA_INVALIDA,
+                "a SEFIN respondeu à consulta da DPS sem a chave de acesso",
+                corpo=resultado.texto[:2000],
+                ambiente=self.ambiente_tpamb,
+            )
+        return str(chave)
 
     def dps_existe(self, id_dps: str) -> bool:
         """``HEAD /dps/{id}``: verificação barata de existência."""
@@ -630,7 +640,9 @@ class SefinMockAdapter:
         xml = (
             b'<?xml version="1.0" encoding="UTF-8"?>'
             b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="' + versao + b'">'
-            b"<infEvento><chNFSe>" + chave.encode() + b"</chNFSe></infEvento></evento>"
+            b"<infEvento><nSeqEvento>1</nSeqEvento>"
+            + re.sub(rb"^\s*<\?xml[^>]*\?>", b"", pedido_assinado)
+            + b"</infEvento></evento>"
         )
         self._eventos[(chave, "CANCELAMENTO", 1)] = xml
         return RespostaEvento(evento_xml=xml, data_processamento="2026-11-25T12:01:00-03:00")

@@ -19,6 +19,8 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import delete, select
 
+from tests.nfe_comum import ecoar
+
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
 JUSTIFICATIVA = "mercadoria devolvida por divergencia de preco"
@@ -59,12 +61,13 @@ def transporte_manifestacao(app_teste):
     """
     from app.api.v1 import nfe_manifestacao
 
-    estado: dict[str, object] = {"resposta": retorno_evento(), "enviados": []}
+    estado: dict[str, object] = {"resposta": None, "enviados": []}
 
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
             estado["enviados"].append(corpo)  # type: ignore[union-attr]
-            return estado["resposta"]  # type: ignore[return-value]
+            # Sem resposta fixada pelo teste, o autorizador fala do evento que recebeu.
+            return estado["resposta"] or ecoar(retorno_evento(), corpo)  # type: ignore[return-value]
 
     app_teste.dependency_overrides[nfe_manifestacao.obter_transporte] = lambda: Duble()
     yield estado

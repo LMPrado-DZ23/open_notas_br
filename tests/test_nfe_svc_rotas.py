@@ -28,7 +28,7 @@ from sqlalchemy import delete, func, select, update
 
 from notasbr.chave import montar_chave
 from tests.contrato_v2_comum import evento_enviado, ret_evento, situacao
-from tests.nfe_comum import NS, habilitar_producao, retorno_evento, retorno_stat
+from tests.nfe_comum import NS, ecoar, habilitar_producao, retorno_evento, retorno_stat
 from tests.test_contingencia_nfce import autorizar_com_protocolo_completo
 from tests.test_contingencia_nfe import CONTINGENCIA
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -135,9 +135,7 @@ class Sefaz:
         tipo = re.search(rb"<tpEvento>(\d{6})</tpEvento>", corpo)
         assert chave is not None and tipo is not None
         self.eventos.append(evento_enviado(corpo))
-        return retorno_evento(
-            chave=chave.group(1).decode(), tipo=tipo.group(1).decode(), cstat=self.evento_cstat
-        )
+        return ecoar(retorno_evento(chave=chave.group(1).decode(), cstat=self.evento_cstat), corpo)
 
     def tipos(self) -> list[str]:
         return [tipo for tipo, _ in self.enviados]

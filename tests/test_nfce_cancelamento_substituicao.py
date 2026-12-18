@@ -332,42 +332,44 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
 
 
 async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
-    cliente, tenant_pronto, endpoints, sefaz, transporte_falso, monkeypatch
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso
 ) -> None:
-    """O primeiro só recebe a resposta depois que o segundo está esperando a trava; o segundo relê a nota
-    cancelada e devolve o mesmo evento, sem enviar."""
+    """O segundo chega com o primeiro na rede: 409, sem esperar nem enviar. Depois, devolve o mesmo evento."""
     chave, substituta = await _par(cliente, tenant_pronto)
-    original = evento_servico.travar
-    chamadas = 0
-    segundo_esperando = asyncio.Event()
-
-    async def travar(sessao, tenant_id, alvo):
-        nonlocal chamadas
-        chamadas += 1
-        if chamadas == 2:
-            segundo_esperando.set()
-        await original(sessao, tenant_id, alvo)
+    no_meio = []
 
     async def segura(*, url, corpo, timeout_s):
-        await asyncio.wait_for(segundo_esperando.wait(), timeout=30)
+        no_meio.append(
+            await asyncio.wait_for(_cancelar(cliente, tenant_pronto, chave, substituta), 30)
+        )
         return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
 
-    monkeypatch.setattr(evento_servico, "travar", travar)
     transporte_falso["impl"] = segura
-    primeira, segunda = await asyncio.gather(
-        _cancelar(cliente, tenant_pronto, chave, substituta),
-        _cancelar(cliente, tenant_pronto, chave, substituta),
-    )
-    assert sorted([primeira.status_code, segunda.status_code]) == [200, 201], (
-        primeira.text,
-        segunda.text,
-    )
-    assert len(sefaz.eventos) == 1
-    assert {primeira.json()["protocolo"], segunda.json()["protocolo"]} == {"135260000000099"}
-    assert {primeira.json()["ja_estava_registrado"], segunda.json()["ja_estava_registrado"]} == {
-        True,
-        False,
-    }
+    primeira = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert primeira.status_code == 201, primeira.text
+    assert no_meio[0].status_code == 409, no_meio[0].text
+    assert no_meio[0].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    depois = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert depois.status_code == 200, depois.text
+    assert depois.json()["ja_estava_registrado"] is True
+    assert primeira.json()["protocolo"] == depois.json()["protocolo"] == "135260000000099"
+    assert len(sefaz.eventos) == len(no_meio) == 1
+
+
+async def test_soap_fault_e_502_e_nada_fica_registrado(
+    cliente, tenant_pronto, endpoints, sefaz, transporte_falso
+) -> None:
+    from tests.test_nfce_regularizacao_worker import FAULT
+
+    chave, substituta = await _par(cliente, tenant_pronto)
+
+    async def fault(*, url, corpo, timeout_s):
+        return FAULT
+
+    transporte_falso["impl"] = fault
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 502, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
 
 
 async def test_recusa_local_pelas_regras_da_nt_nao_envia_nada(
@@ -468,6 +470,25 @@ async def test_nota_cancelada_por_outro_evento_enquanto_esperava(
     resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+
+
+async def test_mesmo_evento_registrado_por_outro_pedido_antes_do_envio(
+    cliente, tenant_pronto, endpoints, sefaz, monkeypatch
+) -> None:
+    """Outro pedido registra entre a conferência da rota e a do serviço: o mesmo evento volta, e nada sai de novo."""
+    chave, substituta = await _par(cliente, tenant_pronto)
+    original = evento_servico.registrar
+
+    async def outro_antes(*args, **kwargs):
+        monkeypatch.setattr(evento_servico, "registrar", original)
+        outro = await _cancelar(cliente, tenant_pronto, chave, substituta)
+        assert outro.status_code == 201, outro.text
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(evento_servico, "registrar", outro_antes)
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["ja_estava_registrado"] is True and len(sefaz.eventos) == 1
 
 
 def test_matriz_tem_linha_propria_do_cancelamento_por_substituicao() -> None:

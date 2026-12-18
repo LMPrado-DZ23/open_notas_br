@@ -928,7 +928,7 @@ async def test_573_sem_prova_diz_que_o_cancelamento_esta_a_confirmar(
     # como veio (cStat 573, que não é prova de registro).
     assert (await _documento()).codigo_status == "100"
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
-    assert await _eventos_gravados() == [(1, "573", "135260000000099", True)]
+    assert await _eventos_gravados() == [(1, "573", None, True)]
     assert (
         await sessao_db.scalar(
             select(AuditoriaEvento.resultado).where(
@@ -950,18 +950,33 @@ async def test_573_sem_prova_diz_que_o_cancelamento_esta_a_confirmar(
 
 
 async def test_dois_pedidos_de_cancelamento_ao_mesmo_tempo_gravam_uma_prova(
-    cliente, tenant_pronto, nfe_autorizada: Autorizador
+    cliente, tenant_pronto, nfe_autorizada: Autorizador, transporte_falso
 ) -> None:
     nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, cstat="573")
     nfe_autorizada.consulta = nfe_autorizada.prova
+    no_ar, liberar = asyncio.Event(), asyncio.Event()
 
-    respostas = await asyncio.gather(
-        _cancelar(cliente, tenant_pronto, nfe_autorizada.chave),
-        _cancelar(cliente, tenant_pronto, nfe_autorizada.chave),
-    )
+    async def segurar(**pedido) -> object:
+        """O primeiro envio fica na rede até o segundo pedido ter a resposta dele."""
+        no_ar.set()
+        await liberar.wait()
+        return await nfe_autorizada(**pedido)
 
-    assert [r.status_code for r in respostas] == [200, 200], [r.text for r in respostas]
-    assert [r.json()["cancelamento_a_confirmar"] for r in respostas] == [False, False]
+    transporte_falso["impl"] = segurar
+    primeiro = asyncio.create_task(_cancelar(cliente, tenant_pronto, nfe_autorizada.chave))
+    async with asyncio.timeout(60):
+        await no_ar.wait()
+        segundo = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+        liberar.set()
+        feito = await primeiro
+    repetido = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave)
+
+    # O cancelamento vai ao banco antes da rede: o segundo não envia nada, e repetido depois acha a prova.
+    assert segundo.status_code == 409, segundo.text
+    assert segundo.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    assert [r.status_code for r in (feito, repetido)] == [200, 200], [feito.text, repetido.text]
+    assert [r.json()["cancelamento_a_confirmar"] for r in (feito, repetido)] == [False, False]
+    assert len(nfe_autorizada.enviados) == 1
     assert (await _documento()).codigo_status == "CANCELADA"
     assert await _fatura_do_documento() is StatusFatura.CANCELADA
     assert await _eventos_gravados() == [(1, "135", NPROT_CANCELAMENTO, True)]
@@ -986,17 +1001,18 @@ async def test_cancelamento_de_nota_de_outro_tenant_nao_consulta_nem_toca_a_nota
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
 
 
-async def test_carta_de_correcao_com_573_nao_consulta_nem_cancela(
+async def test_carta_de_correcao_com_573_consulta_a_prova_e_nunca_cancela(
     cliente, tenant_pronto, nfe_autorizada: Autorizador
 ) -> None:
+    """O 573 da carta busca a prova do mesmo texto (`tests/test_nfe_evento_rede_livre.py`). Sem ela, responde como antes."""
     nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, tipo="110110", cstat="573")
-    nfe_autorizada.consulta = AssertionError("carta de correção não consulta")
+    nfe_autorizada.consulta = TimeoutError("consulta sem resposta")
 
     resposta = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave, "carta-correcao")
 
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["cancelamento_a_confirmar"] is False
-    assert nfe_autorizada.consultas == 0
+    assert nfe_autorizada.consultas == 1
     assert (await _documento()).codigo_status == "100"
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
 
