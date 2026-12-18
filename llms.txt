@@ -273,6 +273,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 - `GET /v2/recebidos/{chave}/pdf`: DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
 - `POST /v2/recebidos/{chave}/manifestacao`: Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+- `GET /v2/pendentes`: O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
 
 ## credenciais
 

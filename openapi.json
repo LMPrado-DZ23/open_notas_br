@@ -31759,6 +31759,98 @@
           }
         }
       }
+    },
+    "/v2/pendentes": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência",
+        "operationId": "listar_pendentes_v2_pendentes_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModeloV2"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57)",
+              "title": "Modelo"
+            },
+            "description": "filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57)"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaPendentesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -65789,6 +65881,37 @@
         ],
         "title": "ListaNcmOut"
       },
+      "ListaPendentesOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "deslocamento": {
+            "type": "integer",
+            "title": "Deslocamento"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/PendenteOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "deslocamento",
+          "itens"
+        ],
+        "title": "ListaPendentesOut"
+      },
       "ListaRecebidosOut": {
         "properties": {
           "itens": {
@@ -73445,6 +73568,97 @@
         ],
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
+      },
+      "PendenteOut": {
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "documento_v2",
+              "contingencia"
+            ],
+            "title": "Origem",
+            "description": "`documento_v2`: emissão pelo contrato v2; `contingencia`: documento emitido em contingência"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo",
+            "description": "modelo do contrato v2 (`nfe`, `cte`...) ou, na contingência, o código do modelo"
+          },
+          "codigo_modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Modelo",
+            "description": "código do modelo na chave de acesso (55, 57...); NFS-e não tem"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia",
+            "description": "referência do contrato v2 (só `documento_v2`)"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave",
+            "description": "chave de acesso, quando já existe"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "estado do v2 ou situação da contingência, como gravados"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde",
+            "description": "última mudança do registro v2, ou a emissão em contingência"
+          },
+          "prazo_transmissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Transmissao",
+            "description": "limite do manual para chegar ao autorizador normal (contingência)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origem",
+          "modelo",
+          "estado",
+          "ambiente",
+          "desde"
+        ],
+        "title": "PendenteOut"
       },
       "PeriodoApuracaoMit": {
         "properties": {

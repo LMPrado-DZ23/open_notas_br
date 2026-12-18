@@ -6972,6 +6972,34 @@
           }
         },
         {
+          "name": "O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/pendentes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "pendentes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas",
           "request": {
             "method": "GET",

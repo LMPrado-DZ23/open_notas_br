@@ -2759,6 +2759,19 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/pendentes`
+
+O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | ModeloV2 | filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57) |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## credenciais
 
 ### `GET /v1/credenciais-municipais`
