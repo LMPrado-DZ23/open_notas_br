@@ -33,10 +33,14 @@ def _numerico(valor: Any) -> Any:
 
 
 def exigir_numerico(numero: str) -> str:
-    """Número do envelope (CPF ou CNPJ) na forma canônica; letra no CNPJ é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`."""
-    if cnpj_alfanumerico(normalizar_cnpj(numero)):
+    """Número do envelope (CPF ou CNPJ) na forma canônica; letra no CNPJ é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+
+    Tira máscara e espaço (`normalizar_cnpj` só remove o que não é letra nem dígito e põe em caixa alta: um CPF continua
+    com 11 dígitos, não vira CNPJ). O tipo do envelope (`tipoNI`) sai do tamanho **depois** disso."""
+    canonico = normalizar_cnpj(numero)
+    if cnpj_alfanumerico(canonico):
         raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=MENSAGEM_ALFANUMERICO)
-    return numero
+    return canonico
 
 
 Cnpj = Annotated[

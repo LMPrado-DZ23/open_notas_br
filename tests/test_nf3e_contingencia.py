@@ -308,6 +308,9 @@ class TestTransmissaoPosterior:
         autorizador.respostas["recepcao"] = lambda c: _protocolo_de(alvo, ret_nf3e(c), c)
         corpo = (await _transmitir(cliente, emissor, chave)).json()
         assert (corpo["autorizado"], corpo["protocolo"]) == (False, None)
+        # Autorização sem a prova que confere: a NF3e pode estar autorizada, o desfecho é consultar a chave.
+        assert corpo["contingencia"]["status"] == "sem_confirmacao"
+        assert corpo["proxima_acao"].endswith(f"POST /v1/nf3e/{chave}/consultar")
         (documento,) = await _documentos()
         assert documento.xml_autorizado is None and documento.protocolo is None
         assert _outra(chave) != chave

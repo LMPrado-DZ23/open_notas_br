@@ -552,7 +552,15 @@ class TestContingencia:
         [
             (lambda chave: c.ret_bpe(chave, cstat="204", com_protocolo=False), "sem_confirmacao"),
             (lambda chave: c.ret_bpe(chave, cstat="999", com_protocolo=True), "rejeitada"),
-            (lambda chave: c.ret_bpe(chave, tp_amb="1"), "rejeitada"),
+            # Autorização sem a prova que confere: o BP-e pode estar autorizado, o desfecho é por consulta.
+            (lambda chave: c.ret_bpe(chave, tp_amb="1"), "sem_confirmacao"),
+            (lambda chave: c.ret_bpe(chave, com_protocolo=False), "sem_confirmacao"),
+            (
+                lambda chave: c.ret_bpe(chave[:-1] + "0" if chave[-1] != "0" else chave[:-1] + "1"),
+                "sem_confirmacao",
+            ),
+            (lambda chave: c.ret_bpe(chave, cstat="150", protocolo=None), "sem_confirmacao"),
+            (lambda chave: c.ret_bpe(chave, cstat="539", com_protocolo=False), "sem_confirmacao"),
         ],
     )
     async def test_transmissao_posterior_sem_prova(

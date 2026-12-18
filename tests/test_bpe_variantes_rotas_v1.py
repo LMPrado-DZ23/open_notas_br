@@ -543,3 +543,69 @@ async def test_representacao_da_contingencia_por_variante(
         assert pdf.status_code == 409 and pdf.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
     else:
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+async def test_ta_autorizado_da_contingencia_imprime_o_dabpe_com_o_protocolo(
+    cliente, tenant, transporte_falso
+) -> None:
+    """O TA off-line autorizado guarda só o `protBPe` (não há processado): a representação lê o assinado com o protocolo."""
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    resposta = await _emitir(
+        cliente,
+        tenant,
+        "ta",
+        contingencia={"dhCont": c.MOMENTO.isoformat(), "xJust": "falha de comunicacao com a sefaz"},
+    )
+    chave = resposta.json()["chave"]
+    _autoriza(transporte_falso)
+    transmitida = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant["cabecalho"]
+    )
+    assert transmitida.status_code == 200 and transmitida.json()["autorizado"] is True
+    pdf = await cliente.get(f"/v1/contingencia/{chave}/representacao", headers=tenant["cabecalho"])
+    assert pdf.status_code == 200, pdf.text
+    texto = "\n".join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    assert c.PROTOCOLO in texto
+
+
+def _outra_chave(chave: str) -> str:
+    return chave[:-1] + ("0" if chave[-1] != "0" else "1")
+
+
+@VARIANTES
+@pytest.mark.parametrize("sem_prova", ["outro_ambiente", "sem_protocolo", "outra_chave"])
+async def test_transmissao_posterior_sem_prova_fica_sem_confirmacao(
+    cliente, tenant, transporte_falso, var, sem_prova
+) -> None:
+    """100 sem a prova que confere (outro ambiente, sem `nProt`, protocolo de outra chave): o documento pode estar
+    autorizado, então o desfecho é consultar a chave, nunca rejeição definitiva."""
+    resposta = await _emitir(
+        cliente,
+        tenant,
+        var,
+        contingencia={"dhCont": c.MOMENTO.isoformat(), "xJust": "falha de comunicacao com a sefaz"},
+    )
+    chave = resposta.json()["chave"]
+    campos = {
+        "outro_ambiente": {"tp_amb": "1"},
+        "sem_protocolo": {"com_protocolo": False},
+        "outra_chave": {},
+    }[sem_prova]
+
+    def retorno(corpo: bytes) -> bytes:
+        alvo = _outra_chave(chave) if sem_prova == "outra_chave" else chave
+        return _ret(corpo, chave=alvo, **campos)
+
+    _autorizador(transporte_falso, recepcao=retorno)
+    transmitida = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant["cabecalho"]
+    )
+    assert transmitida.status_code == 200, transmitida.text
+    assert transmitida.json()["autorizado"] is False
+    assert transmitida.json()["contingencia"]["status"] == "sem_confirmacao"
+    assert transmitida.json()["proxima_acao"].endswith(
+        f"POST {v.VARIANTES[var]['rota']}/{chave}/consultar"
+    )

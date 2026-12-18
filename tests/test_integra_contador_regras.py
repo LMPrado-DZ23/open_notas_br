@@ -354,3 +354,74 @@ def test_tipo_cnpj_recusa_valor_que_nao_e_texto() -> None:
     with pytest.raises(ValidationError):
         TypeAdapter(Cnpj).validate_python(11222333000181)
     assert TypeAdapter(Cnpj).validate_python("11.222.333/0001-81") == "11222333000181"
+
+
+# -- número do envelope: forma canônica, CPF continua CPF ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("bruto", "canonico", "tipo"),
+    [
+        ("111.444.777-35", "11144477735", 1),
+        (" 11144477735 ", "11144477735", 1),
+        ("11.444.777/0001-61", "11444777000161", 2),
+        (" 11444777000161", "11444777000161", 2),
+    ],
+)
+def test_identificacao_do_envelope_vem_na_forma_canonica_e_cpf_nao_vira_cnpj(
+    bruto: str, canonico: str, tipo: int
+) -> None:
+    from app.api.v1.integra_contador import _identificacao
+
+    identificacao = _identificacao(bruto)
+    assert (identificacao.numero, identificacao.tipo) == (canonico, tipo)
+
+
+@pytest.mark.parametrize(
+    ("campo", "bruto", "canonico", "tipo"),
+    [
+        ("contribuinte", "111.444.777-35", "11144477735", 1),
+        ("contribuinte", "11.444.777/0001-61", "11444777000161", 2),
+    ],
+)
+async def test_numero_mascarado_chega_ao_envelope_canonico_com_o_tipo_certo(
+    cliente, configuracao, monkeypatch, campo: str, bruto: str, canonico: str, tipo: int
+) -> None:
+    from tests.test_integra_contador_rotas import _cab, _configurar, _tenant
+
+    enviados: list[tuple[str, int, str | None, int | None]] = []
+    original = ClienteIntegraContador.envelope
+
+    def espiao(self, servico, contribuinte, autor, dados):  # type: ignore[no-untyped-def]
+        enviados.append((contribuinte.numero, contribuinte.tipo, autor.numero, autor.tipo))
+        return original(self, servico, contribuinte, autor, dados)
+
+    monkeypatch.setattr(ClienteIntegraContador, "envelope", espiao)
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    corpo = {
+        "ambiente": "simulacao",
+        "contribuinte": "11.444.777/0001-61",
+        "pedido": {"servico": "CONSULTARANOSCALENDARIOS102"},
+    }
+    corpo[campo] = bruto
+    resposta = await cliente.post(
+        "/v1/integra-contador/consultas", json=corpo, headers=_cab(tenant)
+    )
+    assert enviados, (
+        resposta.text
+    )  # a chamada chegou a montar o envelope (o termo do procurador pode recusar depois)
+    contribuinte_numero, contribuinte_tipo, autor_numero, autor_tipo = enviados[0]
+    if campo == "contribuinte":
+        assert (contribuinte_numero, contribuinte_tipo) == (canonico, tipo)
+    else:
+        assert (autor_numero, autor_tipo) == (canonico, tipo)
+
+
+def test_tipo_ni_do_corpo_normaliza_cpf_e_cnpj_mascarados() -> None:
+    from app.integra_contador.identificadores import Ni
+    from pydantic import TypeAdapter
+
+    ni = TypeAdapter(Ni)
+    assert ni.validate_python("111.444.777-35") == "11144477735"
+    assert ni.validate_python("11.444.777/0001-61") == "11444777000161"
