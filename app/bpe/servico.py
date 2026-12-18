@@ -391,16 +391,17 @@ async def consultar(
 ) -> consulta.Situacao:
     """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
 
-    Documento sem desfecho que o autorizador lista como autorizado ganha o `bpeProc`; cancelamento (101) com o
-    situação 101 ("Cancelamento de BP-e homologado") de um bilhete autorizado o marca cancelado; evento gravado aqui
-    sem desfecho ganha o `procEventoBPe` que a consulta lista. Nada que já tem prova é trocado.
+    Documento sem desfecho que o autorizador lista como autorizado ganha o `bpeProc`; a situação 101 ("Cancelamento de
+    BP-e homologado") ou 102 (substituído) de um bilhete autorizado o marca cancelado ou substituído, só quando a
+    resposta prova que é deste bilhete (`_fala_deste_bilhete`); evento gravado aqui sem desfecho ganha o
+    `procEventoBPe` que a consulta lista. Nada que já tem prova é trocado.
     """
     situacao = await consulta.consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=_ambiente(documento)
     )
     atual = await _reler(db, documento)
-    # A situação de outro ambiente não fala deste bilhete: nem cancela nem substitui.
-    deste_ambiente = situacao.ambiente == _ambiente(atual)
+    # O `retConsSitBPe` não repete a chave: a situação só vale com a prova de que fala deste bilhete.
+    deste_bilhete = _fala_deste_bilhete(atual, situacao)
     if not tem_autorizacao(atual):
         proc = proc_autorizado(atual, situacao.autorizacao)
         if proc is not None:
@@ -408,9 +409,9 @@ async def consultar(
             atual.protocolo = situacao.autorizacao.protocolo
             atual.codigo_status = situacao.autorizacao.cstat
             atual.mensagem_status = (situacao.autorizacao.motivo or "")[:500] or None
-    if deste_ambiente and situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
+    if deste_bilhete and situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
         _marcar_cancelado(atual, situacao.motivo)
-    elif deste_ambiente and situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
+    elif deste_bilhete and situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
         # O `protBPe` gravado acima prova a autorização; a situação diz que ela não vale mais. Cancelado não chega
         # aqui: o autorizador não substitui BP-e cancelado (MOC §5.3, regra F78, rejeição 451).
         atual.codigo_status = consulta.CSTAT_SUBSTITUIDA
@@ -418,6 +419,50 @@ async def consultar(
     await _provas_dos_eventos(db, atual, situacao)
     await db.flush()
     return situacao
+
+
+def _fala_deste_bilhete(documento: FiscalDocument, situacao: consulta.Situacao) -> bool:
+    """A situação é a **deste** bilhete: resposta do ambiente dele e, como o `retConsSitBPe` não traz `chBPe` no nível de
+    cima, a chave provada por um dos grupos que a trazem (`consSitBPeTiposBasico_v1.00.xsd`): o `protBPe` da autorização
+    deste bilhete, ou o `procEventoBPe` do cancelamento dele, vinculado (135), com a chave e o ambiente no pedido e no
+    retorno (`_cancelamento_listado`). Sem a prova, a situação não muda o bilhete."""
+    ambiente = _ambiente(documento)
+    if situacao.ambiente != ambiente:
+        return False
+    return _autoriza(documento, situacao.autorizacao) or any(
+        _cancelamento_listado(proc, chave=documento.chave or "", ambiente=ambiente)
+        for _item, proc in _eventos_do_leiaute(situacao)
+    )
+
+
+def _cancelamento_listado(proc: etree._Element, *, chave: str, ambiente: str) -> bool:
+    """O `procEventoBPe` (já validado no XSD) é o cancelamento deste bilhete, homologado e vinculado: no retorno e no
+    pedido, a chave, o ambiente e o tipo."""
+    retorno = proc.find(f"{{{NS}}}retEventoBPe")
+    assert retorno is not None  # obrigatório no procEventoBPe validado
+    resultado = evento.interpretar_retorno(retorno)
+    tipo = evento.POR_CODIGO.get(resultado.tipo or "")
+    return (
+        tipo is not None
+        and tipo.cancela
+        and resultado.cstat == evento.CSTAT_VINCULADO
+        and _confere(
+            resultado, chave=chave, ambiente=ambiente, codigo=tipo.codigo or "", sequencia=1
+        )
+        and _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente)
+        and proc.findtext(f"{{{NS}}}eventoBPe/{{{NS}}}infEvento/{{{NS}}}tpEvento") == tipo.codigo
+    )
+
+
+def _pedido_do_bilhete(proc: etree._Element, *, chave: str, ambiente: str) -> bool:
+    """O `eventoBPe` do `procEventoBPe` fala deste bilhete e deste ambiente."""
+    inf = proc.find(f"{{{NS}}}eventoBPe/{{{NS}}}infEvento")
+    assert inf is not None  # obrigatório no procEventoBPe validado
+
+    def campo(tag: str) -> str:
+        return (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
+
+    return campo("tpAmb") == ambiente and campo("chBPe") == chave
 
 
 def _confere(
@@ -460,17 +505,9 @@ def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambie
     """O `eventoBPe` do `procEventoBPe` é o pedido **deste** evento: o bilhete e o ambiente (tipo e sequência já
     escolheram a linha, e o retorno os repete: `_confere`) e o mesmo `detEvento` que enviamos. Pedido de outro bilhete,
     de outro ambiente ou com outro conteúdo não prova a linha."""
-    inf = proc.find(f"{{{NS}}}eventoBPe/{{{NS}}}infEvento")
-    assert inf is not None  # obrigatório no procEventoBPe validado
-
-    def campo(tag: str) -> str:
-        return (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
-
-    return (
-        campo("tpAmb") == ambiente
-        and campo("chBPe") == chave
-        and _detalhe(etree.tostring(proc, encoding="unicode")) == _detalhe(linha.xml_evento)
-    )
+    return _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente) and _detalhe(
+        etree.tostring(proc, encoding="unicode")
+    ) == _detalhe(linha.xml_evento)
 
 
 def _registrado(linha: NfeEvento) -> bool:

@@ -1105,8 +1105,11 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - NFCom, NFAg, NFGás, NF3e, BP-e e DC-e: a mesma rota e a mesma marca, sem linha nem trava na mão durante a rede. Depois de um envio sem
   desfecho, a pergunta vai ao serviço de consulta do próprio modelo, pela reconsulta do documento (que grava a prova). Com
   isso sai o limite que o lote da NF3e declarava.
-- BP-e: a situação 101 ou 102 só cancela ou substitui o bilhete se a resposta for do ambiente dele. O `retConsSitBPe` não
-  repete a chave, e o ambiente é o que dá para conferir.
+- BP-e: a situação 101 ou 102 só cancela ou substitui o bilhete quando a resposta prova que é dele. O `retConsSitBPe` não
+  traz `chBPe` no nível de cima: a prova é o ambiente da resposta e um dos grupos que trazem a chave
+  (`consSitBPeTiposBasico_v1.00.xsd`), o `protBPe` da autorização deste bilhete ou o `procEventoBPe` do cancelamento dele,
+  vinculado (135), com a chave, o ambiente e o tipo no pedido e no retorno. Sem a prova, o bilhete fica como estava. Vale
+  também para a consulta que vem antes de reenviar a contingência, que usa o mesmo leitor.
 - A reconsulta v2 da NFCom, NFAg e NFGás solta a trava da referência antes da rede e a retoma antes de gravar.
 
 **Emissão de NFS-e** (nacional e municipal ABRASF; `app/nfse/tentativa.py`)
