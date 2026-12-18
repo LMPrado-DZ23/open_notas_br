@@ -185,6 +185,40 @@ async def test_chaves_diferentes_com_a_mesma_chave_de_acesso_nao_duplicam(
     assert (autorizador.chamadas, await _linhas(sessao_db)) == (1, 1)
 
 
+def _proibido() -> Any:
+    async def chamado(**_k: Any) -> bytes:
+        raise AssertionError("o autorizador não pode ser chamado: o documento já está gravado")
+
+    return chamado
+
+
+@pytest.mark.parametrize("nome", sorted(ROTAS))
+async def test_chave_nova_sobre_documento_gravado_fica_presa_a_ele(
+    nome, cliente, tenant_pronto, sessao_db, transporte_falso
+) -> None:
+    """Codex P2: a chave nova que recebeu o documento já gravado fica gravada com ele. Outro corpo com ela é 409, sem
+    transmitir; o mesmo corpo devolve o gravado."""
+    rota = ROTAS[nome]
+    await _preparar(rota, sessao_db, transporte_falso)
+    primeira = await cliente.post(rota.caminho, json=rota.corpo(), headers=_cab(tenant_pronto))
+    assert primeira.status_code == 200, primeira.text
+    transporte_falso["impl"] = _proibido()
+    nova = _cab(tenant_pronto, OUTRA_CHAVE)
+
+    gravado = await cliente.post(rota.caminho, json=rota.corpo(), headers=nova)
+    conflito = await cliente.post(rota.caminho, json=_outro(rota.corpo()), headers=nova)
+    repetido = await cliente.post(rota.caminho, json=rota.corpo(), headers=nova)
+
+    assert gravado.status_code == 200 and gravado.json() == primeira.json(), gravado.text
+    assert conflito.status_code == 409, conflito.text
+    assert conflito.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    assert repetido.status_code == 200 and repetido.json() == primeira.json(), repetido.text
+    assert await _linhas(sessao_db) == 1
+    fatura = await sessao_db.scalar(select(Invoice).where(Invoice.idempotency_key == OUTRA_CHAVE))
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    assert fatura is not None and fatura.payload["chave"] == documento.chave
+
+
 async def test_a_chave_vale_por_tenant(cliente, tenant_pronto, sessao_db, transporte_falso) -> None:
     rota = ROTAS["cte"]
     autorizador = await _preparar(rota, sessao_db, transporte_falso)

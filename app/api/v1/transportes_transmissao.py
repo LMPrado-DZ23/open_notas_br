@@ -384,6 +384,11 @@ async def _fluxo(
             )
         linha_existente = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
         if not _gerado_sem_envio(existente, linha_existente):
+            if idem is not None:
+                # A chave recebida responde por este documento a partir de agora: gravada antes de responder, a
+                # mesma chave com outro corpo é 409, e não uma emissão nova. Nada vai à rede neste caminho.
+                idem.vincular(existente)
+                await db.commit()
             return await _resposta_do_gravado(
                 db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=existente
             )
