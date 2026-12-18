@@ -451,6 +451,28 @@ class Danfgas:
         return gerar_danfgas(extrair_danfgas(xml))
 
 
+class Dace:
+    """Representação `dce/dace` — DACE completa (Manual DC-e, Anexo II §2.5.1)."""
+
+    tipo = TipoRepresentacao(documento="dce", formato="dace")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.dce import extrair_dace, gerar_dace
+
+        return gerar_dace(extrair_dace(xml))
+
+
+class DaceResumida:
+    """Representação `dce/dace_resumida` — DACE sem os itens (Manual DC-e, Anexo II §2.5.2)."""
+
+    tipo = TipoRepresentacao(documento="dce", formato="dace_resumida")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.dce import extrair_dace, gerar_dace
+
+        return gerar_dace(extrair_dace(xml), resumida=True)
+
+
 class Damdfe:
     """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
 
@@ -490,6 +512,8 @@ def registrar_todas() -> None:
     registrar(DanfeCom())
     registrar(Danfag())
     registrar(Danfgas())
+    registrar(Dace())
+    registrar(DaceResumida())
 
 
 __all__ = [

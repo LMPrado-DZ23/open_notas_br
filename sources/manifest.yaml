@@ -5128,6 +5128,27 @@ fontes:
     tipo: "Markdown"
     status_coleta: coletado
     conteudo: "URL, data e SHA-256 de cada arquivo da pasta."
+  # --- DC-e (modelo 99), E17.6. Manual, NT e pacotes de XSD vêm do insumo do dono (entradas F-INS-dce-*); a página
+  # abaixo foi baixada em 2026-12-15 do Portal da DC-e (SVRS) pelo coordenador do lote.
+  - id: F-SVRS-DCE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal da Declaração de Conteúdo Eletrônica - Serviços (Web Services e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Dce/Servicos"
+    arquivo: sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html
+    bytes: 25500
+    sha256: da9911669f914715cda1a77bee777c40a0e03fa3663da3b70274b0384f3ca599
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Página indicada pelo Manual DC-e, Anexo II §3.2.1 ("disponíveis no Portal Nacional do DCe"). Fonte das URLs de
+      DCeAutorizacao, DCeConsulta, DCeRecepcaoEvento e DCeStatusServico e da URL de QR Code do "Ambiente Nacional da
+      DCe", nos dois ambientes. Extração por `scripts/extrair_servicos_dce.py` para `data/dce_servicos.json`.
+    limitacao: >
+      Um único autorizador nacional (hosts da SEFAZ-PR), sem lista de UFs aderentes. As URLs publicadas terminam em
+      "?wsdl"; o endereço do serviço é a URL sem o sufixo (regra gravada no JSON). Não publica o `urlChave` do
+      `infDCeSupl` nem o WSDL (que exige certificado de cliente).
   - id: F-ENCAT-NFCE-QRCODE-UF
     requisito: [REQ-2]
     orgao: "ENCAT — Portal Nacional da NFC-e"
@@ -5567,3 +5588,32 @@ nao_encontrado:
       FONTE_OFICIAL_INDISPONIVEL: a página não liga as demais UFs à SVRS; o QR Code de MS repete a URL do WSDL do
       NF3eRecepcaoSinc e o de PR não existe. A emissão fica restrita às UFs com endpoint e QR Code publicados
       (MG, MT e RS); as demais recusam com erro estável antes de qualquer chamada.
+  - requisito: REQ-2
+    procurado: "WSDL dos serviços da DC-e (namespace, action e elemento de retorno do envelope SOAP)"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf (§4.2.2 e §5: só dceDadosMsg e os nomes dos métodos)"
+    resultado: >
+      O WSDL fica no host do autorizador, atrás de TLS com certificado de cliente, e este lote não contata autorizador.
+      O registro SOAP usa o que o manual escreve (SOAP 1.2, document/literal, dceDadosMsg, serviço e método) e marca
+      como não confirmado o namespace http://www.portalfiscal.inf.br/dce/wsdl/<serviço> e o elemento de retorno.
+    encaminhamento: "Ler o ?wsdl com o certificado de homologação do emitente antes da primeira transmissão real."
+  - requisito: REQ-2
+    procurado: "URL de consulta por chave (urlChave do infDCeSupl) da DC-e"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html (só a linha QRCode)"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DCe-Anexo-II-Especificaes-Tcnicas-da-DACE-e-QR-Code.pdf"
+      - "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Anexo-I-Leiaute-DC-e-e-Regras-de-Validao.pdf (ZX03 sem regra)"
+    resultado: >
+      Nenhuma fonte publica o urlChave. O motor grava o endereço de consulta do QR Code da página oficial (o mesmo
+      portal de consulta da chave, Visão Geral §6.1); não há regra de validação do ZX03 no Anexo I nem na NT 2024.001.
+    encaminhamento: "Confirmar com o Portal da DC-e se o urlChave tem endereço próprio."
+  - requisito: REQ-2
+    procurado: "relação das UFs aderentes à DC-e e data de início por UF (regras B07-30, rejeição 315, e J02b)"
+    onde_procurei:
+      - "sources/oficiais/dce-servicos-2026-12-15/svrs-dce-servicos.html (um 'Ambiente Nacional da DCe', sem UFs)"
+      - "sources/oficiais/insumos-2026-12-03/dce/ (manual, anexos e NT 2024.001 v1.40)"
+    resultado: >
+      Nenhuma fonte lista as UFs nem as datas de início. O motor aceita a UF do emitente e deixa ao autorizador as
+      rejeições 410 (UF não atendida) e 315 (emissão anterior ao início na UF).
+    encaminhamento: "Confirmar com o Portal da DC-e ou com a SEFAZ da UF do emitente."

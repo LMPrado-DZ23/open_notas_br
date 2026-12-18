@@ -1,7 +1,7 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
-Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 62, 63, 65, 66, 67, 75 e
-76; o `CHECK` de 57 e 67 vem da migration 0047, o de 63 da 0052, o de 66 da 0059, o de 62 da 0058, o de 75 da 0053 e o de 76 da 0054):
+Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 62, 63, 65, 66, 67, 75, 76
+e 99; o `CHECK` de 57 e 67 vem da migration 0047, o de 63 da 0052, o de 66 da 0059, o de 62 da 0058, o de 75 da 0053 e o de 76 da 0054 e o de 99 da 0055):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Uma linha por chave (tenant + chave), para os modelos com contingência implemen
 | NFGás 76 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte | MOC NFGas 1.00g §11 |
 | NFCom 62 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte | MOC NFCom 1.00a §11 e §11.1 |
 | NF3e 66 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte à emissão | MOC NF3e 1.00a §11 |
+| DC-e 99 | 2 (off-line) | prazo até o fim do 1º dia útil seguinte à emissão | Manual DC-e, Visão Geral §7 |
 
 A linha **não é prova fiscal**: a autorização continua sendo o protocolo e o `proc` no `FiscalDocument`. Ela
 diz em que modalidade o documento nasceu, até quando ele tem de chegar ao autorizador e o que aconteceu nas
@@ -111,7 +112,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
         ),
         UniqueConstraint("tenant_id", "chave", name="uq_documentos_contingencia_tenant_chave"),
         CheckConstraint(
-            "modelo IN ('55','57','58','62','63','65','66','67','75','76')", name="modelo"
+            "modelo IN ('55','57','58','62','63','65','66','67','75','76','99')", name="modelo"
         ),
         CheckConstraint("tp_emis IN ('2','4','5','6','7','8','9')", name="tp_emis"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),

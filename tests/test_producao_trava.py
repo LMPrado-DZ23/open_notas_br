@@ -44,7 +44,7 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum, ctesimp_comum, nf3e_comum
+from tests import cteos_comum, ctesimp_comum, dce_comum, nf3e_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -113,6 +113,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "v2.bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
     "nf3e.emitir_nf3e": ("nf3e", AQUI),
     "nf3e.cancelar_nf3e": ("nf3e", AQUI),
+    "dce.emitir_dce": ("dce", AQUI),
+    "dce.cancelar_dce": ("dce", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -159,11 +161,17 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     },
     "v2.nf3e.emitir_nf3e": ("v2", PROVA_V2),
     "v2.nf3e.pedir_evento_nf3e": ("v2", "tests/test_nf3e_regras_comuns.py"),
+    "v2.dce.emitir": ("v2", PROVA_V2),
+    "v2.dce.pedir_evento": ("v2", "tests/test_dce_regras_comuns.py"),
 }
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
 SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfe_emissao.status_nfe": "status do serviço: consulta",
+    "dce.status_dce": "status do serviço: consulta (produção exige escopo de emissão)",
+    "dce.consultar_dce": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.dce.reconsultar": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.dce.reconsultar_evento": "consulta a chave e grava o evento com prova; nunca reenvia",
     "nfe_consulta.situacao_nfe": "situação da NF-e: consulta (produção exige escopo de emissão)",
     "nfe_consulta.reconciliar_nfe": "consulta a chave e grava o veredito local; não emite nem cancela",
     "nfce.situacao_nfce": "situação da NFC-e: consulta",
@@ -250,7 +258,7 @@ _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
 
 
 def _nome(funcao) -> str:
-    """`módulo.função`; módulo do /v2 com homônimo no /v1 (`nf3e`) leva o prefixo `v2.`, para um não esconder o
+    """`módulo.função`; módulo do /v2 com homônimo no /v1 (`nf3e`, `dce`) leva o prefixo `v2.`, para um não esconder o
     outro no inventário."""
     import importlib.util
 
@@ -459,7 +467,8 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
         ("58", "mdfe"),
         ("63", "bpe"),
         ("66", "nf3e"),
-        ("99", "99"),
+        ("99", "dce"),
+        ("98", "98"),
     ],
 )
 def test_modelo_do_codigo(codigo: str, slug: str) -> None:
@@ -482,6 +491,7 @@ def _chave(modelo: str, numero: int, tp_emis: str = "1") -> str:
 
 
 CHAVES = {
+    "dce": _chave("99", 8),
     "nfe": _chave("55", 1),
     "cte": _chave("57", 2),
     "cteos": _chave("67", 3),
@@ -780,6 +790,23 @@ def test_toda_rota_travada_aqui_tem_pedido_de_producao() -> None:
     assert set(PEDIDOS) == {rota for rota, (_, prova) in TRAVADAS.items() if prova == AQUI}
 
 
+PEDIDOS["dce.emitir_dce"] = (
+    "POST",
+    "/v1/dce/emitir",
+    {
+        "serie": 1,
+        "ambiente": "producao",
+        "emissor": dce_comum.emissor(),
+        "documento": dce_comum.documento(),
+    },
+)
+PEDIDOS["dce.cancelar_dce"] = (
+    "POST",
+    f"/v1/dce/{CHAVES['dce']}/cancelar",
+    {"justificativa": JUSTIFICATIVA},
+)
+
+
 class _Espiao:
     """Transporte que só registra: a recusa tem de vir antes de qualquer chamada."""
 
@@ -898,6 +925,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
             _documento(tenant_id, TipoDocumento.NFAG, CHAVES["nfag"]),
             _documento(tenant_id, TipoDocumento.NFGAS, CHAVES["nfgas"]),
             _documento(tenant_id, TipoDocumento.NF3E, CHAVES["nf3e"]),
+            _documento(tenant_id, TipoDocumento.DCE, CHAVES["dce"]),
             nfce,
             epec,
         ]

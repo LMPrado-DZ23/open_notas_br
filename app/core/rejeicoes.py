@@ -29,6 +29,11 @@ ARQUIVO: Final = Path(__file__).resolve().parent.parent.parent / "data" / "rejei
 #: no MDF-e (`656` do MDF-e é divergência de chave), por isso a lista é por fonte.
 ESPERA_NFE: Final = frozenset({"108", "109", "656"})
 CSTAT_NAO_CATALOGADO: Final = "999"
+#: DC-e: serviço paralisado (Visão Geral, K03/K04, 108 e 109) e o número já na base (Anexo I, B06-10 "451 Duplicidade
+#: de DCe com diferença na Chave de Acesso", B06-20 "452 Duplicidade de DCe [nProt]" e B06-30 "453 DCe já está
+#: cancelada"): consultar a chave (ADR 0030).
+ESPERA_DCE: Final = frozenset({"108", "109"})
+INCERTA_DCE: Final = frozenset({"451", "452", "453"})
 #: "Não consta na base de dados": resposta da consulta (NF-e 217), nunca veredito sobre o documento.
 CSTAT_NAO_CONSTA: Final = "217"
 
@@ -94,7 +99,9 @@ def classe_de(fonte: str, codigo: str, tipo: str) -> Classe:
         return NAO_CATALOGADO
     if nfe and codigo in CSTAT_PROCESSANDO:
         return PROCESSANDO
-    if codigo in CSTAT_INCERTA:
+    if fonte == "dce" and codigo in ESPERA_DCE:
+        return ESPERAR
+    if codigo in CSTAT_INCERTA or (fonte == "dce" and codigo in INCERTA_DCE):
         return CONSULTAR
     if nfe and codigo in CSTAT_DENEGADA:
         return DENEGADO

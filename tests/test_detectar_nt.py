@@ -398,6 +398,18 @@ class TestDeteccao:
         ):
             assert versionada not in _avaliacao(_pagina_do(documento)), versionada
 
+    def test_a_pagina_da_dce_so_tem_o_que_o_lote_versionou(self) -> None:
+        """Vazio porque está tudo versionado, não porque a página não traz nada: sem as fontes da DC-e no manifesto, a
+        nota e os pacotes voltam a ser novidade."""
+        manifesto = _manifesto()
+        sem_dce = {
+            **manifesto,
+            "fontes": [f for f in manifesto["fontes"] if "/dce" not in str(f.get("arquivo"))],
+        }
+        assert _avaliacao(_pagina_do("dce")) == {}
+        novas = _avaliacao(_pagina_do("dce"), sem_dce)
+        assert ("DC-e", NT, "2024.001", "1.40") in novas, novas
+
 
 class TestBacklog:
     def test_item_traz_fonte_versao_hash_e_nasce_aberto_e_inativo(self, tmp_path) -> None:

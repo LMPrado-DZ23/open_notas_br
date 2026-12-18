@@ -93,6 +93,7 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
         for modelo, perfil in NUCLEO.items()
     },
     "66": ("nf3e", "danf3e", "nf3eProc", "http://www.portalfiscal.inf.br/nf3e", "1.00"),
+    "99": ("dce", "dace", "dceProc", "http://www.portalfiscal.inf.br/dce", "1.00"),
 }
 
 
@@ -187,7 +188,7 @@ def _ja_autorizada(
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "62", "63", "65", "66", "67", "75", "76"] | None = None,
+    modelo: Literal["55", "57", "58", "62", "63", "65", "66", "67", "75", "76", "99"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -250,13 +251,17 @@ async def transmitir(
 
     assinado = _xml_assinado(documento)
     perfil = perfil_do_documento(linha.modelo, assinado)
-    url = await contingencia.url_do_servico(
-        db,
-        uf=linha.uf,
-        modelo=linha.modelo,
-        ambiente=linha.ambiente,
-        servico=perfil.servico,
-        rotulo=f"autorização de {perfil.rotulo}",
+    url = (
+        perfil.endereco(linha.ambiente)
+        if perfil.endereco is not None
+        else await contingencia.url_do_servico(
+            db,
+            uf=linha.uf,
+            modelo=linha.modelo,
+            ambiente=linha.ambiente,
+            servico=perfil.servico,
+            rotulo=f"autorização de {perfil.rotulo}",
+        )
     )
 
     async def chamada():

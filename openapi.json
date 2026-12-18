@@ -10814,7 +10814,8 @@
                     "66",
                     "67",
                     "75",
-                    "76"
+                    "76",
+                    "99"
                   ],
                   "type": "string"
                 },
@@ -18786,6 +18787,577 @@
         }
       }
     },
+    "/v1/dce": {
+      "post": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Gera e assina uma DC-e em homologação (não transmite)",
+        "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+        "operationId": "gerar_dce_v1_dce_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DCeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DC-e assinada e validada no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Emissor fora desta entrega (fisco, ECT)"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute (inclusive a de aplicabilidade C02-30) ou total divergente"
+          }
+        }
+      }
+    },
+    "/v1/dce/emitir": {
+      "post": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+        "operationId": "emitir_dce_v1_dce_emitir_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DCeEmitirIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DCeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo"
+          },
+          "429": {
+            "description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "503": {
+            "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/status": {
+      "get": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco)",
+        "operationId": "status_dce_v1_dce_status_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "sigla da UF consultada (cUF)",
+              "title": "Uf"
+            },
+            "description": "sigla da UF consultada (cUF)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusDCeOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "SOAP Fault"
+          },
+          "504": {
+            "description": "Sem resposta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/{chave}": {
+      "get": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Situação gravada da DC-e (sem ir ao autorizador)",
+        "operationId": "situacao_dce_v1_dce__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da DC-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DCeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
+        "operationId": "consultar_dce_v1_dce__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da DC-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DCeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/{chave}/xml": {
+      "get": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "XML autorizado com o protocolo (dceProc)",
+        "operationId": "xml_dce_v1_dce__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da DC-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/{chave}/dace": {
+      "get": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "DACE em PDF (completa ou resumida); sem protocolo, com a marca de sem valor fiscal ou de contingência",
+        "operationId": "dace_v1_dce__chave__dace_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da DC-e (44 posições)"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "completa",
+                "resumida"
+              ],
+              "type": "string",
+              "description": "Manual DC-e, Anexo II §2.5.1 (completa) e §2.5.2 (resumida)",
+              "default": "completa",
+              "title": "Modelo"
+            },
+            "description": "Manual DC-e, Anexo II §2.5.1 (completa) e §2.5.2 (resumida)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/dce/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "dce"
+        ],
+        "summary": "Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe",
+        "operationId": "cancelar_dce_v1_dce__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da DC-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoDCeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoDCeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/capacidades": {
       "get": {
         "tags": [
@@ -18807,10 +19379,10 @@
                   "type": "null"
                 }
               ],
-              "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal",
+              "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal",
               "title": "Modelo"
             },
-            "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
+            "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
           },
           {
             "name": "uf",
@@ -18909,10 +19481,10 @@
                   "type": "null"
                 }
               ],
-              "description": "modelo: 55, 65, 57, 67, 58, 62, 63, 75, 76 ou nfse-nacional",
+              "description": "modelo: 55, 65, 57, 67, 58, 62, 63, 75, 76, 99 ou nfse-nacional",
               "title": "Modelo"
             },
-            "description": "modelo: 55, 65, 57, 67, 58, 62, 63, 75, 76 ou nfse-nacional"
+            "description": "modelo: 55, 65, 57, 67, 58, 62, 63, 75, 76, 99 ou nfse-nacional"
           },
           {
             "name": "tipo",
@@ -23541,6 +24113,642 @@
         }
       }
     },
+    "/v2/dce/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
+        "operationId": "emitir_v2_dce_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDCeV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, emissor fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute (inclusive C02-30) ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da DC-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_dce_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_dce_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (dceProc)",
+        "operationId": "xml_documento_v2_dce_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+        "operationId": "pdf_documento_v2_dce_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dace",
+                    "dace_resumida"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dace (completa, padrão) ou dace_resumida (Anexo II §2.5)",
+              "title": "Formato"
+            },
+            "description": "dace (completa, padrão) ou dace_resumida (Anexo II §2.5)"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_dce_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos da DC-e com prova",
+        "operationId": "listar_eventos_v2_dce_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Dce Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem evento listado, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`.",
+        "operationId": "reconsultar_evento_v2_dce_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoDCe, ONB-052)",
+        "operationId": "xml_evento_v2_dce_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -27740,6 +28948,38 @@
         "type": "object",
         "title": "AutXmlBpeIn"
       },
+      "AutXmlDCeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlDCeIn"
+      },
       "AutXmlIn": {
         "properties": {
           "CNPJ": {
@@ -31360,6 +32600,24 @@
           "protocolo_comprovante"
         ],
         "title": "CancelamentoComprovanteIn"
+      },
+      "CancelamentoDCeIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "pattern": "^[!-ÿ]([ -ÿ]*[!-ÿ])?$",
+            "title": "Justificativa",
+            "description": "xJust"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoDCeIn"
       },
       "CancelamentoDesacordoIn": {
         "properties": {
@@ -35523,6 +36781,194 @@
         ],
         "title": "CsrtOut"
       },
+      "DCeEmitirIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 909.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "description": "0 a 909: a chave da DC-e leva CNPJ (NT 2024.001 §8.1, P12-44)",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emissor": {
+            "$ref": "#/components/schemas/EmissorDCeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoDCeIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo dce habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia_offline": {
+            "type": "boolean",
+            "title": "Contingencia Offline",
+            "description": "contingência off-line (tpEmis 2, Manual DC-e Visão Geral §7): a DC-e é gerada com o sign no QR Code e NÃO é transmitida; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir, até o fim do primeiro dia útil seguinte",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emissor",
+          "documento"
+        ],
+        "title": "DCeEmitirIn"
+      },
+      "DCeIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 909.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "description": "0 a 909: a chave da DC-e leva CNPJ (NT 2024.001 §8.1, P12-44)",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emissor": {
+            "$ref": "#/components/schemas/EmissorDCeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoDCeIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emissor",
+          "documento"
+        ],
+        "title": "DCeIn"
+      },
+      "DCeOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "tp_emis": {
+            "type": "string",
+            "title": "Tp Emis",
+            "description": "1 normal, 2 contingência off-line"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat",
+            "description": "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva e na DC-e cancelada (o 100 da autorização não vale mais)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com cStat 100 e protocolo de 16 dígitos gravado, e a DC-e não cancelada"
+          },
+          "cancelado": {
+            "type": "boolean",
+            "title": "Cancelado",
+            "default": false
+          },
+          "sem_confirmacao": {
+            "type": "boolean",
+            "title": "Sem Confirmacao",
+            "description": "sem desfecho comprovado (sem resposta, SOAP Fault, autorização sem protocolo válido, duplicidade ou consulta 101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
+            "default": false
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "numero",
+          "serie",
+          "ambiente",
+          "tp_emis",
+          "autorizado"
+        ],
+        "title": "DCeOut"
+      },
       "DelegacaoIn": {
         "properties": {
           "documentos": {
@@ -35724,6 +37170,64 @@
         ],
         "title": "DesoneracaoIn",
         "description": "`vICMSDeson` e `cBenef`: o XSD exige os dois juntos."
+      },
+      "DestDCeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idOutros": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9:.+\\-/()]{2,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idoutros"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "enderDest": {
+            "$ref": "#/components/schemas/EnderecoDestDCeIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "enderDest"
+        ],
+        "title": "DestDCeIn",
+        "description": "Grupo `dest`: exatamente um de CNPJ, CPF e idOutros. Em homologação o `xNome` sai com a literal da E04-20."
       },
       "DestIn": {
         "properties": {
@@ -36367,6 +37871,32 @@
         ],
         "title": "DetAgregadoraNFGasIn",
         "description": "Item do faturamento agregador (`det/gAgregadora`, tpFat 3): a NFGás agregada (`chNFGasAnt`, G49) e o valor dela."
+      },
+      "DetDCeIn": {
+        "properties": {
+          "prod": {
+            "$ref": "#/components/schemas/ProdDCeIn"
+          },
+          "infAdProd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadprod"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prod"
+        ],
+        "title": "DetDCeIn"
       },
       "DetNFAgIn": {
         "properties": {
@@ -37527,6 +39057,59 @@
           "credenciamento"
         ],
         "title": "DocumentoCapacidadesOut"
+      },
+      "DocumentoDCeIn": {
+        "properties": {
+          "emit": {
+            "$ref": "#/components/schemas/EmitDCeIn"
+          },
+          "dest": {
+            "$ref": "#/components/schemas/DestDCeIn"
+          },
+          "autXML": {
+            "items": {
+              "$ref": "#/components/schemas/AutXmlDCeIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Autxml"
+          },
+          "det": {
+            "items": {
+              "$ref": "#/components/schemas/DetDCeIn"
+            },
+            "type": "array",
+            "maxItems": 999,
+            "minItems": 1,
+            "title": "Det"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalDCeIn"
+          },
+          "transp": {
+            "$ref": "#/components/schemas/TranspDCeIn"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicDCeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emit",
+          "dest",
+          "det",
+          "total",
+          "transp"
+        ],
+        "title": "DocumentoDCeIn"
       },
       "DocumentoDFeIn": {
         "properties": {
@@ -38997,6 +40580,67 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmissorDCeIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "marketplace",
+              "emissao_propria",
+              "transportadora",
+              "fisco",
+              "ect"
+            ],
+            "title": "Tipo"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome"
+          },
+          "Site": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "EmissorDCeIn",
+        "description": "Quem assina e numera (grupo D do Anexo I; ADR 0030, item 2): o tenant.\n\n- `marketplace` (`tpEmit` 1): `CNPJ`, `xNome` e `Site` do marketplace;\n- `emissao_propria` (2): sem grupo D; quem assina é o próprio usuário emitente (CNPJ);\n- `transportadora` (3): `CNPJ` e `xNome` da transportadora;\n- `fisco` (0) e `ect` (4) são recusados (409): assinatura da SEFAZ ou dos Correios."
+      },
       "EmissorDocumentoAnteriorIn": {
         "properties": {
           "cnpj": {
@@ -39101,6 +40745,74 @@
           "nome"
         ],
         "title": "EmissorDocumentoAnteriorIn"
+      },
+      "EmitDCeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idOutros": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9:.+\\-/()]{2,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idoutros"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/EnderecoEmitDCeIn"
+          },
+          "condicao": {
+            "type": "string",
+            "enum": [
+              "nao_contribuinte",
+              "mei_consumidor_final"
+            ],
+            "title": "Condicao",
+            "description": "declaração do usuário emitente (regra C02-30, rejeição 812): `nao_contribuinte` do ICMS, ou `mei_consumidor_final` (MEI remetendo a consumidor final pessoa física, NT 2024.001 v1.40)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "enderEmit",
+          "condicao"
+        ],
+        "title": "EmitDCeIn",
+        "description": "Grupo `emit` — o **usuário emitente**, quem remete o bem (Anexo I C01): exatamente um identificador.\n\n`condicao` não vai ao XML: é a declaração do enquadramento que a regra C02-30 exige (ADR 0030, item 3)."
       },
       "EmitenteBPeIn": {
         "properties": {
@@ -40101,6 +41813,132 @@
         "title": "EnderecoBpeIn",
         "description": "`TEndereco` (comprador e agência): UF \"EX\" com município 9999999 para o exterior."
       },
+      "EnderecoDestDCeIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "cPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpais"
+          },
+          "xPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpais"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1,
+                "pattern": "^[^@]+@[^\\.]+\\..+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "UF",
+          "CEP"
+        ],
+        "title": "EnderecoDestDCeIn",
+        "description": "`TEndeDest`: pode ser no exterior (`UF` \"EX\"), com o país do destino."
+      },
       "EnderecoDfeIn": {
         "properties": {
           "xLgr": {
@@ -40200,6 +42038,93 @@
         ],
         "title": "EnderecoDfeIn",
         "description": "`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."
+      },
+      "EnderecoEmitDCeIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "UF",
+          "CEP"
+        ],
+        "title": "EnderecoEmitDCeIn",
+        "description": "`TEndeEmi`: no Brasil (C13-10); `cPais`/`xPais` são escritos pelo motor (1058, BRASIL)."
       },
       "EnderecoEventoIn": {
         "properties": {
@@ -41666,6 +43591,92 @@
           "aceito"
         ],
         "title": "EventoCTeOSOut"
+      },
+      "EventoDCeOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado"
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "aceito",
+          "duplicado",
+          "comprovado"
+        ],
+        "title": "EventoDCeOut"
       },
       "EventoFiscoOut": {
         "properties": {
@@ -49702,6 +51713,56 @@
         "type": "object",
         "title": "InfAdicBpeIn"
       },
+      "InfAdicDCeIn": {
+        "properties": {
+          "infCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          },
+          "obsEmit": {
+            "items": {
+              "$ref": "#/components/schemas/ObsDCeIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Obsemit"
+          },
+          "infAdMarketplace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadmarketplace"
+          },
+          "obsMarketplace": {
+            "items": {
+              "$ref": "#/components/schemas/ObsDCeIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Obsmarketplace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicDCeIn",
+        "description": "Campos do usuário emitente e, do marketplace ou da transportadora, os do grupo de uso deles (NT 2024.001)."
+      },
       "InfAdicIn": {
         "properties": {
           "infAdFisco": {
@@ -56318,6 +58379,29 @@
         "title": "NotaMunicipalOut",
         "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
       },
+      "ObsDCeIn": {
+        "properties": {
+          "xCampo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Xcampo"
+          },
+          "xTexto": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xtexto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xCampo",
+          "xTexto"
+        ],
+        "title": "ObsDCeIn"
+      },
       "ObservacaoIn": {
         "properties": {
           "campo": {
@@ -57902,6 +59986,95 @@
           "documento"
         ],
         "title": "PedidoBpeTmIn"
+      },
+      "PedidoDCeV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem DC-e (rejeitada ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 909.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "description": "0 a 909 (NT 2024.001 §8.1)",
+            "default": 1
+          },
+          "emissor": {
+            "$ref": "#/components/schemas/EmissorDCeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoDCeIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emissor",
+          "documento"
+        ],
+        "title": "PedidoDCeV2In",
+        "description": "Pedido de emissão da DC-e no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
       },
       "PedidoNFAgV2In": {
         "properties": {
@@ -59910,6 +62083,50 @@
         ],
         "title": "ProcessoIn"
       },
+      "ProdDCeIn": {
+        "properties": {
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "NCM": {
+            "type": "string",
+            "pattern": "^([0-9]{2}|[0-9]{8})$",
+            "title": "Ncm",
+            "description": "capítulo (2 dígitos) ou NCM completo; 00000000 quando não classificável (I03-10)"
+          },
+          "qCom_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qcom Dec",
+            "description": "quantidade, até 4 casas (TDec_1104Opc)"
+          },
+          "vUnCom_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,8})?$",
+            "title": "Vuncom Dec",
+            "description": "valor unitário, até 8 casas"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xProd",
+          "NCM",
+          "qCom_dec",
+          "vUnCom_dec",
+          "vProd_cents"
+        ],
+        "title": "ProdDCeIn"
+      },
       "ProdNFAgIn": {
         "properties": {
           "indOrigemQtd": {
@@ -60427,11 +62644,12 @@
                 "nfcom",
                 "nfag",
                 "nfgas",
-                "nf3e"
+                "nf3e",
+                "dce"
               ]
             },
             "type": "array",
-            "maxItems": 14,
+            "maxItems": 15,
             "title": "Modelos"
           }
         },
@@ -60440,7 +62658,7 @@
           "modelos"
         ],
         "title": "ProducaoIn",
-        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos`, `mdfe` e `nf3e` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
+        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos`, `mdfe`, `nf3e` e `dce` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
       },
       "ProdutoPredominanteIn": {
         "properties": {
@@ -63651,6 +65869,70 @@
         "title": "StatusConsultaReciboNfce",
         "description": "Estado local de uma consulta de recibo NFC-e.\n\nOs estados sintéticos descrevem o contrato de teste e nunca equivalem a\nautorização fiscal. A prova oficial continua exigindo protocolo persistido."
       },
+      "StatusDCeOut": {
+        "properties": {
+          "autorizador": {
+            "type": "string",
+            "title": "Autorizador"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "tempo_medio_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio S"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "autorizador",
+          "ambiente",
+          "cstat",
+          "motivo",
+          "em_operacao",
+          "tempo_medio_s",
+          "observacao"
+        ],
+        "title": "StatusDCeOut"
+      },
       "StatusFatura": {
         "type": "string",
         "enum": [
@@ -65549,6 +67831,22 @@
         ],
         "title": "TotSnIn"
       },
+      "TotalDCeIn": {
+        "properties": {
+          "vDC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdc Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vDC_cents"
+        ],
+        "title": "TotalDCeIn"
+      },
       "TotalNFAgIn": {
         "properties": {
           "vProd_cents": {
@@ -66421,6 +68719,39 @@
         ],
         "title": "TransmissaoContingenciaOut",
         "description": "Desfecho da transmissão posterior. `autorizado` só com protocolo gravado no documento (A5)."
+      },
+      "TranspDCeIn": {
+        "properties": {
+          "modTrans": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Modtrans",
+            "description": "0 correios; 1 conta própria; 2 empresa transportadora (Anexo I X02)"
+          },
+          "CNPJTransp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjtransp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modTrans"
+        ],
+        "title": "TranspDCeIn"
       },
       "TranspIn": {
         "properties": {

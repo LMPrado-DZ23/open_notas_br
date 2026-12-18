@@ -20,6 +20,7 @@ from app.core import servicos_soap
 from app.core.servicos_soap import (
     NS_BPE,
     NS_CTE,
+    NS_DCE,
     NS_MDFE,
     NS_NF3E,
     NS_NFAG,
@@ -47,6 +48,7 @@ _PREFIXO = {
     NS_NFGAS: "nfgas",
     NS_NF3E: "nf3e",
     NS_BPE: "bpe",
+    NS_DCE: "dce",
 }
 #: Namespace do WSDL quando difere do prefixo do elemento de dados: NFAg e NFGás escrevem `nfagDadosMsg`, mas o
 #: exemplo do §3.4.1 do MOC põe o serviço em `.../NFAg/wsdl/...`.

@@ -119,7 +119,15 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("inclusao_condutor", "110114", False),
         ),
     ),
-    ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
+    # Manual DC-e, Visão Geral §3.1: "A DCe somente possui o evento de Cancelamento"; o prazo de 24 h (rejeição 501) é
+    # do autorizador, que pode aceitar fora dele (155, §5.5.4).
+    ModeloV2.DCE: Modelo(
+        ModeloV2.DCE,
+        "99",
+        True,
+        True,
+        (EventoModelo("cancelamento", "110111", True),),
+    ),
     # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
     # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
     # (vigência por data em app.nfcom.evento).

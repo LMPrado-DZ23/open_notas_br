@@ -43,8 +43,10 @@ from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
 
 from notasbr.chave import montar_chave
+from tests import dce_comum
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -494,6 +496,24 @@ CASOS.update(
         "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfcom", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
+        # DC-e (modelo 99): a chave no v1 e a referência no v2 identificam o documento do tenant.
+        "GET /v1/dce/{chave}": Caso("dce"),
+        "GET /v1/dce/{chave}/xml": Caso("dce"),
+        "GET /v1/dce/{chave}/dace": Caso("dce"),
+        "POST /v1/dce/{chave}/consultar": Caso("dce"),
+        "POST /v1/dce/{chave}/cancelar": Caso("dce", json={"justificativa": _JUSTIFICATIVA}),
+        "GET /v2/dce/documentos/{referencia}": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/reconsultar": Caso("referencia_dce"),
+        "GET /v2/dce/documentos/{referencia}/xml": Caso("referencia_dce"),
+        "GET /v2/dce/documentos/{referencia}/pdf": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce", json=_EVENTO_V2),
+        "GET /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_dce", fixos={"idempotencia": "evento-de-a-0001"}
+        ),
+        "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_dce", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         # Desacordo do tomador: o documento é o CT-e (ou CT-e OS) que o tenant recebeu; o de outro tenant é igual
         # a inexistente.
         "POST /v1/transportes/cte/{chave}/desacordo": Caso(
@@ -664,6 +684,47 @@ def _documento_bpe(tenant_id: uuid.UUID, variante: str, chave: str) -> FiscalDoc
     )
 
 
+@cache
+def _processados() -> dict[TipoDocumento, tuple[str, str]]:
+    """Chave e XML autorizado de verdade, montados pelo gerador de cada documento (os dos testes do auxiliar): com eles
+    a rota do PDF responde o PDF, e não o mesmo erro para o dono e para quem tem vínculo."""
+    from app.certificates.cofre import CertificadoA1
+    from app.dce.autorizacao import montar_proc
+
+    from tests import (
+        test_dace,
+        test_danfag,
+        test_danfecom,
+        test_danfgas,
+        test_nf3e_danf3e,
+    )
+
+    certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+    nf3e = test_nf3e_danf3e._proc(certificado)[1]
+    chave_dce, dce = test_dace._xml(certificado, ambiente="2")
+    achados = {
+        TipoDocumento.NFCOM: test_danfecom._xml(),
+        TipoDocumento.NFAG: test_danfag._xml(protocolo=True),
+        TipoDocumento.NFGAS: test_danfgas._xml(protocolo=True),
+        TipoDocumento.NF3E: nf3e,
+        TipoDocumento.DCE: montar_proc(dce, dce_comum.prot_dce(chave_dce).encode()),
+    }
+    saida = {}
+    for tipo, xml in achados.items():
+        chave = re.search(rb'Id="[A-Za-z0-9]*?([0-9]{44})"', xml)
+        assert chave is not None, tipo
+        saida[tipo] = (chave[1].decode(), xml.decode("utf-8"))
+    return saida
+
+
+def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+    """O documento do cenário com o XML real, na chave do cenário (a UF dela é a dos endpoints cadastrados)."""
+    documento = _documento(tenant_id, tipo, chave)
+    propria, xml = _processados()[tipo]
+    documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
+    return documento
+
+
 @pytest.fixture
 async def cenario(cliente, app_teste, sessao_db):
     from app.core.resiliencia import registro_padrao
@@ -792,6 +853,7 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfgas = _chave("76", 9)
     chave_nf3e = _chave("66", 97)
     nf3e = _documento_real(tenant_a, TipoDocumento.NF3E, chave_nf3e)
+    chave_dce = _chave("99", 10)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -808,6 +870,7 @@ async def cenario(cliente, app_teste, sessao_db):
             nfag := _documento_real(tenant_a, TipoDocumento.NFAG, chave_nfag),
             nfgas := _documento_real(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
             nf3e,
+            dce := _documento_real(tenant_a, TipoDocumento.DCE, chave_dce),
         ]
     )
     await sessao_db.flush()
@@ -878,6 +941,18 @@ async def cenario(cliente, app_teste, sessao_db):
             "<cStat>135</cStat><nProt>135260000000002</nProt></infEvento></retEvento>"
         ),
     )
+    dce_proc = etree.fromstring((dce.xml_autorizado or "").encode())
+    dce.xml_assinado = etree.tostring(dce_proc[0]).decode()
+    dce_evento = NfeEvento(
+        tenant_id=tenant_a,
+        fiscal_document_id=dce.id,
+        tipo_evento="110111",
+        sequencia=1,
+        cstat="135",
+        protocolo_evento=dce_comum.PROTOCOLO_EVENTO,
+        xml_evento="<eventoDCe/>",
+        proc_evento=dce_comum.proc_cancelamento(dce),
+    )
     entrega_a = WebhookDelivery(
         tenant_id=tenant_a,
         tipo_evento="documento.estado_alterado",
@@ -944,6 +1019,18 @@ async def cenario(cliente, app_teste, sessao_db):
         ambiente="homologacao",
         estado="autorizado",
         fiscal_document_id=nf3e.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_dce = uuid.uuid4().hex
+    dce_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="dce",
+        referencia=referencia_dce,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=dce.id,
         calculo={},
         sequencia_aviso=0,
     )
@@ -1058,7 +1145,9 @@ async def cenario(cliente, app_teste, sessao_db):
             nfcom_v2,
             nfag_v2,
             nfgas_v2,
+            dce_v2,
             nfe_evento,
+            dce_evento,
             entrega_a,
             recebido_a,
             venda_a,
@@ -1122,6 +1211,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_nfgas": (referencia_nfgas, uuid.uuid4().hex),
             "nf3e": (chave_nf3e, _chave("66", 98)),
             "referencia_nf3e": (referencia_nf3e, uuid.uuid4().hex),
+            "dce": (chave_dce, _chave("99", 98)),
+            "referencia_dce": (referencia_dce, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),

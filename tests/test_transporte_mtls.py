@@ -114,7 +114,13 @@ _LINHAS = [
 
 
 @pytest.fixture
-async def endpoints(sessao_db, servidor) -> None:
+async def endpoints(sessao_db, servidor, monkeypatch) -> None:
+    from app.dce import servicos as dce_servicos
+
+    # A DC-e não usa `webservices_sefaz` (autorizador nacional único): o endereço sai de `data/dce_servicos.json`.
+    monkeypatch.setattr(
+        dce_servicos, "url", lambda servico, *, tp_amb: servidor.url(f"ws/{servico}")
+    )
     # Status da NFCom, da NFAg e da NFGás: o RS é atendido pela SVRS, a UF com fonte oficial nos três.
     nucleo = [(doc.perfil.modelo, "RS", doc.perfil.ws_status) for doc in DOCUMENTOS]
     nucleo.append(("63", "RS", ServicoSefaz.BPE_STATUS))  # BP-e: o RS também é atendido pela SVRS
@@ -1256,6 +1262,18 @@ LEITURAS = [
         ),
         200,
     ),
+    (
+        "dce_status",
+        "/dce/status",
+        "/v1/dce/status?uf=PR",
+        _soap(
+            b'<retConsStatServDCe xmlns="http://www.portalfiscal.inf.br/dce" versao="1.00">'
+            b"<tpAmb>2</tpAmb><verAplic>PR</verAplic><cStat>107</cStat>"
+            b"<xMotivo>Servico em Operacao</xMotivo><cUF>41</cUF>"
+            b"<dhRecbto>2026-12-15T10:00:05-03:00</dhRecbto></retConsStatServDCe>"
+        ),
+        200,
+    ),
     *(
         (
             f"{doc.slug}_status",
@@ -1333,6 +1351,7 @@ _SOAP_DAS_LEITURAS = {
     "v2_status_servico": servicos_soap.NFE_STATUS,
     **{f"{doc.slug}_status": doc.perfil.status for doc in DOCUMENTOS},
     "bpe_status": servicos_soap.BPE_STATUS,
+    "dce_status": servicos_soap.DCE_STATUS,
 }
 
 

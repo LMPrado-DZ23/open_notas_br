@@ -109,6 +109,8 @@ class TipoDocumento(enum.StrEnum):
     NFGAS = "nfgas"
     #: NF3e (modelo 66). Sem migration: a coluna é VARCHAR(32) sem CHECK de valores, como o `cteos`.
     NF3E = "nf3e"
+    #: DC-e (modelo 99), Declaração de Conteúdo eletrônica (Ajuste SINIEF 05/2021).
+    DCE = "dce"
 
 
 class AmbienteFiscal(enum.StrEnum):

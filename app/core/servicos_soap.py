@@ -1,4 +1,4 @@
-"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS, MDF-e e NF3e.
+"""Registro único dos serviços SOAP dos autorizadores de NF-e/NFC-e, CT-e, CT-e OS, MDF-e, NF3e e DC-e.
 
 Cada entrada declara **tudo** o que o envelope e a leitura do retorno precisam: versão SOAP, namespace do WSDL,
 elemento de dados (`nfeDadosMsg`/`cteDadosMsg`/`mdfeDadosMsg`), elemento de operação quando o serviço tem dois
@@ -1322,6 +1322,68 @@ NF3E_RECEPCAO_EVENTO = ServicoSoap(
     fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_NF3E}/retEventoNF3e_v1.00.xsd", "retEventoNF3e"),
 )
 
+# ------------------------------------------------------------------------------------------------ DC-e
+#: Manual DC-e, Visão Geral (`sources/oficiais/insumos-2026-12-03/dce/manuais/`): §4.2.2 ("SOAP versão 1.2",
+#: "Document/Literal", "parâmetro dceDadosMsg") e §5 (nome de cada serviço e método; serviços síncronos, sem lote). A
+#: autorização vai em XML puro: o método compactado `DCeAutorizacaoZip` é "a critério da SEFAZ" (§5.1.1) e não é
+#: usado. O namespace do WSDL e o elemento de retorno não estão em fonte nenhuma (ADR 0030, item 5).
+NS_DCE = "http://www.portalfiscal.inf.br/dce"
+_WSDL_DCE = "http://www.portalfiscal.inf.br/dce/wsdl"
+_SCHEMAS_DCE = "src/notasbr/schemas/dce-1.00"
+_MANUAL_DCE = "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf"
+_SEM_WSDL_DCE = (
+    "o WSDL fica no host do Ambiente Nacional da DCe, atrás de TLS com certificado de cliente, e este lote não "
+    "contata autorizador (sources/manifest.yaml, nao_encontrado)"
+)
+_ENVELOPE_DCE = Fonte(
+    Procedencia.OFICIAL,
+    "Manual DC-e, Visão Geral, §4.2.2 (SOAP 1.2, document/literal, parâmetro dceDadosMsg) e §5.1.1 (mensagem sem "
+    "compactação no método dceAutorizacao)",
+    arquivo=_MANUAL_DCE,
+)
+_RETORNO_DCE = Fonte(
+    Procedencia.NAO_CONFIRMADO,
+    "o manual não nomeia o elemento de retorno do envelope: dceResultMsg e <método>Result seguem a forma dos "
+    "demais DF-e",
+    arquivo=_MANUAL_DCE,
+    pendencia=f"WSDL da DC-e — {_SEM_WSDL_DCE}",
+)
+
+
+def _dce(nome: str, servico_ws: str, metodo: str, retorno: str, secao: str) -> ServicoSoap:
+    return ServicoSoap(
+        nome=nome,
+        documento="DC-e",
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{_WSDL_DCE}/{servico_ws}",
+        elemento_dados="dceDadosMsg",
+        acao=f"{_WSDL_DCE}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{NS_DCE}}}{retorno}",
+        retornos_envelope=(("dceResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=_ENVELOPE_DCE,
+        fonte_servico=Fonte(
+            Procedencia.NAO_CONFIRMADO,
+            f"Manual DC-e, Visão Geral {secao}: serviço {servico_ws}, 'Método: {metodo}' (oficial); o namespace "
+            f"{_WSDL_DCE}/{servico_ws} e a action <namespace>/<método> seguem a forma dos demais DF-e",
+            arquivo=_MANUAL_DCE,
+            pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_DCE}",
+        ),
+        fonte_retorno=_RETORNO_DCE,
+        fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_DCE}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+DCE_AUTORIZACAO = _dce("dce.autorizacao", "DCeAutorizacao", "dceAutorizacao", "retDCe", "§5.1")
+DCE_CONSULTA = _dce("dce.consulta", "DCeConsulta", "dceConsulta", "retConsSitDCe", "§5.2")
+DCE_STATUS = _dce(
+    "dce.status", "DCeStatusServico", "dceStatusServico", "retConsStatServDCe", "§5.3"
+)
+DCE_RECEPCAO_EVENTO = _dce(
+    "dce.recepcao_evento", "DCeRecepcaoEvento", "dceRecepcaoEvento", "retEventoDCe", "§5.4"
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -1365,6 +1427,10 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NF3E_RECEPCAO_SINC,
     NF3E_CONSULTA,
     NF3E_RECEPCAO_EVENTO,
+    DCE_AUTORIZACAO,
+    DCE_CONSULTA,
+    DCE_STATUS,
+    DCE_RECEPCAO_EVENTO,
 )
 
 __all__ = [
@@ -1381,6 +1447,10 @@ __all__ = [
     "CTE_RECEPCAO_SIMP",
     "CTE_RECEPCAO_SINC",
     "CTE_STATUS",
+    "DCE_AUTORIZACAO",
+    "DCE_CONSULTA",
+    "DCE_RECEPCAO_EVENTO",
+    "DCE_STATUS",
     "MDFE_CONSULTA",
     "MDFE_CONS_NAO_ENC",
     "MDFE_DISTRIBUICAO_DFE",
@@ -1403,6 +1473,7 @@ __all__ = [
     "NFE_STATUS",
     "NS_BPE",
     "NS_CTE",
+    "NS_DCE",
     "NS_MDFE",
     "NS_NF3E",
     "NS_NFCOM",

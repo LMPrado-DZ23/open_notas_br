@@ -68,6 +68,25 @@
       "sha256": "e6c6d90f0771e6aed713db6fc4ade5cc9db890733b08a6d4ddd17ab6b14b27dd"
     },
     {
+      "id": "dce",
+      "modelos": [
+        "99"
+      ],
+      "titulo": "Manual DC-e, Anexo I, Visão Geral (§5) e NT 2024.001 v1.40, regras de validação",
+      "arquivo": "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Anexo-I-Leiaute-DC-e-e-Regras-de-Validao.pdf",
+      "complementos": [
+        {
+          "arquivo": "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf",
+          "sha256": "a0383c6842f8ed06159c8b6b1332e79dcc585aedab252097cc429adee1371519"
+        },
+        {
+          "arquivo": "sources/oficiais/insumos-2026-12-03/dce/notas-tecnicas/NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf",
+          "sha256": "6b43369971371bd33f6a16868b30268aa7a92cb482fc8b9970b038f418e4a44e"
+        }
+      ],
+      "sha256": "e06ea9c696e6652a7ceb41d7e64a3594a81bf3b2d077e24c5f87fe7a413a9b1d"
+    },
+    {
       "id": "nfse",
       "modelos": [
         "nfse-nacional"
@@ -21557,6 +21576,1485 @@
           "condicao": "Se informado indicador de SEM CST para o item (tag: indSemCST), o item NÃO pode possuir CFOP"
         }
       ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "108",
+      "tipo": "rejeicao",
+      "mensagem": "Serviço Paralisado Momentaneamente (curto prazo)",
+      "regra": "B03",
+      "condicao": "Verifica se o Servidor de Processamento está Paralisado Momentaneamente",
+      "regras": [
+        {
+          "regra": "B03",
+          "condicao": "Verifica se o Servidor de Processamento está Paralisado Momentaneamente"
+        },
+        {
+          "regra": "K03",
+          "condicao": "Verifica se o Servidor de Processamento está Paralisado Momentaneamente"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "109",
+      "tipo": "rejeicao",
+      "mensagem": "Serviço Paralisado sem Previsão",
+      "regra": "B04",
+      "condicao": "Verifica se o Servidor de Processamento está Paralisado sem Previsão",
+      "regras": [
+        {
+          "regra": "B04",
+          "condicao": "Verifica se o Servidor de Processamento está Paralisado sem Previsão"
+        },
+        {
+          "regra": "K04",
+          "condicao": "Verifica se o Servidor de Processamento está Paralisado sem Previsão"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "203",
+      "tipo": "rejeicao",
+      "mensagem": "Emissor não habilitado para emissão de DCe",
+      "regra": null,
+      "condicao": "1P06b-10 Acesso ao Cadastro de usuário emitente: - Verificar se Emitente não autorizado a emitir DCe *** Banco de Dados: DCe",
+      "regras": [],
+      "variantes": [
+        "Emissor não habilitado para emissão de DC- e Rejeição: Chave de Acesso Inexistente (chDCe:999...999] Página 33 / 39",
+        "Emissor não habilitado para emissão de DC- e"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "207",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do usuário emitente inválido",
+      "regra": null,
+      "condicao": "C02-10 Se informado CNPJ do emitente: – CNPJ com zeros, nulo ou DV inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "208",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do destinatário inválido",
+      "regra": null,
+      "condicao": "E02-10 Se informado CNPJ do destinatário: – CNPJ com zeros ou dígito de controle inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "213",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base do usuário emitente difere do CNPJ-Base do Certificado Digital",
+      "regra": "F03",
+      "condicao": "Se Certificado de Assinatura com CNPJ e não preenchido os campos CNPJ (campo: D02, D09 e D13): - CNPJ-Base do Emitente (campo: C02) difere do CNPJ-Base do Certificado Digital Observação: Assinatura de emissão própria",
+      "regras": [
+        {
+          "regra": "F03",
+          "condicao": "Se Certificado de Assinatura com CNPJ e não preenchido os campos CNPJ (campo: D02, D09 e D13): - CNPJ-Base do Emitente (campo: C02) difere do CNPJ-Base do Certificado Digital Observação: Assinatura de emissão própria"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "214",
+      "tipo": "rejeicao",
+      "mensagem": "Tamanho da mensagem excedeu o limite estabelecido",
+      "regra": "B01",
+      "condicao": "Tamanho do XML de Dados superior a 500 KB",
+      "regras": [
+        {
+          "regra": "B01",
+          "condicao": "Tamanho do XML de Dados superior a 500 KB"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "215",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML",
+      "regra": "D02",
+      "condicao": "Verifica Schema XML da Área de Dados",
+      "regras": [
+        {
+          "regra": "D02",
+          "condicao": "Verifica Schema XML da Área de Dados"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "217",
+      "tipo": "rejeicao",
+      "mensagem": "DCe inexistente na base de dados do SITE de autorização consultado",
+      "regra": "J04",
+      "condicao": "Acesso BD DCe - Verificar se DC-e existe no SITE de autorização.",
+      "regras": [
+        {
+          "regra": "J04",
+          "condicao": "Acesso BD DCe - Verificar se DC-e existe no SITE de autorização."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "220",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF da DCe diferente da UF do emitente",
+      "regra": null,
+      "condicao": "B02-20 Código da UF (tag: ide/cUF) da DCe diferente da UF do emitente (tag: emit/enderEmit/UF) Declaração de Conteúdo eletrônica NT 2024.001 – Alteração de Leiaute e Correções",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "222",
+      "tipo": "rejeicao",
+      "mensagem": "Protocolo de Autorização de Uso difere do cadastrado",
+      "regra": null,
+      "condicao": "2P23-10  Número do Protocolo informado diverge do número do Protocolo da DCe *** Banco de Dados: Evento",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "223",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base da Transportadora difere do CNPJ-Base do Certificado Digital",
+      "regra": "F05a",
+      "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D13): CNPJ-Base do Emitente (campo: D13) difere do CNPJ-Base do Certificado Digital Observação: Assinatura da Transportadora",
+      "regras": [
+        {
+          "regra": "F05a",
+          "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D13): CNPJ-Base do Emitente (campo: D13) difere do CNPJ-Base do Certificado Digital Observação: Assinatura da Transportadora"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "224",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base do Marketplace difere do CNPJ-Base do Certificado Digital",
+      "regra": "F05",
+      "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D09): CNPJ-Base do Emitente (campo: D09) difere do CNPJ-Base do Certificado Digital Observação: Assinatura do Marketplace Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe",
+      "regras": [
+        {
+          "regra": "F05",
+          "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D09): CNPJ-Base do Emitente (campo: D09) difere do CNPJ-Base do Certificado Digital Observação: Assinatura do Marketplace Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "225",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ da Assinatura não é do Fisco",
+      "regra": "F06",
+      "condicao": "Se o tpEmit=0 (Fisco): - CNPJ do certificado deve ser do Fisco",
+      "regras": [
+        {
+          "regra": "F06",
+          "condicao": "Se o tpEmit=0 (Fisco): - CNPJ do certificado deve ser do Fisco"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "226",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF do Usuário Emitente diverge da UF autorizadora",
+      "regra": null,
+      "condicao": "B02-10 Código da UF do Usuário Emitente difere da UF do Web Service",
+      "regras": [
+        {
+          "regra": "J02a",
+          "condicao": "UF da Chave de Acesso difere da UF do Web Service"
+        }
+      ],
+      "variantes": [
+        "Código da UF do Emitente diverge da UF autorizadora"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "227",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base do órgão do Fisco difere do CNPJ-Base do Certificado Digital",
+      "regra": "F04",
+      "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D02): - CNPJ-Base do Emitente (campo: D02) difere do CNPJ-Base do Certificado Digital Observação: Assinatura do fisco",
+      "regras": [
+        {
+          "regra": "F04",
+          "condicao": "Se Certificado de Assinatura com CNPJ e preenchido o campo CNPJ (campo: D02): - CNPJ-Base do Emitente (campo: D02) difere do CNPJ-Base do Certificado Digital Observação: Assinatura do fisco"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "228",
+      "tipo": "rejeicao",
+      "mensagem": "Site de autorização da chave de acesso da DCe diverge do Site de recebimento",
+      "regra": "J01a",
+      "condicao": "Site de autorização na chave de acesso da DCe difere do Site de recebimento",
+      "regras": [
+        {
+          "regra": "J01a",
+          "condicao": "Site de autorização na chave de acesso da DCe difere do Site de recebimento"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "229",
+      "tipo": "rejeicao",
+      "mensagem": "Informado campo pedido de emissão da DCe pelo fisco indevidamente",
+      "regra": null,
+      "condicao": "ZB01-10 Se informado o grupo ZB, campo infSolicDCe: - Campo B08a, tpEmit deve ser igual 0 (Fisco)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "230",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão própria com Tipo do Emitente incompatível",
+      "regra": null,
+      "condicao": "D16-10 Se informado grupo de identificação de Emissão própria (campo D15): - Campo TpEmit difere de 2 (Emissão própria)",
+      "regras": [],
+      "variantes": [
+        "Emissão pela ECT com Tipo do Emitente incompatível"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "231",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do Emissor Próprio difere do CNPJ do Usuário emitene",
+      "regra": null,
+      "condicao": "D16-20 Se informado grupo de identificação de Emissão própria (campo D15): - Campo CNPJ (D16) deve ser igual ao CNPJ do usuário emitente (campo C02) Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe E. Identificação do Destinatário da DCe",
+      "regras": [],
+      "variantes": [
+        "CNPJ do Emissor Próprio difere do CNPJ do Usuário emitente",
+        "CNPJ da ECT difere do CNPJ do Usuário emitente"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "237",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do destinatário inválido",
+      "regra": null,
+      "condicao": "E03-10 Se informado CPF do destinatário: – CPF com zeros, nulo, 111..., 222..., ... ou dígito de controle inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "239",
+      "tipo": "rejeicao",
+      "mensagem": "Versão do arquivo XML não suportada",
+      "regra": "B06",
+      "condicao": "Verifica se versão do XML é suportada Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe A mensagem será descartada se o tamanho exceder o limite previsto (500 KB) A aplicação não poderá permitir a geração de mensagem com tamanho superior a 500 KB. Caso isto ocorra, a conexão poderá ser interrompida sem mensagem de erro se o controle do tamanho da mensagem for implementado por configurações do ambiente de rede da SEFAZ (ex.: controle no firewall). No caso do controle de tamanho ser implementado por aplicativo teremos a devolução da mensagem de erro 214.",
+      "regras": [
+        {
+          "regra": "B06",
+          "condicao": "Verifica se versão do XML é suportada Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe A mensagem será descartada se o tamanho exceder o limite previsto (500 KB) A aplicação não poderá permitir a geração de mensagem com tamanho superior a 500 KB. Caso isto ocorra, a conexão poderá ser interrompida sem mensagem de erro se o controle do tamanho da mensagem for implementado por configurações do ambiente de rede da SEFAZ (ex.: controle no firewall). No caso do controle de tamanho ser implementado por aplicativo teremos a devolução da mensagem de erro 214."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "243",
+      "tipo": "rejeicao",
+      "mensagem": "XML Mal Formado",
+      "regra": "B02",
+      "condicao": "XML de Dados Malformado",
+      "regras": [
+        {
+          "regra": "B02",
+          "condicao": "XML de Dados Malformado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "247",
+      "tipo": "rejeicao",
+      "mensagem": "Sigla da UF do Emitente diverge da UF autorizadora",
+      "regra": null,
+      "condicao": "C11-10 Sigla da UF do Emitente difere da UF do Web Service",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "249",
+      "tipo": "rejeicao",
+      "mensagem": "UF da Chave de Acesso diverge da UF autorizadora",
+      "regra": null,
+      "condicao": "P09-30 UF da Chave de Acesso diverge da UF Autorizadora",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "250",
+      "tipo": "rejeicao",
+      "mensagem": "UF diverge da UF autorizadora",
+      "regra": null,
+      "condicao": "P05-10 Código do órgão de recepção do Evento diverge do definido para este evento (*1)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "252",
+      "tipo": "rejeicao",
+      "mensagem": "Ambiente informado diverge do Ambiente de recebimento",
+      "regra": null,
+      "condicao": "B10-10 Tipo do ambiente da DCe difere do ambiente do Web Service",
+      "regras": [
+        {
+          "regra": "J01",
+          "condicao": "Tipo do ambiente da DCe difere do ambiente do Web Service"
+        },
+        {
+          "regra": "K01",
+          "condicao": "Tipo do ambiente da DCe difere do ambiente do Web Service"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "253",
+      "tipo": "rejeicao",
+      "mensagem": "Digito Verificador da chave de acesso composta inválida",
+      "regra": null,
+      "condicao": "B09-10 Chave de Acesso obtida pela concatenação dos campos correspondentes com dígito verificador (DV) inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "254",
+      "tipo": "rejeicao",
+      "mensagem": "Site de Autorização da chave de acesso da DCe diverge do Site de recebimento.",
+      "regra": null,
+      "condicao": "B08b-10 Site de autorização da DC-e (nSiteAutoriz) difere do Site de Recebimento",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "266",
+      "tipo": "rejeicao",
+      "mensagem": "Transportadora não está habilitada no CCC",
+      "regra": null,
+      "condicao": "D13-30 Se informado CNPJ da transportadora, campo D13: – Verificar se a transportadora está habilitada no CCC e possui autorização para emissão de CTe",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "267",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ da transportadora inválido",
+      "regra": null,
+      "condicao": "D13-10 Se informado CNPJ da transportadora (campo D13): – CNPJ com zeros, nulo ou DV inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "268",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão pela Transportador com Tipo do Emitente incompatível",
+      "regra": null,
+      "condicao": "D12-10 Se informado grupo de identificação da Transportadora (campo D12) - Campo TpEmit difere de 3 (Transportadora)",
+      "regras": [],
+      "variantes": [
+        "Emissão pela Transportadora com Tipo do Emitente incompatível"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "269",
+      "tipo": "rejeicao",
+      "mensagem": "Marketplace bloqueado para emissão de DCe",
+      "regra": null,
+      "condicao": "D09-20 Se informado CNPJ do marketplace (campo D9): – Verificar se o Marketplace está bloqueado para emissão.",
+      "regras": [],
+      "variantes": [
+        "Transportadora bloqueada para emissão de DCe"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "270",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do marketplace inválido",
+      "regra": null,
+      "condicao": "D09-10 Se informado CNPJ do marketplace (campo D9): – CNPJ com zeros, nulo ou DV inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "271",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão pelo marketplace com Tipo do Emitente incompatível",
+      "regra": null,
+      "condicao": "D08-10 Se informado grupo de identificação do Marketplace (campo D08) - Campo TpEmit difere de 1 (Marketplace)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "272",
+      "tipo": "rejeicao",
+      "mensagem": "Código Município do Emitente inexistente",
+      "regra": null,
+      "condicao": "C09-10 Código do Município do Emitente inexistente (Tabela Municípios IBGE)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "273",
+      "tipo": "rejeicao",
+      "mensagem": "Código Município do Emitente: difere da UF do emitente",
+      "regra": null,
+      "condicao": "C09-20 Código do Município do Emitente (2 primeiras posições) difere do Código da UF do emitente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "274",
+      "tipo": "rejeicao",
+      "mensagem": "Código Município do Destinatário inexistente",
+      "regra": null,
+      "condicao": "E10-10 Se endereço destinatário não é no Exterior (dest/UF <> “EX\"): – Código Município do destinatário inexistente (Tabela Municípios IBGE)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "275",
+      "tipo": "rejeicao",
+      "mensagem": "Código Município do Destinatário: difere da UF do Destinatário",
+      "regra": null,
+      "condicao": "E10-20 Se endereço destinatário não é no Exterior (dest/UF <> “EX\"): – Código Município do destinatário (2 primeiras posições) difere do Código da UF do destinatário",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "276",
+      "tipo": "rejeicao",
+      "mensagem": "Código do Pais do emitente diferente de Brasil",
+      "regra": null,
+      "condicao": "C13-10 Código do Pais do emitente (campo: cPais) diferente de Brasil (1058)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "277",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão pelo fisco com Tipo do Emitente incompatível",
+      "regra": null,
+      "condicao": "D01-10 Se informado grupo de identificação do Fisco (campo D01) - Campo TpEmit difere de 0 (Fisco)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "278",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do órgão inválido",
+      "regra": null,
+      "condicao": "D02-10 Se informado CNPJ do órgão (Fisco) (campo D2) – CNPJ com zeros, nulo ou DV inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "279",
+      "tipo": "rejeicao",
+      "mensagem": "Sigla da UF do Fisco inexistente",
+      "regra": null,
+      "condicao": "D07-10 Sigla da UF do Fisco (campo D07) inexistente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "280",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor inválido",
+      "regra": "A01",
+      "condicao": "Certificado de Transmissor Inválido: - Certificado de Transmissor inexistente na mensagem - Versão difere \"3\" - Se informado, Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Autenticação Cliente\"",
+      "regras": [
+        {
+          "regra": "A01",
+          "condicao": "Certificado de Transmissor Inválido: - Certificado de Transmissor inexistente na mensagem - Versão difere \"3\" - Se informado, Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Autenticação Cliente\""
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "281",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor Data Validade",
+      "regra": "A02",
+      "condicao": "Validade do Certificado (data início e data fim)",
+      "regras": [
+        {
+          "regra": "A02",
+          "condicao": "Validade do Certificado (data início e data fim)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "282",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor sem CNPJ",
+      "regra": "A07",
+      "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3)",
+      "regras": [
+        {
+          "regra": "A07",
+          "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "283",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor - erro Cadeia de Certificação",
+      "regra": "A03",
+      "condicao": "Verifica a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado",
+      "regras": [
+        {
+          "regra": "A03",
+          "condicao": "Verifica a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "284",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor revogado",
+      "regra": "A05",
+      "condicao": "Certificado do Transmissor revogado",
+      "regras": [
+        {
+          "regra": "A05",
+          "condicao": "Certificado do Transmissor revogado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "285",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor difere ICP-Brasil",
+      "regra": "A06",
+      "condicao": "Certificado Raiz difere da \"ICP-Brasil\"",
+      "regras": [
+        {
+          "regra": "A06",
+          "condicao": "Certificado Raiz difere da \"ICP-Brasil\""
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "286",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor erro no acesso a LCR",
+      "regra": "A04",
+      "condicao": "LCR do Certificado de Transmissor - Falta o endereço da LCR (CRL DistributionPoint) - LCR indisponível - LCR inválida",
+      "regras": [
+        {
+          "regra": "A04",
+          "condicao": "LCR do Certificado de Transmissor - Falta o endereço da LCR (CRL DistributionPoint) - LCR indisponível - LCR inválida"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "289",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF informada diverge da UF solicitada",
+      "regra": "K02",
+      "condicao": "Código da UF consultada difere da UF do Web Service",
+      "regras": [
+        {
+          "regra": "K02",
+          "condicao": "Código da UF consultada difere da UF do Web Service"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "290",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura inválido",
+      "regra": "E01",
+      "condicao": "Certificado de Assinatura inválido: - Certificado de Assinatura inexistente na mensagem (*validado também pelo Schema) - Versão difere \"3\" - Se informado o Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Assinatura Digital\" e “Não Recusa”",
+      "regras": [
+        {
+          "regra": "E01",
+          "condicao": "Certificado de Assinatura inválido: - Certificado de Assinatura inexistente na mensagem (*validado também pelo Schema) - Versão difere \"3\" - Se informado o Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Assinatura Digital\" e “Não Recusa”"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "291",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura Data Validade",
+      "regra": "E02",
+      "condicao": "Validade do Certificado (data início e data fim)",
+      "regras": [
+        {
+          "regra": "E02",
+          "condicao": "Validade do Certificado (data início e data fim)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "292",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado de Assinatura sem CNPJ",
+      "regra": "E03",
+      "condicao": "Falta a extensão de CNPJ no Certificado (OtherName OID=2.16.76.1.3.3)",
+      "regras": [
+        {
+          "regra": "E03",
+          "condicao": "Falta a extensão de CNPJ no Certificado (OtherName OID=2.16.76.1.3.3)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "293",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura - erro Cadeia de Certificação",
+      "regra": "E04",
+      "condicao": "Verifica Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado",
+      "regras": [
+        {
+          "regra": "E04",
+          "condicao": "Verifica Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "294",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura revogado",
+      "regra": "E06",
+      "condicao": "Certificado de Assinatura revogado",
+      "regras": [
+        {
+          "regra": "E06",
+          "condicao": "Certificado de Assinatura revogado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "295",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura difere ICP-Brasil",
+      "regra": "E07",
+      "condicao": "Certificado Raiz difere da “ICP-Brasil”",
+      "regras": [
+        {
+          "regra": "E07",
+          "condicao": "Certificado Raiz difere da “ICP-Brasil”"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "296",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura erro no acesso a LCR",
+      "regra": "E05",
+      "condicao": "LCR do Certificado de Assinatura: - Falta o endereço da LCR (CRLDistributionPoint) - Erro no acesso a LCR ou LCR inexistente",
+      "regras": [
+        {
+          "regra": "E05",
+          "condicao": "LCR do Certificado de Assinatura: - Falta o endereço da LCR (CRLDistributionPoint) - Erro no acesso a LCR ou LCR inexistente"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "297",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do calculado",
+      "regra": "F02",
+      "condicao": "Valor da assinatura (SignatureValue) difere do valor calculado",
+      "regras": [
+        {
+          "regra": "F02",
+          "condicao": "Valor da assinatura (SignatureValue) difere do valor calculado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "298",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do padrão do Sistema",
+      "regra": "F01",
+      "condicao": "Assinatura difere do padrão do Sistema: - Não assinado o atributo \"Id\" (falta \"Reference URI\" na assinatura) (*validado também pelo Schema) - Faltam os \"Transform Algorithm\" previstos na assinatura (\"C14N\" e \"Enveloped\") Estas validações são implementadas pelo Schema XML da Signature",
+      "regras": [
+        {
+          "regra": "F01",
+          "condicao": "Assinatura difere do padrão do Sistema: - Não assinado o atributo \"Id\" (falta \"Reference URI\" na assinatura) (*validado também pelo Schema) - Faltam os \"Transform Algorithm\" previstos na assinatura (\"C14N\" e \"Enveloped\") Estas validações são implementadas pelo Schema XML da Signature"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "299",
+      "tipo": "rejeicao",
+      "mensagem": "Usuário emitente do Evento diverge do Usuário emitente da DCe",
+      "regra": null,
+      "condicao": "Acesso BD DCe: 2P07-10 - Verificar se campo P07 (CNPJUsEmit) é igual ao informado na DCe, campo C02",
+      "regras": [],
+      "variantes": [
+        "Usuário emitente do Evento diverge do Usuário emitente da DCe Rejeição: Prazo de cancelamento superior ao previsto na Legislação"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "315",
+      "tipo": "rejeicao",
+      "mensagem": "Data de Emissão anterior ao início da autorização de DCe na UF",
+      "regra": null,
+      "condicao": "B07-30 Data de Emissão anterior ao início da autorização de DCe na UF. Observação: O início da operação da DCe ocorreu em diferentes momentos, conforme a UF.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "372",
+      "tipo": "rejeicao",
+      "mensagem": "Destinatário com identificação de outros com caracteres inválidos",
+      "regra": null,
+      "condicao": "E03a-60 Se informado “idOutros”, campo deve conter somente algarismos, letras (maiúsculas e minúsculas) e/ou os caracteres do conjunto que segue: [:.+-/()]",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "377",
+      "tipo": "rejeicao",
+      "mensagem": "Código de País do destinatário inexistente",
+      "regra": null,
+      "condicao": "E14-04 Se informado Código País do destinatário (tag: enderDest/cPais): - Código do País inexistente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "401",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do usuário emitente inválido",
+      "regra": null,
+      "condicao": "C02a-10 Se informado CPF do emitente: – CPF com zeros, nulo, 111..., 222..., ..., ou DV inválido Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "402",
+      "tipo": "rejeicao",
+      "mensagem": "XML da área de dados com codificação diferente de UTF-8",
+      "regra": "D10",
+      "condicao": "XML utiliza codificação diferente de UTF-8",
+      "regras": [
+        {
+          "regra": "D10",
+          "condicao": "XML utiliza codificação diferente de UTF-8"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "404",
+      "tipo": "rejeicao",
+      "mensagem": "Uso de prefixo de namespace não permitido",
+      "regra": "D09",
+      "condicao": "Verifica o uso de prefixo no namespace",
+      "regras": [
+        {
+          "regra": "D09",
+          "condicao": "Verifica o uso de prefixo no namespace"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "407",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão por CPF e sem informação do CNPJ do Fisco ou Marketplace",
+      "regra": null,
+      "condicao": "C02a-20 Se informado CPF do Usuário Emitente: - Obrigatório informar CNPJ do Fisco (campo D02) ou CNPJ do Marketplace, Transportadora (campo D09)",
+      "regras": [],
+      "variantes": [
+        "Emissão por pessoa física sem informação do CNPJ do Fisco, Marketplace, Transportadora ou Correios"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "410",
+      "tipo": "rejeicao",
+      "mensagem": "UF informada no campo cUF não é atendida pelo WebService",
+      "regra": "B05",
+      "condicao": "Verifica se UF informada é atendida pelo Webservice",
+      "regras": [
+        {
+          "regra": "B05",
+          "condicao": "Verifica se UF informada é atendida pelo Webservice"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "450",
+      "tipo": "rejeicao",
+      "mensagem": "Modelo da DCe diferente de 99",
+      "regra": null,
+      "condicao": "B04-20 Verificar se é modelo 99 da DCe Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "451",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de DCe com diferença na Chave de Acesso",
+      "regra": null,
+      "condicao": "B06-10 Acessar BD DCe (Chave: Modelo, UF, CNPJ Emitente, Série, Número, TpEmis, TpEmit, nSiteAutoriz): - DCe já cadastrada, com diferença na Chave de Acesso(Código Numérico ou outras posições da Chave de Acesso)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "452",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de DCe [nProt:999999999999999]",
+      "regra": null,
+      "condicao": "B06-20 Acessar BD DCe (Chave: Modelo, UF, CNPJ Emitente, Série, Número, TpEmis, TpEmit, nSiteAutoriz): - DCe já cadastrada e não Cancelada",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "453",
+      "tipo": "rejeicao",
+      "mensagem": "DCe já está cancelada na base de dados da SEFAZ",
+      "regra": null,
+      "condicao": "B06-30 Acessar BD DCe (Chave: Modelo, UF, CNPJ Emitente, Série, Número, TpEmis, TpEmit): - DCe já cadastrada e está Cancelada",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "455",
+      "tipo": "rejeicao",
+      "mensagem": "Órgão Autor do evento difere da UF da Chave de Acesso",
+      "regra": null,
+      "condicao": "P20-10 UF do Autor (cOrgaoAutor) diverge da UF da Chave de Acesso",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "466",
+      "tipo": "rejeicao",
+      "mensagem": "Evento com Tipo de Autor incompatível",
+      "regra": null,
+      "condicao": "P21-10 Tipo do Autor difere de “1=Empresa Emitente” *** Banco de Dados: Emitente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "491",
+      "tipo": "rejeicao",
+      "mensagem": "O tpEvento informado inválido",
+      "regra": "DA04",
+      "condicao": "Verifica se o tpEvento é válido",
+      "regras": [
+        {
+          "regra": "DA04",
+          "condicao": "Verifica se o tpEvento é válido"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "492",
+      "tipo": "rejeicao",
+      "mensagem": "O verEvento informado inválido",
+      "regra": "DA05",
+      "condicao": "Verifica se o verEvento é válido",
+      "regras": [
+        {
+          "regra": "DA05",
+          "condicao": "Verifica se o verEvento é válido"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "493",
+      "tipo": "rejeicao",
+      "mensagem": "Evento não atende o Schema XML específico",
+      "regra": "DA06",
+      "condicao": "Verifica se o detEvento atende o respectivo schema XML Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe 3.1.4. Grupo E: Validação do Certificado Digital de Assinatura",
+      "regras": [
+        {
+          "regra": "DA06",
+          "condicao": "Verifica se o detEvento atende o respectivo schema XML Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe 3.1.4. Grupo E: Validação do Certificado Digital de Assinatura"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "494",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ autorizado para download inválido",
+      "regra": null,
+      "condicao": "F02-10 Se informada autorização download XML com CNPJ: – CNPJ com zeros ou dígito inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "495",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do destinatário já autorizado para download",
+      "regra": null,
+      "condicao": "F02-20 Se informada autorização download XML com CNPJ: – Informado CNPJ do destinatário",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "496",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do Marketplace já autorizado para download",
+      "regra": null,
+      "condicao": "F02-30 Se informada autorização download XML com CNPJ: – Informado CNPJ do Marketplace",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "497",
+      "tipo": "rejeicao",
+      "mensagem": "CPF autorizado para download inválido",
+      "regra": null,
+      "condicao": "F03-10 Se informada autorização download do XML com CPF: – CPF com zeros, nulo, 111..., 222..., ..., ou dígito de controle inválido",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "498",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do destinatário já autorizado para download",
+      "regra": null,
+      "condicao": "F03-20 Se informada autorização download do XML com CPF: – Informado CPF do destinatário",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "499",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ autorizado para download inválido",
+      "regra": null,
+      "condicao": "F02-10 Se informada autorização download XML com CNPJ: – CNPJ com zeros ou dígito inválido I. Itens da DCe",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "501",
+      "tipo": "rejeicao",
+      "mensagem": "Prazo de cancelamento superior ao previsto na Legislação",
+      "regra": null,
+      "condicao": "2P12-14  Se tpEvento=110111 (Cancelamento Normal): verificar se DCe autorizada há mais de 1 dia (24 horas).",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "502",
+      "tipo": "rejeicao",
+      "mensagem": "Erro na Chave de Acesso - Campo Id não corresponde à concatenação dos campos correspondentes",
+      "regra": null,
+      "condicao": "A03-10 Campo Id inválido: - Chave de Acesso do campo Id difere da concatenação dos campos correspondentes.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "503",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão própria com Tipo do Emitente incompatível",
+      "regra": null,
+      "condicao": "C02-40 Se informado CNPJ do Usuário Emitente e não informado CNPJ do Fisco (campo D02) e não informado CNPJ do Marketplace (campo D09) e não informado CNPJ da Transportadora (campo D13): - Campo TpEmit difere de 2 (Emissor próprio)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "509",
+      "tipo": "rejeicao",
+      "mensagem": "Informado código de município diferente de “9999999” para operação com o exterior",
+      "regra": null,
+      "condicao": "E10-30 Se endereço destinatário é no Exterior (dest/UF = “EX\"): – Código Município do destinatário difere de “9999999”",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "516",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML – inexiste a tag raiz esperada para a mensagem",
+      "regra": "D04",
+      "condicao": "Em caso de Falha de Schema, verificar se existe a tag raiz esperada para mensagem",
+      "regras": [
+        {
+          "regra": "D04",
+          "condicao": "Em caso de Falha de Schema, verificar se existe a tag raiz esperada para mensagem"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "517",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML – inexiste atributo versao na tag raiz da mensagem",
+      "regra": "D06",
+      "condicao": "Em caso de Falha de Schema, verificar se existe o atributo versao para a tag raiz da mensagem",
+      "regras": [
+        {
+          "regra": "D06",
+          "condicao": "Em caso de Falha de Schema, verificar se existe o atributo versao para a tag raiz da mensagem"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "526",
+      "tipo": "rejeicao",
+      "mensagem": "Consulta a uma Chave de Acesso muito antiga",
+      "regra": "J03",
+      "condicao": "Ano-Mês da Chave de Acesso com atraso superior a 6 meses em relação ao Ano -Mês atual Observação: Eventualmente a SEFAZ Autorizadora poderá não implementar esta validação, conforme seu critério.",
+      "regras": [
+        {
+          "regra": "J03",
+          "condicao": "Ano-Mês da Chave de Acesso com atraso superior a 6 meses em relação ao Ano -Mês atual Observação: Eventualmente a SEFAZ Autorizadora poderá não implementar esta validação, conforme seu critério."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "568",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML – inexiste atributo versao na tag raiz do lote de DCe",
+      "regra": "D05",
+      "condicao": "Em caso de Falha de Schema, verificar se existe o atributo versao para a tag raiz da mensagem",
+      "regras": [
+        {
+          "regra": "D05",
+          "condicao": "Em caso de Falha de Schema, verificar se existe o atributo versao para a tag raiz da mensagem"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "572",
+      "tipo": "rejeicao",
+      "mensagem": "Erro Atributo ID do evento não corresponde a concatenação dos campos (“ID” + tpEvento + chDCe + nSeqEvento)",
+      "regra": null,
+      "condicao": "P07-10 Atributo “Id” não corresponde à concatenação dos campos do evento (“ID” + tpEvento + chDCe + nSeqEvento) (*1)",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "573",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de Evento",
+      "regra": null,
+      "condicao": "3P15-10 Acesso BD de Eventos (Chave: Chave de Acesso, tpEvento, nSeqEvento): - Duplicidade do evento (tpEvento + chDCe + nSeqEvento) (*1) *1 ....... Validações genéricas do Registro de Evento.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "574",
+      "tipo": "rejeicao",
+      "mensagem": "Autor do evento diverge do emissor da DCe",
+      "regra": null,
+      "condicao": "P09-44 CNPJ dp Autor do Evento (CNPJAutor) diverge do CNPJ da Chave de Acesso",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "577",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser menor que a data de emissão da DCe",
+      "regra": null,
+      "condicao": "2P13-10  Data do evento menor que a Data de Emissão da Dce",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "578",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser maior que a data do processamento",
+      "regra": null,
+      "condicao": "P10-10 Data do evento maior que a data de processamento (aceitar tolerância de até 5 minutos) (*1) *** Banco de Dados: Emitente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "579",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser menor que a data de autorização da DCe",
+      "regra": null,
+      "condicao": "2P13-14  Data do evento menor que a Data de Autorização da DCe não emitida em contingência (tpEmis=1) Nota: Na comparação acima, aceitar uma tolerância de 5 minutos, devido ao sincronismo de horário entre o servidor da Empresa e o servidor da SEFAZ Autorizadora.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "580",
+      "tipo": "rejeicao",
+      "mensagem": "Evento exige uma DCe autorizada",
+      "regra": null,
+      "condicao": "2P12-22  Verificar se DCe está cancelada",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "587",
+      "tipo": "rejeicao",
+      "mensagem": "Usar somente o namespace padrão da DCe",
+      "regra": "D07",
+      "condicao": "Verifica a existência de qualquer namespace diverso do namespace padrão da DCe (http://www.portalfiscal.inf.br/dce)",
+      "regras": [
+        {
+          "regra": "D07",
+          "condicao": "Verifica a existência de qualquer namespace diverso do namespace padrão da DCe (http://www.portalfiscal.inf.br/dce)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "588",
+      "tipo": "rejeicao",
+      "mensagem": "Não é permitida a presença de caracteres de edição no início/fim da mensagem ou entre as tags da mensagem",
+      "regra": "D08",
+      "condicao": "Verifica a existência de caracteres de edição no início ou fim da mensagem ou entre as tags",
+      "regras": [
+        {
+          "regra": "D08",
+          "condicao": "Verifica a existência de caracteres de edição no início ou fim da mensagem ou entre as tags"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "594",
+      "tipo": "rejeicao",
+      "mensagem": "Número de sequência do evento informado é maior do que o permitido",
+      "regra": null,
+      "condicao": "P15-10 Número de sequência do evento diferente de 1",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "598",
+      "tipo": "rejeicao",
+      "mensagem": "DCe emitida em ambiente de homologação com nome do destinatário diferente de DCE EMITIDA EM AMBIENTE DE HOMOLOGACAO",
+      "regra": null,
+      "condicao": "E04-20 Se tag:tpAmb (id:B10) = 2: - o xNome (E04) deve ser informado com a literal “DCE EMITIDA EM AMBIENTE DE HOMOLOGACAO",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "614",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso inválida [Motivo: XXXXXXXXXXXX]",
+      "regra": "J02",
+      "condicao": "Validar chave de acesso: - CNPJ ou CPF zerado ou inválido; - Ano < 2021 ou maior que atual; - Mês inválido (0 ou > 12); - Modelo diferente de 99; - Número zerado; - Tipo de emissão inválido; - Tipo do emitente inválido; - UF inválida; - DV inválido;",
+      "regras": [
+        {
+          "regra": "J02",
+          "condicao": "Validar chave de acesso: - CNPJ ou CPF zerado ou inválido; - Ano < 2021 ou maior que atual; - Mês inválido (0 ou > 12); - Modelo diferente de 99; - Número zerado; - Tipo de emissão inválido; - Tipo do emitente inválido; - UF inválida; - DV inválido;"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "629",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do produto difere do resultado do valor unitário de comercialização multiplicado pela quantidade comercial [nItem: nnn]",
+      "regra": null,
+      "condicao": "I06-20 Verificar se vProd (id:I06) difere de vUnCom (id:I05) * qCom (id: I04) (*4) Declaração de Conteúdo eletrônica NT 2024.001 – Alteração de Leiaute e Correções",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "700",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão pelos correios, e assinatura diferente dos correios",
+      "regra": null,
+      "condicao": "D18-10 Informado o grupo exclusivo dos correios e assinatura diferente dos correios",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "702",
+      "tipo": "rejeicao",
+      "mensagem": "DCe não é aceita pela UF do Usuário Emitente",
+      "regra": null,
+      "condicao": "B04-10 DCe não é aceita pela UF do Usuário Emitente",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "703",
+      "tipo": "rejeicao",
+      "mensagem": "Data-Hora de Emissão posterior ao horário de recebimento",
+      "regra": null,
+      "condicao": "B07-10 Data-Hora de Emissão posterior ao horário de recepção na SEFAZ. Observação: Aceita uma tolerância de até 5 minutos, devido ao sincronismo de horário do servidor do emitente e o servidor da SEFAZ.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "704",
+      "tipo": "rejeicao",
+      "mensagem": "DCe com Data-Hora de emissão atrasada",
+      "regra": null,
+      "condicao": "B07-20 DCe com Tipo de Emissão=1-Normal e Data-Hora de Emissão com atraso superior a 5 minutos em relação ao horário de recepção na SEFAZ. Observação 1: A emissão da DCe deve ocorrer de forma on-line, real-time, com uma tolerância de até 5 minutos, devido ao sincronismo de horário do servidor da Empresa e o servidor da SEFAZ Autorizadora.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "776",
+      "tipo": "rejeicao",
+      "mensagem": "Valor total da DCe acima do permitido [nItem: nnn]",
+      "regra": null,
+      "condicao": "W16-10 Valor total da DCe (campo W15) acima do permitido. Observação: O valor limite é R$ 200.000,00",
+      "regras": [],
+      "variantes": [
+        "Valor total da DCe acima do permitido [nItem: nnn] Rejeição: Total da DCe difere do somatório dos valores que compõem o valor total da DCe."
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "777",
+      "tipo": "rejeicao",
+      "mensagem": "Valor total bruto do produto acima do permitido [nItem: nnn]",
+      "regra": null,
+      "condicao": "I06-10 Valor total bruto do produto (campo I06) acima do permitido. Observação: O valor limite é R$ 100.000,00",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "778",
+      "tipo": "rejeicao",
+      "mensagem": "Informado NCM inexistente [nItem: nnn]",
+      "regra": null,
+      "condicao": "I03-10 Se informado NCM completo 8 posições - NCM inexistente na tabela de NCM publicada pelo Ministério do Desenvolvimento, Indústria e Comércio Exterior - MDIC",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "812",
+      "tipo": "rejeicao",
+      "mensagem": "Usuário emitente bloqueado para emissão de DCe",
+      "regra": null,
+      "condicao": "C02-20 Se informado CNPJ do usuário emitente (campo C02): - Verificar se o usuário está bloqueado para emissão.",
+      "regras": [],
+      "variantes": [
+        "Usuário emitente bloqueado para emissão de DCe [Contribuinte de ICMS]"
+      ]
+    },
+    {
+      "fonte": "dce",
+      "codigo": "813",
+      "tipo": "rejeicao",
+      "mensagem": "QR-Code com sequência de escape para o e-comercial. Usar CDATA",
+      "regra": null,
+      "condicao": "ZX02-10 QR-Code com sequência de escape para o e-comercial “&” (qrCode like “%&amp;%”) Nota: Deve-se usar o CDATA.",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "814",
+      "tipo": "rejeicao",
+      "mensagem": "Endereço do site para consulta do QR Code difere do previsto.",
+      "regra": null,
+      "condicao": "ZX02-20 Endereço do site da UF para a Consulta via QR Code difere do previsto. Nota: O uso diferenciado de maiúsculas ou minúsculas não deve ser considerado na validação. Observação: Para consultar as URLs por UF utilizadas no QR Code, acesse: https://dfe-portal.svrs.rs.gov.br/BPE/Servicos",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "815",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso no QR Code difere da Chave de Acesso da DCe",
+      "regra": null,
+      "condicao": "ZX02-30 Parâmetro Chave de Acesso no QR Code diverge da Chave de Acesso da DCe Declaração de Conteúdo Eletrônica MOC 7.0 – Anexo I, Leiaute e Regras de Validação da DCe",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "816",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não informado no QR Code para emissão em contingência",
+      "regra": null,
+      "condicao": "ZX02-40 Se tipo de emissão for igual a Contingência Off-line: - O parâmetro sign deve informado no QR-Code",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "817",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não deve ser informado no QR Code para emissão Norma",
+      "regra": null,
+      "condicao": "ZX02-50 Se tipo de emissão for igual a Normal: - O parâmetro sign não deve ser informado no QR-Code",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "818",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura do QR-Code difere do calculado",
+      "regra": null,
+      "condicao": "ZX02-60 Se tipo de emissão for igual a Contingência Off-line: - Valor da assinatura (sign) do QR-Code difere do valor calculado",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "897",
+      "tipo": "rejeicao",
+      "mensagem": "Código numérico em formato inválido",
+      "regra": null,
+      "condicao": "B03-10 Verificar formação do cDC (id: B03): - cDC não pode ser igual a 000000, 111111, 222222, 333333, 444444, 555555, 666666, 777777, 888888, 999999 - cDC não pode ser igual a nDC (id: B06).",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "926",
+      "tipo": "rejeicao",
+      "mensagem": "Operação com Exterior e país de destino igual a Brasil",
+      "regra": null,
+      "condicao": "E14-30 Se endereço do destinatário é no Exterior (dest/UF = “EX\"): - Código do país “cPais” (id: E14) não pode ser 1058 (Brasil).",
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "dce",
+      "codigo": "927",
+      "tipo": "rejeicao",
+      "mensagem": "Número do item fora da ordem sequencial",
+      "regra": null,
+      "condicao": "H02-10 Número sequencial do item no arquivo XML “nItem” fora de ordem incremental, consecutiva, a partir de 1.",
+      "regras": [],
       "variantes": []
     },
     {

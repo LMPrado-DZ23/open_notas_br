@@ -14,6 +14,7 @@
 | 75 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFAg 1.00l §11 e §11.1 |
 | 76 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFGas 1.00g §11 e "Detalhes técnicos" |
 | 66 | 2 | off-line | SEFAZ autorizadora, depois | fim do 1º dia útil seguinte à emissão | MOC NF3e 1.00a Visão Geral §11 e §11.1 |
+| 99 | 2 | off-line | Ambiente Nacional da DCe, depois | fim do 1º dia útil seguinte à emissão | Manual DC-e, Visão Geral §7 e §7.1 |
 
 O que fica **fora**, com motivo:
 
@@ -30,7 +31,7 @@ O que fica **fora**, com motivo:
   modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
 - `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
-**Dia útil (NFC-e, BP-e, NFCom, NF3e, NFAg e NFGás):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
+**Dia útil (NFC-e, BP-e, NFCom, NF3e, NFAg, NFGás e DC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
 nunca o atrasa, então o alerta sai cedo e não tarde.
 """
@@ -291,6 +292,21 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         prazo_regra=(
             "fim do primeiro dia útil subsequente à emissão (MOC NFGas 1.00g §11, Detalhes técnicos); transmitida "
             "depois de 120 h, a autorização sai fora de prazo, cStat 150 (Anexo I, regra G31)"
+        ),
+    ),
+    # DC-e: o manual diz 9 e o XSD vigente, 2 (NT 2024.001 v1.10: "conforme está no SCHEMA"; ADR 0030). O leiaute não
+    # tem dhCont/xJust.
+    Modalidade(
+        "99",
+        "2",
+        "off-line",
+        "Manual DC-e, Visão Geral §7 e §7.1; NT 2024.001 v1.10 (tpEmis 2)",
+        transmissao_posterior=True,
+        exige_justificativa=False,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (Manual DC-e, Visão Geral §7: 'o final do primeiro "
+            "dia útil subsequente contado a partir de sua emissão')"
         ),
     ),
 )

@@ -94,7 +94,7 @@ class TestContingencia:
         assert resposta.status_code == 200, resposta.text
         assert resposta.json() == []
         fora = await cliente.get(
-            "/v1/contingencia", params={"modelo": "99"}, headers=tenant["cabecalho"]
+            "/v1/contingencia", params={"modelo": "98"}, headers=tenant["cabecalho"]
         )
         assert fora.status_code == 422
 

@@ -52,6 +52,8 @@ def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument | Non
         # BP-e normal, TM e TA têm rota própria; a variante sai da raiz do XML gravado.
         slug = da_raiz(documento.xml_assinado if documento is not None else None).slug
         return f"POST /v1/{slug}/{linha.chave}/consultar"
+    if linha.modelo == "99":
+        return f"POST /v1/dce/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -124,7 +126,7 @@ async def gravar_retorno(
         or retorno.cstat in perfil_de(linha.modelo).autorizacao_sem_prova
     ):
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
-        # I G158; MOC NFCom Anexo I G40) — o documento pode estar AUTORIZADO lá. Autorização sem prova que confere
+        # I G158; MOC NFCom Anexo I G40; na DC-e, 451 a 453, Anexo I B06-10 a B06-30) — o documento pode estar AUTORIZADO lá. Autorização sem prova que confere
         # também (núcleo: 100/150 sem protocolo desta chave e ambiente). Não é rejeição: consultar a chave e gravar
         # o `proc`.
         proxima_acao = f"consulte a situação e grave a prova: {como_consultar(linha, documento)}"

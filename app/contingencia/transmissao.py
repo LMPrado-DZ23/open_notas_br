@@ -33,6 +33,8 @@ from app.cteos.transmissao import enviar as enviar_cteos
 from app.ctesimp.transmissao import enviar as enviar_ctesimp
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
+from app.dce import autorizacao as dce_autorizacao
+from app.dce import servicos as dce_servicos
 from app.dfe_servicos import ErroLeiaute, Perfil
 from app.dfe_servicos import autorizacao as nucleo_autorizacao
 from app.mdfe import autorizacao as mdfe_autorizacao
@@ -46,9 +48,14 @@ from app.nfag.perfil import PERFIL as PERFIL_NFAG
 from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
 from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 
+#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
+#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
+#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
+#: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
+CSTAT_DUPLICIDADE = frozenset({"204"})
 #: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos cinco modelos com contingência.
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 
@@ -80,8 +87,10 @@ class PerfilTransmissao:
     circuito: str
     enviar: Callable[[TransporteSOAP, str, bytes], Awaitable[RespostaSefaz]]
     interpretar: Callable[[RespostaSefaz, bytes, str], RetornoTransmissao]
+    #: Endereço fora de `webservices_sefaz` (autorizador único, sem UF), pelo `tpAmb`: DC-e (ADR 0030).
+    endereco: Callable[[str], str] | None = None
     #: `cStat` de autorização que chegou sem prova que confere (protocolo de outra chave ou ambiente, fora do
-    #: tamanho ou do XSD), ou a duplicidade do modelo além do 204 (o 539 do núcleo): o documento pode estar autorizado,
+    #: tamanho ou do XSD), ou a duplicidade do modelo além do 204 (o 539 do núcleo; 451 a 453 na DC-e): o documento pode estar autorizado,
     #: e o desfecho é por consulta, nunca rejeição.
     autorizacao_sem_prova: frozenset[str] = frozenset()
 
@@ -305,6 +314,39 @@ def _interpretar_nf3e(resposta: RespostaSefaz, assinado: bytes, chave: str) -> R
     )
 
 
+async def _enviar_dce(transporte: TransporteSOAP, url: str, assinado: bytes) -> RespostaSefaz:
+    """`retDCe` conferido ainda dentro do envio: fora do XSD, veredito de outra DC-e ou 100 sem protocolo é como não
+    ter resposta (incerto), nunca rejeição."""
+    try:
+        resposta = await dce_autorizacao.enviar(transporte, url=url, dce_assinada=assinado)
+    except ErroTransporte as exc:
+        # O motivo vai para a linha da contingência, que a API devolve: sem o texto da exceção.
+        raise ErroTransporte("sem resposta do autorizador") from exc
+    resultado = dce_autorizacao.conferir_retorno(resposta.elemento)
+    chave = dce_autorizacao.chave_da_dce(assinado)
+    if resultado.cstat in dce_autorizacao.CSTAT_INCERTA:
+        return resposta
+    sem_prova = resultado.cstat in dce_autorizacao.CSTAT_AUTORIZADA and not resultado.autorizada
+    if sem_prova or resultado.alheia(chave=chave, tp_amb=_tp_amb(assinado) or ""):
+        raise dce_autorizacao.RespostaForaDoLeiaute("o retorno não prova o desfecho desta DC-e")
+    return resposta
+
+
+def _interpretar_dce(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = dce_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo if resultado.autorizada else None,
+        protocolo_xml=resultado.protocolo_xml if resultado.autorizada else None,
+        proc=lambda: dce_autorizacao.montar_proc(assinado, resultado.protocolo_xml or b""),
+        validar_proc=lambda _proc: None,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 PERFIS: dict[str, PerfilTransmissao] = {
     "55": PerfilTransmissao(
         "55",
@@ -376,6 +418,19 @@ PERFIS: dict[str, PerfilTransmissao] = {
         _interpretar_nf3e,
         autorizacao_sem_prova=nf3e_autorizacao.CSTAT_AUTORIZADA | nf3e_autorizacao.CSTAT_INCERTA,
     ),
+    # DC-e off-line (Visão Geral §7): o mesmo XML assinado, com a mesma chave, ao Ambiente Nacional da DCe.
+    # Duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30): o número está lá — consultar, nunca rejeitar.
+    "99": PerfilTransmissao(
+        "99",
+        TipoDocumento.DCE.value,
+        "DC-e",
+        ServicoSefaz.DCE_AUTORIZACAO,
+        "dce",
+        _enviar_dce,
+        _interpretar_dce,
+        endereco=lambda tp_amb: dce_servicos.url(dce_servicos.AUTORIZACAO, tp_amb=tp_amb),
+        autorizacao_sem_prova=dce_autorizacao.CSTAT_INCERTA,
+    ),
 }
 
 
@@ -430,7 +485,7 @@ PERFIS_BPE = {variante.slug: _perfil_bpe(variante) for variante in VARIANTES}
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 63, 65, 66, 67, 75 e 76 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 63, 65, 66, 67, 75, 76 e 99 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

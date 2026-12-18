@@ -92,6 +92,9 @@ class ServicoSefaz(enum.StrEnum):
     NF3E_RECEPCAO_SINC = "NF3eRecepcaoSinc"
     NF3E_CONSULTA = "NF3eConsulta"
     NF3E_RECEPCAO_EVENTO = "NF3eRecepcaoEvento"
+    #: DC-e (modelo 99): autorização, para o perfil de transmissão posterior da contingência. O endereço não fica
+    #: nesta tabela (autorizador nacional único, ADR 0030): sai de `data/dce_servicos.json`.
+    DCE_AUTORIZACAO = "DCeAutorizacao"
 
 
 class VersaoSOAP(enum.StrEnum):

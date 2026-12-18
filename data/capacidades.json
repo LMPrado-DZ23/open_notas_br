@@ -2767,6 +2767,181 @@
         }
       ]
     },
+    "99": {
+      "nome": "DC-e (99)",
+      "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML da rota validado no dce_v1.00.xsd (PL_DCe_v1.00a NT 2024.001 v1.00, bytes do pacote conferidos pelo teste) carregado pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE com o caminho do elemento e sem o valor recusado, sem consumir número; dceProc, eventoDCe, procEventoDCe, consSitDCe e consStatServDCe no XSD"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "infDCe assinado (RSA-SHA1, C14N, Visão Geral §4.2.4); DigestValue e SignatureValue recalculados sem signxml; um byte adulterado invalida; CNPJ-base do certificado = CNPJ de quem assina (F03/F05/F05a); QR Code em CDATA fora do trecho assinado (ZX02-10)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral §4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1, com a conferência comum do corpo e do tipo (o modo de emissão fica fora da impressão), e cota de emissão (429/503); documento gravado em voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o registro do /v2 com trava; transporte falso; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR); dependência externa: WSDL da DC-e, que não existe em fonte oficial (namespace e elemento de retorno ficam nao_confirmado no registro SOAP)"
+        },
+        {
+          "capacidade": "autorização síncrona",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do leiaute não autorizam; a duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30) fica sem confirmação no /v1, situacao_incerta no /v2 e manda consultar, sem devolver o número; o veredito de outra DC-e não rejeita esta (tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
+        },
+        {
+          "capacidade": "autorização assíncrona",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos ('Processo: síncrono', §5.1)",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta de recibo",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo",
+          "nota": ""
+        },
+        {
+          "capacidade": "consulta por chave/situação",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe e retConsSitDCe no XSD, chave e ambiente conferidos, completa a prova de DC-e sem confirmação e grava o procEventoDCe listado; 101 sem o evento com prova não é cancelamento nem autorização; consulta em produção exige o escopo emissao; GET /v1/dce/status (DCeStatusServico, 107); 217 depois da emissão encerrada vira erro_envio no /v2 e libera o número"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "evento 110111, sequência 1, com tpEmit, CNPJAutor = CNPJ da chave e o identificador do usuário emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 sem prova não é aceite (a consulta ou a reconsulta do evento no /v2 a traz, com o pedido e o retorno listados conferidos campo a campo, tests/test_dce_evento_listado.py); rejeição (501) não cancela; intenção gravada e reservada antes do envio, sem trava durante a rede; /v2 ONB-040/041/052"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'",
+          "nota": ""
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização",
+          "nota": ""
+        },
+        {
+          "capacidade": "manifestação do destinatário",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'; não há evento do destinatário",
+          "nota": ""
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {},
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_fontes.py",
+          "fonte": "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da situação, status do serviço e registro de eventos; a página oficial de serviços não publica distribuição, e o pacote PL_DCe_100_BT2024.001_SVD não tem seção no manual (ADR 0030, item 1)",
+          "nota": ""
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_contingencia.py",
+          "fonte": "",
+          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; o /v2 não grava em_contingencia (como os demais modelos)"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dace.py",
+          "fonte": "",
+          "nota": "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e 'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+        },
+        {
+          "capacidade": "armazenamento",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "XML assinado e dceProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404; CPF, nome e endereço fora de log (mesmo com LOG_LEVEL DEBUG), de métrica e do 422"
+        },
+        {
+          "capacidade": "numeração",
+          "escopo": {},
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_dce_rotas_v1.py",
+          "fonte": "",
+          "nota": "reserva atômica por tenant + CNPJ de quem assina + série (0 a 909, NT 2024.001 §8.1) + ambiente (numeracao_identidade, CHECK com o 99 na migration 0055); cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        }
+      ]
+    },
     "nfse-nacional": {
       "nome": "NFS-e nacional",
       "operacoes": [

@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import bpe, nf3e, nfag, nfcom, nfgas
+from app import bpe, dce, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -222,6 +222,7 @@ MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.NF3E: MotorProprio(
         leiaute=nf3e.LEIAUTE, conteudo_fiscal=CAPACIDADES_NF3E.model_dump(mode="json")
     ),
+    ModeloV2.DCE: MotorProprio(leiaute=dce.LEIAUTE, conteudo_fiscal=dce.CAPACIDADES),
 }
 
 

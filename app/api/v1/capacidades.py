@@ -113,7 +113,7 @@ async def listar_capacidades(
     modelo: Annotated[
         str | None,
         Query(
-            description="55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
+            description="55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
         ),
     ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,

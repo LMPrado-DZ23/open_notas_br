@@ -93,6 +93,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "NFAg (75)",
     "NFGás (76)",
     "NF3e (66)",
+    "DC-e (99)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -4735,6 +4736,201 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
     }.items()
 )
 
+#: DC-e (modelo 99), E17.6: rota real `/v1/dce` e `/v2/dce/documentos`, PostgreSQL real e transporte falso (ADR 0030).
+_EVIDENCIA_DCE = "tests/test_dce_rotas_v1.py"
+_EVIDENCIA_DCE_V2 = "tests/test_dce_v2.py"
+_EVIDENCIA_DCE_FONTES = "tests/test_dce_fontes.py"
+_NOTA_ENDERECO_DCE = (
+    "; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR); "
+    "dependência externa: WSDL da DC-e, que não existe em fonte oficial (namespace e elemento de retorno ficam "
+    "nao_confirmado no registro SOAP)"
+)
+_FONTE_SERVICOS_DCE = (
+    "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da "
+    "situação, status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_DCE = (
+    "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'"
+)
+
+
+def _dce(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_DCE,
+    nota: str = "",
+    fonte: str = "",
+) -> Celula:
+    return _c(
+        "DC-e (99)", capacidade, implementacao, validacao, dependencia, evidencia, nota, fonte
+    )
+
+
+_CELULAS_DCE = (
+    _dce(
+        "geração",
+        nota=(
+            "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); "
+            "chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do "
+            "Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e "
+            "W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só "
+            "depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e "
+            "ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado "
+            "ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
+        ),
+    ),
+    _dce(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no dce_v1.00.xsd (PL_DCe_v1.00a NT 2024.001 v1.00, bytes do pacote conferidos "
+            "pelo teste) carregado pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE com o caminho do elemento e sem o valor recusado, sem consumir número; dceProc, "
+            "eventoDCe, procEventoDCe, consSitDCe e consStatServDCe no XSD"
+        ),
+    ),
+    _dce(
+        "assinatura",
+        nota=(
+            "infDCe assinado (RSA-SHA1, C14N, Visão Geral §4.2.4); DigestValue e SignatureValue recalculados sem "
+            "signxml; um byte adulterado invalida; CNPJ-base do certificado = CNPJ de quem assina (F03/F05/F05a); "
+            "QR Code em CDATA fora do trecho assinado (ZX02-10)"
+        ),
+    ),
+    _dce(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral "
+            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1, com a conferência comum do "
+            "corpo e do tipo (o modo de emissão fica fora da impressão), e cota de emissão (429/503); documento gravado em "
+            "voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, "
+            "circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, "
+            "no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o "
+            "registro do /v2 com trava; transporte falso" + _NOTA_ENDERECO_DCE
+        ),
+    ),
+    _dce(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc "
+            "válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do "
+            "leiaute não autorizam; a duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30) fica sem confirmação no /v1, "
+            "situacao_incerta no /v2 e manda consultar, sem devolver o número; o veredito de outra DC-e não rejeita esta "
+            "(tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
+        ),
+    ),
+    _dce(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + " ('Processo: síncrono', §5.1)",
+    ),
+    _dce(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + "; sem lote não há recibo",
+    ),
+    _dce(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe e retConsSitDCe no XSD, chave e ambiente "
+            "conferidos, completa a prova de DC-e sem confirmação e grava o procEventoDCe listado; 101 sem o evento com "
+            "prova não é cancelamento nem autorização; consulta em produção exige o escopo emissao; GET /v1/dce/status "
+            "(DCeStatusServico, 107); 217 depois da emissão encerrada vira erro_envio no /v2 e libera o número"
+        ),
+    ),
+    _dce(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111, sequência 1, com tpEmit, CNPJAutor = CNPJ da chave e o identificador do usuário "
+            "emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, "
+            "tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a "
+            "consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 "
+            "sem prova não é aceite (a consulta ou a reconsulta do evento no /v2 a traz, com o pedido e o retorno listados "
+            "conferidos campo a campo, tests/test_dce_evento_listado.py); rejeição (501) não cancela; "
+            "intenção gravada e reservada antes do envio, sem trava durante a rede; /v2 ONB-040/041/052"
+        ),
+    ),
+    _dce(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_EVENTOS_DCE,
+    ),
+    _dce(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + "; não há serviço de inutilização",
+    ),
+    _dce(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_EVENTOS_DCE + "; não há evento do destinatário",
+    ),
+    _dce(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=(
+            _FONTE_SERVICOS_DCE
+            + "; a página oficial de serviços não publica distribuição, e o pacote "
+            "PL_DCe_100_BT2024.001_SVD não tem seção no manual (ADR 0030, item 1)"
+        ),
+    ),
+    _dce(
+        "contingência",
+        evidencia="tests/test_dce_contingencia.py",
+        nota=(
+            "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign "
+            "RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim "
+            "do primeiro dia útil seguinte, transmissão posterior com a mesma chave por "
+            "/v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; "
+            "o /v2 não grava em_contingencia (como os demais modelos)"
+        ),
+    ),
+    _dce(
+        "representação (PDF)",
+        evidencia="tests/test_dace.py",
+        nota=(
+            "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e "
+            "CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e "
+            "destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e "
+            "'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _dce(
+        "armazenamento",
+        nota=(
+            "XML assinado e dceProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, "
+            "com ETag/X-Sha256; outro tenant recebe 404; CPF, nome e endereço fora de log (mesmo com LOG_LEVEL "
+            "DEBUG), de métrica e do 422"
+        ),
+    ),
+    _dce(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ de quem assina + série (0 a 909, NT 2024.001 §8.1) + ambiente "
+            "(numeracao_identidade, CHECK com o 99 na migration 0055); cinco requisições simultâneas recebem 1 a 5; erro de leiaute "
+            "devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_NACIONAL_102,
@@ -4754,6 +4950,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFAG,
     *_CELULAS_NFGAS,
     *_CELULAS_NF3E,
+    *_CELULAS_DCE,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

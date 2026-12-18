@@ -66,9 +66,17 @@ ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
         "/v2/nfce/credenciais/csc",
     }
 )
-#: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo): o 422 de validação não ecoa o
+#: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo) ou, na DC-e, do remetente e do
+#: destinatário, que costumam ser pessoas físicas (ADR 0030): o 422 de validação não ecoa o
 #: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
-PREFIXOS_COM_DADO_DO_CONSUMIDOR = ("/v1/nfag", "/v2/nfag/", "/v1/nfgas", "/v2/nfgas/")
+PREFIXOS_COM_DADO_DO_CONSUMIDOR = (
+    "/v1/nfag",
+    "/v2/nfag/",
+    "/v1/nfgas",
+    "/v2/nfgas/",
+    "/v1/dce",
+    "/v2/dce/",
+)
 
 #: Rotas cujo corpo traz CPF (emitente pessoa física, destinatário consumidor, cadastro de produtor rural): o `input`
 #: do erro de validação ecoaria o documento. Fica fora; `loc`, `msg` e `ctx` dizem o campo e o motivo.
