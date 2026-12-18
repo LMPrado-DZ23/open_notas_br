@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `0aa9e27` (0aa9e2791f522b24b50ad3633d68f10eb8e2a327) |
+| Commit | `26858ac` (26858ac2fa5683528673c8d0861c6f9eab9d5aa3) |
 | Data da medição | 2026-12-18 |
-| Testes coletados | 17100 |
-| Rotas na API | 371 |
+| Testes coletados | 17820 |
+| Rotas na API | 411 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
-| Escopo fiscal universal V7 | 88.60%; 476 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 342/386, 90 N/A oficiais |
+| Escopo fiscal universal V7 | 88.75%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 347/391, 90 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -43,13 +43,13 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 25 | 17 | 1 | 1 | 6 |
+| **NFS-e nacional** | 26 | 18 | 1 | 1 | 6 |
 | **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
 | **NF-e (55)** | 26 | 23 | 1 | 0 | 0 |
 | **NFC-e (65)** | 22 | 18 | 0 | 1 | 0 |
-| **CT-e (57)** | 37 | 31 | 0 | 0 | 0 |
-| **CT-e OS (67)** | 23 | 16 | 1 | 0 | 0 |
-| **MDF-e (58)** | 20 | 15 | 0 | 0 | 0 |
+| **CT-e (57)** | 39 | 33 | 0 | 0 | 0 |
+| **CT-e OS (67)** | 24 | 17 | 1 | 0 | 0 |
+| **MDF-e (58)** | 21 | 16 | 0 | 0 | 0 |
 | **BP-e (63)** | 18 | 11 | 0 | 1 | 0 |
 | **BP-e TM (63)** | 19 | 10 | 0 | 2 | 0 |
 | **BP-e TA (63)** | 20 | 11 | 0 | 3 | 0 |
