@@ -26,7 +26,7 @@ pytest tests/test_carga_multi_instancia.py --no-cov
 
 # a medição abaixo
 python -m scripts.carga_multi_instancia --apps 3 --workers 2 --emissoes 400 --emissoes-nfe 400 --concorrencia 16 \
-    --empresas 2 --latencia-ms 200 --queda-a-cada 25 --espera-webhook 240 --json docs/carga/2026-12-17.json
+    --empresas 2 --latencia-ms 200 --queda-a-cada 25 --espera-webhook 240 --json docs/carga/2026-12-18.json
 ```
 
 Variáveis: `TEST_DATABASE_URL` e `REDIS_URL` locais e `NFSE_ADAPTER=mock`. O banco de teste é limpo antes.
@@ -36,6 +36,34 @@ Variáveis: `TEST_DATABASE_URL` e `REDIS_URL` locais e `NFSE_ADAPTER=mock`. O ba
 Todas com a máquina dividida com outros trabalhos (na de 17/12, outra suíte e a mutação deste lote; CPU perto de 80%).
 A latência serve para comparar antes e depois de uma mudança, **não** como capacidade. As provas de numeração não
 dependem da carga da máquina.
+
+### Medição de 2026-12-18T23:43:39+00:00
+
+- Máquina: Windows 11, Intel64 Family 6 Model 183 Stepping 1, GenuineIntel, 32 núcleos lógicos, Python 3.12.10.
+- Parâmetros: `apps=3`, `workers=2`, `emissoes=400`, `concorrencia=16`, `empresas=2`, `repeticao=0.25`, `espera_webhook_s=240.0`, `emissoes_nfe=400`, `latencia_ms=200.0`, `queda_a_cada=25`.
+- 400 NFS-e (de 400 respondidas) e 384 NF-e autorizadas em 44.48 s (17.62 por segundo, as duas somadas).
+
+| Operação | n | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|
+| emissao | 500 | 610.0 | 1218.8 | 1484.2 |
+| emissao_nfe | 386 | 625.0 | 1117.3 | 1259.3 |
+| consulta | 400 | 141.0 | 375.0 | 500.0 |
+| webhook | 400 | 45930.0 | 80734.8 | 81984.5 |
+
+- SQL (linhas com problema, por consulta): `nfe_numero_repetido` 0, `nfe_numero_diferente_do_da_chave` 0, `nfe_numero_sem_documento` 0, `nfse_numero_repetido` 0, `nfse_numero_sem_documento_nem_evento` 0.
+- NF-e por empresa (série 1): 192 autorizadas até o nº 200, 0 repetidos, 0 lacunas sem explicação, 8 sem autorização; 192 autorizadas até o nº 200, 0 repetidos, 0 lacunas sem explicação, 8 sem autorização. Quedas simuladas do autorizador: 16.
+- NFS-e. Números duplicados: 0. Lacunas sem explicação: 0 (explicadas por documento ou evento do número: 0).
+- Documentos assinados sem autorização: 0.
+- Chaves de idempotência com mais de um documento: 0.
+- Avisos que não chegaram: 0. Entregas repetidas: 0. Erros: nenhum.
+
+Resultado completo: [`docs/carga/2026-12-18.json`](carga/2026-12-18.json). Primeira medição depois da junção com a fila
+(contrato v2, reforma, texto limpo e a NFS-e sem trava durante a SEFIN) e com a regra nova do roteiro: NFS-e só conta
+como sucesso se está autorizada com prova no banco (`contagem_nfse`), e NFS-e assinada sem autorização (`nao_autorizados`)
+reprova a execução, sem a tolerância que a queda simulada dá à NF-e. A NFS-e caiu de p50 1,6 s para 0,6 s, igual à
+NF-e: o achado 3 abaixo não aparece mais. Uma tentativa anterior, no mesmo dia, com a máquina rodando dez partes da
+suíte com cobertura ao mesmo tempo, abortou com `httpx.ReadError` (conexão fechada por uma instância da API, cuja saída
+o roteiro descarta); repetida sozinha, passou. A causa não foi investigada.
 
 ### Medição de 2026-12-17T03:49:29+00:00
 

@@ -64,7 +64,8 @@ async def test_carga_curta_com_duas_instancias_e_dois_workers(banco_limpo: str) 
     )
 
     assert resultado["erros"] == {}, resultado
-    assert resultado["documentos"] == 10, resultado
+    assert (resultado["documentos"], resultado["documentos_respondidos"]) == (10, 10), resultado
+    assert resultado["nao_autorizados"] == [], resultado
     assert resultado["duplicados"] == [], resultado
     assert resultado["lacunas_sem_explicacao"] == [], resultado
     assert resultado["chaves_com_mais_de_um_documento"] == 0, resultado
@@ -143,8 +144,11 @@ async def test_as_consultas_sql_acham_cada_problema(sessao_db, tenant_id) -> Non
 def test_problemas_da_execucao_pelo_nome() -> None:
     serie = {"duplicados": [], "lacunas_sem_explicacao": [], "nao_autorizados": [{"nDPS": 4}]}
     limpo = {
+        "documentos": 3,
+        "documentos_respondidos": 3,
         "duplicados": [],
         "lacunas_sem_explicacao": [],
+        "nao_autorizados": [],
         "chaves_com_mais_de_um_documento": 0,
         "avisos_sem_chegar": [],
         "entregas_repetidas": 0,
@@ -161,6 +165,65 @@ def test_problemas_da_execucao_pelo_nome() -> None:
     ]
     repetido = {"t": {**serie, "duplicados": [{"nDPS": 2}]}}
     assert carga.problemas({**limpo, "nfe": repetido}) == ["nfe duplicados"]
+
+
+def test_nfse_nao_autorizada_reprova_mesmo_com_queda_de_nfe() -> None:
+    """NFS-e assinada sem autorização não tem queda simulada que a explique: reprova (achado do Codex).
+
+    A NF-e tem a queda dela (nº 4) e confere; a NFS-e pendente é a única coisa errada."""
+    serie = {"duplicados": [], "lacunas_sem_explicacao": [], "nao_autorizados": [{"nDPS": 4}]}
+    limpo = {
+        "documentos": 2,
+        "documentos_respondidos": 2,
+        "duplicados": [],
+        "lacunas_sem_explicacao": [],
+        "nao_autorizados": [],
+        "chaves_com_mais_de_um_documento": 0,
+        "avisos_sem_chegar": [],
+        "entregas_repetidas": 0,
+        "erros": {},
+        "quedas_nfe": 1,
+        "nfe": {"t": serie},
+        "sql": {},
+    }
+    assert carga.problemas(limpo) == []
+    pendente = [{"empresa": "t", "nDPS": 3, "situacao": "processing", "prova": False}]
+    assert carga.problemas({**limpo, "nao_autorizados": pendente}) == ["nao_autorizados"]
+
+
+def test_sucesso_de_nfse_vem_das_autorizadas_do_banco_e_nao_das_respostas() -> None:
+    numeros = {
+        "a": {"autorizadas": 3, "ultimo_reservado": 4},
+        "b": {"autorizadas": 2, "ultimo_reservado": 2},
+    }
+    assert carga.contagem_nfse(numeros, respondidas=7) == {
+        "documentos": 5,
+        "documentos_respondidos": 7,
+    }
+    assert carga.contagem_nfse({}, respondidas=0) == {"documentos": 0, "documentos_respondidos": 0}
+
+
+def test_so_a_nfse_autorizada_conta_como_sucesso() -> None:
+    """Resposta 200/201 da emissão sem NFS-e autorizada no banco não é sucesso: a diferença reprova."""
+    serie = {"duplicados": [], "lacunas_sem_explicacao": [], "nao_autorizados": []}
+    base = {
+        "documentos": 2,
+        "documentos_respondidos": 2,
+        "duplicados": [],
+        "lacunas_sem_explicacao": [],
+        "nao_autorizados": [],
+        "chaves_com_mais_de_um_documento": 0,
+        "avisos_sem_chegar": [],
+        "entregas_repetidas": 0,
+        "erros": {},
+        "quedas_nfe": 0,
+        "nfe": {"t": serie},
+        "sql": {},
+    }
+    assert carga.problemas({**base, "documentos": 1}) == ["nfse respondidas: 2, autorizadas: 1"]
+    assert carga.problemas({**base, "documentos_respondidos": 3}) == [
+        "nfse respondidas: 3, autorizadas: 2"
+    ]
 
 
 # ---------------------------------------------------------------------------------------------

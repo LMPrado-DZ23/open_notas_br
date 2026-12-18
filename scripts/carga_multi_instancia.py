@@ -774,6 +774,8 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
         servidor.shutdown()
         servidor.server_close()
 
+    nfse = contagem_nfse(banco["numeros"], respondidas=len(medicao.respondidas))
+    autorizadas_nfse = nfse["documentos"]
     return {
         "parametros": parametros.__dict__,
         "maquina": {
@@ -784,9 +786,7 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
         },
         "medido_em": datetime.now(UTC).isoformat(timespec="seconds"),
         "duracao_carga_s": round(duracao_carga, 2),
-        "vazao_emissoes_s": round(
-            (len(medicao.respondidas) + len(medicao.chaves_nfe)) / duracao_carga, 2
-        )
+        "vazao_emissoes_s": round((autorizadas_nfse + len(medicao.chaves_nfe)) / duracao_carga, 2)
         if duracao_carga
         else 0,
         "latencia": {
@@ -795,7 +795,7 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
             "consulta": percentis(medicao.consulta),
             "webhook": percentis(medicao.webhook),
         },
-        "documentos": len(medicao.respondidas),
+        **nfse,
         "documentos_nfe": len(medicao.chaves_nfe),
         "quedas_nfe": medicao.quedas_nfe,
         "chaves_com_mais_de_um_documento": sum(
@@ -808,13 +808,24 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
     }
 
 
+def contagem_nfse(numeros: dict[str, dict[str, int]], *, respondidas: int) -> dict[str, int]:
+    """Sucesso de NFS-e é a autorizada com prova no banco (`conferir_numeracao`), somada por empresa; a resposta
+    200/201 da API conta à parte, porque a emissão responde também com a fatura em processamento ou recusada."""
+    return {
+        "documentos": sum(n["autorizadas"] for n in numeros.values()),
+        "documentos_respondidos": respondidas,
+    }
+
+
 def problemas(resultado: dict[str, Any]) -> list[str]:
-    """Tudo o que reprova a execução, pelo nome. Lista vazia: nenhum número repetido e nenhuma lacuna sem dono."""
+    """Tudo o que reprova a execução, pelo nome. Lista vazia: nenhum número repetido, nenhuma lacuna sem dono e toda
+    NFS-e respondida autorizada com prova (`nao_autorizados` reprova; queda simulada só é aceita na NF-e)."""
     achados = [
         nome
         for nome in (
             "duplicados",
             "lacunas_sem_explicacao",
+            "nao_autorizados",
             "chaves_com_mais_de_um_documento",
             "avisos_sem_chegar",
             "entregas_repetidas",
@@ -827,6 +838,11 @@ def problemas(resultado: dict[str, Any]) -> list[str]:
             f"nfe {nome}" for nome in ("duplicados", "lacunas_sem_explicacao") if conferido[nome]
         ]
     achados += [f"sql {nome}" for nome, linhas in resultado["sql"].items() if linhas]
+    # Toda fatura que a API devolveu tem de ter virado NFS-e autorizada com prova.
+    if resultado["documentos_respondidos"] != resultado["documentos"]:
+        achados.append(
+            f"nfse respondidas: {resultado['documentos_respondidos']}, autorizadas: {resultado['documentos']}"
+        )
     # Queda simulada é a única razão aceita para NF-e sem autorização.
     sem_prova = sum(len(c["nao_autorizados"]) for c in resultado["nfe"].values())
     if sem_prova != resultado["quedas_nfe"]:
@@ -844,7 +860,8 @@ def relatorio_markdown(resultado: dict[str, Any]) -> str:
         "- Parâmetros: "
         + ", ".join(f"`{chave}={valor}`" for chave, valor in resultado["parametros"].items())
         + ".",
-        f"- {resultado['documentos']} NFS-e e {resultado['documentos_nfe']} NF-e autorizadas em "
+        f"- {resultado['documentos']} NFS-e (de {resultado['documentos_respondidos']} respondidas) e "
+        f"{resultado['documentos_nfe']} NF-e autorizadas em "
         f"{resultado['duracao_carga_s']} s ({resultado['vazao_emissoes_s']} por segundo, as duas somadas).",
         "",
         "| Operação | n | p50 (ms) | p95 (ms) | p99 (ms) |",
