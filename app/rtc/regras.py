@@ -683,7 +683,7 @@ def conferir_pelas_tabelas(
     *,
     exige_gibscbs: bool,
     alczfm: bool = False,
-    cbs_zero: bool | None = None,
+    cbs_zero: bool,
     fora: frozenset[str] = frozenset(),
 ) -> None:
     """Só o que sai das tabelas e do calendário, sem as contas do `gIBSCBS`: existência, par CST/cClassTrib, documento
@@ -692,8 +692,16 @@ def conferir_pelas_tabelas(
     Serve ao documento que já tem as próprias contas (NF-e, NFC-e, CT-e) e a qualquer modelo com coluna na tabela de
     cClassTrib (NF3e "nf3e", BP-e "bpe", "bpeta" e "bpetm"): basta o grupo com os nomes de `app.rtc.grupos` e os
     rótulos da norma dele. `exige_gibscbs`: o CRT do emitente sujeita o documento ao grupo `gIBSCBS` exigido pelo CST.
-    `alczfm`, `cbs_zero` e `fora`: ver `conferir_aliquotas`. Com o cClassTrib fora da tabela da SVRS na data não se sabe
-    se a tributação é a regular: a alíquota não é conferida.
+    `alczfm` e `fora`: ver `conferir_aliquotas`. Com o cClassTrib fora da tabela da SVRS na data não se sabe se a
+    tributação é a regular: a alíquota não é conferida.
+
+    `cbs_zero` é obrigatório: se a CBS zero da exceção 2 da regra de alíquota vale para o documento. Cada NT 2026.002
+    tem a sua condição, e nenhum destes documentos depende de indicador do cClassTrib (a tabela da SVRS não tem
+    um): CT-e, CT-e Simplificado e CT-e OS pelos municípios da prestação, do emitente e do tomador (NT CT-e 2026.002
+    v1.01 §6, 001, p. 7); BP-e pelos de início, fim e emitente, fora do BP-e TM (NT BP-e 2026.002 v1.01 §6, 001,
+    p. 7); NF-e pela UB18-10. O indicador que existe é o do `cClass` da NFCom, NFAg e NFGás (NT NFCom 2026.002
+    v1.01a, p. 8), documentos que conferem as alíquotas por `conferir_aliquotas` com `cbs_zero_cclass`. Sem padrão
+    aqui: a regra da área sozinha (município do fato gerador e do emitente) aceitaria a CBS zero que a NT recusa.
     """
     g = ibscbs.gIBSCBS
     conferir_classificacao(

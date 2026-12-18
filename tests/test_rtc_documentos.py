@@ -643,5 +643,43 @@ def test_conferencia_comum_recebe_os_modelos_que_faltam_ligar(modelo, codigo, pa
         ),
         replace(nfe.ROTULOS, regra={**nfe.ROTULOS.regra, "classificacao_modelo": "modelo"}),
         exige_gibscbs=True,
+        cbs_zero=False,
     )
     assert achadas == ([] if passa else ["modelo"])
+
+
+def _pelas_tabelas(cbs: int, **extra: Any) -> list[str]:
+    """`conferir_pelas_tabelas` com o fato gerador e o emitente em Manaus (ZFM), como a NF3e ou o BP-e a chamariam."""
+    achadas: list[str] = []
+    regras.conferir_pelas_tabelas(
+        lambda _codigo, **d: achadas.append(d["regra"]),
+        1,
+        IbsCbsIn.model_validate(_item("000001", _g(cbs=cbs))),
+        regras.Contexto(
+            emissao=DIA,
+            homologacao=False,
+            cmun_fg=MANAUS,
+            cmun_emit=MANAUS,
+            isuf_emit=None,
+            cnpj_emit="",
+            cnpj_dest=None,
+            modelo="bpe",
+        ),
+        nfe.ROTULOS,
+        exige_gibscbs=True,
+        **extra,
+    )
+    return achadas
+
+
+def test_conferencia_comum_nao_da_cbs_zero_so_pela_area_incentivada() -> None:
+    """Revisão da junção: sem `cbs_zero`, a função aceitava a CBS zero só pela área (fato gerador e emitente em Manaus).
+
+    O cClassTrib 000001 não tem indicador de CBS zero (a tabela da SVRS não traz nenhum), e a exceção 2 de cada NT
+    2026.002 depende de condição do documento, não da área do fato gerador: o chamador decide e é obrigado a dizer.
+    """
+    with pytest.raises(TypeError, match="cbs_zero"):
+        _pelas_tabelas(0)
+    assert _pelas_tabelas(0, cbs_zero=False) == [nfe.ROTULOS.regra["aliquota.CBS"]]
+    assert _pelas_tabelas(0, cbs_zero=True) == []
+    assert _pelas_tabelas(9000, cbs_zero=False) == []
