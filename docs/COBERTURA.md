@@ -8,9 +8,9 @@
 
 | Eixo | O que mede | Valor |
 |---|---|---|
-| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 59868 statements, 12886 ramos (`.coverage`) |
+| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 61532 statements, 13238 ramos (`.coverage`) |
 | Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
-| Fiscal | células da matriz de capacidades | **476 células**: 348 `IMPLEMENTED`, 5 `IMPLEMENTATION_PENDING`, 28 `NOT_STARTED` |
+| Fiscal | células da matriz de capacidades | **481 células**: 353 `IMPLEMENTED`, 5 `IMPLEMENTATION_PENDING`, 28 `NOT_STARTED` |
 
 **Nenhum eixo substitui o outro.** Cobertura de linha em 100% convive com 47 células sem
 implementação; um fluxo funcional verde não prova que o autorizador aceita o documento.
@@ -41,11 +41,11 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| Implementação | `IMPLEMENTED` | 348 |
+| Implementação | `IMPLEMENTED` | 353 |
 | Implementação | `IMPLEMENTATION_PENDING` | 5 |
 | Implementação | `NOT_STARTED` | 28 |
 | Validação | `HOMOLOGATED` | 6 |
-| Validação | `TESTED_INTEGRATION` | 340 |
+| Validação | `TESTED_INTEGRATION` | 345 |
 | Validação | `TESTED_LOCAL` | 7 |
 | Validação | `NONE` | 123 |
 
