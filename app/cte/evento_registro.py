@@ -42,7 +42,6 @@ valendo.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -54,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -92,6 +92,7 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 #: Linha de evento gravada: do documento emitido (`nfe_eventos`) ou do recebido (`eventos_recebido`), com as
 #: mesmas colunas do registro.
@@ -325,8 +326,8 @@ def _cnpj_do_documento(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
 def _exigir_certificado_do_emitente(
     certificado, cnpj_emitente: str, *, perfil: PerfilEvento
 ) -> None:
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj_emitente[:8]:
+    do_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    if not mesma_raiz(do_certificado, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
@@ -579,8 +580,14 @@ async def registrar(
     ambiente: str | None,
     travar: Travar,
     executar: Executar,
+    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    simulado: bool = False,
 ) -> EventoRegistrado:
-    """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoCTe`)."""
+    """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoCTe`).
+
+    `ao_reservar` recebe a linha da intenção na transação que a confirma, antes da rede. `simulado` (ambiente
+    `simulacao` do v2) troca o endereço e o circuito, e mais nada.
+    """
     tipo = _tipo(pedido)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
@@ -647,7 +654,9 @@ async def registrar(
     # O cancelamento do que a SVC autorizou vai à SVC; os outros eventos ela recusa (MOC CT-e 4.00, N09, 530).
     svc = contingencia_cte.svc_da_chave(chave) if tipo == construtor.TIPO_CANCELAMENTO else None
     autorizador = svc or uf
-    if svc is None:
+    if simulado:
+        url = URL_SIMULADOR
+    elif svc is None:
         url = await url_evento(db, perfil=perfil, uf=uf, ambiente=ambiente_fiscal)
     else:
         url = await contingencia_cte.url_da_svc(
@@ -678,6 +687,9 @@ async def registrar(
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_reservar is not None:
+        await db.flush()
+        ao_reservar(registro)
     await db.commit()
 
     # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A tentativa
@@ -686,7 +698,9 @@ async def registrar(
         resposta = await enviar_evento(
             transporte=transporte,
             executar=executar,
-            circuito=chave_sefaz(autorizador, perfil.circuito),
+            circuito=f"simulador:{perfil.circuito}"
+            if simulado
+            else chave_sefaz(autorizador, perfil.circuito),
             autorizador=autorizador,
             url=url,
             assinado=assinado,

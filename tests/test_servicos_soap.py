@@ -17,7 +17,20 @@ from urllib.parse import urlsplit
 
 import pytest
 from app.core import servicos_soap
-from app.core.servicos_soap import NS_CTE, NS_MDFE, NS_NFE, SERVICOS, Procedencia, ServicoSoap
+from app.core.servicos_soap import (
+    NS_BPE,
+    NS_CTE,
+    NS_DCE,
+    NS_MDFE,
+    NS_NF3E,
+    NS_NFAG,
+    NS_NFCOM,
+    NS_NFE,
+    NS_NFGAS,
+    SERVICOS,
+    Procedencia,
+    ServicoSoap,
+)
 from lxml import etree
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -26,7 +39,20 @@ NS_WSDL_SOAP12 = "http://schemas.xmlsoap.org/wsdl/soap12/"
 NS_XS = "http://www.w3.org/2001/XMLSchema"
 WSDL_STATUS = RAIZ / "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
 IDS = [servico.nome for servico in SERVICOS]
-_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe"}
+_PREFIXO = {
+    NS_NFE: "nfe",
+    NS_CTE: "cte",
+    NS_MDFE: "mdfe",
+    NS_NFCOM: "NFCom",
+    NS_NFAG: "nfag",
+    NS_NFGAS: "nfgas",
+    NS_NF3E: "nf3e",
+    NS_BPE: "bpe",
+    NS_DCE: "dce",
+}
+#: Namespace do WSDL quando difere do prefixo do elemento de dados: NFAg e NFGás escrevem `nfagDadosMsg`, mas o
+#: exemplo do §3.4.1 do MOC põe o serviço em `.../NFAg/wsdl/...`.
+_PREFIXO_WSDL = {NS_NFAG: "NFAg", NS_NFGAS: "NFGas"}
 
 
 def _ns_fiscal(servico: ServicoSoap) -> str:
@@ -64,18 +90,27 @@ def test_action_e_namespace_do_servico_mais_metodo(servico: ServicoSoap) -> None
 
 @pytest.mark.parametrize("servico", SERVICOS, ids=IDS)
 def test_elemento_de_dados_e_namespace_do_documento(servico: ServicoSoap) -> None:
-    prefixo = _PREFIXO[_ns_fiscal(servico)]
+    ns = _ns_fiscal(servico)
+    prefixo = _PREFIXO[ns]
     assert servico.elemento_dados == f"{prefixo}DadosMsg"
-    assert servico.ns_servico.startswith(f"http://www.portalfiscal.inf.br/{prefixo}/wsdl/")
+    wsdl = _PREFIXO_WSDL.get(ns, prefixo)
+    assert servico.ns_servico.startswith(f"http://www.portalfiscal.inf.br/{wsdl}/wsdl/")
 
 
 def test_compactacao_so_nas_recepcoes() -> None:
-    """CT-e, CT-e OS, CT-e Simplificado (NT CT-e 2024.002 §2) e MDF-e: só as recepções vão compactadas."""
+    """CT-e, CT-e OS, CT-e Simplificado (NT CT-e 2024.002 §2), MDF-e e NF3e: só as recepções vão compactadas."""
     assert {servico.nome for servico in SERVICOS if servico.compactado} == {
         "cte.recepcao_sinc",
         "cteos.recepcao",
         "ctesimp.recepcao",
         "mdfe.recepcao_sinc",
+        "bpe.recepcao",
+        "bpe.recepcao_tm",
+        "bpe.recepcao_ta",
+        "nfcom.recepcao",
+        "nfag.recepcao",
+        "nfgas.recepcao",
+        "nf3e.recepcao_sinc",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
         "nfe.distribuicao_dfe",

@@ -7,6 +7,7 @@ oficiais carregam.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import uuid
@@ -880,6 +881,19 @@ class TestBaixarHttp:
         falso = httpx.MockTransport(lambda req: httpx.Response(200, content=b"x" * 2048))
         with pytest.raises(revogacao.ErroDeConsulta, match="lcr_grande_demais"):
             await revogacao.baixar_http(self._pedido(limite=1000), transporte_httpx=falso)
+
+    async def test_o_tempo_vale_para_o_download_inteiro(self) -> None:
+        """Servidor que manda um pedaço por vez, cada um dentro do tempo do `httpx`, não segura a requisição."""
+
+        async def gotas():
+            while True:
+                await asyncio.sleep(0.02)
+                yield b"x"
+
+        falso = httpx.MockTransport(lambda req: httpx.Response(200, content=gotas()))
+        pedido = Pedido(url=URL_LCR, limite_bytes=10_000, timeout_s=0.2)
+        with pytest.raises(revogacao.ErroDeConsulta, match="tempo_esgotado"):
+            await revogacao.baixar_http(pedido, transporte_httpx=falso)
 
 
 # ---------------------------------------------------------------------------

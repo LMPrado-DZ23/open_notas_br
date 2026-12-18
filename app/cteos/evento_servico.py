@@ -12,6 +12,8 @@ auditoria `cteos.evento` e circuito `cteos-evento`.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.idempotencia import travar
@@ -29,6 +31,7 @@ from app.cte.evento_registro import (
 from app.cteos import MODELO
 from app.cteos.autorizacao import CSTAT_AUTORIZADA
 from app.db.models.enums import TipoDocumento
+from app.db.models.invoice import NfeEvento
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
 
@@ -52,6 +55,8 @@ async def registrar(
     chave: str,
     pedido: Pedido,
     ambiente: str | None = None,
+    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    simulado: bool = False,
 ) -> EventoRegistrado:
     """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoCTe`)."""
     # `travar` e `executar` são lidos deste módulo na hora da chamada: quem os troca aqui (teste) vale.
@@ -65,6 +70,8 @@ async def registrar(
         ambiente=ambiente,
         travar=travar,
         executar=executar,
+        ao_reservar=ao_reservar,
+        simulado=simulado,
     )
 
 

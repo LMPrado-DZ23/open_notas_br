@@ -18,6 +18,7 @@ from app.nfe.eventos_rtc import ErroEventoRTC, montar_evento, montar_proc_evento
 from sqlalchemy import delete
 
 from tests.eventos_rtc_comum import CHAVE, URL_SVRS, endpoints_svrs, retorno_evento
+from tests.nfe_comum import ecoar
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 URL_AN = "https://homologacao.an.invalido/nfe/evento"
@@ -45,8 +46,7 @@ def capturado(app_teste):
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
             estado["urls"].append(url)
             estado["corpos"].append(corpo)
-            tipo = "211122" if b"<tpEvento>211122<" in corpo else "211134"
-            return retorno_evento(tipo=tipo)
+            return ecoar(retorno_evento(), corpo)
 
     app_teste.dependency_overrides[nfe_eventos_rtc.obter_transporte] = lambda: Duble()
     yield estado

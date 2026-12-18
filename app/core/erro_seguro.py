@@ -7,8 +7,9 @@ exceções do próprio `app` têm mensagem escrita por nós; as outras entram pe
 
 from __future__ import annotations
 
-import re
 import traceback
+
+from notasbr.cadastros import forma_cnpj
 
 
 def descrever_erro(exc: BaseException, *, limite: int = 300) -> str:
@@ -19,9 +20,6 @@ def descrever_erro(exc: BaseException, *, limite: int = 300) -> str:
     return type(exc).__name__
 
 
-CNPJ_BEM_FORMADO = re.compile(r"[0-9A-Z]{12}[0-9]{2}")
-
-
 def cnpj_recebido(valor: object) -> str:
     """Como o valor recebido num campo de CNPJ entra na mensagem de recusa.
 
@@ -29,7 +27,7 @@ def cnpj_recebido(valor: object) -> str:
     errado, com ou sem pontuação (a máscara dá 14 posições), é dado pessoal. Aí só o tamanho.
     """
     texto = str(valor)
-    if CNPJ_BEM_FORMADO.fullmatch(texto):
+    if forma_cnpj(texto):
         return f"(recebido {texto!r})"
     return f"(recebido com {len(texto)} posições)"
 

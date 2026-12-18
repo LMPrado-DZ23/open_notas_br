@@ -14,7 +14,6 @@ Diferente de `/v1/nfe/gerar`, esta rota **transmite**. Por isso ela é mais exig
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -32,18 +31,18 @@ from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contingencia.svc import url_na_svc
-from app.core import auditoria, servicos_soap
+from app.core import auditoria, idempotencia_corpo, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import (
     COTA_PADRAO,
-    CotaDeEmissaoExcedida,
     EmissaoCota,
-    LimitadorIndisponivel,
+    exigir_cota,
 )
 from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
+from app.core.identificadores import cnpj_do_leiaute_numerico
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
@@ -57,7 +56,9 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import epec
 from app.nfe import servico as emissao
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
@@ -71,8 +72,13 @@ from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import normalizar_cnpj
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
+#: Rota na impressão do corpo da `Idempotency-Key` (ver `app/core/idempotencia_corpo.py`).
+ROTA_EMITIR = "POST /v1/nfe/emitir"
+#: Como emitir (normal, EPEC, SVC, off-line) não muda a venda: a mesma chave refeita em contingência vale.
+MODO_DE_EMISSAO = ("tipo_emissao", "contingencia")
 
 MODELO_NFE = "55"
 TPEMIS_NORMAL = "1"
@@ -173,17 +179,14 @@ async def _url_do_autorizador(db: AsyncSession, *, uf: str, ambiente: AmbienteFi
     return url
 
 
-async def _documento_existente(
+async def _fatura_da_chave(
     db: AsyncSession, tenant_id: uuid.UUID, chave_idempotencia: str
-) -> FiscalDocument | None:
-    fatura = await db.scalar(
+) -> Invoice | None:
+    return await db.scalar(
         select(Invoice).where(
             Invoice.tenant_id == tenant_id, Invoice.idempotency_key == chave_idempotencia
         )
     )
-    if fatura is None:
-        return None
-    return await db.scalar(select(FiscalDocument).where(FiscalDocument.invoice_id == fatura.id))
 
 
 @router.post(
@@ -193,6 +196,9 @@ async def _documento_existente(
     summary="Emite a NF-e: reserva número, assina, valida e transmite",
     responses={
         200: {"description": "Requisição repetida com a mesma Idempotency-Key"},
+        409: {
+            "description": "`IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado"
+        },
         403: {"description": "Chave sem escopo explícito de emissão"},
         422: {"description": "Pedido inválido ou certificado ausente"},
         501: {"description": "Sem endpoint de autorização para a UF/ambiente"},
@@ -208,26 +214,23 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
-    # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
-    # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=(
-                "não foi possível contar a cota de emissão e a política é falhar fechada: "
-                f"repita em {exc.retry_after_s}s"
-            ),
-        ) from exc
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=55)
     await travar(db, tenant.id, idempotency_key)
 
-    existente = await _documento_existente(db, tenant.id, idempotency_key)
+    # A chave é do pedido: outro corpo ou outro tipo de documento com ela é conflito, antes de devolver ou retomar.
+    assinatura = idempotencia_corpo.impressao(ROTA_EMITIR, pedido, fora=MODO_DE_EMISSAO)
+    fatura_existente = await _fatura_da_chave(db, tenant.id, idempotency_key)
+    existente: FiscalDocument | None = None
+    if fatura_existente is not None:
+        idempotencia_corpo.conferir(fatura_existente, tipo=TipoDocumento.NFE, assinatura=assinatura)
+        existente = await db.scalar(
+            select(FiscalDocument).where(FiscalDocument.invoice_id == fatura_existente.id)
+        )
+        if existente is None and fatura_existente.status is not StatusFatura.ERRO:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+                detalhe="a emissão desta Idempotency-Key ainda não tem documento associado",
+            )
     if existente is not None:
         linha = await contingencia.obter(db, tenant_id=tenant.id, chave=existente.chave or "")
         saida = contingencia.para_saida(linha) if linha is not None else None
@@ -296,6 +299,8 @@ async def emitir_nfe(
             proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
         )
 
+    # Cota depois da repetição: devolver o gravado (ou recusar o corpo diferente) não gasta cota nem leva 429.
+    await exigir_cota(cota, str(tenant.id))
     # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
     # antes do número, do certificado e da rede.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
@@ -320,9 +325,21 @@ async def emitir_nfe(
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
     # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
     # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_emitente = re.sub(r"\D", "", pedido.emitente.cnpj or "")
-    if cnpj_certificado != cnpj_emitente:
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=55,
+    )
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+    cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    cnpj_emitente = normalizar_cnpj(pedido.emitente.cnpj)
+    if pedido.emitente.cpf is None and cnpj_certificado != cnpj_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
@@ -332,16 +349,23 @@ async def emitir_nfe(
             proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
         )
 
-    fatura = Invoice(
-        tenant_id=tenant.id,
-        idempotency_key=idempotency_key,
-        status=StatusFatura.PENDENTE,
-        tipo_documento=TipoDocumento.NFE,
-        valor_servico="0",
-        descricao_servico="NF-e emitida por /v1/nfe/emitir",
-        competencia=None,
-    )
-    db.add(fatura)
+    if fatura_existente is not None:
+        # Falha antes de qualquer tentativa externa (circuito aberto): a mesma intenção, com a mesma fatura.
+        fatura = fatura_existente
+        fatura.status = StatusFatura.PENDENTE
+        fatura.erro = None
+    else:
+        fatura = Invoice(
+            tenant_id=tenant.id,
+            idempotency_key=idempotency_key,
+            status=StatusFatura.PENDENTE,
+            tipo_documento=TipoDocumento.NFE,
+            valor_servico="0",
+            descricao_servico="NF-e emitida por /v1/nfe/emitir",
+            competencia=None,
+            payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
+        )
+        db.add(fatura)
     await db.flush()
 
     if pedido.tipo_emissao == TPEMIS_EPEC:
@@ -402,6 +426,8 @@ async def emitir_nfe(
             resultado="indisponivel",
             detalhe={"uf": pedido.emitente.uf.upper(), "serie": pedido.serie},
         )
+        fatura.status = StatusFatura.ERRO
+        fatura.erro = "circuito do autorizador aberto; nenhuma tentativa externa realizada"
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -499,13 +525,16 @@ async def _emitir_com_epec(
     assinar e enviar ao AN; o DANFE sai em papel comum com o protocolo do EPEC; depois a NF-e vai à SEFAZ de origem
     com a **mesma chave** (`POST /v1/contingencia/{chave}/transmitir`), em até 168 h (§3.3.8).
     """
+    # Leiaute do EPEC ainda numérico: CNPJ alfanumérico é recusado antes de gastar número.
+    for documento in (pedido.emitente.cnpj, pedido.destinatario.documento):
+        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
     # Sem serviço para o EPEC (o do AN na NF-e, o da SEFAZ-SP na NFC-e) não há EPEC: recusa antes de gastar número.
     await contingencia_nfe.exigir_epec_disponivel(
         db,
         modelo=pedido.modelo,
         ambiente=tp_amb(ambiente),
         tenant_id=tenant.id,
-        cnpj=pedido.emitente.cnpj,
+        cnpj=pedido.emitente.identificador,
     )
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(

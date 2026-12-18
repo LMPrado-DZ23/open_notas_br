@@ -42,6 +42,7 @@ from datetime import datetime
 from app.core.erro_seguro import cnpj_recebido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
+from notasbr.cadastros import forma_cnpj
 
 #: Código do evento de cancelamento no leiaute 1.01.
 TIPO_CANCELAMENTO = "101101"
@@ -135,7 +136,7 @@ class PedidoCancelamento:
         if not 1 <= len(self.ver_aplic) <= 20:
             raise ErroDeEvento("verAplic deve ter de 1 a 20 caracteres")
 
-        if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", self.cnpj_autor):
+        if not forma_cnpj(self.cnpj_autor):
             raise ErroDeEvento(f"CNPJAutor inválido {cnpj_recebido(self.cnpj_autor)}")
 
         if self.c_motivo not in MOTIVOS_CANCELAMENTO:

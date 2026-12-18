@@ -21,6 +21,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado
 from app.cte import PapelTomador, modais
 from app.cte import ibscbs as reforma
 from app.cte.comum import IcmsUFFim
@@ -50,6 +51,12 @@ from app.cte.pedido_comum import (
     Quantidade,
     Texto60,
 )
+from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
+    apenas_digitos,
+    forma_cnpj,
+    forma_cnpj_ou_cpf,
+)
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -57,7 +64,7 @@ from notasbr.erros import ChaveInvalida
 TAMANHO_CNPJ = 14
 TAMANHO_CPF = 11
 
-Chave = Annotated[str, Field(pattern=r"^[0-9]{44}$")]
+Chave = ChaveDeAcesso
 #: `TDec_0302_04RTC`: alíquotas e percentuais do IBS/CBS, até 3 inteiros e 4 decimais.
 PercentualRTC = Annotated[Decimal, Field(ge=0, max_digits=7, decimal_places=4)]
 Texto = Annotated[str, Field(min_length=1)]
@@ -244,7 +251,7 @@ class EnderecoFerroviaIn(BaseModel):
 class FerroviaEnvolvidaIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cnpj: str = Field(pattern=r"^[0-9]{14}$")
+    cnpj: Cnpj
     nome: str = Field(min_length=2, max_length=60)
     endereco: EnderecoFerroviaIn
     codigo_interno: str | None = Field(default=None, min_length=1, max_length=10)
@@ -342,9 +349,8 @@ class SeguroMultimodalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seguradora: str = Field(min_length=1, max_length=30)
-    cnpj_seguradora: str | None = Field(
+    cnpj_seguradora: Cnpj | None = Field(
         default=None,
-        pattern=r"^[0-9]{14}$",
         description=(
             "CNPJ da seguradora. O Anexo I (item 3.6) o torna obrigatório só quando o responsável pelo seguro "
             "é o responsável pela contratação do transporte (pessoa jurídica). Este pedido não informa quem é "
@@ -423,8 +429,8 @@ class EnderecoPessoaIn(EnderecoIn):
 class EmitenteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
-    cnpj: str = Field(pattern=r"^[0-9]{14}$")
+    #: CNPJ numérico ou alfanumérico (`TCnpj`, NT 2025.001 §4).
+    cnpj: Cnpj
     ie: str = Field(pattern=r"^[0-9]{2,14}$")
     ie_st: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     nome: Texto60
@@ -461,7 +467,10 @@ class PessoaIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nome: Texto60
-    cnpj: str | None = Field(default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ)
+    #: CNPJ (alfanumérico aceito); máscara e minúscula viram a forma canônica.
+    cnpj: CnpjNormalizado | None = Field(
+        default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ
+    )
     cpf: str | None = Field(default=None, min_length=TAMANHO_CPF, max_length=TAMANHO_CPF)
     ie: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
     nome_fantasia: Texto60 | None = None
@@ -470,11 +479,18 @@ class PessoaIn(BaseModel):
     inscricao_suframa: str | None = Field(default=None, pattern=r"^[0-9]{8,9}$")
     endereco: EnderecoPessoaIn
 
-    @field_validator("cnpj", "cpf")
+    @field_validator("cnpj")
     @classmethod
-    def _so_digitos(cls, valor: str | None) -> str | None:
-        if valor is not None and not valor.isdigit():
-            raise ValueError("documento deve conter apenas dígitos")
+    def _cnpj_na_forma(cls, valor: str | None) -> str | None:
+        if valor is not None and not forma_cnpj(valor):
+            raise ValueError(MENSAGEM_CNPJ_INVALIDO)
+        return valor
+
+    @field_validator("cpf")
+    @classmethod
+    def _cpf_so_digitos(cls, valor: str | None) -> str | None:
+        if valor is not None and apenas_digitos(valor) != valor:
+            raise ValueError("CPF deve conter apenas dígitos")
         return valor
 
     @model_validator(mode="after")
@@ -592,7 +608,7 @@ class DocumentoAnteriorPapelIn(BaseModel):
 class EmissorDocumentoAnteriorIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cnpj: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    cnpj: Cnpj | None = None
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str = Field(pattern=r"^[0-9]{2,14}$")
     uf: UF_OU_EXTERIOR
@@ -796,7 +812,7 @@ class CTeIn(BaseModel):
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     #: 0 normal, 1 complementar (`chaves_complementadas`), 3 substituição (`substituicao`).
     tipo_cte: Literal["0", "1", "3"]
     cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
@@ -900,11 +916,10 @@ class CTeIn(BaseModel):
     @classmethod
     def _autorizados(cls, valores: list[str]) -> list[str]:
         for valor in valores:
-            if not (valor.isascii() and valor.isdigit()) or len(valor) not in (
-                TAMANHO_CNPJ,
-                TAMANHO_CPF,
-            ):
-                raise ValueError("autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos)")
+            if not forma_cnpj_ou_cpf(valor):
+                raise ValueError(
+                    "autorizado ao XML é CNPJ (14 posições, letras aceitas) ou CPF (11 dígitos)"
+                )
         return valores
 
     @model_validator(mode="after")

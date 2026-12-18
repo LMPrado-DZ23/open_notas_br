@@ -15,14 +15,16 @@ conferir.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
 from lxml import etree
 
 from app.cte import EMISSAO_OFFLINE
-from notasbr.cadastros import cnpj_valido, cpf_valido
-from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
+from app.danfse.localidades import municipio
+from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, chave_valida, codigo_uf, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -51,6 +53,13 @@ CFOP_DE_TRANSPORTE = frozenset(
 )  # fmt: skip
 #: Regras 524 e 908 (954 no CT-e Simplificado): prestação iniciada em UF diversa da do prestador.
 CFOP_UF_DIVERSA = frozenset({"5932", "6932"})
+#: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, p. 20, regra 617 (G024 do
+#: CT-e e H093 do CT-e OS). A lista do CT-e Simplificado é a da NT 2024.002 (`app.ctesimp.gerador`).
+UFS_SEM_TOMADOR_ISENTO = frozenset(
+    {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
+)
+#: `IE` do tomador isento (regra 482).
+ISENTO = "ISENTO"
 
 
 def sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
@@ -117,6 +126,41 @@ def conferir_municipio(municipio_ibge: str, uf: str, *, regra: str, papel: str) 
         raise ValueError(f"rejeição {regra}: código de município diverge da UF ({papel})")
 
 
+def conferir_municipio_existe(municipio_ibge: str, uf: str, *, regra: str, papel: str) -> None:
+    """Município na Tabela de Municípios do IBGE (`data/ibge_municipios.json`): 713, 536, 537, 541, 542."""
+    if uf != UF_EXTERIOR and municipio(municipio_ibge) is None:
+        raise ValueError(
+            f"rejeição {regra}: município {municipio_ibge} inexistente na tabela do IBGE ({papel})"
+        )
+
+
+def conferir_documento_do_tomador(cnpj: str | None, cpf: str | None, *, nota: str = "") -> None:
+    """Regras 444 e 445: dígito de controle e zeros do CNPJ ou do CPF do tomador."""
+    if cnpj is not None and not cnpj_valido(cnpj):
+        raise ValueError(f"{nota}rejeição 444: CNPJ do tomador inválido")
+    if cpf is not None and not cpf_valido(cpf):
+        raise ValueError(f"{nota}rejeição 445: CPF do tomador inválido")
+
+
+def conferir_ie_do_tomador(
+    ie: str | None, *, uf: str, indicador: str, ufs_sem_isento: frozenset[str], nota: str = ""
+) -> None:
+    """Regras 481, 482 e 617: a IE do tomador pelo `indIEToma` (1 contribuinte, 2 isento de inscrição)."""
+    if indicador == "1" and (not ie or ie == ISENTO):
+        raise ValueError(
+            f"{nota}rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
+        )
+    if indicador == "2":
+        if ie != ISENTO:
+            raise ValueError(
+                f"{nota}rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
+            )
+        if uf in ufs_sem_isento:
+            raise ValueError(
+                f"{nota}rejeição 617: UF do tomador ({uf}) não aceita contribuinte isento de inscrição"
+            )
+
+
 def conferir_chaves(
     chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
 ) -> None:
@@ -133,12 +177,33 @@ def conferir_chaves(
         vistas.add(chave)
 
 
+def conferir_cnpj_vigente(
+    cnpj: str | None, *, ambiente: str, emissao: datetime, documento: str = "CT-e"
+) -> None:
+    """CNPJ com letra só onde o ambiente já o aceita (NT 2025.001, cronograma).
+
+    `CnpjAlfanumericoNaoAceito` é `ValueError`: a rota a converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`. CT-e e CT-e
+    Simplificado usam esta mesma regra.
+    """
+    exigir_cnpj_alfa_vigente(cnpj, ambiente=ambiente, quando=emissao.date(), documento=documento)
+
+
 def conferir_chave(
-    chave: str, *, tipo_emissao: str, serie: int, numero: int, cnpj: str, uf: str
+    chave: str,
+    *,
+    tipo_emissao: str,
+    serie: int,
+    numero: int,
+    cnpj: str,
+    uf: str,
+    ambiente: str,
+    emissao: datetime,
 ) -> ChaveAcesso:
-    """A chave do próprio CT-e: DV, modelo 57 (732), `tpEmis`, série, número, CNPJ e UF (247) do documento."""
-    if len(chave) != 44 or not (chave.isascii() and chave.isdigit()):
-        raise ValueError("chave precisa ter 44 dígitos")
+    """A chave do próprio CT-e: forma (44 posições, letras só no CNPJ), DV, modelo 57 (732), `tpEmis`, série, número,
+    CNPJ (e a vigência do CNPJ com letra) e UF (247) do documento."""
+    if not forma_chave(chave):
+        raise ValueError(MENSAGEM_CHAVE_INVALIDA)
+    conferir_cnpj_vigente(cnpj, ambiente=ambiente, emissao=emissao)
     try:
         lida = ChaveAcesso.parse(chave)
     except ChaveInvalida as exc:
@@ -163,14 +228,19 @@ def conferir_chave(
     return lida
 
 
-def conferir_cfop(
-    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
-) -> None:
-    """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
+def conferir_cfop_de_transporte(cfop: str) -> None:
+    """Regra 676: CFOP na relação do MOC CT-e 4.00, Visão Geral, item 12."""
     if cfop not in CFOP_DE_TRANSPORTE:
         raise ValueError(
             f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
         )
+
+
+def conferir_cfop(
+    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
+) -> None:
+    """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
+    conferir_cfop_de_transporte(cfop)
     if uf_fim == UF_EXTERIOR:
         esperado = "7"
     elif uf_inicio == uf_fim:
@@ -199,8 +269,10 @@ def conferir_cfop(
 LIMITE_AUTORIZADOS = 10
 
 
-def conferir_autorizados(autorizados: tuple[str, ...], *, atores: set[str]) -> None:
-    """Autorizados ao XML: 699 (CNPJ), 700 (CPF), 715 (duplicado) e 828 (já é ator do CT-e).
+def conferir_autorizados(
+    autorizados: tuple[str, ...], *, atores: set[str], ambiente: str, emissao: datetime
+) -> None:
+    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator).
 
     O autorizado pode ser pessoa física: a mensagem diz a posição na lista, nunca o documento.
     """
@@ -215,6 +287,8 @@ def conferir_autorizados(autorizados: tuple[str, ...], *, atores: set[str]) -> N
             )
         if len(documento) == 14 and not cnpj_valido(documento):
             raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({posicao}º da lista)")
+        if len(documento) == 14:
+            conferir_cnpj_vigente(documento, ambiente=ambiente, emissao=emissao)
         if len(documento) == 11 and not cpf_valido(documento):
             raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({posicao}º da lista)")
         if documento in vistos:

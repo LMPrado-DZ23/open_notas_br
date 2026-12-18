@@ -24,6 +24,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from app.db.models.procuracao import Procuracao
+from notasbr.cadastros import normalizar_cnpj
 
 
 class SituacaoProcuracao(StrEnum):
@@ -56,10 +57,6 @@ class ResultadoProcuracao:
             raise ValueError(self.motivo)
 
 
-def _somente_digitos(valor: str) -> str:
-    return "".join(caractere for caractere in valor if caractere.isdigit())
-
-
 def avaliar(
     *,
     outorgante: str,
@@ -73,8 +70,8 @@ def avaliar(
     `procuracoes` são **as do tenant** que o chamador já filtrou; esta função não acessa banco nem confia em nada
     além do que recebe — o que a torna trivial de testar em todos os estados.
     """
-    outorgante_limpo = _somente_digitos(outorgante)
-    procurador_limpo = _somente_digitos(procurador)
+    outorgante_limpo = normalizar_cnpj(outorgante)
+    procurador_limpo = normalizar_cnpj(procurador)
 
     if outorgante_limpo == procurador_limpo:
         return ResultadoProcuracao(
@@ -88,8 +85,8 @@ def avaliar(
     candidatas = [
         item
         for item in procuracoes
-        if _somente_digitos(item.outorgante_cnpj) == outorgante_limpo
-        and _somente_digitos(item.procurador_cnpj) == procurador_limpo
+        if normalizar_cnpj(item.outorgante_cnpj) == outorgante_limpo
+        and normalizar_cnpj(item.procurador_cnpj) == procurador_limpo
     ]
     if not candidatas:
         return ResultadoProcuracao(

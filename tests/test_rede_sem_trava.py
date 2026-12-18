@@ -176,6 +176,20 @@ async def _http() -> None:
         await http.post("https://destino.exemplo/hook", content=b"{}")
 
 
+async def _integra_contador() -> None:
+    """O conector do Serpro abre o `httpx.AsyncClient` com o transporte injetado: tem de passar pelo mesmo ponto."""
+    from app.integra_contador.catalogo import CONSULTAR_DECLARACOES
+    from app.integra_contador.cliente import ClienteIntegraContador, Credencial, Identificacao
+
+    cliente = ClienteIntegraContador(
+        Credencial("00000000000191", "chave-de-teste", "segredo-de-teste"),
+        transporte=httpx.MockTransport(lambda r: httpx.Response(500)),
+    )
+    await cliente.chamar(
+        CONSULTAR_DECLARACOES, contribuinte=Identificacao("00000000000191"), dados={}
+    )
+
+
 async def _lcr() -> None:
     from datetime import UTC, datetime
     from types import SimpleNamespace
@@ -192,6 +206,7 @@ PONTOS_DE_REDE = [
     ("SEFIN", _sefin),
     ("SEFIN no módulo", _sefin_no_modulo_que_importou),
     ("HTTP", _http),
+    ("HTTP Integra Contador", _integra_contador),
     ("LCR", _lcr),
 ]
 

@@ -42,6 +42,14 @@ from app.core.erro_seguro import cnpj_recebido
 from app.core.fiscal import dh_emi as formatar_dh_fiscal
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
+from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
+    CnpjAlfanumericoNaoAceito,
+    apenas_digitos,
+    exigir_cnpj_numerico,
+    forma_cnpj,
+)
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, exigir_chave_numerica, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
@@ -52,6 +60,10 @@ CSTAT_EPEC_ACEITO = frozenset({"136", "573"})
 #: `tpAutor` 1 = Empresa Emitente, conforme o XSD.
 AUTOR_EMITENTE = "1"
 PASTA = "nfe-epec-1.00"
+#: O pacote `Evento EPEC v1.01` (2014) ainda tem `TChNFe` e `TCnpj` só numéricos (`nfe-epec-1.00/tiposBasico`):
+#: emitente ou destinatário com CNPJ alfanumérico não registra EPEC até sair leiaute novo.
+LEIAUTE = "do EPEC da NF-e (Evento EPEC v1.01, e110140 v1.00)"
+
 ARQUIVO_ENVELOPE = "envEPEC_v1.00.xsd"
 
 #: EPEC da NFC-e (NT 2014.003 v1.01). Versão do nome do schema oficial (`eventoEPEC_v0.01.xsd`).
@@ -70,6 +82,10 @@ CSTAT_EPEC_BLOQUEADO = "142"
 
 class ErroEPEC(ValueError):
     """Pedido de EPEC fora do leiaute."""
+
+
+class ErroEPECCnpjAlfa(ErroEPEC):
+    """Chave ou CNPJ alfanumérico: o leiaute do EPEC ainda só aceita dígitos."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,10 +210,10 @@ def _cabecalho(
 
 
 def _conferir_base(chave: str, cnpj: str, ie: str, ambiente: str, sequencia: int) -> None:
-    if len(chave) != 44 or not (chave.isascii() and chave.isdigit()):
-        raise ErroEPEC(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
-    if len(cnpj) != 14 or not (cnpj.isascii() and cnpj.isdigit()):
-        raise ErroEPEC(f"CNPJ do autor precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
+    if not forma_chave(chave):
+        raise ErroEPEC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
+    if not forma_cnpj(cnpj):
+        raise ErroEPEC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(cnpj)}")
     if not ie.strip():
         raise ErroEPEC("EPEC exige a IE do autor (campo obrigatório no leiaute)")
     if ambiente not in {"1", "2"}:
@@ -238,9 +254,15 @@ def montar_evento(
         raise ErroEPEC(f"tpNF precisa ser '0' (entrada) ou '1' (saída): {tp_nf!r}")
     if bool(dest_cnpj) == bool(dest_cpf):
         raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
-    if dest_cnpj and (len(dest_cnpj) != 14 or not (dest_cnpj.isascii() and dest_cnpj.isdigit())):
-        raise ErroEPEC(f"CNPJ do destinatário precisa ter 14 dígitos {cnpj_recebido(dest_cnpj)}")
-    if dest_cpf and (len(dest_cpf) != 11 or not dest_cpf.isdigit()):
+    if dest_cnpj and not forma_cnpj(dest_cnpj):
+        raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(dest_cnpj)}")
+    try:
+        exigir_chave_numerica(chave, leiaute=LEIAUTE)
+        exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
+        exigir_cnpj_numerico(dest_cnpj, leiaute=LEIAUTE)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ErroEPECCnpjAlfa(str(erro)) from erro
+    if dest_cpf and (len(dest_cpf) != 11 or apenas_digitos(dest_cpf) != dest_cpf):
         raise ErroEPEC(
             f"CPF do destinatário precisa ter 11 dígitos (recebido com {len(dest_cpf)} posições)"
         )

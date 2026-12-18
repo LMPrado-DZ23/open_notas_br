@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import gzip
+import uuid
 from datetime import datetime
 from io import BytesIO
 
@@ -119,6 +120,12 @@ def ret_evento(chave: str = CHAVE, cstat: str = "135", tipo: str = "110111") -> 
         '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
         f"{retorno}</soap:Body></soap:Envelope>"
     ).encode()
+
+
+def _idem(cabecalho: dict[str, str]) -> dict[str, str]:
+    """`Idempotency-Key` é obrigatória nas duas rotas do Simplificado: uma chave nova por chamada, como quem repete a
+    chamada com a MESMA chave de acesso (a identidade do documento) e sem querer a deduplicação da chave."""
+    return {**cabecalho, "Idempotency-Key": f"idem-{uuid.uuid4().hex}"}
 
 
 def _sem_identidade(**extra) -> dict:
@@ -224,7 +231,9 @@ def consulta_falsa(app_teste):
 
 
 async def _emitir(cliente, tenant_pronto, **extra):
-    return await cliente.post(EMITIR, json=pedido(**extra), headers=tenant_pronto["cabecalho"])
+    return await cliente.post(
+        EMITIR, json=pedido(**extra), headers=_idem(tenant_pronto["cabecalho"])
+    )
 
 
 # --------------------------------------------------------------------------------------------- geração
@@ -232,7 +241,9 @@ async def _emitir(cliente, tenant_pronto, **extra):
 
 class TestGeracao:
     async def test_gera_assina_e_grava_como_cte(self, cliente, tenant_pronto) -> None:
-        resposta = await cliente.post(ROTA, json=pedido(), headers=tenant_pronto["cabecalho"])
+        resposta = await cliente.post(
+            ROTA, json=pedido(), headers=_idem(tenant_pronto["cabecalho"])
+        )
         assert resposta.status_code == 200, resposta.text
         assert resposta.headers["content-type"].startswith("application/xml")
         validar(resposta.content)
@@ -247,11 +258,11 @@ class TestGeracao:
         normal.pop("numero")
         normal.pop("chave")
         primeira = await cliente.post(
-            "/v1/transportes/cte", json=normal, headers=tenant_pronto["cabecalho"]
+            "/v1/transportes/cte", json=normal, headers=_idem(tenant_pronto["cabecalho"])
         )
         assert primeira.status_code == 200, primeira.text
         segunda = await cliente.post(
-            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert segunda.status_code == 200, segunda.text
         chave = _chave_do_xml(segunda.content)
@@ -259,12 +270,12 @@ class TestGeracao:
 
     async def test_recusa_de_regra_devolve_o_numero(self, cliente, tenant_pronto) -> None:
         recusada = await cliente.post(
-            ROTA, json=_sem_identidade(cfop="6932"), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(cfop="6932"), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert recusada.status_code == 422, recusada.text
         assert "rejeição 954" in recusada.json()["detail"]
         seguinte = await cliente.post(
-            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert _chave_do_xml(seguinte.content).numero_int == 1
 
@@ -277,10 +288,12 @@ class TestGeracao:
                 "email": "contato@exemplo.invalido",
                 "fone": "6232221111",
             },
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert gravado.status_code == 200, gravado.text
-        resposta = await cliente.post(ROTA, json=pedido(), headers=tenant_pronto["cabecalho"])
+        resposta = await cliente.post(
+            ROTA, json=pedido(), headers=_idem(tenant_pronto["cabecalho"])
+        )
         assert resposta.status_code == 200, resposta.text
         raiz = etree.fromstring(resposta.content)
         assert (
@@ -297,7 +310,9 @@ class TestGeracao:
             raise ErroCTeSimp("leiaute do CT-e Simplificado: campo X (linha 1)")
 
         monkeypatch.setattr(transportes_ctesimp, "gerar_assinado", recusar)
-        resposta = await cliente.post(ROTA, json=pedido(), headers=tenant_pronto["cabecalho"])
+        resposta = await cliente.post(
+            ROTA, json=pedido(), headers=_idem(tenant_pronto["cabecalho"])
+        )
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
         assert "cteSimp_v4.00.xsd" in resposta.json()["detalhes"][0]["regra"]
@@ -305,7 +320,7 @@ class TestGeracao:
 
     async def test_campo_de_ctes_normal_e_recusado(self, cliente, tenant_pronto) -> None:
         resposta = await cliente.post(
-            ROTA, json=pedido(remetente={"nome": "X"}), headers=tenant_pronto["cabecalho"]
+            ROTA, json=pedido(remetente={"nome": "X"}), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert resposta.status_code == 422
 
@@ -313,7 +328,7 @@ class TestGeracao:
         resposta = await cliente.post(
             "/v1/transportes/cte",
             json=pedido_cte(tipo_cte="5", data_emissao="2026-11-26T12:00:00"),
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert resposta.status_code == 422
         assert "/v1/transportes/cte-simplificado" in resposta.text
@@ -547,7 +562,7 @@ class TestConcorrencia:
             consulta = await cliente.get(
                 "/v1/transportes/consulta",
                 params={"documento": "cte", "chave": CHAVE, "uf": "GO", "ambiente": "2"},
-                headers=tenant_pronto["cabecalho"],
+                headers=_idem(tenant_pronto["cabecalho"]),
             )
             assert consulta.json()["autorizada"] is True, consulta.text
             if desfecho == "queda":
@@ -649,12 +664,12 @@ class TestContingencia:
         assert emitida.json()["contingencia"]["status"] == "pendente"
         assert roteador.enviados == []
         impresso = await cliente.get(
-            f"/v1/contingencia/{chave}/representacao", headers=tenant_pronto["cabecalho"]
+            f"/v1/contingencia/{chave}/representacao", headers=_idem(tenant_pronto["cabecalho"])
         )
         assert impresso.status_code == 200, impresso.text
         assert "DACTE - CT-e SIMPLIFICADO" in _texto_pdf(impresso.content)
         transmitida = await cliente.post(
-            f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+            f"/v1/contingencia/{chave}/transmitir", headers=_idem(tenant_pronto["cabecalho"])
         )
         assert transmitida.status_code == 200, transmitida.text
         assert transmitida.json()["autorizado"] is True
@@ -677,7 +692,7 @@ class TestDepoisDaEmissao:
         consulta = await cliente.get(
             "/v1/transportes/consulta",
             params={"documento": "cte", "chave": CHAVE, "uf": "GO", "ambiente": "2"},
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert consulta.status_code == 200, consulta.text
         assert consulta.json()["autorizada"] is True
@@ -692,7 +707,7 @@ class TestDepoisDaEmissao:
         resposta = await cliente.post(
             f"/v1/transportes/cte/{CHAVE}/cancelar",
             json={"justificativa": "CANCELAMENTO POR ERRO DE DIGITACAO"},
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert resposta.status_code == 200, resposta.text
         assert resposta.json()["aceito"] is True
@@ -712,13 +727,13 @@ class TestDepoisDaEmissao:
         sem_nfe = await cliente.post(
             f"/v1/transportes/cte/{CHAVE}/comprovante-entrega",
             json=base,
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert sem_nfe.status_code == 409 and "rejeição 865" in sem_nfe.json()["detail"]
         outra = await cliente.post(
             f"/v1/transportes/cte/{CHAVE}/comprovante-entrega",
             json={**base, "chaves_nfe": [chave_nfe(9)]},
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert outra.status_code == 409 and "rejeição 864" in outra.json()["detail"]
         assert roteador.para(URL_EVENTO) == []
@@ -797,7 +812,7 @@ class TestDacte:
             "/v1/representacoes",
             params={"formato": "dacte"},
             files={"arquivo": ("proc.xml", documento.xml_autorizado.encode(), "application/xml")},
-            headers=tenant_pronto["cabecalho"],
+            headers=_idem(tenant_pronto["cabecalho"]),
         )
         assert resposta.status_code == 200, resposta.text
         texto = _texto_pdf(resposta.content)
@@ -855,11 +870,11 @@ class TestSubstituicaoPelaRota:
 
     async def test_gerar_sem_substituicao_nao_consome_numero(self, cliente, tenant_pronto) -> None:
         recusada = await cliente.post(
-            ROTA, json=_sem_identidade(tipo_cte="6"), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(tipo_cte="6"), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert recusada.status_code == 422 and "rejeição 505" in recusada.json()["detail"]
         seguinte = await cliente.post(
-            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert _chave_do_xml(seguinte.content).numero_int == 1
 
@@ -868,7 +883,7 @@ class TestSubstituicaoPelaRota:
 
 
 async def _gerar(cliente, cabecalho) -> bytes:
-    resposta = await cliente.post(ROTA, json=pedido(), headers=cabecalho)
+    resposta = await cliente.post(ROTA, json=pedido(), headers=_idem(cabecalho))
     assert resposta.status_code == 200, resposta.text
     return resposta.content
 
@@ -891,7 +906,7 @@ class TestGeradoDepoisEmitido:
         # A data gravada é a do XML que saiu, não a da geração: a exportação filtra o período por ela.
         assert documento.emitido_em == datetime.fromisoformat("2026-11-26T12:00:00-03:00")
         seguinte = await cliente.post(
-            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+            ROTA, json=_sem_identidade(), headers=_idem(tenant_pronto["cabecalho"])
         )
         assert _chave_do_xml(seguinte.content).numero_int == 2
 
@@ -955,10 +970,10 @@ class TestGeradoDepoisEmitido:
             "/v1/me/certificados",
             files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
             data={"senha": SENHA.decode(), "apelido": "a1"},
-            headers=outro["cabecalho"],
+            headers=_idem(outro["cabecalho"]),
         )
         assert enviado.status_code in (200, 201), enviado.text
-        resposta = await cliente.post(EMITIR, json=pedido(), headers=outro["cabecalho"])
+        resposta = await cliente.post(EMITIR, json=pedido(), headers=_idem(outro["cabecalho"]))
         assert resposta.status_code == 200, resposta.text
         async with obter_sessionmaker()() as sessao:
             linhas = (await sessao.scalars(select(FiscalDocument))).all()
@@ -1056,14 +1071,31 @@ async def test_cte_normal_gerado_e_depois_emitido(
     await sessao_db.commit()
     normal = pedido_cte(data_emissao="2026-11-26T12:00:00")
     gerado = await cliente.post(
-        "/v1/transportes/cte", json=normal, headers=tenant_pronto["cabecalho"]
+        "/v1/transportes/cte", json=normal, headers=_idem(tenant_pronto["cabecalho"])
     )
     assert gerado.status_code == 200, gerado.text
     chave = normal["chave"]
     roteador.respostas[url] = RET_CTE.replace("{prot}", _prot(chave, "100")).encode()
     resposta = await cliente.post(
-        "/v1/transportes/cte/emitir", json=normal, headers=tenant_pronto["cabecalho"]
+        "/v1/transportes/cte/emitir", json=normal, headers=_idem(tenant_pronto["cabecalho"])
     )
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["autorizado"] is True
     assert await _contar() == 1
+
+
+async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db
+) -> None:
+    from tests.test_transportes_idempotencia import conferir_idempotencia_offline
+
+    corpo = pedido(
+        chave=chave_cte(tp_emis="2"),
+        tipo_emissao="2",
+        contingencia={
+            "dh_cont": "2026-11-26T11:00:00-03:00",
+            "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+        },
+    )
+    await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, EMITIR, corpo)
+    assert roteador.enviados == []

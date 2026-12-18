@@ -264,9 +264,11 @@ class TestCartaCorrecao:
     ) -> None:
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
         documento = await _documento(sessao_db, tenant_id)
-        transporte_falso["resposta"] = retorno_evento(chave=CHAVE, tipo="110110")
 
         for indice in range(2):
+            transporte_falso["resposta"] = retorno_evento(
+                chave=CHAVE, tipo="110110", sequencia=indice + 1
+            )
             resposta = await cliente.post(
                 f"/v1/nfe/{CHAVE}/carta-correcao",
                 json={"correcao": f"Correcao numero {indice} do endereco de entrega"},
@@ -381,6 +383,27 @@ class TestBordas:
         assert resposta.status_code == 409
         assert "enderEmit/UF" in resposta.json()["detail"]
 
+    @pytest.mark.parametrize("rota", ["cancelar", "carta-correcao"])
+    async def test_certificado_de_outro_cnpj_e_recusado_antes_da_rede(
+        self, rota: str, cliente, tenant_pronto, sessao_db, transporte_falso
+    ) -> None:
+        """O A1 ativo do tenant pode ser de outra empresa dele: a SEFAZ recusaria com 213."""
+
+        async def nao_transmite(**_):
+            raise AssertionError("o evento saiu com o certificado de outro CNPJ")
+
+        transporte_falso["impl"] = nao_transmite
+        documento = await _documento(sessao_db, uuid.UUID(tenant_pronto["tenant"]["id"]))
+        documento.xml_assinado = _xml_assinado().replace("11222333000181", "45723174000110")
+        await sessao_db.commit()
+        corpo = _corpo() if rota == "cancelar" else {"correcao": "Correcao do endereco de entrega"}
+
+        resposta = await cliente.post(
+            f"/v1/nfe/{CHAVE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+
     async def test_sem_certificado_e_422(self, cliente, tenant_pronto, sessao_db) -> None:
         """Documento preparado antes: o certificado é checado no momento do evento."""
         from app.certificates import service as certificados
@@ -464,9 +487,8 @@ class TestCircuito:
 
 class TestExtratores:
     def test_extratores_recusam_nao_elemento(self) -> None:
-        from app.nfe.transporte import extrair_emitente, extrair_uf_emitente
+        from app.nfe.transporte import extrair_uf_emitente
 
-        assert extrair_emitente("<NFe/>") is None
         assert extrair_uf_emitente(None) is None
 
 

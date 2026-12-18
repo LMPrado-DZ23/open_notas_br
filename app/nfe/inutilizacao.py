@@ -25,6 +25,7 @@ from app.core import xml_seguro
 from app.core.erro_seguro import cnpj_recebido
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
@@ -87,8 +88,9 @@ def montar_inutilizacao(
     if len(ano_txt) not in {2, 4} or not (ano_txt.isascii() and ano_txt.isdigit()):
         raise ErroValidacaoNFe(f"ano inválido: {ano!r} (dois dígitos, ex.: 26)")
 
-    if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ inválido {cnpj_recebido(cnpj)}")
+    # `leiauteInutNFe_v4.00.xsd`: Id `ID[0-9]{4}[0-9A-Z]{12}[0-9]{25}` e `TCnpj` alfanumérico.
+    if not forma_cnpj(cnpj):
+        raise ErroValidacaoNFe(f"CNPJ inválido ({MENSAGEM_CNPJ_INVALIDO}) {cnpj_recebido(cnpj)}")
 
     if modelo not in MODELOS:
         raise ErroValidacaoNFe(f"modelo inválido: {modelo!r} (55 ou 65)")

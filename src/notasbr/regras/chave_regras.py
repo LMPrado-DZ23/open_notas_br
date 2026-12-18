@@ -7,8 +7,8 @@ campos do documento é um dos erros mais comuns em XML remontado ou adulterado.
 
 from __future__ import annotations
 
-from ..cadastros import apenas_digitos
-from ..chave import AMBIENTES, TIPO_POR_MODELO, UFS, ChaveAcesso, calcular_dv
+from ..cadastros import apenas_digitos, normalizar_cnpj
+from ..chave import AMBIENTES, TIPO_POR_MODELO, UFS, ChaveAcesso, calcular_dv, forma_chave
 from .base import Contexto, regra
 
 PREFIXO_ID = {"nfe": "NFe", "cte": "CTe"}
@@ -22,7 +22,7 @@ def _precisa_chave(ctx: Contexto, codigo: str) -> bool:
     return True
 
 
-@regra("CHAVE-FMT-001", "Chave com 44 dígitos numéricos", ("nfe", "cte"))
+@regra("CHAVE-FMT-001", "Chave com 44 posições no formato oficial", ("nfe", "cte"))
 def formato(ctx: Contexto) -> None:
     if not ctx.chave:
         ctx.erro(
@@ -32,10 +32,11 @@ def formato(ctx: Contexto) -> None:
             "",
         )
         return
-    if len(ctx.chave) != 44 or apenas_digitos(ctx.chave) != ctx.chave:
+    if not forma_chave(ctx.chave):
         ctx.erro(
             "CHAVE-FMT-001",
-            f"chave de acesso deve ter 44 dígitos; encontrado {ctx.chave!r}",
+            "chave de acesso deve ter 44 posições (dígitos, com letras só no CNPJ alfanumérico); "
+            f"encontrado {ctx.chave!r}",
             "",
             chave=ctx.chave,
         )
@@ -43,7 +44,7 @@ def formato(ctx: Contexto) -> None:
 
 @regra("CHAVE-DV-001", "Dígito verificador da chave confere", ("nfe", "cte"))
 def digito_verificador(ctx: Contexto) -> None:
-    if not ctx.chave or len(ctx.chave) != 44 or apenas_digitos(ctx.chave) != ctx.chave:
+    if not ctx.chave or not forma_chave(ctx.chave):
         ctx.pular("CHAVE-DV-001", "chave ausente ou com formato inválido")
         return
     esperado = calcular_dv(ctx.chave[:43])
@@ -150,16 +151,17 @@ def campos_conferem(ctx: Contexto) -> None:
     assert ctx.chave_parseada is not None
     info: ChaveAcesso = ctx.chave_parseada
 
-    def conferir(relativo: str, valor_xml: str | None, valor_chave: str) -> None:
+    def conferir(relativo: str, valor_xml: str | None, posicoes: str) -> None:
+        # `posicoes`: o trecho numérico da chave (cUF, mod, série, número, tpEmis, código), nunca o CNPJ.
         if valor_xml is None:
             return  # ausência tem regra própria
-        if apenas_digitos(valor_xml).lstrip("0") != apenas_digitos(valor_chave).lstrip("0"):
+        if apenas_digitos(valor_xml).lstrip("0") != apenas_digitos(posicoes).lstrip("0"):
             ctx.erro(
                 "CHAVE-CONSIST-001",
-                f"{relativo} no XML é {valor_xml!r}, mas a chave indica {valor_chave!r}",
+                f"{relativo} no XML é {valor_xml!r}, mas a chave indica {posicoes!r}",
                 relativo,
                 no_xml=valor_xml,
-                na_chave=valor_chave,
+                na_chave=posicoes,
             )
 
     conferir("ide/cUF", ctx.txt("ide/cUF"), info.c_uf)
@@ -189,12 +191,13 @@ def emitente_na_chave(ctx: Contexto) -> None:
     documento = ctx.txt("emit/CNPJ") or ctx.txt("emit/CPF")
     if documento is None:
         return  # OBRIG cobre ausência de CNPJ
-    normalizado = apenas_digitos(documento).zfill(14)
-    e_cpf = len(apenas_digitos(documento)) == 11
+    normalizado = normalizar_cnpj(documento).zfill(14)
+    # Emitente pessoa física: CPF tem 11 posições na forma canônica (o CNPJ, numérico ou com letras, 14).
+    e_cpf = len(normalizar_cnpj(documento)) == 11
     if normalizado != ctx.chave_parseada.cnpj:
         ctx.erro(
             "CHAVE-EMIT-001",
-            "documento do emitente não corresponde ao bloco de 14 dígitos da chave",
+            "documento do emitente não corresponde ao bloco de 14 posições da chave",
             "emit/CNPJ",
             # Emitente pessoa física (CPF): o valor, e o bloco da chave que o carrega, ficam fora do relatório.
             no_xml=documento if not e_cpf else _OMITIDO,

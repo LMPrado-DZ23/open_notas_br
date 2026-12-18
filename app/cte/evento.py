@@ -34,6 +34,8 @@ from app.core import servicos_soap
 from app.core.erro_seguro import cnpj_recebido
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
@@ -161,11 +163,11 @@ def _agora() -> str:
 def _cabecalho_evento(
     *, chave: str, tipo: str, cnpj: str, n_seq: int, ambiente: str, dh_evento: str | None
 ) -> tuple[etree._Element, etree._Element]:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroEventoCTe(f"chave do CT-e precisa ter 44 dígitos: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
+    if not forma_chave(chave):
+        raise ErroEventoCTe(f"chave do CT-e: {MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
+    if not forma_cnpj(cnpj):
         # O CNPJ é do tenant, nunca literal: hardcodar aqui emitiria evento em nome de outra empresa.
-        raise ErroEventoCTe(f"CNPJ precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
+        raise ErroEventoCTe(f"{MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(cnpj)}")
     if not 1 <= n_seq <= 999:
         # `nSeqEvento` é `[0-9]{1,3}` no schema; o Id usa 3 dígitos (ver comentário abaixo).
         raise ErroEventoCTe(f"sequência do evento vai de 1 a 999: {n_seq}")

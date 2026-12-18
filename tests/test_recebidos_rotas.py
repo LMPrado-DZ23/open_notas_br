@@ -33,6 +33,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, VersaoSOAP, WebserviceS
 from lxml import etree
 from sqlalchemy import delete, select, update
 
+from notasbr.cadastros import dv_cnpj
 from tests.nfe_comum import tenant_com_escopo
 from tests.recebidos_comum import (
     CNPJ_EMITENTE,
@@ -425,18 +426,50 @@ class TestSincronizarRecusas:
         resposta = await _sincronizar(cliente, dados["cabecalho"])
         assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
 
-    async def test_certificado_sem_cnpj_numerico_e_422(
+    async def test_certificado_sem_cnpj_no_titular_e_422(
         self, cliente, sessao_db, tenant_pronto, endpoints_an, an
     ) -> None:
         tenant_id = await _tenant_id(sessao_db, tenant_pronto)
         await sessao_db.execute(
             update(TenantCertificate)
             .where(TenantCertificate.tenant_id == tenant_id)
-            .values(cnpj="AB222333000181")
+            .values(cnpj="AB2223330001")
         )
         await sessao_db.commit()
         resposta = await _sincronizar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert an.distribuicao == []
+
+    async def test_certificado_com_cnpj_alfanumerico_sincroniza_a_nfe(
+        self, cliente, sessao_db, tenant_pronto, endpoints_an, an
+    ) -> None:
+        """O `distDFeInt` v1.01 da NF-e (PL_NFeDistDFe_104) aceita `[0-9A-Z]{12}[0-9]{2}`: antes o motor recusava
+        todo certificado de CNPJ alfanumérico com 422 ("só consulta CNPJ numérico")."""
+        tenant_id = await _tenant_id(sessao_db, tenant_pronto)
+        await sessao_db.execute(
+            update(TenantCertificate)
+            .where(TenantCertificate.tenant_id == tenant_id)
+            .values(cnpj="12.abc.345/01de-35")
+        )
+        await sessao_db.commit()
+        an.distribuicao.append(
+            ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado")
+        )
+        resposta = await _sincronizar(cliente, tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["interessado"] == "12ABC34501DE35"
+        assert b"<CNPJ>12ABC34501DE35</CNPJ>" in an.pedidos[-1][1]
+        # Outro estabelecimento da mesma raiz alfanumérica, com máscara e minúscula na entrada.
+        an.distribuicao.append(
+            ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado")
+        )
+        filial = await _sincronizar(
+            cliente,
+            tenant_pronto["cabecalho"],
+            interessado=f"12.abc.345/0002-{dv_cnpj('12ABC3450002')}",
+        )
+        assert filial.status_code == 200, filial.text
+        assert filial.json()["interessado"] == "12ABC3450002" + dv_cnpj("12ABC3450002")
 
     async def test_interessado_de_outra_base_e_recusado_e_da_mesma_base_passa(
         self, cliente, tenant_pronto, endpoints_an, an
@@ -702,7 +735,7 @@ class TestManifestacao:
         )
         assert nao_realizada.json()["documento"]["manifestacao"] == "nao_realizada"
 
-        an.eventos.append(ret_env_evento(chave_nfe, tipo="210220"))
+        an.eventos.append(ret_env_evento(chave_nfe, tipo="210220", sequencia=2))
         outra_justificativa = await self._manifestar(
             cliente,
             tenant_pronto,

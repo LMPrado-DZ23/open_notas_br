@@ -44,6 +44,7 @@ LEGENDA = {
         "CONTRATO_MUNICIPAL": "contrato/credencial municipal",
         "CREDENCIAL_MUNICIPAL": "credencial municipal",
         "CONTRATO_EXTERNO": "contrato com serviço externo",
+        "CONTRATO_SERPRO": "contrato do Integra Contador na Loja Serpro, credencial e e-CNPJ do contratante",
         "FONTE_OFICIAL_INDISPONIVEL": "fonte oficial não localizada (pesquisa registrada)",
         "AUTORIZACAO_DO_DONO": "autorização escrita do dono (A6)",
         "OUTRA_DEPENDENCIA": "outra dependência registrada",

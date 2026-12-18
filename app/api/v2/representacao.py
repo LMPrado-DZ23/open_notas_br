@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v2.documentos import COM_XML, _documento, _modelo_com_motor, _registro_obrigatorio
+from app.api.v2.documentos import COM_XML, _documento, _modelo_com_motor, registro_obrigatorio
 from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfe import ErroRepresentacao
@@ -71,7 +71,7 @@ async def pdf_documento(
                 {"campo": "formato", "esperado": sorted(FORMATOS[codigo]), "recebido": escolhido}
             ],
         )
-    registro = await _registro_obrigatorio(db, tenant, modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
     com_prova = registro.estado in COM_XML and documento is not None and documento.xml_autorizado
     xml = (documento.xml_autorizado if com_prova else documento.xml_assinado) if documento else None

@@ -24,7 +24,7 @@ from app.nfe.soap import ErroSOAP, RetornoForaDoServico, desenvelopar, envelopar
 from app.nfe.transporte import ClienteSefaz, ErroTransporte
 from lxml import etree
 
-from tests.envelope_comum import NS_SOAP11, NS_SOAP12, conferir_envelope
+from tests.envelope_comum import _NS_FISCAIS, NS_SOAP11, NS_SOAP12, conferir_envelope
 
 RAIZ = Path(__file__).resolve().parents[1]
 IDS = [servico.nome for servico in SERVICOS]
@@ -35,6 +35,21 @@ _URL_BA = (
 
 def _ns_fiscal(servico: ServicoSoap) -> str:
     return etree.QName(servico.retorno_fiscal).namespace or ""
+
+
+def test_namespaces_fiscais_da_conferencia_sao_os_dos_xsd_oficiais() -> None:
+    """A lista de `envelope_comum` não vale por si: cada namespace é o `targetNamespace` de um XSD oficial, e são os dos
+    serviços do registro, nem mais nem menos."""
+    dos_xsd = {
+        # Lido dos bytes: há XSD oficial que declara UTF-8 e não é.
+        achado[1].decode()
+        for arquivo in (RAIZ / "src/notasbr/schemas").rglob("*.xsd")
+        if (achado := re.search(rb'targetNamespace="([^"]+)"', arquivo.read_bytes()))
+    }
+    assert dos_xsd >= _NS_FISCAIS
+    assert {_ns_fiscal(servico) for servico in SERVICOS} == _NS_FISCAIS
+    dce = etree.parse(RAIZ / "src/notasbr/schemas/dce-1.00/dce_v1.00.xsd").getroot()
+    assert dce.get("targetNamespace") == servicos_soap.NS_DCE
 
 
 def test_resposta_real_da_sefaz_go_desenvelopa_pelo_registro() -> None:

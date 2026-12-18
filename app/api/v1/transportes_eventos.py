@@ -28,11 +28,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_prestacao as prestacao
 from app.cte import eventos_prestacao as ev
-from app.cte.evento_registro import EventoRegistrado, PerfilEvento, Prestacao
+from app.cte.evento_registro import (
+    Cancelamento,
+    CartaCorrecao,
+    EventoRegistrado,
+    PerfilEvento,
+    Prestacao,
+)
 from app.cte.evento_servico import PERFIL as PERFIL_CTE
 from app.cte.evento_servico import registrar
 from app.db.models.tenant import Tenant
@@ -41,10 +48,8 @@ from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
-#: Chave de acesso do CT-e no caminho: 44 dígitos ASCII.
-ChaveCTe = Annotated[
-    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e (44 dígitos)")
-]
+#: Chave de acesso do CT-e no caminho: 44 posições ASCII, letras só no CNPJ alfanumérico.
+ChaveCTe = Annotated[ChaveDeAcesso, Path(description="chave de acesso do CT-e (44 posições)")]
 
 
 def _ambiente() -> str | None:
@@ -67,6 +72,9 @@ class CancelamentoIn(BaseModel):
     )
     ambiente: str | None = _ambiente()
 
+    def para_servico(self) -> Cancelamento:
+        return Cancelamento(justificativa=self.justificativa)
+
 
 class CorrecaoIn(BaseModel):
     grupo: str = Field(min_length=1, max_length=construtor.GRUPO_MAX)
@@ -78,6 +86,16 @@ class CorrecaoIn(BaseModel):
 class CartaCorrecaoIn(BaseModel):
     correcoes: list[CorrecaoIn] = Field(min_length=1, max_length=20)
     ambiente: str | None = _ambiente()
+
+    def para_servico(self) -> CartaCorrecao:
+        return CartaCorrecao(
+            correcoes=tuple(
+                construtor.Correcao(
+                    grupo=item.grupo, campo=item.campo, valor=item.valor, item=item.item
+                )
+                for item in self.correcoes
+            )
+        )
 
 
 class EventoOut(BaseModel):
@@ -171,8 +189,8 @@ async def carta_correcao_cte(
 
 #: Protocolo de autorização de evento (`TProt`): 15 dígitos ASCII.
 ProtocoloEvento = Annotated[str, Field(pattern=r"^[0-9]{15}$")]
-#: Chave de acesso de NF-e (`TChDFe`): 44 dígitos ASCII.
-ChaveNFe = Annotated[str, Field(pattern=r"^[0-9]{44}$")]
+#: Chave de acesso de NF-e (`TChDFe`): 44 posições, letras só nas 12 do CNPJ (NT 2025.001 §5).
+ChaveNFe = ChaveDeAcesso
 
 
 class PosicaoIn(BaseModel):
@@ -205,6 +223,9 @@ class RegistroMultimodalIn(BaseModel):
         description="número do documento lançado no CT-e multimodal (só dígitos)",
     )
     ambiente: str | None = _ambiente()
+
+    def para_servico(self) -> Prestacao:
+        return prestacao.registro_multimodal(self.registro, self.documento)
 
 
 class ComprovanteEntregaIn(BaseModel):
@@ -245,6 +266,9 @@ class ComprovanteEntregaIn(BaseModel):
             posicao=_posicao(self.posicao),
         )
 
+    def para_servico(self) -> Prestacao:
+        return prestacao.comprovante_entrega(self.dados())
+
 
 class CancelamentoComprovanteIn(BaseModel):
     protocolo_comprovante: ProtocoloEvento = Field(
@@ -254,6 +278,9 @@ class CancelamentoComprovanteIn(BaseModel):
         )
     )
     ambiente: str | None = _ambiente()
+
+    def para_servico(self) -> Prestacao:
+        return prestacao.cancelamento_comprovante(self.protocolo_comprovante)
 
 
 class InsucessoEntregaIn(BaseModel):
@@ -291,6 +318,9 @@ class InsucessoEntregaIn(BaseModel):
             posicao=_posicao(self.posicao),
         )
 
+    def para_servico(self) -> Prestacao:
+        return prestacao.insucesso_entrega(self.dados())
+
 
 class CancelamentoInsucessoIn(BaseModel):
     protocolo_insucesso: ProtocoloEvento = Field(
@@ -300,6 +330,9 @@ class CancelamentoInsucessoIn(BaseModel):
         )
     )
     ambiente: str | None = _ambiente()
+
+    def para_servico(self) -> Prestacao:
+        return prestacao.cancelamento_insucesso(self.protocolo_insucesso)
 
 
 class EspecieGTVIn(BaseModel):
@@ -312,7 +345,8 @@ class EspecieGTVIn(BaseModel):
 class ParteGTVIn(BaseModel):
     nome: str = Field(min_length=2, max_length=60)
     uf: str = Field(pattern=r"^[A-Z]{2}$")
-    cnpj: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    cnpj: Cnpj | None = None
+    #: CPF só com dígitos ASCII (`TCpf`, `[0-9]{11}`).
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, min_length=2, max_length=14)
 
@@ -356,6 +390,9 @@ class GuiaGTVIn(BaseModel):
 class GTVIn(BaseModel):
     guias: list[GuiaGTVIn] = Field(min_length=1, max_length=99)
     ambiente: str | None = _ambiente()
+
+    def para_servico(self) -> Prestacao:
+        return prestacao.gtv(tuple(item.dominio() for item in self.guias))
 
 
 async def registrar_prestacao(
@@ -407,7 +444,7 @@ async def registro_multimodal_cte(
             tenant=tenant,
             transporte=transporte,
             chave=chave,
-            pedido=prestacao.registro_multimodal(pedido.registro, pedido.documento),
+            pedido=pedido.para_servico(),
             ambiente=pedido.ambiente,
         )
     )
@@ -432,7 +469,7 @@ async def comprovante_entrega_cte(
             tenant=tenant,
             transporte=transporte,
             chave=chave,
-            pedido=prestacao.comprovante_entrega(pedido.dados()),
+            pedido=pedido.para_servico(),
             ambiente=pedido.ambiente,
         )
     )
@@ -457,7 +494,7 @@ async def cancelar_comprovante_entrega_cte(
             tenant=tenant,
             transporte=transporte,
             chave=chave,
-            pedido=prestacao.cancelamento_comprovante(pedido.protocolo_comprovante),
+            pedido=pedido.para_servico(),
             ambiente=pedido.ambiente,
         )
     )
@@ -482,7 +519,7 @@ async def insucesso_entrega_cte(
             tenant=tenant,
             transporte=transporte,
             chave=chave,
-            pedido=prestacao.insucesso_entrega(pedido.dados()),
+            pedido=pedido.para_servico(),
             ambiente=pedido.ambiente,
         )
     )
@@ -507,7 +544,7 @@ async def cancelar_insucesso_entrega_cte(
             tenant=tenant,
             transporte=transporte,
             chave=chave,
-            pedido=prestacao.cancelamento_insucesso(pedido.protocolo_insucesso),
+            pedido=pedido.para_servico(),
             ambiente=pedido.ambiente,
         )
     )

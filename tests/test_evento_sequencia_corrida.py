@@ -1,12 +1,10 @@
-"""Reprodução: dois eventos simultâneos do mesmo tipo colidem na sequência.
+"""Dois eventos simultâneos do mesmo tipo: sequência única e nada enviado em dobro.
 
-`registrar` lê `max(sequencia)` e insere o próximo número sem trava. Duas chamadas simultâneas leem o
-mesmo máximo, calculam a mesma sequência e a segunda viola
-`uq_nfe_eventos_documento_tipo_sequencia` — 500 no lugar de um evento com sequência 2.
+`registrar` lia o maior `nSeqEvento` e inseria o próximo com a trava na mão durante a rede. Agora a linha nasce reservada
+antes do envio, e a trava sai: cartas diferentes usam sequências diferentes sem esperar uma pela outra; o mesmo evento, ou
+o outro cancelamento da nota (110111 e 110112 dividem a reserva), recebe 409.
 
-Assinar e transmitir são substituídos por dublês: o que se prova aqui é a janela entre ler o máximo e
-commitar o insert. A sequência é provada com a carta de correção (110110), que admite vários eventos; dois
-cancelamentos (110111 e 110112) dividem uma trava só, e o segundo não sai (último teste).
+Assinar e transmitir são dublês: o que se prova é a janela entre ler a sequência e confirmar a reserva.
 """
 
 from __future__ import annotations
@@ -16,13 +14,14 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe import evento_servico
 
 from tests.test_nfe_eventos_transmissao import CHAVE
-from tests.trava_controlada import ate, controlar_trava
+from tests.trava_controlada import ate
 
 TP_CARTA = "110110"
 TP_CANCELAMENTO = "110111"
@@ -57,7 +56,7 @@ async def preparado(sessao_db) -> dict:
 def _dublês(
     monkeypatch, na_rede: asyncio.Event, liberar: asyncio.Event, *, tipo: str = TP_CARTA
 ) -> dict[str, int]:
-    monkeypatch.setattr(evento_servico, "assinar_evento", lambda xml, cert: b"<evento/>")
+    monkeypatch.setattr(evento_servico, "assinar_evento", lambda xml, cert: xml)
     monkeypatch.setattr(evento_servico, "montar_env_evento", lambda *a, **k: b"<envEvento/>")
     monkeypatch.setattr(evento_servico, "validar_env_evento", lambda *a, **k: None)
     monkeypatch.setattr(evento_servico, "validar_env_evento_substituicao", lambda *a, **k: None)
@@ -88,90 +87,85 @@ def _dublês(
         )
 
     monkeypatch.setattr(evento_servico, "interpretar_retorno", interpretar)
+    # A prova do retorno tem teste próprio (`tests/test_prova_do_evento.py`); aqui importa quem envia.
+    monkeypatch.setattr(evento_servico, "_prova_completa", lambda *a, **k: True)
     return chamadas
 
 
-async def test_dois_eventos_simultaneos_nao_colidem(preparado, monkeypatch) -> None:
+def _registrar(sessao, preparado, tipo: str, texto: str):
+    return evento_servico.registrar(
+        sessao,
+        tenant_id=preparado["tenant_id"],
+        chave=CHAVE,
+        tipo=tipo,
+        texto=texto,
+        cnpj="11222333000181",
+        url="https://exemplo.invalido/ws",
+        id_lote="1",
+        certificado=object(),
+        transporte=object(),
+        chave_substituta="5" * 44 if tipo == TP_SUBSTITUICAO else None,
+    )
+
+
+async def _com_o_primeiro_na_rede(monkeypatch, preparado, primeiro, segundo, *, tipo: str):
+    """`primeiro` fica na rede; `segundo` roda inteiro, sem esperar a trava; depois o primeiro termina."""
     na_rede, liberar = asyncio.Event(), asyncio.Event()
-    _dublês(monkeypatch, na_rede, liberar)
-    # Sem relógio: o segundo espera a trava sem prazo, e a ordem é imposta por eventos, não por sleep.
-    trava = controlar_trava(monkeypatch)
+    chamadas = _dublês(monkeypatch, na_rede, liberar, tipo=tipo)
     fabrica = obter_sessionmaker()
-
-    async def registrar_e_commitar(sessao) -> str:
-        try:
-            await evento_servico.registrar(
-                sessao,
-                tenant_id=preparado["tenant_id"],
-                chave=CHAVE,
-                tipo=TP_CARTA,
-                texto="Correcao do endereco do destinatario na nota",
-                cnpj="11222333000181",
-                url="https://exemplo.invalido/ws",
-                id_lote="1",
-                certificado=object(),
-                transporte=object(),
-            )
-            await sessao.commit()
-            return "ok"
-        except Exception as exc:
-            await sessao.rollback()
-            return type(exc).__name__
-
     async with fabrica() as a, fabrica() as b:
-        tarefa_a = asyncio.create_task(registrar_e_commitar(a))
-        await ate(na_rede, tarefa_a)
-        tarefa_b = asyncio.create_task(registrar_e_commitar(b))
-        await trava.ate_ficar_ocupada(tarefa_b)
-        liberar.set()
+        tarefa = asyncio.create_task(_registrar(a, preparado, *primeiro))
+        await ate(na_rede, tarefa)
+        try:
+            resultado: object = await asyncio.wait_for(_registrar(b, preparado, *segundo), 30)
+        except ErroDeCliente as exc:
+            await b.rollback()  # como a dependência da rota: a recusa solta a trava
+            resultado = exc.codigo
+        finally:
+            liberar.set()
+        return await tarefa, resultado, chamadas
 
-        primeiro = await tarefa_a
-        segundo = await tarefa_b
 
-    assert primeiro == "ok"
-    assert segundo == "ok", f"o segundo evento não foi registrado: {segundo}"
+async def test_dois_eventos_simultaneos_nao_colidem(preparado, monkeypatch) -> None:
+    """Cartas diferentes: a segunda vê a reserva da primeira e usa a sequência seguinte, sem esperar a rede dela."""
+    primeiro, segundo, chamadas = await _com_o_primeiro_na_rede(
+        monkeypatch,
+        preparado,
+        (TP_CARTA, "Correcao do endereco do destinatario na nota"),
+        (TP_CARTA, "Correcao do numero do pedido do destinatario"),
+        tipo=TP_CARTA,
+    )
+    assert (primeiro.sequencia, segundo.sequencia) == (1, 2)
+    assert chamadas["n"] == 2
 
 
-async def test_cancelamento_e_substituicao_dividem_a_trava_e_o_segundo_nao_sai(
+async def test_a_mesma_carta_ao_mesmo_tempo_sai_uma_vez(preparado, monkeypatch) -> None:
+    carta = (TP_CARTA, "Correcao do endereco do destinatario na nota")
+    primeiro, segundo, chamadas = await _com_o_primeiro_na_rede(
+        monkeypatch, preparado, carta, carta, tipo=TP_CARTA
+    )
+    assert primeiro.sequencia == 1 and segundo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO
+    assert chamadas["n"] == 1
+
+
+async def test_cancelamento_e_substituicao_dividem_a_reserva_e_o_segundo_nao_sai(
     preparado, monkeypatch
 ) -> None:
-    """110111 na rede e 110112 pedido ao mesmo tempo: o 110112 espera a mesma trava, relê a nota já cancelada e
-    nada envia (a NT 2018.004 só admite um cancelamento; outro envio seria 573, 594 ou rejeição)."""
-    na_rede, liberar = asyncio.Event(), asyncio.Event()
-    chamadas = _dublês(monkeypatch, na_rede, liberar, tipo=TP_CANCELAMENTO)
-    trava = controlar_trava(monkeypatch)
-    fabrica = obter_sessionmaker()
-
-    async def registrar(sessao, tipo: str) -> str:
-        try:
-            await evento_servico.registrar(
-                sessao,
-                tenant_id=preparado["tenant_id"],
-                chave=CHAVE,
-                tipo=tipo,
-                texto="Cancelamento por erro na emissao do documento",
-                cnpj="11222333000181",
-                url="https://exemplo.invalido/ws",
-                id_lote="1",
-                certificado=object(),
-                transporte=object(),
-                chave_substituta="5" * 44 if tipo == TP_SUBSTITUICAO else None,
-            )
-            return "ok"
-        except Exception as exc:
-            await sessao.rollback()
-            return type(exc).__name__
-
-    async with fabrica() as a, fabrica() as b:
-        tarefa_a = asyncio.create_task(registrar(a, TP_CANCELAMENTO))
-        await ate(na_rede, tarefa_a)
-        tarefa_b = asyncio.create_task(registrar(b, TP_SUBSTITUICAO))
-        await trava.ate_ficar_ocupada(tarefa_b)
-        liberar.set()
-        primeiro, segundo = await tarefa_a, await tarefa_b
-
-    assert (primeiro, segundo) == ("ok", "DocumentoJaCancelado")
-    assert chamadas["n"] == 1, "o segundo cancelamento foi transmitido"
-    async with fabrica() as leitura:
-        documento = await leitura.get(FiscalDocument, preparado["documento_id"])
+    """110111 na rede e 110112 pedido ao mesmo tempo: nada sai (a NT 2018.004 só admite um cancelamento). Depois do
+    desfecho, o 110112 relê a nota já cancelada."""
+    texto = "Cancelamento por erro na emissao do documento"
+    primeiro, segundo, chamadas = await _com_o_primeiro_na_rede(
+        monkeypatch,
+        preparado,
+        (TP_CANCELAMENTO, texto),
+        (TP_SUBSTITUICAO, texto),
+        tipo=TP_CANCELAMENTO,
+    )
+    assert primeiro.registrado and segundo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO
+    async with obter_sessionmaker()() as sessao:
+        with pytest.raises(evento_servico.DocumentoJaCancelado):
+            await _registrar(sessao, preparado, TP_SUBSTITUICAO, texto)
+        await sessao.rollback()
+        documento = await sessao.get(FiscalDocument, preparado["documento_id"])
         assert documento is not None and documento.codigo_status == "CANCELADA"
+    assert chamadas["n"] == 1, "o segundo cancelamento foi transmitido"

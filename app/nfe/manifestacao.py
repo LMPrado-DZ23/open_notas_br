@@ -26,13 +26,21 @@ from datetime import datetime, timedelta, timezone
 from lxml import etree
 
 from app.core import xml_seguro
-from app.core.erro_seguro import cnpj_recebido
 from app.core.schemas import raiz_schemas
+from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import (
+    CnpjAlfanumericoNaoAceito,
+    exigir_cnpj_numerico,
+)
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, exigir_chave_numerica, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
 ORGAO_AMBIENTE_NACIONAL = "90"
+#: Leiaute vigente da manifestação: `e210200_v1.00.xsd` e irmãos do `PL_EventoManDest_v1.01`
+#: (`sources/oficiais/nfe/manifestacao-v1.01/`), com `TChNFe` e `TCnpj` ainda só numéricos.
+LEIAUTE = "da Manifestação do Destinatário (PL_EventoManDest_v1.01, eventos 2102xx v1.00)"
 
 TIPO_CONFIRMACAO = "210200"
 TIPO_CIENCIA = "210210"
@@ -54,6 +62,10 @@ MAXIMO_EVENTOS = 20
 
 class ErroManifestacao(ValueError):
     """Evento fora do leiaute ou combinação que o autorizador não aceita."""
+
+
+class ErroManifestacaoCnpjAlfa(ErroManifestacao):
+    """Chave ou CNPJ alfanumérico: o leiaute da manifestação ainda só aceita dígitos."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,10 +108,15 @@ def montar_evento(
     """Monta um `evento` (não assinado) da manifestação."""
     if tipo not in DESCRICOES:
         raise ErroManifestacao(f"tipo de evento inválido: {tipo!r} (aceitos {sorted(DESCRICOES)})")
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroManifestacao(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroManifestacao(f"CNPJ do destinatário precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
+    if not forma_chave(chave):
+        raise ErroManifestacao(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
+    # NT 2020.001 v1.60, P10/P11: o autor da manifestação é o CNPJ ou o CPF do destinatário.
+    tag_autor = tag_do_documento(cnpj, ErroManifestacao, "destinatário")
+    try:
+        exigir_chave_numerica(chave, leiaute=LEIAUTE)
+        exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ErroManifestacaoCnpjAlfa(str(erro)) from erro
     if not 1 <= sequencia <= 20:
         raise ErroManifestacao(f"sequência do evento vai de 1 a 20: {sequencia}")
     if ambiente not in {"1", "2"}:
@@ -121,7 +138,7 @@ def montar_evento(
     inf.set("Id", f"ID{tipo}{chave}{sequencia:02d}")
     etree.SubElement(inf, f"{{{NS}}}cOrgao").text = c_orgao or ORGAO_AMBIENTE_NACIONAL
     etree.SubElement(inf, f"{{{NS}}}tpAmb").text = ambiente
-    etree.SubElement(inf, f"{{{NS}}}CNPJ").text = cnpj
+    etree.SubElement(inf, f"{{{NS}}}{tag_autor}").text = cnpj
     etree.SubElement(inf, f"{{{NS}}}chNFe").text = chave
     etree.SubElement(inf, f"{{{NS}}}dhEvento").text = dh_evento or _agora()
     etree.SubElement(inf, f"{{{NS}}}tpEvento").text = tipo

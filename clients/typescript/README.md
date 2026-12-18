@@ -109,6 +109,17 @@ if (nota.autorizada) {
 | `consultarReciboNfe(recibo, uf, modelo?)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`); `modelo` "65" para a NFC-e |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
+## NFCom, NFAg e NFGás
+
+| Método | Rota | Quando usar |
+|---|---|---|
+| `emitirNfcom(pedido, chave)` | `POST /v1/nfcom/emitir` | transmitir; `Idempotency-Key` obrigatória, a mesma chave devolve o mesmo documento |
+| `emitirNfag(pedido, chave)` | `POST /v1/nfag/emitir` | idem |
+| `emitirNfgas(pedido, chave)` | `POST /v1/nfgas/emitir` | idem |
+
+A mesma chave com outro corpo é `409 IDEMPOTENCIA_CONFLITO`. Sem desfecho (`504`), consulte a chave de acesso que vem em
+`chave` antes de qualquer outra coisa.
+
 ## NFS-e: substituição e reconciliação
 
 | Método | Rota | Para quê |
@@ -170,8 +181,8 @@ para impedir que simulação seja lida como autorização.
 
 | Método | Rota | Quando usar |
 |---|---|---|
-| `gerarCte(pedido)` | `POST /v1/transportes/cte` | DACTE em PDF, sem transmitir |
-| `gerarMdfe(pedido)` | `POST /v1/transportes/mdfe` | DAMDFE em PDF, sem transmitir |
+| `gerarCte(pedido, idempotencyKey?)` | `POST /v1/transportes/cte` | XML do CT-e assinado, sem transmitir |
+| `gerarMdfe(pedido, idempotencyKey?)` | `POST /v1/transportes/mdfe` | XML do MDF-e assinado, sem transmitir |
 | `emitirCte(pedido)` | `POST /v1/transportes/cte/emitir` | transmitir o CT-e (`CTeTransmissaoIn`) |
 | `emitirMdfe(pedido)` | `POST /v1/transportes/mdfe/emitir` | transmitir o MDF-e (`MDFeTransmissaoIn`) |
 | `gerarCteOs(pedido)` | `POST /v1/transportes/cte-os` | XML do CT-e OS (modelo 67) assinado, sem transmitir (`CTeOSIn`) |

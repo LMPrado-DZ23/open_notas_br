@@ -117,15 +117,22 @@ def _nfse_catalogo(valor: str) -> None:
 PONTOS: list[tuple[str, Callable[[str], None]]] = [
     ("epec cnpj", _epec("cnpj")),
     ("epec dest_cnpj", _epec("dest_cnpj")),
-    ("dfe", _dfe),
     ("cte evento", _cte),
-    ("manifestação", _manifestacao),
-    ("evento nfe", _cancelamento),
     ("inutilização", _inutilizacao),
-    ("evento rtc", _evento_rtc),
     ("nfse pedido", _nfse_pedido),
     ("nfse catálogo", _nfse_catalogo),
 ]
+
+#: Campos que o leiaute deixa ser CNPJ **ou** CPF (lote do CNPJ alfanumérico e do emitente pessoa física): o autor do
+#: evento e da manifestação (`leiauteEvento_v1.00.xsd`, P10/P11) e o interessado da distribuição (A05/A06). CPF válido
+#: passa; o que não serve para nenhum dos dois é recusado, e a mensagem não devolve o valor.
+PONTOS_CNPJ_OU_CPF: list[tuple[str, Callable[[str], None]]] = [
+    ("dfe", _dfe),
+    ("manifestação", _manifestacao),
+    ("evento nfe", _cancelamento),
+    ("evento rtc", _evento_rtc),
+]
+CPF_DV_ERRADO = "12345678900"
 
 
 @pytest.mark.parametrize(("nome", "ponto"), PONTOS, ids=[p[0] for p in PONTOS])
@@ -144,6 +151,22 @@ def test_cpf_no_campo_de_cnpj_nao_volta_na_mensagem(
     assert CPF not in texto and CPF_SO_DIGITOS not in texto, "o CPF não pode voltar"
 
 
+@pytest.mark.parametrize(
+    ("nome", "ponto"), PONTOS_CNPJ_OU_CPF, ids=[p[0] for p in PONTOS_CNPJ_OU_CPF]
+)
+def test_campo_de_cnpj_ou_cpf_aceita_cpf_valido_e_nao_devolve_o_recusado(
+    nome: str, ponto: Callable[[str], None]
+) -> None:
+    ponto(CPF_SO_DIGITOS)  # CPF com DV certo: o leiaute aceita
+    for recusado, tamanho in ((CPF, "recebido com 14 posições"), (CPF_DV_ERRADO, None)):
+        with pytest.raises(Exception) as erro:  # cada ponto tem a sua exceção de domínio
+            ponto(recusado)
+        texto = str(erro.value)
+        assert recusado not in texto and CPF_SO_DIGITOS not in texto, (nome, "o valor não volta")
+        if tamanho:
+            assert tamanho in texto, nome
+
+
 class TestInteressadoDeOutraBase:
     """`cnpj`/`interessado` do pedido de consulta: o certificado ativo é 11222333000181; o recebido, outro."""
 
@@ -156,34 +179,39 @@ class TestInteressadoDeOutraBase:
 
         monkeypatch.setattr(modulo.certificados, "ativo", ativo)
 
-    async def _chamar(self, modulo: Any, nome: str, valor: str) -> str:
+    async def _chamar(self, modulo: Any, nome: str, valor: str, **extra: Any) -> str:
         from types import SimpleNamespace
 
         from app.core.catalogo_erros import ErroDeCliente
 
         with pytest.raises(ErroDeCliente) as erro:
-            await getattr(modulo, nome)(object(), SimpleNamespace(id=1), cnpj=valor)
+            await getattr(modulo, nome)(object(), SimpleNamespace(id=1), cnpj=valor, **extra)
         return erro.value.detalhe
 
     @pytest.mark.parametrize(
-        ("modulo", "funcao"),
+        ("modulo", "funcao", "extra"),
         [
-            ("app.api.v1.transportes_mdfe_nao_encerrados", "interessado_do_certificado"),
-            ("app.api.v2.recebidos", "_interessado"),
+            ("app.api.v1.transportes_mdfe_nao_encerrados", "interessado_do_certificado", {}),
+            # A distribuição recebe o motor do documento (NF-e, CT-e, MDF-e): o CPF do e-CPF só vale na NF-e.
+            ("app.api.v2.recebidos", "_interessado", {"motor": "nfe"}),
         ],
     )
     async def test_cpf_digitado_nao_volta_e_cnpj_bem_formado_de_outra_base_pode(
-        self, monkeypatch: pytest.MonkeyPatch, modulo: str, funcao: str
+        self, monkeypatch: pytest.MonkeyPatch, modulo: str, funcao: str, extra: dict[str, Any]
     ) -> None:
         import importlib
 
         alvo = importlib.import_module(modulo)
         self._certificado(monkeypatch, alvo)
+        if "motor" in extra:
+            from app.contrato_v2.modelos import ModeloV2
 
-        com_cpf = await self._chamar(alvo, funcao, CPF)
+            extra = {"motor": alvo.MOTORES[ModeloV2(extra["motor"])]}
+
+        com_cpf = await self._chamar(alvo, funcao, CPF, **extra)
         assert "recebido com 14 posições" in com_cpf and CPF not in com_cpf
 
-        outra_base = await self._chamar(alvo, funcao, "11444777000161")
+        outra_base = await self._chamar(alvo, funcao, "11444777000161", **extra)
         assert "11444777000161" in outra_base, (
             "CNPJ bem formado de outra base ajuda a achar o engano"
         )

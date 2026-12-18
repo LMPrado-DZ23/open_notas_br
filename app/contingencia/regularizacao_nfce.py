@@ -18,6 +18,10 @@ Regras, cada uma com a razão:
   (`exigir_escopo_de_emissao`, `exigir_producao_habilitada`); o item espera a maior espera;
 - **rejeitada não volta à fila**: rejeição é veredito; a correção é outro documento (a rota manual continua valendo).
 
+O envio em voo é marcado na linha como o da rota (`contingencia.EM_VOO`), e a reserva é a identidade do dono: a rota
+`/v1/contingencia/{chave}/transmitir` responde 409 enquanto o worker transmite, e o worker não envia nem grava recusa,
+dúvida ou espera numa linha que a rota assumiu.
+
 Ordem das travas na gravação, depois da rede: trava `contingencia:{chave}` (a mesma da rota de transmissão), linha,
 documento — a mesma ordem da rota, para não haver impasse entre as duas.
 """
@@ -134,7 +138,8 @@ async def _adiar(
     sessao: AsyncSession, tenant_id: uuid.UUID, chave: str, agora: datetime, motivo: str
 ) -> str:
     linha, _documento = await _reler(sessao, tenant_id, chave)
-    linha.proxima_tentativa = agora + espera(linha.tentativas)
+    if contingencia.e_dono(linha, agora + RESERVA):
+        linha.proxima_tentativa = agora + espera(linha.tentativas)
     await sessao.commit()
     logger.info("regularizacao_nfce_adiada", extra={"chave": chave, "motivo": motivo})
     return "adiadas"
@@ -219,7 +224,6 @@ async def _uma(
         await sessao.commit()
         return "bloqueadas"
     sem_desfecho = linha.status == STATUS_SEM_CONFIRMACAO
-    status_antes = linha.status
     uf, ambiente, assinado = linha.uf, linha.ambiente, documento.xml_assinado.encode("utf-8")
     # Reserva gravada: daqui em diante nada fica travado até a resposta.
     await sessao.commit()
@@ -252,7 +256,15 @@ async def _uma(
 
     # Antes da rede, a linha diz que há envio sem desfecho: se o worker cair, quem pegar o item consulta antes.
     linha, documento = await _reler(sessao, tenant_id, chave)
-    linha.status = STATUS_SEM_CONFIRMACAO
+    if await desfecho.sincronizar(
+        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+    ):
+        return "autorizadas"
+    if not contingencia.e_dono(linha, agora + RESERVA):
+        # A rota de transmissão assumiu a linha (ou já gravou o desfecho) enquanto o worker consultava.
+        await sessao.commit()
+        return "adiadas"
+    reservado = contingencia.reservar_envio(linha, ate=agora + RESERVA)
     linha.transmitido_em = agora
     await sessao.commit()
 
@@ -266,8 +278,9 @@ async def _uma(
     except (CircuitoAberto, ErroSefazDefinitivo) as exc:
         # Nada foi autorizado: circuito aberto não envia; SOAP Fault recusa o envelope. A linha volta ao que era.
         linha, _documento = await _reler(sessao, tenant_id, chave)
-        linha.status = status_antes
-        linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
+        if contingencia.e_dono(linha, reservado.dono):
+            contingencia.desfazer_envio(linha, reservado)
+            linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
         await sessao.commit()
         logger.info(
             "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
@@ -279,6 +292,9 @@ async def _uma(
             sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
         ):
             return "autorizadas"
+        if not contingencia.e_dono(linha, reservado.dono):
+            await sessao.commit()
+            return "adiadas"
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         documento.codigo_status = "SEM_CONF"
         linha.proxima_tentativa = agora + espera(linha.tentativas)
@@ -291,6 +307,9 @@ async def _uma(
         sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
     ):
         return "autorizadas"
+    if not (retorno.autorizada or contingencia.e_dono(linha, reservado.dono)):
+        await sessao.commit()
+        return "adiadas"
     await desfecho.gravar_retorno(
         sessao,
         ator=ATOR,
@@ -312,10 +331,21 @@ async def _anotar_falha(
     sessao: AsyncSession, linha_id: uuid.UUID, agora: datetime, exc: Exception
 ) -> None:
     linha = await sessao.scalar(
-        select(DocumentoContingencia).where(DocumentoContingencia.id == linha_id).with_for_update()
+        select(DocumentoContingencia)
+        .where(DocumentoContingencia.id == linha_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if linha is None:
         # O documento (e a linha, em cascata) saiu durante a rodada: não há o que anotar.
+        return
+    minha = contingencia.e_dono(linha, agora + RESERVA)
+    if not minha and (
+        contingencia.envio_vigente(linha)
+        or linha.status not in (STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)
+    ):
+        # A rota assumiu a linha ou gravou o desfecho: a falha do worker não escreve por cima.
+        await sessao.rollback()
         return
     # Frase estável com o tipo só: o texto da exceção pode trazer XML, chave ou documento, e o GET devolve o motivo.
     # O detalhe fica no log (`logger.exception` de quem chamou).

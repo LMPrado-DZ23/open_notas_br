@@ -516,12 +516,19 @@ class TestCnpjPrestadorNaConfig:
             TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="1122233300016")
 
     def test_recusa_sem_14_digitos(self) -> None:
-        """Comprido o bastante, mas sem 14 dígitos: é o validador que barra."""
+        """Comprido o bastante, mas fora da forma do CNPJ (DV com letra): é o validador que barra."""
         from app.tenants.schemas import TenantFiscalConfigIn
         from pydantic import ValidationError
 
-        with pytest.raises(ValidationError, match="14 dígitos"):
+        with pytest.raises(ValidationError, match="CNPJ deve ter 14 posições"):
             TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="abcdefghijklmn")
+
+    def test_aceita_alfanumerico_na_forma_canonica(self) -> None:
+        """CNPJ alfanumérico (NT 2025.001): letras nas 12 primeiras posições; minúscula e máscara normalizadas."""
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        dados = TenantFiscalConfigIn(municipio_ibge="3550308", cnpj_prestador="12.abc.345/01de-35")
+        assert dados.cnpj_prestador == "12ABC34501DE35"
 
     def test_ausente_e_permitido(self) -> None:
         from app.tenants.schemas import TenantFiscalConfigIn

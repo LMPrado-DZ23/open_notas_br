@@ -13,6 +13,8 @@
  *   reconciliação, recibo e DANFE;
  * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
  *   imprimir em contingência (`/v1/contingencia`);
+ * - BP-e modelo 63 (`/v1/bpe`): emitir (normal ou contingência off-line), consultar, status e eventos;
+ * - BP-e TM (`/v1/bpe-tm`) e BP-e TA (`/v1/bpe-ta`): as mesmas operações, com o leiaute e o serviço de cada uma;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -353,6 +355,8 @@ export type CodigoErro =
   | "CERTIFICADO_AUSENTE"
   | "CSC_AUSENTE"
   | "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+  | "CERTIFICADO_CPF_DIVERGENTE"
+  | "CNPJ_ALFANUMERICO_NAO_ACEITO"
   | "CERTIFICADO_VENCIDO"
   | "CERTIFICADO_AMBIGUO"
   | "CERTIFICADO_CADEIA_INVALIDA"
@@ -377,6 +381,9 @@ export type CodigoErro =
   | "DOCUMENTO_SEM_XML_AUTORIZADO"
   | "ENTREGA_NAO_ENCONTRADA"
   | "ESCOPO_INSUFICIENTE"
+  | "EMITENTE_CPF_NAO_CADASTRADO"
+  | "EMITENTE_CPF_NAO_SUPORTADO"
+  | "SERIE_DO_PRODUTOR_EM_USO"
   | "EVENTO_FORA_DO_PRAZO"
   | "EVENTO_INEXISTENTE_NO_MODELO"
   | "EVENTO_NAO_ENCONTRADO"
@@ -408,7 +415,197 @@ export type CodigoErro =
   | "EXPORTACAO_LIMITE"
   | "EXPORTACAO_NAO_CONCLUIDA"
   | "EXPORTACAO_EXPIRADA"
-  | "EXPORTACAO_FORA_DA_DELEGACAO";
+  | "EXPORTACAO_FORA_DA_DELEGACAO"
+  | "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
+  | "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
+  | "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
+  | "INTEGRA_CONTADOR_ENTRADA_INVALIDA"
+  | "INTEGRA_CONTADOR_ACESSO_NEGADO"
+  | "INTEGRA_CONTADOR_PROCURACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_RECUSA_SERPRO"
+  | "INTEGRA_CONTADOR_INACESSIVEL"
+  | "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+  | "INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA"
+  | "INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+  | "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
+  | "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
+  | "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
+  | "INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA"
+  | "INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO"
+  | "INTEGRA_CONTADOR_LIMITE_EXCEDIDO"
+  | "INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO"
+  | "INTEGRA_CONTADOR_TERMO_INVALIDO";
+
+/** Integra Contador (ADR 0042): ambiente do simulador em processo ou do gateway do Serpro. */
+export type AmbienteIntegra = "simulacao" | "producao";
+
+/** `CredencialOut` — só se está configurada e de qual contratante; o segredo nunca volta. */
+export interface CredencialIntegra {
+  configurada: boolean;
+  contratante_cnpj: string | null;
+  atualizada_em: string | null;
+}
+
+/** `ConsultaOut` — `dados` é o objeto oficial do serviço, decodificado. */
+export interface ConsultaIntegra {
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  resposta_sha256: string;
+}
+
+/** `OperacaoOut` — declaração ou guia, com a situação e a prova (corpo da Receita como chegou). */
+export interface OperacaoIntegra {
+  operacao_id: string;
+  situacao: "enviando" | "concluida" | "recusada" | "nao_enviada" | "indeterminada";
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  contribuinte: string;
+  periodo_apuracao: string | null;
+  numero_declaracao: string | null;
+  numero_das: string | null;
+  http_status: number | null;
+  codigo_erro: string | null;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  confirmado_em: string | null;
+  concluido_em: string | null;
+  prova: { sha256: string; corpo: string } | null;
+  aviso: string | null;
+}
+
+/**
+ * `DeclaracaoIn` do PGDAS-D. `declaracao` segue o objeto oficial (camelCase, sem `tipoDeclaracao`);
+ * `conferencia` tem `previa` (rbt12 e anexo por atividade) **ou** `valores` (por código de tributo).
+ * Para transmitir, `confirmacao` repete o CNPJ e o período.
+ */
+export interface DeclaracaoPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  periodo_apuracao: string;
+  tipo: "original" | "retificadora";
+  declaracao: Record<string, unknown>;
+  conferencia:
+    | { previa: { rbt12: string; anexos: Record<string, "I" | "II" | "III" | "IV" | "V"> } }
+    | { valores: { codigoTributo: number; valor: string }[] };
+  confirmacao?: { contribuinte: string; periodo_apuracao: string };
+}
+
+/** `DasIn` — DAS mensal, de cobrança, de processo ou avulso. */
+export interface DasPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  tipo: "mensal" | "cobranca" | "processo" | "avulso";
+  periodo_apuracao?: string;
+  data_consolidacao?: string;
+  numero_processo?: number;
+  tributos?: { codigo: number; valor: string; codMunicipio?: number; uf?: string }[];
+  prorrogacao_especial?: number;
+}
+
+/** `LimitesIn`/`LimitesOut` — teto de requisições e orçamento por janela em produção (D37, só o dono). */
+export interface LimitesIntegra {
+  janela: "dia" | "mes";
+  teto_requisicoes: number;
+  orcamento_centavos: number;
+  aviso_percentual?: number;
+}
+
+/** `ConsumoOut` — uso da janela atual; `preco_centavos` é o preço estimado por tipo de caminho. */
+export interface ConsumoIntegra {
+  configurado: boolean;
+  inicio_janela: string | null;
+  requisicoes: number;
+  custo_centavos: number;
+  teto_requisicoes: number | null;
+  orcamento_centavos: number | null;
+  aviso: string | null;
+  preco_centavos: Record<string, number>;
+}
+
+/**
+ * Pedido de serviço pelas rotas genéricas: `servico` é o idServico do catálogo e os demais campos são os do
+ * `dados` da página oficial (por exemplo `{ servico: "CONSULTAROPCAOREGIME103", anoCalendario: 2027 }`).
+ */
+export type PedidoServicoIntegra = { servico: string } & Record<string, unknown>;
+
+/** `ConsultaIn` — `autor` é o procurador (exige termo enviado antes). */
+export interface ConsultaServicoIntegra {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  autor?: string;
+  pedido: PedidoServicoIntegra;
+}
+
+/** `TransmissaoIn` — declaração ou opção; `confirmacao.referencia` repete o ano ou o período do pedido. */
+export interface TransmissaoIntegra extends ConsultaServicoIntegra {
+  confirmacao?: { contribuinte: string; referencia: string };
+}
+
+/** Modelos com motor no contrato v2; o que cada um faz está em `GET /v2/capacidades`. */
+export type ModeloV2 =
+  | "nfe"
+  | "nfce"
+  | "nfse-nacional"
+  | "cte"
+  | "cteos"
+  | "cte-simplificado"
+  | "mdfe"
+  | "nfcom"
+  | "nfag"
+  | "nfgas"
+  | "nf3e"
+  | "dce"
+  | "bpe"
+  | "bpe-tm"
+  | "bpe-ta";
+
+/** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
+export interface DocumentoV2 {
+  modelo: string;
+  referencia: string;
+  estado:
+    | "recebido"
+    | "processando"
+    | "autorizado"
+    | "rejeitado"
+    | "denegado"
+    | "em_contingencia"
+    | "cancelamento_pendente"
+    | "cancelado"
+    | "encerrado"
+    | "situacao_incerta"
+    | "erro_envio";
+  ja_existia: boolean;
+  ambiente: string;
+  autoridade: "sefaz" | "sefin_nacional" | "simulador";
+  numero: number | null;
+  serie: number | null;
+  chave: string | null;
+  /** Campo ausente é `null`. A NFS-e não tem `nProt`: traz `nNFSe` e `dhProc`. */
+  prova: Record<string, string | null>;
+  /** `cStat` e `xMotivo` literais da autoridade. */
+  rejeicao: Record<string, unknown> | null;
+  leiaute: Record<string, string>;
+  calculo: Record<string, unknown>;
+  substitui_referencia: string | null;
+  sequencia_aviso: number;
+}
+
+/** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */
+export interface EventoV2 {
+  tipo: string;
+  idempotencia: string;
+  estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+  ja_existia: boolean;
+  sequencia: number | null;
+  prova_evento: Record<string, string | null>;
+  rejeicao: Record<string, unknown> | null;
+}
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
@@ -548,7 +745,54 @@ export interface Problema {
   [extra: string]: unknown;
 }
 
-/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
+ * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
+export interface BPeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmitida depois por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** A consulta deu a situação 102 (substituição homologada, MOC BP-e §4.2): o bilhete não vale mais. */
+  substituido: boolean;
+  proxima_acao?: string | null;
+  /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
+  ja_existia?: boolean;
+}
+
+/** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
+export interface EventoBPeOut {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+}
+
+/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
+ * 2026.004 v1.02 §6). */
+export type TipoEventoBPe =
+  | "cancelamento"
+  | "nao_embarque"
+  | "alteracao_poltrona"
+  | "excesso_bagagem"
+  | "vinculacao_pagamento"
+  | "cancelamento_vinculacao"
+  | "fornecimento_nao_realizado";
+
+/** Variantes do modelo 63 com rota própria: BP-e TM (transporte metropolitano) e BP-e TA (transporte aéreo). */
+export type VarianteBPe = "bpe-tm" | "bpe-ta";
+
 /** Exportação de XML em lote (ADR 0025): o que pedir. Período pela data de emissão, com fuso. */
 export interface PedidoExportacao {
   inicio: string;
@@ -583,6 +827,7 @@ export interface Exportacao {
   expira_em?: string | null;
 }
 
+/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -839,9 +1084,15 @@ export interface Endereco {
 }
 
 export interface PedidoNfe {
-  emitente: Endereco & { cnpj: string; nome: string; ie: string; crt: string; telefone?: string };
+  /** Exatamente um entre `cnpj` (letras aceitas) e `cpf` (produtor rural, série 920 a 969). */
+  emitente: Endereco & { nome: string; ie: string; crt: string; telefone?: string } & (
+      | { cnpj: string; cpf?: never }
+      | { cpf: string; cnpj?: never }
+    );
   destinatario: Endereco & { documento: string; nome: string };
   itens: ItemPedidoNfe[];
+  /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
+  serie?: number;
   natureza_operacao?: string;
   modelo?: "55";
   ambiente?: "1" | "2";
@@ -947,6 +1198,133 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
+export interface EventoFisco {
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat?: string | null;
+  protocolo?: string | null;
+}
+
+/** `StatusNFComOut` — status do serviço da NFCom: 107 em operação, 108/109 paralisado. */
+export interface StatusNFComOut {
+  uf: string;
+  ambiente: string;
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  recebido_em?: string | null;
+  tempo_medio_s?: string | null;
+  retorno_previsto?: string | null;
+  observacao?: string | null;
+}
+
+/** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`; `cstat` é
+ * sempre o do autorizador. */
+export interface NFComOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** A consulta deu o documento por cancelado (cStat 101) sem o procEvento que prova: nem autorizado nem cancelado. */
+  situacao_incerta?: boolean;
+  /** O Fisco registrou 240140 (documento de substituição autorizado). */
+  substituida?: boolean;
+  /** Eventos de marcação do Fisco (§3.6.2 dos MOC) gravados com prova pela consulta. */
+  eventos_fisco?: EventoFisco[];
+  /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
+  sem_confirmacao?: boolean;
+  /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
+  /** Com `sem_confirmacao` (sem resposta ou duplicidade, 204 e 539): a rota que consulta a chave e decide. */
+  proxima_acao?: string | null;
+  contingencia?: Contingencia | null;
+  /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
+  ja_existia?: boolean;
+}
+
+/** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
+export type NFAgOut = NFComOut;
+
+/** `StatusNFAgOut` — status do serviço da NFAg (MOC NFAg §4.4): 107 em operação, 108/109 paralisado. */
+export interface StatusNFAg {
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  ambiente?: string | null;
+  tempo_medio?: string | null;
+  retorno_previsto?: string | null;
+  momento?: string | null;
+}
+
+/** `NFGasOut` — NFGás gravada (`/v1/nfgas`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
+export type NFGasOut = NFComOut;
+
+/** `StatusNFGas` — status do serviço da NFGás (MOC NFGas §4.4): o mesmo da NFAg. */
+export type StatusNFGas = StatusNFAg;
+
+/** `pgto` da vinculação de pagamento (NT 2026.001 v1.01 §3; `TPagamentoRTC`). */
+export interface PagamentoVinculado {
+  nPag: number;
+  idTransacao: string;
+  tpMeioPgto: string;
+  CNPJReceb: string;
+  CNPJBasePSP: string;
+}
+
+/** `EventoDCeOut` — cancelamento da DC-e (110111, o único evento dela). */
+export interface EventoDCe {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  /** `true` só com o `procEventoDCe` gravado: a duplicidade (573) sem prova não é aceite. */
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+  proxima_acao?: string | null;
+}
+
+/** `StatusDCeOut` — serviço do Ambiente Nacional da DCe (`GET /v1/dce/status`). */
+export interface StatusDCe {
+  autorizador: string;
+  ambiente: string;
+  cstat: string;
+  motivo: string | null;
+  em_operacao: boolean;
+  tempo_medio_s: number | null;
+  observacao: string | null;
+}
+
+/** `DCeOut` — DC-e gravada (`/v1/dce`): `autorizado` só com protocolo de 16 dígitos e `dceProc`; `cstat` é sempre
+ * o do autorizador. A DC-e é a declaração de conteúdo de quem NÃO é contribuinte do ICMS (não é documento de venda). */
+export interface DCeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmissão posterior por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /**
+   * Sem desfecho comprovado (inclusive SOAP Fault): consulte (`proxima_acao`) antes de reenviar. `cstat` vem nulo sem resposta válida e com o
+   * código do autorizador na duplicidade (451, 452 e 453) e no 101 sem o evento de cancelamento.
+   */
+  sem_confirmacao?: boolean;
+  proxima_acao?: string | null;
+}
+
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
 export interface CorrecaoTransporte {
   grupo: string;
@@ -979,6 +1357,36 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
+}
+
+export interface EventoNf3e {
+  tipo_evento: string;
+  sequencia: number;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  /** 135/134/136 com protocolo e `procEventoNF3e` validado no XSD. */
+  registrado: boolean;
+}
+
+/** `NF3eOut` — NF3e (modelo 66) gravada neste tenant (`/v1/nf3e`). */
+export interface Nf3e {
+  chave: string;
+  numero?: string | null;
+  serie?: string | null;
+  ambiente: string;
+  /** `contingencia`: emitida off-line (`tipo_emissao` 2), pendente de `POST /v1/contingencia/{chave}/transmitir`. */
+  situacao: "sem_confirmacao" | "autorizado" | "nao_autorizado" | "cancelado" | "contingencia";
+  /** `cStat` da autoridade; nunca um rótulo interno. */
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado_em?: string | null;
+  eventos: EventoNf3e[];
+  /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
+  proxima_acao?: string | null;
+  contingencia?: Contingencia | null;
 }
 
 export interface Opcoes {
@@ -1133,6 +1541,201 @@ export class ClienteNotas {
   removerAliquotaIbsCbs(ano: number): Promise<void> {
     return this.pedir<void>(`/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, {
       method: "DELETE",
+    });
+  }
+
+  /** `PUT /v1/me/integra-contador/credencial` — grava a credencial do contrato; o segredo nunca volta. */
+  gravarCredencialIntegra(dados: {
+    contratante_cnpj: string;
+    consumer_key: string;
+    consumer_secret: string;
+  }): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dados),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/credencial` */
+  credencialIntegra(): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial");
+  }
+
+  /** `DELETE /v1/me/integra-contador/credencial` */
+  apagarCredencialIntegra(): Promise<void> {
+    return this.pedir<void>("/v1/me/integra-contador/credencial", { method: "DELETE" });
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período. */
+  declaracoesPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    filtro: { ano_calendario: string } | { periodo_apuracao: string },
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, ...filtro });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/ultima` */
+  ultimaDeclaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    periodo_apuracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, periodo_apuracao });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes/ultima?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}` */
+  declaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_declaracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?${query}`,
+    );
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato` */
+  extratoDasPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_das: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?${query}`,
+    );
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir. */
+  calcularDeclaracaoPgdasd(pedido: DeclaracaoPgdasd): Promise<unknown> {
+    return this.pedir<unknown>("/v1/integra-contador/pgdasd/declaracoes/calculo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita. Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+   * `reconciliarOperacaoIntegra`, nunca outro envio.
+   */
+  declararPgdasd(pedido: DeclaracaoPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/declaracoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/das` — gera o DAS com idempotência. */
+  gerarDasPgdasd(pedido: DasPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/das", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/integra-contador/operacoes/{operacao_id}` */
+  operacaoIntegra(operacao_id: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}`,
+    );
+  }
+
+  /**
+   * `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia. Sem número
+   * novo no índice a operação continua aberta (`aviso`): ausência não prova que a Receita não recebeu.
+   * `liberarReenvio` é a decisão explícita de quem opera e só vale para operação `indeterminada`.
+   */
+  reconciliarOperacaoIntegra(operacao_id: string, liberarReenvio = false): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liberar_reenvio: liberarReenvio }),
+      },
+    );
+  }
+
+  /** `PUT /v1/me/integra-contador/limites` — teto e orçamento por janela; sem eles, produção não chama nada. */
+  gravarLimitesIntegra(limites: LimitesIntegra): Promise<LimitesIntegra & { configurado: boolean }> {
+    return this.pedir<LimitesIntegra & { configurado: boolean }>("/v1/me/integra-contador/limites", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(limites),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/limites` */
+  limitesIntegra(): Promise<Partial<LimitesIntegra> & { configurado: boolean }> {
+    return this.pedir<Partial<LimitesIntegra> & { configurado: boolean }>(
+      "/v1/me/integra-contador/limites",
+    );
+  }
+
+  /** `GET /v1/integra-contador/consumo` — consulte antes de gastar. */
+  consumoIntegra(): Promise<ConsumoIntegra> {
+    return this.pedir<ConsumoIntegra>("/v1/integra-contador/consumo");
+  }
+
+  /**
+   * `POST /v1/integra-contador/procuradores/termo` — envia o termo de autorização assinado pelo procurador
+   * (XML em base64, sem alteração); o token fica selado no tenant até a meia-noite do dia seguinte.
+   */
+  enviarTermoProcuradorIntegra(termo: {
+    ambiente: AmbienteIntegra;
+    procurador: string;
+    contribuinte: string;
+    xml_base64: string;
+  }): Promise<{ procurador: string; expira_em: string }> {
+    return this.pedir<{ procurador: string; expira_em: string }>(
+      "/v1/integra-contador/procuradores/termo",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(termo),
+      },
+    );
+  }
+
+  /** `POST /v1/integra-contador/consultas` — procurações, regime de apuração, DEFIS e demais leituras. */
+  consultarIntegra(pedido: ConsultaServicoIntegra): Promise<ConsultaIntegra> {
+    return this.pedir<ConsultaIntegra>("/v1/integra-contador/consultas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/transmissoes` — ato oficial (DEFIS, opção de regime). Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  transmitirIntegra(pedido: TransmissaoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/transmissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/emissoes` — DAS do MEI, CCMEI e DAS de excesso. A mesma `idempotencyKey`
+   * nunca gera outro documento; 504 pede `reconciliarOperacaoIntegra`.
+   */
+  emitirIntegra(pedido: ConsultaServicoIntegra, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/emissoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
     });
   }
 
@@ -1332,8 +1935,10 @@ export class ClienteNotas {
   /**
    * `POST /v1/nfe/emitir` — transmite de verdade.
    *
-   * Exige chave com escopo explícito e `Idempotency-Key`. Repetir a **mesma** chave devolve o mesmo
-   * documento (`ja_existia: true`), então o retry do lado do cliente é seguro apenas com a chave repetida.
+   * Exige chave com escopo explícito e `Idempotency-Key`. Repetir a **mesma** chave com o **mesmo pedido** devolve o
+   * mesmo documento (`ja_existia: true`), então o retry do lado do cliente é seguro apenas com a chave repetida.
+   * A mesma chave com outro pedido, ou usada por outro tipo de documento, é 409 `IDEMPOTENCIA_CONFLITO` (nada é
+   * emitido): uma venda nova precisa de chave nova.
    */
   emitirNfe(pedido: PedidoNfe, idempotencyKey: string): Promise<NfeEmitida> {
     return this.pedir<NfeEmitida>("/v1/nfe/emitir", {
@@ -1587,11 +2192,17 @@ export class ClienteNotas {
    * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
    * `tipo_emissao` 2 off-line com `contingencia` (dhCont/xJust) ou 7/8 na SVC da UF; o CT-e OS também). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCte(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1606,11 +2217,17 @@ export class ClienteNotas {
    * `ufs_percurso`, `seguros` e `produto_predominante`, exigidos pelo MOC conforme o tipo.
    * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir; SOAP Fault do autorizador é 502
    * `AUTORIZADOR_RECUSOU` (não retentável).
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirMdfe(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1620,11 +2237,17 @@ export class ClienteNotas {
    *
    * O corpo é o `CTeSimplificadoTransmissaoIn` do OpenAPI. Depois de emitido é um CT-e: consulta, eventos e DACTE
    * são os do CT-e.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCteSimplificado(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCteSimplificado(
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte-simplificado/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...{ "Idempotency-Key": idempotencyKey } },
       body: JSON.stringify(pedido),
     });
   }
@@ -1633,11 +2256,18 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, sem transmitir.
    *
    * O corpo é o `CTeSimplificadoIn` do OpenAPI.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCteSimplificado(pedido: Record<string, unknown>): Promise<string> {
+  async gerarCteSimplificado(pedido: Record<string, unknown>, idempotencyKey: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-simplificado`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -1656,11 +2286,17 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (modelo 67).
    *
    * O corpo é o `CTeOSTransmissaoIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCteOs(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCteOs(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte-os/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1669,11 +2305,18 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, sem transmitir.
    *
    * O corpo é o `CTeOSIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCteOs(pedido: Record<string, unknown>): Promise<string> {
+  async gerarCteOs(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-os`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -1744,6 +2387,51 @@ export class ClienteNotas {
         body: JSON.stringify({ correcoes, ambiente }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/nf3e/emitir` — emite a NF3e (modelo 66): numera, confere, assina, valida no XSD e transmite.
+   *
+   * O corpo é o `NF3eEmissaoIn` do OpenAPI (tributos prontos em `_cents`/`_ppm`). Exige `Idempotency-Key`: repetir a
+   * **mesma** chave devolve a NF3e já gravada, sem novo envio.
+   */
+  emitirNf3e(pedido: Record<string, unknown>, idempotencyKey: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>("/v1/nf3e/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nf3e/{chave}` — situação da NF3e gravada neste tenant, com os eventos. */
+  obterNf3e(chave: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}`);
+  }
+
+  /** `GET /v1/nf3e/{chave}/xml` — `nf3eProc` quando autorizada; a NF3e assinada quando não. */
+  async xmlNf3e(chave: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v1/nf3e/${encodeURIComponent(chave)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado. */
+  async pdfNf3e(chave: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(`/v1/nf3e/${encodeURIComponent(chave)}/pdf`);
+    return resposta.arrayBuffer();
+  }
+
+  /** `POST /v1/nf3e/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia. */
+  consultarNf3e(chave: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/nf3e/{chave}/cancelar` — evento 110111 (cancelamento da NF3e). */
+  cancelarNf3e(chave: string, justificativa: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
   }
 
   /** `POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e. */
@@ -1955,6 +2643,225 @@ export class ClienteNotas {
         body: JSON.stringify({ justificativa }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/nfcom/emitir` — NFCom (modelo 62): confere, numera, gera, assina e transmite.
+   *
+   * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). `Idempotency-Key`
+   * obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo documento (`ja_existia`). Com `tipo_emissao: "2"` e
+   * `contingencia: {dh_cont, justificativa}` a NFCom sai off-line (MOC §11), sem transmitir: depois,
+   * `transmitirContingencia(chave)` até o fim do primeiro dia útil seguinte.
+   */
+  emitirNfcom(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFComOut> {
+    return this.pedir<NFComOut>("/v1/nfcom/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/consultar` — consulta a NFCom no autorizador e completa a prova. */
+  consultarNfcom(chave: string): Promise<NFComOut> {
+    return this.pedir<NFComOut>(`/v1/nfcom/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar` — evento 110111 (único evento do emitente da NFCom). */
+  cancelarNfcom(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `GET /v1/nfcom/status-servico` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
+  statusNfcom(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFComOut> {
+    const consulta = `uf=${encodeURIComponent(uf)}&ambiente=${encodeURIComponent(ambiente)}`;
+    return this.pedir<StatusNFComOut>(`/v1/nfcom/status-servico?${consulta}`, { method: "GET" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/vincular-pagamento` — evento 110300 (NT NFCom 2026.001 v1.01 §3). */
+  vincularPagamentoNfcom(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar-vinculacao` — evento 110301 (NT NFCom 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfcom(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/nfag/emitir` — NFAg (modelo 75): confere, numera, gera, assina e transmite (ou, com
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFAg §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
+   */
+  emitirNfag(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFAgOut> {
+    return this.pedir<NFAgOut>("/v1/nfag/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/consultar` — consulta a NFAg no autorizador e completa a prova. */
+  consultarNfag(chave: string): Promise<NFAgOut> {
+    return this.pedir<NFAgOut>(`/v1/nfag/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfag/status-servico` — status do serviço de autorização da NFAg na UF. */
+  statusNfag(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFAg> {
+    const consulta = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusNFAg>(`/v1/nfag/status-servico?${consulta.toString()}`);
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar` — evento 110111. */
+  cancelarNfag(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/vincular-pagamento` — evento 110300 (NT 2026.001 v1.01 §3). */
+  vincularPagamentoNfag(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfag(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/nfgas/emitir` — NFGás (modelo 76): confere, numera, gera, assina e transmite (ou, com
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFGas §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
+   */
+  emitirNfgas(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>("/v1/nfgas/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/consultar` — consulta a NFGás no autorizador e completa a prova. */
+  consultarNfgas(chave: string): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>(`/v1/nfgas/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfgas/status-servico` — status do serviço de autorização da NFGás na UF. */
+  statusNfgas(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFGas> {
+    const consulta = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusNFGas>(`/v1/nfgas/status-servico?${consulta.toString()}`);
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar` — evento 110111. */
+  cancelarNfgas(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/vincular-pagamento` — evento 110300 (NT 2026.001 v1.01 §3). */
+  vincularPagamentoNfgas(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfgas(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/dce/emitir` — DC-e (modelo 99): confere, numera, gera, assina e transmite (ou, com
+   * `contingencia_offline`, gera sem transmitir).
+   *
+   * O corpo é o `DCeEmitirIn` do OpenAPI (`emissor` + `documento` com as tags do leiaute e sufixo `_cents`/`_dec`;
+   * `documento.emit.condicao` declara o enquadramento do remetente, regra C02-30). Exige `Idempotency-Key`: repetir
+   * a **mesma** chave devolve a DC-e já gravada, sem novo envio.
+   */
+  emitirDce(pedido: Record<string, unknown>, idempotencyKey: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>("/v1/dce/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML. */
+  async gerarDce(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.obterBruto("/v1/dce", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF. */
+  statusDce(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusDCe> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusDCe>(`/v1/dce/status?${parametros.toString()}`);
+  }
+
+  /** `GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador. */
+  obterDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}`);
+  }
+
+  /** `GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização). */
+  async xmlDce(chave: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v1/dce/${encodeURIComponent(chave)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/{chave}/dace` — DACE em PDF, gerada do XML guardado. */
+  async daceDce(chave: string, modelo: "completa" | "resumida" = "completa"): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v1/dce/${encodeURIComponent(chave)}/dace?modelo=${modelo}`,
+    );
+    return resposta.arrayBuffer();
+  }
+
+  /** `POST /v1/dce/{chave}/consultar` — consulta a DC-e no autorizador e completa a prova. */
+  consultarDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único da DC-e); `aceito` só com o `procEventoDCe` gravado. */
+  cancelarDce(chave: string, justificativa: string): Promise<EventoDCe> {
+    return this.pedir<EventoDCe>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
   }
 
   /**
@@ -2390,14 +3297,21 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/transportes/cte` — gera o CT-e (DACTE) em PDF, sem transmitir.
+   * `POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), sem transmitir.
    *
    * O corpo é o `CTeIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número; com
+   * outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCte(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  async gerarCte(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2409,14 +3323,18 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
-  /** `POST /v1/transportes/mdfe` — gera o MDF-e (DAMDFE) em PDF, sem transmitir. */
-  async gerarMdfe(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  /** `POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), sem transmitir. `idempotencyKey` é opcional. */
+  async gerarMdfe(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/mdfe`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2428,7 +3346,7 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
   /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */
@@ -2524,6 +3442,92 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
+   * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
+   * `estado` e `rejeicao`.
+   */
+  emitirV2(
+    modelo: ModeloV2,
+    pedido: { referencia: string } & Record<string, unknown>,
+  ): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": pedido.referencia },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}` — estado com a prova, sem ir à autoridade. */
+  documentoV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/reconsultar` — pergunta à autoridade; nunca reenvia. */
+  reconsultarV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/reconsultar`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — o XML com a prova; sem ela é 409. */
+  async xmlV2(modelo: ModeloV2, referencia: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do modelo. */
+  async pdfV2(modelo: ModeloV2, referencia: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf`);
+    return resposta.arrayBuffer();
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento... (os tipos
+   * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia.
+   */
+  pedirEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    evento: { tipo: string; idempotencia: string; dados?: Record<string, unknown> },
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(evento),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos` — linha do tempo, com prova e recusas. */
+  eventosV2(modelo: ModeloV2, referencia: string): Promise<EventoV2[]> {
+    return this.pedir<EventoV2[]>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — decide o evento incerto. */
+  reconsultarEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    idempotencia: string,
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo. */
+  async xmlEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    tipo: string,
+    sequencia = 1,
+  ): Promise<string> {
+    const resposta = await this.obterBruto(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml`,
+    );
+    return resposta.text();
   }
 
   /**
@@ -2682,6 +3686,23 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/bpe/emitir` — BP-e (modelo 63): confere, numera, gera, assina e transmite; com `contingencia`
+   * (dhCont e xJust), gera off-line e não transmite.
+   *
+   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). A `Idempotency-Key` (8 a 120
+   * caracteres) é obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia:
+   * true`) sem reenviar, e a mesma chave com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de uma queda
+   * (`AUTORIZADOR_INACESSIVEL`), consulte o bilhete antes de repetir. Estado com prova: `POST /v2/bpe/documentos`.
+   */
+  emitirBpe(pedido: Record<string, unknown>, idempotencyKey: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>("/v1/bpe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
    * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
    */
@@ -2691,6 +3712,64 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /** `POST /v1/bpe/{chave}/consultar` — consulta o BP-e no autorizador e completa a prova. */
+  consultarBpe(chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona, excesso de bagagem,
+   * vinculação do pagamento (e o cancelamento dela) ou fornecimento não realizado. */
+  eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /**
+   * `POST /v1/bpe-tm/emitir` e `POST /v1/bpe-ta/emitir` — BP-e TM ou TA: confere, numera (a numeração é a do BP-e
+   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI; a
+   * `Idempotency-Key` é obrigatória e se comporta como em `emitirBpe`.
+   */
+  emitirBpeVariante(
+    variante: VarianteBPe,
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/emitir`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/consultar` e `POST /v1/bpe-ta/{chave}/consultar`. */
+  consultarBpeVariante(variante: VarianteBPe, chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/eventos` e `POST /v1/bpe-ta/{chave}/eventos`: o TM aceita cancelamento e vinculação do
+   * pagamento; o TA, cancelamento, não embarque, fornecimento não realizado e vinculação do pagamento. */
+  eventoBpeVariante(
+    variante: VarianteBPe,
+    chave: string,
+    tipo: TipoEventoBPe,
+    dados: Record<string, unknown>,
+  ): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /** `GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (BPeStatusServico). */
+  statusBpe(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<Record<string, unknown>> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir(`/v1/bpe/status?${parametros.toString()}`);
   }
 
   /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
@@ -2726,8 +3805,11 @@ export class ClienteNotas {
     return parametros.toString() ? `?${parametros.toString()}` : "";
   }
 
-  private async obterBruto(caminho: string): Promise<Response> {
-    const resposta = await this.http(`${this.baseUrl}${caminho}`, { headers: this.cabecalhos() });
+  private async obterBruto(caminho: string, init: RequestInit = {}): Promise<Response> {
+    const resposta = await this.http(`${this.baseUrl}${caminho}`, {
+      ...init,
+      headers: { ...this.cabecalhos(), ...(init.headers as Record<string, string> | undefined) },
+    });
     if (!resposta.ok) {
       const problema = (await resposta.json().catch(() => ({
         status: resposta.status,
@@ -2760,7 +3842,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 240 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 448 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -2810,6 +3892,131 @@ export class Rotas {
   /** `POST /v1/apuracoes/{apuracao_id}/guia` — Gera a guia **simulada** da apuração (recusada em produção) */
   postV1ApuracoesPorApuracaoIdGuia(apuracao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/apuracoes/${encodeURIComponent(apuracao_id)}/guia`, opcoes);
+  }
+
+  /** `POST /v1/bpe` — Gera e assina um BP-e em homologação (não transmite) */
+  postV1Bpe(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe`, opcoes);
+  }
+
+  /** `POST /v1/bpe-ta` — Gera e assina um BP-e TA em homologação (não transmite) */
+  postV1BpeTa(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-ta`, opcoes);
+  }
+
+  /** `POST /v1/bpe-ta/emitir` — Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1BpeTaEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-ta/emitir`, opcoes);
+  }
+
+  /** `GET /v1/bpe-ta/{chave}` — Situação gravada do BP-e TA */
+  getV1BpeTaPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-ta/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/bpe-ta/{chave}/consultar` — Consulta a situação do BP-e TA no autorizador e completa a prova */
+  postV1BpeTaPorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-ta/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/bpe-ta/{chave}/dabpe` — DABPE em PDF (Anexo II do MOC); sem protocolo, com a marca de sem valor fiscal */
+  getV1BpeTaPorChaveDabpe(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-ta/${encodeURIComponent(chave)}/dabpe`, opcoes);
+  }
+
+  /** `GET /v1/bpe-ta/{chave}/eventos` — Eventos do BP-e TA gravados aqui, com a prova (procEventoBPe) quando houver */
+  getV1BpeTaPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-ta/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `POST /v1/bpe-ta/{chave}/eventos` — Registra evento do BP-e TA (ajuste_bpe_ta, cancelamento, cancelamento_confirmacao_embarque, cancelamento_vinculacao, confirmacao_embarque, fornecimento_nao_realizado, nao_embarque, vinculacao_pagamento) e grava o procEventoBPe */
+  postV1BpeTaPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-ta/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `GET /v1/bpe-ta/{chave}/protocolo` — protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado) */
+  getV1BpeTaPorChaveProtocolo(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-ta/${encodeURIComponent(chave)}/protocolo`, opcoes);
+  }
+
+  /** `GET /v1/bpe-ta/{chave}/xml-assinado` — BPeTA assinado, como foi transmitido */
+  getV1BpeTaPorChaveXmlAssinado(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-ta/${encodeURIComponent(chave)}/xml-assinado`, opcoes);
+  }
+
+  /** `POST /v1/bpe-tm` — Gera e assina um BP-e TM em homologação (não transmite) */
+  postV1BpeTm(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-tm`, opcoes);
+  }
+
+  /** `POST /v1/bpe-tm/emitir` — Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1BpeTmEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-tm/emitir`, opcoes);
+  }
+
+  /** `GET /v1/bpe-tm/{chave}` — Situação gravada do BP-e TM */
+  getV1BpeTmPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-tm/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/consultar` — Consulta a situação do BP-e TM no autorizador e completa a prova */
+  postV1BpeTmPorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-tm/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/bpe-tm/{chave}/eventos` — Eventos do BP-e TM gravados aqui, com a prova (procEventoBPe) quando houver */
+  getV1BpeTmPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-tm/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/eventos` — Registra evento do BP-e TM (cancelamento, cancelamento_vinculacao, vinculacao_pagamento) e grava o procEventoBPe */
+  postV1BpeTmPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe-tm/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `GET /v1/bpe-tm/{chave}/xml` — XML autorizado do BP-e TM com o protocolo (bpeTMProc) */
+  getV1BpeTmPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe-tm/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
+  /** `POST /v1/bpe/emitir` — Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1BpeEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe/emitir`, opcoes);
+  }
+
+  /** `GET /v1/bpe/status` — Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3) */
+  getV1BpeStatus(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe/status`, opcoes);
+  }
+
+  /** `GET /v1/bpe/{chave}` — Situação gravada do BP-e (sem ir ao autorizador) */
+  getV1BpePorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/bpe/{chave}/consultar` — Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos) */
+  postV1BpePorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/bpe/{chave}/dabpe` — DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência) */
+  getV1BpePorChaveDabpe(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe/${encodeURIComponent(chave)}/dabpe`, opcoes);
+  }
+
+  /** `GET /v1/bpe/{chave}/eventos` — Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver */
+  getV1BpePorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `POST /v1/bpe/{chave}/eventos` — Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe */
+  postV1BpePorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/bpe/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `GET /v1/bpe/{chave}/xml` — XML autorizado com o protocolo (bpeProc) */
+  getV1BpePorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/bpe/${encodeURIComponent(chave)}/xml`, opcoes);
   }
 
   /** `GET /v1/cadastro/credenciamento` — Lista as UFs com roteiro próprio e o estado de cada uma */
@@ -2967,7 +4174,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/contingencia/${encodeURIComponent(chave)}/epec`, opcoes);
   }
 
-  /** `GET /v1/contingencia/{chave}/representacao` — DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência */
+  /** `GET /v1/contingencia/{chave}/representacao` — DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas ou DABPE do documento em contingência */
   getV1ContingenciaPorChaveRepresentacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/contingencia/${encodeURIComponent(chave)}/representacao`, opcoes);
   }
@@ -2990,6 +4197,46 @@ export class Rotas {
   /** `DELETE /v1/credenciais-municipais/{codigo_ibge}` — Desativar */
   deleteV1CredenciaisMunicipaisPorCodigoIbge(codigo_ibge: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("DELETE", `/v1/credenciais-municipais/${encodeURIComponent(codigo_ibge)}`, opcoes);
+  }
+
+  /** `POST /v1/dce` — Gera e assina uma DC-e em homologação (não transmite) */
+  postV1Dce(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/dce`, opcoes);
+  }
+
+  /** `POST /v1/dce/emitir` — Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1DceEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/dce/emitir`, opcoes);
+  }
+
+  /** `GET /v1/dce/status` — Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco) */
+  getV1DceStatus(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/dce/status`, opcoes);
+  }
+
+  /** `GET /v1/dce/{chave}` — Situação gravada da DC-e (sem ir ao autorizador) */
+  getV1DcePorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/dce/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/dce/{chave}/cancelar` — Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe */
+  postV1DcePorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/dce/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/dce/{chave}/consultar` — Consulta a situação no autorizador e completa a prova (protocolo, cancelamento) */
+  postV1DcePorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/dce/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/dce/{chave}/dace` — DACE em PDF (completa ou resumida); sem protocolo, com a marca de sem valor fiscal ou de contingência */
+  getV1DcePorChaveDace(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/dce/${encodeURIComponent(chave)}/dace`, opcoes);
+  }
+
+  /** `GET /v1/dce/{chave}/xml` — XML autorizado com o protocolo (dceProc) */
+  getV1DcePorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/dce/${encodeURIComponent(chave)}/xml`, opcoes);
   }
 
   /** `GET /v1/emissoes` — Lista as emissões do tenant */
@@ -3127,6 +4374,76 @@ export class Rotas {
     return this.#chamar("GET", `/v1/health/live`, opcoes);
   }
 
+  /** `POST /v1/integra-contador/consultas` — Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...) */
+  postV1IntegraContadorConsultas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/consultas`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/consumo` — Consumo da janela atual contra o teto e o orçamento (consulte antes de gastar) */
+  getV1IntegraContadorConsumo(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/consumo`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/emissoes` — Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova */
+  postV1IntegraContadorEmissoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/emissoes`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/operacoes/{operacao_id}` — Situação e prova de uma declaração ou guia */
+  getV1IntegraContadorOperacoesPorOperacaoId(operacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — Decide a operação sem desfecho consultando a Receita; nunca reenvia */
+  postV1IntegraContadorOperacoesPorOperacaoIdReconciliar(operacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/das` — Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova */
+  postV1IntegraContadorPgdasdDas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/pgdasd/das`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato` — Extrato do DAS, em PDF base64 (CONSEXTRATO16) */
+  getV1IntegraContadorPgdasdDasPorNumeroDasExtrato(numero_das: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes` — Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13) */
+  getV1IntegraContadorPgdasdDeclaracoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/pgdasd/declaracoes`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/declaracoes` — Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência */
+  postV1IntegraContadorPgdasdDeclaracoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/pgdasd/declaracoes`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/declaracoes/calculo` — Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false) */
+  postV1IntegraContadorPgdasdDeclaracoesCalculo(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/pgdasd/declaracoes/calculo`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/ultima` — Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14) */
+  getV1IntegraContadorPgdasdDeclaracoesUltima(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/pgdasd/declaracoes/ultima`, opcoes);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}` — Declaração e recibo pelo número, em PDF base64 (CONSDECREC15) */
+  getV1IntegraContadorPgdasdDeclaracoesPorNumeroDeclaracao(numero_declaracao: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/procuradores/termo` — Envia o termo de autorização do procurador (ENVIOXMLASSINADO81) e guarda o token selado */
+  postV1IntegraContadorProcuradoresTermo(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/procuradores/termo`, opcoes);
+  }
+
+  /** `POST /v1/integra-contador/transmissoes` — Transmite declaração ou opção (DEFIS, regime, DASN-SIMEI, benefício do MEI) com confirmação */
+  postV1IntegraContadorTransmissoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integra-contador/transmissoes`, opcoes);
+  }
+
   /** `POST /v1/integracoes/brizu/atendimentos` — Brizu: atendimento pago vira NFS-e */
   postV1IntegracoesBrizuAtendimentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/integracoes/brizu/atendimentos`, opcoes);
@@ -3217,6 +4534,46 @@ export class Rotas {
     return this.#chamar("GET", `/v1/me/exportacao`, opcoes);
   }
 
+  /** `GET /v1/me/integra-contador/credencial` — Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo) */
+  getV1MeIntegraContadorCredencial(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/integra-contador/credencial`, opcoes);
+  }
+
+  /** `PUT /v1/me/integra-contador/credencial` — Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam */
+  putV1MeIntegraContadorCredencial(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/integra-contador/credencial`, opcoes);
+  }
+
+  /** `DELETE /v1/me/integra-contador/credencial` — Apaga a credencial do Integra Contador; idempotente */
+  deleteV1MeIntegraContadorCredencial(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/integra-contador/credencial`, opcoes);
+  }
+
+  /** `GET /v1/me/integra-contador/limites` — Teto e orçamento do Integra Contador definidos pelo dono */
+  getV1MeIntegraContadorLimites(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/integra-contador/limites`, opcoes);
+  }
+
+  /** `PUT /v1/me/integra-contador/limites` — Define o teto de requisições e o orçamento do Integra Contador em produção (D37, só o dono) */
+  putV1MeIntegraContadorLimites(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/integra-contador/limites`, opcoes);
+  }
+
+  /** `GET /v1/me/produtores-rurais` — Séries de emitente pessoa física do tenant */
+  getV1MeProdutoresRurais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/produtores-rurais`, opcoes);
+  }
+
+  /** `PUT /v1/me/produtores-rurais/{serie}` — Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor) */
+  putV1MeProdutoresRuraisPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/produtores-rurais/${encodeURIComponent(serie)}`, opcoes);
+  }
+
+  /** `DELETE /v1/me/produtores-rurais/{serie}` — Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente */
+  deleteV1MeProdutoresRuraisPorSerie(serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/produtores-rurais/${encodeURIComponent(serie)}`, opcoes);
+  }
+
   /** `GET /v1/me/regras-documento` — Regras de documento do tenant, em ordem */
   getV1MeRegrasDocumento(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/me/regras-documento`, opcoes);
@@ -3297,6 +4654,86 @@ export class Rotas {
     return this.#chamar("GET", `/v1/municipios/${encodeURIComponent(codigo_ibge)}`, opcoes);
   }
 
+  /** `POST /v1/nf3e/emitir` — Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova */
+  postV1Nf3eEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nf3e/emitir`, opcoes);
+  }
+
+  /** `GET /v1/nf3e/{chave}` — Situação da NF3e gravada neste tenant */
+  getV1Nf3ePorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nf3e/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/nf3e/{chave}/cancelar` — Cancela a NF3e autorizada (evento 110111) */
+  postV1Nf3ePorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nf3e/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/nf3e/{chave}/consultar` — Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia */
+  postV1Nf3ePorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nf3e/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal) */
+  getV1Nf3ePorChavePdf(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nf3e/${encodeURIComponent(chave)}/pdf`, opcoes);
+  }
+
+  /** `GET /v1/nf3e/{chave}/xml` — XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não) */
+  getV1Nf3ePorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nf3e/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
+  /** `POST /v1/nfag` — Gera e assina uma NFAg em homologação (não transmite) */
+  postV1Nfag(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag`, opcoes);
+  }
+
+  /** `POST /v1/nfag/emitir` — Emite NFAg: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1NfagEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag/emitir`, opcoes);
+  }
+
+  /** `GET /v1/nfag/status-servico` — Status do serviço de autorização da NFAg na UF (NFAgStatusServico, MOC §4.4) */
+  getV1NfagStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfag/status-servico`, opcoes);
+  }
+
+  /** `GET /v1/nfag/{chave}` — Situação gravada da NFAg (sem ir ao autorizador) */
+  getV1NfagPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfag/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar` — Cancela a NFAg (evento 110111, sequência 1) e grava o procEventoNFAg */
+  postV1NfagPorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/nfag/{chave}/cancelar-vinculacao` — Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4) */
+  postV1NfagPorChaveCancelarVinculacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag/${encodeURIComponent(chave)}/cancelar-vinculacao`, opcoes);
+  }
+
+  /** `POST /v1/nfag/{chave}/consultar` — Consulta a situação no autorizador e completa a prova (protocolo, cancelamento) */
+  postV1NfagPorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/nfag/{chave}/danfag` — DANFAG em PDF; sem protocolo, com a marca de sem valor fiscal */
+  getV1NfagPorChaveDanfag(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfag/${encodeURIComponent(chave)}/danfag`, opcoes);
+  }
+
+  /** `POST /v1/nfag/{chave}/vincular-pagamento` — Vincula pagamentos à NFAg autorizada (evento 110300, NT 2026.001 v1.01 §3) */
+  postV1NfagPorChaveVincularPagamento(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfag/${encodeURIComponent(chave)}/vincular-pagamento`, opcoes);
+  }
+
+  /** `GET /v1/nfag/{chave}/xml` — XML autorizado com o protocolo (nfagProc) */
+  getV1NfagPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfag/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
   /** `POST /v1/nfce/emitir` — Emite NFC-e modelo 65 usando transporte injetável */
   postV1NfceEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/nfce/emitir`, opcoes);
@@ -3375,6 +4812,56 @@ export class Rotas {
   /** `GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada) */
   getV1NfcePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/situacao`, opcoes);
+  }
+
+  /** `POST /v1/nfcom` — Gera e assina uma NFCom em homologação (não transmite) */
+  postV1Nfcom(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom`, opcoes);
+  }
+
+  /** `POST /v1/nfcom/emitir` — Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1NfcomEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom/emitir`, opcoes);
+  }
+
+  /** `GET /v1/nfcom/status-servico` — Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite) */
+  getV1NfcomStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfcom/status-servico`, opcoes);
+  }
+
+  /** `GET /v1/nfcom/{chave}` — Situação gravada da NFCom (sem ir ao autorizador) */
+  getV1NfcomPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfcom/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar` — Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom */
+  postV1NfcomPorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar-vinculacao` — Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4) */
+  postV1NfcomPorChaveCancelarVinculacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom/${encodeURIComponent(chave)}/cancelar-vinculacao`, opcoes);
+  }
+
+  /** `POST /v1/nfcom/{chave}/consultar` — Consulta a situação no autorizador e completa a prova (protocolo, cancelamento) */
+  postV1NfcomPorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/nfcom/{chave}/danfecom` — DANFE-COM em PDF; sem protocolo, com a marca de sem valor fiscal */
+  getV1NfcomPorChaveDanfecom(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfcom/${encodeURIComponent(chave)}/danfecom`, opcoes);
+  }
+
+  /** `POST /v1/nfcom/{chave}/vincular-pagamento` — Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3) */
+  postV1NfcomPorChaveVincularPagamento(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfcom/${encodeURIComponent(chave)}/vincular-pagamento`, opcoes);
+  }
+
+  /** `GET /v1/nfcom/{chave}/xml` — XML autorizado com o protocolo (nfcomProc) */
+  getV1NfcomPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfcom/${encodeURIComponent(chave)}/xml`, opcoes);
   }
 
   /** `POST /v1/nfe/dfe/consultar` — Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou */
@@ -3465,6 +4952,56 @@ export class Rotas {
   /** `GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada) */
   getV1NfePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/situacao`, opcoes);
+  }
+
+  /** `POST /v1/nfgas` — Gera e assina uma NFGás em homologação (não transmite) */
+  postV1Nfgas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas`, opcoes);
+  }
+
+  /** `POST /v1/nfgas/emitir` — Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo */
+  postV1NfgasEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas/emitir`, opcoes);
+  }
+
+  /** `GET /v1/nfgas/status-servico` — Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4) */
+  getV1NfgasStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfgas/status-servico`, opcoes);
+  }
+
+  /** `GET /v1/nfgas/{chave}` — Situação gravada da NFGás (sem ir ao autorizador) */
+  getV1NfgasPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfgas/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar` — Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas */
+  postV1NfgasPorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar-vinculacao` — Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4) */
+  postV1NfgasPorChaveCancelarVinculacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas/${encodeURIComponent(chave)}/cancelar-vinculacao`, opcoes);
+  }
+
+  /** `POST /v1/nfgas/{chave}/consultar` — Consulta a situação no autorizador e completa a prova (protocolo, cancelamento) */
+  postV1NfgasPorChaveConsultar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas/${encodeURIComponent(chave)}/consultar`, opcoes);
+  }
+
+  /** `GET /v1/nfgas/{chave}/danfgas` — DANFGas em PDF; sem protocolo, com a marca de sem valor fiscal */
+  getV1NfgasPorChaveDanfgas(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfgas/${encodeURIComponent(chave)}/danfgas`, opcoes);
+  }
+
+  /** `POST /v1/nfgas/{chave}/vincular-pagamento` — Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3) */
+  postV1NfgasPorChaveVincularPagamento(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfgas/${encodeURIComponent(chave)}/vincular-pagamento`, opcoes);
+  }
+
+  /** `GET /v1/nfgas/{chave}/xml` — XML autorizado com o protocolo (nfgasProc) */
+  getV1NfgasPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfgas/${encodeURIComponent(chave)}/xml`, opcoes);
   }
 
   /** `POST /v1/nfse/lotes-rps` — Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono) */
@@ -3822,9 +5359,449 @@ export class Rotas {
     return this.#chamar("GET", `/v1/version`, opcoes);
   }
 
+  /** `POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2BpeTaDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-ta/documentos`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}` — Estado do BP-e com prova, sem ir à autoridade */
+  getV2BpeTaDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}/eventos` — Linha do tempo de eventos do BP-e com prova */
+  getV2BpeTaDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/bpe-ta/documentos/{referencia}/eventos` — Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) */
+  postV2BpeTaDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoBPe, ONB-052) */
+  getV2BpeTaDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}/pdf` — DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2BpeTaDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}/protocolo` — protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado) */
+  getV2BpeTaDocumentosPorReferenciaProtocolo(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/protocolo`, opcoes);
+  }
+
+  /** `POST /v2/bpe-ta/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2BpeTaDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/bpe-ta/documentos/{referencia}/xml-assinado` — BPeTA assinado, como foi transmitido */
+  getV2BpeTaDocumentosPorReferenciaXmlAssinado(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/xml-assinado`, opcoes);
+  }
+
+  /** `POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2BpeTmDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-tm/documentos`, opcoes);
+  }
+
+  /** `GET /v2/bpe-tm/documentos/{referencia}` — Estado do BP-e com prova, sem ir à autoridade */
+  getV2BpeTmDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/bpe-tm/documentos/{referencia}/eventos` — Linha do tempo de eventos do BP-e com prova */
+  getV2BpeTmDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/bpe-tm/documentos/{referencia}/eventos` — Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) */
+  postV2BpeTmDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoBPe, ONB-052) */
+  getV2BpeTmDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/bpe-tm/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2BpeTmDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/bpe-tm/documentos/{referencia}/xml` — XML autorizado com o protocolo (bpeTMProc) */
+  getV2BpeTmDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2BpeDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe/documentos`, opcoes);
+  }
+
+  /** `GET /v2/bpe/documentos/{referencia}` — Estado do BP-e com prova, sem ir à autoridade */
+  getV2BpeDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/bpe/documentos/{referencia}/eventos` — Linha do tempo de eventos do BP-e com prova */
+  getV2BpeDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/bpe/documentos/{referencia}/eventos` — Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) */
+  postV2BpeDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoBPe, ONB-052) */
+  getV2BpeDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/bpe/documentos/{referencia}/pdf` — DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2BpeDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/bpe/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2BpeDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/bpe/documentos/{referencia}/xml` — XML autorizado com o protocolo (bpeProc) */
+  getV2BpeDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/bpe/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
   /** `GET /v2/capacidades` — O que cada modelo faz no contrato v2 */
   getV2Capacidades(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/capacidades`, opcoes);
+  }
+
+  /** `POST /v2/cte-simplificado/documentos` — Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite */
+  postV2CteSimplificadoDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/documentos`, opcoes);
+  }
+
+  /** `GET /v2/cte-simplificado/documentos/{referencia}` — Estado do CT-e Simplificado com prova, sem ir à autoridade */
+  getV2CteSimplificadoDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/cte-simplificado/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2CteSimplificadoDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cte-simplificado/documentos/{referencia}/eventos` — Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso */
+  postV2CteSimplificadoDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2CteSimplificadoDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoCTe) */
+  getV2CteSimplificadoDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/cte-simplificado/documentos/{referencia}/pdf` — Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal */
+  getV2CteSimplificadoDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/cte-simplificado/documentos/{referencia}/reconsultar` — Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia) */
+  postV2CteSimplificadoDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cte-simplificado/documentos/{referencia}/xml` — XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado */
+  getV2CteSimplificadoDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte-simplificado/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/cte/documentos` — Emite CT-e: numera, monta, assina, valida no XSD e transmite */
+  postV2CteDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/documentos`, opcoes);
+  }
+
+  /** `GET /v2/cte/documentos/{referencia}` — Estado do CT-e com prova, sem ir à autoridade */
+  getV2CteDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/cte/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2CteDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cte/documentos/{referencia}/eventos` — Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso */
+  postV2CteDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2CteDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoCTe) */
+  getV2CteDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/cte/documentos/{referencia}/pdf` — Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal */
+  getV2CteDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/cte/documentos/{referencia}/reconsultar` — Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia) */
+  postV2CteDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cte/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cte/documentos/{referencia}/xml` — XML autorizado com o protocolo (cteProc); em contingência, o assinado */
+  getV2CteDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cte/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/cteos/documentos` — Emite CT-e OS: numera, monta, assina, valida no XSD e transmite */
+  postV2CteosDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/documentos`, opcoes);
+  }
+
+  /** `GET /v2/cteos/documentos/{referencia}` — Estado do CT-e OS com prova, sem ir à autoridade */
+  getV2CteosDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/cteos/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2CteosDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cteos/documentos/{referencia}/eventos` — Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv */
+  postV2CteosDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2CteosDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoCTe) */
+  getV2CteosDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/cteos/documentos/{referencia}/pdf` — Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal */
+  getV2CteosDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/cteos/documentos/{referencia}/reconsultar` — Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia) */
+  postV2CteosDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/cteos/documentos/{referencia}/xml` — XML autorizado com o protocolo (cteOSProc); em contingência, o assinado */
+  getV2CteosDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2DceDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/dce/documentos`, opcoes);
+  }
+
+  /** `GET /v2/dce/documentos/{referencia}` — Estado da DC-e com prova, sem ir à autoridade */
+  getV2DceDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/dce/documentos/{referencia}/eventos` — Linha do tempo de eventos da DC-e com prova */
+  getV2DceDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/dce/documentos/{referencia}/eventos` — Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041) */
+  postV2DceDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/dce/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2DceDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/dce/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoDCe, ONB-052) */
+  getV2DceDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/dce/documentos/{referencia}/pdf` — DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2DceDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/dce/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2DceDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/dce/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc) */
+  getV2DceDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/documentos` — Emite MDF-e: numera, monta, assina, valida no XSD e transmite */
+  postV2MdfeDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/documentos`, opcoes);
+  }
+
+  /** `GET /v2/mdfe/documentos/{referencia}` — Estado do MDF-e com prova, sem ir à autoridade */
+  getV2MdfeDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/mdfe/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2MdfeDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/documentos/{referencia}/eventos` — Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento */
+  postV2MdfeDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2MdfeDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoMDFe) */
+  getV2MdfeDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/mdfe/documentos/{referencia}/pdf` — Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal */
+  getV2MdfeDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/mdfe/documentos/{referencia}/reconsultar` — Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia) */
+  postV2MdfeDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/mdfe/documentos/{referencia}/xml` — XML autorizado com o protocolo (mdfeProc); em contingência, o assinado */
+  getV2MdfeDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/nf3e/documentos` — Emite a NF3e: confere, monta, assina, valida no XSD e transmite */
+  postV2Nf3eDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nf3e/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nf3e/documentos/{referencia}` — Estado da NF3e com prova, sem ir à autoridade */
+  getV2Nf3eDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nf3e/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2Nf3eDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nf3e/documentos/{referencia}/eventos` — Pede o cancelamento (110111) da NF3e, com prova */
+  postV2Nf3eDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2Nf3eDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNF3e) */
+  getV2Nf3eDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nf3e/documentos/{referencia}/pdf` — DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal */
+  getV2Nf3eDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nf3e/documentos/{referencia}/reconsultar` — Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia) */
+  postV2Nf3eDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nf3e/documentos/{referencia}/xml` — XML autorizado com o protocolo (nf3eProc) */
+  getV2Nf3eDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2NfagDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfag/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}` — Estado da NFAg com prova, sem ir à autoridade */
+  getV2NfagDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}/eventos` — Linha do tempo de eventos da NFAg com prova */
+  getV2NfagDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfag/documentos/{referencia}/eventos` — Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) */
+  postV2NfagDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}/eventos-fisco` — Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2) */
+  getV2NfagDocumentosPorReferenciaEventosFisco(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/eventos-fisco`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFAg, ONB-052) */
+  getV2NfagDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}/pdf` — DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2NfagDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nfag/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2NfagDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc) */
+  getV2NfagDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfag/status-servico` — Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107 */
+  getV2NfagStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfag/status-servico`, opcoes);
   }
 
   /** `GET /v2/nfce/credenciais/csc` — CSC configurados da NFC-e: só metadados (existe, idToken, datas) */
@@ -3835,6 +5812,151 @@ export class Rotas {
   /** `PUT /v2/nfce/credenciais/csc` — Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta */
   putV2NfceCredenciaisCsc(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v2/nfce/credenciais/csc`, opcoes);
+  }
+
+  /** `POST /v2/nfcom/documentos` — Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2NfcomDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfcom/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}` — Estado da NFCom com prova, sem ir à autoridade */
+  getV2NfcomDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}/eventos` — Linha do tempo de eventos da NFCom com prova */
+  getV2NfcomDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfcom/documentos/{referencia}/eventos` — Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) */
+  postV2NfcomDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}/eventos-fisco` — Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2) */
+  getV2NfcomDocumentosPorReferenciaEventosFisco(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/eventos-fisco`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFCom, ONB-052) */
+  getV2NfcomDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}/pdf` — DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2NfcomDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nfcom/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2NfcomDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc) */
+  getV2NfcomDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfcom/status-servico` — Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107 */
+  getV2NfcomStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfcom/status-servico`, opcoes);
+  }
+
+  /** `POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  postV2NfgasDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfgas/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}` — Estado da NFGás com prova, sem ir à autoridade */
+  getV2NfgasDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}/eventos` — Linha do tempo de eventos da NFGás com prova */
+  getV2NfgasDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfgas/documentos/{referencia}/eventos` — Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) */
+  postV2NfgasDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}/eventos-fisco` — Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2) */
+  getV2NfgasDocumentosPorReferenciaEventosFisco(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/eventos-fisco`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFGas, ONB-052) */
+  getV2NfgasDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}/pdf` — DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) */
+  getV2NfgasDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nfgas/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2NfgasDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc) */
+  getV2NfgasDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfgas/status-servico` — Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107 */
+  getV2NfgasStatusServico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfgas/status-servico`, opcoes);
+  }
+
+  /** `POST /v2/nfse-nacional/documentos` — Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN */
+  postV2NfseNacionalDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/documentos/{referencia}` — Estado da NFS-e com prova, sem ir à autoridade */
+  getV2NfseNacionalDocumentosPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2NfseNacionalDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfse-nacional/documentos/{referencia}/eventos` — Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador */
+  postV2NfseNacionalDocumentosPorReferenciaEventos(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia) */
+  postV2NfseNacionalDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento da NFS-e como a SEFIN o devolveu */
+  getV2NfseNacionalDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/documentos/{referencia}/pdf` — DANFSe gerado do XML autorizado */
+  getV2NfseNacionalDocumentosPorReferenciaPdf(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar` — Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) */
+  postV2NfseNacionalDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/nfse-nacional/documentos/{referencia}/xml` — XML da NFS-e autorizada */
+  getV2NfseNacionalDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
   /** `GET /v2/preflight` — O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente */

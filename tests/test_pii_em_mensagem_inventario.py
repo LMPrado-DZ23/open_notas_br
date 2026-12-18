@@ -45,6 +45,11 @@ _REGRA = (
 )
 _STATUS = "status e protocolo gravados da própria nota (`documento` é a linha FiscalDocument), não dado de pessoa"
 
+_CONSTANTE = "constante com o texto fixo da regra (forma do CNPJ, fonte normativa, padrão do XSD), sem o valor recebido"
+_RAIZ_DA_EMPRESA = "CNPJ-base (8 posições) do certificado ou do emitente CNPJ: dado da empresa; o caso CPF sai antes, sem o número"
+_ID_INTERNO = "UUID da linha FiscalDocument, não dado de pessoa"
+_SO_COM_LETRA = "só levanta para CNPJ com letra (alfanumérico), que nunca é CPF"
+
 #: (arquivo, trecho da expressão) -> motivo. Não acrescente aqui CPF, e-mail, telefone ou documento de pessoa.
 EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/cadastro.py", "documento"): _TIPO_DOC,
@@ -81,7 +86,6 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/recebidos/leitura_cte.py", "documento"): _TIPO_DOC,
     ("app/api/v1/nfe_emissao.py", "cnpj_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
     ("app/api/v1/transportes.py", "cnpj_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
-    ("app/api/v2/documentos.py", "cnpj_certificado[:8] or 'ausente'"): _CNPJ_DO_CERTIFICADO,
     (
         "app/api/v2/recebidos.py",
         "linha.cnpj",
@@ -106,13 +110,48 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/cte/evento_tomador.py", "cnpj_tomador"): _CNPJ_DO_XML,
     ("app/cte/gerador.py", "regra_cnpj"): _REGRA,
     ("app/cte/gerador.py", "regra_cpf"): _REGRA,
-    ("app/cte/gerador.py", "tomador.endereco.uf"): "UF do tomador, não identifica pessoa",
     (
         "app/ctesimp/gerador.py",
         "documento.chave",
     ): "chave de acesso da NF-e transportada (identificador do documento, não de pessoa)",
     ("app/mdfe/evento_contratante.py", "do_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
     ("app/mdfe/evento_contratante.py", "', '.join(contratantes) or 'nenhum'"): _CNPJ_DO_XML,
+    # Junção com o CNPJ alfanumérico, a reforma e os documentos novos (BP-e, DC-e, NF3e, NFAg/NFGás, Integra Contador).
+    ("app/api/v1/bpe.py", "documento.chave"): (
+        "chave de acesso do próprio BP-e: o emitente do BP-e é sempre CNPJ (a transportadora)"
+    ),
+    ("app/api/v1/bpe.py", "cstat_da_prova(documento) or 'nenhum'"): _STATUS,
+    ("app/api/v1/bpe_variantes.py", "cstat_da_prova(documento) or 'nenhum'"): _STATUS,
+    ("app/api/v1/dce.py", "documento.codigo_status or 'nenhum'"): _STATUS,
+    ("app/api/v1/transportes_consulta.py", "alvo.documento.upper()"): _TIPO_DOC,
+    ("app/api/v2/recebidos.py", "motor.documento"): _TIPO_DOC,
+    ("app/api/v2/recebidos.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/bpe/servico.py", "raiz_cnpj(do_certificado) or 'ausente'"): _RAIZ_DA_EMPRESA,
+    ("app/bpe/servico.py", "raiz_cnpj(cnpj)"): _RAIZ_DA_EMPRESA,
+    ("app/cte/evento.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/dce/servico.py", "raiz_cnpj(do_certificado) or 'ausente'"): _RAIZ_DA_EMPRESA,
+    ("app/dce/servico.py", "raiz_cnpj(cnpj)"): _RAIZ_DA_EMPRESA,
+    ("app/dce/servico.py", "str(documento.id)"): _ID_INTERNO,
+    ("app/dce/xsd.py", "_caminho(documento, erro.path)"): (
+        "caminho do elemento no XML (`documento` é a árvore lxml), não o valor dele"
+    ),
+    ("app/dfe_servicos/servico.py", "raiz_cnpj(do_certificado) or 'ausente'"): _RAIZ_DA_EMPRESA,
+    ("app/dfe_servicos/servico.py", "raiz_cnpj(cnpj)"): _RAIZ_DA_EMPRESA,
+    ("app/nf3e/servico.py", "raiz_cnpj(certificado.cnpj) or 'ausente'"): _RAIZ_DA_EMPRESA,
+    ("app/nf3e/servico.py", "raiz_cnpj(cnpj_emitente)"): _RAIZ_DA_EMPRESA,
+    ("app/nf3e/servico.py", "str(documento.id)"): _ID_INTERNO,
+    ("app/nfe/base.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/nfe/epec.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/nfe/identidade.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/nfe/identidade.py", "FONTE_CERTIFICADO_CPF"): _CONSTANTE,
+    ("app/nfe/identidade.py", "raiz_cnpj(do_titular) or 'ausente'"): _RAIZ_DA_EMPRESA,
+    ("app/nfe/identidade.py", "raiz_cnpj(emitente.documento)"): _RAIZ_DA_EMPRESA,
+    ("app/nfe/inutilizacao.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/nfse/schemas.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("app/tenants/schemas.py", "MENSAGEM_CNPJ_INVALIDO"): _CONSTANTE,
+    ("src/notasbr/cadastros.py", "normalizar_cnpj(valor)"): _SO_COM_LETRA,
+    ("src/notasbr/cadastros.py", "documento"): _TIPO_DOC,
+    ("src/notasbr/cadastros.py", "PADRAO_CNPJ_NUMERICO"): _CONSTANTE,
     ("src/notasbr/regras/chave_regras.py", "documento if not e_cpf else _OMITIDO"): _GUARDADO,
     (
         "src/notasbr/regras/chave_regras.py",

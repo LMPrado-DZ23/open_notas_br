@@ -6,6 +6,7 @@ precisam deles — importar de `test_x` para `test_y` cria dependência entre te
 
 from __future__ import annotations
 
+import re
 import uuid
 
 from lxml import etree
@@ -77,6 +78,7 @@ def retorno_evento(
     motivo: str = "Evento registrado e vinculado a NF-e",
     protocolo: str = "135260000000099",
     cstat_lote: str = "128",
+    sequencia: int = 1,
 ) -> bytes:
     """Envelope SOAP com `retEnvEvento` — o transporte desenvelopa, então a resposta não vai crua."""
     conteudo = (
@@ -84,7 +86,7 @@ def retorno_evento(
         f"<cStat>{cstat_lote}</cStat><xMotivo>Lote processado</xMotivo>"
         f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
         f"<cOrgao>52</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>"
-        f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>1</nSeqEvento>"
+        f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
         f"<dhRegEvento>2026-12-02T12:00:00-03:00</dhRegEvento>"
         f"<nProt>{protocolo}</nProt></infEvento></retEvento>"
     )
@@ -95,6 +97,21 @@ def retorno_evento(
         + f'<retEnvEvento xmlns="{NS}" versao="1.00">{conteudo}</retEnvEvento>'.encode()
         + b"</soap:Body></soap:Envelope>"
     )
+
+
+def ecoar(retorno: bytes, enviado: bytes) -> bytes:
+    """O `retEvento` com a chave, o tipo, a sequência e o ambiente do evento enviado, como o autorizador responde."""
+    for campo in (b"chNFe", b"tpEvento", b"nSeqEvento"):
+        valor = re.search(rb"<%s>([^<]+)</%s>" % (campo, campo), enviado)
+        assert valor is not None, campo
+        retorno = re.sub(
+            rb"<%s>[^<]+</%s>" % (campo, campo),
+            b"<%s>%s</%s>" % (campo, valor.group(1), campo),
+            retorno,
+        )
+    ambiente = re.search(rb"<tpAmb>([12])</tpAmb>", enviado)
+    assert ambiente is not None
+    return retorno.replace(b"<infEvento><tpAmb>2<", b"<infEvento><tpAmb>%s<" % ambiente.group(1))
 
 
 async def habilitar_producao(sessao_db, tenant_id: uuid.UUID | str, *modelos: str) -> None:

@@ -28,13 +28,13 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
     ZONA_AVISO_PAISAGEM,
+    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
@@ -45,6 +45,7 @@ from app.danfe.comum import (
     titulo_contingencia_cte,
 )
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
+from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
 
@@ -177,12 +178,7 @@ def _moeda(valor: str) -> str:
 
 
 def _documento(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) == 14:
-        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _data(valor: str) -> str:
@@ -296,6 +292,34 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
         if valor:
             linhas.append((rotulo, _moeda(valor) if moeda else valor))
     return linhas
+
+
+def campos_ibs_cbs(imp) -> list[tuple[str, str]]:
+    """Quadro "IBS E CBS" do `imp/IBSCBS` (`TTribCTe`), igual no DACTE e no DACTE OS; vazio sem o grupo."""
+    grupo = next(iter(_filhos(imp, "IBSCBS")), None)
+    if grupo is None:
+        return []
+    return _rotulados(
+        grupo,
+        (
+            ("CST IBS/CBS", "CST", False),
+            ("CLASSIFICAÇÃO TRIBUTÁRIA", "cClassTrib", False),
+            ("BASE DE CÁLCULO", "gIBSCBS/vBC", True),
+            ("ALÍQUOTA IBS UF", "gIBSCBS/gIBSUF/pIBSUF", False),
+            ("VALOR IBS UF", "gIBSCBS/gIBSUF/vIBSUF", True),
+            ("ALÍQUOTA IBS MUNICÍPIO", "gIBSCBS/gIBSMun/pIBSMun", False),
+            ("VALOR IBS MUNICÍPIO", "gIBSCBS/gIBSMun/vIBSMun", True),
+            ("VALOR DO IBS", "gIBSCBS/vIBS", True),
+            ("ALÍQUOTA CBS", "gIBSCBS/gCBS/pCBS", False),
+            ("VALOR DA CBS", "gIBSCBS/gCBS/vCBS", True),
+            ("ALÍQUOTA IBS SIMPLES NACIONAL", "gTribSN/gIBSSN/pIBSSN", False),
+            ("VALOR IBS SIMPLES NACIONAL", "gTribSN/gIBSSN/vIBSSN", True),
+            ("ALÍQUOTA CBS SIMPLES NACIONAL", "gTribSN/gCBSSN/pCBSSN", False),
+            ("VALOR CBS SIMPLES NACIONAL", "gTribSN/gCBSSN/vCBSSN", True),
+            ("ESTORNO DE CRÉDITO DO IBS", "gEstornoCred/vIBSEstCred", True),
+            ("ESTORNO DE CRÉDITO DA CBS", "gEstornoCred/vCBSEstCred", True),
+        ),
+    )
 
 
 TITULOS_DO_MODAL = {
@@ -486,23 +510,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
                 ("ICMS PARA A UF DE INÍCIO", "vICMSUFIni", True),
             ),
         )
-    reforma = next(iter(_filhos(imp, "IBSCBS")), None)
-    if reforma is not None:
-        dados.ibs_cbs = _rotulados(
-            reforma,
-            (
-                ("CST IBS/CBS", "CST", False),
-                ("CLASSIFICAÇÃO TRIBUTÁRIA", "cClassTrib", False),
-                ("BASE DE CÁLCULO", "gIBSCBS/vBC", True),
-                ("ALÍQUOTA IBS UF", "gIBSCBS/gIBSUF/pIBSUF", False),
-                ("VALOR IBS UF", "gIBSCBS/gIBSUF/vIBSUF", True),
-                ("ALÍQUOTA IBS MUNICÍPIO", "gIBSCBS/gIBSMun/pIBSMun", False),
-                ("VALOR IBS MUNICÍPIO", "gIBSCBS/gIBSMun/vIBSMun", True),
-                ("VALOR DO IBS", "gIBSCBS/vIBS", True),
-                ("ALÍQUOTA CBS", "gIBSCBS/gCBS/pCBS", False),
-                ("VALOR DA CBS", "gIBSCBS/gCBS/vCBS", True),
-            ),
-        )
+    dados.ibs_cbs = campos_ibs_cbs(imp)
 
 
 def extrair_dacte(xml: bytes | str) -> DadosDacte:
@@ -694,7 +702,7 @@ def _cabecalho(f: Folhas, dados: DadosDacte) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)
+        barra = CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4)
         barra.drawOn(pdf, margem, y - 7 * mm)
         y -= 9 * mm
     if f.folha > 1:

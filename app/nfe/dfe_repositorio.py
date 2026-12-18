@@ -33,6 +33,7 @@ from app.nfe.dfe import (
     lacunas_do_lote,
     tamanho_lacuna,
 )
+from notasbr.chave import forma_chave
 
 NSU_INICIAL = "000000000000000"
 
@@ -102,7 +103,7 @@ def chave_do_xml(xml: bytes) -> str | None:
         nome = etree.QName(candidato).localname
         if nome in {"chNFe", "chCTe", "chave"} and candidato.text:
             valor = candidato.text.strip()
-            if len(valor) == 44 and valor.isdigit():
+            if forma_chave(valor):
                 return valor
     return None
 

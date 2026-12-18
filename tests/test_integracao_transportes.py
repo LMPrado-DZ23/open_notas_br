@@ -30,6 +30,7 @@ from lxml import etree
 from sqlalchemy import func, select
 
 from notasbr.chave import ChaveAcesso
+from tests.cteos_comum import CHAVE_BPE
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import TestMDFeIn, cte
@@ -283,12 +284,12 @@ class TestGeracaoCampoACampo:
 _TIPOS_SERVICO_OS: dict[str, dict[str, Any]] = {
     # Transporte de pessoas: o pedido-base de tests/cteos_comum.py (modal rodoOS com TAF e fretamento).
     "6": {},
-    # Transporte de valores: sem modal (regra 829), sem percurso, com tomador (regra 757).
+    # Transporte de valores: sem modal (829), sem percurso, com tomador (757) e com o fim da prestação (380).
     "7": {
         "tipo_servico": "7",
         "modal": None,
         "inicio": None,
-        "fim": None,
+        "fim": {"municipio_ibge": "5208707", "municipio": "GOIANIA", "uf": "GO"},
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",
@@ -301,7 +302,7 @@ _TIPOS_SERVICO_OS: dict[str, dict[str, Any]] = {
         "fim": None,
         "tributos_federais": None,
         "modal": {"nro_reg_estadual": "1" * 25},
-        "documentos_referenciados": [{"chave_bpe": "5" * 44}],
+        "documentos_referenciados": [{"chave_bpe": CHAVE_BPE}],
     },
 }
 
@@ -334,7 +335,7 @@ async def test_cteos_por_tipo_de_servico_sai_da_rota_no_leiaute_com_qrcode(
     else:
         assert modal is not None and _t(modal, "NroRegEstadual", ns) == "1" * 25
         assert inf.find(f"{ns}toma") is None
-        assert _t(inf, "infCTeNorm/infDocRef/chBPe", ns) == "5" * 44
+        assert _t(inf, "infCTeNorm/infDocRef/chBPe", ns) == CHAVE_BPE
 
     # QR Code (H128): fora de `infCte`, `<url oficial da UF>?chCTe=<chave>&tpAmb=<tpAmb>` (MOC 4.00 §9.2.1).
     qrcode = raiz.findtext(f"{ns}infCTeSupl/{ns}qrCodCTe") or ""

@@ -41,6 +41,14 @@ FUNCOES_DA_FONTE = {"tp_amb", "ambiente_fiscal", "ambiente_do_contrato_v2"}
 #: (arquivo, começo do trecho) → motivo. O trecho é o `ast.unparse` do nó achado; a exceção vale para os achados
 #: do arquivo que começam com o texto dado. Toda entrada aqui é decisão, não esquecimento.
 EXCECOES: dict[tuple[str, str], str] = {
+    (
+        "app/api/v1/dce.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): "padrão público da emissão v1 da DC-e; produção exige pedido explícito, tenant habilitado e escopo",
+    (
+        "app/api/v1/dce.py",
+        "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status da DC-e (só leitura do autorizador); produção exige o parâmetro explícito",
     # Contrato público (OpenAPI): o padrão é visível ao cliente, e mudá-lo quebraria quem não manda o campo. O
     # pedido explícito vale; produção nunca sai sem ser pedida.
     (
@@ -58,6 +66,45 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/nfe_manifestacao.py", "ambiente: Literal['1', '2'] = '2'"): (
         "padrão público da manifestação do destinatário"
     ),
+    (
+        "app/api/v1/bpe.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): "padrão público da emissão v1 do BP-e; produção exige pedido explícito, tenant habilitado e escopo",
+    (
+        "app/api/v1/bpe_variantes.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): "padrão público da emissão v1 do BP-e TM e do TA; produção exige pedido explícito, tenant habilitado e escopo",
+    (
+        "app/api/v1/bpe.py",
+        "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao'",
+    ): "padrão público do status do serviço v1 do BP-e (só consulta, nada é emitido)",
+    (
+        "app/dfe_servicos/v1.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): (
+        "padrão público da emissão v1 da NFCom, da NFAg e da NFGás; produção exige pedido explícito, tenant "
+        "habilitado e escopo"
+    ),
+    (
+        "app/api/v1/nfag.py",
+        "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao')",
+    ): ("padrão público do status do serviço da NFAg; só leitura, sem emissão"),
+    (
+        "app/api/v2/nfag.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status do serviço da NFAg no /v2; só leitura, produção passa pela trava do ambiente",
+    (
+        "app/api/v2/nfcom.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status do serviço da NFCom no /v2; só leitura, produção passa pela trava do ambiente",
+    (
+        "app/api/v1/nfgas.py",
+        "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao')",
+    ): ("padrão público do status do serviço da NFGás; só leitura, sem emissão"),
+    (
+        "app/api/v2/nfgas.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status do serviço da NFGás no /v2; só leitura, produção passa pela trava do ambiente",
     ("app/api/v1/nfe_inutilizacao.py", "ambiente: str = Field(default='homologacao'"): (
         "padrão público da inutilização v1; produção exige pedido explícito (A6)"
     ),
@@ -67,6 +114,13 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v2/recebidos.py", "ambiente: AmbienteV2 = 'homologacao'"): (
         "padrão público da sincronização de recebidos (/v2/recebidos); produção exige pedido explícito "
         "e passa pela trava do envelope de emissão"
+    ),
+    (
+        "app/api/v1/nf3e.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): (
+        "padrão público da emissão da NF3e v1; produção exige pedido explícito, o modelo habilitado e o "
+        "escopo `producao`"
     ),
     ("app/api/v1/transportes_consulta.py", "ambiente: Annotated[Literal['1', '2']"): (
         "padrão público da consulta de CT-e/MDF-e"

@@ -442,6 +442,15 @@ class TestClienteConsulta:
         with cliente_com(handler) as cliente:
             assert cliente.consultar_dps("DPS-inexistente") is None
 
+    def test_consultar_dps_sem_a_chave_nao_e_dps_inexistente(self) -> None:
+        """Só o 404 diz que a DPS não gerou nota: 200 sem `chaveAcesso` não pode liberar um reenvio."""
+        with (
+            cliente_com(lambda _pedido: httpx.Response(200, json={"tipoAmbiente": 2})) as cliente,
+            pytest.raises(ErroSefin) as erro,
+        ):
+            cliente.consultar_dps("DPS123")
+        assert erro.value.tipo is TipoErroFiscal.RESPOSTA_INVALIDA
+
     def test_consultar_dps_devolve_chave(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             assert str(request.url).endswith("/dps/DPS123")
@@ -568,7 +577,7 @@ class TestMockAdapter:
 
         evento = adapter.registrar_evento(emissao.chave_acesso, b"<pedido/>")
         assert b"evento" in evento.evento_xml
-        assert adapter.consultar_evento(emissao.chave_acesso, "CANCELAMENTO") == evento.evento_xml
+        assert adapter.consultar_evento(emissao.chave_acesso, "101101") == evento.evento_xml
 
         lote = adapter.distribuicao_dfe(0)
         assert lote.status == "DOCUMENTOS_LOCALIZADOS"

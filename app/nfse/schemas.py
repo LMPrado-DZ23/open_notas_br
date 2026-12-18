@@ -11,10 +11,25 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, normalizar_cnpj
+
+
+def _documento_do_tomador(valor: str) -> str:
+    """Documento com letra só pode ser CNPJ alfanumérico (CPF é só dígitos): o DV precisa conferir. O de dígitos
+    segue como antes (o motor não o conferia neste ponto)."""
+    canonico = normalizar_cnpj(valor)
+    if any(c.isalpha() for c in canonico) and not cnpj_valido(canonico):
+        raise ValueError(
+            f"documento do tomador: {MENSAGEM_CNPJ_INVALIDO} (dígito verificador não confere)"
+        )
+    return valor
+
+
+DocumentoDoTomador = Annotated[str, Field(max_length=20), AfterValidator(_documento_do_tomador)]
 
 # ---------------------------------------------------------------------------------------------------------------
 # Grupos da NT 009 (DPS nacional). Domínios e tamanhos copiados de `tiposSimples_v1.02.xsd`/`tiposComplexos_v1.02.xsd`
@@ -253,7 +268,7 @@ class EmissaoIn(GruposNt009In):
     competencia: str | None = Field(
         default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
     )
-    tomador_documento: str | None = Field(default=None, max_length=20)
+    tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(
@@ -329,7 +344,7 @@ class SubstituicaoIn(BaseModel):
             "Anexo I); vazio usa a dela, e outro mês é recusado."
         ),
     )
-    tomador_documento: str | None = Field(default=None, max_length=20)
+    tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)
@@ -395,7 +410,7 @@ class ItemRpsIn(BaseModel):
     competencia: str | None = Field(
         default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
     )
-    tomador_documento: str | None = Field(default=None, max_length=20)
+    tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)

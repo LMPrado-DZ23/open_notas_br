@@ -136,7 +136,8 @@ async def test_nfse_documento_do_tomador_com_tamanho_errado_nao_volta(
 async def test_nfe_cpf_digitado_no_cnpj_do_emitente_nao_volta(
     cliente, tenant_pronto, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """CPF com máscara cabe no campo do CNPJ (14 caracteres); a recusa do certificado só diz o tamanho."""
+    """CPF com máscara cabe no campo do CNPJ (14 caracteres). O campo normaliza a máscara (CNPJ alfanumérico) e sobra
+    um CPF de 11 posições, que o schema recusa: o 422 aponta o campo e a regra, sem o valor."""
     pedido = {**PEDIDO, "emitente": {**PEDIDO["emitente"], "cnpj": CPF_COM_MASCARA}}
 
     resposta = await cliente.post(
@@ -146,7 +147,9 @@ async def test_nfe_cpf_digitado_no_cnpj_do_emitente_nao_volta(
     )
 
     assert resposta.status_code == 422, resposta.text
-    assert "recebido com 11 posições" in resposta.text
+    erros = resposta.json()["errors"]
+    assert [erro["loc"][-2:] for erro in erros] == [["emitente", "cnpj"]], erros
+    assert all(set(erro) == {"loc", "msg", "type"} for erro in erros)
     _sem_o_cpf(resposta.text, CPF_COM_MASCARA)
     _sem_o_cpf(caplog.text, CPF_COM_MASCARA)
 

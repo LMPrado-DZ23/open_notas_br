@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -33,8 +33,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import documentacao, mcp
+from app.api.v1 import bpe as bpe_v1
+from app.api.v1 import bpe_variantes as bpe_variantes_v1
 from app.api.v1 import capacidades, health, rejeicoes
+from app.api.v1 import nf3e as nf3e_v1
 from app.api.v1.router import router as v1_router
+from app.api.v2 import bpe as bpe_v2
+from app.api.v2 import nf3e as nf3e_v2
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
@@ -49,6 +54,7 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
+from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -285,6 +291,8 @@ def criar_app() -> FastAPI:
         # log, o valor recusado na validação. Fica desligada, inclusive pela variável de ambiente dela; os spans deste
         # serviço são os de `app.core.rastreamento`.
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+        # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
+        dependencies=[Depends(exigir_texto_limpo)],
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
@@ -312,12 +320,24 @@ def criar_app() -> FastAPI:
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
+    # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.
+    app.include_router(bpe_v1.router, prefix="/v1")
+    app.include_router(bpe_variantes_v1.router_tm, prefix="/v1")
+    app.include_router(bpe_variantes_v1.router_ta, prefix="/v1")
+    # NF3e antes do agregado do v1: rota genérica de lá nunca captura `/v1/nf3e/...`.
+    app.include_router(nf3e_v1.router, prefix="/v1")
     app.include_router(v1_router, prefix="/v1")
     app.include_router(capacidades.router, prefix="/v1")
     app.include_router(rejeicoes.router, prefix="/v1")
     app.include_router(documentacao.router)
     app.include_router(mcp.router)
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
+    # BP-e com motor próprio: as rotas literais `/v2/bpe/...` precisam vir antes das genéricas `/{modelo}`.
+    app.include_router(bpe_v2.router, prefix="/v2")
+    app.include_router(bpe_v2.router_tm, prefix="/v2")
+    app.include_router(bpe_v2.router_ta, prefix="/v2")
+    # NF3e com motor próprio: as rotas literais `/v2/nf3e/...` precisam vir antes das genéricas `/{modelo}`.
+    app.include_router(nf3e_v2.router, prefix="/v2")
     app.include_router(v2_router, prefix="/v2")
 
     # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.

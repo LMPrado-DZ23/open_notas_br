@@ -11,7 +11,6 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
-import re
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -21,13 +20,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
+from app.api.v1 import transportes_idempotencia as idempotencia
+from app.api.v1.transportes_idempotencia import ChaveOpcional
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
-from app.cte import ErroCTe
+from app.cte import ErroCTe, ibscbs_pedido
 from app.cte.gerador import DadosCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
@@ -42,6 +43,7 @@ from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao, responsavel_tecnico_servico
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,13 @@ def recusa_de_leiaute(exc: Exception, *, regra: str) -> ErroDeCliente:
     (`ErroMDFe.regra`), que prevalece. Levantada **antes** de gravar e de transmitir: o `rollback` da sessão
     devolve o número reservado.
     """
+    if isinstance(exc, CnpjAlfanumericoNaoAceito):
+        # Não é erro do pedido: o leiaute oficial vigente ainda não aceita o CNPJ alfanumérico (ou a data).
+        return ErroDeCliente(
+            CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+            detalhe=str(exc),
+            detalhes=[{"regra": regra, "recebido": str(exc)[:500]}],
+        )
     return ErroDeCliente(
         CodigoErro.REGRA_LEIAUTE,
         detalhe=str(exc),
@@ -121,8 +130,8 @@ def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | Non
     certificado de outro titular produz documento que o autorizador recusa, e nas rotas de geração isso
     ainda queimaria número. Chamar **antes** de reservar a numeração.
     """
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
+    cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    cnpj_do_emitente = normalizar_cnpj(cnpj_emitente)
     if cnpj_certificado != cnpj_do_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -173,15 +182,34 @@ async def gerar_cte_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
+    # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
+    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
+    ambiente = AmbienteFiscal.HOMOLOGACAO
+    ibscbs_pedido.conferir(
+        [(None, payload.ibscbs)],
+        emitente=payload.emitente,
+        data_emissao=payload.data_emissao,
+        ambiente=ambiente,
+    )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
-    # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
-    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
-    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         dados = await com_responsavel_tecnico(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
@@ -190,21 +218,24 @@ async def gerar_cte_assinado(
     except ErroCTe as exc:
         # O schema (documento ou modal) recusou: é erro do cliente (dados), não do servidor.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.CTE,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.CTE,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(
@@ -233,7 +264,20 @@ async def gerar_mdfe_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.MDFE,
+        rota="POST /v1/transportes/mdfe",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
@@ -250,21 +294,24 @@ async def gerar_mdfe_assinado(
     except ErroMDFe as exc:
         # XSD do documento, XSD do modal ou regra do MOC: nada é gravado e o número volta com o rollback.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.MDFE,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.MDFE,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(

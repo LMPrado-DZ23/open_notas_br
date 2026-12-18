@@ -114,6 +114,12 @@ CHECAGENS: tuple[Checagem, ...] = (
         "catalogo de rejeicoes",
         [sys.executable, "-m", "scripts.extrair_rejeicoes", "--check"],
     ),
+    # Tabelas da SVRS (cClassTrib com indicadores, cClass da NFAg, NFGás e NFCom): o JSON de `app/tax/data` sai dos
+    # HTML versionados com o sha256 do ORIGEM.md.
+    Checagem(
+        "tabelas da reforma (SVRS)",
+        [sys.executable, "-m", "scripts.extrair_tabelas_rtc", "--check"],
+    ),
     # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
     # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
     Checagem(

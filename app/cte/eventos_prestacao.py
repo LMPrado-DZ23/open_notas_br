@@ -113,7 +113,10 @@ def _chaves_nfe(chaves: tuple[str, ...], *, invalida: str, duplicada: str) -> No
 
 
 def hash_imagem(chave: str, imagem: bytes) -> str:
-    """SHA-1 em Base64 da chave do CT-e concatenada com o Base64 da imagem (documentação de `hashEntrega`)."""
+    """SHA-1 em Base64 da chave do CT-e concatenada com o Base64 da imagem (documentação de `hashEntrega`).
+
+    O SHA-1 é imposto pelo leiaute (não protege nada: `usedforsecurity=False`).
+    """
     conteudo = chave.encode("ascii") + base64.b64encode(imagem)
     return base64.b64encode(hashlib.sha1(conteudo, usedforsecurity=False).digest()).decode("ascii")
 

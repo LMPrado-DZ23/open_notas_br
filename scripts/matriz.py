@@ -73,6 +73,8 @@ class Dependencia(StrEnum):
     CONTRATO_MUNICIPAL = "CONTRATO_MUNICIPAL"
     CREDENCIAL_MUNICIPAL = "CREDENCIAL_MUNICIPAL"
     CONTRATO_EXTERNO = "CONTRATO_EXTERNO"
+    #: Contrato do Integra Contador na Loja Serpro, consumer key/secret e e-CNPJ do contratante (atos do dono).
+    CONTRATO_SERPRO = "CONTRATO_SERPRO"
     FONTE_OFICIAL_INDISPONIVEL = "FONTE_OFICIAL_INDISPONIVEL"
     AUTORIZACAO_DO_DONO = "AUTORIZACAO_DO_DONO"
     OUTRA_DEPENDENCIA = "OUTRA_DEPENDENCIA"
@@ -86,6 +88,14 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e (57)",
     "CT-e OS (67)",
     "MDF-e (58)",
+    "BP-e (63)",
+    "BP-e TM (63)",
+    "BP-e TA (63)",
+    "NFCom (62)",
+    "NFAg (75)",
+    "NFGás (76)",
+    "NF3e (66)",
+    "DC-e (99)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -106,6 +116,13 @@ CAPACIDADES: tuple[str, ...] = (
     "representação (PDF)",
     "armazenamento",
     "numeração",
+)
+
+#: Eventos próprios de um documento, fora da grade comum a todos (uma linha só onde a fonte os define).
+CAPACIDADES_EVENTOS: tuple[str, ...] = (
+    "vinculação de pagamento",
+    "substituição e ajuste",
+    "evento de tributação do Simples Nacional",
 )
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
@@ -152,7 +169,20 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Motor tributário universal",
     "Multiconsumidor",
     "Capacidades de backend (V7 §10)",
+    "Integra Contador",
     "Operação e escala (V7 E15)",
+)
+
+#: Domínio da Emenda 02 §2. As capacidades ficam fora de `CAPACIDADES_UNIVERSAIS`, que é indexada por posição.
+DOMINIO_INTEGRA_CONTADOR = "Integra Contador"
+#: Tipos de caminho do catálogo oficial: Consultar = leitura; Emitir = geração de guia ou documento (DAS, DARF,
+#: relatório, certificado, comprovante); Declarar = transmissão (ato oficial perante a Receita).
+CAPACIDADES_INTEGRA_CONTADOR: tuple[str, ...] = (
+    "leitura",
+    "geração de guia",
+    "transmissão",
+    "apoio",
+    "conector comum",
 )
 
 #: Capacidades de operação (V7 E15). Tupla própria: `CAPACIDADES_UNIVERSAIS` é indexada por posição (os
@@ -808,6 +838,147 @@ _CELULAS_NFSE_MUNICIPAL = (
     ),
 )
 
+_EVIDENCIA_PRODUTOR = "tests/test_produtor_rural_rotas.py"
+_ESCOPO_PRODUTOR = Escopo(identidade="emitente CPF (produtor rural)")
+_NT_2018_001 = "NT 2018.001 v1.10"
+
+
+def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
+    """Produtor rural pessoa física: o que a NT permite sai pelas rotas; o que ela não prevê é N/A com o item."""
+    rotas = (
+        "/v1/nfe/gerar e /v1/nfe/emitir"
+        if documento.startswith("NF-e")
+        else "/v1/nfce/gerar e /v1/nfce/emitir"
+    )
+    celulas = [
+        _c(
+            documento,
+            "geração",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                f"{rotas} e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{{serie}} "
+                f"(migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, "
+                f"227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de "
+                f"mesmas 14 posições testados ({nt}). Motor e golden em tests/test_nfe_emitente_cpf.py"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "cancelamento",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente "
+                f"({_NT_2018_001}, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "inutilização",
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            fonte=(
+                f"{_NT_2018_001}, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente "
+                "pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)"
+            ),
+            nota="POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO",
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+    ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "carta de correção",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=f"autor CPF no evento 110110, assinado pelo e-CPF ({_NT_2018_001}, 11.1)",
+                escopo=_ESCOPO_PRODUTOR,
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.NOT_APPLICABLE,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                fonte=(
+                    f"{_NT_2018_001}, 13.1: 'o ambiente de contingência do EPEC não será disponibilizado para este "
+                    "tipo de emitente'; P12-32 (EPEC só na série 0-889, 266)"
+                ),
+                nota="tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO",
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="EPEC (tpEmis 4)"
+                ),
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.IMPLEMENTATION_PENDING,
+                dependencia=Dependencia.OUTRA_DEPENDENCIA,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=(
+                    "dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente "
+                    f"pessoa física, de que {_NT_2018_001}, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente "
+                    "CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="SVC (tpEmis 6 e 7)"
+                ),
+            ),
+        ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "distribuição DF-e",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
+                nota=(
+                    "POST /v2/recebidos/sincronizar com e-CPF: distDFeInt com CPF (NT 2014.002 v1.40, 3.4.2, A06; H05 "
+                    "472: só o CPF do certificado), CPF cadastrado no tenant; NSU, espera e trava por (tipo, documento) "
+                    "na migration 0072, sem confundir o CPF com o CNPJ de mesmos dígitos; lista, controle, detalhe, XML e "
+                    "webhook com o CPF mascarado"
+                ),
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
+            ),
+            _c(
+                documento,
+                "manifestação do destinatário",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
+                nota=(
+                    "POST /v2/recebidos/{chave}/manifestacao do destinatário pessoa física: autor CPF (NT 2020.001 v1.60, "
+                    "P11), assinado pelo e-CPF do mesmo CPF; e-CPF de outro CPF recusado"
+                ),
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
+            ),
+            _c(
+                documento,
+                "geração",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_eventos_rtc_cpf.py",
+                nota=(
+                    "eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, "
+                    "112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no "
+                    "XSD; autor = titular do e-CPF, cadastrado no tenant"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)",
+                    operacao="eventos da reforma (autor CPF)",
+                ),
+            ),
+        ]
+    return tuple(celulas)
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -817,13 +988,18 @@ _CELULAS_NFE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
-            "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
+            "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, "
+            "cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão "
+            "(app/rtc/nfe.py, NT 2025.002-RTC v1.61 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador "
+            "está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, "
+            "tests/test_rtc_documentos_cte_rotas.py; "
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
             "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         ),
     ),
+    *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -1044,6 +1220,7 @@ _CELULAS_NFCE = (
             "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         ),
     ),
+    *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
     _c(
         "NFC-e (65)",
         "validação XSD",
@@ -1376,7 +1553,8 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
         nota=(
             "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): "
             "POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, "
-            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e "
+            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item (CST, "
+            "cClassTrib e alíquota pelas tabelas da SVRS, tests/test_rtc_documentos_cte_rotas.py) e "
             "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
             "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
             "cadastro (lista em app/ctesimp/gerador.py)"
@@ -1639,7 +1817,10 @@ _CELULAS_CTE = (
             "ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, "
             "NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas "
             "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 "
-            "(tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que "
+            "(tests/test_cte_conteudo.py); CST, cClassTrib, indicadores e alíquota do IBS/CBS pelas tabelas da SVRS na "
+            "data de emissão, antes do certificado e do número (311 a 315, 388, 316/321/326, 366 a 369, 381 a 385, "
+            "389/391/393, 319/324/328, 322, 330 a 332, 303/304, 1056/1057; tests/test_rtc_documentos_cte_rotas.py); "
+            "pedido reduzido do contrato anterior recebe 422 com a lista do que "
             "informar"
         ),
     ),
@@ -2094,6 +2275,712 @@ _CELULAS_MDFE = (
     ),
 )
 
+#: NFCom (modelo 62), E17.1: rota real `/v1/nfcom` e `/v2/nfcom/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_NFCOM = "tests/test_nfcom_rotas_v1.py"
+_EVIDENCIA_NFCOM_V2 = "tests/test_nfcom_v2.py"
+_EVIDENCIA_NFCOM_FONTES = "tests/test_nfcom_fontes.py"
+_NOTA_UFS_NFCOM = (
+    "; endpoints e QR Code só de MG, MS, MT e RS (página oficial de serviços): para as outras 23 UFs não há fonte "
+    "oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa"
+)
+_FONTE_SERVICOS_NFCOM = (
+    "MOC NFCom 1.00a, Visão Geral, §3.1: o autorizador oferece só recepção síncrona de uma nota, consulta da "
+    "situação, status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFCOM = (
+    "MOC NFCom 1.00a, Visão Geral, §3.6.1: do emitente só o cancelamento (110111; a NT 2026.001 v1.01 acrescenta "
+    "110300/110301, linha própria); os demais são do fisco"
+)
+
+
+def _nfcom(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFCOM,
+    nota: str = "",
+    fonte: str = "",
+) -> Celula:
+    return _c(
+        "NFCom (62)", capacidade, implementacao, validacao, dependencia, evidencia, nota, fonte
+    )
+
+
+_CELULAS_NFCOM = (
+    _nfcom(
+        "geração",
+        nota=(
+            "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
+            "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
+            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da "
+            "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
+            "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
+            "v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
+            "e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 "
+            "p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, "
+            "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
+            + _NOTA_UFS_NFCOM
+        ),
+    ),
+    _nfcom(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfcom_v1.00.xsd (PL_NFCOM_1.00 NT 2026.005 RTC SN 1.01, bytes do pacote "
+            "oficial) carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE sem gravar e sem consumir número; nfcomProc, procEventoNFCom e consSitNFCom no XSD"
+        ),
+    ),
+    _nfcom(
+        "assinatura",
+        nota=(
+            "infNFCom assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml "
+            "com a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03)"
+        ),
+    ),
+    _nfcom(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfcom/emitir e /v2/nfcom/documentos: SOAP 1.2 com NFComDadosMsg em GZip + Base64 (MOC "
+            "§3.4.1) para a URL do catálogo; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py), com a cota de emissão da NF-e e do /v2 (429 e 503; a repetição não gasta); duplicidade (204/539) é situação incerta na v1, no v2 e na contingência, e "
+            "número guardado no autorizador (218, 224, 101, 102, duplicidade) não volta (tests/test_dfe_servicos_numero_guardado.py); documento gravado antes do envio; timeout fica sem confirmação (504, "
+            "`cstat` nulo e `sem_confirmacao`; o rótulo interno nunca sai como cStat), SOAP Fault "
+            "502 AUTORIZADOR_RECUSOU, circuito aberto não envia; produção desligada por padrão (modelo nfcom "
+            "habilitado no tenant e escopo producao); resposta atrasada relê o documento e o registro do /v2 com "
+            "trava e não troca a autorização ou o cancelamento gravados por outra requisição "
+            "(tests/test_nfcom_corrida.py); transporte falso, sem SVRS real" + _NOTA_UFS_NFCOM
+        ),
+    ),
+    _nfcom(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFCom 100/150 só autoriza com protNFCom desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfcomProc válido no XSD; "
+            "rejeição, 100 sem protocolo, nProt de 15 e protNFCom fora do leiaute não autorizam; /v2 ONB-031 "
+            "(tests/test_nfcom_v2.py); retorno sintético"
+        ),
+    ),
+    _nfcom(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + " e §4.2 ('síncrona sem a formação de lotes')",
+    ),
+    _nfcom(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; sem lote não há recibo",
+    ),
+    _nfcom(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a "
+            "prova de NFCom sem confirmação; o 101 sozinho NÃO marca o cancelamento: só o procEventoNFCom do 110111 "
+            "(sequência 1, vinculado 135, com chave, tipo, sequência e ambiente desta nota no pedido e no retorno) o "
+            "prova (cria o registro se o cancelamento foi feito por outro meio); sem ele a nota fica `situacao_incerta` "
+            "(v1) / `estado: situacao_incerta` (v2), não vale como autorizada e o cancelamento novo é recusado até a "
+            "reconsulta trazer o evento (tests/test_nfcom_cancelamento_prova.py); "
+            "217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do "
+            "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
+            "a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza "
+            "nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET "
+            "/v1/nfcom/status-servico (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); eventos de marcação do "
+            "Fisco (240140, 240150/240151, 240160 a 240162, 240170; §3.6.2, ONB-191) gravados só com prova desta "
+            "chave e ambiente e vinculados (135; o 136 não vincula, §5.1.7), lidos também na reconsulta da autorizada pelo /v2 (GET .../eventos-fisco): 240140 marca "
+            "a NFCom substituída e ajuste/cofaturamento ativos recusam o cancelamento aqui (L06, L08, L09; "
+            "tests/test_nfcom_eventos_fisco.py); retorno sintético"
+        ),
+    ),
+    _nfcom(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, "
+            "134/136 registram sem cancelar (§5.1.7), 631 não é aceite: a consulta traz o procEventoNFCom vinculado "
+            "desta chave e ambiente ou o estado fica incerto (a repetição consulta, não reenvia), rejeição permite nova "
+            "tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
+            "ou sem chave, tipo ou sequência não é prova (fica pendente e a consulta fecha); NFCom de substituição "
+            "(finNFCom 3) não se cancela (L07, 524); intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 "
+            "ONB-040/041/052 (tests/test_nfcom_v2.py, tests/test_nfcom_cancelamento_repeticao.py)"
+        ),
+    ),
+    _nfcom(
+        "substituição e ajuste",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfcom_substituicao_ajuste.py",
+        nota=(
+            "finNFCom 3 (gSub com chNFCom ou gNF, motSub 01 a 06 pela NT 2026.002) e 4 (chNFComAnt/nItemAnt em cada "
+            "item), /v1 e /v2, idempotência e DANFE-COM com a referência. Conferidas aqui: G43 a G47, G53, G58, G59, "
+            "G64, G80 e L07; G65 vale pelo XSD (tpFat 0 é o faturamento normal; o texto da regra diz 1) e só o "
+            "tpFat 0 é emitido. Ficam com o autorizador, que conhece a nota anterior: G48 a G52, G54, G55, G60 a "
+            "G63, G66, G56 e G57 (esta facultativa da UF). Pendência de interpretação: G78 (ajuste normal exige "
+            "gFat) contradiz G80 (ajuste não leva gFat); vale a G80 (ADR 0019)"
+        ),
+    ),
+    _nfcom(
+        "evento de tributação do Simples Nacional",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=(
+            "NT NFCom 2026.005 v1.01 §8 e §9: o evento 412140 (Tributação do Simples Nacional) e o 412141 "
+            "(Cancelamento da Tributação) têm 'Autor do Evento: Administração Tributária'; o emitente não os registra"
+        ),
+    ),
+    _nfcom(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_EVENTOS_NFCOM,
+    ),
+    _nfcom(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; não há serviço de inutilização",
+    ),
+    _nfcom(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_EVENTOS_NFCOM + "; não há evento do destinatário",
+    ),
+    _nfcom(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=_FONTE_SERVICOS_NFCOM + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfcom(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfcom.py",
+        nota=(
+            "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no "
+            "ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da "
+            "chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada "
+            "transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); "
+            "transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir "
+            "(150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam "
+            "sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a "
+            "autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de "
+            "autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso"
+        ),
+    ),
+    _nfcom(
+        "representação (PDF)",
+        evidencia="tests/test_danfecom.py",
+        nota=(
+            "DANFE-COM pelo MOC NFCom Anexo II v1.00, divisões I a VII (posições não reguladas), golden do texto e "
+            "conteúdo conferido divisão a divisão: sinal negativo de cClass de dedução, '(Devolução)', protocolo "
+            "com data, chave em 11 blocos, QR Code do XML, marca de homologação e de sem protocolo; GET "
+            "/v1/nfcom/{chave}/danfecom e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _nfcom(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfcomProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, "
+            "com ETag/X-Sha256; outro tenant recebe 404"
+        ),
+    ),
+    _nfcom(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (tabela numeracao_identidade, "
+            "migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; "
+            "erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+    _c(
+        "NFCom (62)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nfcom_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo núcleo comum com a NFAg e a "
+        "NFGás (POST /v1/nfcom/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2/nfcom/documentos/{ref}/"
+        "eventos; tests/test_dfe_servicos_vinculacao.py): evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do "
+        "versionado), sequência 1 a 999 por tipo (L02/Q02), nPag 1 a 990, CNPJ do recebedor conferido (L11, 1001), "
+        "prova só do retorno deste evento, nenhuma trava durante a rede, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento "
+        "assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de "
+        "06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do "
+        "dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de "
+        "tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado. O grupo "
+        "pgtoVinc da própria NFCom (NT §2) não é montado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
+    ),
+)
+
+
+#: NFAg (modelo 75): rota real `/v1/nfag` e `/v2/nfag/documentos` pelo núcleo comum, PostgreSQL real e transporte
+#: falso. Fontes: MOC NFAg 1.00l (Visão Geral, Anexo I, Anexo II v1.02), NT 2026.004 v1.02, NT 2026.001 v1.01 e o PL
+#: NT2026.004 RTC 1.02 (ADR 0035).
+_EVIDENCIA_NFAG = "tests/test_nfag_rotas_v1.py"
+_EVIDENCIA_NFAG_FONTES = "tests/test_nfag_fontes.py"
+_FONTE_SERVICOS_NFAG = (
+    "MOC NFAg 1.00l, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, "
+    "status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFAG = (
+    "MOC NFAg 1.00l, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); "
+    "a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco"
+)
+
+
+def _nfag(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFAG,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "NFAg (75)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_NFAG = (
+    _nfag(
+        "geração",
+        nota=(
+            "POST /v1/nfag e /v2/nfag/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade), chave do MOC §2.1.3 (Id 'NFAG' + chave, cNF de 7, site 0), ligacao, gMed, gTarif, "
+            "gMedicao, IBSCBS obrigatório (NT 2026.002) completo pelo módulo comum app.rtc: gDif, gDevTrib e gRed por "
+            "ente, gALCZFMCBS, gTribRegular, gTribCompraGov, gTribSN e gEstornoCred, cClassTrib na tabela vigente e CST "
+            "compatível, alíquota do ano (G81, G91, G103 e NT 2026.004 §3), contas G84-G119 e NT 2026.002 §3-§5 "
+            "(1015, 1021, 1022, 1024, 1040-1045, 1055); tabelas da SVRS (app/tax/data/tabelas_rtc_svrs.json, "
+            "scripts/extrair_tabelas_rtc.py --check): indicadores do CST e do cClassTrib por data de emissão (G75, G78, "
+            "G79, G83, G85-G87, G93, G95-G97, G105, G107-G109, G113-G115, G139, G143, 1056, 1057) e do cClass "
+            "(G69, G71-G73, NT 2026.004 §8 regras 06-08, 1022, 1028, 1029); CRT do emitente (315) com o autorizador; "
+            "finNFAg 3 com gSub (G37-G39, G44; DANFAG com a substituída), tpFat 2 a 5 (infPAA G54/G55, "
+            "gFatConjunto G58-G60 e G66, NT 2026.004 §8 regras 01-03 e 09-13), gProcRef com gIBSCBS (NT 2026.004 §6); "
+            "gCompraGov (G82/G92/G104, G136-G138, rejeições 1004-1008 e 1012; 1009-1011, 1013 e 1014 "
+            "com o autorizador); PIS, COFINS, retTrib (G172-G175, vNF = vProd - retenções pela G177), "
+            "indDevolucao (G47, G48, G53), TFS, TFU, gFat, gAgencia com gHistCons, "
+            "gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, "
+            "G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: "
+            "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §6; pgtoVinc, NT "
+            "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as 27 UFs (ADR 0035)"
+        ),
+    ),
+    _nfag(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfag_v1.00.xsd do PL NT2026.004 RTC 1.02 (bytes do pacote oficial) carregado "
+            "pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem consumir "
+            "número; nfagProc, procEventoNFAg, consSitNFAg, consStatServNFAg, evVincPgto e evCancVincPgto no XSD"
+        ),
+    ),
+    _nfag(
+        "assinatura",
+        nota=(
+            "infNFAg assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml; "
+            "um byte adulterado invalida; CNPJ-base do certificado = emitente (rejeição 213)"
+        ),
+    ),
+    _nfag(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfag/emitir e /v2/nfag/documentos: SOAP 1.2 com nfagDadosMsg em GZip + Base64 (MOC §3.4.1) "
+            "para a URL da página oficial da SVRS; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py), com a cota de emissão da NF-e e do /v2 (429 e 503; a repetição não gasta); duplicidade (204/539) é situação incerta na v1, no v2 e na contingência, e "
+            "número guardado no autorizador (218, 224, 101, 102, duplicidade) não volta (tests/test_dfe_servicos_numero_guardado.py); documento gravado antes do envio; timeout sem confirmação (504, "
+            "`cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; resposta "
+            "atrasada relida com trava (núcleo comum, provado também pela NFCom); dado do consumidor fora de log, "
+            "métrica e mensagem de erro; transporte falso, sem SVRS real"
+        ),
+    ),
+    _nfag(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFAg 100/150 só autoriza com protNFAg desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfagProc válido no XSD; rejeição, nProt de 15, outra chave e outro ambiente não autorizam; /v2 ONB-031 "
+            "(tests/test_nfag_v2.py); retorno sintético"
+        ),
+    ),
+    _nfag(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + " e §4.2 (modelo síncrono, uma nota)",
+    ),
+    _nfag(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; sem lote não há recibo",
+    ),
+    _nfag(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfag/{chave}/consultar e /v2 reconsultar: consSitNFAg no XSD, completa a prova sem "
+            "confirmação; o 101 sozinho não marca o cancelamento (só o procEventoNFAg do 110111 vinculado desta chave "
+            "e ambiente, no pedido e no retorno; sem ele `situacao_incerta`); eventos de marcação do Fisco "
+            "(240140, 240160 a 240162, 240170; MOC §3.6.1) gravados só com prova, com 240140 marcando a nota "
+            "substituída e L06/L09 recusando o cancelamento, também em GET /v2/nfag/documentos/{ref}/eventos-fisco "
+            "(tests/test_dfe_servicos_fisco.py); retorno incompleto não autoriza; consulta v1 exige escopo de "
+            "transmissão e grava trilha (tests/test_dfe_servicos_prova.py); "
+            "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfag/status-servico e "
+            "/v2/nfag/status-servico (consStatServNFAg, 107/108/109, §4.4); retorno sintético"
+        ),
+    ),
+    _nfag(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFAg/evCancNFAg; 135 grava procEventoNFAg válido e "
+            "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
+            "(tests/test_dfe_servicos_prova.py; L07 com a substituta emitida de verdade pela v1 e pela v2, finNF* 3 e gSub, "
+            "tests/test_dfe_servicos_fisco.py); repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
+            "cancelamento pedido pela v2 de nota já cancelada pela v1 (tests/test_nfag_v2.py)"
+        ),
+    ),
+    _nfag(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfag_vinculacao.py",
+        nota=(
+            "NT 2026.001 v1.01 §3 e §4: 110300 (evVincPgto, um pgto, CNPJ do recebedor conferido, L11/1001) e "
+            "110301 (evCancVincPgto, só de vinculação registrada, Q05), sequência 1 a 999, vigência pelo "
+            "cronograma (homologação 06/04/2026, produção 04/05/2026), intenção reaproveitada na repetição, prova "
+            "pela consulta; POST /v1/nfag/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2 eventos "
+            "vinculacao_pagamento e cancelamento_vinculacao"
+        ),
+        escopo=Escopo(operacao="vinculação de pagamento (110300) e cancelamento dela (110301)"),
+    ),
+    _nfag(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_EVENTOS_NFAG,
+    ),
+    _nfag(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; não há serviço de inutilização",
+    ),
+    _nfag(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_EVENTOS_NFAG + "; não há evento do destinatário",
+    ),
+    _nfag(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFAG_FONTES,
+        fonte=_FONTE_SERVICOS_NFAG + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfag(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfag.py",
+        nota=(
+            "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no "
+            "ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
+            "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com "
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+        ),
+    ),
+    _nfag(
+        "representação (PDF)",
+        evidencia="tests/test_danfag.py",
+        nota=(
+            "DANFAG pelo MOC NFAg Anexo II v1.02 (posições não reguladas): emitente, destinatário e ligação, "
+            "identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de "
+            "dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações "
+            "complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET "
+            "/v1/nfag/{chave}/danfag e /v2 pdf"
+        ),
+    ),
+    _nfag(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfagProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant "
+            "recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _nfag(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK "
+            "ampliado na migration 0053); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem "
+            "1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
+#: NFGás (modelo 76): rota real `/v1/nfgas` e `/v2/nfgas/documentos` pelo núcleo comum, PostgreSQL real e transporte
+#: falso. Fontes: MOC NFGas 1.00g (Visão Geral, Anexo I, Anexo II v1.00a), NT 2026.004 v1.02, NT 2026.001 v1.01 e o
+#: PL NT2026.004 RTC 1.02 (ADR 0035).
+_EVIDENCIA_NFGAS = "tests/test_nfgas_rotas_v1.py"
+_EVIDENCIA_NFGAS_FONTES = "tests/test_nfgas_fontes.py"
+_FONTE_SERVICOS_NFGAS = (
+    "MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, "
+    "status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFGAS = (
+    "MOC NFGas 1.00g, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); "
+    "a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco"
+)
+
+
+def _nfgas(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFGAS,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "NFGás (76)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_NFGAS = (
+    _nfgas(
+        "geração",
+        nota=(
+            "POST /v1/nfgas e /v2/nfgas/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade), chave do MOC §2.1.3 (Id 'NFGas' + chave, cNF de 7, site 0), instalacao, gMed, "
+            "det/gNormal com gTarif e prod (gMedicao, CFOP, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq), ICMS00, "
+            "10, 20, 40/41, 51, 60, 70, 90, gICMSPrevistoPagtoAntecip (tpPagAnt 1 ou 2, NT 2026.004 pp. 5-6) ou "
+            "indSemCST (vICMS = vBC x pICMS pela G61/G62, p. 11; 51, 60 e ST só pela estrutura do XSD), IBSCBS "
+            "obrigatório (NT 2026.002) completo pelo módulo comum app.rtc: gDif, gDevTrib e gRed por ente, "
+            "gALCZFMCBS, gTribRegular, gTribCompraGov e gEstornoCred, cClassTrib na tabela vigente e CST compatível, "
+            "alíquota do ano (G74, G85, G97 e NT 2026.004 §3), contas G75-G118 e NT 2026.002 §6-§8 (1015, 1021, 1022, "
+            "1024, 1040-1045, 1055); tabelas da SVRS (app/tax/data/tabelas_rtc_svrs.json, "
+            "scripts/extrair_tabelas_rtc.py --check): indicadores do CST e do cClassTrib por data de emissão (G68, G71, "
+            "G72, G77, G79-G81, G88, G90-G92, G100, G102-G104, G108-G110, 303, 304, 1056, 1057) e do cClass (G57, G59, "
+            "G60, 1022, 1028, 1029); CRT do emitente (315) com o autorizador; ICMS previsto (1051-1053) desde 01/02/2027 "
+            "em homologação e 01/03/2027 em produção; "
+            "gCompraGov (G76/G87/G99, rejeições 398-400, 1004-1008 e 1012; 1009-1011, 1013 e 1014 com o autorizador; "
+            "ICMS previsto também com tpOperGov 4); "
+            "finNFGas 3 com gSub (G36-G38, G43; DANFGas com a substituída), tpFat 2 e 3 (G46-G50, G166-G170; agregadora com "
+            "gAgregadora), "
+            "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150), indDevolucao (G48, G56; sinal pela "
+            "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
+            "itens), gFat, gAgencia com gHistCons, "
+            "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
+            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: "
+            "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT "
+            "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as "
+            "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
+        ),
+    ),
+    _nfgas(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfgas_v1.00.xsd do PL NT2026.004 RTC 1.02 (bytes do pacote oficial) carregado "
+            "pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem consumir "
+            "número; nfgasProc, procEventoNFGas, consSitNFGas, consStatServNFGas, evVincPgto e evCancVincPgto no XSD"
+        ),
+    ),
+    _nfgas(
+        "assinatura",
+        nota=(
+            "infNFGas assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem "
+            "signxml; um byte adulterado invalida; CNPJ-base do certificado = emitente (rejeição 213)"
+        ),
+    ),
+    _nfgas(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfgas/emitir e /v2/nfgas/documentos: SOAP 1.2 com nfgasDadosMsg em GZip + Base64 (MOC "
+            "§3.4.1) para a URL da página oficial da SVRS; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py), com a cota de emissão da NF-e e do /v2 (429 e 503; a repetição não gasta); duplicidade (204/539) é situação incerta na v1, no v2 e na contingência, e "
+            "número guardado no autorizador (218, 224, 101, 102, duplicidade) não volta (tests/test_dfe_servicos_numero_guardado.py); documento gravado antes do envio; timeout sem "
+            "confirmação (504, `cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por "
+            "padrão; resposta atrasada relida com trava (núcleo comum, tests/test_nfgas_corrida.py); dado do "
+            "consumidor fora de log, métrica e mensagem de erro; transporte falso, sem SVRS real"
+        ),
+    ),
+    _nfgas(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFGas 100/150 só autoriza com protNFGas desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfgasProc válido no XSD; rejeição, nProt de 15, outra chave e outro ambiente não autorizam; /v2 "
+            "ONB-031 (tests/test_nfgas_v2.py); retorno sintético"
+        ),
+    ),
+    _nfgas(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + " e §4.2 (modelo síncrono, uma nota)",
+    ),
+    _nfgas(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; sem lote não há recibo",
+    ),
+    _nfgas(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfgas/{chave}/consultar e /v2 reconsultar: consSitNFGas no XSD, completa a prova sem "
+            "confirmação; o 101 sozinho não marca o cancelamento (só o procEventoNFGas do 110111 vinculado desta chave "
+            "e ambiente, no pedido e no retorno; sem ele `situacao_incerta`); eventos de marcação do Fisco "
+            "(240140, 240160 a 240162, 240170; MOC §3.6.1) gravados só com prova, com 240140 marcando a nota "
+            "substituída e L06/L09 recusando o cancelamento, também em GET /v2/nfgas/documentos/{ref}/eventos-fisco "
+            "(tests/test_dfe_servicos_fisco.py); retorno incompleto não autoriza; consulta v1 exige escopo de "
+            "transmissão e grava trilha (tests/test_dfe_servicos_prova.py); "
+            "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfgas/status-servico e "
+            "/v2/nfgas/status-servico (consStatServNFGas, 107/108/109, §4.4); retorno sintético"
+        ),
+    ),
+    _nfgas(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFGas/evCancNFGas; 135 grava procEventoNFGas válido e "
+            "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
+            "(tests/test_dfe_servicos_prova.py; L07 com a substituta emitida de verdade pela v1 e pela v2, finNF* 3 e gSub, "
+            "tests/test_dfe_servicos_fisco.py); repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
+            "sequência deste evento não prova nada (fica pendente, a consulta fecha: "
+            "tests/test_nfgas_prova_evento.py); /v2 ONB-040/041/052, inclusive o cancelamento pedido pela v2 de "
+            "nota já cancelada pela v1 (tests/test_nfgas_v2.py)"
+        ),
+    ),
+    _nfgas(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfgas_vinculacao.py",
+        nota=(
+            "NT 2026.001 v1.01 §3 e §4: 110300 (evVincPgto, um pgto, CNPJ do recebedor conferido, L11/1001) e "
+            "110301 (evCancVincPgto, só de vinculação registrada, Q05), sequência 1 a 999, vigência pelo "
+            "cronograma (homologação 06/04/2026, produção 04/05/2026), intenção reaproveitada na repetição, prova "
+            "pela consulta; POST /v1/nfgas/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2 eventos "
+            "vinculacao_pagamento e cancelamento_vinculacao"
+        ),
+        escopo=Escopo(operacao="vinculação de pagamento (110300) e cancelamento dela (110301)"),
+    ),
+    _nfgas(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_EVENTOS_NFGAS,
+    ),
+    _nfgas(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; não há serviço de inutilização",
+    ),
+    _nfgas(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_EVENTOS_NFGAS + "; não há evento do destinatário",
+    ),
+    _nfgas(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfgas(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfgas.py",
+        nota=(
+            "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, "
+            "dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
+            "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com "
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+        ),
+    ),
+    _nfgas(
+        "representação (PDF)",
+        evidencia="tests/test_danfgas.py",
+        nota=(
+            "DANFGas pelo MOC NFGas Anexo II v1.00a (posições não reguladas): emitente com inscrição estadual, "
+            "destinatário e instalação, identificação com chave em 11 blocos e protocolo, itens com CFOP, tarifa, "
+            "ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por "
+            "equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de "
+            "homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento "
+            "do CPF (§2.3, 'a critério do emissor') não é aplicado"
+        ),
+    ),
+    _nfgas(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfgasProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant "
+            "recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _nfgas(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK "
+            "ampliado na migration 0054); cinco requisições simultâneas, cada uma com app e sessão próprios, "
+            "recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 #: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
 _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
     "geração": (
@@ -2104,7 +2991,12 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte-os")
         + "; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e "
         "referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) "
-        "conferido no XML que sai; sem complementar, substituição, GTV-e e IBS/CBS",
+        "conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o "
+        "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
+        "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
+        "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
+        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, "
+        "substituição e GTV-e",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -2251,6 +3143,488 @@ _NAO_APLICAVEL_CTE_OS: dict[str, str] = {
 _EVIDENCIA_NAO_APLICAVEL_CTE_OS = "tests/test_cteos_nao_aplicavel.py"
 
 
+#: BP-e (modelo 63), E17.3: rota real `/v1/bpe` e `/v2/bpe/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_BPE = "tests/test_bpe_rotas_v1.py"
+_EVIDENCIA_BPE_FONTES = "tests/test_bpe_fontes.py"
+_NOTA_UFS_BPE = (
+    "; endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do "
+    "catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, "
+    "nao_encontrado), e a emissão recusa"
+)
+_FONTE_SERVICOS_BPE = (
+    "MOC BP-e 1.00b, Visão Geral, §3.1: o autorizador oferece recepção, consulta da situação, status do serviço e "
+    "registro de eventos"
+)
+_FONTE_EVENTOS_BPE = (
+    "MOC BP-e 1.00b, Visão Geral, §3.6: eventos do emitente 110111, 110115 e 110116 (e 110117, NT 2020.001; "
+    "110300/110301, NT 2026.001; 112140, NT 2026.004 v1.02 §6); os demais são do fisco"
+)
+
+
+def _bpe(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_BPE,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "BP-e (63)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_BPE = (
+    _bpe(
+        "geração",
+        nota=(
+            "POST /v1/bpe e /v2/bpe/documentos (BP-e normal, modais 1, 3 e 4): XML conferido contra o pedido (tags do "
+            "leiaute + sufixo de unidade), chave do MOC §2.1 (cBP de 8), dhValidade da regra F55, xMun do IBGE, "
+            "regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/"
+            "test_bpe_gerador.py). CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001: aceito do pedido ao cancelamento, "
+            "422 CNPJ_ALFANUMERICO_NAO_ACEITO antes da implantação do ambiente; o TA sem data, docs/DECISOES.md). "
+            "Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); tpBPe fora da tabela é 422"
+            + _NOTA_UFS_BPE
+        ),
+        fonte="docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
+    ),
+    _bpe(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no bpe_v1.00.xsd (PL_BPe_100b NT 2026.005 RTC SN 1.01, bytes do pacote oficial) "
+            "carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE sem gravar e sem consumir número; bpeProc, procEventoBPe, consSitBPe e consStatServBPe "
+            "no XSD"
+        ),
+    ),
+    _bpe(
+        "assinatura",
+        nota=(
+            "infBPe assinado (RSA-SHA1, C14N, MOC §3.2); DigestValue e SignatureValue recalculados sem signxml com "
+            "a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03); sign "
+            "do QR Code da contingência conferido com a chave pública"
+        ),
+    ),
+    _bpe(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a "
+            "URL do catálogo; documento gravado e commitado antes da rede, já em voo (SEM_CONF: nada fica travado "
+            "durante a rede) e relido com trava depois da resposta; `Idempotency-Key` obrigatória no /v1 (app.core.idempotencia_corpo, o modo de emissão fora da impressão: 422 sem ela, mesma chave e mesmo corpo, inclusive refeito em contingência, devolve o mesmo bilhete sem reenviar, outro corpo é IDEMPOTENCIA_CONFLITO, cota de emissão depois da repetição, envio em voo é IDEMPOTENCIA_EM_ANDAMENTO e a repetição depois de queda manda consultar); timeout é SEM_CONF (504), SOAP Fault 502, "
+            "circuito aberto não envia e desfaz o em voo; produção desligada por padrão, por variante (bpe, bpe-tm, "
+            "bpe-ta), conferida antes do certificado, do número, da linha e da rede, e a consulta em produção "
+            "exige o escopo de emissão; cancelado e substituído não devolvem o 100 do protocolo; XML do "
+            "autorizador pelo parser endurecido (ADR 0013); transporte falso, sem autorizador real"
+            + _NOTA_UFS_BPE
+        ),
+    ),
+    _bpe(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos (§8.5) e bpeProc "
+            "válido no XSD; rejeição, 100 sem protocolo, nProt de 16, protBPe fora do leiaute e resposta atrasada "
+            "sobre autorização gravada por outra transação não autorizam nem rebaixam; /v2 ONB-031 "
+            "(tests/test_bpe_v2.py)"
+        ),
+    ),
+    _bpe(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + " e §4.1 ('síncrona sem a formação de lotes')",
+    ),
+    _bpe(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; sem lote não há recibo",
+    ),
+    _bpe(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/bpe/{chave}/consultar e /v2 reconsultar: consSitBPe no XSD, completa a prova (bpeProc) e "
+            "eventos sem desfecho (procEventoBPe 135 desta chave, ambiente e sequência), 101 marca cancelado; "
+            "GET /v1/bpe/status (BPeStatusServico, §4.3: 107/108/109)"
+        ),
+    ),
+    _bpe(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "registro de eventos como tabela: 110111 (§7.1), 110115 (§7.2), 110116 com sequência até 99 (§7.3), "
+            "110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo "
+            "IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do "
+            "cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; "
+            "135 grava procEventoBPe (só com prova válida no XSD, da mesma chave, tipo, sequência e ambiente; o evento lido pela "
+            "consulta passa pela mesma conferência, no retorno e no pedido igual ao enviado) e "
+            "só ela cancela; 134/136 registram sem cancelar, 631 sem prova NÃO é aceite (504, a tentativa fica "
+            "pendente com o retorno bruto, a consulta fecha), rejeição grava; tentativa reservada sob a trava e a "
+            "trava solta antes da rede (reservado_ate: duas iguais enviam uma, a reserva vencida reenvia os mesmos "
+            "bytes, a resposta tardia não sobrescreve o desfecho); produção por variante (bpe, bpe-tm, bpe-ta) "
+            "conferida antes do certificado e da rede; estado relido depois da trava, evento único compara o "
+            "pedido; /v2 ONB-040/041/052"
+        ),
+    ),
+    _bpe(
+        "cancelamento",
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="",
+        nota=(
+            "XSD da NT 2026.006: eventos 110130 (confirmação do embarque) e 110131 (cancelamento dela), homologação "
+            "02/2027 e produção 03/2027; o pacote de esquema não foi publicado até 2026-12-15 (sources/manifest.yaml, "
+            "F-SVRS-BPE-NT2026006-100). Declarados no registro de eventos e recusados (409) até o XSD sair"
+        ),
+        escopo=Escopo(
+            operacao="eventos 110130/110131 (NT 2026.006)", vigencia="homologação 02/2027"
+        ),
+    ),
+    _bpe(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_EVENTOS_BPE + "; não há carta de correção",
+    ),
+    _bpe(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; não há serviço de inutilização",
+    ),
+    _bpe(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_EVENTOS_BPE + "; não há evento do destinatário",
+    ),
+    _bpe(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_BPE_FONTES,
+        fonte=_FONTE_SERVICOS_BPE + "; não há serviço de distribuição de DF-e",
+    ),
+    _bpe(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "off-line do MOC §12 (tpEmis 2): dhCont e xJust no ide (F07), sign RSA-SHA1 da chave no QR Code "
+            "(§10.2), linha em documentos_contingencia com prazo até o fim do primeiro dia útil seguinte, DABPE "
+            "'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' e 2ª via, transmissão posterior com a mesma chave "
+            "por /v1/contingencia (204 vira sem_confirmacao); só no /v1"
+        ),
+    ),
+    _bpe(
+        "representação (PDF)",
+        evidencia="tests/test_bpe_dabpe.py",
+        nota=(
+            "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
+            "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
+            "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
+            "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _bpe(
+        "armazenamento",
+        nota=(
+            "XML assinado e bpeProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com "
+            "ETag/X-Sha256; outro tenant recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _bpe(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo 63 + série + tpAmb (numeracao_identidade, a função comum "
+            "app.dfe_servicos.numeracao; sem tabela própria); "
+            "cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; série esgotada recusa; "
+            "/v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
+
+#: BP-e TM e BP-e TA (variantes do modelo 63, ADR 0043 §4): rota real `/v1/bpe-tm` e `/v1/bpe-ta`, `/v2/bpe-tm/documentos` e
+#: `/v2/bpe-ta/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_BPE_VARIANTES = "tests/test_bpe_variantes_rotas_v1.py"
+_NT_TM_FONTE = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
+_NT_TA_FONTE = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
+_ADR_BPE = "docs/adr/0043-bpe-pacote-xsd-e-vigencias.md"
+_UFS_TM = "; BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+_UFS_TA = (
+    "; BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+)
+_NAO_APLICA_BPE = {
+    "autorização assíncrona": "recepção 'síncrona sem a formação de lotes'",
+    "consulta de recibo": "sem lote não há recibo",
+    "carta de correção": "não há carta de correção entre os eventos do emitente",
+    "inutilização": "não há serviço de inutilização",
+    "manifestação do destinatário": "não há evento do destinatário",
+    "distribuição DF-e": "não há serviço de distribuição de DF-e",
+}
+
+
+def _variante_bpe(
+    documento: str,
+    sufixo_rota: str,
+    teste_gerador: str,
+    nt: str,
+    fonte_nt: str,
+    ufs: str,
+    notas: dict[str, str],
+    celulas_extras: tuple[Celula, ...],
+    representacao: Celula,
+) -> tuple[Celula, ...]:
+    def c(capacidade: str, **kw) -> Celula:
+        return _c(
+            documento,
+            capacidade,
+            kw.pop("impl", Implementacao.IMPLEMENTED),
+            kw.pop("val", Validacao.TESTED_INTEGRATION),
+            kw.pop("dep", Dependencia.NONE),
+            kw.pop("evidencia", _EVIDENCIA_BPE_VARIANTES),
+            kw.pop("nota", ""),
+            kw.pop("fonte", ""),
+            kw.pop("escopo", None),
+        )
+
+    base = [
+        c("geração", nota=notas["geração"] + ufs, fonte=_ADR_BPE),
+        c("validação XSD", nota=notas["xsd"]),
+        c(
+            "assinatura",
+            evidencia=teste_gerador,
+            val=Validacao.TESTED_LOCAL,
+            nota="infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado",
+        ),
+        c("transmissão", dep=Dependencia.CREDENCIAMENTO, nota=notas["transmissão"] + ufs),
+        c("autorização síncrona", dep=Dependencia.CREDENCIAMENTO, nota=notas["autorização"]),
+    ]
+    for capacidade, motivo in _NAO_APLICA_BPE.items():
+        base.append(
+            c(
+                capacidade,
+                impl=Implementacao.NOT_APPLICABLE,
+                val=Validacao.NONE,
+                evidencia=_EVIDENCIA_BPE_FONTES,
+                fonte=f"{nt} ({fonte_nt}): {motivo}",
+            )
+        )
+    base += [
+        c(
+            "consulta por chave/situação",
+            dep=Dependencia.CREDENCIAMENTO,
+            nota=f"POST /v1/{sufixo_rota}/{{chave}}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal "
+            "(a NT só muda a recepção): completa a prova e os eventos sem desfecho",
+        ),
+        c("cancelamento", dep=Dependencia.CREDENCIAMENTO, nota=notas["eventos"]),
+        c(
+            "contingência",
+            dep=Dependencia.CREDENCIAMENTO,
+            nota=notas["contingência"],
+        ),
+        representacao,
+        c(
+            "armazenamento",
+            nota="XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 "
+            "(tests/test_seguranca_bola.py)",
+        ),
+        c(
+            "numeração",
+            nota="a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela "
+            "numeracao_identidade, modelo 63): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40)",
+        ),
+    ]
+    return (*base, *celulas_extras)
+
+
+_CELULAS_BPE_TM = _variante_bpe(
+    "BP-e TM (63)",
+    "bpe-tm",
+    "tests/test_bpe_tm_gerador.py",
+    "NT BP-e 2020.002 v1.01",
+    "§1",
+    _UFS_TM,
+    {
+        "geração": (
+            "POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento "
+            "contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/"
+            "test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409)"
+        ),
+        "xsd": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)",
+        "transmissão": (
+            "POST /v1/bpe-tm/emitir e /v2/bpe-tm/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
+            "BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão "
+            "(modelo bpe-tm no tenant e escopo producao); transporte falso, sem autorizador real"
+        ),
+        "autorização": (
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos e bpeTMProc "
+            "válido no XSD; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados"
+        ),
+        "eventos": (
+            "110111 (prazo de 168 h, J07a, é do autorizador), 110300 e 110301; o não embarque, o excesso de "
+            "bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente."
+            " Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
+        ),
+        "contingência": (
+            "off-line (tpEmis 2, regras H05 a H08): dhCont e xJust no ide, sem QR Code nem sign (o TM não tem "
+            "infBPeSupl); linha de regularização e transmissão posterior ao BPeRecepcaoTM por /v1/contingencia"
+        ),
+    },
+    (
+        _c(
+            "BP-e TM (63)",
+            "geração",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            evidencia="",
+            nota=(
+                "IBS/CBS do TM (det/imp/IBSCBS e total/IBSCBSTot) e gCompraGov: o grupo existe no XSD e é opcional; "
+                "o motor recusa (409) até montá-lo; o vTotDFe sai só conferido, sem IBS/CBS"
+            ),
+            escopo=Escopo(tributo="IBS/CBS no TM", versao="BPeTM"),
+        ),
+        _c(
+            "BP-e TM (63)",
+            "cancelamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "evento 110116 (alteração de poltrona) para tpBPe 4: a NT 2020.002 v1.01 não diz se o TM o aceita "
+                "e o TM não tem poltrona; declarado e recusado (409) até a regra ser conhecida"
+            ),
+            escopo=Escopo(operacao="evento 110116 no TM"),
+        ),
+    ),
+    _c(
+        "BP-e TM (63)",
+        "representação (PDF)",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia="tests/test_bpe_variantes_dabpe.py",
+        fonte=(
+            "NT BP-e 2020.002 v1.01 ("
+            + _NT_TM_FONTE
+            + "): a NT não cita DABPE nem leiaute de impressão e o "
+            "TBPeTM termina em infRespTec e na assinatura, sem infBPeSupl/qrCodBPe, que a Divisão X do Anexo II "
+            "do MOC exige; o motor recusa o DABPE do TM (409)"
+        ),
+    ),
+)
+_CELULAS_BPE_TA = _variante_bpe(
+    "BP-e TA (63)",
+    "bpe-ta",
+    "tests/test_bpe_ta_gerador.py",
+    "NT BP-e TA 2025.002 v2.00",
+    "§4.1",
+    _UFS_TA,
+    {
+        "geração": (
+            "POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, "
+            "IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/"
+            "test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
+            "devolução e tributação regular do IBS/CBS (409)"
+        ),
+        "xsd": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado",
+        "transmissão": (
+            "POST /v1/bpe-ta/emitir e /v2/bpe-ta/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
+            "BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão "
+            "(modelo bpe-ta no tenant e escopo producao); transporte falso, sem autorizador real"
+        ),
+        "autorização": (
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb e nProt de 15 dígitos; a prova "
+            "gravada é o protBPe (GET .../protocolo), sem processado; rejeição, queda, SOAP Fault, repetição, "
+            "duplicidade (204) e outro tenant testados"
+        ),
+        "eventos": (
+            "110111, 110115, 112140, 110300 e 110301 (NT TA §2.6 e §6, NT 2026.004 §6, NT 2026.001): cancelamento "
+            "recusado com não embarque (504) ou fornecimento não realizado (1086) e 112140 com não embarque "
+            "(1084), antes da rede; 110116 e 110117 não constam da relação do TA (422)."
+            " Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
+        ),
+        "contingência": (
+            "off-line (tpEmis 2, regras F05 a F08): dhCont e xJust no ide, sign RSA-SHA1 no QR Code, linha de "
+            "regularização e transmissão posterior ao BPeRecepcaoTA por /v1/contingencia"
+        ),
+    },
+    (
+        _c(
+            "BP-e TA (63)",
+            "armazenamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "XML processado do TA: nenhum pacote oficial traz procBPeTA (o procBPe_v1.00.xsd só aceita BPe); "
+                "o motor grava o protBPe como prova e não inventa a raiz do processado"
+            ),
+            escopo=Escopo(operacao="XML processado (procBPeTA)", versao="BPeTA"),
+        ),
+        _c(
+            "BP-e TA (63)",
+            "cancelamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "evento 112130 (Ajuste do BPe TA: NT TA §6.4 'PENDENTE DE ESPECIFICAÇÃO', sem XSD) e eventos "
+                "110130/110131 no TA (NT 2026.006: XSD não publicado, homologação 02/2027); declarados e "
+                "recusados (409)"
+            ),
+            escopo=Escopo(operacao="eventos 112130, 110130 e 110131 no TA"),
+        ),
+        _c(
+            "BP-e TA (63)",
+            "geração",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            evidencia="",
+            nota=(
+                "dhValidade do TA: a NT TA não traz a conta; o cliente informa e o autorizador decide. Regra F13 "
+                "(UF de início = UF do emitente, 505): o corpo da NT a traz, o histórico da v1.06 a retira; o motor "
+                "não a aplica (dúvida de interpretação relatada no ADR 0043 §4)"
+            ),
+            escopo=Escopo(requisito="dhValidade e F13", versao="BPeTA"),
+        ),
+    ),
+    _c(
+        "BP-e TA (63)",
+        "representação (PDF)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_bpe_variantes_dabpe.py",
+        nota=(
+            "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML "
+            "do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, "
+            "protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
+        ),
+    ),
+)
+
+
 def _celula_cte_os(capacidade: str) -> Celula:
     if capacidade in _ESTADO_CTE_OS:
         return _c("CT-e OS (67)", capacidade, *_ESTADO_CTE_OS[capacidade])
@@ -2266,6 +3640,178 @@ def _celula_cte_os(capacidade: str) -> Celula:
 
 
 _CELULAS_CTE_OS = tuple(_celula_cte_os(capacidade) for capacidade in CAPACIDADES)
+
+#: NF3e (modelo 66), E17.2: provas pela rota real `/v1/nf3e` e `/v2/nf3e/documentos`, PostgreSQL real e
+#: autorizador dublê (nada sai da máquina). Fontes em `sources/oficiais/nf3e-2026-12-13/`.
+_EVIDENCIA_NF3E_V1 = "tests/test_nf3e_rotas_v1.py"
+_EVIDENCIA_NF3E_V2 = "tests/test_nf3e_contrato_v2.py"
+_EVIDENCIA_NF3E_GERADOR = "tests/test_nf3e_gerador.py"
+_ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+    "geração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
+        "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
+        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 "
+        "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
+        "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
+    ),
+    "validação XSD": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_GERADOR,
+        "nf3e_v1.00.xsd do pacote da NT 2026.004 v1.02 (bytes oficiais, tests/test_nf3e_fontes.py) antes de "
+        "gravar; retNF3e, retConsSitNF3e, retEventoNF3e, nf3eProc e procEventoNF3e validados ao chegar; fora "
+        "do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir",
+    ),
+    "assinatura": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "RSA-SHA1 + C14N em infNF3e (Visão Geral §3.2), Reference #NF3e<chave>; NF3e e evento conferidos sem "
+        "signxml contra o A1 de TESTE do tenant (tests/verificacao_xmldsig.py), um byte adulterado reprova",
+    ),
+    "transmissão": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, "
+        "MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não "
+        "lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, "
+        "Fault grava FAULT, circuito aberto não grava; Idempotency-Key obrigatória no /v1 (repetida "
+        "devolve a NF3e gravada, em voo é 409); produção pela habilitação nf3e do operador e o escopo da chave",
+    ),
+    "autorização síncrona": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V2,
+        "retNF3e sintético autorizado (100 com nProt de 16), rejeitado, 100 sem protocolo e duplicidade (204/539, "
+        "situação incerta até a consulta; o número do 539 não volta nem depois do 217); prova da ONB-031 "
+        "(cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por "
+        "referência, substituição reaproveita o número; sem SEFAZ real",
+    ),
+    "consulta por chave/situação": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
+        "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
+        "cancelamento listado (101/102 sem o evento com prova não é autorizada), 110 (ajuste homologado, §4.5) só "
+        "autoriza com o protNF3e da autorização; protocolo de outra chave ou de "
+        "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada; em "
+        "produção exige o escopo de emissão",
+    ),
+    "cancelamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
+        "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção "
+        "reservada por 3 min antes do envio, sem trava durante a rede; retorno sem ambiente, chave, tipo e "
+        "sequência deste evento não é prova; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
+        "reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria",
+    ),
+    "representação (PDF)": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_nf3e_danf3e.py",
+        "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR "
+        "Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e "
+        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)",
+    ),
+    "armazenamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; "
+        "/v2/.../xml só com prova, com ETag; 404 para outro tenant",
+    ),
+    "numeração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "numeracao_identidade (núcleo comum, migration 0049) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições "
+        "simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada",
+    ),
+    "contingência": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_contingencia.py",
+        "off-line (tpEmis 2, Visão Geral §11 e §11.1): POST /v1/nf3e/emitir com tipo_emissao 2 emite sem "
+        "transmitir, com tpEmis 2 na chave, dhCont/xJust (Anexo I G04 a G06, G08) e sign RSA-SHA1 da chave no QR "
+        "Code (§9.2; G167/G169); prazo até o fim do 1º dia útil seguinte (sem feriados); DANF3E com 'EMITIDO EM "
+        "CONTINGÊNCIA / Pendente de autorização' na Divisão III (Anexo II §2.7); transmissão posterior por "
+        "/v1/contingencia com a mesma chave e o mesmo XML, prova só do protocolo da chave, resposta atrasada "
+        "relida com trava. Não há SVC na NF3e; a UF pode recusar o off-line (G07, 418)",
+    ),
+}
+_SERVICOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta "
+    "situação, registro de evento e status; não há inutilização nem distribuição de DF-e)"
+)
+_EVENTOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 "
+    "Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, "
+    "240170) são do Fisco; carta de correção e manifestação não existem"
+)
+_NAO_APLICAVEL_NF3E: dict[str, str] = {
+    "autorização assíncrona": (
+        "NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: "
+        "'Migrar para recepção síncrona!')"
+    ),
+    "consulta de recibo": "NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado)",
+    "inutilização": _SERVICOS_NF3E,
+    "distribuição DF-e": _SERVICOS_NF3E,
+    "carta de correção": _EVENTOS_NF3E,
+    "manifestação do destinatário": _EVENTOS_NF3E,
+}
+_EVIDENCIA_NAO_APLICAVEL_NF3E = "tests/test_nf3e_fontes.py"
+
+
+def _celula_nf3e(capacidade: str) -> Celula:
+    if capacidade in _NAO_APLICAVEL_NF3E:
+        return _c(
+            "NF3e (66)",
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_NF3E,
+            fonte=_NAO_APLICAVEL_NF3E[capacidade],
+        )
+    return _c("NF3e (66)", capacidade, *_ESTADO_NF3E[capacidade])
+
+
+_CELULAS_NF3E = (
+    *(_celula_nf3e(capacidade) for capacidade in CAPACIDADES),
+    _c(
+        "NF3e (66)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NF3e 2026.001 v1.01 §3 e §4), pelo /v2/nf3e/documentos/{ref}/"
+        "eventos: evVincPgto/evCancVincPgto no XSD oficial, sequência 1 a 999 por tipo (L02/Q02), CNPJ do "
+        "recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, reconsulta do incerto "
+        "e cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e "
+        "04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que "
+        "dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela "
+        "autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
+    ),
+)
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (
@@ -2349,6 +3895,92 @@ _MEI_NAO_APLICAVEL = {
     "PIS": "VI: isenção do PIS (art. 13, V), ressalvado o §1º do art. 13 (importação)",
     "COFINS": "VI: isenção da COFINS (art. 13, IV), ressalvado o §1º do art. 13 (importação)",
 }
+
+
+#: Reavaliação de 2026-12-13 (Emenda 02), anexada à nota do motor tributário: o que a API do Integra Contador diz.
+_NOTA_SIMPLES_CBS_IBS = (
+    "reavaliada em 2026-12-13 com a regra do PGDAS de 2027: a Receita informa que o PGDAS-D passa a determinar as "
+    "alíquotas efetivas de IBS e CBS do Simples Nacional a partir dos PA 11/2026 e 12/2026, com regime de competência "
+    "único em 2027 e folha de salários dos últimos 12 meses (F-PGDASD-REFORMA-FAZENDA-20261113 e "
+    "F-PGDASD-REFORMA-SIMPLES-20261113). Pela API do Integra Contador o contrato publicado do PGDAS-D (changelog de "
+    "2026-11-03) só acrescenta folhasSalario e o domínio de tributos não tem IBS nem CBS: a transmissão desses dois "
+    "tributos pela API não tem contrato oficial (dependência FONTE_OFICIAL_INDISPONIVEL; `nao_encontrado` do "
+    "manifesto, EMENDA-02)"
+)
+
+
+@dataclass(frozen=True)
+class TrechoLegal:
+    """Texto literal de um ato versionado em `sources/oficiais/`; o teste o procura nos bytes do arquivo."""
+
+    arquivo: str
+    dispositivo: str
+    trecho: str
+
+
+_LC123_HTML = "sources/oficiais/lc123/lcp123.htm"
+_LC214_HTML = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
+_CGSN140_JSON = (
+    "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json"
+)
+_ISENCAO_MEI = TrechoLegal(
+    _LC123_HTML,
+    "LC 123/2006, art. 18-A, §3º, VI",
+    "o MEI terá isenção dos tributos referidos nos incisos I a VI do caput daquele artigo",
+)
+#: Toda célula `NOT_APPLICABLE` do MEI cita o trecho que a sustenta. Sem trecho no repositório a célula não pode ser
+#: N/A: `tests/test_motor_tributario_nao_aplicavel.py` procura cada trecho no arquivo e exige um por célula N/A.
+TRECHOS_MEI_NAO_APLICAVEL: dict[str, tuple[TrechoLegal, ...]] = {
+    "ICMS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, b",
+            "b) R$ 1,00 (um real), a título do imposto referido no inciso VII do caput do art. 13",
+        ),
+    ),
+    "ISS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, c",
+            "c) R$ 5,00 (cinco reais), a título do imposto referido no inciso VIII do caput",
+        ),
+    ),
+    "IPI": (_ISENCAO_MEI,),
+    "PIS": (_ISENCAO_MEI,),
+    "COFINS": (_ISENCAO_MEI,),
+    "ICMS-ST": (
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput e V",
+            "V - atribuições da qualidade de substituto tributário",
+        ),
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput",
+            "Durante a vigência da opção pelo Simei, não se aplicam ao MEI:",
+        ),
+    ),
+    "CBS": (
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 214/2025, art. 348, III, c (2026)",
+            "c) não serão aplicadas em relação às operações dos contribuintes optantes pelo Simples Nacional",
+        ),
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214/2025 (2027 em diante)",
+            "d) IBS e CBS nos valores discriminados no Anexo VII desta Lei Complementar",
+        ),
+    ),
+}
+TRECHOS_MEI_NAO_APLICAVEL["IBS"] = TRECHOS_MEI_NAO_APLICAVEL["CBS"]
+
+
+def _nota_com_trecho(tributo: str, comportamento: str) -> str:
+    citacoes = "; ".join(
+        f'{trecho.dispositivo}: "{trecho.trecho}"' for trecho in TRECHOS_MEI_NAO_APLICAVEL[tributo]
+    )
+    return f"{citacoes}. {comportamento}"
 
 
 _EVIDENCIA_SIMPLES_MEI = "tests/test_motor_tributario_simples_mei.py"
@@ -2465,7 +4097,7 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=evidencia,
             fonte=fonte,
-            nota=nota,
+            nota=_nota_com_trecho(tributo, nota),
             escopo=escopo,
         )
     if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
@@ -2476,7 +4108,7 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Validacao.TESTED_INTEGRATION,
             Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             evidencia=_EVIDENCIA_SIMPLES_LC214,
-            nota=_SIMPLES_REFORMA.format(t=tributo),
+            nota=f"{_SIMPLES_REFORMA.format(t=tributo)}. {_NOTA_SIMPLES_CBS_IBS}",
             escopo=escopo,
         )
     if tributo == "IS":
@@ -2512,8 +4144,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             evidencia=_EVIDENCIA_SIMPLES_DAS,
             nota=(
                 f"POST /v1/tributario/simples/previa: parcela do {tributo} no DAS pela partilha da LC "
-                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
-                "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
+                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); até 2026, teto de 5% do ISS e 6ª faixa com sublimite "
+                "não excedido pela Resolução CGSN 140/2018, art. 21, III, a e b; fora do DAS (art. 13, §1º: ST, "
+                "DIFAL), sublimite excedido (art. 24) e segregação de ST/monofásico/fator R recusados com "
+                "SIMPLES_NAO_SUPORTADO"
             ),
             escopo=escopo,
         )
@@ -2524,7 +4158,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=_EVIDENCIA_NAO_APLICAVEL_TRIBUTOS,
             fonte=f"LC 123/2006, art. 18-A, §3º, {_MEI_NAO_APLICAVEL[tributo]}",
-            nota="POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            nota=_nota_com_trecho(
+                tributo,
+                "POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            ),
             escopo=escopo,
         )
     return _c(
@@ -3029,8 +4666,8 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "logado; hashCSRT = base64(SHA-1(CSRT+chave)) na NF-e/NFC-e, conferido no exemplo do §2.4 da NT "
             "2018.005 v1.52. CT-e e MDF-e levam só CNPJ, contato, e-mail e telefone e não abrem o cofre: o XSD "
             'deles diz do hashCSRT "(Implementação em futura NT)" (tests/test_responsavel_tecnico_transportes.py '
-            "trava o trecho). Contrato v2 de CT-e e MDF-e sem motor (501). Dados reais do dono: D23 (contato), D24 "
-            "(CSRT do PR), D25/D26 (SC/PA)",
+            "trava o trecho). O v2 de CT-e, CT-e OS, CT-e Simplificado e MDF-e passa pelo mesmo fluxo. Dados reais do "
+            "dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA)",
         ),
     }
     celulas.extend(
@@ -3048,6 +4685,736 @@ def _celulas_universais() -> tuple[Celula, ...]:
 
 
 CELULAS_UNIVERSAIS = _celulas_universais()
+
+# -- Integra Contador (Emenda 02 §2) -----------------------------------------------------------------------
+
+_DIR_INTEGRA = "sources/oficiais/integra-contador-2026-12-13/"
+#: Fonte citada em todas as células do domínio: o catálogo oficial baixado (existência conferida em `validar()`).
+_FONTE_INTEGRA = _DIR_INTEGRA + "doc-catalogo-de-servicos.html"
+_PRECO_POR_CAPACIDADE = {
+    "leitura": "faixa de preço da Loja: Consulta",
+    "geração de guia": "faixa de preço da Loja: Emissão",
+    "transmissão": "faixa de preço da Loja: Declaração",
+    "apoio": "caminho /Apoiar ou /Monitorar, não bilhetado (F-IC-CODIGOS-RETORNO)",
+}
+#: Capacidades por serviço, na ordem em que as células são geradas (o conector comum é uma célula à parte).
+_CAPACIDADES_POR_SERVICO = ("leitura", "geração de guia", "transmissão", "apoio")
+_NOTA_INTEGRA_BASE = (
+    "nenhuma chamada foi feita: a especificação foi lida das páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213) "
+    "e nada roda sem contrato, credencial e e-CNPJ do dono (D30 e D33 a D38)"
+)
+
+
+@dataclass(frozen=True)
+class _ServicoIntegra:
+    """Um sistema (`idSistema`) do catálogo do Integra Contador e os `idServico` por tipo de caminho."""
+
+    secao: str
+    solucao: str
+    sistema: str
+    procuracao: str
+    leitura: tuple[str, ...] = ()
+    guia: tuple[str, ...] = ()
+    transmissao: tuple[str, ...] = ()
+    #: Tipos Apoiar e Monitorar do catálogo (autenticação do procurador, protocolo, indicadores).
+    apoio: tuple[str, ...] = ()
+    #: `False` = o catálogo lista os serviços, mas não há página de especificação publicada.
+    publicado: bool = True
+    obs: str = ""
+    #: Só para `publicado=False`: o documento oficial que falta para escrever o código sem inventar.
+    documento_faltante: str = ""
+    #: `publicado=False` com página de especificação: o que falta é o Catálogo de Serviços listar o serviço.
+    pagina_sem_catalogo: bool = False
+
+
+_SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "PGDASD",
+        "00146 (PGDAS-D a partir de 01/2018)",
+        leitura=("CONSDECLARACAO13", "CONSULTIMADECREC14", "CONSDECREC15", "CONSEXTRATO16"),
+        guia=("GERARDAS12", "GERARDASCOBRANCA17", "GERARDASPROCESSO18", "GERARDASAVULSO19"),
+        transmissao=("TRANSDECLARACAO11",),
+        obs=(
+            "a saída de TRANSDECLARACAO11 traz valoresDevidos por código de tributo, base da conferência com a "
+            "prévia; o domínio de tributos tem IRPJ, CSLL, COFINS, PIS, INSS/CPP, ICMS, IPI e ISS, sem IBS nem CBS; "
+            "folhasSalario obrigatório para PA posterior a 10/2026 (changelog de 2026-11-03); os DAS 17, 18 e 19 "
+            "não constam da lista de funcionalidades por faixa da Loja"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "DEFIS",
+        "00146 (PGDAS-D a partir de 01/2018)",
+        leitura=("CONSDECLARACAO142", "CONSULTIMADECREC143", "CONSDECREC144"),
+        transmissao=("TRANSDECLARACAO141",),
+    ),
+    _ServicoIntegra(
+        "2.1",
+        "Integra-SN",
+        "REGIMEAPURACAO",
+        "00060 (Opção pelo Regime de Apuração de Receitas)",
+        leitura=("CONSULTARANOSCALENDARIOS102", "CONSULTAROPCAOREGIME103", "CONSULTARRESOLUCAO104"),
+        transmissao=("EFETUAROPCAOREGIME101",),
+        obs=(
+            "a Receita informa que a partir de 2027 só há regime de competência (F-PGDASD-REFORMA-FAZENDA-20261113): "
+            "o serviço de opção pelo regime de caixa pode perder o uso, sem aviso na documentação"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "PGMEI",
+        "n/a",
+        leitura=("DIVIDAATIVA24",),
+        guia=("GERARDASPDF21", "GERARDASCODBARRA22", "ATUBENEFICIO23"),
+        obs="ATUBENEFICIO23 (atualizar benefício) é do tipo Emitir no catálogo",
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "CCMEI",
+        "n/a",
+        leitura=("DADOSCCMEI122", "CCMEISITCADASTRAL123"),
+        guia=("EMITIRCCMEI121",),
+    ),
+    _ServicoIntegra(
+        "2.2",
+        "Integra-MEI",
+        "DASNSIMEI",
+        "n/a para a transmissão; 00229 (Consulta Declaração do MEI) para consulta e DAS de excesso",
+        leitura=("CONSULTIMADECREC152",),
+        guia=("GERARDASEXCESSO153",),
+        transmissao=("TRANSDECLARACAO151",),
+    ),
+    _ServicoIntegra(
+        "2.3",
+        "Integra-Procurações",
+        "PROCURACOES",
+        "n/a",
+        leitura=("OBTERPROCURACAO41",),
+        obs=(
+            "devolve, para um par outorgante e outorgado, a data de expiração e a lista de sistemas (nomes do "
+            "e-CAC) de cada procuração; o vínculo com o serviço do Integra é a tabela Serviços x Procuração "
+            "(F-IC-SERVICOS-X-PROCURACOES). Fecha a D30 só depois de haver contrato"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.3",
+        "Integra-Contador-Gerenciador",
+        "AUTENTICAPROCURADOR",
+        "n/a",
+        apoio=("ENVIOXMLASSINADO81",),
+        obs=(
+            "envia o termo de autorização XML assinado pelo procurador (A1 ou A3, XMLDSig) por /Apoiar e devolve o "
+            "token do cabeçalho autenticar_procurador_token, válido até a meia-noite do dia seguinte; "
+            "EXPIRARAUTORIZACAO82 foi descontinuado em 01/04/2024"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-SITFIS",
+        "SITFIS",
+        "00002 (Situação Fiscal do Contribuinte)",
+        guia=("RELATORIOSITFIS92",),
+        apoio=("SOLICITARPROTOCOLO91",),
+        obs=(
+            "SOLICITARPROTOCOLO91 é do tipo Apoiar (não bilhetado pela regra dos códigos de retorno, mas a Loja o "
+            "lista em Emissão: confirmar com o Serpro); o relatório é assíncrono (202 com tempoEspera)"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Sicalc",
+        "SICALC",
+        "n/a",
+        guia=("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53"),
+        apoio=("CONSULTAAPOIORECEITAS52",),
+        obs="CONSULTAAPOIORECEITAS52 é do tipo Apoiar (consulta de receitas)",
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Sicalc",
+        "SICALC",
+        "n/a",
+        leitura=("CONSOLIDAR54",),
+        publicado=False,
+        obs=(
+            "consta do catálogo desde 15/10/2026 e da lista de funcionalidades da Loja (consolidação do débito sem "
+            "emitir o DARF), mas sem página de especificação"
+        ),
+        documento_faltante=(
+            "página de serviço do SICALC CONSOLIDAR54 no API Center do Integra Contador "
+            "(pt/solucoes/integra-sicalc/sicalc/servicos/), com Dados de Entrada, Dados de Saída e exemplo de "
+            "retorno"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.4",
+        "Integra-Pagamento",
+        "PAGTOWEB",
+        "00004 (Pagamentos - Comprovante de Arrecadação)",
+        leitura=("PAGAMENTOS71", "CONTACONSDOCARRPG73"),
+        guia=("COMPARRECADACAO72",),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "CAIXAPOSTAL",
+        "00006 (Caixa Postal - Mensagens)",
+        leitura=("MSGCONTRIBUINTE61", "MSGDETALHAMENTO62"),
+        apoio=("INNOVAMSG63",),
+        obs=(
+            "INNOVAMSG63 (indicador de novas mensagens) é do tipo Monitorar, não bilhetado: é o gatilho para o "
+            "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; MSGDETALHAMENTO62 "
+            "registra a ciência da intimação (efeito legal): exige confirmar_ciencia=true"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "CAIXAPOSTAL",
+        "não consta da tabela Serviços x Procuração",
+        leitura=("QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"),
+        publicado=False,
+        pagina_sem_catalogo=True,
+        obs=(
+            "têm página de especificação (liberação em 31/10/2026), mas as páginas não dizem o tipo de caminho nem a "
+            "procuração; o simulador as atende, e fora da simulação o motor recusa sem chamar"
+        ),
+        documento_faltante=(
+            "Catálogo de Serviços do Integra Contador (doc-catalogo-de-servicos) atualizado, com as linhas de "
+            "QTQMSG64, ANEXOSMSG65 e URLANEXOMSG66 (tipo de caminho e sequencial), e a linha delas na tabela "
+            "Serviços x Procuração (pt/solucoes/integra-caixapostal/caixapostal/servicos/)"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "DTE",
+        "00050 (Termo de Opção pelo Domicílio Tributário Eletrônico)",
+        leitura=("CONSULTASITUACAODTE111",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "DCTFWEB",
+        "00103 (Acessar o sistema DCTFWeb)",
+        leitura=("CONSRECIBO32", "CONSDECCOMPLETA33", "CONSXMLDECLARACAO38"),
+        guia=("GERARGUIA31", "GERARGUIAANDAMENTO313"),
+        transmissao=("TRANSDECLARACAO310",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "DCTFWEB",
+        "00103 (Acessar o sistema DCTFWeb)",
+        leitura=("CONSRELCREDITO34", "CONSRELDEBITO35", "CONSNOTIFMAED37"),
+        guia=(
+            "GERARGUIAMAED36",
+            "APLVINCULACAO39",
+            "GERARGUIACOMABATIMENTO311",
+            "EDITARVALORSUSPENSO312",
+        ),
+        publicado=False,
+        obs="listados no catálogo sem data de implantação e sem página de especificação",
+        documento_faltante=(
+            "páginas de serviço da DCTFWEB CONSRELCREDITO34, CONSRELDEBITO35, GERARGUIAMAED36, CONSNOTIFMAED37, "
+            "APLVINCULACAO39, GERARGUIACOMABATIMENTO311 e EDITARVALORSUSPENSO312 no API Center do Integra "
+            "Contador (pt/solucoes/integra-dctfweb/dctfweb/servicos/), com Dados de Entrada e Dados de Saída"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-DCTFWeb",
+        "MIT",
+        "não consta da tabela Serviços x Procuração",
+        leitura=("CONSAPURACAO316", "LISTAAPURACOES317"),
+        transmissao=("ENCAPURACAO314",),
+        apoio=("SITUACAOENC315",),
+        obs="SITUACAOENC315 (situação do encerramento) é do tipo Apoiar, gratuito segundo a página do serviço",
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCSN",
+        "00076 e 00188",
+        leitura=("PEDIDOSPARC163", "OBTERPARC164", "DETPAGTOPARC165", "PARCELASPARAGERAR162"),
+        guia=("GERARDAS161",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCSN-ESP",
+        "00125 (Parcelamento Especial Simples Nacional)",
+        leitura=("PEDIDOSPARC173", "OBTERPARC174", "DETPAGTOPARC175", "PARCELASPARAGERAR172"),
+        guia=("GERARDAS171",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PERTSN",
+        "00149 (PERT-SN)",
+        leitura=("PEDIDOSPARC183", "OBTERPARC184", "DETPAGTOPARC185", "PARCELASPARAGERAR182"),
+        guia=("GERARDAS181",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "RELPSN",
+        "00210 (RELP, LC 193/2022)",
+        leitura=("PEDIDOSPARC193", "OBTERPARC194", "DETPAGTOPARC195", "PARCELASPARAGERAR192"),
+        guia=("GERARDAS191",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCMEI",
+        "00134 (Parcelamento MEI)",
+        leitura=("PEDIDOSPARC203", "OBTERPARC204", "DETPAGTOPARC205", "PARCELASPARAGERAR202"),
+        guia=("GERARDAS201",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARCMEI-ESP",
+        "00133 (Parcelamento Especial MEI)",
+        leitura=("PEDIDOSPARC213", "OBTERPARC214", "DETPAGTOPARC215", "PARCELASPARAGERAR212"),
+        guia=("GERARDAS211",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PERTMEI",
+        "00152 (PERT-MEI)",
+        leitura=("PEDIDOSPARC223", "OBTERPARC224", "DETPAGTOPARC225", "PARCELASPARAGERAR222"),
+        guia=("GERARDAS221",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "RELPMEI",
+        "00209 (RELP MEI, LC 193/2022)",
+        leitura=("PEDIDOSPARC233", "OBTERPARC234", "DETPAGTOPARC235", "PARCELASPARAGERAR232"),
+        guia=("GERARDAS231",),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Parcelamentos",
+        "PARC-PAEX e PARC-SIPADE",
+        "n/a",
+        leitura=(
+            "OBTEREXTRATOPDF171",
+            "OBTEREXTRATOJSON172",
+            "OBTEREXTRATOPDF181",
+            "OBTEREXTRATOJSON182",
+        ),
+        guia=("EMITIRDOCARRECADACAO173", "EMITIRDOCARRECADACAO183"),
+        publicado=False,
+        obs="listados no catálogo sem data de implantação e sem página de especificação",
+        documento_faltante=(
+            "páginas de solução PARC-PAEX e PARC-SIPADE (pt/solucoes/integra-parcelamento/) com os serviços "
+            "OBTEREXTRATOPDF/JSON e EMITIRDOCARRECADACAO, Dados de Entrada, Dados de Saída e mensagens"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.3",
+        "Integra-Contador-Gerenciador",
+        "EVENTOSATUALIZACAO",
+        "sim (nota 1 da tabela Serviços x Procuração, sem código)",
+        apoio=("SOLICEVENTOSPF131", "SOLICEVENTOSPJ132", "OBTEREVENTOSPF133", "OBTEREVENTOSPJ134"),
+        publicado=False,
+        obs=(
+            "Monitorar no catálogo desde 01/04/2024; o arquivo de páginas só tem o cabeçalho do sistema na página "
+            "do gerenciador e os cenários da demonstração"
+        ),
+        documento_faltante=(
+            "páginas de serviço do EVENTOSATUALIZACAO (pt/solucoes/integra-contador-gerenciador/"
+            "eventosatualizacao/servicos/) e o catálogo de eventos citado na descrição, com Dados de Entrada e "
+            "Dados de Saída"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-Redesim",
+        "PNRCONTADOR",
+        "n/a",
+        leitura=("CONSVINCULOS261", "CONSRENUNCIA263", "SITSOLICRENUNCIA265"),
+        guia=("COMPRENUNCIA264",),
+        transmissao=("SOLICRENUNCIA262",),
+        publicado=False,
+        obs="a página da solução Integra-RedeSim só cita o sistema (Meus Clientes - Profissional Contábil)",
+        documento_faltante=(
+            "páginas de serviço do PNRCONTADOR (pt/solucoes/integra-redesim/pnrcontador/servicos/), com Dados "
+            "de Entrada, Dados de Saída e mensagens"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.6",
+        "Integra-e-Processo",
+        "EPROCESSO",
+        "00051 (Processos Digitais (e-Processo))",
+        leitura=("CONSPROCPORINTER271", "OBTLISTDOCSPROC272", "OBTDOCPROC273", "CONSCOMUNINTIM274"),
+        publicado=False,
+        obs="no catálogo e na tabela de procurações, sem página de solução no arquivo de páginas",
+        documento_faltante=(
+            "páginas de solução e de serviço do EPROCESSO (pt/solucoes/integra-eprocesso/), com Dados de "
+            "Entrada, Dados de Saída e mensagens"
+        ),
+    ),
+)
+
+
+#: Conector do lote de 2026-12-15 (ADR 0042): (idSistema, capacidade) implementado e testado contra o simulador em
+#: processo (`app/integra_contador/`), com a evidência. Nenhuma chamada real: a dependência segue CONTRATO_SERPRO.
+_EVIDENCIA_INTEGRA_ROTAS = "tests/test_integra_contador_rotas.py"
+_SEM_CHAMADA_REAL = (
+    "nenhuma chamada real foi feita: TESTED_INTEGRATION é contra o simulador em processo "
+    "(app/integra_contador/simulador.py), fiel às páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213); a "
+    "chamada real exige contrato, credencial, e-CNPJ do contratante e procuração (D33 a D36)"
+)
+_EVIDENCIA_INTEGRA_SERVICOS = "tests/test_integra_contador_servicos.py"
+_IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
+    ("PGDASD", "leitura"): (
+        "GET /v1/integra-contador/pgdasd/declaracoes (índice por ano ou período), /declaracoes/ultima, "
+        "/declaracoes/{numero} e /das/{numero}/extrato, com o `dados` oficial e o sha256 da resposta; leitura "
+        "repete 429/500/503/504 e queda com espera e para"
+    ),
+    ("PGDASD", "geração de guia"): (
+        "POST /v1/integra-contador/pgdasd/das (mensal, cobrança, processo e avulso) com Idempotency-Key, "
+        "operação gravada antes da chamada e prova (corpo e sha256); resposta perdida fica indeterminada e só a "
+        "consulta do índice do período decide (POST /v1/integra-contador/operacoes/{id}/reconciliar); o DAS de "
+        "processo não tem consulta por período e fica indeterminado para conferência manual"
+    ),
+    ("PGDASD", "transmissão"): (
+        "POST /v1/integra-contador/pgdasd/declaracoes (original e retificadora, tipo conferido contra o índice "
+        "do período antes de enviar) com confirmação explícita do CNPJ e do período, Idempotency-Key, "
+        "indicadorComparacao sempre ligado e valoresParaComparacao pela prévia do Simples (partilha por anexo; "
+        "a prévia reproduz os valores calculados do exemplo oficial da MSG_ISN_035) ou informados; resposta "
+        "perdida = indeterminada, reconciliada pela consulta e nunca reenviada às cegas; em produção, desligada "
+        "por padrão (INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA) e só com a autorização escrita do dono (D38); "
+        "POST /declaracoes/calculo devolve os valores da Receita sem transmitir"
+    ),
+    ("REGIMEAPURACAO", "leitura"): (
+        "POST /v1/integra-contador/consultas (CONSULTARANOSCALENDARIOS102 sem dados, CONSULTAROPCAOREGIME103 e "
+        "CONSULTARRESOLUCAO104 por anoCalendario), com preflight de procuração (00060) e o `dados` oficial"
+    ),
+    ("REGIMEAPURACAO", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com EFETUAROPCAOREGIME101 (anoOpcao, tipoRegime, "
+        "descritivoRegime coerente — MSG_ISN_053 recusada antes de gastar — e deAcordoResolucao=true), "
+        "confirmação do CNPJ e do ano, Idempotency-Key e prova; resposta perdida reconciliada pela opção do ano "
+        "(CONSULTAROPCAOREGIME103, dataHoraOpcao novo = concluída); em produção desligada por padrão (D38)"
+    ),
+    ("DEFIS", "leitura"): (
+        "POST /v1/integra-contador/consultas (CONSDECLARACAO142 com dados vazio — MSG_0043 —, "
+        "CONSULTIMADECREC143 por ano e CONSDECREC144 por idDefis em texto de 15 dígitos)"
+    ),
+    ("DEFIS", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO141 (objeto completo da página: empresa, "
+        "sócios, estabelecimentos, informação opcional, situação especial e não optante, valores com 2 casas, "
+        "inatividade obrigatória antes de 2025), confirmação, Idempotency-Key e prova; resposta perdida "
+        "reconciliada pelo idDefis novo do ano em CONSDECLARACAO142, com o recibo lido em CONSDECREC144"
+    ),
+    ("PROCURACOES", "leitura"): (
+        "preflight automático antes de cada serviço com procuração (outorgante = contribuinte, outorgado = autor): "
+        "sistema do e-CAC da tabela Serviços x Procuração e dtexpiracao vigente; sem procuração, nada é enviado "
+        "ao serviço (o 403 é cobrado); procuração confirmada guardada em memória por 1 hora; consulta direta "
+        "em POST /v1/integra-contador/consultas"
+    ),
+    ("PGMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com DIVIDAATIVA24 (anoCalendario em texto, como a página)"
+    ),
+    ("PGMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARDASPDF21 e GERARDASCODBARRA22 (periodoApuracao e "
+        "dataConsolidacao), Idempotency-Key, os dois travando juntos no período; o PGMEI não tem consulta do DAS "
+        "emitido, então resposta perdida só sai pela decisão de quem opera; ATUBENEFICIO23 muda a apuração e vai "
+        "por POST /v1/integra-contador/transmissoes, com confirmação do ano"
+    ),
+    ("CCMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com DADOSCCMEI122 (CNPJ) e CCMEISITCADASTRAL123 (contribuinte CPF, "
+        "CRT-5010)"
+    ),
+    ("CCMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com EMITIRCCMEI121 (sem parâmetro), Idempotency-Key e prova"
+    ),
+    ("DASNSIMEI", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSULTIMADECREC152 (cnpjCompleto do envelope e ano); a página "
+        "avisa que a funcionalidade ainda não está disponível para contratação"
+    ),
+    ("DASNSIMEI", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARDASEXCESSO153 (Aviso 33101 sem estouro); sem consulta do DAS "
+        "emitido, resposta perdida só sai pela decisão de quem opera"
+    ),
+    ("DASNSIMEI", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO151 (receitas com 2 casas até 99999999.99 e "
+        "indicadorEmpregado), confirmação, Idempotency-Key e prova; resposta perdida reconciliada pelo "
+        "idDeclaracao novo do ano em CONSULTIMADECREC152; em produção desligada por padrão (D38)"
+    ),
+    ("PAGTOWEB", "leitura"): (
+        "POST /v1/integra-contador/consultas com PAGAMENTOS71 (filtros combináveis da página, tamanhoDaPagina até "
+        "100) e CONTACONSDOCARRPG73 (quantidade)"
+    ),
+    ("PAGTOWEB", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com COMPARRECADACAO72 (numeroDocumento até 17), Idempotency-Key e "
+        "prova"
+    ),
+    ("SICALC", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com CONSOLIDARGERARDARF51 e GERARDARFCODBARRA53 (campos da página, "
+        "códigos em texto como nos exemplos, cota e vencimento exclusivos); sem consulta do DARF emitido, um DARF "
+        "sem desfecho trava os outros do contribuinte até a decisão de quem opera"
+    ),
+    ("SICALC", "apoio"): (
+        "POST /v1/integra-contador/consultas com CONSULTAAPOIORECEITAS52 (o que a receita exige; 404 = receita "
+        "inexistente), não bilhetado"
+    ),
+    ("SITFIS", "apoio"): (
+        "POST /v1/integra-contador/consultas com SOLICITARPROTOCOLO91 (dados vazio; 304 com o protocolo em cache "
+        "no etag, devolvido em `cabecalhos`)"
+    ),
+    ("SITFIS", "geração de guia"): (
+        "POST /v1/integra-contador/consultas com RELATORIOSITFIS92 (protocoloRelatorio): 202 e 204 devolvem "
+        "`http_status` e a espera; o relatório não muda a Receita, então a resposta perdida é falha de rede "
+        "(INTEGRA_CONTADOR_INACESSIVEL), sem operação a reconciliar"
+    ),
+    ("CAIXAPOSTAL", "leitura"): (
+        "POST /v1/integra-contador/consultas com MSGCONTRIBUINTE61 (50 por página pelo ponteiro de 24 dígitos, "
+        "filtros de leitura, favorita e CNPJ; página não-inicial exige o ponteiro) e MSGDETALHAMENTO62, que "
+        "registra a ciência da intimação (efeito legal, abre prazo): exige `confirmar_ciencia=true` no corpo, "
+        "recusa antes de qualquer chamada sem ele, e a trilha grava o pedido antes e o desfecho depois com quem "
+        "confirmou; contribuinte CPF ou CNPJ"
+    ),
+    ("CAIXAPOSTAL", "apoio"): (
+        "POST /v1/integra-contador/consultas com INNOVAMSG63 (/Monitorar, dados vazio, não bilhetado): "
+        "indicadorMensagensNovas 0, 1 ou 2"
+    ),
+    ("DTE", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSULTASITUACAODTE111 (dados vazio; só contribuinte CNPJ, como "
+        "diz a página do sistema, embora o exemplo traga tipo 1): indicadorEnquadramento de -2 a 2"
+    ),
+    ("DCTFWEB", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSRECIBO32, CONSDECCOMPLETA33 e CONSXMLDECLARACAO38 "
+        "(categoria pelo nome ou número do domínio; mesPA exceto 13º, diaPA só na 45, cnoAfericao só na 44, "
+        "numProcReclamatoria só na 46); com a declaração mais recente em andamento a Receita devolve MG10 e pede "
+        "o numeroReciboEntrega; contribuinte CPF ou CNPJ"
+    ),
+    ("DCTFWEB", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARGUIA31 (declaração ativa; DataAcolhimentoProposta inteiro "
+        "AAAAMMDD e idsSistemaOrigem do domínio 1, 5, 6, 7 e 8) e GERARGUIAANDAMENTO313 (em andamento), "
+        "Idempotency-Key, os dois travando juntos no período; nenhum serviço publicado lista as guias emitidas, "
+        "então resposta perdida só sai pela decisão de quem opera"
+    ),
+    ("DCTFWEB", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO310: o XML do CONSXMLDECLARACAO38 volta "
+        "assinado por quem pede (o motor não assina nem usa certificado; só confere base64, XML sem DTD, "
+        "ConteudoDeclaracao e Signature), confirmação do CNPJ e do período (AAAAMM, ou AAAA no 13º), "
+        "Idempotency-Key e prova (NumeroRecibo); a Receita recusa a segunda (TRANS11); resposta perdida "
+        "reconciliada pelo recibo da declaração mais recente (MG10 ou RELAT00 antes, PDF do recibo depois: "
+        "declaração ativa) e, sem essa prova, nenhuma outra transmissão do período sai; em produção desligada "
+        "por padrão (D38). Fora: categoria 44 (a tabela não traz cnoAfericao) e 50 e 51 (a rota de transmissão "
+        "só aceita CNPJ)"
+    ),
+    ("MIT", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSAPURACAO316 (idApuracao, inclusive 0) e LISTAAPURACOES317 "
+        "(ano, mês e situação opcionais; MSG_0025 sem apurações); só contribuinte CNPJ, como diz a página do "
+        "sistema"
+    ),
+    ("MIT", "apoio"): (
+        "POST /v1/integra-contador/consultas com SITUACAOENC315 (/Apoiar, gratuito): situação do encerramento "
+        "pelo protocoloEncerramento (ENCERRAMENTO_EM_CURSO até ENCERRADA)"
+    ),
+    ("MIT", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com ENCAPURACAO314 (objeto completo da página: período, eventos, "
+        "dados iniciais, débitos por grupo, suspensões, TransmissaoImediata; valores com 2 casas), confirmação do "
+        "CNPJ e do período (AAAAMM), Idempotency-Key e prova (protocoloEncerramento e idApuracao); só vale como "
+        "aceito com a MSG_0024 (200 sem ela fica indeterminado); aceite não é encerramento: o envio à DCTFWeb é "
+        "posterior e se acompanha pelo SITUACAOENC315; resposta perdida reconciliada pelo idApuracao novo do "
+        "período em LISTAAPURACOES317 (apuração em edição sobrescrita pode manter o número: sem número novo a "
+        "operação continua aberta e só a decisão de quem opera a libera). Conferido antes de gastar: movimento e "
+        "TransmissaoImediata (MSG_0004, 0005 e 0020), grupo de débito x qualificação e tributação (MSG_0035), "
+        "RegimePisCofins, sequências de IdEvento e IdDebito (MSG_0009), débito após evento (MSG_0011), município do "
+        "ouro, suspensões e suas referências. Pendente (a página depende da tabela de códigos de débito do MIT, "
+        "manual do MIT, que não está nas fontes): periodicidade e sufixo do código (PaDebito, AnoPostergado, "
+        "TrimPostergado, AnoDebito), CnpjEstabelecimento, CnpjIncorporacao, CnpjScp, BalancoLucroReal, data do "
+        "evento contra o fim do mês e MSG_0030; a Receita valida. Em produção desligada por padrão (D38)"
+    ),
+    ("AUTENTICAPROCURADOR", "apoio"): (
+        "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
+        "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
+        "304 no `etag`/`expires`) fica selado por tenant e procurador até a validade informada e vai no "
+        "cabeçalho autenticar_procurador_token das chamadas com `autor`; sem termo válido, nada é enviado"
+    ),
+}
+_SISTEMAS_DE_PARCELAMENTO_INTEGRA = (
+    "PARCSN",
+    "PARCSN-ESP",
+    "PERTSN",
+    "RELPSN",
+    "PARCMEI",
+    "PARCMEI-ESP",
+    "PERTMEI",
+    "RELPMEI",
+)
+#: Os oito sistemas de parcelamento têm a mesma entrada e as mesmas mensagens; só a saída de `OBTERPARC` muda de nome.
+_IMPLEMENTADOS_INTEGRA.update(
+    {
+        (sistema, capacidade): texto
+        for sistema in _SISTEMAS_DE_PARCELAMENTO_INTEGRA
+        for capacidade, texto in (
+            (
+                "leitura",
+                "POST /v1/integra-contador/consultas com PEDIDOSPARC e PARCELASPARAGERAR (dados vazio), OBTERPARC "
+                "(numeroParcelamento) e DETPAGTOPARC (numeroParcelamento e anoMesParcela AAAAMM): o `dados` oficial "
+                "volta como veio (a consolidação de OBTERPARC muda de nome por sistema; PARCELASPARAGERAR traz "
+                "`listaParcela` na tabela e `listaParcelas` no exemplo); `Aviso` de nada encontrado (ER_E001, "
+                "ER_N008 a ER_N012) volta como resposta; só contribuinte CNPJ",
+            ),
+            (
+                "geração de guia",
+                "POST /v1/integra-contador/emissoes com GERARDAS (parcelaParaEmitir AAAAMM), Idempotency-Key e a trava "
+                "por parcela; o Integra-Parcelamento não lista os DAS emitidos (o detalhe de pagamento só traz parcela "
+                "paga), então resposta perdida só sai pela decisão de quem opera; o limite de 6 parcelas em aberto "
+                "(ER_N015 ou ER_N016) vem da Receita, onde a página o tem (os especiais não)",
+            ),
+        )
+    }
+)
+#: Evidência por célula implementada (o PGDAS-D tem a dele; os serviços das rotas genéricas, a sua).
+_EVIDENCIA_POR_SISTEMA: dict[str, str] = {
+    "PGDASD": _EVIDENCIA_INTEGRA_ROTAS,
+    **dict.fromkeys(("PGMEI", "CCMEI", "DASNSIMEI"), "tests/test_integra_contador_mei.py"),
+    **dict.fromkeys(("PAGTOWEB", "SICALC", "SITFIS"), "tests/test_integra_contador_pagamentos.py"),
+    **dict.fromkeys(("CAIXAPOSTAL", "DTE"), "tests/test_integra_contador_caixapostal.py"),
+    "DCTFWEB": "tests/test_integra_contador_dctfweb.py",
+    "MIT": "tests/test_integra_contador_mit.py",
+    **dict.fromkeys(
+        _SISTEMAS_DE_PARCELAMENTO_INTEGRA, "tests/test_integra_contador_parcelamentos.py"
+    ),
+}
+
+
+def _ids_integra(servico: _ServicoIntegra, capacidade: str) -> tuple[str, ...]:
+    return {
+        "leitura": servico.leitura,
+        "geração de guia": servico.guia,
+        "transmissão": servico.transmissao,
+        "apoio": servico.apoio,
+    }[capacidade]
+
+
+def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula:
+    ids = _ids_integra(servico, capacidade)
+    escopo = Escopo(
+        identidade=servico.sistema,
+        operacao=", ".join(ids),
+        requisito=f"Emenda 02 §2 item {servico.secao.split('.')[1]}",
+    )
+    partes = [
+        f"{servico.solucao}, idSistema {servico.sistema}; {_PRECO_POR_CAPACIDADE[capacidade]}",
+        f"serviço de procuração no e-CAC: {servico.procuracao}",
+    ]
+    if servico.publicado:
+        partes.append(
+            "contrato de entrada e saída publicado em página oficial (campo, tipo e obrigatoriedade; "
+            "F-IC-DOC-PAGINAS-20261213)"
+        )
+        dependencia = Dependencia.CONTRATO_SERPRO
+    elif servico.pagina_sem_catalogo:
+        partes.append(
+            "pesquisa 2026-12-13: a página de especificação existe, mas o Catálogo de Serviços baixado não lista o "
+            "serviço e a tabela Serviços x Procuração não o traz: tipo de caminho e procuração não se deduzem dos "
+            "serviços irmãos (REQ EMENDA-02 em `nao_encontrado` do manifesto); "
+            f"documento que falta: {servico.documento_faltante}"
+        )
+        dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
+    else:
+        partes.append(
+            "pesquisa 2026-12-13: o catálogo oficial lista o serviço, mas o índice das 315 páginas baixadas e a "
+            "busca em apicenter.estaleiro.serpro.gov.br não trazem página de especificação; sem contrato de "
+            "entrada e saída não há código a escrever (REQ EMENDA-02 em `nao_encontrado` do manifesto); "
+            f"documento que falta: {servico.documento_faltante}"
+        )
+        dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
+    if capacidade == "transmissão":
+        partes.append(
+            "ato oficial perante a Receita: só com autorização escrita do dono para o CNPJ e o ambiente, depois da "
+            "leitura e da guia provadas (Emenda 02 §1 item 4 e §2 item 6)"
+        )
+    if servico.obs:
+        partes.append(servico.obs)
+    # Serviço sem página de especificação nunca é implementado, mesmo que o sistema tenha outros que são.
+    implementado = (
+        _IMPLEMENTADOS_INTEGRA.get((servico.sistema, capacidade)) if servico.publicado else None
+    )
+    if implementado is not None:
+        partes.append(implementado)
+        partes.append(_SEM_CHAMADA_REAL)
+        return _c(
+            DOMINIO_INTEGRA_CONTADOR,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            dependencia,
+            evidencia=_EVIDENCIA_POR_SISTEMA.get(servico.sistema, _EVIDENCIA_INTEGRA_SERVICOS),
+            nota="; ".join(partes),
+            fonte=_FONTE_INTEGRA,
+            escopo=escopo,
+        )
+    partes.append(_NOTA_INTEGRA_BASE)
+    return _c(
+        DOMINIO_INTEGRA_CONTADOR,
+        capacidade,
+        Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        dependencia,
+        nota="; ".join(partes),
+        fonte=_FONTE_INTEGRA,
+        escopo=escopo,
+    )
+
+
+_CELULA_CONECTOR_INTEGRA = _c(
+    DOMINIO_INTEGRA_CONTADOR,
+    "conector comum",
+    Implementacao.IMPLEMENTED,
+    Validacao.TESTED_INTEGRATION,
+    Dependencia.CONTRATO_SERPRO,
+    evidencia="tests/test_integra_contador_cliente.py",
+    nota=(
+        "app/integra_contador/cliente.py conforme docs/adr/0042-conector-integra-contador.md: autenticação "
+        "OAuth2 do guia rápido (Basic com consumer key e secret, Role-Type TERCEIROS, client_credentials), "
+        "token só em memória com folga e renovação única sob trava no 401, envelope "
+        "contratante/autorPedidoDados/contribuinte/pedidoDados com `dados` em string JSON, cabeçalho do token do "
+        "procurador, timeout de 30 s, repetição só em /Consultar, /Monitorar e /Apoiar, resultado indeterminado "
+        "em /Declarar e /Emitir depois do envio, 400/403/404 e EntradaIncorreta como recusa com código e texto "
+        "oficiais; credencial selada no cofre do tenant (PUT /v1/me/integra-contador/credencial, só do dono, "
+        "nunca devolvida) e transporte real com o e-CNPJ do contratante conferido antes de conectar; "
+        "X-Request-Tag no formato da página (autor, contribuinte e sequencial do catálogo); teto de requisições e "
+        "orçamento por tenant (D37, PUT /v1/me/integra-contador/limites, só o dono): em produção, sem limite "
+        "nada sai, cada pedido é reservado antes do envio numa transação própria, aviso no cabeçalho a partir do "
+        "percentual do dono, custo devolvido quando o Serpro não bilheta (GET /v1/integra-contador/consumo); "
+        "preflight de procuração (OBTERPROCURACAO41) e Autentica Procurador (ENVIOXMLASSINADO81) antes de "
+        "gastar; operação presa em `enviando` além do prazo (4 vezes a escrita mais longa possível, relógio do "
+        "banco) vira indeterminada com trilha e só sai pela consulta e pela decisão de quem opera; "
+        + _SEM_CHAMADA_REAL
+    ),
+    fonte=_FONTE_INTEGRA,
+    escopo=Escopo(
+        identidade="plataforma Integra Contador", operacao="autenticação, envelope e erros"
+    ),
+)
+
+_CELULAS_INTEGRA_CONTADOR: tuple[Celula, ...] = (
+    _CELULA_CONECTOR_INTEGRA,
+    *(
+        _celula_integra_servico(servico, capacidade)
+        for servico in _SERVICOS_INTEGRA
+        for capacidade in _CAPACIDADES_POR_SERVICO
+        if _ids_integra(servico, capacidade)
+    ),
+)
+
 
 _EVIDENCIA_BACKUP = "tests/test_backup_restore.py"
 _EVIDENCIA_OBSERVABILIDADE = "tests/test_observabilidade_operacao.py"
@@ -3151,6 +5518,249 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
     }.items()
 )
 
+#: O contrato v2 (ONB-003) sobre os motores acima: rota própria por modelo, o mesmo envelope.
+_NOTA_V2_TRANSPORTE = (
+    "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente "
+    "com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada "
+    "reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, "
+    "reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes "
+    "da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. "
+    "Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+)
+_CELULAS_CONTRATO_V2 = (
+    *(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia="tests/test_contrato_v2_transportes.py",
+            nota=_NOTA_V2_TRANSPORTE,
+            escopo=Escopo(operacao=operacao),
+        )
+        for documento, operacao in (
+            ("CT-e (57)", "contrato v2: CT-e"),
+            ("CT-e (57)", "contrato v2: CT-e Simplificado (tpCTe 5/6)"),
+            ("CT-e OS (67)", "contrato v2: CT-e OS"),
+            ("MDF-e (58)", "contrato v2: MDF-e"),
+        )
+    ),
+    _c(
+        "NFS-e nacional",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contrato_v2_nfse.py",
+        nota=(
+            "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: "
+            "referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), "
+            "rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, "
+            "DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
+            "serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota "
+            "municipal ABRASF só na v1"
+        ),
+        escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
+    ),
+)
+
+
+#: DC-e (modelo 99), E17.6: rota real `/v1/dce` e `/v2/dce/documentos`, PostgreSQL real e transporte falso (ADR 0030).
+_EVIDENCIA_DCE = "tests/test_dce_rotas_v1.py"
+_EVIDENCIA_DCE_V2 = "tests/test_dce_v2.py"
+_EVIDENCIA_DCE_FONTES = "tests/test_dce_fontes.py"
+_NOTA_ENDERECO_DCE = (
+    "; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR); "
+    "dependência externa: WSDL da DC-e, que não existe em fonte oficial (namespace e elemento de retorno ficam "
+    "nao_confirmado no registro SOAP)"
+)
+_FONTE_SERVICOS_DCE = (
+    "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da "
+    "situação, status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_DCE = (
+    "Manual DC-e, Visão Geral, §3.1: 'A DCe somente possui o evento de Cancelamento'"
+)
+
+
+def _dce(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_DCE,
+    nota: str = "",
+    fonte: str = "",
+) -> Celula:
+    return _c(
+        "DC-e (99)", capacidade, implementacao, validacao, dependencia, evidencia, nota, fonte
+    )
+
+
+_CELULAS_DCE = (
+    _dce(
+        "geração",
+        nota=(
+            "POST /v1/dce e /v2/dce/documentos: marketplace (tpEmit 1), emissão própria (2) e transportadora (3); "
+            "chave com o CNPJ de quem assina (NT 2024.001 §3.1), cDC fora da B03-10, infDec com os textos fixos do "
+            "Anexo I conferidos contra o PDF, literal da E04-20 em homologação, regras C02 a F03, I06-10/I06-20 e "
+            "W16 antes de montar, CNPJ com letras recusado (o TCnpj vigente só tem dígitos), e a de aplicabilidade C02-30 (não contribuinte; MEI só para consumidor e só "
+            "depois da vigência da NT v1.40) (tests/test_dce_pedido.py, tests/test_dce_gerador.py). Fisco (0) e "
+            "ECT (4) são 409 CAPACIDADE_INDISPONIVEL. Risco aberto: infSolicDCe vazio exigido pelo XSD e reservado "
+            "ao fisco pelo Anexo I (ZB01-10, 229) — só a homologação real responde (ADR 0030, item 4.1)"
+        ),
+    ),
+    _dce(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no dce_v1.00.xsd (PL_DCe_v1.00a NT 2024.001 v1.00, bytes do pacote conferidos "
+            "pelo teste) carregado pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 "
+            "REGRA_LEIAUTE com o caminho do elemento e sem o valor recusado, sem consumir número; dceProc, "
+            "eventoDCe, procEventoDCe, consSitDCe e consStatServDCe no XSD"
+        ),
+    ),
+    _dce(
+        "assinatura",
+        nota=(
+            "infDCe assinado (RSA-SHA1, C14N, Visão Geral §4.2.4); DigestValue e SignatureValue recalculados sem "
+            "signxml; um byte adulterado invalida; CNPJ-base do certificado = CNPJ de quem assina (F03/F05/F05a); "
+            "QR Code em CDATA fora do trecho assinado (ZX02-10)"
+        ),
+    ),
+    _dce(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral "
+            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1, com a conferência comum do "
+            "corpo e do tipo (o modo de emissão fica fora da impressão), e cota de emissão (429/503); documento gravado em "
+            "voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, "
+            "circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, "
+            "no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o "
+            "registro do /v2 com trava; transporte falso" + _NOTA_ENDERECO_DCE
+        ),
+    ),
+    _dce(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc "
+            "válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do "
+            "leiaute não autorizam; a duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30) fica sem confirmação no /v1, "
+            "situacao_incerta no /v2 e manda consultar, sem devolver o número; o veredito de outra DC-e não rejeita esta "
+            "(tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
+        ),
+    ),
+    _dce(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + " ('Processo: síncrono', §5.1)",
+    ),
+    _dce(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + "; sem lote não há recibo",
+    ),
+    _dce(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe e retConsSitDCe no XSD, chave e ambiente "
+            "conferidos, completa a prova de DC-e sem confirmação e grava o procEventoDCe listado; 101 sem o evento com "
+            "prova não é cancelamento nem autorização; consulta em produção exige o escopo emissao; GET /v1/dce/status "
+            "(DCeStatusServico, 107); 217 depois da emissão encerrada vira erro_envio no /v2 e libera o número"
+        ),
+    ),
+    _dce(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111, sequência 1, com tpEmit, CNPJAutor = CNPJ da chave e o identificador do usuário "
+            "emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, "
+            "tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a "
+            "consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 "
+            "sem prova não é aceite (a consulta ou a reconsulta do evento no /v2 a traz, com o pedido e o retorno listados "
+            "conferidos campo a campo, tests/test_dce_evento_listado.py); rejeição (501) não cancela; "
+            "intenção gravada e reservada antes do envio, sem trava durante a rede; /v2 ONB-040/041/052"
+        ),
+    ),
+    _dce(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_EVENTOS_DCE,
+    ),
+    _dce(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_SERVICOS_DCE + "; não há serviço de inutilização",
+    ),
+    _dce(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=_FONTE_EVENTOS_DCE + "; não há evento do destinatário",
+    ),
+    _dce(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_DCE_FONTES,
+        fonte=(
+            _FONTE_SERVICOS_DCE
+            + "; a página oficial de serviços não publica distribuição, e o pacote "
+            "PL_DCe_100_BT2024.001_SVD não tem seção no manual (ADR 0030, item 1)"
+        ),
+    ),
+    _dce(
+        "contingência",
+        evidencia="tests/test_dce_contingencia.py",
+        nota=(
+            "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign "
+            "RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim "
+            "do primeiro dia útil seguinte, transmissão posterior com a mesma chave por "
+            "/v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; "
+            "o /v2 não grava em_contingencia (como os demais modelos)"
+        ),
+    ),
+    _dce(
+        "representação (PDF)",
+        evidencia="tests/test_dace.py",
+        nota=(
+            "DACE completa e resumida (Anexo II §2.5.1 e §2.5.2): número 999.999.999, chave em 11 blocos e "
+            "CODE-128C, modalidade do transporte, protocolo ou 'EMITIDA EM CONTINGÊNCIA', remetente e "
+            "destinatário com o CPF mascarado (NT 2024.001 §9), grupo D, itens, textos fixos, QR Code e "
+            "'EMITIDA EM HOMOLOGAÇÃO'; GET /v1/dce/{chave}/dace e /v2 pdf (ONB-051)"
+        ),
+    ),
+    _dce(
+        "armazenamento",
+        nota=(
+            "XML assinado e dceProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, "
+            "com ETag/X-Sha256; outro tenant recebe 404; CPF, nome e endereço fora de log (mesmo com LOG_LEVEL "
+            "DEBUG), de métrica e do 422"
+        ),
+    ),
+    _dce(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ de quem assina + série (0 a 909, NT 2024.001 §8.1) + ambiente "
+            "(numeracao_identidade, CHECK com o 99 na migration 0055); cinco requisições simultâneas recebem 1 a 5; erro de leiaute "
+            "devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_NACIONAL_102,
@@ -3161,9 +5771,19 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE_TIPOS_E_MODAIS,
     *_CELULAS_EVENTOS_CTE,
     *_CELULAS_CTE_OS,
+    *_CELULAS_CONTRATO_V2,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
+    *_CELULAS_BPE,
+    *_CELULAS_BPE_TM,
+    *_CELULAS_BPE_TA,
+    *_CELULAS_NFCOM,
+    *_CELULAS_NFAG,
+    *_CELULAS_NFGAS,
+    *_CELULAS_NF3E,
+    *_CELULAS_DCE,
     *CELULAS_UNIVERSAIS,
+    *_CELULAS_INTEGRA_CONTADOR,
     *_CELULAS_OPERACAO,
 )
 
@@ -3174,12 +5794,52 @@ def _evidencia_existe(celula: Celula) -> bool:
     return bool(caminho) and (RAIZ / caminho).is_file()
 
 
+def _validar_integra_contador(vistas: set[tuple[str, str, Escopo]]) -> list[str]:
+    """Invariantes do domínio Integra Contador: sem contrato do dono nada passa de TESTED_INTEGRATION (simulador)."""
+    erros: list[str] = []
+    for esperada in _CELULAS_INTEGRA_CONTADOR:
+        if (esperada.documento, esperada.capacidade, esperada.escopo) not in vistas:
+            erros.append(
+                f"célula Integra Contador ausente: {esperada.capacidade} x {esperada.escopo.identidade}"
+            )
+    for celula in (c for c in CELULAS if c.documento == DOMINIO_INTEGRA_CONTADOR):
+        rotulo = f"{celula.documento} x {celula.capacidade} x {celula.escopo.identidade}"
+        if celula.dependencia not in (
+            Dependencia.CONTRATO_SERPRO,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        ):
+            erros.append(
+                f"{rotulo}: dependência deve ser CONTRATO_SERPRO ou FONTE_OFICIAL_INDISPONIVEL"
+            )
+        estado = (celula.implementacao, celula.validacao)
+        if estado == (Implementacao.IMPLEMENTED, Validacao.TESTED_INTEGRATION):
+            if celula.dependencia is not Dependencia.CONTRATO_SERPRO:
+                erros.append(f"{rotulo}: implementado sem chamada real segue com CONTRATO_SERPRO")
+            if not celula.evidencia or not (RAIZ / celula.evidencia).is_file():
+                erros.append(f"{rotulo}: TESTED_INTEGRATION sem arquivo de evidência")
+        elif estado != (Implementacao.NOT_STARTED, Validacao.NONE):
+            erros.append(
+                f"{rotulo}: sem contrato e credencial do dono só vale NOT_STARTED/NONE ou "
+                "IMPLEMENTED/TESTED_INTEGRATION contra o simulador"
+            )
+        if not (RAIZ / celula.fonte).is_file():
+            erros.append(f"{rotulo}: fonte oficial baixada não existe: {celula.fonte!r}")
+    return erros
+
+
 def validar() -> list[str]:
     """Invariantes da matriz. Devolve a lista de erros (vazia = íntegra)."""
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
+    capacidades_validas = (
+        *CAPACIDADES,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_INTEGRA_CONTADOR,
+        *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_OPERACAO,
+    )
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)
@@ -3241,6 +5901,8 @@ def validar() -> list[str]:
             if (documento, capacidade, Escopo()) not in vistas:
                 erros.append(f"célula ausente: {documento} x {capacidade}")
 
+    erros.extend(_validar_integra_contador(vistas))
+
     celulas_e1 = (*_CELULAS_CTE_OS, *CELULAS_UNIVERSAIS)
     for celula in celulas_e1:
         chave = (celula.documento, celula.capacidade, celula.escopo)
@@ -3253,8 +5915,15 @@ def validar() -> list[str]:
         )
         # A célula sai do estado inicial quando o trabalho chega: com evidência que existe no
         # repositório, ou como N/A com fonte. Sem isso a regra congelaria o escopo novo para sempre.
-        sustentada = _evidencia_existe(celula) or (
-            celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte)
+        # `FONTE_OFICIAL_INDISPONIVEL` com a pesquisa registrada na nota também sustenta a dependência.
+        sustentada = (
+            _evidencia_existe(celula)
+            or (celula.implementacao is Implementacao.NOT_APPLICABLE and bool(celula.fonte))
+            or (
+                celula.dependencia is Dependencia.FONTE_OFICIAL_INDISPONIVEL
+                and celula.validacao is Validacao.NONE
+                and bool(celula.nota)
+            )
         )
         if not inicial and not sustentada:
             erros.append(
