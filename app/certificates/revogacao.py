@@ -243,6 +243,8 @@ async def _lcr(
             )
         except httpx.HTTPError as exc:
             raise ErroDeConsulta("indisponivel") from exc
+        except httpx.InvalidURL as exc:
+            raise ErroDeConsulta("endereco_invalido") from exc
         lcr = _ler_lcr(bruto)
         try:
             proxima = _conferir_lcr(lcr, emissor, agora)

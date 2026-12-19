@@ -625,7 +625,7 @@ class TestConfiguracao:
 
         def fabrica(**opcoes: Any) -> httpx.AsyncClient:
             configuracoes.append(opcoes)
-            return cliente_real(transport=httpx.MockTransport(handler), **opcoes)
+            return cliente_real(**{**opcoes, "transport": httpx.MockTransport(handler)})
 
         monkeypatch.setattr(webhook_service.httpx, "AsyncClient", fabrica)
 

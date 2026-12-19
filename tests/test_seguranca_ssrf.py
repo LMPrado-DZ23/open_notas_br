@@ -237,7 +237,7 @@ class TestEntrega:
 
         def cliente_com_dublê(**kwargs: Any) -> httpx.AsyncClient:
             # Mantém os argumentos do código (inclusive `follow_redirects`); só troca o transporte.
-            return cliente_real(transport=httpx.MockTransport(handler), **kwargs)
+            return cliente_real(**{**kwargs, "transport": httpx.MockTransport(handler)})
 
         monkeypatch.setattr(webhook_service.httpx, "AsyncClient", cliente_com_dublê)
 

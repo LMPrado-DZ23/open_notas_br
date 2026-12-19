@@ -122,8 +122,7 @@ def _recusar_se_interno(endereco: Endereco, *, origem: str) -> None:
 def _host(url: str) -> tuple[str, Endereco | None]:
     try:
         partes = urlsplit(url)
-        httpx.URL(url)
-    except (ValueError, httpx.InvalidURL) as exc:
+    except ValueError as exc:
         raise ErroWebhook("URL de webhook malformada") from exc
     if partes.scheme not in {"http", "https"}:
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
@@ -736,6 +735,9 @@ async def entregar(
                 )
             else:
                 _registrar_falha(entrega, f"HTTP {resposta.status_code}")
+    except httpx.InvalidURL:
+        # Passou na validação e o cliente HTTP não a aceita (porta que não é número, por exemplo): repetir não muda.
+        _marcar_falha_definitiva(entrega, "URL de webhook malformada")
     except httpx.HTTPError as exc:
         _registrar_falha(entrega, f"falha de rede: {type(exc).__name__}")
     finally:

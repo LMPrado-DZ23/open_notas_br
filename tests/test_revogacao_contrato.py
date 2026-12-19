@@ -68,18 +68,26 @@ async def test_lcr_que_a_biblioteca_nao_confere_e_indeterminada(
 
 
 @pytest.mark.parametrize(
-    "url", ["http://[::1/ac.crl", "http://ac.example:porta/ac.crl", "http://ac.example/a\x01.crl"]
+    ("url", "motivo"),
+    [
+        ("http://[::1/ac.crl", "endereco_recusado"),
+        ("http://ac.example:porta/ac.crl", "endereco_invalido"),
+        ("http://ac.example/a\x01.crl", "endereco_invalido"),
+    ],
 )
-async def test_endereco_malformado_e_recusado_sem_erro_500(monkeypatch, url: str) -> None:
+async def test_endereco_malformado_e_indeterminada(monkeypatch, url: str, motivo: str) -> None:
     """O primeiro quebra o `urlsplit`; os outros, só o cliente HTTP (`httpx.InvalidURL`, que não é `HTTPError`)."""
     monkeypatch.setattr(revogacao, "transporte", revogacao.baixar_http)
-    with pytest.raises(webhooks.ErroWebhook, match="malformada"):
-        webhooks.validar_destino(url)
     resultado = await _consultar(url)
     assert (resultado.situacao, resultado.motivo) == (
         SituacaoRevogacao.INDETERMINADA,
-        "endereco_recusado",
+        motivo,
     )
+
+
+def test_webhook_com_url_que_nao_se_le_e_recusado() -> None:
+    with pytest.raises(webhooks.ErroWebhook, match="malformada"):
+        webhooks.validar_destino("http://[::1/hook")
 
 
 async def test_lcr_com_ponto_de_distribuicao_relativo_nao_prova_o_escopo(
