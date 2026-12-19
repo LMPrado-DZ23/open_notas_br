@@ -324,7 +324,7 @@ async def emitir_nfe(
     )
     # SVC: os endereços (e o `tpEmis` da SVC da UF no ambiente) saem da tabela antes de abrir o certificado, gastar
     # número ou chamar a rede; linha ausente, de outra SVC ou sem `autorizador` é 501/422 aqui.
-    enderecos_svc = await _enderecos_da_svc(db, pedido=pedido, ambiente=ambiente)
+    enderecos_svc = await enderecos_da_svc(db, pedido=pedido, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
@@ -571,6 +571,28 @@ def _emitida_em_fsda(
     )
 
 
+async def exigir_epec_possivel(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    pedido: PedidoNfeIn,
+    destinatario: str | None,
+    ambiente: AmbienteFiscal,
+) -> None:
+    """Recusa o EPEC antes de gastar número: CNPJ que o leiaute dele não aceita, ou sem serviço para enviar o evento."""
+    # Leiaute do EPEC ainda numérico.
+    for documento in (pedido.emitente.cnpj, destinatario):
+        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
+    # O serviço do AN na NF-e, o da SEFAZ-SP na NFC-e.
+    await contingencia_nfe.exigir_epec_disponivel(
+        db,
+        modelo=pedido.modelo,
+        ambiente=tp_amb(ambiente),
+        tenant_id=tenant_id,
+        cnpj=pedido.emitente.identificador,
+    )
+
+
 async def _emitir_com_epec(
     db: AsyncSession,
     *,
@@ -587,16 +609,12 @@ async def _emitir_com_epec(
     assinar e enviar ao AN; o DANFE sai em papel comum com o protocolo do EPEC; depois a NF-e vai à SEFAZ de origem
     com a **mesma chave** (`POST /v1/contingencia/{chave}/transmitir`), em até 168 h (§3.3.8).
     """
-    # Leiaute do EPEC ainda numérico: CNPJ alfanumérico é recusado antes de gastar número.
-    for documento in (pedido.emitente.cnpj, pedido.destinatario.documento):
-        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
-    # Sem serviço para o EPEC (o do AN na NF-e, o da SEFAZ-SP na NFC-e) não há EPEC: recusa antes de gastar número.
-    await contingencia_nfe.exigir_epec_disponivel(
+    await exigir_epec_possivel(
         db,
-        modelo=pedido.modelo,
-        ambiente=tp_amb(ambiente),
         tenant_id=tenant.id,
-        cnpj=pedido.emitente.identificador,
+        pedido=pedido,
+        destinatario=pedido.destinatario.documento,
+        ambiente=ambiente,
     )
     emitido = await _sem_autorizacao(
         db,
@@ -631,15 +649,15 @@ async def _emitir_com_epec(
 
 
 @dataclass(frozen=True, slots=True)
-class _EnderecosSvc:
+class EnderecosSvc:
     svc: str
     url_autorizacao: str
     url_status: str
 
 
-async def _enderecos_da_svc(
+async def enderecos_da_svc(
     db: AsyncSession, *, pedido: PedidoNfeIn, ambiente: AmbienteFiscal
-) -> _EnderecosSvc | None:
+) -> EnderecosSvc | None:
     """SVC e endereços de autorização e status para `tpEmis` 6/7; `None` nos outros modos."""
     if pedido.tipo_emissao not in regras.TPEMIS_SVC_NFE:
         return None
@@ -649,7 +667,7 @@ async def _enderecos_da_svc(
         svc = regras.conferir_svc(MODELO_NFE, uf, pedido.tipo_emissao, tp)
     except regras.ContingenciaInvalida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    return _EnderecosSvc(
+    return EnderecosSvc(
         svc=svc,
         url_autorizacao=await url_na_svc(
             db,
@@ -670,7 +688,7 @@ async def _enderecos_da_svc(
     )
 
 
-async def _exigir_svc_em_operacao(
+async def exigir_svc_em_operacao(
     transporte: TransporteSOAP, *, url: str, uf: str, ambiente: AmbienteFiscal, svc: str
 ) -> None:
     """Consulta o status da SVC e só segue com `107` (MOC 7.0 Anexo III §2.1.3.4 g: "somente poderá utilizar os
@@ -718,7 +736,7 @@ async def _exigir_svc_em_operacao(
 async def _emitir_na_svc(
     db: AsyncSession,
     *,
-    enderecos: _EnderecosSvc,
+    enderecos: EnderecosSvc,
     tenant: Tenant,
     pedido: PedidoNfeIn,
     certificado: object,
@@ -736,7 +754,7 @@ async def _emitir_na_svc(
     """
     uf = pedido.emitente.uf.upper()
     svc, url = enderecos.svc, enderecos.url_autorizacao
-    await _exigir_svc_em_operacao(
+    await exigir_svc_em_operacao(
         transporte, url=enderecos.url_status, uf=uf, ambiente=ambiente, svc=svc
     )
     contingencia_pedido = pedido.contingencia

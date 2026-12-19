@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v2 import (
+    contingencia,
     credenciais,
     dce,
     documentos,
@@ -32,6 +33,7 @@ router.include_router(nfag.router)
 router.include_router(nfgas.router)
 router.include_router(dce.router)
 router.include_router(documentos.router)
+router.include_router(contingencia.router)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)
 router.include_router(webhooks.router)
