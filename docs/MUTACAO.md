@@ -31,11 +31,11 @@ python -m scripts.gerar_mutacao
 | `app.tributario.reforma` | 24 / 29 | 82,8% | o atual | 100 (`Lt -> LtE`), 124 (`Lt -> LtE`), 60 (`True -> False`), 100 (`2026 -> 2027`), 124 (`2026 -> 2027`) |
 | `app.tributario.regimes` | 52 / 60 (de 547 pontos) | 86,7% | o atual | 704 (`And -> Or`), 1139 (`Lt -> LtE`), 1223 (`Or -> And`), 1580 (`Lt -> LtE`), 320 (`True -> False`), 356 (`True -> False`), 385 (`True -> False`), 587 (`True -> False`) |
 | `app.tributario.simples` | 55 / 60 (de 67 pontos) | 91,7% | o atual | 84 (`True -> False`), 84 (`True -> False`), 94 (`True -> False`), 94 (`True -> False`), 123 (`1 -> 2`) |
-| `app.tributario.simples_previa` | 50 / 60 (de 139 pontos) | 83,3% | o atual | 564 (`And -> Or`), 126 (`True -> False`), 135 (`True -> False`), 143 (`True -> False`), 158 (`True -> False`), 167 (`True -> False`), 266 (`1 -> 2`), 308 (`1 -> 2`), 449 (`0 -> 1`), 393 (`1 -> 2`) |
-| `notasbr.chave` | 57 / 60 (de 97 pontos) | 95,0% | o atual | 119 (`return x -> return None`), 123 (`return x -> return None`), 160 (`True -> False`) |
-| `notasbr.cadastros` | 52 / 60 (de 166 pontos) | 86,7% | o atual | 40 (`corpo do if -> pass`), 80 (`corpo do if -> pass`), 105 (`corpo do if -> pass`), 25 (`5 -> 6`), 104 (`return x -> return None`), 118 (`return x -> return None`), 153 (`return x -> return None`), 160 (`4 -> 5`) |
+| `app.tributario.simples_previa` | 50 / 60 (de 139 pontos) | 83,3% | código mudou | 564 (`And -> Or`), 126 (`True -> False`), 135 (`True -> False`), 143 (`True -> False`), 158 (`True -> False`), 167 (`True -> False`), 266 (`1 -> 2`), 308 (`1 -> 2`), 449 (`0 -> 1`), 393 (`1 -> 2`) |
+| `notasbr.chave` | 57 / 60 (de 97 pontos) | 95,0% | código mudou | 119 (`return x -> return None`), 123 (`return x -> return None`), 160 (`True -> False`) |
+| `notasbr.cadastros` | 52 / 60 (de 166 pontos) | 86,7% | código mudou | 40 (`corpo do if -> pass`), 80 (`corpo do if -> pass`), 105 (`corpo do if -> pass`), 25 (`5 -> 6`), 104 (`return x -> return None`), 118 (`return x -> return None`), 153 (`return x -> return None`), 160 (`4 -> 5`) |
 | `app.nfe.numeracao` | 24 / 26 | 92,3% | o atual | 61 (`corpo do if -> pass`), 48 (`0 -> 1`) |
-| `app.nfse.servico:_reservar_numero_dps_no_banco` | 6 / 6 | 100,0% | o atual | nenhum |
+| `app.nfse.servico:_reservar_numero_dps_no_banco` | 6 / 6 | 100,0% | código mudou | nenhum |
 | `app.nfse.credenciais:reservar_numero_rps` | 8 / 8 | 100,0% | o atual | nenhum |
 | `app.core.idempotencia` | 15 / 15 | 100,0% | o atual | nenhum |
 | `app.nfe.assinatura` | 9 / 11 | 81,8% | o atual | 108 (`return x -> return None`), 106 (`return x -> return None`) |
@@ -43,22 +43,22 @@ python -m scripts.gerar_mutacao
 | `app.nfse.abrasf204.assinatura` | 3 / 3 | 100,0% | o atual | nenhum |
 | `app.webhooks.assinatura` | 19 / 23 | 82,6% | o atual | 29 (`300 -> 301`), 67 (`corpo do if -> pass`), 97 (`Gt -> GtE`), 69 (`1 -> 2`) |
 | `app.webhooks.standard` | 47 / 54 | 87,0% | o atual | 68 (`corpo do if -> pass`), 145 (`Gt -> GtE`), 87 (`0 -> 1`), 194 (`GtE -> Gt`), 170 (`True -> False`), 170 (`True -> False`), 71 (`True -> False`) |
-| `app.contrato_v2.prova` | 45 / 50 | 90,0% | o atual | 37 (`return x -> return None`), 28 (`False -> True`), 28 (`True -> False`), 28 (`False -> True`), 28 (`False -> True`) |
+| `app.contrato_v2.prova` | 45 / 50 | 90,0% | código mudou | 37 (`return x -> return None`), 28 (`False -> True`), 28 (`True -> False`), 28 (`False -> True`), 28 (`False -> True`) |
 | `app.nfe.recibo` | 28 / 33 | 84,8% | o atual | 34 (`True -> False`), 34 (`True -> False`), 49 (`True -> False`), 49 (`True -> False`), 82 (`True -> False`) |
 | `app.nfe.servico` | 49 / 60 (de 75 pontos) | 81,7% | o atual | 269 (`corpo do if -> pass`), 269 (`And -> Or`), 55 (`True -> False`), 101 (`True -> False`), 101 (`True -> False`), 176 (`65 -> 66`), 213 (`True -> False`), 98 (`True -> False`), 267 (`10 -> 11`), 270 (`15 -> 16`), 231 (`500 -> 501`) |
 | `app.nfe.reconciliacao` | 52 / 60 (de 97 pontos) | 86,7% | o atual | 179 (`corpo do if -> pass`), 78 (`Gt -> GtE`), 63 (`True -> False`), 294 (`Or -> And`), 83 (`True -> False`), 381 (`Or -> And`), 294 (`500 -> 501`), 292 (`10 -> 11`) |
-| `app.api.deps` | 40 / 42 | 95,2% | o atual | 41 (`503 -> 504`), 82 (`Or -> And`) |
-| `app.core.transmissao` | 15 / 16 | 93,8% | o atual | 53 (`return x -> return None`) |
+| `app.api.deps` | 40 / 42 | 95,2% | código mudou | 41 (`503 -> 504`), 82 (`Or -> And`) |
+| `app.core.transmissao` | 15 / 16 | 93,8% | código mudou | 53 (`return x -> return None`) |
 | `app.core.ambiente` | 4 / 4 | 100,0% | o atual | nenhum |
 | `app.core.crypto` | 20 / 24 | 83,3% | o atual | 23 (`12 -> 13`), 31 (`True -> False`), 31 (`True -> False`), 57 (`LtE -> Lt`) |
 | `app.core.vault` | 4 / 4 | 100,0% | o atual | nenhum |
-| `app.certificates.cofre` | 51 / 60 (de 94 pontos) | 85,0% | o atual | 143 (`corpo do if -> pass`), 296 (`corpo do if -> pass`), 326 (`corpo do if -> pass`), 92 (`NotEq -> Eq`), 104 (`True -> False`), 120 (`False -> True`), 122 (`False -> True`), 176 (`Or -> And`), 177 (`Or -> And`) |
+| `app.certificates.cofre` | 51 / 60 (de 94 pontos) | 85,0% | código mudou | 143 (`corpo do if -> pass`), 296 (`corpo do if -> pass`), 326 (`corpo do if -> pass`), 92 (`NotEq -> Eq`), 104 (`True -> False`), 120 (`False -> True`), 122 (`False -> True`), 176 (`Or -> And`), 177 (`Or -> And`) |
 | `app.certificates.conferencia` | 17 / 19 | 89,5% | o atual | 27 (`1024 -> 1025`), 35 (`True -> False`) |
 | `app.certificates.icp_brasil` | 51 / 60 (de 83 pontos) | 85,0% | o atual | 42 (`6 -> 7`), 137 (`corpo do if -> pass`), 139 (`corpo do if -> pass`), 88 (`And -> Or`), 130 (`0 -> 1`), 74 (`return x -> return None`), 83 (`return x -> return None`), 113 (`4 -> 5`), 74 (`False -> True`) |
-| `app.certificates.revogacao` | 52 / 60 (de 79 pontos) | 86,7% | o atual | 43 (`512 -> 513`), 56 (`True -> False`), 65 (`True -> False`), 119 (`return x -> return None`), 150 (`GtE -> Gt`), 167 (`return x -> return None`), 197 (`Lt -> LtE`), 90 (`Gt -> GtE`) |
-| `app.certificates.titular` | 36 / 39 | 92,3% | o atual | 43 (`True -> False`), 52 (`Lt -> LtE`), 52 (`2 -> 3`) |
+| `app.certificates.revogacao` | 52 / 60 (de 79 pontos) | 86,7% | código mudou | 43 (`512 -> 513`), 56 (`True -> False`), 65 (`True -> False`), 119 (`return x -> return None`), 150 (`GtE -> Gt`), 167 (`return x -> return None`), 197 (`Lt -> LtE`), 90 (`Gt -> GtE`) |
+| `app.certificates.titular` | 36 / 39 | 92,3% | código mudou | 43 (`True -> False`), 52 (`Lt -> LtE`), 52 (`2 -> 3`) |
 | `app.core.auditoria` | 11 / 11 | 100,0% | o atual | nenhum |
-| `app.core.auditoria_cadeia` | 54 / 60 (de 134 pontos) | 90,0% | o atual | 192 (`0 -> 1`), 196 (`0 -> 1`), 44 (`0 -> 1`), 149 (`16 -> 17`), 168 (`True -> False`), 71 (`True -> False`) |
+| `app.core.auditoria_cadeia` | 54 / 60 (de 134 pontos) | 90,0% | código mudou | 192 (`0 -> 1`), 196 (`0 -> 1`), 44 (`0 -> 1`), 149 (`16 -> 17`), 168 (`True -> False`), 71 (`True -> False`) |
 
 ## Demais módulos
 
@@ -141,6 +141,5 @@ python -m scripts.gerar_mutacao
 - recusa antecipada que a linha seguinte também recusa, com outra mensagem (tamanho da base do CNPJ, por exemplo);
 - tamanho de `lru_cache` e corte de mensagem em 500 caracteres.
 
-**`app.nfe.autorizacao` e `app.nfe.retorno` não estão na lista de críticos** porque nada em `app/` os chama: a emissão usa
-`app.nfe.servico` e `app.nfe.recibo`. São código sem uso, e o segundo só reconhece o `cStat` 100 (não o 150). Ou saem, ou
-são corrigidos antes de alguém os ligar.
+Os antigos `app.nfe.autorizacao` e `app.nfe.retorno` nunca entraram na lista de críticos porque nada em `app/` os
+chamava (a emissão usa `app.nfe.servico` e `app.nfe.recibo`); saíram em 18/12/2026 (`docs/DECISOES.md`).

@@ -1484,3 +1484,28 @@ item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Có
   gravada, o CNPJ do certificado e o resto do pedido é constante ou escapado. Com a recusa na entrada, as guardas
   nunca disparavam. Os testes de rota que provavam a recusa (`test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo`
   nos dois arquivos, `test_v1_texto_fora_do_leiaute_e_422_sem_envio`) continuam e passam pela conferência da entrada.
+
+## 2026-12-18 — `app/nfe/autorizacao.py` e `app/nfe/retorno.py` saem; o retorno real passa pelo leitor em uso
+
+Nada em `app/` nem em `scripts/` chamava os dois módulos: a emissão e a contingência leem o `retEnviNFe` por
+`app.nfe.servico.interpretar_autorizacao`, o recibo por `app.nfe.recibo.interpretar_retorno` e o status por
+`ClienteSefaz.chamar` (`RespostaSefaz`). O `retorno.py` só reconhecia o `cStat` 100 (não o 150) e o `autorizacao.py`
+consultava o recibo em laço, coisa que o motor não faz. Teste que só prova módulo morto não prova nada do motor.
+
+- **Portados** para `tests/test_nfe_retorno_autorizacao.py`, contra `interpretar_autorizacao`, por não terem equivalente:
+  lote 104 sem protocolo não autoriza; denegação (110) sai como desfecho da nota, sem autorização; rejeição com `nProt`
+  não prova autorização; retorno sem `cStat` nem protocolo nunca autoriza por omissão.
+- **XML real**: `tests/test_retorno_real_sefaz.py` lê `sefaz_go_status_homolog_2026-11-26.xml` (o único XML real de
+  retorno versionado) por `ClienteSefaz.chamar`, o caminho do status da v2 e da SVC.
+- **Saíram com equivalente**: 104 com protocolo 100 e os campos da prova (`test_nfe_protocolo_resposta.py`,
+  `test_nfe_emissao_servico.py`); rejeição no lote e rejeição sem `nProt` (`TestRecusasDoLeiaute`,
+  `test_lote104_rejeicao_204_sem_nprot`); 103/105 com recibo (`test_lote103_preserva_recibo`,
+  `test_cstat_105_guarda_recibo_e_nao_autoriza`); consulta do recibo (`test_nfe_recibo.py`); Fault definitivo
+  (`test_nfe_transporte.py`); DOCTYPE recusado no leitor em uso (`test_xml_seguro.py`, `nfe.soap` e `nfe.recibo`).
+- **Saíram por não existir mais o comportamento**: o ciclo `enviar_lote` → `autorizar` → `consultar_recibo` com laço e
+  cota (a emissão é síncrona e o recibo é consultado pela rota, um pedido por vez); "elemento não é retorno da SEFAZ" e
+  `ler` preservando o XML (o leitor em uso recebe a `RespostaSefaz` já desenvelopada, com o bruto em `xml`); a
+  `Situacao` `lote_processado`/`indefinida`, que só existia no módulo apagado.
+- **Achado, não corrigido aqui**: `POST /v1/nfe/recibos/{recibo}` não trata `ErroSefazDefinitivo` (SOAP Fault). O
+  `autorizacao.py` apagado o convertia em erro; a rota em uso deixa a exceção subir. Fica para o lote de NF-e.
+- `docs/auditoria_inicial.md` continua citando os dois arquivos: é registro histórico de 26/11 e não muda.

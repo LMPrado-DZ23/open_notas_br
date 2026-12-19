@@ -20,6 +20,5 @@
 - recusa antecipada que a linha seguinte também recusa, com outra mensagem (tamanho da base do CNPJ, por exemplo);
 - tamanho de `lru_cache` e corte de mensagem em 500 caracteres.
 
-**`app.nfe.autorizacao` e `app.nfe.retorno` não estão na lista de críticos** porque nada em `app/` os chama: a emissão usa
-`app.nfe.servico` e `app.nfe.recibo`. São código sem uso, e o segundo só reconhece o `cStat` 100 (não o 150). Ou saem, ou
-são corrigidos antes de alguém os ligar.
+Os antigos `app.nfe.autorizacao` e `app.nfe.retorno` nunca entraram na lista de críticos porque nada em `app/` os
+chamava (a emissão usa `app.nfe.servico` e `app.nfe.recibo`); saíram em 18/12/2026 (`docs/DECISOES.md`).
