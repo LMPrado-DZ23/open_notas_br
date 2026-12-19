@@ -324,7 +324,7 @@ _COLUNAS_DO_ELO = (
 
 def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes | None) -> str | None:
     """Primeiro defeito do elo, ou `None`. A ordem dos testes decide o motivo relatado. Sem `chave`, quem assinou não é
-    nenhuma das chaves aceitas naquele ponto da cadeia."""
+    nenhuma das chaves informadas."""
     if (evento.seq or 0) < 1:
         # A cadeia começa em 1: zero ou negativo só entra por SQL direto, com os triggers desligados.
         return "seq_invalido"
@@ -357,22 +357,30 @@ class _Conferente:
         self.relatorio = RelatorioCadeia(cadeia_id=str(cadeia_id))
         #: Da mais antiga à atual. Anda só para a frente: depois do primeiro elo de uma chave, a anterior não vale mais.
         self.chaves = {id_da_chave(chave): chave for chave in chaves}
+        self.ordem = {chave_id: posicao for posicao, chave_id in enumerate(self.chaves)}
+        self.posicao = 0
         self.esperado = 1
 
-    def _chave(self, chave_id: str | None) -> bytes | None:
-        if chave_id not in self.chaves:
-            return None
-        while next(iter(self.chaves)) != chave_id:
-            del self.chaves[next(iter(self.chaves))]
-        return self.chaves[chave_id]
+    def _motivo(self, evento: _Elo) -> str | None:
+        chave_id = evento.chave_id or ""
+        motivo = _defeito(
+            evento, self.esperado, self.relatorio.ultimo_hash, self.chaves.get(chave_id)
+        )
+        if motivo is not None:
+            return motivo
+        if self.ordem[chave_id] < self.posicao:
+            # O elo confere com a chave dele, mas ela já tinha sido substituída: ou as anteriores foram informadas fora
+            # de ordem, ou alguém com a chave velha assinou depois da rotação. Reprova nos dois casos.
+            return "chave_fora_da_ordem"
+        self.posicao = self.ordem[chave_id]
+        return None
 
     def passo(self, evento: _Elo) -> None:
         relatorio = self.relatorio
         relatorio.eventos += 1
         relatorio.eliminados += evento.pessoais_eliminados_em is not None
         if relatorio.primeira_quebra is None:
-            chave = self._chave(evento.chave_id)
-            motivo = _defeito(evento, self.esperado, relatorio.ultimo_hash, chave)
+            motivo = self._motivo(evento)
             if motivo is not None:
                 relatorio.primeira_quebra = Quebra(self.esperado, str(evento.id), motivo)
         relatorio.ultimo_seq, relatorio.ultimo_hash = evento.seq or 0, evento.hash or ""

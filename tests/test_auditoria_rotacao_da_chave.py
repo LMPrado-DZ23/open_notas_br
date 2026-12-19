@@ -34,6 +34,13 @@ async def _eventos(sessao, monkeypatch, chave: bytes, quantos: int) -> None:
     await sessao.commit()
 
 
+async def _adulterar(sessao, comando: str) -> None:
+    await sessao.execute(text("ALTER TABLE auditoria_eventos DISABLE TRIGGER USER"))
+    await sessao.execute(text(comando))
+    await sessao.execute(text("ALTER TABLE auditoria_eventos ENABLE TRIGGER USER"))
+    await sessao.commit()
+
+
 async def _quebra(sessao, *anteriores: bytes) -> str | None:
     relatorio = await auditoria_cadeia.verificar(sessao, conf=_conf(NOVA, *anteriores))
     (cadeia,) = relatorio.cadeias
@@ -56,16 +63,27 @@ async def test_chave_anterior_nao_assina_depois_da_rotacao(sessao_db, monkeypatc
     await _eventos(sessao_db, monkeypatch, ANTIGA, 1)
     await _eventos(sessao_db, monkeypatch, NOVA, 1)
     await _eventos(sessao_db, monkeypatch, ANTIGA, 1)
-    assert await _quebra(sessao_db, ANTIGA) == "3:chave_diferente"
+    assert await _quebra(sessao_db, ANTIGA) == "3:chave_fora_da_ordem"
+
+
+async def test_chaves_informadas_fora_de_ordem_nao_parecem_adulteracao(
+    sessao_db, monkeypatch
+) -> None:
+    for chave in (OUTRA, ANTIGA, NOVA):
+        await _eventos(sessao_db, monkeypatch, chave, 1)
+    assert await _quebra(sessao_db, OUTRA, ANTIGA) is None
+    assert await _quebra(sessao_db, ANTIGA, OUTRA) == "2:chave_fora_da_ordem"
+    assert await _quebra(sessao_db, ANTIGA) == "1:chave_diferente"
+    # Com a ordem errada, o elo adulterado continua acusando a adulteração, não a ordem.
+    await _adulterar(sessao_db, "UPDATE auditoria_eventos SET acao = 'outra' WHERE seq = 2")
+    assert await _quebra(sessao_db, ANTIGA, OUTRA) == "2:hash_invalido"
+    assert await _quebra(sessao_db, OUTRA, ANTIGA) == "2:hash_invalido"
 
 
 async def test_alteracao_em_elo_da_chave_anterior_aparece(sessao_db, monkeypatch) -> None:
     await _eventos(sessao_db, monkeypatch, ANTIGA, 2)
     await _eventos(sessao_db, monkeypatch, NOVA, 1)
-    await sessao_db.execute(text("ALTER TABLE auditoria_eventos DISABLE TRIGGER USER"))
-    await sessao_db.execute(text("UPDATE auditoria_eventos SET acao = 'outra' WHERE seq = 2"))
-    await sessao_db.execute(text("ALTER TABLE auditoria_eventos ENABLE TRIGGER USER"))
-    await sessao_db.commit()
+    await _adulterar(sessao_db, "UPDATE auditoria_eventos SET acao = 'outra' WHERE seq = 2")
     assert await _quebra(sessao_db, ANTIGA) == "2:hash_invalido"
 
 
