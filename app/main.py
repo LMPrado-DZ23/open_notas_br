@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -52,6 +52,7 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
+from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -295,6 +296,8 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
+        dependencies=[Depends(exigir_texto_limpo)],
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
@@ -577,7 +580,14 @@ def criar_app() -> FastAPI:
         """
         from fastapi.encoders import jsonable_encoder
 
-        erros = jsonable_encoder(exc.errors())
+        # Corpo que não é texto (bytes fora de UTF-8) chega aqui como `input` em bytes: o codificador tentaria decodificá-lo
+        # (500) e, decodificado, ecoaria o que o cliente mandou. Sai o `input`; ficam o campo e o motivo.
+        erros = jsonable_encoder(
+            [
+                {k: v for k, v in erro.items() if not isinstance(v, bytes | bytearray)}
+                for erro in exc.errors()
+            ]
+        )
         if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
             PREFIXOS_COM_DADO_DO_CONSUMIDOR + PREFIXOS_SEM_ECO_DO_CORPO
         ):

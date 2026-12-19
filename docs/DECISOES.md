@@ -1327,6 +1327,36 @@ opera, ou mudaria a ordem da emissão. Nada é transmitido nesse ponto.
   repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
   SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.
 
+## 2026-12-17 — Texto que o XML 1.0 não aceita é recusado na entrada da API
+
+- **Uma conferência só** (`app/core/texto_limpo.py`), para toda rota: NUL, controles fora de tab, LF e CR, U+FFFE, U+FFFF e
+  substituto solto (XML 1.0, §2.2, produção `Char`) são 422 `PEDIDO_INVALIDO`, com o caminho do campo e sem o valor. Vale
+  para o corpo JSON (valor e nome de campo, em qualquer profundidade), os parâmetros de caminho e de consulta e os campos
+  de formulário, inclusive o nome do arquivo. Antes, NF-e, NFC-e, NF3e, NFCom, NFAg, NFGás e BP-e respondiam 500 no
+  meio da geração (CT-e, MDF-e e NFS-e, 422 sem dizer o campo), e o NUL em parâmetro derrubava a instrução no PostgreSQL.
+- **Por que dependência da aplicação**, e não middleware nem tipo de campo: o FastAPI já guardou o corpo lido na requisição,
+  então nada é lido duas vezes; ela roda antes das dependências da rota (credencial, cota, banco); e alcança os
+  dicionários livres, como o `dados` do evento v2, que um tipo de campo não alcança.
+- **Corpo que não é JSON segue igual** (fora o 500 do corpo ilegível, abaixo). O CSV do lote confere as próprias linhas: a linha ruim vai recusada ao relatório,
+  com a coluna vazia, e as outras seguem.
+- **O que o leiaute recusa a mais** (quebra de linha, caractere acima de `ÿ`) continua com o XSD e as regras do documento.
+- **Só a rota que declara corpo tem o corpo lido** (`route.body_field`). Na rota sem corpo nada é lido, nem o upload que
+  um anônimo mande para forçar leitura e spool em disco. O FastAPI já leria o corpo da rota que o declara; a conferência
+  não acrescenta leitura. Caminho e consulta são conferidos sempre.
+- **Profundidade do JSON: no máximo 64 níveis** (`PROFUNDIDADE_MAXIMA`), 422 com o campo `corpo`. O `json` do Python estoura
+  a pilha alguns milhares de níveis abaixo; nenhum pedido do motor passa de uma dezena. O `/mcp`, que lê o próprio corpo,
+  responde ao JSON fundo demais como ao malformado: o erro de JSON do protocolo (-32700), não 500.
+- **Corpo que não é texto** (bytes fora de UTF-8) nas rotas com corpo: o 422 de validação de sempre, sem o `input` em
+  bytes. Antes, montar a resposta tentava decodificá-lo e dava 500, em qualquer rota.
+- **Cabeçalhos ficam como estão**: o NUL é recusado com 400 pelo servidor HTTP antes da aplicação (`uvicorn`, com
+  `httptools` e com `h11`); os outros controles chegam só com o `h11`, e nenhum cabeçalho vai a texto de XML.
+- **Defesa em profundidade nos geradores.** A entrada recusa o texto, mas o gerador também pode receber dado gravado antes
+  desta conferência. A DC-e converte o `ValueError` do `lxml` em erro de leiaute (`app/dce/gerador.py`). O CT-e e o MDF-e
+  já convertem `ValueError` em 422 na rota. **Não têm proteção igual**, e ficam para lote próprio: NF-e e NFC-e
+  (`app/nfe/gerador.py`), NF3e (`app/nf3e/gerador.py`), NFCom, NFAg e NFGás (`app/dfe_servicos/leiaute.py`), BP-e
+  (`app/bpe/gerador.py`) e a DPS da NFS-e (`app/nfse/dps.py`). Os eventos e as consultas montam XML com texto do pedido
+  ou com valor já lido de XML.
+
 ## 2026-12-17 — CST, cClassTrib e alíquota do IBS/CBS pelas tabelas oficiais na NF-e, NFC-e, CT-e e CT-e Simplificado
 
 Fontes: tabela de CST/cClassTrib e tabela de crédito presumido do Portal DF-e SVRS
@@ -1435,3 +1465,11 @@ item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Có
   tabela oficial de divisas entre UF versionada. Também a 209 e a 448, dígito da IE por UF.
 - Sem tomador (só o excesso de bagagem o dispensa), as regras do tomador não são aplicadas.
 - O ano da chave do BP-e vai até o maior entre o de hoje e o da emissão: a regra compara com o da autorização.
+- **Guardas que a conferência da entrada matou saem do código.** O `dados` do evento v2 de transporte tinha a própria
+  recusa de caractere de controle (`_tem_controle` em `app/api/v2/transportes.py`), e a conferência do pedido de evento
+  da NFS-e no XSD traduzia o `XMLSyntaxError` do texto que o XML não aceita (`conferir_no_xsd` em
+  `app/nfse/eventos_tipos.py`). Os dois só recebem texto do corpo das rotas v1 e v2: o MCP chama essas rotas por dentro,
+  o lote CSV só emite NFS-e e nenhum worker ou reconsulta monta esses pedidos com texto gravado. A chave vem da nota
+  gravada, o CNPJ do certificado e o resto do pedido é constante ou escapado. Com a recusa na entrada, as guardas
+  nunca disparavam. Os testes de rota que provavam a recusa (`test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo`
+  nos dois arquivos, `test_v1_texto_fora_do_leiaute_e_422_sem_envio`) continuam e passam pela conferência da entrada.

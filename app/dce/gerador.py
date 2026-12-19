@@ -138,14 +138,13 @@ def montar_chave(
 def _sub(
     pai: etree._Element, tag: str, texto: object | None = None, **atributos: str
 ) -> etree._Element:
-    elemento = etree.SubElement(pai, tag)
     try:
-        for nome, valor in atributos.items():
-            elemento.set(nome, valor)
+        elemento = etree.SubElement(pai, tag, atributos)
         if texto is not None:
             elemento.text = str(texto)
     except ValueError as exc:
-        # NUL e caracteres de controle não existem em XML 1.0: o `TString` também os recusa.
+        # Defesa em profundidade: a entrada da API já recusa o texto que o XML não aceita (`app.core.texto_limpo`), mas
+        # o gerador também é chamado com dado relido do banco, gravado antes daquela conferência.
         raise ErroDCe(f"{tag}: caractere fora do leiaute", regra=REGRA_XSD) from exc
     return elemento
 

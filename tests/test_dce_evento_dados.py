@@ -67,19 +67,18 @@ async def test_dado_que_nao_e_justificativa_nao_grava(cliente, tenant, transport
 
 
 @pytest.mark.parametrize(
-    ("campo", "ruim"),
-    # A quebra de linha no `xCampo`, um atributo, é aceita pelo XSD oficial.
+    ("campo", "ruim", "codigo"),
+    # Controle é da conferência da entrada (`app.core.texto_limpo`); a quebra de linha existe em XML, e quem a recusa é
+    # o `TString` (no `xCampo`, um atributo, o XSD oficial a aceita).
     [
-        ("infCpl", "\x00"),
-        ("infCpl", "\x08"),
-        ("infCpl", "\n"),
-        ("xCampo", "\x00"),
-        ("xCampo", "\x08"),
+        ("infCpl", "\x00", "PEDIDO_INVALIDO"),
+        ("infCpl", "\n", "REGRA_LEIAUTE"),
+        ("xCampo", "\x08", "PEDIDO_INVALIDO"),
     ],
-    ids=["nulo", "controle", "quebra", "atributo-nulo", "atributo-controle"],
+    ids=["nulo", "quebra", "atributo-controle"],
 )
 async def test_caractere_fora_do_xml_na_emissao_e_422_sem_gastar_numero(
-    cliente, tenant, transporte_falso, ruim: str, campo: str
+    cliente, tenant, transporte_falso, ruim: str, campo: str, codigo: str
 ) -> None:
     documento = c.documento()
     texto = f"obs{ruim}do remetente"
@@ -90,5 +89,5 @@ async def test_caractere_fora_do_xml_na_emissao_e_422_sem_gastar_numero(
     )
     resposta = await r.emitir(cliente, tenant, documento=documento, ambiente="homologacao")
     assert resposta.status_code == 422, resposta.text
-    assert resposta.json()["codigo"] == "REGRA_LEIAUTE", resposta.text
+    assert resposta.json()["codigo"] == codigo, resposta.text
     assert await r.todos(FiscalDocument) == [] and await r.todos(NumeracaoIdentidade) == []

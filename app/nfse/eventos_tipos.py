@@ -324,14 +324,9 @@ def conferir_no_xsd(pedido_xml: bytes, versao: VersaoLeiaute) -> None:
     Pega o que as regras de campo não veem: o `TSString` só aceita de `!` a `ÿ`, sem espaço nas pontas. A mensagem diz o
     campo, sem o valor, que pode trazer nome de pessoa.
     """
-    try:
-        raiz = etree.fromstring(
-            pedido_xml, etree.XMLParser(resolve_entities=False, no_network=True)
-        )
-    except etree.XMLSyntaxError:
-        raise ErroDeEventoCatalogo(
-            "o pedido de evento tem caractere que o XML não aceita"
-        ) from None
+    # O pedido é montado aqui, com o texto escapado, e o caractere que o XML 1.0 não aceita é recusado na entrada da
+    # API (`app.core.texto_limpo`): ele sempre se lê.
+    raiz = etree.fromstring(pedido_xml, etree.XMLParser(resolve_entities=False, no_network=True))
     schema = _schema_do_pedido(versao)
     if not schema.validate(raiz):
         campos = re.findall(r"Element '\{[^}]*\}(\w+)'", str(schema.error_log))
