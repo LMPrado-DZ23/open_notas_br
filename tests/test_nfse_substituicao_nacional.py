@@ -47,7 +47,6 @@ from tests.test_emissoes_ramos import (
 from tests.test_nfse_leiaute_102 import _erros, _schema
 
 N = f"{{{NS_NFSE}}}"
-AGORA = datetime(2026, 12, 15, 10, 0, tzinfo=FUSO_BR)
 MOTIVO = "Valor do servico informado errado na nota anterior"
 CORPO = {
     "valor": "10.00",
@@ -67,7 +66,6 @@ def sefin(monkeypatch) -> SefinMockAdapter:
     duble = SefinMockAdapter(AmbienteFiscal.HOMOLOGACAO)
     for modulo in ("app.api.v1.emissoes", "app.api.v1.emissoes_substituicao"):
         monkeypatch.setattr(f"{modulo}.SefinMockAdapter", lambda *_a, **_k: duble)
-    monkeypatch.setattr(substituicao, "_agora", lambda: AGORA)
     return duble
 
 

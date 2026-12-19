@@ -274,6 +274,7 @@ class TestEmissao:
             tomador_documento="11.222.333/0001-81",
             tomador_nome="Cliente PJ",
             competencia="2026-10",
+            data_competencia="2026-10-30",
         )
         assert resposta.status_code == 201, resposta.text
         inf = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE).find(

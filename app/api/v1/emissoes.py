@@ -29,11 +29,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
@@ -52,6 +52,7 @@ from app.nfse import substituicao as substituicao_service
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
+from app.nfse.competencia import CAMPO, ErroCompetencia, data_da_nota, mes_pedido
 from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
@@ -355,6 +356,14 @@ async def emitir_nfse(
             status_code=200, content=saida.model_dump(mode="json")
         )
 
+    hoje = hoje_em_brasilia()
+    try:
+        # Antes de criar a fatura: a chave continua livre para o mesmo pedido com a data.
+        data_da_nota(dados.competencia, dados.data_competencia, hoje)
+    except ErroCompetencia as exc:
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), campo=CAMPO) from exc
+
     invoice = Invoice(
         tenant_id=tenant.id,
         idempotency_key=chave,
@@ -366,7 +375,7 @@ async def emitir_nfse(
         descricao_servico=dados.descricao,
         # Sem competência explícita, usa o mês corrente: apuração consolida
         # por competência e fatura sem essa informação ficaria fora da apuração.
-        competencia=dados.competencia or competencia_de(),
+        competencia=mes_pedido(dados.competencia, dados.data_competencia, hoje),
         tomador_documento=dados.tomador_documento,
         tomador_nome=dados.tomador_nome,
         tomador_email=str(dados.tomador_email) if dados.tomador_email else None,

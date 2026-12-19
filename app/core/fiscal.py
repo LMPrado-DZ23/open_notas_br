@@ -12,7 +12,7 @@ Data **sem** fuso é tratada como já estando em Brasília, que é a convenção
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 FUSO_BRASILIA = ZoneInfo("America/Sao_Paulo")
@@ -30,4 +30,9 @@ def dh_emi(valor: datetime) -> str:
     return em_brasilia(valor).isoformat(timespec="seconds")
 
 
-__all__ = ["FUSO_BRASILIA", "dh_emi", "em_brasilia"]
+def hoje_em_brasilia() -> date:
+    """O dia de hoje em Brasília: o servidor roda em UTC, e das 21h às 24h o dia dele já é o seguinte."""
+    return datetime.now(UTC).astimezone(FUSO_BRASILIA).date()
+
+
+__all__ = ["FUSO_BRASILIA", "dh_emi", "em_brasilia", "hoje_em_brasilia"]

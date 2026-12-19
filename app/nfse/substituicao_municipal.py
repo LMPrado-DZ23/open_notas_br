@@ -24,7 +24,6 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.assessment.service import competencia_de
 from app.certificates import service as certificados
 from app.core.config import Settings
 from app.core.transmissao import MODELO_NFSE_MUNICIPAL, exigir_producao_habilitada
@@ -38,6 +37,7 @@ from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import CodigoCancelamento, CpfCnpj, PedidoCancelamento
 from app.nfse.abrasf204.roteamento import emissor_do_registro
+from app.nfse.competencia import mes_pedido
 from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
@@ -61,6 +61,7 @@ from app.nfse.servico import (
     _registrar_evento,
     _registrar_falha,
     _reservar_numero_dps_no_banco,
+    data_da_competencia,
 )
 from app.nfse.substituicao import confirmacao_aberta, payload_da_substituicao
 from notasbr.cadastros import normalizar_cnpj
@@ -169,6 +170,25 @@ async def substituir(
         credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA,
     )
 
+    # A competência da substituta, antes do certificado e do número: a pedida, ou a do dia da emissão.
+    agora = datetime.now(FUSO_BR)
+    nova = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=chave,
+        status=StatusFatura.PENDENTE,
+        tipo_documento=TipoDocumento.NFSE,
+        ambiente=documento.ambiente,
+        valor_servico=dados.valor,
+        descricao_servico=dados.descricao,
+        competencia=mes_pedido(dados.competencia, dados.data_competencia, agora.date()),
+        tomador_documento=dados.tomador_documento,
+        tomador_nome=dados.tomador_nome,
+        tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
+        referencia_externa=dados.referencia_externa,
+        payload=payload_da_substituicao(original.id, dados),
+    )
+    competencia = data_da_competencia(nova, agora.date())
+
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
         raise ErroDeEmissao(
@@ -186,23 +206,13 @@ async def substituir(
             situacao="MUNICIPAL_SEM_PROCURACAO",
         )
 
-    nova = Invoice(
-        tenant_id=tenant.id,
-        idempotency_key=chave,
-        status=StatusFatura.PENDENTE,
-        tipo_documento=TipoDocumento.NFSE,
-        ambiente=documento.ambiente,
-        valor_servico=dados.valor,
-        descricao_servico=dados.descricao,
-        competencia=dados.competencia or competencia_de(),
-        tomador_documento=dados.tomador_documento,
-        tomador_nome=dados.tomador_nome,
-        tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
-        referencia_externa=dados.referencia_externa,
-        payload=payload_da_substituicao(original.id, dados),
-    )
     rascunho = emissao_municipal.preparar(
-        nova, config, emissor=emissor, prestador_cnpj=cnpj, agora=datetime.now(FUSO_BR)
+        nova,
+        config,
+        emissor=emissor,
+        prestador_cnpj=cnpj,
+        agora=agora,
+        competencia=competencia,
     )
     sessao.add(nova)
     await sessao.flush()

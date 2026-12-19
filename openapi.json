@@ -49107,7 +49107,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -49115,6 +49115,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -65112,7 +65128,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -65120,6 +65136,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -70390,7 +70422,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -70398,6 +70430,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -87200,7 +87248,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -87208,6 +87256,19 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do Anexo I); vazio usa a dela, e outro mês é recusado."
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD. NFS-e nacional: só a data da substituída é aceita (a substituta já a mantém sem este campo). NFS-e municipal: a data da prestação, obrigatória quando `competencia` não é o mês da emissão."
           },
           "tomador_documento": {
             "anyOf": [

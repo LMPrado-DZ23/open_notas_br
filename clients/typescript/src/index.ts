@@ -905,6 +905,8 @@ export interface VendaDz23 {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   cliente?: { nome?: string; documento?: string; email?: string };
   pedido_id?: string;
 }
@@ -913,6 +915,8 @@ export interface Emissao {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -938,6 +942,8 @@ export interface SubstituicaoNfse {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -951,6 +957,8 @@ export interface ItemLoteRps {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;

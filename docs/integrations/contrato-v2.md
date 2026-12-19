@@ -504,6 +504,7 @@
 | `valor` | number ou string | sim |
 | `descricao` | string | sim |
 | `competencia` | string ou null | não |
+| `data_competencia` | string ou null | não |
 | `tomador_documento` | string ou null | não |
 | `tomador_nome` | string ou null | não |
 | `tomador_email` | string ou null | não |

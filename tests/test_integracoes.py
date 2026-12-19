@@ -32,6 +32,7 @@ PEDIDO = {
     "valor": 150.5,
     "descricao": "Corte + barba",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "cliente": {"nome": "Ana Silva", "documento": "11144477735"},
     "pedido_id": "PED-99",
 }
@@ -77,6 +78,7 @@ class TestConectorDz23:
                 "valor": 150.5,
                 "descricao": "Corte + barba",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
                 "cliente": {
                     "nome": "Ana Silva",
                     "documento": "11144477735",

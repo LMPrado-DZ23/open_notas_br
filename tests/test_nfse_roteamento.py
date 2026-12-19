@@ -237,6 +237,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
             },
             headers={"X-API-Key": tenant["api_key"]},
         )
@@ -253,6 +254,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
             },
             headers={"X-API-Key": tenant["api_key"]},
         )
@@ -275,6 +277,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
             },
             headers={"X-API-Key": tenant["api_key"]},
         )
@@ -292,6 +295,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
             },
             headers={"X-API-Key": bloqueado["api_key"]},
         )
@@ -302,6 +306,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
             },
             headers={"X-API-Key": liberado["api_key"]},
         )

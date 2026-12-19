@@ -25,9 +25,9 @@ from sqlalchemy import func, select
 
 CHAVE = "lote-cruzado-0001"
 CSV = (
-    b"idempotency_key,valor,descricao,competencia\n"
+    b"idempotency_key,valor,descricao,data_competencia\n"
     + CHAVE.encode()
-    + b",10.00,Servico compartilhado,2026-11\n"
+    + b",10.00,Servico compartilhado,2026-11-28\n"
 )
 
 

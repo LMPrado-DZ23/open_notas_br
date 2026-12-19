@@ -84,6 +84,7 @@ def _invoice() -> Invoice:
         valor_servico="10.00",
         descricao_servico="servico",
         competencia="2026-11",
+        payload={"data_competencia": "2026-11-28"},
     )
 
 

@@ -68,6 +68,7 @@ async def emitida(cliente, app_teste):
             "valor": "100.00",
             "descricao": "Servico a cancelar",
             "competencia": "2026-11",
+            "data_competencia": "2026-11-28",
         },
         headers=cabecalho,
     )

@@ -1685,9 +1685,8 @@ citadas são as da planilha.
   saem pelo regime de hoje; quem confere é a SEFIN (E0160).
 - **Pendência nomeada `REGIME-NA-COMPETENCIA`** (matriz, "NFS-e nacional x geração", e dívida técnica de
   `docs/ROADMAP.md`): resolve-se com o regime por vigência no cadastro (início e fim de MEI, ME/EPP e não optante),
-  lido pela competência da nota. Hoje `POST /v1/emissoes` e o `/v2` **aceitam** `competencia` de mês anterior: ela decide
-  a rota e a apuração, mas a DPS sai com `dCompet` no dia da emissão (só a substituta fixa outra data). Levar a
-  competência pedida à DPS depende dessa vigência.
+  lido pela competência da nota. A competência pedida já vai ao `dCompet` (seção "A nota sai com a competência pedida"); o
+  que falta é o regime daquela data.
 - **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
   nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
   Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
@@ -1700,6 +1699,7 @@ citadas são as da planilha.
 | Regra | Linha | O que se recusa |
 |---|---|---|
 | E0010 | 161 | série fora de 1 a 49999 (aplicativo próprio); o limite tem teste |
+| E0015 | 164 | competência posterior à data de emissão |
 | E0202 | 263 | CNPJ do tomador igual ao do prestador (só CNPJ, como a regra) |
 | E0246 | 292 | país `ZZ` no tomador no exterior (observação 2: proibido na DPS enviada à Sefin Nacional) |
 | E0247 | 301 | e-mail do tomador sem `@` ou sem domínio com ponto (o "etc." da regra não foi inventado) |
@@ -1711,6 +1711,7 @@ citadas são as da planilha.
 | E0529 | 525 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil, quando o ISSQN do serviço é devido no local da prestação, ou no do tomador com endereço no Brasil (cenários 6, 10, 34, 38, 66 e 80) |
 | E0590 | 532 | a mesma exportação nos outros seis cenários (2, 30, 58, 62, 72 e 76): exige `cPaisResult`, que a biblioteca não monta |
 | E0532 | 528 | serviço 99.XX.XX sem `tribISSQN = 4` |
+| E0850 | 606 | grupo IBS/CBS com competência anterior a 01/01/2026 |
 
 - **E0529 ou E0590, uma por caso**: as duas cobrem os 12 cenários sem se sobrepor, e o que as separa é o local de
   incidência, lido da aba MUN.INCID_INFO.SERV_ISSQN (58 códigos no local da prestação e o 17.05.01 no tomador; um teste
@@ -1724,7 +1725,8 @@ citadas são as da planilha.
 
 E0025 (CNC, linha 170), E0041 (endereço do CNPJ, linha 179), E0116 e E0119 (CNC, linhas 221 e 222), E0160 (cadastro do
 Simples, linha 247), E0190 e E0207 (cadastros CNPJ e CPF, linhas 261 e 267), E0540 (parametrização do município,
-linha 531), E0016, E0037 e E0038 (convênio). Cada uma tem a mensagem oficial e a orientação em
+linha 531), E0016, E1270, E0037 e E0038 (convênio), E0018, E0020 e E0023 (datas de inscrição no CNPJ, no CPF e no CNC) e
+E0855 (IBS/CBS obrigatório, linha 608). Cada uma tem a mensagem oficial e a orientação em
 `app/nfse/errors.py` (`REGRAS_REMOTAS`), e teste de que a recusa volta classificada como `REJEICAO` com o código.
 
 **E0310 (código fora da lista nacional) também fica com a SEFIN**: a lista versionada (Anexo I, aba
@@ -1763,3 +1765,70 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
 
 - **E0234, E0446 e E0454** não constam do Anexo I v1.02 (nem do v1.01): nada a implementar nem a catalogar.
 - **Resoluções CGSN 191/2026, 169/2022 e 189/2026** não estão em `sources/`: nenhuma regra delas foi usada.
+
+## 2026-12-19 — A nota sai com a competência pedida, ou não sai
+
+**Defeito (alto).** `POST /v1/emissoes`, o `/v2`, o lote de RPS, a venda, os parceiros e o CSV aceitavam `competencia` de
+outro mês, gravavam esse mês na fatura (que decide a rota e a apuração) e emitiam a nota com a data do dia: `dCompet` na
+DPS e `Competencia` no RPS. A fatura dizia novembro e o documento, dezembro.
+
+**Fonte.** Anexo I v1.02, aba "LEIAUTE DPS_NFS-e 1.02", linha 114: `dCompet` é "Ano, Mês e Dia (AAAA-MM-DD)", "a data da
+prestação do serviço". ABRASF 2.04 (`nfse-v2-04-errata.xsd`): `Competencia` é `xsd:date` obrigatório, sem outra regra.
+
+**Decisão.**
+
+- Campo opcional `data_competencia` (AAAA-MM-DD) nos dois contratos de emissão, no item do lote de RPS, na substituição,
+  no serviço da venda, nos eventos DZ23 e Brizu e numa coluna do CSV. É a data que vai no documento.
+- Com `competencia` junto, o mês tem de ser o mesmo (422). `competencia` de mês diferente do da emissão (Brasília) sem a
+  data é 422, antes do certificado e do número, com o campo a informar. **O motor não inventa o dia.** Mês corrente sem
+  data continua como era: o dia da emissão.
+- Em `/v1` e `/v2` a recusa vem antes de criar a fatura: a chave de idempotência continua livre. Em parceiro nada é
+  gravado, e o mesmo `evento_id` volta com a data. No CSV a linha recusada continua inteira no relatório. Fatura antiga,
+  nunca transmitida e sem a data, é completada pelo reenvio; o resto do payload guardado não muda.
+- Venda: conferida ao registrar, porque o corpo não muda depois. A venda do mês corrente sem data e paga no mês seguinte
+  é recusada no pagamento se declarou `competencia`; quem vende para receber depois deve mandar `data_competencia`.
+- **Sem migration.** A data fica em `Invoice.payload`, já persistido. A retomada e a reconciliação reenviam ou consultam o
+  XML assinado, que já a tem. Campo nulo não entra na comparação da repetição: fatura e lote antigos continuam iguais.
+
+**Que data cada ponto usa.**
+
+| Ponto | Data | Fonte ou motivo |
+|---|---|---|
+| `dCompet` (DPS), `Competencia` (RPS) | competência | leiautes acima |
+| `dhEmi`, `DataEmissao` do RPS | emissão | é o instante do documento |
+| rota do MEI e da ME/EPP | competência (mês) | E0039, linha 178: "na data de competência"; o corte é 01/11/2026, primeiro dia do mês |
+| `cIndOp` (Anexo VII) | competência (era a emissão) | linhas 610 e 611: a calculadora é consultada com a "data de competência" |
+| grupo IBS/CBS | competência | E0850, linha 606; E0855, linha 608 |
+| alíquota do ISSQN, `opSimpNac` | cadastro atual | sem vigência no cadastro: `REGIME-NA-COMPETENCIA`; a SEFIN confere (E0160) |
+| versão do leiaute e endpoint | emissão | ADR 0017: depende de quando o serviço passou a receber o 1.02 |
+| tabela NBS e grupos da NT 009 | sem data | a NBS 2.0 versionada não tem vigência; a conferência prévia usa a mesma competência da DPS |
+| procuração | emissão | a DPS é assinada hoje: pela competência, uma procuração vencida "voltaria a valer" |
+| prazo da substituição (730 dias) | emissão | conta da geração da nota original |
+| apuração | competência (mês da fatura) | agora é sempre o mês do documento |
+| laudo (`calculo_audit.data_emissao`) | emissão | a coluna é a data da emissão; a competência está na fatura ligada ao laudo |
+| substituta nacional | a data da substituída | E0059 a E0064, linhas 189 a 194 |
+| substituta municipal | a pedida, ou o dia da emissão | o leiaute ABRASF versionado não diz que a competência se mantém |
+| mês corrente | Brasília (era UTC) | às 21h do último dia do mês o UTC já está no mês seguinte |
+
+**Regras de `dCompet` do Anexo I v1.02.** Locais: E0015 (linha 164, posterior à emissão) e E0850 (linha 606, IBS/CBS antes
+de 01/01/2026). Ficam com a SEFIN, no catálogo: E0016, E1270, E0018, E0020, E0023 e E0025 (linhas 165 a 170: convênio,
+CNPJ, CPF e CNC) e E0855 (linha 608): a FAQ v1.5, assunto 15.1, diz que até 31/12/2026 a falta do grupo "não rejeita" e
+escalona a data por serviço e regime. A FAQ, assunto 23.1, confirma "competências passadas, nunca futuras". No municipal,
+data futura não é recusada pelo motor: o ABRASF versionado não a proíbe.
+
+**Parceiros.** Recusa local que não tinha tratamento próprio (rota, regra da DPS, competência) saía como erro 500 para o
+DZ23 e o Brizu, que repetiriam para sempre. Agora é 422 `pedido_recusado`, com o motivo, sem gravar nada.
+
+**Notas já autorizadas com a divergência.** Não foram alteradas. Para achá-las, compare o mês da fatura com o do XML:
+
+```sql
+SELECT i.id, i.competencia, substring(d.xml_autorizado from '<(?:[A-Za-z0-9]+:)?(?:dCompet|Competencia)>([0-9-]{10})') AS no_documento
+  FROM invoices i JOIN fiscal_documents d ON d.invoice_id = i.id
+ WHERE i.tipo_documento = 'nfse' AND i.status = 'authorized'
+   AND substring(d.xml_autorizado from '<(?:[A-Za-z0-9]+:)?(?:dCompet|Competencia)>([0-9-]{7})') <> i.competencia;
+```
+
+O que o emissor faz na nacional: **a substituição não resolve**, porque a substituta mantém a data de competência (E0059 a
+E0064). O caminho é cancelar, no prazo e nas condições do município (E0822), e emitir de novo com `data_competencia`; fora
+do prazo, é com a prefeitura. Na municipal, o leiaute não impede a substituta com outra competência; vale a regra do
+município. Até lá, a apuração conta a nota no mês da fatura, e não no do documento.

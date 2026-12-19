@@ -360,7 +360,7 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
 ) -> None:
     await sessao_db.execute(
         text(
-            "UPDATE tenant_fiscal_configs SET aderente_emissor_nacional = false, "
+            "UPDATE tenant_fiscal_configs SET aderente_emissor_nacional = false, simples_nacional = false, "
             "aderente_confirmado_em = now()"
         )
     )

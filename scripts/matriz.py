@@ -372,8 +372,9 @@ _CELULAS_NFSE_NACIONAL = (
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
             "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência "
-            "REGIME-NA-COMPETENCIA: rota e opSimpNac usam o regime atual do cadastro, e a competência de mês anterior "
-            "é aceita sem ir ao dCompet (que é o dia da emissão); resolve-se com regime por vigência no cadastro"
+            "REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o "
+            "regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com "
+            "regime por vigência no cadastro"
         ),
     ),
     _c(

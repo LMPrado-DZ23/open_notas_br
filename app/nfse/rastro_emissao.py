@@ -7,10 +7,9 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.fiscal import hoje_em_brasilia
 from app.core.metrics import registro
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
@@ -31,7 +30,7 @@ async def registrar_laudo(
             "codigo_tributacao_nacional": None,
         },
         resultado={},
-        data_emissao=date.today(),
+        data_emissao=hoje_em_brasilia(),
         trace_id=invoice.id,
     )
     await auditoria_service.registrar(

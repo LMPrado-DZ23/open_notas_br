@@ -36,6 +36,7 @@ POST /v1/integracoes/brizu/atendimentos
 | `valor` | **sim** | maior que zero |
 | `servico` | **sim** | **não** é `descricao`; mandar `descricao` aqui dá `422` |
 | `competencia` | não | `AAAA-MM`; padrão é o mês corrente |
+| `data_competencia` | só se `competencia` não for o mês corrente | `AAAA-MM-DD`, a data da prestação do serviço: é a competência que vai na nota. Sem ela, mês anterior é `422` e nada é gravado: reenvie o mesmo `evento_id` com a data |
 | `cliente` | não | objeto com `nome`, `documento`, `email` |
 | `agendamento_id` | não | referência do agendamento |
 

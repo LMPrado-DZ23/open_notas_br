@@ -39,7 +39,7 @@ import logging
 import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -300,24 +300,24 @@ def rps_da_fatura(
     *,
     prestador: IdentificacaoPessoa,
     agora: datetime,
+    competencia: date,
 ) -> Rps:
     """Converte fatura + configuração fiscal em `Rps` 2.04 **ainda sem número** (`numerar` dá o número).
 
     Toda declaração fiscal vem da configuração (`CAMPOS_OBRIGATORIOS`); ausente ou inválida, a emissão
     recusa com `ConfiguracaoFiscalAusente` — nada é presumido no documento.
 
-    Competência = data de emissão, como a DPS do caminho nacional (`dCompet` é `dh_emi.date()` em
-    `app/nfse/dps.py`): as duas rotas declaram a mesma competência para a mesma fatura.
+    `competencia` é a de `servico.data_da_competencia`, como o `dCompet` do caminho nacional: as duas rotas declaram a
+    mesma competência para a mesma fatura. O leiaute ABRASF 2.04 só exige que seja uma data (`xsd:date`).
     """
     extra = dict(config.extra or {})
     servico = _servico(extra, invoice, config)
     regime = extra.get("regime_especial_tributacao")
-    hoje = agora.date()
     return Rps(
         id_declaracao="rps0",
         identificacao=IdentificacaoRps(numero=0, serie=str(config.serie_dps or "1")),
-        data_emissao=hoje,
-        competencia=hoje,
+        data_emissao=agora.date(),
+        competencia=competencia,
         servico=servico,
         prestador=prestador,
         tomador=_tomador(invoice),
@@ -343,6 +343,7 @@ def preparar(
     emissor: Emissor,
     prestador_cnpj: str,
     agora: datetime,
+    competencia: date,
 ) -> Rps:
     """Monta e valida o RPS no XSD **antes** de reservar o número: recusa local não consome numeração.
 
@@ -353,7 +354,9 @@ def preparar(
         _cpf_cnpj(prestador_cnpj, papel="prestador"),
         inscricao_municipal=config.inscricao_municipal or emissor.inscricao_municipal,
     )
-    rascunho = rps_da_fatura(invoice, config, prestador=prestador, agora=agora)
+    rascunho = rps_da_fatura(
+        invoice, config, prestador=prestador, agora=agora, competencia=competencia
+    )
     try:
         montar_gerar_nfse(montar_rps(numerar(rascunho, 1)))
     except ErroLeiauteAbrasf as exc:

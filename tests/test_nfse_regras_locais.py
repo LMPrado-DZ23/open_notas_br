@@ -4,9 +4,9 @@ Fonte: `sources/oficiais/nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfs
 "RN DPS_NFS-e 1.02" (a linha citada em cada caso é a da planilha). Cada recusa local sai como `ErroRegraDps`, com a
 regra e o campo e **sem o valor recusado** (e-mail e documento são dados pessoais).
 
-Decididas aqui (dados da própria entrada): E0010, E0202, E0246 (país ZZ), E0247, E0304, E0316, E0318, E0370,
-E0390, E0529, E0532 e E0590. Ficam com a SEFIN, com a mensagem oficial e a orientação em `app/nfse/errors.py`: E0025,
-E0041, E0116, E0119, E0160, E0190, E0207, E0310 e E0540 (cadastro ou parametrização do Sistema Nacional).
+Decididas aqui (dados da própria entrada): E0010, E0015, E0202, E0246 (país ZZ), E0247, E0304, E0316, E0318, E0370,
+E0390, E0529, E0532, E0590 e E0850. Ficam com a SEFIN, com a mensagem oficial e a orientação em
+`app/nfse/errors.py`: E0016, E0018, E0020, E0023, E0025, E0855, E1270, E0041, E0116, E0119, E0160, E0190, E0207, E0310 e E0540 (cadastro ou parametrização do Sistema Nacional).
 """
 
 from __future__ import annotations
@@ -135,6 +135,27 @@ class TestE0010Serie:
 
     def test_limite_e_o_da_fonte(self) -> None:
         assert SERIE_API_MAX == 49_999
+
+
+@pytest.mark.usefixtures("leiaute")
+class TestCompetencia:
+    """E0015 (linha 164) e E0850 (linha 606). A emissão de `_entrada` é de 28/11/2026."""
+
+    def test_e0015_posterior_a_emissao_recusa(self) -> None:
+        _recusa(_entrada(d_compet=date(2026, 11, 29)), "E0015", "d_compet")
+
+    def test_no_dia_da_emissao_e_sem_data_passam(self) -> None:
+        for extra in ({"d_compet": date(2026, 11, 28)}, {}):
+            assert b"<dCompet>2026-11-28</dCompet>" in dps_para_bytes(_entrada(**extra))
+
+    def test_e0850_ibscbs_antes_de_2026_recusa(self) -> None:
+        _recusa(_entrada(ibscbs=_ibscbs(), d_compet=date(2025, 12, 31)), "E0850", "ibscbs")
+
+    def test_ibscbs_no_primeiro_dia_e_nota_antiga_sem_o_grupo_passam(self) -> None:
+        assert b"<IBSCBS>" in dps_para_bytes(_entrada(ibscbs=_ibscbs(), d_compet=date(2026, 1, 1)))
+        assert b"<dCompet>2025-12-31</dCompet>" in dps_para_bytes(
+            _entrada(d_compet=date(2025, 12, 31))
+        )
 
 
 @pytest.mark.usefixtures("leiaute")
@@ -446,7 +467,23 @@ class TestE0390AtividadeEvento:
 
 
 #: Regras que dependem de cadastro ou parametrização do Sistema Nacional: não se decidem localmente.
-REMOTAS = ("E0025", "E0041", "E0116", "E0119", "E0160", "E0190", "E0207", "E0310", "E0540")
+REMOTAS = (
+    "E0016",
+    "E0018",
+    "E0020",
+    "E0023",
+    "E0025",
+    "E0041",
+    "E0116",
+    "E0119",
+    "E0160",
+    "E0190",
+    "E0207",
+    "E0310",
+    "E0540",
+    "E0855",
+    "E1270",
+)
 
 
 class TestRegrasRemotas:
@@ -499,6 +536,7 @@ class TestRegrasRemotas:
 
         assert locais == {
             "E0010",
+            "E0015",
             "E0202",
             "E0246",
             "E0247",
@@ -510,6 +548,7 @@ class TestRegrasRemotas:
             "E0529",
             "E0532",
             "E0590",
+            "E0850",
         }
         assert set(REMOTAS) <= set(erros_nfse.REGRAS_REMOTAS)
         assert locais.isdisjoint(erros_nfse.REGRAS_REMOTAS)

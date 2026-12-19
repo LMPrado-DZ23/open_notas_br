@@ -446,7 +446,7 @@ class DpsInput:
     atv_evento: AtividadeEvento | None = None
     #: NFS-e substituída por esta DPS (`subst`).
     substituicao: Substituicao | None = None
-    #: `dCompet`. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
+    #: `dCompet`: a data da prestação do serviço. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
     #: E0064 do Anexo I: a data de competência não muda na substituição).
     d_compet: date | None = None
 
@@ -665,6 +665,8 @@ SUBITENS_COM_OBRA = frozenset(
 #: País que o sistema próprio do município usa quando não sabe o país (E0246, observações 1 e 2): proibido na DPS
 #: enviada à Sefin Nacional, que é o único destino desta biblioteca.
 PAIS_DESCONHECIDO = "ZZ"
+#: E0850 (Anexo I v1.02, linha 606): IBS/CBS "somente a partir da data de competência 01/01/2026".
+INICIO_IBSCBS = date(2026, 1, 1)
 _RE_EMAIL_ESTRUTURA = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 
 
@@ -769,6 +771,18 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
         or _endereco_no_exterior(entrada.intermediario)
         or bool(entrada.c_pais_prestacao)
     )
+
+    d_compet = entrada.d_compet or entrada.dh_emi.date()
+    # E0015, linha 164: a competência "deve ser anterior ou igual à data de emissão (dhEmi) da DPS".
+    if d_compet > entrada.dh_emi.date():
+        raise ErroRegraDps(
+            "E0015", "d_compet", "a data de competência não pode ser posterior à data de emissão"
+        )
+    # E0850, linha 606.
+    if entrada.ibscbs is not None and d_compet < INICIO_IBSCBS:
+        raise ErroRegraDps(
+            "E0850", "ibscbs", "o grupo IBS/CBS só é aceito a partir da competência 01/01/2026"
+        )
 
     # E0202, linha 263: "CNPJ do tomador é igual ao CNPJ do prestador. Para efeitos desta regra comparar o CNPJ
     # completo."

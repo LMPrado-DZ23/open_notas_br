@@ -245,6 +245,39 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "a competência é anterior à ativação do convênio do município emissor. A regra só dispensa MEI e ME/EPP "
         "quando o cTribNac é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
     ),
+    # Anexo I v1.02, linha 166.
+    "E1270": (
+        "A data de competência deve ser igual ou posterior à data de ativação do convênio do município emissor "
+        "informado na DPS.",
+        "a competência é anterior à ativação do convênio do município emissor, ou o convênio não está ativo. Confira "
+        "`data_competencia` e a data de ativação do convênio.",
+    ),
+    # Anexo I v1.02, linha 167.
+    "E0018": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data de inscrição do CNPJ do emitente "
+        "no cadastro CNPJ.",
+        "a competência é anterior à abertura do CNPJ do prestador. Confira `data_competencia` contra o cartão CNPJ.",
+    ),
+    # Anexo I v1.02, linha 168.
+    "E0020": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data de inscrição do CPF do emitente "
+        "no cadastro CPF.",
+        "a competência é anterior à inscrição do CPF do prestador. Confira `data_competencia`.",
+    ),
+    # Anexo I v1.02, linha 169.
+    "E0023": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data do indicador municipal, registrada "
+        "no CNC do município correspondente ao município emissor da DPS (cLocEmi).",
+        "a competência é anterior ao registro do contribuinte no CNC do município emissor. Confira "
+        "`data_competencia` e o cadastro com a prefeitura.",
+    ),
+    # Anexo I v1.02, linha 608. Não é recusa local: a FAQ NFS-e v1.5, assunto 15.1, diz que até 31/12/2026 a falta do
+    # grupo não rejeita o documento, e a data de obrigatoriedade varia com o serviço e o regime.
+    "E0855": (
+        "É obrigatório declarar informações de IBS/CBS quando a data de competência for igual ou posterior a "
+        "01/10/2026.",
+        "informe o grupo IBS/CBS na configuração fiscal (`c_ind_op` e `c_class_trib`).",
+    ),
     # Anexo I v1.02, linha 176.
     "E0037": (
         "O código do município emissor informado na DPS é inexistente no cadastro de convênio municipal do sistema "

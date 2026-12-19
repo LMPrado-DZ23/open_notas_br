@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import descrever_erro
+from app.core.fiscal import em_brasilia, hoje_em_brasilia
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
@@ -51,6 +52,7 @@ from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import competencia as competencia_nfse
 from app.nfse import grupos_nt009, tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
@@ -58,6 +60,7 @@ from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
+    INICIO_IBSCBS,
     VER_APLIC_PADRAO,
     DpsInput,
     ErroDps,
@@ -132,10 +135,10 @@ class IndicadorOperacaoRecusado(ErroDeEmissao):
 
 
 class RegraDpsRecusada(ErroDeEmissao):
-    """A configuração fiscal levaria a DPS a uma recusa certa; nada foi aberto, numerado nem enviado.
+    """A configuração fiscal ou o pedido levaria a nota a uma recusa certa; nada foi aberto, numerado nem enviado.
 
-    Carrega `regra` (o código do Anexo I ou o tipo do XSD violado) e `campo` (a chave da configuração a corrigir),
-    nunca o valor recusado.
+    Carrega `regra` (o código do Anexo I, o tipo do XSD ou o campo do leiaute) e `campo` (a chave da configuração ou do
+    pedido a corrigir).
     """
 
     def __init__(self, motivo: str, *, regra: str, campo: str) -> None:
@@ -154,6 +157,37 @@ class RepresentacaoNaoAutorizada(ErroDeEmissao):
     def __init__(self, motivo: str, *, situacao: str) -> None:
         super().__init__(motivo)
         self.situacao = situacao
+
+
+def data_da_competencia(invoice: Invoice, hoje: date) -> date:
+    """A data que vai em `dCompet` ou na `Competencia` do RPS: a pedida ou, no mês corrente, o dia da emissão.
+
+    Fatura de outro mês sem `data_competencia` é recusada: a nota sairia com competência diferente da pedida.
+    """
+    try:
+        return competencia_nfse.data_da_nota(
+            invoice.competencia, competencia_nfse.data_gravada(invoice), hoje
+        )
+    except competencia_nfse.ErroCompetencia as exc:
+        raise RegraDpsRecusada(str(exc), regra="dCompet", campo=competencia_nfse.CAMPO) from exc
+
+
+def _conferir_regras_da_competencia(config: TenantFiscalConfig, data: date, hoje: date) -> None:
+    """E0015 e E0850, as regras de `dCompet` que se decidem sem cadastro, antes do certificado e do número."""
+    if data > hoje:
+        raise RegraDpsRecusada(
+            f"{competencia_nfse.CAMPO} {data.isoformat()} é posterior à emissão ({hoje.isoformat()}): a NFS-e nacional "
+            "não aceita competência futura (regra E0015)",
+            regra="E0015",
+            campo=competencia_nfse.CAMPO,
+        )
+    if data < INICIO_IBSCBS and _ibscbs_da_config(config) is not None:
+        raise RegraDpsRecusada(
+            "a configuração fiscal tem o grupo IBS/CBS (c_ind_op, c_class_trib), que só é aceito a partir da "
+            f"competência 01/01/2026 (regra E0850); a nota é de {data.isoformat()}",
+            regra="E0850",
+            campo="c_ind_op",
+        )
 
 
 async def _config_do_tenant(
@@ -262,7 +296,7 @@ def _data_da_emissao(invoice: Invoice) -> date:
     porque a fatura é de mês anterior.
     """
     criado = getattr(invoice, "created_at", None)
-    return criado.date() if criado else date.today()
+    return em_brasilia(criado).date() if criado else hoje_em_brasilia()
 
 
 async def _decidir_procuracao(
@@ -350,10 +384,10 @@ def _ibscbs_da_config(config: TenantFiscalConfig) -> Ibscbs | None:
 
 
 def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> None:
-    """Recusa `c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS.
+    """Recusa `c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data de competência.
 
     Roda antes de abrir certificado e de reservar número: a recusa é local e não gasta DPS. A data é a
-    da emissão, a mesma que vai em `dCompet` (e a que a calculadora oficial usa na consulta). Sem
+    de `dCompet`, a que a calculadora oficial usa na consulta (Anexo I v1.02, linhas 610 e 611). Sem
     `c_ind_op` na configuração não há grupo IBS/CBS a conferir — completude do grupo continua sendo
     decidida em `_ibscbs_da_config`.
     """
@@ -371,7 +405,7 @@ def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> No
     else:
         motivo = (
             f"cIndOp {c_ind_op!r} existe no catálogo do Anexo VII, mas não está em vigência em "
-            f"{quando.isoformat()} (data da DPS)"
+            f"{quando.isoformat()} (data de competência da nota)"
         )
     raise IndicadorOperacaoRecusado(motivo, situacao=situacao.value, c_ind_op=c_ind_op, data=quando)
 
@@ -427,8 +461,9 @@ def _montar_entrada(
     settings: Settings,
     agora: datetime | None = None,
     versao_leiaute: VersaoLeiaute | None = None,
+    d_compet: date | None = None,
 ) -> DpsInput:
-    """Converte fatura + configuração em `DpsInput`."""
+    """Converte fatura + configuração em `DpsInput`. `d_compet`: ver `data_da_competencia`."""
     if not config.codigo_tributacao_nacional:
         raise ConfiguracaoFiscalAusente(
             "configuração fiscal sem código de tributação nacional (cTribNac). "
@@ -509,6 +544,7 @@ def _montar_entrada(
         ibscbs=ibscbs,
         ver_aplic=VER_APLIC_PADRAO,
         versao_leiaute=versao_leiaute,
+        d_compet=d_compet,
     )
 
 
@@ -555,6 +591,12 @@ async def emitir(
 
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente, municipio_ibge)
 
+    # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS.
+    agora = datetime.now(FUSO_BR)
+    d_compet = data_da_competencia(invoice, agora.date())
+    # Parceiro pode não mandar a competência: sem ela a nota ficaria fora da apuração.
+    invoice.competencia = invoice.competencia or competencia_nfse.mes(d_compet)
+
     # 1b) Preflight de rota ANTES de assinar e transmitir (§77).
     #
     # Antes disto o sistema sempre tentava o Emissor Nacional: para município cujo parâmetro oficial
@@ -599,7 +641,6 @@ async def emitir(
 
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
-    agora = datetime.now(FUSO_BR)
     # A versão do leiaute nacional só existe na rota nacional: a ABRASF não depende desta escolha nem recebe um valor
     # dela (ADR 0017). `None` na rota municipal, que retorna antes de qualquer uso.
     versao: VersaoLeiaute | None = None
@@ -607,8 +648,9 @@ async def emitir(
         versao = versao_para_emissao(
             config.ambiente, agora, preferencia_producao=conf.nfse_versao_leiaute_producao
         )
+        _conferir_regras_da_competencia(config, d_compet, agora.date())
         try:
-            _conferir_indicador_operacao(config, agora.date())
+            _conferir_indicador_operacao(config, d_compet)
         except IndicadorOperacaoRecusado as exc:
             logger.warning(
                 "emissao_bloqueada_por_cindop",
@@ -665,13 +707,16 @@ async def emitir(
             config,
             emissor=emissor,
             prestador_cnpj=prestador_cnpj,
-            agora=datetime.now(FUSO_BR),
+            agora=agora,
+            competencia=d_compet,
         )
     )
 
     if emissor is None and grupos.tem_grupos():
         # Grupos da NT 009 conferidos na montagem ANTES da reserva: recusa local não gasta número de DPS.
-        await _conferir_grupos(sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao)
+        await _conferir_grupos(
+            sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao, d_compet
+        )
 
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
 
@@ -700,6 +745,7 @@ async def emitir(
         settings=conf,
         agora=agora,
         versao_leiaute=versao,
+        d_compet=d_compet,
     )
     grupos_nt009.aplicar(entrada, grupos)
 
@@ -1009,6 +1055,7 @@ async def _conferir_grupos(
     conf: Settings,
     agora: datetime,
     versao: VersaoLeiaute | None,
+    d_compet: date,
 ) -> None:
     """Monta a DPS com número provisório só para conferir os grupos da NT 009; falha vira `erro_local`."""
     previa = _montar_entrada(
@@ -1019,6 +1066,7 @@ async def _conferir_grupos(
         settings=conf,
         agora=agora,
         versao_leiaute=versao,
+        d_compet=d_compet,
     )
     try:
         grupos_nt009.aplicar(previa, grupos)
