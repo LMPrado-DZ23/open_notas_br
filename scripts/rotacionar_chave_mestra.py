@@ -73,9 +73,11 @@ class Resultado:
 
 
 async def _travar_escrita(sessao: AsyncSession) -> None:
+    """`EXCLUSIVE` deixa ler e barra também o `SELECT ... FOR UPDATE`: quem travou a linha para gravar depois termina
+    antes, em vez de ficar em impasse com a re-selagem da mesma linha."""
     tabelas = ", ".join(selado.tabela for selado in INVENTARIO)
     await sessao.execute(text(f"SET LOCAL lock_timeout = '{ESPERA_DA_TRAVA}'"))
-    await sessao.execute(text(f"LOCK TABLE {tabelas} IN SHARE ROW EXCLUSIVE MODE"))
+    await sessao.execute(text(f"LOCK TABLE {tabelas} IN EXCLUSIVE MODE"))
 
 
 async def _envelopes(sessao: AsyncSession) -> AsyncIterator[tuple[Selado, Any, dict[str, bytes]]]:
