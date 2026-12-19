@@ -1473,3 +1473,102 @@ item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Có
   gravada, o CNPJ do certificado e o resto do pedido é constante ou escapado. Com a recusa na entrada, as guardas
   nunca disparavam. Os testes de rota que provavam a recusa (`test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo`
   nos dois arquivos, `test_v1_texto_fora_do_leiaute_e_422_sem_envio`) continuam e passam pela conferência da entrada.
+
+## 2026-12-19 — NFS-e nacional: rejeições do Anexo I e II v1.02 conferidas na fonte
+
+Origem: conferência de leitura que usou como lista as rejeições citadas por um emissor de terceiro. Cada item foi
+conferido de novo na planilha oficial antes de mudar código. Fontes, todas em `sources/oficiais/`:
+`nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx` (aba "RN DPS_NFS-e 1.02"),
+`nfse-nacional-v102-2026-12-14/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx` (abas
+"RN EVENTO_PED.REG.EVENTO", "RN EVENTOSxEVENTOS" e "TIPO EVENTOS DE NFSe"), `faq-nfse-v1.5-20261123.html` e
+`adn-distribuicao-2026-12-13/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf` (seção 1.5). As linhas
+citadas são as da planilha.
+
+### `totTrib` da ME/EPP (E0712) — defeito corrigido
+
+- **Regra** (linha 602): para ME/EPP "indTotTrib nunca poderá ser informado". O gerador mandava `indTotTrib` para a
+  ME/EPP sem percentual, e a rota **sempre** caía nesse ramo: o serviço de emissão não passava percentual nenhum.
+- **O que a ME/EPP informa**: `TCTribTotal` (XSD 1.01 e 1.02) é `xs:choice` obrigatório de `vTotTrib`, `pTotTrib`,
+  `indTotTrib` e `pTotTribSN`. A E0712 tira só o `indTotTrib`. O `pTotTribSN` **não é obrigatório**: o XSD dá a escolha
+  e a FAQ v1.5, assunto 20.5, o chama de facultativo. Por isso não há 422 por falta dele.
+- **Decisão**: ME/EPP sai com `pTotTribSN` quando `tenant_fiscal_configs.extra["p_tot_trib_sn"]` existe (alíquota
+  nominal da faixa, FAQ 20.5) e, sem ele, com `pTotTrib` — o mesmo grupo de percentuais por esfera que o não optante já
+  usava (E0713, linha 603). O MEI continua com `indTotTrib` (E0710, linha 605). Valor de `p_tot_trib_sn` fora do
+  `TSDec2V2` (0 a 99,99) é 422 local (`RegraDpsRecusada`, campo `p_tot_trib_sn`), antes do certificado e do número, sem
+  ecoar o valor; vale também na substituição.
+- **Pendência do dono**: sem configuração, os percentuais por esfera saem `0.00`, como já acontecia com o não optante. A
+  Lei 12.741/2012 pede valor aproximado; exigir o percentual real é decisão de produto, não de leiaute. Também não há
+  campo na API para `p_tot_trib_sn` (só `extra`, como `c_ind_op` e `reg_ap_trib_sn`).
+- **Divergência de fonte**: a FAQ v1.5 (20.5) ainda diz que a ME/EPP pode marcar `indTotTrib = 0`; o Anexo I v1.02
+  (2026-12-10, mais novo e normativo) proíbe. Vale o Anexo.
+
+### Exceção do MEI na rota (E0039)
+
+- **Regra** (linha 178): o município emissor tem de estar parametrizado para os emissores nacionais, "exceto quando: 1)
+  o emitente da DPS for MEI (opSimpNac = 2) na data de competência da NFS-e; ou 2) [...] ME/EPP [...] a partir de
+  01/11/2026". A FAQ v1.5, assunto 5.7, confirma. `app/nfse/roteamento.py` agora manda o MEI para o nacional, com o
+  parâmetro municipal confirmado ou não, em qualquer competência.
+- **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
+  nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
+  Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
+  (assunto 1.2) "operações do item 99, sempre liberadas" não está na E0039 para quem não é MEI nem ME/EPP: sem ramo.
+- A mensagem oficial da E0039 junta MEI e ME/EPP numa frase só com a data de 01/11/2026; a regra (coluna de regras) as
+  separa. Vale a regra.
+
+### Recusas locais da DPS (`ErroRegraDps`, com a regra e o campo, sem o valor)
+
+| Regra | Linha | O que se recusa |
+|---|---|---|
+| E0010 | 161 | série fora de 1 a 49999 (aplicativo próprio); o limite tem teste |
+| E0202 | 263 | CNPJ do tomador igual ao do prestador (só CNPJ, como a regra) |
+| E0246 | 292 | país `ZZ` no tomador no exterior (observação 2: proibido na DPS enviada à Sefin Nacional) |
+| E0247 | 301 | e-mail do tomador sem `@` ou sem domínio com ponto (o "etc." da regra não foi inventado) |
+| E0316 | 379 | NBS que não existe na tabela do Anexo B versionada (`app/tax/data/nbs.json.gz`) |
+| E0318 | 380 | exportação (tomador ou intermediário no exterior, ou `cPaisPrestacao`) emitida pelo prestador sem NBS |
+| E0370 | 401 | os 13 subitens de obra: a biblioteca não monta o grupo `obra` |
+| E0390 | 418 | item 12 e subitem 17.10 sem `atvEvento` |
+| E0529/E0590 | 525/532 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil: nos 12 cenários da aba EXPORTACAO a DPS é recusada (6, 10, 34, 38, 66, 80) ou exige `cPaisResult` (2, 30, 58, 62, 72, 76), que a biblioteca não monta |
+| E0532 | 528 | serviço 99.XX.XX sem `tribISSQN = 4` |
+
+- A rota decide `tribISSQN` sozinha: no 99 ela agora manda 4 (E0532) e sem `pAliq` (E0602, linha 567). Antes mandava
+  1, rejeição certa para os fatos geradores 99.03, 99.04 e 99.05 da NT 009.
+- Fixtures de teste que usavam o NBS `123456789` (inexistente) passaram a usar códigos da tabela.
+
+### Ficam com a SEFIN (cadastro ou parametrização do Sistema Nacional)
+
+E0025 (CNC, linha 170), E0041 (endereço do CNPJ, linha 179), E0116 e E0119 (CNC, linhas 221 e 222), E0160 (cadastro do
+Simples, linha 247), E0190 e E0207 (cadastros CNPJ e CPF, linhas 261 e 267), E0540 (parametrização do município,
+linha 531), E0016, E0037 e E0038 (convênio). Cada uma tem a mensagem oficial e a orientação em
+`app/nfse/errors.py` (`REGRAS_REMOTAS`), e teste de que a recusa volta classificada como `REJEICAO` com o código.
+
+**E0310 (código fora da lista nacional) também fica com a SEFIN**: a lista versionada (Anexo I, aba
+MUN.INCID_INFO.SERV_ISSQN, igual à do Anexo I v1.01 e à aba LISTA.SERV.NAC. do Anexo B) termina em 99.01.01 e não traz
+99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01, que o próprio Anexo I cita (E0016, E0037, E0038) e que a NT 009
+criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
+
+### Cancelamento (Anexo II v1.02, aba "RN EVENTO_PED.REG.EVENTO")
+
+- E0822 (prazo, linha 33), E0823 (valor, linha 34), E0824 (sem tomador, linha 35) e E0827 (tributo recolhido, linha
+  36) são de nível 3, "conforme parametrização do município". **Não há prazo de 730 dias na fonte**: cada município
+  parametriza o seu, e o motor não tem essa parametrização. Ficam com a SEFIN, com mensagem e orientação no catálogo.
+- E0840 (linha 40) remete à aba "RN EVENTOSxEVENTOS": na coluna "Cancelamento de NFS-e", as linhas 6 a 14, 18 e 19
+  trazem "X" (cancelamento, substituição, análise fiscal e seus desfechos, as quatro confirmações, anulação da rejeição
+  e cancelamento por ofício). Evento desses já registrado nesta base recusa o cancelamento com 409, antes do
+  certificado e sem pedido gravado. O bloqueio por ofício ("X/V", linha 20) fica com a SEFIN; as rejeições ("V") não
+  impedem.
+
+### DANFSe oficial do ADN
+
+- `SefinNacionalClient.danfse` consome `GET /danfse/{chaveAcesso}` (manual do ADN v2.1, seção 1.5.2): PDF em 200,
+  `None` em 404, `RESPOSTA_INVALIDA` se o 200 não for PDF. O dublê responde à rota para a nota que emitiu.
+- `GET /v1/emissoes/{id}/danfse` tenta o ADN e cai na geração própria quando ele falha, não tem a nota ou não há
+  cliente (modo real sem certificado utilizável ou sem endpoint para o par ambiente/versão). O cabeçalho
+  `X-DANFSe-Origem` diz `adn` ou `propria`; na reserva, `X-DANFSe-Reserva` diz o motivo.
+- **Pendência**: o manual dá a rota relativa e não a base. O cliente usa a raiz do ADN (`adn_base_url`), inferida
+  (`PENDENCIA_ROTA_DANFSE`); não houve chamada real. O `GET /v2/nfse/documentos/{referencia}/pdf` continua com a geração
+  própria (o `ETag` dele depende do PDF determinístico).
+
+### Pendente por falta de fonte versionada
+
+- **E0234, E0446 e E0454** não constam do Anexo I v1.02 (nem do v1.01): nada a implementar nem a catalogar.
+- **Resoluções CGSN 191/2026, 169/2022 e 189/2026** não estão em `sources/`: nenhuma regra delas foi usada.
