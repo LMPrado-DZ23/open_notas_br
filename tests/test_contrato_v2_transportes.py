@@ -17,7 +17,7 @@ from app.contrato_v2.modelos import ModeloV2
 from app.core import resiliencia
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.invoice import FiscalDocument, NfeEvento
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.session import obter_sessionmaker
 from lxml import etree
 from sqlalchemy import select, update
@@ -67,7 +67,9 @@ async def sefaz(sessao_db, tenant_pronto, transporte_falso):
 async def _proximo(modelo: str) -> int | None:
     async with obter_sessionmaker()() as sessao:
         return await sessao.scalar(
-            select(NumeracaoNFe.proximo_numero).where(NumeracaoNFe.modelo == int(CODIGO[modelo]))
+            select(NumeracaoIdentidade.proximo_numero).where(
+                NumeracaoIdentidade.modelo == int(CODIGO[modelo])
+            )
         )
 
 

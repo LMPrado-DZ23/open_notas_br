@@ -103,7 +103,7 @@ from app.nfe.reconciliacao import veredito_gravado
 from app.nfe.transporte import TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
-from notasbr.chave import codigo_uf, montar_chave
+from notasbr.chave import cnpj_da_chave, codigo_uf, montar_chave
 from notasbr.erros import XmlInvalido
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
@@ -490,9 +490,11 @@ async def _gravar_estado(
 
 
 async def _tentativa_anterior(
-    db: AsyncSession, tenant: Tenant, doc: _Doc, substitui: str, *, serie: int
+    db: AsyncSession, tenant: Tenant, doc: _Doc, pedido: Any
 ) -> int | None:
-    """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre."""
+    """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre e da
+    mesma sequência (emitente, série e ambiente)."""
+    substitui: str = pedido.substitui_referencia
     await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
     anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
     if anterior is None:
@@ -518,7 +520,12 @@ async def _tentativa_anterior(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=f"a referência {substitui} já foi substituída por {ja_substituida}",
         )
-    if documento is None or documento.serie != str(serie):
+    if (
+        documento is None
+        or documento.serie != str(pedido.serie)
+        or cnpj_da_chave(documento.chave or "") != pedido.emitente.cnpj
+        or tp_amb_do_contrato_v2(anterior.ambiente) != tp_amb_do_contrato_v2(pedido.ambiente)
+    ):
         return None
     if {(anterior.rejeicao or {}).get("cStat"), documento.codigo_status} & CSTAT_NUMERO_OCUPADO:
         return None
@@ -562,11 +569,16 @@ async def _emitir(
 
     numero: int | None = None
     if pedido.substitui_referencia is not None:
-        numero = await _tentativa_anterior(
-            db, tenant, doc, pedido.substitui_referencia, serie=pedido.serie
-        )
+        numero = await _tentativa_anterior(db, tenant, doc, pedido)
     if numero is None:
-        numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
+        numero = await numeracao.reservar(
+            db,
+            tenant_id,
+            emitente=pedido.emitente.cnpj,
+            ambiente=tp_amb_do_contrato_v2(pedido.ambiente),
+            serie=pedido.serie,
+            modelo=int(doc.codigo),
+        )
     chave = montar_chave(
         c_uf=codigo_uf(pedido.emitente.uf),
         aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),

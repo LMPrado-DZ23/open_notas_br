@@ -28,6 +28,7 @@ from sqlalchemy import select
 
 from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_numeracao_nfe import CNPJ
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 
@@ -201,7 +202,7 @@ class TestAutorizacao:
         await sessao_db.commit()
 
         assert (primeiro.numero, segundo.numero) == (1, 2)
-        assert await numeracao.proximo(sessao_db, tenant_id) == 3
+        assert await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2") == 3
 
 
 class TestRecusasDoLeiaute:

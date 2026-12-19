@@ -19,7 +19,7 @@ from app.cte import ibscbs_pedido
 from app.cte.schemas import CTeIn, IbsCbsIn
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.nfe.gerador import gerar_nfe
 from app.nfe.pedido import PedidoNfeIn, montar_nota
 from lxml import etree
@@ -251,7 +251,7 @@ async def sem_certificado(cliente, transporte_falso) -> dict:
 
 async def _nada_gravado(sessao_db) -> None:
     """Sem documento e sem número reservado em nenhuma sequência."""
-    for tabela in (FiscalDocument, NumeracaoNFe, NumeracaoIdentidade):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
 
 

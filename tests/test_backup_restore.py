@@ -93,7 +93,7 @@ class TestIdaEVoltaComDadosDoMotor:
         eventos_antes = await _ler(banco_limpo, "SELECT tipo_evento, sequencia FROM nfe_eventos")
         assert [(e["tipo_evento"], e["sequencia"]) for e in eventos_antes] == [("110111", 1)]
         numeracao = await _ler(
-            banco_limpo, "SELECT serie, modelo, proximo_numero FROM numeracao_nfe"
+            banco_limpo, "SELECT serie, modelo, proximo_numero FROM numeracao_identidade"
         )
         assert [tuple(n) for n in numeracao] == [(1, 55, 4)]
 
@@ -250,7 +250,9 @@ class TestConferenciaEnxergaOQueMudou:
             await conexao.execute(
                 "UPDATE fiscal_documents SET xml_assinado = replace(xml_assinado, 'Cerveja', 'Cervejaa')"
             )
-            await conexao.execute("UPDATE numeracao_nfe SET proximo_numero = proximo_numero - 1")
+            await conexao.execute(
+                "UPDATE numeracao_identidade SET proximo_numero = proximo_numero - 1"
+            )
             await conexao.execute("UPDATE alembic_version SET version_num = '0000'")
             await conexao.execute(
                 "DELETE FROM webservices_sefaz WHERE ctid IN (SELECT ctid FROM webservices_sefaz LIMIT 1)"
@@ -262,7 +264,7 @@ class TestConferenciaEnxergaOQueMudou:
         texto = "\n".join(divergencias)
         assert "XML ausente ou alterado no banco: 1 linha(s)" in texto
         assert "XML a mais no banco: 1 linha(s)" in texto
-        assert "contador numeracao_nfe.proximo_numero" in texto
+        assert "contador numeracao_identidade.proximo_numero" in texto
         assert "revisão do Alembic" in texto
         assert "contagem de webservices_sefaz" in texto
 

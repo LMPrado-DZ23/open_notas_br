@@ -24,6 +24,7 @@ from app.nfe.base import (
     _chave_de_acesso,
     _t,
     digito_verificador,
+    sortear_cnf,
 )
 from app.nfe.qrcode import (
     montar_offline_v3,
@@ -66,7 +67,7 @@ def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None =
 
     emissao = nota.dh_emissao or datetime.now(UTC)
     emissao_fiscal = emissao.astimezone(FUSO_BRASILIA) if emissao.tzinfo is not None else emissao
-    cnf = f"{nota.numero % 100000000:08d}"
+    cnf = nota.codigo_numerico or sortear_cnf(nota.numero)
     chave43 = _chave_de_acesso(nota, cnf)
     chave = chave43 + digito_verificador(chave43)
 

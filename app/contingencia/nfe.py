@@ -72,7 +72,14 @@ async def emitir_sem_autorizacao(
     """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit."""
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = "65" if eh_nfce else "55"
-    numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
+    numero = await numeracao.reservar(
+        sessao,
+        tenant_id,
+        emitente=pedido.emitente.identificador,
+        ambiente=tp_amb(ambiente),
+        serie=pedido.serie,
+        modelo=int(modelo),
+    )
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
     # Contingência também leva o `infRespTec` do tenant, com o CSRT da UF (V7 §10.10, NT 2018.005).

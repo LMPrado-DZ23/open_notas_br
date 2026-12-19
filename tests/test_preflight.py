@@ -109,9 +109,10 @@ class TestUf:
         assert itens["responsavel_tecnico"]["situacao"] == "opcional"
         assert "próximo número 1" in itens["serie"]["detalhe"]
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=55) == 1, (
-            "preflight não reserva"
-        )
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=55)
+            == 1
+        ), "preflight não reserva"
 
     @pytest.mark.parametrize("uf", PENDENTES)
     @pytest.mark.parametrize("modelo", ["nfe", "nfce"])

@@ -174,7 +174,14 @@ async def emitir(
     # O contrato específico habilita o modelo65; um PedidoNfeIn comum continua restrito ao55.
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = 65 if eh_nfce else 55
-    numero = await numeracao.reservar(sessao, tenant_id, serie=serie, modelo=modelo)
+    numero = await numeracao.reservar(
+        sessao,
+        tenant_id,
+        emitente=pedido.emitente.identificador,
+        ambiente=tp_amb(ambiente),
+        serie=serie,
+        modelo=modelo,
+    )
 
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML pela fonte única: o enum da API usa palavra; o leiaute usa dígito.

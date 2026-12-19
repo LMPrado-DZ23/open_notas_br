@@ -624,7 +624,12 @@ async def emitir_documento(
             # ONB-022: rejeição não consome o número (MOC 7.0 §5.1.6); a tentativa nova o reaproveita.
             documento_anterior = await _documento(db, anterior)
             numero = await numeracao_v2.numero_reaproveitavel(
-                db, anterior=anterior, documento_anterior=documento_anterior, serie=pedido.serie
+                db,
+                anterior=anterior,
+                documento_anterior=documento_anterior,
+                emitente=pedido.emitente.identificador,
+                tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
+                serie=pedido.serie,
             )
             # A cadeia inteira de tentativas descartadas: o número que passa de rejeitada em rejeitada.
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
@@ -697,6 +702,7 @@ async def emitir_documento(
             escolhido["numero"] = await numeracao_v2.preparar(
                 db,
                 tenant_id=tenant.id,
+                emitente=pedido.emitente.identificador,
                 tipo_documento=convertido_tipo,
                 modelo=str(cfg.codigo),
                 serie=pedido.serie,
@@ -705,12 +711,6 @@ async def emitir_documento(
                 explicito=pedido.numero is not None,
                 exceto=descartados,
             )
-            if escolhido["numero"] is not None and documento_anterior is not None:
-                # Mesmo número no mesmo mês dá a mesma chave (o cNF do gerador deriva do número): é a NF-e
-                # rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa anterior, que
-                # o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
-                documento_anterior.chave = None
-                await db.flush()
         return await emissao.emitir(
             db,
             tenant_id=tenant.id,

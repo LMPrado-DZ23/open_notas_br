@@ -391,10 +391,18 @@ async def _serie(
     modelo: str,
     serie: int,
     config: TenantFiscalConfig | None,
+    *,
+    cnpj: str,
+    ambiente: str,
 ) -> ItemOut:
     if modelo != "nfse":
         proximo = await numeracao.proximo(
-            db, tenant.id, serie=serie, modelo=int(CODIGO_DO_MODELO[modelo])
+            db,
+            tenant.id,
+            emitente=cnpj,
+            ambiente=tp_amb_do_contrato_v2(ambiente),
+            serie=serie,
+            modelo=int(CODIGO_DO_MODELO[modelo]),
         )
         return _item("serie", "ok", f"série {serie}: próximo número {proximo} (nada foi reservado)")
     if config is None:
@@ -500,7 +508,7 @@ async def preflight(
             await _certificado(db, tenant, cnpj),
             _adesao_municipal(municipio),
             await _cadastro_municipal(db, tenant, config, municipio),
-            await _serie(db, tenant, modelo, serie, config),
+            await _serie(db, tenant, modelo, serie, config, cnpj=cnpj, ambiente=ambiente),
         ]
     else:
         if uf is None or uf.upper() not in siglas():
@@ -512,7 +520,7 @@ async def preflight(
             _credenciamento_uf(modelo, sigla),
             await _csc(db, tenant, modelo, sigla, ambiente, versao_qrcode),
             await _responsavel_tecnico(db, tenant, modelo, sigla),
-            await _serie(db, tenant, modelo, serie, config),
+            await _serie(db, tenant, modelo, serie, config, cnpj=cnpj, ambiente=ambiente),
         ]
     return PreflightOut(
         modelo=modelo,

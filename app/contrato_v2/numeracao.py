@@ -19,7 +19,7 @@ Daí as regras daqui:
   sem 205/206/218/539 e sem outra tentativa que já o tenha reaproveitado. Sem isso o número vira lacuna que exigiria
   inutilização (MOC 7.0 §5.3);
 - **número explícito** (ONB-023): só em `regularizacao` e `migracao`, e só se ninguém o usou (documento do
-  tenant na série) nem ele está numa faixa inutilizada;
+  mesmo emitente, na série e no ambiente) nem ele está numa faixa inutilizada;
 - tudo sob **trava** transacional por tenant/modelo/série/ambiente e com a linha da numeração travada antes da
   conferência, para duas requisições simultâneas nunca usarem o mesmo número nem deixarem número perdido.
 
@@ -36,16 +36,18 @@ from typing import Any, Literal
 
 from pydantic import Field
 from sqlalchemy import Integer, cast, func, literal, select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.pedido import PedidoV2In
+from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.idempotencia_corpo import sem_nulos
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
+from app.nfe import numeracao
+from notasbr.chave import cnpj_da_chave
 
 #: Rejeições que dizem que o número **não** está livre no autorizador (Anexo I do MOC 7.0): 205 denegada, 206
 #: inutilizada, 218 "NF-e já está cancelada na base de dados da SEFAZ" e 539 "Duplicidade de NF-e com diferença na
@@ -140,12 +142,18 @@ async def numero_reaproveitavel(
     *,
     anterior: DocumentoV2,
     documento_anterior: FiscalDocument | None,
+    emitente: str,
+    tp_amb: str,
     serie: int,
 ) -> int | None:
-    """Número da tentativa anterior, se a fonte permite usá-lo de novo (MOC 7.0 §5.1.6)."""
+    """Número da tentativa anterior, se a fonte permite usá-lo de novo (MOC 7.0 §5.1.6) na mesma sequência."""
     if documento_anterior is None or documento_anterior.protocolo or not documento_anterior.numero:
         return None
-    if int(documento_anterior.serie or 0) != serie:
+    if (
+        int(documento_anterior.serie or 0) != serie
+        or cnpj_da_chave(documento_anterior.chave) != emitente
+        or tp_amb_do_contrato_v2(anterior.ambiente) != tp_amb
+    ):
         return None
     if (anterior.rejeicao or {}).get("cStat") in CSTAT_NUMERO_PRESO:
         return None
@@ -210,6 +218,8 @@ async def _numero_livre(
     db: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    emitente: str,
+    tp_amb: str,
     tipo_documento: str,
     modelo: str,
     serie: int,
@@ -223,6 +233,7 @@ async def _numero_livre(
             FiscalDocument.tipo_documento == tipo_documento,
             FiscalDocument.serie == str(serie),
             FiscalDocument.numero == str(numero),
+            numeracao.documento_da_identidade(emitente=emitente, ambiente=tp_amb),
             FiscalDocument.id.not_in(exceto or (uuid.UUID(int=0),)),
         )
         .limit(1)
@@ -236,6 +247,7 @@ async def _numero_livre(
             NfeInutilizacao.modelo == modelo,
             cast(NfeInutilizacao.serie, Integer) == serie,
             NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
+            numeracao.inutilizacao_da_identidade(emitente=emitente, ambiente=tp_amb),
             cast(NfeInutilizacao.numero_inicial, Integer) <= numero,
             cast(NfeInutilizacao.numero_final, Integer) >= numero,
         )
@@ -248,6 +260,7 @@ async def preparar(
     db: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    emitente: str,
     tipo_documento: str,
     modelo: str,
     serie: int,
@@ -262,21 +275,16 @@ async def preparar(
     tomou): aí a emissão segue com a reserva normal. Número explícito ocupado é `409 NUMERO_EM_USO`.
     """
     await travar(db, tenant_id, f"v2num:{modelo}:{serie}:{tp_amb}")
-    chave = {"tenant_id": tenant_id, "serie": serie, "modelo": int(modelo)}
     # Trava a linha do contador antes de conferir: uma reserva concorrente que já pegou o número ainda não
-    # gravou o documento, mas segura a linha até o commit. Sem linha, ela nasce aqui (próximo = 1, o mesmo
-    # que a ausência significa).
-    await db.execute(
-        insert(NumeracaoNFe)
-        .values(**chave, proximo_numero=1)
-        .on_conflict_do_update(
-            index_elements=[NumeracaoNFe.tenant_id, NumeracaoNFe.serie, NumeracaoNFe.modelo],
-            set_={"proximo_numero": NumeracaoNFe.__table__.c.proximo_numero},
-        )
+    # gravou o documento, mas segura a linha até o commit.
+    await numeracao.travar_contador(
+        db, tenant_id, emitente=emitente, ambiente=tp_amb, serie=serie, modelo=int(modelo)
     )
     livre = await _numero_livre(
         db,
         tenant_id=tenant_id,
+        emitente=emitente,
+        tp_amb=tp_amb,
         tipo_documento=tipo_documento,
         modelo=modelo,
         serie=serie,
@@ -292,13 +300,15 @@ async def preparar(
                 serie=serie,
             )
         return None
-    coluna = NumeracaoNFe.__table__.c.proximo_numero
+    coluna = NumeracaoIdentidade.__table__.c.proximo_numero
     await db.execute(
-        update(NumeracaoNFe)
+        update(NumeracaoIdentidade)
         .where(
-            NumeracaoNFe.tenant_id == tenant_id,
-            NumeracaoNFe.serie == serie,
-            NumeracaoNFe.modelo == int(modelo),
+            NumeracaoIdentidade.tenant_id == tenant_id,
+            NumeracaoIdentidade.cnpj_emitente == emitente,
+            NumeracaoIdentidade.ambiente == tp_amb,
+            NumeracaoIdentidade.serie == serie,
+            NumeracaoIdentidade.modelo == int(modelo),
         )
         .values(proximo_numero=func.greatest(coluna, literal(numero + 1)) - 1)
     )

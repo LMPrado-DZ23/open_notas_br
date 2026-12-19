@@ -14,7 +14,7 @@ import pytest
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from sqlalchemy import select, update
 
@@ -36,8 +36,8 @@ async def _emitir(cliente, tenant, corpo):
 async def _contador(sessao_db, serie: int) -> int:
     sessao_db.expire_all()
     return await sessao_db.scalar(
-        select(NumeracaoNFe.proximo_numero).where(
-            NumeracaoNFe.serie == serie, NumeracaoNFe.modelo == 55
+        select(NumeracaoIdentidade.proximo_numero).where(
+            NumeracaoIdentidade.serie == serie, NumeracaoIdentidade.modelo == 55
         )
     )
 

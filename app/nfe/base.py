@@ -16,7 +16,8 @@ SEFAZ por regra de negócio, e é assim que deve ser.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+import secrets
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -182,6 +183,8 @@ class NotaFiscal:
     #: `None` só na NFC-e de consumidor não identificado (contrato v2).
     destinatario: Destinatario | None
     itens: list[Item]
+    #: `cNF`; `None` = sorteado na geração.
+    codigo_numerico: str | None = field(default=None, kw_only=True)
     #: 55 = NF-e; 65 = NFC-e. O contrato de pedido da NF-e continua recusando
     #: 65 até que a rota NFC-e forneça os campos próprios do consumidor.
     modelo: str = "55"
@@ -409,6 +412,22 @@ class NotaFiscal:
 def _emissao(nota: NotaFiscal) -> datetime:
     """Instante da emissão no fuso do `dhEmi`: a chave (AAMM) e as vigências usam o mesmo mês e dia que ele."""
     return em_brasilia(nota.dh_emissao or datetime.now(UTC))
+
+
+#: B03-10 (NT 2019.001 v1.70, rejeição 897): `cNF` que o autorizador recusa, além do igual ao `nNF`.
+CNF_PROIBIDOS = frozenset(
+    {*(str(d) * 8 for d in range(10)), "12345678", "23456789", "34567890", "45678901", "56789012"}
+    | {"67890123", "78901234", "89012345", "90123456", "01234567"}
+)
+
+
+def sortear_cnf(numero: int, *, sortear: Callable[[int], int] = secrets.randbelow) -> str:
+    """Código numérico da chave. Aleatório também porque homologação e produção têm sequências próprias: o mesmo número
+    nos dois ambientes, com `cNF` derivado dele, daria a mesma chave a dois documentos."""
+    while True:
+        cnf = f"{sortear(10**8):08d}"
+        if cnf not in CNF_PROIBIDOS and int(cnf) != numero:
+            return cnf
 
 
 def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:
