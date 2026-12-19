@@ -152,22 +152,10 @@ def _local(host: object, porta: object = None) -> bool:
     return (texto.lower(), _porta(porta)) in _liberados()
 
 
-@pytest.fixture(autouse=True)
-def sem_rede_externa(monkeypatch):
-    """Nenhum teste sai da máquina.
-
-    Socket (TCP e UDP: `connect`, `sendto`, `sendmsg`), `create_connection`, o laço do asyncio e o DNS só vão para
-    loopback e para o banco e o Redis de teste. Estes valem pelo par endereço e porta do serviço: o nome da URL e os
-    IPs em que ele resolve (resolvidos uma vez, antes da trava), cada um só na porta da URL. Outra porta do mesmo host
-    ou outro IP é barrado.
-
-    A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
-    traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
-    falso (webhook) troca o resolvedor por cima desta trava.
-    """
+def _instalar_trava(monkeypatch, originais: dict[str, object]) -> list[str]:
+    """Embrulha as funções de rede e devolve a lista das tentativas barradas. `originais` guarda as de verdade."""
     import socket
 
-    _liberados()  # resolve os nomes do banco e do Redis antes de instalar a trava
     tentativas: list[str] = []
 
     def recusar(destino: str) -> None:
@@ -178,7 +166,6 @@ def sem_rede_externa(monkeypatch):
         if isinstance(endereco, tuple) and not _local(endereco[0], endereco[1]):
             recusar(f"{endereco[0]}:{endereco[1]}")
 
-    originais = _ORIGINAIS
     originais.clear()
     originais.update(
         connect=socket.socket.connect,
@@ -267,6 +254,24 @@ def sem_rede_externa(monkeypatch):
         monkeypatch.setattr(socket.socket, "sendmsg", _sendmsg)
     monkeypatch.setattr(socket, "create_connection", _create_connection)
     monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
+    return tentativas
+
+
+@pytest.fixture(autouse=True)
+def sem_rede_externa(monkeypatch):
+    """Nenhum teste sai da máquina.
+
+    Socket (TCP e UDP: `connect`, `sendto`, `sendmsg`), `create_connection`, o laço do asyncio e o DNS só vão para
+    loopback e para o banco e o Redis de teste. Estes valem pelo par endereço e porta do serviço: o nome da URL e os
+    IPs em que ele resolve (resolvidos uma vez, antes da trava), cada um só na porta da URL. Outra porta do mesmo host
+    ou outro IP é barrado.
+
+    A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
+    traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
+    falso (webhook) troca o resolvedor por cima desta trava.
+    """
+    _liberados()  # resolve os nomes do banco e do Redis antes de instalar a trava
+    tentativas = _instalar_trava(monkeypatch, _ORIGINAIS)
     yield tentativas
     if tentativas:
         pytest.fail(f"teste tentou sair para a rede: {', '.join(tentativas)}", pytrace=False)

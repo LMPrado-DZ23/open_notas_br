@@ -198,14 +198,50 @@ def test_socket_o_par_do_servico_passa_outra_porta_e_outro_ip_sao_barrados(
     servicos_resolvidos.tentativas.clear()
 
 
-@pytest.mark.skipif(not hasattr(socket.socket, "sendmsg"), reason="sem `sendmsg` no Windows")
-def test_sendmsg_o_par_do_servico_passa_e_outra_porta_e_barrada(servicos_resolvidos) -> None:
-    servicos_resolvidos.trocar_originais()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-        udp.sendmsg([b"x"], [], 0, (IP_DO_BANCO, 5432))
-        with pytest.raises(SaidaDeRedeBloqueada):
-            udp.sendmsg([b"x"], [], 0, (IP_DO_BANCO, 5433))
-    servicos_resolvidos.tentativas.clear()
+def _trava_propria(monkeypatch, liberados):
+    """Monta uma trava nova (com os originais em dicionário próprio) por cima de `socket.socket` como está agora."""
+    from tests import conftest
+
+    monkeypatch.setattr(conftest, "_LIBERADOS", liberados)
+    originais: dict[str, object] = {}
+    return conftest._instalar_trava(monkeypatch, originais), originais
+
+
+def test_sendmsg_dublado_e_embrulhado_confere_o_endereco_e_deixa_passar_o_liberado(
+    servicos_resolvidos,
+) -> None:
+    """O `sendmsg` não existe no Windows: aqui ele é instalado antes de a trava ser montada, nos dois sistemas."""
+    feitas: list[tuple] = []
+
+    def sendmsg(self, buffers, *args):
+        feitas.append(args)
+        return 1
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket.socket, "sendmsg", sendmsg, raising=False)
+        tentativas, originais = _trava_propria(mp, servicos_resolvidos.liberados)
+        assert originais["sendmsg"] is sendmsg
+        assert socket.socket.sendmsg is not sendmsg, "a trava embrulhou o `sendmsg`"
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.sendmsg([b"x"], [], 0, (IP_DO_BANCO, 5432))
+            udp.sendmsg([b"x"], [], 0, ("banco-teste", 5432))
+            udp.sendmsg([b"x"], [], 0, ("127.0.0.1", 9))
+            udp.sendmsg([b"x"])  # sem endereço: vale o do `connect`, que já foi conferido
+            assert len(feitas) == 4
+            for barrado in ((IP_DO_BANCO, 5433), (OUTRO_IP, 5432), ("banco-teste", 22)):
+                with pytest.raises(SaidaDeRedeBloqueada):
+                    udp.sendmsg([b"x"], [], 0, barrado)
+        assert len(feitas) == 4, "o barrado não chegou ao `sendmsg` de verdade"
+        assert tentativas == [f"{IP_DO_BANCO}:5433", f"{OUTRO_IP}:5432", "banco-teste:22"]
+
+
+def test_sem_sendmsg_a_trava_e_montada_sem_erro(servicos_resolvidos) -> None:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket.socket, "sendmsg", None, raising=False)  # como no Windows: sem o método
+        tentativas, originais = _trava_propria(mp, servicos_resolvidos.liberados)
+        assert originais["sendmsg"] is None
+        assert socket.socket.sendmsg is None, "nada a embrulhar"
+        assert tentativas == []
 
 
 def test_dns_o_nome_do_servico_so_na_porta_dele(servicos_resolvidos) -> None:
