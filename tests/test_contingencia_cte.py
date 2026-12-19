@@ -18,11 +18,12 @@ from __future__ import annotations
 import base64
 import gzip
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.api.v1 import nfe_emissao
+from app.api.v1 import nfe_emissao, transportes_transmissao
 from app.api.v1.transportes_consulta import obter_transporte_consulta
+from app.contingencia import cte as contingencia_cte
 from app.contingencia.cte import AUTORIZADOR_DA_SVC
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
@@ -37,7 +38,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from notasbr.chave import montar_chave
 from tests import cteos_comum
@@ -828,3 +829,142 @@ async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
 
     await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, rota, corpo)
     assert roteador.enviados == []
+
+
+async def _queda_antes_do_envio(
+    cliente, tenant_pronto, roteador: Roteador, sessao_db, monkeypatch, corpo: dict
+) -> str:
+    """O processo morre depois de gravar a reserva e antes de o documento sair. Devolve o XML gravado."""
+
+    async def morre(*_a, **_k):
+        raise RuntimeError("processo encerrado")
+
+    with monkeypatch.context() as troca:
+        troca.setattr(contingencia_cte, "exigir_svc_em_operacao", morre)
+        troca.setattr(transportes_transmissao, "executar", morre)
+        with pytest.raises(RuntimeError, match="processo encerrado"):
+            await _emitir(cliente, tenant_pronto, corpo)
+    assert roteador.enviados == []
+    documento = await sessao_db.scalar(
+        select(FiscalDocument).execution_options(populate_existing=True)
+    )
+    assert documento.codigo_status == "SEM_CONF"
+    return documento.xml_assinado
+
+
+async def _vencer_a_reserva(sessao_db) -> None:
+    await sessao_db.execute(
+        update(FiscalDocument).values(updated_at=datetime.now(UTC) - timedelta(hours=1))
+    )
+    await sessao_db.commit()
+
+
+async def _consultar_v1(cliente, tenant_pronto, chave_doc: str):
+    resposta = await cliente.get(
+        "/v1/transportes/consulta",
+        params={"documento": "cte", "chave": chave_doc, "uf": "GO", "ambiente": "2"},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
+
+
+@pytest.mark.parametrize(
+    ("chave_doc", "tp_emis", "consulta", "recepcao"),
+    [
+        (CHAVE_SVC, "8", URL_SVC_CONSULTA, URL_SVC_RECEPCAO),
+        (chave("1"), "1", URL_CONSULTA_NORMAL, URL_NORMAL),
+    ],
+    ids=["svc", "normal"],
+)
+async def test_documento_que_nunca_saiu_tem_saida_depois_do_217(
+    cliente,
+    tenant_pronto,
+    endpoints,
+    roteador: Roteador,
+    sessao_db,
+    monkeypatch,
+    chave_doc,
+    tp_emis,
+    consulta,
+    recepcao,
+) -> None:
+    """504 até a consulta dizer que não consta; então o mesmo pedido transmite o mesmo XML, uma vez."""
+    corpo = cte(chave=chave_doc, tipo_emissao=tp_emis, data_emissao=EMISSAO.isoformat())
+    gravado = await _queda_antes_do_envio(
+        cliente, tenant_pronto, roteador, sessao_db, monkeypatch, corpo
+    )
+    roteador.respostas[consulta] = cteos_comum.ret_cons_sit(
+        chave=chave_doc, cstat="217", com_protocolo=False
+    )
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[recepcao] = ret_cte(chave_doc, "100")
+
+    # Com a reserva em vigor, o 217 pode ser de antes da chegada: nada é liberado.
+    assert (await _emitir(cliente, tenant_pronto, corpo)).status_code == 409
+    assert (await _consultar_v1(cliente, tenant_pronto, chave_doc))["cstat"] == "217"
+    await _vencer_a_reserva(sessao_db)
+    preso = await _emitir(cliente, tenant_pronto, corpo)
+    assert preso.status_code == 504 and "217" in preso.json()["proxima_acao"], preso.text
+    assert recepcao not in roteador.urls()
+
+    await _consultar_v1(cliente, tenant_pronto, chave_doc)
+    emitido = await _emitir(cliente, tenant_pronto, corpo)
+    assert emitido.status_code == 200, emitido.text
+    assert emitido.json()["autorizado"] is True
+    documentos = list(
+        await sessao_db.scalars(select(FiscalDocument).execution_options(populate_existing=True))
+    )
+    assert len(documentos) == 1 and documentos[0].xml_assinado == gravado
+    de_novo = await _emitir(cliente, tenant_pronto, corpo)
+    assert de_novo.json()["autorizado"] is True
+    assert roteador.urls().count(recepcao) == 1
+
+
+async def test_reenvio_na_svc_usa_a_linha_de_contingencia_que_ja_existe(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
+) -> None:
+    """O envio que caiu na rede já tem linha: o reenvio soma a tentativa nela, e a SVC parada devolve tudo ao 217."""
+    corpo = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[URL_SVC_RECEPCAO] = TimeoutError("svc caiu")
+    assert (await _emitir(cliente, tenant_pronto, corpo)).status_code == 504
+    roteador.respostas[URL_SVC_CONSULTA] = cteos_comum.ret_cons_sit(
+        chave=CHAVE_SVC, cstat="217", com_protocolo=False
+    )
+    await _consultar_v1(cliente, tenant_pronto, CHAVE_SVC)
+
+    roteador.respostas[URL_SVC_STATUS] = ret_status("114")
+    parada = await _emitir(cliente, tenant_pronto, corpo)
+    assert parada.status_code == 502, parada.text
+    documento = await sessao_db.scalar(
+        select(FiscalDocument).execution_options(populate_existing=True)
+    )
+    assert documento.codigo_status == "217", "nada saiu: continua com a saída aberta"
+
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[URL_SVC_RECEPCAO] = ret_cte(CHAVE_SVC, "100")
+    emitido = await _emitir(cliente, tenant_pronto, corpo)
+    assert emitido.status_code == 200 and emitido.json()["autorizado"] is True, emitido.text
+    linhas = list(
+        await sessao_db.scalars(
+            select(DocumentoContingencia).execution_options(populate_existing=True)
+        )
+    )
+    assert [(x.status, x.tentativas) for x in linhas] == [("autorizada", 2)]
+
+
+async def test_217_em_outro_ambiente_nao_libera_o_reenvio(
+    cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
+) -> None:
+    corpo = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[URL_SVC_RECEPCAO] = TimeoutError("svc caiu")
+    assert (await _emitir(cliente, tenant_pronto, corpo)).status_code == 504
+    roteador.respostas[URL_SVC_CONSULTA] = cteos_comum.ret_cons_sit(
+        chave=CHAVE_SVC, cstat="217", com_protocolo=False
+    )
+    await _consultar_v1(cliente, tenant_pronto, CHAVE_SVC)
+    outro = await _emitir(cliente, tenant_pronto, {**corpo, "ambiente": "producao"})
+    assert outro.status_code == 504, outro.text
+    assert roteador.urls().count(URL_SVC_RECEPCAO) == 1
