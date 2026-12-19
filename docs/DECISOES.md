@@ -1959,3 +1959,15 @@ da lacuna, se o município a pedir.
 **`chave_fora_da_ordem`** na conferência da trilha: o elo confere com uma das chaves informadas, mas depois de outra mais
 nova. Continua reprovando, porque pode ser ordem errada ou assinatura com a chave velha. Elo adulterado sai com o motivo da
 adulteração, mesmo com a ordem errada.
+
+## 2026-12-19 — Teto no `signxml`: a 5.5.1 não assina com SHA-1
+
+- **O que aconteceu.** A 5.5.1 saiu em 2026-12-19, entre a primeira e a última etapa do CI do main (run 50517483984). As
+  oito partes da suíte instalaram a 5.5.0 e passaram; o job final instalou a 5.5.1 e falhou ao coletar os testes.
+- **Causa.** A 5.5.1 recusa SHA-1 ao assinar (`_check_signing_algorithms`), sem a liberação por subclasse que a
+  `check_deprecated_methods` dava. RSA-SHA1 é o algoritmo fixado no leiaute de NF-e, NFC-e, CT-e, MDF-e e ABRASF 2.04: não
+  é escolha do motor. A faixa era `>=3.2`, e uma instalação nova deixaria de assinar qualquer um deles.
+- **Decisão.** Faixa `>=3.2,<5.5.1` nos extras `app` e `assinatura`, com teste (`tests/test_dependencia_da_assinatura.py`).
+- **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
+  política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
+  uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
