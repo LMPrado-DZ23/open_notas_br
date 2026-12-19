@@ -28,11 +28,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import Cnpj, cnpj_do_leiaute_numerico
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_producao_habilitada
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.mdfe import consulta_nao_encerrados as nao_encerrados
@@ -143,6 +146,7 @@ class NaoEncerradosOut(BaseModel):
     "/mdfe/nao-encerrados",
     response_model=NaoEncerradosOut,
     summary="Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def consultar_nao_encerrados(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
@@ -157,6 +161,7 @@ async def consultar_nao_encerrados(
         ),
     ] = None,
 ) -> NaoEncerradosOut:
+    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=ambiente_fiscal(ambiente))
     url = await url_do_servico(
         sessao, uf=uf, ambiente=ambiente, servico=ServicoSefaz.MDFE_CONS_NAO_ENC
     )
@@ -169,7 +174,7 @@ async def consultar_nao_encerrados(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf.upper(), "mdfe-nao-encerrados"),
+            chave_sefaz(uf, "mdfe-nao-encerrados", ambiente=ambiente, modelo=MODELO_MDFE),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

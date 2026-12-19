@@ -487,6 +487,13 @@ class TestV2:
         )
         assert resposta.status_code in (200, 201), resposta.text
         assert resposta.json()["estado"] == "registrado"
+        # O XML do evento, lido pela rota: o autor é o CPF do produtor, nunca um CNPJ.
+        xml = await cliente.get(
+            f"/v2/nfe/documentos/{corpo['referencia']}/eventos/cancelamento/1/xml",
+            headers=produtor["cabecalho"],
+        )
+        assert xml.status_code == 200, xml.text
+        assert _autor(xml.content) == (CPF, None)
 
     async def test_v2_e_cnpj_nao_assina_pelo_cpf(self, cliente, produtor):
         await _subir_certificado(cliente, produtor["cabecalho"], gerar_pfx())

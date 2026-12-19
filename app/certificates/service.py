@@ -32,10 +32,11 @@ from app.certificates.cofre import (
 )
 from app.certificates.revogacao import SituacaoRevogacao
 from app.core import auditoria
-from app.core.catalogo_erros import CodigoErro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.db.models.tenant import TenantCertificate
+from app.db.trilha import transacao_da_trilha
 
 logger = logging.getLogger(__name__)
 
@@ -321,25 +322,51 @@ async def registrar_uso(
     ambiente: str | None = None,
     sucesso: bool = True,
     erro_tipo: str | None = None,
+    a_parte: bool = False,
 ) -> None:
-    """Grava uma linha em `certificado_usos`. **Não faz commit** — quem chama controla.
+    """Grava uma linha em `certificado_usos`.
+
+    O uso com sucesso entra na transação de quem chama, que controla o commit. A falha (e o uso com `a_parte`) é
+    confirmada em transação própria, com conexão do pool da trilha (`app/db/trilha.py`): a exceção que sobe desfaz a
+    transação da requisição, e a linha de falha iria junto. A linha só referencia tenant e certificado, que nenhuma
+    operação trava com `FOR UPDATE`: a segunda conexão não espera a primeira.
+
+    Se a trilha não gravar: no sucesso, levanta `TRILHA_INDISPONIVEL` antes de o certificado ser entregue, e nada é
+    transmitido sem registro; na falha, vai para o log e o erro original segue.
 
     Guarda operação, ambiente e o **tipo** da exceção. Nunca a mensagem: ela pode conter dado do
     cliente (CNPJ, município, caminho de arquivo) e a auditoria viraria um segundo vazamento.
     """
     from app.db.models.certificado_uso import CertificadoUso
 
-    sessao.add(
-        CertificadoUso(
-            tenant_id=registro.tenant_id,
-            certificado_id=registro.id,
-            operacao=operacao[:40],
-            ambiente=(ambiente or None) and ambiente[:20],
-            sucesso=sucesso,
-            erro_tipo=(erro_tipo[:80] if erro_tipo else None),
-        )
+    uso = CertificadoUso(
+        tenant_id=registro.tenant_id,
+        certificado_id=registro.id,
+        operacao=operacao[:40],
+        ambiente=(ambiente or None) and ambiente[:20],
+        sucesso=sucesso,
+        erro_tipo=(erro_tipo[:80] if erro_tipo else None),
     )
-    await sessao.flush()
+    if sucesso and not a_parte:
+        sessao.add(uso)
+        await sessao.flush()
+        return
+    try:
+        async with transacao_da_trilha() as propria:
+            propria.add(uso)
+    except ErroDeCliente:
+        if sucesso:
+            raise
+        # A abertura já falhou, e é esse o erro que o cliente precisa ver. O log fica no lugar da linha.
+        logger.error(
+            "certificado_uso_nao_registrado",
+            extra={
+                "tenant_id": str(registro.tenant_id),
+                "certificado_id": str(registro.id),
+                "operacao": operacao,
+                "erro_tipo": erro_tipo,
+            },
+        )
 
 
 async def abrir_para_uso(
@@ -349,14 +376,16 @@ async def abrir_para_uso(
     operacao: str,
     ambiente: str | None = None,
     settings: Settings | None = None,
+    uso_a_parte: bool = False,
 ) -> CertificadoA1:
     """Abre o certificado **e registra o uso**, inclusive quando a abertura falha.
 
     Por que registrar a falha: "chave-mestra trocada" e "envelope corrompido" só aparecem no momento
     do uso. Sem a linha de falha, o operador descobre por reclamação do cliente, não por auditoria.
 
-    A linha entra na mesma transação da operação fiscal: se a operação der rollback, o uso também
-    desaparece — coerente, porque nada foi assinado.
+    A linha de sucesso entra na mesma transação da operação fiscal: se a operação der rollback, o uso também
+    desaparece — coerente, porque nada foi assinado. A de falha é confirmada à parte (`registrar_uso`), e a de sucesso
+    também quando `uso_a_parte`: o certificado apresentado no mTLS foi usado mesmo que a requisição desfaça.
     """
     try:
         certificado = abrir_em_memoria(registro, settings=settings)
@@ -407,5 +436,5 @@ async def abrir_para_uso(
     if executada:
         await _registrar_conferencia(sessao, registro, resultado, momento="uso")
 
-    await registrar_uso(sessao, registro, operacao=operacao, ambiente=ambiente)
+    await registrar_uso(sessao, registro, operacao=operacao, ambiente=ambiente, a_parte=uso_a_parte)
     return certificado

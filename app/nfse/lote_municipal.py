@@ -58,6 +58,8 @@ from app.nfse.competencia import mes_pedido
 from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
+    FALHAS_DO_A1,
+    RPS_SEM_USO,
     _nota_do_rps,
     _persistir,
     _Referencia,
@@ -284,13 +286,44 @@ async def _eventos_ambiguos(
         )
 
 
+async def _encerrar_sem_envio(sessao: AsyncSession, lote: NfseLoteMunicipal, mensagem: str) -> None:
+    """Nada saiu: lote e faturas se encerram com o motivo, em vez de ficarem em dúvida à espera de consulta.
+
+    Confirma aqui: a intenção já está no banco, e o rollback de quem trata o erro a deixaria em voo. O que outra
+    requisição resolveu enquanto isso fica como está.
+    """
+    lote = await _reler(sessao, lote)
+    if lote.status is StatusLoteMunicipal.ENVIANDO:
+        lote.status = StatusLoteMunicipal.REJEITADO
+        lote.mensagem = f"nada foi enviado ao município: {mensagem}"
+        for item, fatura in zip(lote.itens, await _faturas(sessao, lote), strict=True):
+            if fatura.status is StatusFatura.PROCESSANDO:
+                await _registrar_evento(
+                    sessao,
+                    fatura,
+                    "erro_local",
+                    mensagem=f"{mensagem}; {RPS_SEM_USO}",
+                    requisicao=_referencia(lote, item).como_dict(),
+                )
+                fatura.status = StatusFatura.ERRO
+                fatura.erro = mensagem
+    await sessao.commit()
+
+
 async def _consultar_por_rps(
-    lote: NfseLoteMunicipal, faturas: Sequence[Invoice], driver: DriverAbrasf204
+    lote: NfseLoteMunicipal,
+    faturas: Sequence[Invoice],
+    driver: DriverAbrasf204,
+    *,
+    locais: tuple[type[Exception], ...] = (),
 ) -> dict[uuid.UUID, ResultadoDriver]:
-    """`ConsultarNfsePorRps` de cada RPS ainda `PROCESSANDO`. Só rede: nada é gravado nem travado aqui."""
+    """`ConsultarNfsePorRps` de cada RPS ainda `PROCESSANDO`. Só rede: nada é gravado nem travado aqui.
+
+    Logo depois do envio, `locais` fica vazio: o pedido já saiu, e consulta que falha só deixa o desfecho em dúvida.
+    """
     return {
         fatura.id: await chamar_sem_excecao(
-            driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote))
+            driver.consultar_nfse_por_rps(_identificacao(item), _prestador(lote)), locais=locais
         )
         for item, fatura in zip(lote.itens, faturas, strict=True)
         if fatura.status is StatusFatura.PROCESSANDO
@@ -477,7 +510,11 @@ async def enviar(
     # rollback apagaria a intenção enquanto o município pode ter recebido o lote.
     await sessao.commit()
 
-    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+    try:
+        resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    except FALHAS_DO_A1 as exc:
+        await _encerrar_sem_envio(sessao, lote, str(exc))
+        raise
     # Desfecho ambíguo: sem protocolo legível o município pode ter recebido o lote. Perguntar por RPS ainda sem
     # trava nenhuma: trava não atravessa a rede.
     ambiguo = not resultado.sucesso and not _rejeitado(resultado)
@@ -572,12 +609,13 @@ async def consultar(
     sem_protocolo = lido in (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.AMBIGUO)
     if sem_protocolo:
         # Sem protocolo: o envio foi interrompido antes da resposta (ou a resposta foi ilegível).
-        consultas = await _consultar_por_rps(lote, faturas, driver)
+        consultas = await _consultar_por_rps(lote, faturas, driver, locais=FALHAS_DO_A1)
     else:
         resultado = await chamar_sem_excecao(
             driver.consultar_lote(
                 lote.protocolo or "", _prestador(lote), rps=[_identificacao(i) for i in lote.itens]
-            )
+            ),
+            locais=FALHAS_DO_A1,
         )
     lote = await _reler(sessao, lote)
     faturas = await _faturas(sessao, lote)

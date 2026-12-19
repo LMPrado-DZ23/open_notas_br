@@ -328,9 +328,11 @@ async def _url(
     return url
 
 
-def _circuito(ambiente: str, uf: str, operacao: str) -> str:
+def _circuito(ambiente: str, uf: str, operacao: str, modelo: str) -> str:
     # A simulação não pode abrir (nem fechar) o circuito da SEFAZ real da UF.
-    return f"simulador:{operacao}" if ambiente == "simulacao" else chave_sefaz(uf, operacao)
+    if ambiente == "simulacao":
+        return f"simulador:{operacao}"
+    return chave_sefaz(uf, operacao, ambiente=ambiente, modelo=modelo)
 
 
 async def buscar_registro(
@@ -722,7 +724,7 @@ async def emitir_documento(
         )
 
     convertido_tipo = TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE
-    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao")
+    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao", str(cfg.codigo))
     # ONB-060: o circuito que abre ou fecha durante esta chamada vira aviso `servico.degradado`.
     circuito_antes = str(registro_padrao.obter(chave_circuito).estado)
 
@@ -1078,7 +1080,8 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
     if not proc:
         return ProvaEventoOut()
     inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(f".//{{{NS}}}infEvento")
-    assert inf is not None  # `retEvento` gravado só depois de interpretado com infEvento
+    if inf is None:
+        return ProvaEventoOut()
 
     def campo(tag: str) -> str | None:
         return (inf.findtext(f"{{{NS}}}{tag}") or "").strip() or None
@@ -1110,6 +1113,13 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 
 def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     """Texto do evento conferido com os limites do leiaute antes de gravar qualquer registro."""
+    aceitos = {nome for nome, _ in _CAMPOS_DO_PEDIDO[tipo]}
+    sobra = sorted(set(dados) - aceitos)
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {tipo} não aceita {sobra}; aceita {sorted(aceitos)}",
+        )
     if tipo in EVENTOS_DE_CANCELAMENTO:
         campo, minimo, maximo, regra = (
             "justificativa",
@@ -1264,7 +1274,7 @@ async def pedir_evento(
     try:
         resultado = await executar(
             registro_padrao,
-            _circuito(registro.ambiente, uf, "evento"),
+            _circuito(registro.ambiente, uf, "evento", str(cfg.codigo)),
             lambda: evento_servico.registrar(
                 db,
                 tenant_id=tenant.id,

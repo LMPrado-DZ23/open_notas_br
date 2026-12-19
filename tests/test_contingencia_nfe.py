@@ -277,7 +277,7 @@ async def test_svc_sem_107_nao_emite(
 async def test_svc_com_circuito_aberto_nao_chama(
     cliente, tenant_pronto, endpoints, roteador
 ) -> None:
-    circuito = registro_padrao.obter("sefaz:SVC-RS:status")
+    circuito = registro_padrao.obter("sefaz:SVC-RS:homologacao:55:status")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
     resposta = await cliente.post(
@@ -287,7 +287,7 @@ async def test_svc_com_circuito_aberto_nao_chama(
 
     registro_padrao.resetar()
     roteador.respostas[URL_SVC_STATUS] = _status()
-    circuito = registro_padrao.obter("sefaz:SVC-RS:autorizacao")
+    circuito = registro_padrao.obter("sefaz:SVC-RS:homologacao:55:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
     resposta = await cliente.post(

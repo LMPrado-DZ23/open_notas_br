@@ -30,11 +30,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -140,16 +142,16 @@ def _emissao_out(
 
 
 def _payload_comparavel(payload: dict) -> dict:
-    """Payload sem a chave de idempotência.
+    """Payload sem a chave de idempotência e sem campo nulo.
 
     A chave viaja no header `Idempotency-Key` **ou** no campo do body, e os dois são contratos
     válidos. Comparar o dump inteiro fazia o mesmo pedido, enviado uma vez de cada forma, parecer
     divergente e devolver 409 — recusa falsa de um reenvio legítimo.
 
-    Campo `None` também sai: é o mesmo que ausente. Sem isso, um campo opcional novo no contrato (os grupos da
-    NT 009) fazia o reenvio de um pedido gravado antes dele parecer outro corpo.
+    Sem tirar o nulo, um campo opcional novo no contrato (os grupos da NT 009) fazia o reenvio de um pedido gravado
+    antes dele parecer outro corpo.
     """
-    return {k: v for k, v in payload.items() if k != "idempotency_key" and v is not None}
+    return {k: v for k, v in sem_nulos(payload).items() if k != "idempotency_key"}
 
 
 def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:
@@ -439,6 +441,7 @@ async def _transmitir(
             # municipal, a chave passa a ser por município e a queda de uma prefeitura
             # não para as outras.
             uf=UF_NACIONAL,
+            ambiente=dados.ambiente,
             acao=lambda: emissao_service.emitir(
                 db,
                 tenant,
@@ -735,7 +738,7 @@ async def baixar_representacao(
     )
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     """Pedido de cancelamento da NFS-e."""
 
     c_motivo: str = Field(
@@ -818,6 +821,7 @@ async def cancelar_emissao(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_CANCELAMENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: cancelamento_service.cancelar(
                 db,
                 tenant,
@@ -883,7 +887,7 @@ async def tipos_de_evento() -> list[dict[str, object]]:
     ]
 
 
-class EventoIn(BaseModel):
+class EventoIn(Estrito):
     """Registro de evento do catálogo do leiaute."""
 
     codigo: str = Field(
@@ -960,6 +964,7 @@ async def registrar_evento(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_EVENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: eventos_service.registrar(
                 db,
                 tenant,

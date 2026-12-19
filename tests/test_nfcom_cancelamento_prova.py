@@ -251,6 +251,29 @@ async def _reconsultar_v2(cliente, tenant, corpo):
     )
 
 
+async def test_v2_autorizada_com_101_sem_o_evento_na_reconsulta_fica_incerta(
+    cliente, tenant, transporte_falso
+) -> None:
+    """Nenhum evento foi pedido: a nota autorizada cuja consulta volta 101 sem o evento deixa de valer como tal."""
+    corpo, chave = await _autorizada_v2(cliente, tenant, transporte_falso)
+    rota = f"/v2/nfcom/documentos/{corpo['referencia']}"
+    antes = await cliente.get(rota, headers=tenant["cabecalho"])
+    assert antes.json()["estado"] == "autorizado", antes.text
+    assert (await _unico(DocumentoV2)).estado == "autorizado"
+    enviados: list[str] = []
+    _sefaz(transporte_falso, chave, enviados, cstat="101", eventos="")
+
+    incerta = await _reconsultar_v2(cliente, tenant, corpo)
+
+    assert incerta.status_code == 200, incerta.text
+    assert incerta.json()["estado"] == "situacao_incerta", incerta.text
+    assert enviados == ["consulta"]
+    assert (await _unico(DocumentoV2)).estado == "situacao_incerta"
+    assert (await _unico(FiscalDocument)).cancelado_em is None
+    lida = await cliente.get(rota, headers=tenant["cabecalho"])
+    assert lida.json()["estado"] == "situacao_incerta"
+
+
 async def test_v2_101_sem_o_evento_deixa_o_estado_incerto_e_o_evento_resolve(
     cliente, tenant, transporte_falso
 ) -> None:
@@ -269,7 +292,8 @@ async def test_v2_101_sem_o_evento_deixa_o_estado_incerto_e_o_evento_resolve(
     assert primeiro.json()["estado"] == "situacao_incerta", primeiro.text
     assinado = (await _unico(NfeEvento)).xml_evento.encode()
 
-    # Autorizada, a reconsulta que ouve 101 sem o evento torna o estado incerto (não fica "autorizado").
+    # Já incerta desde o 631 do evento: a reconsulta que ouve 101 sem o evento mantém o estado incerto. A partida
+    # de uma nota autorizada está em `test_v2_autorizada_com_101_sem_o_evento_na_reconsulta_fica_incerta`.
     _sefaz(transporte_falso, chave, enviados, cstat="101")
     incerta = await _reconsultar_v2(cliente, tenant, corpo)
     assert incerta.json()["estado"] == "situacao_incerta", incerta.text

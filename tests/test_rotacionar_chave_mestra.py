@@ -19,6 +19,7 @@ import pytest
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
 from app.db.models.frete import FreteCredencial
 from app.db.models.tenant import Tenant, TenantCertificate
+from app.webhooks.segredo import aad as aad_do_webhook
 from scripts import rotacionar_chave_mestra as rotacao
 
 ANTIGA = b"\x01" * 32
@@ -60,7 +61,7 @@ async def material_selado(sessao_db):
     await sessao_db.flush()
 
     aad = aad_do_tenant(tenant.id)
-    tenant.webhook_secret_selado = antigo.selar(b"segredo-do-webhook", aad=aad)
+    tenant.webhook_secret_selado = antigo.selar(b"segredo-do-webhook", aad=aad_do_webhook(tenant))
     sessao_db.add(
         TenantCertificate(
             tenant_id=tenant.id,
@@ -98,7 +99,7 @@ class TestRotacao:
 
         tenant = await sessao_db.get(Tenant, tenant_id)
         assert tenant is not None
-        aad = aad_do_tenant(tenant_id)
+        aad = aad_do_webhook(tenant)
 
         # A chave nova abre…
         assert Cofre(NOVA).abrir(tenant.webhook_secret_selado, aad=aad) == b"segredo-do-webhook"
@@ -125,7 +126,7 @@ class TestRotacao:
         assert tenant is not None
         # O selo original continua válido com a chave antiga: nada foi sobrescrito.
         assert (
-            Cofre(ANTIGA).abrir(tenant.webhook_secret_selado, aad=aad_do_tenant(tenant_id))
+            Cofre(ANTIGA).abrir(tenant.webhook_secret_selado, aad=aad_do_webhook(tenant))
             == b"segredo-do-webhook"
         )
 
@@ -141,7 +142,9 @@ class TestRotacao:
         tenant = await sessao_db.get(Tenant, tenant_id)
         assert tenant is not None
         with pytest.raises(ErroDeCriptografia):
-            Cofre(NOVA).abrir(tenant.webhook_secret_selado, aad=aad_do_tenant(uuid.uuid4()))
+            Cofre(NOVA).abrir(
+                tenant.webhook_secret_selado, aad=aad_do_webhook(Tenant(id=uuid.uuid4()))
+            )
 
 
 class TestCli:

@@ -104,10 +104,11 @@ def interpretar(elemento: etree._Element) -> Situacao:
     """Lê o `retConsSitNF3e`, validado no XSD ao chegar."""
     validar_no_schema(elemento, SCHEMA_RET_CONS_SIT, rotulo="retConsSitNF3e")
     protocolo = elemento.find(f"{{{NS}}}protNF3e")
-    # O `TProcEvento` procurado pelo nome dentro do invólucro: outro elemento (ou comentário) não é prova.
+    # Cada invólucro lista um evento (`xs:any`, 1-1): o que vem dentro e não é `TProcEvento` válido não prova nada, mas
+    # também não deixa dizer que o evento falta. O `*` não traz comentário.
     eventos: list[EventoConsultado] = []
     ilegiveis = 0
-    for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e/{{{NS}}}procEventoNF3e"):
+    for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e/*"):
         try:
             eventos.append(_evento(proc))
         except ErroNF3e:

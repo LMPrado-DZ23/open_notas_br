@@ -180,7 +180,7 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
     try:
         return await executar(
             registro_padrao,
-            chave_sefaz(alvo.uf, "consulta_situacao"),
+            chave_sefaz(alvo.uf, "consulta_situacao", ambiente=alvo.ambiente, modelo=alvo.modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

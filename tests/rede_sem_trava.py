@@ -29,6 +29,7 @@ fim, com o ponto da rede, o caminho dentro de `app/` e o que está travado.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import sys
 import time
@@ -260,8 +261,24 @@ def ligar(monkeypatch: pytest.MonkeyPatch, vigia: Vigia, modos: set[str]) -> Non
 
 
 def desligar(vigia: Vigia) -> None:
-    event.remove(Pool, "checkout", vigia.conexoes.ao_pegar)
-    event.remove(Pool, "checkin", vigia.conexoes.ao_devolver)
+    """Tira os ouvintes do `Pool` que `ligar` chegou a registrar (se ele falhou no meio, só alguns existem)."""
+    for nome, ouvinte in (
+        ("checkout", vigia.conexoes.ao_pegar),
+        ("checkin", vigia.conexoes.ao_devolver),
+    ):
+        if event.contains(Pool, nome, ouvinte):
+            event.remove(Pool, nome, ouvinte)
+
+
+@contextlib.contextmanager
+def instalado(monkeypatch: pytest.MonkeyPatch, vigia: Vigia, modos: set[str]) -> Iterator[None]:
+    """`ligar` e, ao sair (ou se `ligar` falhar depois de registrar os ouvintes), `desligar`."""
+    try:
+        ligar(monkeypatch, vigia, modos)
+        yield
+    finally:
+        if "desligado" not in modos:
+            desligar(vigia)
 
 
 @pytest.fixture(autouse=True)
@@ -269,12 +286,8 @@ def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
     """Liga o vigia em todo ponto de rede e falha o teste que chamou a rede com o banco travado."""
     vigia = Vigia()
     modos = modos_do_ambiente()
-    ligar(monkeypatch, vigia, modos)
-    try:
+    with instalado(monkeypatch, vigia, modos):
         yield vigia
-    finally:
-        if "desligado" not in modos:
-            desligar(vigia)
     if "desligado" not in modos:
         _concluir(vigia, modos)
 

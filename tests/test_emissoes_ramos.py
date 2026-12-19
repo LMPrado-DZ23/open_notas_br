@@ -249,6 +249,7 @@ def fatura(**extra: Any) -> Invoice:
         "idempotency_key": "chave-para-teste",
         "status": StatusFatura.PENDENTE,
         "tipo_documento": TipoDocumento.NFSE,
+        "ambiente": AmbienteFiscal.HOMOLOGACAO,
         "valor_servico": "10.00",
         "descricao_servico": "servico",
         "competencia": "2026-11",

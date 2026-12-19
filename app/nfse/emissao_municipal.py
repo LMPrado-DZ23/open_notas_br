@@ -134,6 +134,12 @@ MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
 #: O A1 do tenant não abriu (ausente, vencido, ilegível para o TLS): levantadas antes de qualquer conexão.
 FALHAS_DO_A1 = (ErroDeCliente, ErroCertificado)
 
+#: Número reservado para um envio que não saiu. Não volta ao contador: o manual pede numeração "sequencial crescente"
+#: (ABRASF 2.04, seção 4, p. 7), e a tabela oficial de erros recusa o RPS repetido (E10), sem erro para o que falta
+#: (`sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/`). Devolver só daria certo sem outra reserva no meio, e
+#: poria o mesmo número em dois RPS assinados e gravados.
+RPS_SEM_USO = "o número do RPS não foi enviado e não será reutilizado"
+
 
 async def chamar_sem_excecao(
     chamada: Awaitable[ResultadoDriver], *, locais: tuple[type[Exception], ...] = ()
@@ -626,16 +632,30 @@ async def reenviar(
 
 
 async def _encerrar_sem_envio(
-    sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID, evento_id: uuid.UUID, mensagem: str
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice_id: uuid.UUID,
+    evento_id: uuid.UUID,
+    mensagem: str,
+    *,
+    requisicao: dict[str, Any],
 ) -> None:
     """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    O número do RPS não volta ao contador, e o evento diz qual ficou sem uso (`RPS_SEM_USO`).
 
     Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
     deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
     """
     invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
     if dona and gravado is None:
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "erro_local",
+            mensagem=f"{mensagem}; {RPS_SEM_USO}",
+            requisicao=requisicao,
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = mensagem
     await sessao.commit()
@@ -664,7 +684,9 @@ async def _transmitir(
     except FALHAS_DO_A1 as exc:
         # O A1 não abriu para o mTLS: nenhuma conexão foi feita, e o desfecho é conhecido. É a única falha local que
         # sobra aqui: o RPS já saiu de `preparar_geracao` assinado e validado no XSD, e `transmitir` não monta nada.
-        await _encerrar_sem_envio(sessao, tenant, invoice_id, evento_id, str(exc))
+        await _encerrar_sem_envio(
+            sessao, tenant, invoice_id, evento_id, str(exc), requisicao=requisicao
+        )
         raise
     origem = resultado
     nfse = _nota_do_rps(resultado)
@@ -1198,16 +1220,17 @@ async def _cancelar_no_municipio(
 
     Com pedido anterior sem desfecho, a nota é consultada antes: cancelada, é a prova; ativa, o pedido sai de novo; sem
     nota na resposta, nada é enviado (`resultado` é `None`). Depois do envio, desfecho ambíguo é consultado, e a recusa
-    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem: nenhuma conexão foi feita.
+    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem enquanto nada foi enviado; na consulta
+    depois do envio são consulta sem resposta, porque o pedido já saiu.
 
     A identidade é provada dos dois lados: no retorno do pedido, o driver exige número, CNPJ e município da nota pedida;
     na consulta, RPS e prestador (e o `NfseCancelamento` da própria nota), e aqui o número que o município deu a ela.
     """
 
-    async def consultar() -> NfseRetornada | None:
+    async def consultar(*, locais: tuple[type[Exception], ...] = ()) -> NfseRetornada | None:
         nota = _nota_do_rps(
             await chamar_sem_excecao(
-                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador), locais=locais
             )
         )
         if nota is not None and int(nota.numero) != int(numero):
@@ -1219,7 +1242,7 @@ async def _cancelar_no_municipio(
         return nota
 
     if consultar_antes:
-        nota = await consultar()
+        nota = await consultar(locais=FALHAS_DO_A1)
         if nota is None or nota.cancelada:
             return None, nota
     resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)

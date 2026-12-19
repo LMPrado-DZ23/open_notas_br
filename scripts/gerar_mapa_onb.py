@@ -1,11 +1,13 @@
 """Mapa ONB -> teste, gerado dos próprios testes, e a lista do que ainda não foi atendido.
 
-A Emenda 01 exige "teste que cita o id": cada requisito ONB-NNN atendido precisa de pelo menos um teste cujo código
-(nome, docstring, comentário ou corpo) cite o id. Este gerador varre `tests/test_*.py`, acha em que testes cada id
-aparece e escreve `docs/ONB-TESTES.md`. O `--check` reprova quando:
+A Emenda 01 exige "teste que cita o id": cada requisito ONB-NNN atendido precisa de pelo menos um teste de verdade
+que o cite no código: função `test*` coletável pelo pytest, não pulada (`skip`, `skipif`, `xfail`) e com corpo, cujo
+nome (`test_onb_031_...`) ou literal de texto traga o id. Menção em comentário, em docstring, no cabeçalho do módulo
+ou em auxiliar que não é teste não conta. Este gerador varre `tests/test_*.py`, acha em que testes cada id aparece e
+escreve `docs/ONB-TESTES.md`. O `--check` reprova quando:
 
-- um id **atendido** fica sem teste que o cite (o teste foi apagado ou a citação saiu);
-- um teste cita id que não existe no registro (erro de digitação vira requisito fantasma);
+- um id **atendido** fica sem teste que o cite (o teste foi apagado, pulado ou a citação saiu);
+- um teste menciona, em qualquer lugar, id que não existe no registro (erro de digitação vira requisito fantasma);
 - a página versionada diverge do que foi gerado.
 
 O registro `ESTADOS` abaixo é a conferência dos ONB contra o código (auditoria de aceites de 2026-12-15 do
@@ -31,6 +33,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 DESTINO = RAIZ / "docs" / "ONB-TESTES.md"
 ID = re.compile(r"\bONB-(\d{3})\b")
+NOME = re.compile(r"(?i)(?<![a-z0-9])onb_(\d{3})(?![0-9])")
 
 ATENDIDO = "atendido"
 PARCIAL = "parcial"
@@ -73,7 +76,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "060": (PARCIAL, "faltam os avisos `contingencia.entrou` e `contingencia.saiu`"),
     "070": (PARCIAL, "produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`"),
     "071": (ATENDIDO, ""),
-    "072": (ATENDIDO, ""),
+    "072": (
+        PARCIAL,
+        "o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe",
+    ),
     "073": (PARCIAL, "o CSC nunca é usado; não há RNTRC no cofre"),
     "074": (ATENDIDO, ""),
     "080": (
@@ -90,7 +96,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "105": (FALTA, "CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado"),
     "106": (EXTERNO, "D2"),
     "110": (PARCIAL, ""),
-    "111": (ATENDIDO, ""),
+    "111": (ATENDIDO, "NFC-e"),
     "112": (FALTA, "contingência da NFC-e pelo `/v2`"),
     "113": (FALTA, "emitente CPF"),
     "114": (FALTA, "data da NT na Capability API"),
@@ -115,62 +121,148 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "191": (PARCIAL, "eventos do Fisco 2401xx"),
     "200": (EM_CONSTRUCAO, "NFAg"),
     "201": (EM_CONSTRUCAO, "NFGás"),
-    "210": (ATENDIDO, ""),
-    "220": (ATENDIDO, "sem a NFS-e tomada"),
-    "221": (ATENDIDO, ""),
-    "222": (ATENDIDO, ""),
+    "210": (ATENDIDO, "só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm"),
+    "220": (
+        PARCIAL,
+        "`modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao`",
+    ),
+    "221": (ATENDIDO, "NF-e"),
+    "222": (
+        PARCIAL,
+        "o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro",
+    ),
     "223": (PARCIAL, "sem a NFS-e tomada pelo ADN"),
-    "224": (ATENDIDO, ""),
+    "224": (ATENDIDO, "NF-e"),
 }
+
+
+PULA = frozenset({"skip", "skipif", "xfail"})
+
+
+def _marca_que_pula(no: ast.AST) -> bool:
+    """`@pytest.mark.skip`, `skipif` e `xfail` (com ou sem chamada): o teste não prova nada."""
+    alvo = no.func if isinstance(no, ast.Call) else no
+    return isinstance(alvo, ast.Attribute) and alvo.attr in PULA
+
+
+def _pulado_no_modulo(arvore: ast.Module) -> bool:
+    """`pytestmark` com skip/xfail, ou `pytest.skip(..., allow_module_level=True)` direto no módulo."""
+    if _pula_ao_entrar(arvore.body):
+        return True
+    for no in arvore.body:
+        if isinstance(no, ast.Assign) and any(
+            isinstance(a, ast.Name) and a.id == "pytestmark" for a in no.targets
+        ):
+            valores = no.value.elts if isinstance(no.value, ast.List | ast.Tuple) else [no.value]
+            if any(_marca_que_pula(v) for v in valores):
+                return True
+    return False
+
+
+def _pula_ao_entrar(corpo: list[ast.stmt]) -> bool:
+    """`pytest.skip(...)`/`pytest.xfail(...)` como instrução direta do corpo: o teste nunca chega a afirmar."""
+    return any(
+        isinstance(i, ast.Expr)
+        and isinstance(i.value, ast.Call)
+        and isinstance(i.value.func, ast.Attribute)
+        and i.value.func.attr in {"skip", "xfail"}
+        for i in corpo
+    )
+
+
+def _docstrings(no: ast.AST) -> set[int]:
+    achados: set[int] = set()
+    for filho in ast.walk(no):
+        if isinstance(filho, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            primeiro = filho.body[0] if filho.body else None
+            if (
+                isinstance(primeiro, ast.Expr)
+                and isinstance(primeiro.value, ast.Constant)
+                and isinstance(primeiro.value.value, str)
+            ):
+                achados.add(id(primeiro.value))
+    return achados
+
+
+def _vazio(funcao: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Só docstring, `pass` e `...`: nada é exercitado."""
+    return all(
+        isinstance(i, ast.Pass) or (isinstance(i, ast.Expr) and isinstance(i.value, ast.Constant))
+        for i in funcao.body
+    )
+
+
+def _ids_no_codigo(funcao: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """Ids no nome (`test_onb_031_x`) ou em literal de texto do código; comentário e docstring não contam."""
+    ids = set(NOME.findall(funcao.name))
+    ignorar = _docstrings(funcao)
+    for no in ast.walk(funcao):
+        if isinstance(no, ast.Constant) and isinstance(no.value, str) and id(no) not in ignorar:
+            ids.update(ID.findall(no.value))
+    return ids
 
 
 def _visitar(
     no: ast.AST,
     prefixo: str,
-    linhas: list[str],
     mapa: dict[str, set[str]],
-    cobertas: set[int],
 ) -> None:
-    """Testes dentro de `no` (classes aninhadas incluídas): cada id citado nas linhas do teste vai para ele."""
+    """Testes coletáveis e não pulados dentro de `no` (classes `Test*` aninhadas incluídas)."""
     for filho in ast.iter_child_nodes(no):
         if isinstance(filho, ast.ClassDef):
-            _visitar(filho, f"{prefixo}::{filho.name}", linhas, mapa, cobertas)
-        elif isinstance(filho, ast.FunctionDef | ast.AsyncFunctionDef) and filho.name.startswith(
-            "test"
+            coletavel = filho.name.startswith("Test") and not any(
+                isinstance(m, ast.FunctionDef) and m.name == "__init__" for m in filho.body
+            )
+            if coletavel and not any(_marca_que_pula(d) for d in filho.decorator_list):
+                _visitar(filho, f"{prefixo}::{filho.name}", mapa)
+        elif (
+            isinstance(filho, ast.FunctionDef | ast.AsyncFunctionDef)
+            and filho.name.startswith("test")
+            and not any(_marca_que_pula(d) for d in filho.decorator_list)
+            and not _pula_ao_entrar(filho.body)
+            and not _vazio(filho)
         ):
-            inicio = min([filho.lineno, *(d.lineno for d in filho.decorator_list)])
-            trecho = range(inicio - 1, filho.end_lineno or filho.lineno)
-            cobertas.update(trecho)
-            for numero in ID.findall("\n".join(linhas[i] for i in trecho)):
+            for numero in _ids_no_codigo(filho):
                 mapa[numero].add(f"{prefixo}::{filho.name}")
 
 
 def citacoes(pasta: Path | None = None) -> dict[str, list[str]]:
-    """id -> testes que o citam (`arquivo::Classe::funcao`); citação fora de função conta para o módulo."""
+    """id -> testes que o citam no código (`arquivo::Classe::funcao`).
+
+    Só conta teste coletável pelo pytest e não pulado, cujo nome ou literal de texto traga o id. Menção em comentário,
+    em docstring, no cabeçalho do módulo ou em auxiliar que não é teste não prova requisito nenhum.
+    """
     pasta = pasta or RAIZ / "tests"
     mapa: dict[str, set[str]] = defaultdict(set)
     for arquivo in sorted(pasta.glob("test_*.py")):
-        texto = arquivo.read_text(encoding="utf-8")
-        linhas = texto.splitlines()
-        relativo = arquivo.relative_to(RAIZ).as_posix()
-        cobertas: set[int] = set()
-        _visitar(ast.parse(texto), relativo, linhas, mapa, cobertas)
-        for i, linha in enumerate(linhas):
-            if i not in cobertas:
-                for numero in ID.findall(linha):
-                    mapa[numero].add(relativo)
+        arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
+        if not _pulado_no_modulo(arvore):
+            _visitar(arvore, arquivo.relative_to(RAIZ).as_posix(), mapa)
     return {numero: sorted(testes) for numero, testes in mapa.items()}
 
 
-def problemas(mapa: dict[str, list[str]]) -> list[str]:
+def mencoes(pasta: Path | None = None) -> dict[str, list[str]]:
+    """id -> arquivos que o mencionam em qualquer lugar (só para achar id que não existe no registro)."""
+    pasta = pasta or RAIZ / "tests"
+    achados: dict[str, set[str]] = defaultdict(set)
+    for arquivo in sorted(pasta.glob("test_*.py")):
+        for numero in ID.findall(arquivo.read_text(encoding="utf-8")):
+            achados[numero].add(arquivo.relative_to(RAIZ).as_posix())
+    return {numero: sorted(arquivos) for numero, arquivos in achados.items()}
+
+
+def problemas(
+    mapa: dict[str, list[str]], mencionados: dict[str, list[str]] | None = None
+) -> list[str]:
     lista = [
         f"ONB-{numero} está atendido e nenhum teste o cita"
         for numero, (estado, _) in sorted(ESTADOS.items())
         if estado == ATENDIDO and not mapa.get(numero)
     ]
+    todos = {**(mencionados or {}), **mapa}
     lista += [
         f"ONB-{numero} citado em {testes[0]} não existe no registro"
-        for numero, testes in sorted(mapa.items())
+        for numero, testes in sorted(todos.items())
         if numero not in ESTADOS
     ]
     return lista
@@ -211,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     mapa = citacoes()
-    erros = problemas(mapa)
+    erros = problemas(mapa, mencoes())
     for erro in erros:
         print(erro)
     conteudo = gerar(mapa)

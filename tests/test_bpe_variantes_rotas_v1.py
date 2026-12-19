@@ -510,6 +510,31 @@ async def test_contingencia_gera_sem_transmitir_e_registra_o_prazo(
     assert NfeEvento is not None
 
 
+@VARIANTES
+async def test_contingencia_sem_desfecho_manda_consultar_na_rota_da_variante(
+    cliente, tenant, transporte_falso, var
+) -> None:
+    """O envio caiu e a consulta que vem antes do reenvio também: a orientação não é a rota do BP-e normal."""
+    resposta = await _emitir(
+        cliente,
+        tenant,
+        var,
+        contingencia={"dhCont": c.MOMENTO.isoformat(), "xJust": "falha de comunicacao com a sefaz"},
+    )
+    chave = resposta.json()["chave"]
+
+    async def cai(**_: object) -> bytes:
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    for _ in range(2):
+        queda = await cliente.post(
+            f"/v1/contingencia/{chave}/transmitir", headers=tenant["cabecalho"]
+        )
+        assert queda.status_code == 504, queda.text
+    assert f"{v.VARIANTES[var]['rota']}/{chave}/consultar" in queda.json()["proxima_acao"]
+
+
 async def test_ta_dabpe_imprime_o_protocolo_e_o_tm_nao_tem_rota_de_dabpe(
     cliente, tenant, transporte_falso
 ) -> None:

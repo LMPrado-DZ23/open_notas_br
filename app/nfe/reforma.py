@@ -29,8 +29,8 @@ IBSCBS (TTribNFe)
 tabelas oficiais vigentes na emissão, o que os indicadores deles exigem e vedam e a alíquota do ano, com as regras de
 `app.rtc.nfe`.
 
-**O que o motor calcula:** `vIBSUF`, `vIBSMun` e `vCBS` a partir da base e das alíquotas, com o mesmo arredondamento
-do resto do motor (ADR-009), e confere que `vIBS = vIBSUF + vIBSMun`.
+**O que o motor calcula:** `vIBSUF`, `vIBSMun` e `vCBS` a partir da base e das alíquotas, com empate para o par (ABNT NBR
+5891, ADR-017), o arredondamento com que o contrato v2 confere esses valores, e confere que `vIBS = vIBSUF + vIBSMun`.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ from types import SimpleNamespace
 
 from lxml import etree
 
+from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import ErroDeNFe
 from app.rtc import nfe as rtc_nfe
@@ -105,7 +106,8 @@ class TributoReforma:
             raise ReformaInvalida(f"indDoacao precisa ser '0' ou '1': {self.ind_doacao!r}")
 
     def _valor(self, aliquota: Decimal) -> Decimal:
-        return (self.base * aliquota / Decimal("100")).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+        # base x alíquota / 100, em centavos.
+        return Decimal(arredonda_par(self.base * aliquota)) / 100
 
     @property
     def valor_ibs_uf(self) -> Decimal:
@@ -117,7 +119,7 @@ class TributoReforma:
 
     @property
     def valor_ibs(self) -> Decimal:
-        return (self.valor_ibs_uf + self.valor_ibs_mun).quantize(CENTAVO, rounding=ROUND_HALF_UP)
+        return self.valor_ibs_uf + self.valor_ibs_mun
 
     @property
     def valor_cbs(self) -> Decimal:

@@ -273,8 +273,8 @@ def uf_do_documento(documento: FiscalDocument) -> str:
     return sigla_de((documento.chave or "")[:2])
 
 
-def circuito(uf: str, variante: Variante = COMUM) -> str:
-    return chave_sefaz(uf, variante.slug)
+def circuito(uf: str, variante: Variante = COMUM, *, ambiente: AmbienteFiscal | str) -> str:
+    return chave_sefaz(uf, variante.slug, ambiente=ambiente, modelo=MODELO)
 
 
 def _ambiente(documento: FiscalDocument) -> str:
@@ -622,7 +622,7 @@ async def status_servico(
     """`BPeStatusServico` (§4.3), pelo circuito do autorizador da UF."""
     return await executar(
         registro_padrao,
-        chave_sefaz(uf, "bpe-status"),
+        chave_sefaz(uf, "bpe-status", ambiente=tp_amb, modelo=MODELO),
         lambda: consulta.status(transporte, url=url, tp_amb=tp_amb),
         erros_transitorios=(ErroTransporte,),
     )
@@ -647,10 +647,10 @@ def tipo_disponivel(nome: str, variante: Variante = COMUM) -> evento.TipoEvento:
     if definicao is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-            detalhe=f"o {variante.nome} não tem o evento {nome!r} do emitente (MOC BP-e 1.00b §3.6)",
+            detalhe=f"o {variante.nome} não tem o evento {nome!r} do emitente ({variante.fonte_dos_eventos})",
         )
     if nome not in variante.eventos and nome not in variante.pendentes:
-        motivo = variante.vedados.get(nome, "não consta da relação de eventos da variante")
+        motivo = variante.fonte_da_recusa(nome)
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"o {variante.nome} não aceita o evento {nome!r}: {motivo}",
@@ -857,7 +857,7 @@ async def registrar_evento(
     async def enviar() -> tuple[evento.ResultadoEvento, bytes | None]:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf_do_documento(documento), "bpe-evento"),
+            chave_sefaz(uf_do_documento(documento), "bpe-evento", ambiente=ambiente, modelo=MODELO),
             lambda: evento.enviar(transporte, url=url, evento_assinado=assinado),
             erros_transitorios=(ErroTransporte,),
         )

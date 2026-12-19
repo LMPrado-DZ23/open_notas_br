@@ -41,7 +41,9 @@ Uso:
     python -m scripts.mutacao --amostra 150 --paralelo 3 --json docs/mutacao/demais.json
     python -m scripts.mutacao --modulo app.x --testes tests/test_x.py  # testes escolhidos à mão
 
-O JSON é gravado a cada módulo, e módulo já medido com o mesmo código e os mesmos testes não é medido de novo.
+O JSON é gravado a cada módulo, e módulo já medido não é medido de novo só se tudo for igual: o código do módulo, os
+testes, o grupo (crítico ou não), o `--limite` (e, sem limite, a medição tem de ter coberto todos os pontos) e este
+próprio `scripts/mutacao.py`. Arquivo de `--amostra` não serve de `--json` para `--grupo`/`--modulo`, nem o contrário.
 """
 
 from __future__ import annotations
@@ -221,6 +223,8 @@ SEM_DECISAO = re.compile(r"(^|/)__init__\.py$|^app/db/models/|^src/notasbr/rotas
 #: Testes por módulo da amostra: os que mais citam o módulo.
 TESTES_POR_MODULO = 5
 #: Sinal de que a máquina falhou, não o teste.
+#: Prazo do baseline, sem mutação.
+PRAZO_BASELINE_S = 1800.0
 _FALHA_DA_MAQUINA = re.compile(
     r"WinError (121|10054|10055|10061)|ConnectionDoesNotExistError|TooManyConnections|CannotConnectNow|"
     r"could not connect to server|MemoryError"
@@ -448,6 +452,9 @@ class Resultado:
     sha256: str = ""
     #: Pontos mutáveis do módulo. Maior que `total` quando `--limite` mediu uma amostra espalhada por ele.
     pontos: int = 0
+    #: `--limite` com que foi medido (`None`: sem limite) e o SHA-256 deste script: outra configuração, outro resultado.
+    limite: int | None = None
+    versao: str = ""
 
     @property
     def taxa(self) -> float:
@@ -462,6 +469,8 @@ class Bancadas:
     """N bancadas de teste: cada uma com o seu banco e o seu índice do Redis, usada por um pytest de cada vez."""
 
     def __init__(self, quantas: int) -> None:
+        if quantas < 1:
+            raise ValueError("é preciso ao menos uma bancada")
         self.quantas = quantas
         self._livres: queue.SimpleQueue[dict[str, str]] = queue.SimpleQueue()
         base = {**os.environ, "PYTHONUTF8": "1", "HYPOTHESIS_PROFILE": "ci"}
@@ -482,6 +491,31 @@ class Bancadas:
             self._livres.put(ambiente)
 
 
+#: `_rodar_testes` devolve isto quando o pytest estoura o prazo: um mutante assim foi notado, mas um baseline assim
+#: só é lento, e não "já falha".
+PRAZO_ESGOTADO = -1000
+
+
+def _uma_rodada(comando: list[str], ambiente: dict[str, str], prazo_s: float) -> tuple[int, bool]:
+    """(código de saída, a saída é de falha da máquina)."""
+    try:
+        feito = subprocess.run(
+            comando,
+            cwd=RAIZ,
+            env=ambiente,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=prazo_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return PRAZO_ESGOTADO, False  # laço infinito ou espera sem fim: o mutante foi notado
+    maquina = feito.returncode != 0 and bool(
+        _FALHA_DA_MAQUINA.search(feito.stdout.decode("utf-8", errors="replace"))
+    )
+    return feito.returncode, maquina
+
+
 def _rodar_testes(testes: list[str], ambiente: dict[str, str], prazo_s: float) -> int:
     comando = [
         sys.executable,
@@ -496,26 +530,32 @@ def _rodar_testes(testes: list[str], ambiente: dict[str, str], prazo_s: float) -
         "-p",
         "scripts.mutacao",
     ]
+    codigo = 0
     for _tentativa in range(3):
-        try:
-            feito = subprocess.run(
-                comando,
-                cwd=RAIZ,
-                env=ambiente,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                timeout=prazo_s,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return -1  # laço infinito ou espera sem fim: o mutante foi notado
-        if feito.returncode == 0 or not _FALHA_DA_MAQUINA.search(
-            feito.stdout.decode("utf-8", errors="replace")
-        ):
-            return feito.returncode
+        codigo, maquina = _uma_rodada(comando, ambiente, prazo_s)
+        if not maquina:
+            return codigo
+    if VAR_MODULO in ambiente:
+        # O mutante pode ser quem provoca a "falha da máquina" (quebrou a conexão ou a alocação): o controle, o mesmo
+        # pytest sem a mutação, diz se a máquina está bem. Se está, o mutante morreu.
+        sem_mutacao = {k: v for k, v in ambiente.items() if k not in (VAR_MODULO, VAR_INDICE)}
+        if _uma_rodada(comando, sem_mutacao, prazo_s) == (0, False):
+            return codigo
     raise SystemExit(
         "a máquina falhou três vezes seguidas (conexão ou memória): meça de novo depois"
     )
+
+
+def _baseline_passa(alvo: str, bancadas: Bancadas, testes: list[str]) -> None:
+    """Os testes sem mutação passam, ou a medição para: prazo estourado e falha dizem coisas diferentes."""
+    codigo = bancadas.rodar(testes, prazo_s=PRAZO_BASELINE_S)
+    if codigo == PRAZO_ESGOTADO:
+        raise SystemExit(
+            f"os testes de {alvo} passaram de {PRAZO_BASELINE_S:.0f} s sem mutação: "
+            "são lentos demais para medir, não necessariamente falham"
+        )
+    if codigo != 0:
+        raise SystemExit(f"os testes de {alvo} já falham sem mutação: corrija antes de medir")
 
 
 def _da_funcao(fonte: str, lista: list[Ponto], funcao: str) -> list[Ponto]:
@@ -523,6 +563,11 @@ def _da_funcao(fonte: str, lista: list[Ponto], funcao: str) -> list[Ponto]:
         if isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef) and no.name == funcao:
             return [p for p in lista if no.lineno <= p.linha <= (no.end_lineno or no.lineno)]
     raise SystemExit(f"função não encontrada: {funcao}")
+
+
+def _versao_do_mutador() -> str:
+    """O próprio `mutacao.py`: mudar a lógica das trocas invalida o que foi medido antes."""
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def _sha(modulo: str) -> str:
@@ -552,8 +597,7 @@ def medir(
         lista = [lista[int(i * passo)] for i in range(limite)]
     bancadas = bancadas or Bancadas(1)
     inicio = time.monotonic()
-    if bancadas.rodar(testes, prazo_s=1800) != 0:
-        raise SystemExit(f"os testes de {alvo} já falham sem mutação: corrija antes de medir")
+    _baseline_passa(alvo, bancadas, testes)
     prazo = max(60.0, (time.monotonic() - inicio) * 5)
 
     def sobrevive(ponto: Ponto) -> bool:
@@ -573,6 +617,8 @@ def medir(
         segundos=round(time.monotonic() - inicio, 1),
         sha256=_sha(modulo),
         pontos=existentes,
+        limite=limite,
+        versao=_versao_do_mutador(),
     )
 
 
@@ -723,8 +769,8 @@ def medir_amostra(quantos: int, bancadas: Bancadas) -> dict[str, Any]:
 
     def original(modulo: str) -> float:
         comeco = time.monotonic()
-        if testes[modulo] and bancadas.rodar(testes[modulo], prazo_s=1800) != 0:
-            raise SystemExit(f"os testes de {modulo} já falham sem mutação: {testes[modulo]}")
+        if testes[modulo]:
+            _baseline_passa(modulo, bancadas, testes[modulo])
         return time.monotonic() - comeco
 
     def sobrevive(item: tuple[str, Ponto]) -> bool:
@@ -776,10 +822,42 @@ def _gravar(destino: Path, dados: Any) -> None:
     )
 
 
-def _ja_medidos(destino: Path | None) -> dict[str, dict[str, Any]]:
+def _ler_json(destino: Path | None) -> Any:
     if destino is None or not destino.is_file():
+        return None
+    return json.loads(destino.read_text(encoding="utf-8"))
+
+
+def _ja_medidos(destino: Path | None) -> dict[str, dict[str, Any]]:
+    dados = _ler_json(destino)
+    if dados is None:
         return {}
-    return {r["modulo"]: r for r in json.loads(destino.read_text(encoding="utf-8"))}
+    if not isinstance(dados, list):
+        raise SystemExit(
+            f"{destino} guarda uma amostra (`--amostra`), não resultados por módulo: use outro arquivo em --json"
+        )
+    return {r["modulo"]: r for r in dados}
+
+
+def _reaproveita(
+    anterior: dict[str, Any], nome: str, testes: list[str], critico: bool, limite: int | None
+) -> bool:
+    """O resultado guardado vale para esta rodada: mesmo código, testes, grupo, limite e mutador, e sem amostra."""
+    return (
+        anterior.get("sha256") == _sha(nome.partition(":")[0])
+        and anterior.get("testes") == testes
+        and anterior.get("critico") == critico
+        and anterior.get("limite") == limite
+        and anterior.get("versao") == _versao_do_mutador()
+        and (limite is not None or anterior.get("total") == anterior.get("pontos"))
+    )
+
+
+def _inteiro_positivo(texto: str) -> int:
+    valor = int(texto)
+    if valor < 1:
+        raise argparse.ArgumentTypeError("precisa ser um inteiro maior que zero")
+    return valor
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -789,14 +867,18 @@ def main(argv: list[str] | None = None) -> int:
     alvo = parser.add_mutually_exclusive_group(required=True)
     alvo.add_argument("--modulo", help="módulo pontilhado, ex.: app.core.transmissao")
     alvo.add_argument("--grupo", choices=["criticos", "resto", "todos"])
-    alvo.add_argument("--amostra", type=int, help="N mutantes sorteados entre os demais módulos")
+    alvo.add_argument(
+        "--amostra", type=_inteiro_positivo, help="N mutantes sorteados entre os demais módulos"
+    )
     parser.add_argument(
         "--testes", nargs="+", help="testes do módulo (padrão: o mapa deste script)"
     )
     parser.add_argument(
-        "--limite", type=int, help="máximo de mutantes por módulo (amostra espalhada)"
+        "--limite", type=_inteiro_positivo, help="máximo de mutantes por módulo (amostra espalhada)"
     )
-    parser.add_argument("--paralelo", type=int, default=1, help="bancadas (bancos) simultâneas")
+    parser.add_argument(
+        "--paralelo", type=_inteiro_positivo, default=1, help="bancadas (bancos) simultâneas"
+    )
     parser.add_argument("--json", type=Path, help="grava o resultado completo e retoma dele")
     args = parser.parse_args(argv)
     bancadas = Bancadas(args.paralelo)
@@ -804,6 +886,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.amostra:
         amostra = medir_amostra(args.amostra, bancadas)
         if args.json:
+            if isinstance(_ler_json(args.json), list):
+                raise SystemExit(
+                    f"{args.json} guarda resultados por módulo: a amostra não o sobrescreve, use outro arquivo"
+                )
             _gravar(args.json, amostra)
         print(json.dumps(amostra, indent=1, ensure_ascii=False))
         return 1 if amostra["taxa"] < META_RESTO else 0
@@ -831,9 +917,8 @@ def main(argv: list[str] | None = None) -> int:
         anterior = guardados.get(nome)
         if (
             anterior
-            and anterior["sha256"] == _sha(nome.partition(":")[0])
-            and anterior["testes"] == testes_do_alvo
             and not args.modulo
+            and _reaproveita(anterior, nome, testes_do_alvo, critico, args.limite)
         ):
             r = Resultado(**{k: anterior[k] for k in Resultado.__dataclass_fields__})
         else:

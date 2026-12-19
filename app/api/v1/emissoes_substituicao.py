@@ -141,6 +141,7 @@ async def substituir_nfse(
         nova = await emitir_com_circuito(
             registro_padrao,
             uf=UF_NACIONAL,
+            ambiente=original.ambiente,
             acao=lambda: substituicao.substituir(
                 db,
                 tenant,

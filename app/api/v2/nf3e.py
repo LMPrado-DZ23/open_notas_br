@@ -149,7 +149,7 @@ def _circuito(ambiente: str, uf: str, operacao: str) -> str:
     return (
         f"simulador:nf3e-{operacao}"
         if ambiente == "simulacao"
-        else chave_sefaz(uf, f"nf3e-{operacao}")
+        else chave_sefaz(uf, f"nf3e-{operacao}", ambiente=ambiente, modelo=str(servico.MODELO))
     )
 
 
@@ -522,7 +522,8 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
     if not proc:
         return ProvaEventoOut()
     inf = ler_xml(proc.encode("utf-8")).find(f"{{{NS}}}retEventoNF3e/{{{NS}}}infEvento")
-    assert inf is not None  # `procEventoNF3e` gravado só depois de validado no XSD
+    if inf is None:
+        return ProvaEventoOut()
 
     def campo(tag: str) -> str | None:
         return (inf.findtext(f"{{{NS}}}{tag}") or "").strip() or None

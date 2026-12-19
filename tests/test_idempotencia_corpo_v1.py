@@ -201,7 +201,7 @@ async def test_circuito_aberto_so_retoma_com_o_mesmo_corpo(
     caminho, corpo, _ = ROTAS[nome]
     autorizador = await _preparar(nome, sessao_db, transporte_falso)
     circuito = registro_padrao.obter(
-        "sefaz:GO:" + ("nfce-autorizacao" if nome == "nfce" else "autorizacao")
+        f"sefaz:GO:homologacao:{'65' if nome == 'nfce' else '55'}:autorizacao"
     )
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()

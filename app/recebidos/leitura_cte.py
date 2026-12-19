@@ -34,6 +34,7 @@ from functools import partial
 
 from lxml import etree
 
+from app.core.erro_seguro import falha_do_xsd
 from app.cte.autorizacao import CSTAT_AUTORIZADA
 from app.cteos.evento_servico import CSTAT_REGISTRADO
 from app.recebidos.conteudo import (
@@ -76,7 +77,9 @@ def validar(xml: bytes) -> etree._Element:
     pasta, arquivo = SCHEMAS[qname.localname]
     xsd = schema(pasta, arquivo)
     if not xsd.validate(elemento):
-        raise DocumentoRecebidoInvalido(f"recusado por {arquivo}: {xsd.error_log.last_error}")
+        raise DocumentoRecebidoInvalido(
+            f"recusado por {arquivo}: {falha_do_xsd(xsd.error_log.last_error)}"
+        )
     return elemento
 
 

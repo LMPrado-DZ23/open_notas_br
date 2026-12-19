@@ -26,6 +26,7 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm, PpmMva
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
@@ -608,8 +609,8 @@ class NFPapelNFGasIn(Estrito):
     CNPJ: Cnpj
     serie: str = Field(min_length=1, max_length=3, pattern=r"^\S(.*\S)?$")
     nNF: str = Field(pattern=r"^[1-9][0-9]{0,8}$")
-    CompetEmis: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
-    CompetApur: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
+    CompetEmis: AnoMes = Field(description="AAAAMM")
+    CompetApur: AnoMes = Field(description="AAAAMM")
     #: 32 bytes em base64 (`xs:base64Binary` de comprimento 32).
     hash115: str | None = Field(
         default=None, min_length=44, max_length=44, pattern=r"^[A-Za-z0-9+/]+=$"
@@ -658,7 +659,7 @@ class TotalNFGasIn(Estrito):
 class FaturaNFGasIn(Estrito):
     """`gFat` (obrigatório no faturamento normal, G167, rejeição 270)."""
 
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     dVencFat: Data
     dApresFat: Data | None = None
     dProxLeitura: Data
@@ -682,7 +683,7 @@ class FaturaNFGasIn(Estrito):
 
 
 class ConsumoNFGasIn(Estrito):
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     uMed: Literal["1"]
     qtdDias: str = Field(pattern=r"^[0-9]{2,4}$")
     medDiaria_dec: str | None = Field(default=None, pattern=MEDIDA)

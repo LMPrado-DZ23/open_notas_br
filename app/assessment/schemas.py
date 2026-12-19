@@ -9,15 +9,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.contrato_v2.tipos import Estrito
+from app.core.competencia import Competencia
 from app.db.models.enums import AmbienteFiscal, ProvedorGuia, StatusApuracao
 
 
-class ApuracaoIn(BaseModel):
+class ApuracaoIn(Estrito):
     """Pedido de consolidação de uma competência."""
 
-    competencia: str = Field(
+    competencia: Competencia = Field(
         ...,
-        pattern=r"^[0-9]{4}-[0-9]{2}$",
         description="AAAA-MM. Só documentos autorizados na competência entram.",
         examples=["2026-11"],
     )
@@ -77,7 +78,7 @@ class FonteAliquotaIbsCbsOut(BaseModel):
     )
 
 
-class AliquotaIbsCbsIn(BaseModel):
+class AliquotaIbsCbsIn(Estrito):
     """Alíquotas de CBS e IBS de um ano sem referência oficial, com o ato que as sustenta."""
 
     model_config = ConfigDict(str_strip_whitespace=True)

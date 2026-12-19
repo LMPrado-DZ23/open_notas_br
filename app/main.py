@@ -251,6 +251,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Falha alto: em produção, sem chave-mestra não há cofre de certificados.
     settings.master_key()
+    settings.master_keys_anteriores()
 
     if settings.is_production and not settings.admin_api_token.strip():
         logger.warning(

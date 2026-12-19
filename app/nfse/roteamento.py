@@ -72,12 +72,9 @@ def _competencia(texto: str | None) -> date | None:
     if not texto or len(texto) != 7 or texto[4] != "-":
         return None
     try:
-        ano, mes = int(texto[:4]), int(texto[5:])
+        return date(int(texto[:4]), int(texto[5:]), 1)
     except ValueError:
         return None
-    if not 1 <= mes <= 12:
-        return None
-    return date(ano, mes, 1)
 
 
 def decidir_rota(

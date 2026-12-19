@@ -294,8 +294,8 @@ async def consolidar(
         # deixaria número e linha digitável presos a uma apuração que não existe mais — e a guia
         # pode já ter sido paga. Cancelar a guia é ação explícita de quem conhece o fato.
         raise ApuracaoComGuia(
-            f"a apuração {competencia}/{provedor.value} já tem guia emitida "
-            f"({apuracao.guia_numero}); cancele a guia antes de reconsolidar"
+            f"a apuração {competencia}/{provedor.value} já tem guia emitida; "
+            "cancele a guia antes de reconsolidar"
         )
     if apuracao is None:
         apuracao = TaxAssessment(tenant_id=tenant_id, competencia=competencia, provedor=provedor)

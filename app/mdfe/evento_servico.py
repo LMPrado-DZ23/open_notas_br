@@ -395,7 +395,9 @@ async def enviar_e_ler(
     try:
         resposta = await executar(
             registro_padrao,
-            "simulador:mdfe-evento" if simulado else chave_sefaz(uf, "mdfe-evento"),
+            "simulador:mdfe-evento"
+            if simulado
+            else chave_sefaz(uf, "mdfe-evento", ambiente=ambiente, modelo="58"),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

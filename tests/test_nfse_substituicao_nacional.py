@@ -641,15 +641,26 @@ class TestPrazo:
         assert resposta.status_code == 201, resposta.text
 
     async def test_dhproc_ilegivel_conta_da_gravacao(
-        self, cliente, sessao_db, tenant, sefin
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
     ) -> None:
+        """`dhProc` legível dá 732 dias em 27/11/2028 (E0050); ilegível, vale `emitido_em` (1/12/2026): 727 dias."""
         original = await _original(cliente, tenant)
+        monkeypatch.setattr(substituicao, "_agora", lambda: datetime(2028, 11, 27, tzinfo=FUSO_BR))
         documento = (await _documentos(sessao_db, original))[0]
+        documento.emitido_em = datetime(2026, 12, 1, tzinfo=UTC)
+        await sessao_db.commit()
+        legivel = await _substituir(cliente, tenant, original, chave="subst-legivel-0001")
+        assert legivel.status_code == 409, legivel.text
+        assert "E0050" in legivel.text
+
+        documento = (await _documentos(sessao_db, original))[0]
+        assert "2026-11-25T13:12:43-03:00" in documento.xml_autorizado
         documento.xml_autorizado = documento.xml_autorizado.replace(
             "2026-11-25T13:12:43-03:00", "ontem"
         )
-        documento.emitido_em = datetime(2026, 12, 1, tzinfo=UTC)
         await sessao_db.commit()
+        documento = (await _documentos(sessao_db, original))[0]
+        assert "<dhProc>ontem</dhProc>" in documento.xml_autorizado
 
         resposta = await _substituir(cliente, tenant, original)
 
@@ -956,9 +967,13 @@ class TestProvaDaTroca:
 
         original = await _original(cliente, tenant)
         enfileirar_real = webhooks.enfileirar
+        pedidos: list[str] = []
+        falhas: list[str] = []
 
         async def falha_na_substituida(sessao, tenant_, *, tipo_evento, **kwargs):
+            pedidos.append(tipo_evento)
             if tipo_evento == "nfse.substituida":
+                falhas.append(tipo_evento)
                 raise RuntimeError("fila fora")
             return await enfileirar_real(sessao, tenant_, tipo_evento=tipo_evento, **kwargs)
 
@@ -966,8 +981,12 @@ class TestProvaDaTroca:
 
         resposta = await _substituir(cliente, tenant, original)
 
+        # O patch pegou: o serviço pediu o webhook da substituída e a falha aconteceu de fato.
+        assert pedidos.count("nfse.substituida") == 1
+        assert falhas == ["nfse.substituida"]
         assert resposta.status_code == 201
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+        assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao"
 
 
 class TestTravaERespostaAtrasada:
@@ -1013,8 +1032,7 @@ class TestTravaERespostaAtrasada:
 
         monkeypatch.setattr(sefin, "emitir", lenta)
         pedido = asyncio.create_task(_substituir(cliente, tenant, original))
-        while not dentro.is_set():
-            await asyncio.sleep(0.01)
+        await _esperar_a_rede(dentro, pedido, liberar)
 
         # Com a substituição parada na rede, a reconciliação da substituta fecha a troca.
         nova = await _substituta_id(original)
@@ -1045,8 +1063,7 @@ class TestTravaERespostaAtrasada:
 
         monkeypatch.setattr(sefin, "emitir", lenta)
         primeira = asyncio.create_task(_substituir(cliente, tenant, original))
-        while not dentro.is_set():
-            await asyncio.sleep(0.01)
+        await _esperar_a_rede(dentro, primeira, liberar)
 
         segunda = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
         liberar.set()
@@ -1054,6 +1071,25 @@ class TestTravaERespostaAtrasada:
         assert segunda.status_code == 409, segunda.text
         assert (await primeira).status_code == 201
         assert len(_dps_enviadas(sefin)) == 2  # a emissão original e uma só substituta
+
+
+async def _esperar_a_rede(
+    dentro: threading.Event,
+    tarefa: asyncio.Task[Any],
+    liberar: threading.Event,
+    prazo_s: float = 15.0,
+) -> None:
+    """Espera a requisição chegar à rede (`dentro`), com prazo: se ela terminar antes ou o prazo vencer, falha."""
+    relogio = asyncio.get_running_loop().time
+    limite = relogio() + prazo_s
+    try:
+        while not dentro.is_set():
+            assert not tarefa.done(), f"a requisição terminou antes de chegar à rede: {tarefa!r}"
+            assert relogio() < limite, f"a requisição não chegou à rede em {prazo_s} s"
+            await asyncio.sleep(0.01)
+    except AssertionError:
+        liberar.set()
+        raise
 
 
 async def _substituta_id(original: str) -> uuid.UUID:
@@ -1190,9 +1226,28 @@ class TestTrocaAConfirmar:
         assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao_nao_ocorreu"
         consulta = await cliente.get(f"/v1/emissoes/{original}", headers=cabecalho(tenant))
         assert consulta.json()["substituicao"]["situacao"] == "nao_substituida"
+        # A primeira substituta segue como nota autorizada independente: a SEFIN a devolveu sem `subst/chSubstda`.
+        assert (await _fatura(sessao_db, substituta)).status is StatusFatura.AUTORIZADA
+        (documento_da_primeira,) = await _documentos(sessao_db, substituta)
+        assert "chSubstda" not in documento_da_primeira.xml_autorizado
+        assert not [
+            e for e in await _eventos(sessao_db, substituta) if e.tipo.startswith("substituicao")
+        ]
+        negada = (await _eventos(sessao_db, original))[-1]
+        assert negada.requisicao["substituta_invoice_id"] == substituta
         liberada = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
         assert liberada.status_code == 201, liberada.text
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+        # Só a segunda substituta tomou o lugar da original: duas notas não reivindicam a mesma troca.
+        segunda = liberada.json()["invoice_id"]
+        assert segunda != substituta
+        trocas = [
+            e.requisicao["substituta_invoice_id"]
+            for e in await _eventos(sessao_db, original)
+            if e.tipo == "substituicao"
+        ]
+        assert trocas == [segunda]
+        assert (await _fatura(sessao_db, substituta)).status is StatusFatura.AUTORIZADA
 
     async def test_reconciliacao_inconclusiva_mantem_o_bloqueio(
         self, cliente, sessao_db, tenant, sefin, monkeypatch
@@ -1230,8 +1285,7 @@ class TestTrocaAConfirmar:
         primeira = asyncio.create_task(
             cliente.post(f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant))
         )
-        while not dentro.is_set():
-            await asyncio.sleep(0.01)
+        await _esperar_a_rede(dentro, primeira, liberar)
         monkeypatch.setattr(sefin, "consultar_evento", consultar_real)
         segunda = await cliente.post(
             f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
@@ -1273,8 +1327,7 @@ class TestTrocaAConfirmar:
         primeira = asyncio.create_task(
             cliente.post(f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant))
         )
-        while not dentro.is_set():
-            await asyncio.sleep(0.01)
+        await _esperar_a_rede(dentro, primeira, liberar)
         monkeypatch.setattr(sefin, "consultar_evento", lambda *_a, **_k: None)
         segunda = await cliente.post(
             f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
@@ -1508,3 +1561,35 @@ class TestVinculoComDuasTentativas:
             b,
             "a_confirmar",
         )
+
+
+class TestEsperaDaRede:
+    async def test_requisicao_que_termina_antes_de_chegar_a_rede_falha_na_hora(self) -> None:
+        async def termina() -> str:
+            return "409"
+
+        tarefa = asyncio.create_task(termina())
+        dentro, liberar = threading.Event(), threading.Event()
+        with pytest.raises(AssertionError, match="terminou antes de chegar à rede"):
+            await _esperar_a_rede(dentro, tarefa, liberar)
+        assert liberar.is_set()
+
+    async def test_requisicao_que_nao_chega_a_rede_no_prazo_falha(self) -> None:
+        tarefa = asyncio.create_task(asyncio.sleep(30))
+        dentro, liberar = threading.Event(), threading.Event()
+        try:
+            with pytest.raises(AssertionError, match=r"não chegou à rede em 0\.05 s"):
+                await _esperar_a_rede(dentro, tarefa, liberar, prazo_s=0.05)
+        finally:
+            tarefa.cancel()
+        assert liberar.is_set()
+
+    async def test_requisicao_que_chega_a_rede_segue_sem_liberar(self) -> None:
+        tarefa = asyncio.create_task(asyncio.sleep(30))
+        dentro, liberar = threading.Event(), threading.Event()
+        asyncio.get_running_loop().call_later(0.03, dentro.set)
+        try:
+            await _esperar_a_rede(dentro, tarefa, liberar)
+        finally:
+            tarefa.cancel()
+        assert not liberar.is_set()

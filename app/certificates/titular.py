@@ -20,7 +20,7 @@ como ir para banco, log ou resposta.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from cryptography import x509
@@ -42,8 +42,8 @@ _INICIO_CPF, _FIM_CPF = 8, 19
 @dataclass(frozen=True)
 class Titular:
     tipo: Literal["CNPJ", "CPF"]
-    #: Só dígitos (CPF) ou as 14 posições do CNPJ, inclusive alfanumérico.
-    documento: str
+    #: Só dígitos (CPF) ou as 14 posições do CNPJ, inclusive alfanumérico. Fora do `repr`: o CPF é dado pessoal.
+    documento: str = field(repr=False)
 
 
 def _texto_do_other_name(valor: bytes) -> str | None:

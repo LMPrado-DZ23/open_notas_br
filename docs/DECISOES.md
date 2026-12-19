@@ -1570,6 +1570,27 @@ repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
   usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
   NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.
 
+## 2026-12-19 — Gates de apoio: o que conta como teste, e quando a medição de mutação se reaproveita
+
+Correção dos achados médios do lote C (ferramental e testes fracos). Decisões que mudam o que um gate aceita:
+
+- **Mapa ONB (`scripts/gerar_mapa_onb.py`).** Requisito `atendido` só conta com teste de verdade: função `test*`
+  coletável pelo pytest (módulo ou classe `Test*` sem `__init__`), não pulada (`skip`, `skipif`, `xfail`, `pytestmark`,
+  `pytest.skip()` direto no corpo) e com corpo, que traga o id **no nome** (`test_onb_031_...`) ou em **literal de
+  texto** do código. Comentário, docstring, cabeçalho de módulo e auxiliar que não é teste não contam. Id inexistente no
+  registro continua sendo apontado em qualquer lugar. Consequência: 11 ids que estavam `atendido` só tinham citação em
+  docstring ou comentário (010, 011, 012, 015, 072, 111, 210, 220, 221, 222 e 224) e passaram a `parcial`, com a nota
+  dizendo isso. Não é regressão de código: é lacuna que o gate antigo escondia. Voltam a `atendido` quando o teste que já
+  os cobre passar a citar o id no nome ou em literal.
+- **Retomada da mutação (`scripts/mutacao.py`).** O resultado guardado só é reaproveitado com mesmo código do módulo,
+  mesmos testes, mesmo grupo (crítico ou não), mesmo `--limite` (sem limite, só se a medição cobriu todos os pontos) e
+  o mesmo `scripts/mutacao.py` (SHA-256). Registro antigo, sem `limite` e `versao`, é medido de novo. Falha de conexão
+  ou memória repetida em três rodadas só aborta a medição se o controle (o mesmo pytest sem a mutação) também falhar;
+  se o controle passa, o mutante é quem a provoca e conta como morto. Baseline que estoura o prazo não é mais dito
+  "já falha".
+- **Carga multi-instância.** `authorized` sem prova gravada não explica a lacuna do próprio número: fica em
+  `lacunas_sem_explicacao`, à vista, em vez de sair como "documento authorized".
+
 ## 2026-12-19 — Incidente: teste montou o cliente real da SEFIN; duas travas contra rede real nos testes
 
 **O que aconteceu.** Em 2026-12-18, entre 17h e 21h (horário de Brasília), durante a correção de `GET /v2/pendentes`,
@@ -1832,3 +1853,109 @@ O que o emissor faz na nacional: **a substituição não resolve**, porque a sub
 E0064). O caminho é cancelar, no prazo e nas condições do município (E0822), e emitir de novo com `data_competencia`; fora
 do prazo, é com a prefeitura. Na municipal, o leiaute não impede a substituta com outra competência; vale a regra do
 município. Até lá, a apuração conta a nota no mês da fatura, e não no do documento.
+
+## 2026-12-19 — Corpo de entrada fechado, circuito por endereço e trava nas consultas de produção
+
+Triagem dos achados médios (lista A): M212, M526, M302, M180, M538 e M543.
+
+- **Campo desconhecido é 422 em todo corpo da API** (v1 e v2, aninhados inclusive), com o caminho do campo e sem o
+  valor. Os modelos herdam de `app.contrato_v2.tipos.Estrito`; `tests/test_entrada_inventario.py` percorre os corpos das
+  rotas e reprova modelo aberto e campo de conteúdo livre sem motivo nomeado. Os `dados` de evento do BP-e, da NF-e/NFC-e
+  e da DC-e recusam nome que o tipo não usa. Modelos de resposta continuam abertos.
+- **A chave do circuito é a do endereço**: `sefaz:<UF>:<ambiente>:<modelo>:<serviço>`, com `ambiente` e `modelo`
+  obrigatórios na assinatura. Homologação fora do ar não abre a produção, nem um modelo o do outro. O CT-e OS divide com
+  o CT-e a consulta, o status e o evento, que têm a mesma URL na tabela oficial. Muda o nome em
+  `/v1/health/circuitos`, na métrica `opennotas_circuito_estado` e em `servico` do aviso `servico.degradado`.
+- **A cota de emissão continua por tenant e consumidor, sem o ambiente**: ela mede a carga que o cliente põe no serviço,
+  não a saúde de um endereço; separar dobraria o limite publicado. A janela é de um minuto.
+- **Consulta de produção que não parte de um documento do tenant** (status do serviço, distribuição DF-e da NF-e e do
+  MDF-e, MDF-e não encerrados) exige o modelo habilitado e o escopo `producao`, como no `/v2`. A consulta de um documento
+  segue com o escopo de emissão, agora também em `GET /v1/transportes/consulta`.
+- **A mensagem do validador XSD sai sem o valor recusado** (`app.core.erro_seguro.falha_do_xsd`): elemento, regra e linha.
+  Pendência: o XSD ABRASF 2.04 da NFS-e municipal (`app/nfse/abrasf204/esquema.py`) ainda cita o valor.
+- **Exceção da UB95a-20 e da UB100-10** (NT 2025.002-RTC v1.61): pede NF-e ou NFC-e referenciada no cabeçalho com emissão
+  anterior a 2027. O ano sai do `AAMM` da chave; complementar ou devolução sem essa referência é recusada antes do envio.
+- **IBS/CBS do item em `app.nfe.reforma`** arredonda o empate para o par (ADR-017), como o contrato v2 confere.
+
+## 2026-12-19 — Achados médios do motor comum: o que mudou e o que ficou como está
+
+**Trilha do certificado (M156, M483).** A falha ao abrir o A1 (envelope ilegível, vencido, cadeia recusada) é gravada em
+`certificado_usos` em transação própria: na da requisição, o rollback da resposta de erro a desfazia. O uso com sucesso
+na assinatura continua na transação da operação. `registrar_a_parte` confere se a transação de quem chama já segura a
+cabeça da cadeia (pela trava de tabela em `pg_locks`); se segura, o evento entra nela, porque a segunda conexão esperaria
+por quem espera por ela, e o PostgreSQL não vê esse impasse. Nesse caso o evento cai junto se a operação desfizer; o
+aviso `certificado_revogacao_indeterminada` no log fica de todo modo.
+
+**Rotação da chave-mestra e a trilha (M176).** O cálculo do HMAC não mudou. `auditoria_cadeia.verificar` aceita as chaves
+anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. O script e a rota
+`GET /v1/admin/auditoria/integridade` as leem de `MASTER_ENCRYPTION_KEYS_ANTERIORES`; elas não abrem cofre nem assinam.
+
+**DNS rebinding (M170).** Webhook e LCR conectam no endereço que acabaram de validar (`transporte_de_saida`), com o nome
+do destino no `Host` e no SNI. Com proxy de saída no ambiente, quem resolve e conecta é o proxy, e o endereço não é
+fixado.
+
+**Decidido não corrigir:**
+
+- **M175, tipos que a forma canônica não distingue** (`"1"` e `1` no `detalhe`). `auditoria.registrar` grava todo valor do
+  `detalhe` como texto, e a colisão só existe entre um texto e o valor cujo JSON é esse mesmo texto: a troca não muda o
+  que a trilha diz. Corrigir pede uma versão 2 da forma canônica e manter as duas para sempre.
+- **M068, `CHECK` em `integra_contador_operacoes.situacao` e `ambiente`.** Só o serviço escreve as colunas, com valores
+  fixos no código, e `ambiente` é `Literal` no contrato. A migration seria só para isso.
+- **M083, `consulta_municipal` importa `_ambiente` e `_cpf_cnpj` de `emissao_municipal`.** Sem efeito em execução, e é o
+  que os módulos de `app/nfse` fazem entre si; renomear mexeria em arquivos de três lotes abertos.
+
+## 2026-12-19 — Rotação da chave-mestra alcança todo segredo selado
+
+**Defeito.** `scripts/rotacionar_chave_mestra.py` tinha a própria lista de tabelas e a própria cópia do contexto (AAD).
+Com segredo de webhook configurado pelo serviço, abortava, porque o contexto divergia. Sem ele, terminava com sucesso e
+deixava ilegíveis CSC, CSRT, Integra Contador (credencial e token do procurador), webhook do consumidor e segredo de
+webhook anterior: a verificação percorria a mesma lista incompleta.
+
+- **Inventário único** em `app/segredos_selados.py`, com o AAD da função que o serviço usa ao selar. Dois testes o
+  mantêm completo: um percorre `Base.metadata`, outro as chamadas de selagem em `app/`.
+- **Escrita travada** (`SHARE ROW EXCLUSIVE`) durante a rotação. A trava não alcança o serviço que segue no ar com a
+  chave antiga e grava depois do commit: para isso a rotação pode rodar de novo, e `--conferir` acusa.
+- **`updated_at` não muda**: o CSRT em uso é o último gravado, e re-selar todos ao mesmo tempo trocaria a escolha.
+- **Segredo de `POST /v1/tenants` com `webhook_url`** era selado no contexto do tenant, sem o propósito, e a entrega nunca
+  o abria. Passa a ser selado no contexto certo; o gravado antes abre quando tem a forma do segredo gerado, e a rotação
+  o converte.
+- **Quem rodou a versão antiga**: a chave antiga ainda abre o que ficou para trás (`docs/OPERACAO.md` §5.2).
+
+**Lote municipal com A1 que não abre para o mTLS.** Nada saiu: o lote vai a `rejeitado` com "nada foi enviado ao
+município" e as faturas a `erro`, e o cliente recebe o erro de certificado. Estado novo pediria migration só para isso. A
+mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
+
+**Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
+`dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
+
+## 2026-12-19 — Trilha à parte com pool próprio, proxy por URL e número de RPS sem uso
+
+**A trilha à parte tem um pool só dela** (`app/db/trilha.py`, `DB_TRILHA_POOL_SIZE`, 5). Toda transmissão grava o uso do
+A1 em transação própria com a da requisição aberta. No mesmo pool, com todas as conexões na mão de quem esperava pela
+segunda, ninguém andava até os 30 s do `pool_timeout`.
+
+- **Não troca um limite por outro**: a espera tem um sentido só. A requisição espera pela trilha, e a trilha não pede
+  conexão às requisições; cada gravação segura a dela por um `INSERT` e o `COMMIT`, então a fila anda. O que ela pode
+  esperar de uma requisição é a cabeça da cadeia de auditoria, com teto de 5 s (`lock_timeout`), igual ao do pool.
+- **O teto que existe está à vista**: 35 conexões por processo no padrão, contra 30 antes. Uma conexão avulsa por
+  gravação (`NullPool`) não teria fila, mas somaria até 30 ao processo e o limite viraria o `max_connections`.
+- **Sem conseguir gravar**: `503 TRILHA_INDISPONIVEL`, `retryable`, antes de entregar o certificado: nada é transmitido sem
+  registro. Quando o que se registra é uma falha de abertura, o erro original segue e o log
+  `certificado_uso_nao_registrado` fica no lugar da linha.
+
+**Proxy de saída decidido por URL.** A fixação do endereço (webhook e LCR) só cai quando o `httpx` mandaria aquela URL por
+proxy. A conta usa as funções internas dele (`get_environment_proxies`, `URLPattern`): uma cópia da regra envelheceria. Um
+teste compara com o cliente instalado. O `httpx` também lê o registro do Windows, pela mesma `getproxies`.
+
+**Rotação da chave-mestra em `EXCLUSIVE`.** `SHARE ROW EXCLUSIVE` deixava passar o `SELECT ... FOR UPDATE`: quem travava a
+linha para gravar depois entrava em impasse com a re-selagem. A leitura comum continua.
+
+**Número de RPS de envio que não saiu fica sem uso.** Vale para a emissão unitária, a substituição e o lote. O manual ABRASF
+2.04 (seção 4, p. 7) pede numeração "sequencial crescente"; a tabela oficial de erros recusa o RPS repetido (E10) e não
+tem erro para o que falta. Devolver o número só daria certo sem outra reserva no meio, e deixaria o mesmo número em dois RPS
+assinados e gravados. O evento `erro_local` traz o RPS e diz que o número não será reutilizado: é onde está a justificativa
+da lacuna, se o município a pedir.
+
+**`chave_fora_da_ordem`** na conferência da trilha: o elo confere com uma das chaves informadas, mas depois de outra mais
+nova. Continua reprovando, porque pode ser ordem errada ou assinatura com a chave velha. Elo adulterado sai com o motivo da
+adulteração, mesmo com a ordem errada.

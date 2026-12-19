@@ -346,16 +346,17 @@ async def test_nfe_e_nfce_destinatario_com_letra_e_dv_errado_recusa_antes_de_gas
 
 
 async def test_nfse_nacional_tomador_com_letra_e_dv_errado_recusa_sem_emitir(
-    cliente, app_teste
+    cliente, app_teste, sessao_db
 ) -> None:
     from app.core.config import Settings, get_settings
+    from app.db.models.invoice import Invoice
 
     app_teste.dependency_overrides[get_settings] = lambda: Settings(
         environment="test", nfse_adapter="mock"
     )
     try:
         cab = (await _tenant_alfa(cliente))["cabecalho"]
-        await cliente.put(
+        configuracao = await cliente.put(
             "/v1/me/config-fiscal",
             json={
                 "municipio_ibge": "3550308",
@@ -368,17 +369,38 @@ async def test_nfse_nacional_tomador_com_letra_e_dv_errado_recusa_sem_emitir(
             },
             headers=cab,
         )
-        resposta = await cliente.post(
-            "/v1/emissoes",
-            json={
+        assert configuracao.status_code in (200, 204), configuracao.text
+
+        def corpo(documento: str) -> dict:
+            return {
                 "valor": "100.00",
                 "descricao": "Consultoria em integracao fiscal",
                 "municipio_ibge": "3550308",
-                "tomador_documento": DESTINATARIO_DV_ERRADO,
-                "tomador_nome": "Tomador com DV errado",
-            },
+                "tomador_documento": documento,
+                "tomador_nome": "Tomador do teste",
+            }
+
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json=corpo(DESTINATARIO_DV_ERRADO),
             headers={**cab, "Idempotency-Key": "nfse-dv-errado-0001"},
         )
         assert resposta.status_code == 422, resposta.text
+        # O 422 é do dígito verificador do tomador, não de configuração faltando, e nada foi gravado nem enviado.
+        (erro,) = resposta.json()["errors"]
+        assert erro["loc"] == ["body", "tomador_documento"]
+        assert "dígito verificador não confere" in erro["msg"]
+        assert DESTINATARIO_DV_ERRADO not in resposta.text
+        assert await _nada_gravado(sessao_db)
+        assert await sessao_db.scalar(select(func.count()).select_from(Invoice)) == 0
+
+        # Controle: com o documento certo, a mesma configuração e o mesmo pedido emitem.
+        controle = await cliente.post(
+            "/v1/emissoes",
+            json=corpo(DESTINATARIO_NA_ENTRADA),
+            headers={**cab, "Idempotency-Key": "nfse-dv-certo-0001"},
+        )
+        assert controle.status_code in (200, 201), controle.text
+        assert await sessao_db.scalar(select(func.count()).select_from(Invoice)) == 1
     finally:
         app_teste.dependency_overrides.pop(get_settings, None)

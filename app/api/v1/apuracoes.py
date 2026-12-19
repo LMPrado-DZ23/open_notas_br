@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +31,8 @@ from app.assessment.service import (
     ErroDeApuracao,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.simulacao import exigir_simulacao_fiscal_habilitada
+from app.core.config import Settings, get_settings
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada, simulacao_fiscal_permitida
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -44,7 +46,16 @@ def _valor(total: Decimal | None) -> str | None:
     return None if total is None else str(Decimal(total).quantize(Decimal("0.01")))
 
 
-def _saida(apuracao) -> ApuracaoOut:
+def mostrar_guia_simulada(settings: Annotated[Settings, Depends(get_settings)]) -> bool:
+    """Toda guia gravada é sintética: onde a simulação não vale, a que já existir (gravada antes da trava, ou em banco
+    trazido de um ambiente de simulação) não sai em leitura nenhuma."""
+    return simulacao_fiscal_permitida(settings)
+
+
+MostrarGuia = Annotated[bool, Depends(mostrar_guia_simulada)]
+
+
+def _saida(apuracao, *, mostrar_guia: bool) -> ApuracaoOut:
     return ApuracaoOut(
         id=apuracao.id,
         competencia=apuracao.competencia,
@@ -57,9 +68,9 @@ def _saida(apuracao) -> ApuracaoOut:
         quantidade_documentos=apuracao.quantidade_documentos,
         pendencias=service.pendencias_de(apuracao),
         fonte_aliquota_ibscbs=(apuracao.payload or {}).get("fonte_aliquota_ibscbs"),
-        guia_numero=apuracao.guia_numero,
-        vencimento=apuracao.vencimento,
-        linha_digitavel=apuracao.linha_digitavel,
+        guia_numero=apuracao.guia_numero if mostrar_guia else None,
+        vencimento=apuracao.vencimento if mostrar_guia else None,
+        linha_digitavel=apuracao.linha_digitavel if mostrar_guia else None,
         erro=apuracao.erro,
         created_at=apuracao.created_at,
         updated_at=apuracao.updated_at,
@@ -86,6 +97,8 @@ async def consolidar(
     dados: ApuracaoIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    *,
+    mostrar_guia: MostrarGuia,
 ) -> ApuracaoOut:
     try:
         apuracao = await service.consolidar(
@@ -104,7 +117,7 @@ async def consolidar(
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     await db.refresh(apuracao)
-    return _saida(apuracao)
+    return _saida(apuracao, mostrar_guia=mostrar_guia)
 
 
 @router.get(
@@ -117,9 +130,11 @@ async def listar(
     deslocamento: int = Query(default=0, ge=0),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    *,
+    mostrar_guia: MostrarGuia,
 ) -> list[ApuracaoOut]:
     apuracoes = await service.listar(db, tenant.id, limite=limite, deslocamento=deslocamento)
-    return [_saida(a) for a in apuracoes]
+    return [_saida(a, mostrar_guia=mostrar_guia) for a in apuracoes]
 
 
 @router.get(
@@ -131,14 +146,19 @@ async def detalhar(
     apuracao_id: uuid.UUID,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    *,
+    mostrar_guia: MostrarGuia,
 ) -> ApuracaoDetalheOut:
     try:
         apuracao = await service.por_id(db, tenant.id, apuracao_id)
     except ErroDeApuracao as exc:
         raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
 
-    base = _saida(apuracao)
-    return ApuracaoDetalheOut(**base.model_dump(), payload=apuracao.payload)
+    base = _saida(apuracao, mostrar_guia=mostrar_guia)
+    payload = apuracao.payload
+    if payload is not None and not mostrar_guia:
+        payload = {chave: valor for chave, valor in payload.items() if chave != "guia"}
+    return ApuracaoDetalheOut(**base.model_dump(), payload=payload)
 
 
 @router.post(

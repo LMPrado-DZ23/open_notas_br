@@ -12,13 +12,14 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_eventos import EventoOut, ProtocoloEvento, _ambiente
+from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
@@ -36,7 +37,7 @@ Chave = Annotated[
 ]
 
 
-class DesacordoIn(BaseModel):
+class DesacordoIn(Estrito):
     observacao: str = Field(
         min_length=15,
         max_length=255,
@@ -45,7 +46,7 @@ class DesacordoIn(BaseModel):
     ambiente: str | None = _ambiente()
 
 
-class CancelamentoDesacordoIn(BaseModel):
+class CancelamentoDesacordoIn(Estrito):
     protocolo_desacordo: ProtocoloEvento = Field(
         description=(
             "protocolo do desacordo a cancelar, como devolvido por POST .../desacordo; tem de ser de "

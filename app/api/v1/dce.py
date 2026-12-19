@@ -45,6 +45,7 @@ from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.core.transmissao import (
+    RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
@@ -401,6 +402,7 @@ async def emitir_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="sem resposta válida do autorizador; consulte a chave antes de reenviar",
+            chave=chave,
             pode_ter_sido_processada=True,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
@@ -422,7 +424,11 @@ async def emitir_dce(
     "/status",
     response_model=StatusDCeOut,
     summary="Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no banco)",
-    responses={502: {"description": "SOAP Fault"}, 504: {"description": "Sem resposta"}},
+    responses={
+        **RESPOSTA_SEM_PRODUCAO,
+        502: {"description": "SOAP Fault"},
+        504: {"description": "Sem resposta"},
+    },
 )
 async def status_dce(
     uf: str = Query(min_length=2, max_length=2, description="sigla da UF consultada (cUF)"),
@@ -432,6 +438,7 @@ async def status_dce(
 ) -> StatusDCeOut:
     exigir_escopo_de_transmissao(tenant)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente)
+    exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
@@ -46,7 +47,7 @@ MUNICIPIO_EXTERIOR = "9999999"
 UF_EXTERIOR = "99"
 
 
-class CancelamentoMDFeIn(BaseModel):
+class CancelamentoMDFeIn(Estrito):
     justificativa: str = Field(
         min_length=construtor.JUSTIFICATIVA_MIN,
         max_length=construtor.JUSTIFICATIVA_MAX,
@@ -57,7 +58,7 @@ class CancelamentoMDFeIn(BaseModel):
         return construtor.Cancelamento(justificativa=self.justificativa)
 
 
-class EncerramentoMDFeIn(BaseModel):
+class EncerramentoMDFeIn(Estrito):
     municipio_ibge: str = Field(
         pattern=MUNICIPIO,
         description=(
@@ -77,7 +78,7 @@ class EncerramentoMDFeIn(BaseModel):
         )
 
 
-class CondutorMDFeIn(BaseModel):
+class CondutorMDFeIn(Estrito):
     nome: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
     cpf: str = Field(pattern=f"^{construtor.PADRAO_CPF}$", description="CPF com 11 dígitos")
 
@@ -85,13 +86,13 @@ class CondutorMDFeIn(BaseModel):
         return construtor.InclusaoCondutor(nome=self.nome, cpf=self.cpf)
 
 
-class DocumentoDFeIn(BaseModel):
+class DocumentoDFeIn(Estrito):
     municipio_descarga_ibge: str = Field(pattern=MUNICIPIO)
     municipio_descarga: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
     chave_nfe: ChaveDeAcesso = Field(description="chave de acesso da NF-e (44 posições)")
 
 
-class InclusaoDFeMDFeIn(BaseModel):
+class InclusaoDFeMDFeIn(Estrito):
     municipio_carregamento_ibge: str = Field(pattern=MUNICIPIO)
     municipio_carregamento: str = Field(
         min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX
@@ -119,7 +120,7 @@ class PagamentoDaOperacaoIn(PagamentoIn):
     alto_desempenho: Literal[False] = False
 
 
-class PagamentoOperacaoMDFeIn(BaseModel):
+class PagamentoOperacaoMDFeIn(Estrito):
     quantidade_viagens: int = Field(
         ge=1,
         le=99999,
@@ -138,7 +139,7 @@ class PagamentoOperacaoMDFeIn(BaseModel):
         )
 
 
-class AlteracaoPagamentoMDFeIn(BaseModel):
+class AlteracaoPagamentoMDFeIn(Estrito):
     pagamento: PagamentoDaOperacaoIn = Field(
         description="infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
     )
@@ -147,7 +148,7 @@ class AlteracaoPagamentoMDFeIn(BaseModel):
         return construtor.AlteracaoPagamento(pagamento=self.pagamento.para_dominio())
 
 
-class ConfirmacaoServicoMDFeIn(BaseModel):
+class ConfirmacaoServicoMDFeIn(Estrito):
     ambiente: str | None = Field(
         default=None,
         pattern="^(homologacao|producao)$",

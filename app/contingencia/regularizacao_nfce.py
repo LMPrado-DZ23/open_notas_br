@@ -271,7 +271,7 @@ async def _uma(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, perfil.circuito),
+            chave_sefaz(uf, perfil.circuito, ambiente=ambiente, modelo=MODELO),
             lambda: perfil.enviar(transporte, url, assinado),
             erros_transitorios=(ErroTransporte,),
         )

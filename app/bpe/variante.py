@@ -30,12 +30,18 @@ class Variante:
     xsd_proc: str | None
     #: Eventos do registro (`app.bpe.evento.TIPOS`, pelo nome) que a fonte permite.
     eventos: frozenset[str]
+    #: Onde a fonte relaciona os eventos da variante.
+    fonte_dos_eventos: str
     #: Eventos que a fonte veda: nome -> trecho da fonte (422).
     vedados: dict[str, str] = field(default_factory=dict)
     #: Eventos que a fonte não resolve: nome -> pendência (409).
     pendentes: dict[str, str] = field(default_factory=dict)
     #: A variante tem QR Code (`infBPeSupl/qrCodBPe`) e, na contingência, o `sign`.
     qrcode: bool = True
+
+    def fonte_da_recusa(self, evento: str) -> str:
+        """O trecho que veda o evento à variante ou, sem um próprio, a relação de eventos dela."""
+        return self.vedados.get(evento, self.fonte_dos_eventos)
 
     def montar_proc(self, bpe_assinado: bytes, protocolo_xml: bytes) -> bytes:
         """Documento processado. Sem XSD de processado publicado, a prova é o `protBPe` do autorizador."""
@@ -70,6 +76,7 @@ COMUM = Variante(
             "cancelamento_confirmacao_embarque",
         }
     ),
+    fonte_dos_eventos="MOC BP-e 1.00b §3.6",
 )
 TM = Variante(
     slug="bpe-tm",
@@ -81,6 +88,7 @@ TM = Variante(
     raiz_proc="bpeTMProc",
     xsd_proc="procBPeTM_v1.00.xsd",
     eventos=frozenset({"cancelamento", "vinculacao_pagamento", "cancelamento_vinculacao"}),
+    fonte_dos_eventos=f"{_NT_TM} §3, regra I20a",
     vedados={
         "nao_embarque": f"{_NT_TM} §3, regra I20a (rejeição 703): o TM não aceita não embarque",
         "excesso_bagagem": f"{_NT_TM} §3, regra I20a (rejeição 703): o TM não aceita excesso de bagagem",
@@ -118,6 +126,7 @@ TA = Variante(
             "cancelamento_confirmacao_embarque",
         }
     ),
+    fonte_dos_eventos=f"{_NT_TA} §2.6",
     vedados={
         "alteracao_poltrona": f"{_NT_TA} §2.6: o 110116 não consta da relação de eventos do TA",
         "excesso_bagagem": f"{_NT_TA} §2.6: o 110117 não consta da relação de eventos do TA",

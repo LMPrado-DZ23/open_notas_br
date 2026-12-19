@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from app.core.ufs import siglas
 
@@ -188,9 +188,16 @@ def regra(uf: str) -> RegraQrUf:
         raise QrCodeRecusado(f"UF {uf!r} desconhecida: sem regra de QR Code") from exc
 
 
+def _partes(url: str) -> SplitResult:
+    try:
+        return urlsplit(url)
+    except ValueError as exc:
+        raise QrCodeRecusado("URL do QR Code malformada (host ou colchetes inválidos)") from exc
+
+
 def _base(url: str) -> str:
     """URL sem a query (`?p=`), sem o `?` e sem a barra final: é o endereço que a fonte publica."""
-    partes = urlsplit(url)
+    partes = _partes(url)
     return f"{partes.scheme}://{partes.netloc}{partes.path}".rstrip("/")
 
 
@@ -235,7 +242,7 @@ def _url_qrcode(linha: RegraQrUf, tp_amb: str, pedida: str | None, hoje: date) -
                 f"sem URL do QR Code utilizável para {linha.uf} (tpAmb {tp_amb}): "
                 f"{linha.motivos.get(tp_amb, 'linha ausente')}; informe url_qrcode"
             )
-        partes = urlsplit(pedida)
+        partes = _partes(pedida)
         if partes.scheme not in {"http", "https"} or not partes.hostname:
             raise QrCodeRecusado(
                 f"URL do QR Code de {linha.uf} (tpAmb {tp_amb}) precisa ser http ou https com host"

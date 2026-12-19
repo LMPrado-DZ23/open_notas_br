@@ -224,6 +224,75 @@ class TestCabecalhosDaOperacao:
         assert cabecalhos["X-Tenant"]["value"] == "a"
         assert cabecalhos["X-Opcional"] == {"key": "X-Opcional", "value": "", "disabled": True}
 
+    def test_cabecalho_declarado_no_caminho_entra_e_o_da_operacao_prevalece(self) -> None:
+        contrato = {
+            "paths": {
+                "/v9/novo": {
+                    "parameters": [
+                        {"name": "X-Do-Caminho", "in": "header", "schema": {"type": "string"}},
+                        {"$ref": "#/components/parameters/Tenant"},
+                        {
+                            "name": "X-Dos-Dois",
+                            "in": "header",
+                            "description": "do caminho",
+                            "schema": {"type": "string"},
+                        },
+                        {"name": "filtro", "in": "query", "schema": {"type": "string"}},
+                        {"name": "X-Misto", "in": "header", "schema": {"type": "string"}},
+                    ],
+                    "post": {
+                        "tags": ["novo"],
+                        "parameters": [
+                            {
+                                "name": "X-Dos-Dois",
+                                "in": "header",
+                                "required": True,
+                                "description": "da operação",
+                                "schema": {"type": "string", "example": "op"},
+                            },
+                            # Mesmo nome, `in` diferente: não é o mesmo parâmetro, o cabeçalho do caminho fica.
+                            {"name": "X-Misto", "in": "query", "schema": {"type": "string"}},
+                            # O `$ref` do caminho e este são o mesmo (`X-Tenant`, header): vale o da operação.
+                            {
+                                "name": "X-Tenant",
+                                "in": "header",
+                                "required": True,
+                                "schema": {"type": "string", "enum": ["b"]},
+                            },
+                        ],
+                    },
+                    "get": {"tags": ["novo"]},
+                }
+            },
+            "components": {
+                "parameters": {
+                    "Tenant": {
+                        "name": "X-Tenant",
+                        "in": "header",
+                        "required": True,
+                        "schema": {"type": "string", "enum": ["a"]},
+                    }
+                }
+            },
+        }
+        itens = {
+            i["request"]["method"]: i for i in gerar_postman.construir(contrato)["item"][0]["item"]
+        }
+        post = {c["key"]: c for c in itens["POST"]["request"]["header"]}
+        assert post["X-Do-Caminho"] == {"key": "X-Do-Caminho", "value": "", "disabled": True}
+        assert post["X-Tenant"]["value"] == "b"
+        assert post["X-Misto"] == {"key": "X-Misto", "value": "", "disabled": True}
+        assert post["X-Dos-Dois"]["description"] == "da operação"
+        assert post["X-Dos-Dois"]["value"] == "op" and not post["X-Dos-Dois"].get("disabled")
+        assert "filtro" not in post
+        chaves = [c["key"] for c in itens["POST"]["request"]["header"]]
+        assert (
+            chaves.count("X-Dos-Dois") == chaves.count("X-Tenant") == chaves.count("X-Misto") == 1
+        )
+        # Operação sem `parameters` próprios herda os do caminho.
+        leitura = {c["key"] for c in itens["GET"]["request"]["header"]}
+        assert {"X-Do-Caminho", "X-Tenant", "X-Dos-Dois", "X-Misto"} <= leitura
+
 
 class TestValorDoCabecalho:
     def _valor(self, schema: dict, **extra) -> str:
