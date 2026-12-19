@@ -260,6 +260,26 @@ class TestWorkflow:
         checkout = workflow["jobs"]["checagens"]["steps"][0]
         assert checkout["with"]["fetch-depth"] == 0, "gerar_estado --check precisa do histórico"
 
+    def test_imagens_de_servico_vem_do_espelho_do_google(self, workflow: dict) -> None:
+        """PR #242: o `public.ecr.aws` limita o pull anônimo e recusou o PostgreSQL de dois jobs ao mesmo tempo.
+        Os serviços saem do `mirror.gcr.io`, como o resto do workflow; nem Amazon nem Docker Hub direto."""
+        imagens = {
+            (nome_job, nome_servico): servico["image"]
+            for nome_job, job in workflow["jobs"].items()
+            for nome_servico, servico in job.get("services", {}).items()
+        }
+        assert {servico for _, servico in imagens} == {"postgres", "redis"}
+        assert len(imagens) == 6, imagens
+        assert all(imagem.startswith("mirror.gcr.io/library/") for imagem in imagens.values()), (
+            imagens
+        )
+        sem_comentarios = [
+            linha
+            for linha in WORKFLOW.read_text(encoding="utf-8").splitlines()
+            if not linha.lstrip().startswith("#")
+        ]
+        assert not [linha for linha in sem_comentarios if "public.ecr.aws" in linha]
+
     def test_os_dois_checks_exigidos_continuam_com_o_mesmo_nome(self, workflow: dict) -> None:
         from scripts.merge_seguro import EXIGIDOS
 

@@ -10,8 +10,10 @@ permissions:
   contents: read
 
 # Imagens: nada vem direto do Docker Hub, que limita acessos por IP e derruba o job antes do primeiro passo (429).
-# PostgreSQL e Redis saem do espelho oficial das Docker Official Images na Amazon; BuildKit, QEMU e a base do
-# `Dockerfile`, do espelho do Docker Hub no Google. O conteúdo é o mesmo (mesmo digest).
+# Tudo sai do espelho do Docker Hub no Google (`mirror.gcr.io`): PostgreSQL e Redis dos serviços, BuildKit, QEMU e a
+# base do `Dockerfile`. O conteúdo é o mesmo (mesmo digest). O espelho da Amazon (`public.ecr.aws`) limita o pull
+# anônimo e, com a suíte em 8 partes, recusou os serviços no PR #242 ("Rate exceeded", "Data limit exceeded");
+# `tests/test_ci_partes.py` impede que volte.
 
 env:
   # Só os repositórios do Ubuntu: a máquina do GitHub traz também os de terceiros (Microsoft e outros), que o projeto
@@ -39,7 +41,7 @@ jobs:
     # Propriedade e fuzz e o `alembic check` usam o banco.
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -52,7 +54,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -213,7 +215,7 @@ jobs:
 
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -226,7 +228,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -448,7 +450,7 @@ jobs:
     # O smoke cria um banco descartável neste PostgreSQL e conversa com este Redis pela rede do host.
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -461,7 +463,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
