@@ -57,7 +57,8 @@ async def _abertos() -> tuple[int, int]:
                 text(
                     "select (select count(*) from pg_stat_activity where datname = current_database() "
                     "and pid <> pg_backend_pid() and state like 'idle in transaction%'), "
-                    "(select count(*) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid())"
+                    "(select count(*) from pg_locks join pg_database on pg_database.oid = pg_locks.database "
+                    "where datname = current_database() and locktype = 'advisory' and pid <> pg_backend_pid())"
                 )
             )
         ).one()
