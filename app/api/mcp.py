@@ -85,7 +85,8 @@ async def mcp(
     await db.rollback()
     try:
         mensagem = json.loads(await request.body())
-    except ValueError:
+    except (ValueError, RecursionError):
+        # Fundo demais para o `json` do Python é JSON que não se lê, como o malformado.
         return JSONResponse(servidor.erro(servidor.PARSE, "JSON inválido"), status_code=400)
     contexto = servidor.Contexto(credencial=credencial, sessao=db)
     resposta = await servidor.tratar(request.app, x_api_key, contexto, mensagem)

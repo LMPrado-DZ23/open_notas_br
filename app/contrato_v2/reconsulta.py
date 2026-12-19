@@ -71,7 +71,7 @@ class EventoConsultado:
         return (
             self.confere
             and self.cstat in cstat_registrado(self.tp_evento)
-            and bool(re.fullmatch(r"\d{15}", self.protocolo or ""))
+            and bool(re.fullmatch(r"[0-9]{15}", self.protocolo or ""))
             and instante(self.dh_registro) is not None
         )
 

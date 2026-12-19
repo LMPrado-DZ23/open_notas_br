@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `b97c45d` (b97c45d02de80b5ec5de492cff31052b96114109) |
-| Data da medição | 2026-12-18 |
-| Testes coletados | 17875 |
+| Commit | `adaa365` (adaa365afda07bc86d569581ca101072938eb927) |
+| Data da medição | 2026-12-19 |
+| Testes coletados | 19778 |
 | Rotas na API | 412 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
-| Escopo fiscal universal V7 | 88.75%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 347/391, 90 N/A oficiais |
+| Escopo fiscal universal V7 | 89.51%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 350/391, 90 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -64,7 +64,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 9 | 1 | 0 | 0 |
 | **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
-| **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
+| **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -96,7 +96,7 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
 | **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
 | **NFC-e** | **PARTIAL** — `tests/test_nfce_gerador.py` |
-| **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
+| **CT-e** | **PASS** — `tests/test_cte_conteudo.py` |
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
@@ -104,8 +104,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
-são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
-v1.03) está em `sources/` com sha256.
+são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas
+oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`). O pacote oficial (PL 010h v1.03) está em
+`sources/` com sha256.
 
 ## O que um `PASS` **não** diz
 
@@ -126,4 +127,4 @@ v1.03) está em `sources/` com sha256.
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |
+| Contingência (NF-e SVC/EPEC, NFC-e, CT-e, CT-e OS e MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar |

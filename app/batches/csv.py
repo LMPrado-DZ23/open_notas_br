@@ -8,6 +8,7 @@ Decisões que evitam lote pela metade:
 
 - **Cabeçalho é obrigatório.** Sem ele, a primeira linha de dados seria consumida
   como cabeçalho e o lote sairia com uma nota a menos, sem erro.
+- **Caractere que o XML 1.0 não aceita** (NUL, controles) invalida a linha, e a coluna vai vazia ao relatório.
 - **Linha inválida não derruba o lote**: entra no relatório com o motivo. O
   usuário precisa saber *qual* linha falhou, e o resto deve ser processado.
 - **Duplicata de `idempotency_key` dentro do arquivo é recusada na leitura.** Duas
@@ -22,6 +23,8 @@ import csv
 import io
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+
+from app.core.texto_limpo import texto_invalido
 
 COLUNAS_OBRIGATORIAS = ("idempotency_key", "valor", "descricao")
 COLUNAS_OPCIONAIS = ("competencia", "tomador_nome", "tomador_documento")
@@ -162,6 +165,14 @@ def ler_csv(conteudo: bytes) -> LoteLido:
         if not any(registro.values()):
             continue
 
+        # A linha vai ao relatório do lote, no banco: a coluna com caractere que o XML e o PostgreSQL recusam sai vazia.
+        ruins = [
+            coluna
+            for coluna in COLUNAS_OBRIGATORIAS + COLUNAS_OPCIONAIS
+            if texto_invalido(registro.get(coluna, ""))
+        ]
+        registro.update(dict.fromkeys(ruins, ""))
+
         valor = _converter_valor(registro.get("valor", ""))
 
         linha = LinhaLote(
@@ -174,7 +185,9 @@ def ler_csv(conteudo: bytes) -> LoteLido:
             tomador_documento=registro.get("tomador_documento") or None,
         )
 
-        if linha.idempotency_key and linha.idempotency_key in vistos:
+        if ruins:
+            linha.erro = f"caractere que o XML 1.0 não aceita em: {', '.join(ruins)}"
+        elif linha.idempotency_key and linha.idempotency_key in vistos:
             linha.erro = (
                 f"idempotency_key repetida (já usada na linha {vistos[linha.idempotency_key]})"
             )

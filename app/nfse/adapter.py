@@ -741,7 +741,7 @@ def _pedido_para_o_duble(
     except (etree.XMLSyntaxError, XmlComDtd):
         return minimo
     grupos = [etree.QName(no).localname for no in raiz.iterfind("{*}infPedReg/*")]
-    codigo = next((nome[1:] for nome in grupos if re.fullmatch(r"e\d{6}", nome)), None)
+    codigo = next((nome[1:] for nome in grupos if re.fullmatch(r"e[0-9]{6}", nome)), None)
     if codigo is None:
         return minimo
     assinaturas = [
@@ -945,7 +945,7 @@ def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1
 
     base = (id_dps or "sem-id").encode()
     digest = hashlib.sha256(base).hexdigest()
-    digitos = "".join(c for c in digest if c.isdigit()).ljust(50, "0")
+    digitos = "".join(c for c in digest if c.isascii() and c.isdigit()).ljust(50, "0")
     if versao is VersaoLeiaute.V1_01 or not id_dps or len(id_dps) != 45:
         return f"{digitos[:8]}2{digitos[9:50]}"
     c_mun, tp_insc, inscricao = id_dps[3:10], id_dps[10], id_dps[11:25]

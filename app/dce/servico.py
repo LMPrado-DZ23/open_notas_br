@@ -259,7 +259,7 @@ def numero_reaproveitavel(
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(
-                f"sem prova de que o autorizador não guardou a DC-e {documento.chave}: reconsulte; só a rejeição ou "
+                "sem prova de que o autorizador não guardou esta DC-e: reconsulte; só a rejeição ou "
                 "o 217 liberam uma tentativa nova"
             ),
         )

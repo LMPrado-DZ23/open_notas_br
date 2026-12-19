@@ -15,7 +15,11 @@ deveria ser 200 (auditoria §55). O caso agora está coberto e passa.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
+from app.core import idempotencia
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models.invoice import Invoice
 from sqlalchemy import func, select
@@ -204,3 +208,40 @@ class TestPayloadDivergente:
         assert segunda.status_code == 200
         assert segunda.json()["ja_existia"] is True
         assert primeira.json()["invoice_id"] == segunda.json()["invoice_id"]
+
+
+class TestPrazoDaTrava:
+    """O prazo com relógio próprio: nem 409 na primeira tentativa ocupada, nem espera além de `ESPERA_MAXIMA_S`."""
+
+    @staticmethod
+    def _ocupada_ate(monkeypatch: pytest.MonkeyPatch, libera_em: float):
+        relogio = SimpleNamespace(agora=100.0, esperas=[])
+
+        async def dormir(segundos: float) -> None:
+            relogio.esperas.append(segundos)
+            relogio.agora += segundos
+
+        async def execute(*_: object) -> SimpleNamespace:
+            livre = relogio.agora >= 100.0 + libera_em
+            return SimpleNamespace(scalar_one_or_none=lambda: livre)
+
+        laco = SimpleNamespace(time=lambda: relogio.agora)
+        monkeypatch.setattr(
+            idempotencia,
+            "asyncio",
+            SimpleNamespace(get_running_loop=lambda: laco, sleep=dormir),
+        )
+        return SimpleNamespace(execute=execute), relogio
+
+    async def test_espera_a_outra_terminar_dentro_do_prazo(self, monkeypatch) -> None:
+        sessao, relogio = self._ocupada_ate(monkeypatch, libera_em=4.0)
+        await idempotencia.travar(sessao, "t", "chave")
+        assert relogio.agora == pytest.approx(104.0, abs=0.11)
+        assert max(relogio.esperas) == idempotencia.INTERVALO_S
+
+    async def test_desiste_no_prazo_com_erro_repetivel(self, monkeypatch) -> None:
+        sessao, relogio = self._ocupada_ate(monkeypatch, libera_em=60.0)
+        with pytest.raises(ErroDeCliente) as erro:
+            await idempotencia.travar(sessao, "t", "chave")
+        assert erro.value.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO
+        assert relogio.agora == pytest.approx(100.0 + idempotencia.ESPERA_MAXIMA_S)

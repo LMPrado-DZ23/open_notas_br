@@ -107,7 +107,8 @@ class TestFalhaPersistente:
         assert item.status is StatusDLQ.PENDENTE
         assert item.payload == {"chave": "abc"}, "payload original preservado"
         assert item.trace_id == "tr-1"
-        assert "SEFAZ fora" in item.erro
+        # Exceção que não é do `app` entra pelo tipo: o texto pode levar dado de quem chamou.
+        assert item.erro == "FalhaTransitoria"
 
     async def test_erro_definitivo_nao_retenta(self, sessao_db) -> None:
         tenant = await criar_tenant(sessao_db, "t-def")
@@ -172,3 +173,33 @@ class TestConfiguracao:
                 tarefa=noop,
                 tentativas=0,
             )
+
+    async def test_erro_do_app_na_dlq_mantem_a_mensagem_e_o_de_biblioteca_nao(
+        self, sessao_db
+    ) -> None:
+        from app.nfse.errors import ErroSefin, TipoErroFiscal
+
+        tenant = await criar_tenant(sessao_db, "t-msg")
+
+        async def do_app() -> str:
+            raise ErroSefin(TipoErroFiscal.REJEICAO, "SEFIN recusou")
+
+        async def de_biblioteca() -> str:
+            raise ValueError("cpf 123.456.789-09 no texto da biblioteca")
+
+        erros = []
+        for tarefa in (do_app, de_biblioteca):
+            resultado = await executar_com_dlq(
+                sessao_db,
+                tenant_id=tenant.id,
+                fila="emitir",
+                payload={},
+                tarefa=tarefa,
+                tentativas=1,
+                trace_id="tr-2",
+                erros_transitorios=(),
+            )
+            erros.append(resultado.erro)
+
+        assert "SEFIN recusou" in erros[0]
+        assert erros[1] == "ValueError"

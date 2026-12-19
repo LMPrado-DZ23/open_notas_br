@@ -7,13 +7,16 @@ Fontes (bytes versionados em `sources/oficiais/rtc-tabelas-svrs-2026-12-15/`, sh
   `dadosOriginais`. Por CST, os indicadores de grupo (`IndExigeTrib`, `IndReducaoAliq`, `IndReducaoBc`,
   `IndDiferimento`, `IndMonofasica`, `IndTransferenciaCred`, `IndCredPresIbsZfm`, `IndAjusteCompet`); por cClassTrib,
   `PercRedIbs`/`PercRedCbs`, `IndTribRegular`, `IndEstornoCred`, `TipoDoacao` (0 não permite, 1 exige, 2 exige quando
-  tributado: legenda do próprio script da página), `TipoRbSn`, a vigência e um indicador por documento;
+  tributado: legenda do próprio script da página), `TipoRbSn`, crédito presumido e tributação monofásica
+  (`INDICADORES_CCLASSTRIB`), a vigência e um indicador por documento;
 - `nfag-cclass.html`, `nfgas-cclass.html`, `nfcom-cclass.html` (`.../<DOC>/tabelacclass`): a tabela de exportação
   (`tabelaParaExportar`): linha de grupo (código de 3 dígitos e os indicadores do grupo: "Sim" ou vazio) e linha de
   item (código de 7 dígitos, descrição e tipo de prestação do serviço); o item herda os indicadores do grupo (os três
   primeiros dígitos). A tabela visual (`tabelaExpansiva-Grupo`) da mesma página é conferida contra a de exportação;
 - `credito-presumido.html` (`.../CFF/TabelaCreditoPresumido`): código, descrição, apropriação via DF-e e via evento,
-  dedução do valor total, documentos e tributos.
+  dedução do valor total, documentos e tributos. O `indDecPag` (declaração de pagamento ao fornecedor) não está na
+  página: vem da planilha do IT 2025.002 v1.70 (`CREDPRES_IT`), que tem de dizer o mesmo que a página nas colunas que as
+  duas têm ("Apropria via NF?", `ind_gIBSCredPres` e `ind_gCBSCredPres`); divergência aborta a extração.
 
 Concordância com `app/tax/data/classificacoes_ibscbs.json` (tabela da calculadora da Receita): códigos que só uma das
 fontes tem e vigências que diferem vão para `concordancia`, **sem escolher** uma das duas; quem consulta
@@ -37,8 +40,10 @@ import html as html_lib
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources" / "oficiais" / "rtc-tabelas-svrs-2026-12-15"
@@ -46,6 +51,17 @@ SAIDA = RAIZ / "app" / "tax" / "data" / "tabelas_rtc_svrs.json"
 #: O JSON versionado (o `--check` dos testes troca `SAIDA`; este caminho não muda).
 ARQUIVO_VERSIONADO = SAIDA
 CALCULADORA = RAIZ / "app" / "tax" / "data" / "classificacoes_ibscbs.json"
+
+CREDPRES_IT = (
+    RAIZ
+    / "sources"
+    / "oficiais"
+    / "insumos-2026-12-03"
+    / "tabelas-e-informes"
+    / "tabelas"
+    / "IT-2025.002-v.1.70-cCredPres.xlsx"
+)
+SHA256_CREDPRES_IT = "5afee01483e532b342700f8c2786f95ba6cf91a4e23ceccfbeb34bf1afef9ee1"
 
 SHA256 = {
     "cclasstrib.html": "cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568",
@@ -63,6 +79,19 @@ INDICADORES_CST = (
     "IndTransferenciaCred",
     "IndCredPresIbsZfm",
     "IndAjusteCompet",
+)
+#: Indicadores booleanos do cClassTrib, com o nome do IT 2025.002 v1.71 que as regras da NT 2025.002 citam:
+#: `ind_gTribRegular`, `ind_gEstornoCred`, `ind_gCredPresOper`, `ind_gMonoPadrao` ("Tributação Monofásica Normal" na
+#: página), `ind_gMonoReten`, `ind_gMonoRet` e `ind_gpBioDiferenca`. A planilha do IT e a página dizem o mesmo nos 173
+#: códigos (conferido em `tests/test_rtc_documentos.py`).
+INDICADORES_CCLASSTRIB = (
+    "IndTribRegular",
+    "IndEstornoCred",
+    "IndPermiteCredPres",
+    "IndMonoVal",
+    "IndMonoRetem",
+    "IndMonoRet",
+    "IndPbioDiferenca",
 )
 #: Indicador por documento na tabela de cClassTrib (nome do campo na fonte -> documento do motor).
 DOCUMENTOS = {
@@ -147,8 +176,7 @@ def extrair_cclasstrib(texto: str) -> tuple[list[dict[str, Any]], list[dict[str,
                     "fim_vigencia": _data(cl["DthFimVig"]),
                     "pRedIBS_ppm": _ppm(cl["PercRedIbs"]),
                     "pRedCBS_ppm": _ppm(cl["PercRedCbs"]),
-                    "IndTribRegular": bool(cl["IndTribRegular"]),
-                    "IndEstornoCred": bool(cl["IndEstornoCred"]),
+                    **{campo: bool(cl[campo]) for campo in INDICADORES_CCLASSTRIB},
                     "TipoDoacao": cl["TipoDoacao"],
                     "TipoRbSn": cl["TipoRbSn"],
                     "documentos": sorted(doc for campo, doc in DOCUMENTOS.items() if cl.get(campo)),
@@ -252,6 +280,55 @@ def extrair_credito_presumido(texto: str) -> list[dict[str, Any]]:
     return creditos
 
 
+def ler_planilha(caminho: Path, sha256: str, aba: str) -> list[dict[str, str]]:
+    """Linhas da aba como {coluna da planilha: texto}, só com as células preenchidas."""
+    if hashlib.sha256(caminho.read_bytes()).hexdigest() != sha256:
+        raise ErroExtracao(f"{caminho.name}: sha256 diferente do sources/manifest.yaml")
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(caminho) as pacote:
+
+        def xml(parte: str) -> ET.Element:
+            return ET.fromstring(pacote.read(f"xl/{parte}"))
+
+        textos = [
+            "".join(t.text or "" for t in si.iter(f"{ns}t")) for si in xml("sharedStrings.xml")
+        ]
+        abas = [folha.get("name") for folha in xml("workbook.xml").iter(f"{ns}sheet")]
+        if aba not in abas:
+            raise ErroExtracao(f"{caminho.name}: sem a aba {aba!r}")
+        linhas = []
+        for linha in xml(f"worksheets/sheet{abas.index(aba) + 1}.xml").iter(f"{ns}row"):
+            valores = {}
+            for celula in linha.iter(f"{ns}c"):
+                valor = celula.findtext(f"{ns}v")
+                if valor is not None:
+                    coluna = re.sub(r"\d", "", celula.attrib["r"])
+                    valores[coluna] = textos[int(valor)] if celula.get("t") == "s" else valor
+            linhas.append(valores)
+    return linhas
+
+
+def extrair_declaracao_de_pagamento(creditos: list[dict[str, Any]]) -> dict[str, bool]:
+    """`indDecPag` por cCredPres (planilha do IT), com as colunas comuns conferidas contra a página da SVRS."""
+    cabecalho, *linhas = ler_planilha(CREDPRES_IT, SHA256_CREDPRES_IT, "cCredPres")
+    colunas = {nome: coluna for coluna, nome in cabecalho.items()}
+    it = {linha[colunas["cCredPres"]]: linha for linha in linhas}
+    if set(it) != {c["cCredPres"] for c in creditos}:
+        raise ErroExtracao("cCredPres: a planilha do IT e a página da SVRS têm códigos diferentes")
+    for credito in creditos:
+        linha = it[credito["cCredPres"]]
+        for nome, na_pagina in (
+            ("Apropria via NF?", credito["apropria_dfe"]),
+            ("ind_gIBSCredPres", "ibs" in credito["tributos"]),
+            ("ind_gCBSCredPres", "cbs" in credito["tributos"]),
+        ):
+            if (linha.get(colunas[nome]) == "1") is not na_pagina:
+                raise ErroExtracao(
+                    f"cCredPres {credito['cCredPres']}: {nome} da planilha do IT difere da página da SVRS"
+                )
+    return {codigo: linha.get(colunas["indDecPag"]) == "1" for codigo, linha in it.items()}
+
+
 def concordancia(classificacoes: list[dict[str, Any]]) -> dict[str, Any]:
     calculadora: dict[str, list[tuple[str, str]]] = {}
     for c in json.loads(CALCULADORA.read_text(encoding="utf-8"))["classificacoes"]:
@@ -283,6 +360,8 @@ def gerar() -> dict[str, Any]:
             divergencias.append(
                 f"{doc}-cclass.html: colunas da tabela de exportação {rotulos} e da tabela visual {visuais}"
             )
+    creditos = extrair_credito_presumido(ler("credito-presumido.html"))
+    declaracao = extrair_declaracao_de_pagamento(creditos)
     return {
         "fonte": "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md)",
         "gerado_por": "scripts/extrair_tabelas_rtc.py",
@@ -295,7 +374,7 @@ def gerar() -> dict[str, Any]:
         "cst": csts,
         "classificacoes": classificacoes,
         "cclass": cclass,
-        "credito_presumido": extrair_credito_presumido(ler("credito-presumido.html")),
+        "credito_presumido": [{**c, "ind_dec_pag": declaracao[c["cCredPres"]]} for c in creditos],
         "concordancia": concordancia(classificacoes),
         "divergencias_da_fonte": divergencias,
     }

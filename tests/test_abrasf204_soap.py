@@ -69,22 +69,30 @@ class TestDesenvelopar:
             f'<s:Envelope xmlns:s="{NS_SOAP11}"><s:Body><s:Fault><faultcode>s:Server</faultcode>'
             "<faultstring>certificado recusado</faultstring></s:Fault></s:Body></s:Envelope>"
         ).encode()
-        with pytest.raises(ErroSoap, match="certificado recusado"):
+        with pytest.raises(ErroSoap) as erro:
             desenvelopar(Operacao.GERAR_NFSE, bruto)
+        # Só o código: o texto do Fault pode repetir o pedido.
+        assert str(erro.value) == "SOAP Fault do provedor (s:Server)"
 
     def test_fault_soap12(self) -> None:
         bruto = (
             f'<s:Envelope xmlns:s="{NS_SOAP12}"><s:Body><s:Fault><s:Reason>'
             '<s:Text xml:lang="pt">servico indisponivel</s:Text></s:Reason></s:Fault></s:Body></s:Envelope>'
         ).encode()
-        with pytest.raises(ErroSoap, match="servico indisponivel"):
+        with pytest.raises(ErroSoap) as erro:
             desenvelopar(Operacao.GERAR_NFSE, bruto, versao_soap="1.2")
+        assert str(erro.value) == "SOAP Fault do provedor (sem código)"
+        com_codigo = bruto.replace(
+            b"<s:Reason>", b"<s:Code><s:Value>s:Receiver</s:Value></s:Code><s:Reason>"
+        )
+        with pytest.raises(ErroSoap, match=r"^SOAP Fault do provedor \(s:Receiver\)$"):
+            desenvelopar(Operacao.GERAR_NFSE, com_codigo, versao_soap="1.2")
 
     def test_fault_sem_descricao(self) -> None:
         bruto = (
             f'<s:Envelope xmlns:s="{NS_SOAP11}"><s:Body><s:Fault/></s:Body></s:Envelope>'.encode()
         )
-        with pytest.raises(ErroSoap, match="Fault sem descrição"):
+        with pytest.raises(ErroSoap, match=r"\(sem código\)"):
             desenvelopar(Operacao.GERAR_NFSE, bruto)
 
     @pytest.mark.parametrize(

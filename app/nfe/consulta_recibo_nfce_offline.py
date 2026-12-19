@@ -55,7 +55,7 @@ def _validar_chave(chave: str) -> str:
 
 def _validar_recibo(recibo: str) -> str:
     valor = recibo.strip()
-    if not re.fullmatch(r"\d{1,15}", valor):
+    if not re.fullmatch(r"[0-9]{1,15}", valor):
         raise ConsultaReciboInvalida("recibo deve conter de 1 a 15 dígitos")
     return valor
 
@@ -160,7 +160,7 @@ async def simular_retorno(
 ) -> ResultadoConsultaRecibo:
     """Registra retorno sintético e nunca altera a prova fiscal do documento."""
     chave = _validar_chave(chave)
-    if not re.fullmatch(r"\d{3}", cstat):
+    if not re.fullmatch(r"[0-9]{3}", cstat):
         raise ConsultaReciboInvalida("cStat simulado deve ter três dígitos")
     linha = await sessao.scalar(
         select(NfceConsultaRecibo)

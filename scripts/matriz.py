@@ -988,7 +988,11 @@ _CELULAS_NFE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
-            "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
+            "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; CST, "
+            "cClassTrib, indicadores e alíquota do ano da NF-e e da NFC-e pelas tabelas da SVRS na data de emissão "
+            "(app/rtc/nfe.py, NT 2025.002-RTC v1.61 UB13-10 a UB131-30, com a rejeição; o que fica com o autorizador "
+            "está no docstring) em tests/test_rtc_documentos.py e, pelas rotas, "
+            "tests/test_rtc_documentos_cte_rotas.py; "
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
@@ -1549,7 +1553,8 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
         nota=(
             "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): "
             "POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, "
-            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e "
+            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item (CST, "
+            "cClassTrib e alíquota pelas tabelas da SVRS, tests/test_rtc_documentos_cte_rotas.py) e "
             "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
             "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
             "cadastro (lista em app/ctesimp/gerador.py)"
@@ -1812,7 +1817,10 @@ _CELULAS_CTE = (
             "ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, "
             "NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas "
             "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 "
-            "(tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que "
+            "(tests/test_cte_conteudo.py); CST, cClassTrib, indicadores e alíquota do IBS/CBS pelas tabelas da SVRS na "
+            "data de emissão, antes do certificado e do número (311 a 315, 388, 316/321/326, 366 a 369, 381 a 385, "
+            "389/391/393, 319/324/328, 322, 330 a 332, 303/304, 1056/1057; tests/test_rtc_documentos_cte_rotas.py); "
+            "pedido reduzido do contrato anterior recebe 422 com a lista do que "
             "informar"
         ),
     ),
@@ -2983,7 +2991,12 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte-os")
         + "; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e "
         "referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) "
-        "conferido no XML que sai; sem complementar, substituição, GTV-e e IBS/CBS",
+        "conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o "
+        "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
+        "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
+        "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
+        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, "
+        "substituição e GTV-e",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -5453,14 +5466,19 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "tests/test_trace.py",
             "traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da "
             "requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições "
-            "simultâneas. Não chega ao worker (a fila é tabela; ADR 0003)",
+            "simultâneas; com o rastreamento ligado, os ids são os do span exportado. Não chega ao worker (a fila é "
+            "tabela; ADR 0003)",
         ),
         CAPACIDADES_OPERACAO[4]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "docs/adr/0003-traces.md",
-            "decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR",
+            "tests/test_rastreamento.py",
+            "opcional, desligado sem RASTREAMENTO_OTLP_URL (ADR 0003): spans da requisição, do banco, da chamada ao "
+            "autorizador e do job do worker; emissão de NF-e pela rota com PostgreSQL real vira um trace só, que "
+            "continua o do chamador; exportação OTLP/HTTP oficial recebida por coletor local no teste; atributos em "
+            "lista fechada, com varredura de documento, chave, nome e valor sem achado. Fora: ligação do job com a "
+            "requisição que o criou (a fila é tabela), span da entrega de webhook e coletor publicado",
         ),
         CAPACIDADES_OPERACAO[5]: (
             Implementacao.IMPLEMENTED,
@@ -5484,18 +5502,25 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa)",
         ),
         CAPACIDADES_OPERACAO[7]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "tests/test_carga_multi_instancia.py",
+            "scripts/carga_multi_instancia.py: processos próprios da API e do worker no mesmo PostgreSQL e Redis, NF-e e "
+            "NFS-e na mesma série, autorizador falso com latência e queda. Medição de 17/12/2026 (docs/CARGA.md): 3 APIs, "
+            "2 workers, 400 NFS-e e 400 NF-e, 0 número repetido, 0 lacuna sem explicação, conferido em Python e em SQL; "
+            "p50/p95/p99 com a máquina dividida, então valem para comparar, não como capacidade. A versão curta roda na "
+            "suíte",
         ),
         CAPACIDADES_OPERACAO[8]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "docs/MUTACAO.md",
+            "scripts/mutacao.py, medição de 17/12/2026: 34 alvos críticos por critério escrito, cada um com 80% ou mais "
+            "(1090 de 1234 mutantes mortos; módulo com mais de 60 pontos medido por amostra espalhada); demais módulos por "
+            "sorteio com semente fixa, 104 de 150 mortos (69,3%; intervalo de 95% de 61,5% a 76,2%), taxa do conjunto e não de "
+            "cada módulo. Contra PostgreSQL e Redis reais. scripts.gerar_mutacao --check reprova meta não atingida",
         ),
     }.items()
 )
@@ -5767,43 +5792,6 @@ CELULAS: tuple[Celula, ...] = (
     *CELULAS_UNIVERSAIS,
     *_CELULAS_INTEGRA_CONTADOR,
     *_CELULAS_OPERACAO,
-)
-
-#: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
-ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
-    (
-        "NFC-e: geração, XSD, assinatura",
-        "BLOCKED (CSC)",
-        "IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote",
-    ),
-    (
-        "NF-e: transmissão",
-        "BLOCKED (credenciamento)",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não",
-    ),
-    ("NF-e: eventos", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado"),
-    ("NF-e: contingência", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — depende de transmissão"),
-    (
-        "CT-e/MDF-e: transmissão",
-        "BLOCKED",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas",
-    ),
-    (
-        "CT-e/MDF-e: eventos",
-        "PARTIAL/BLOCKED",
-        "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado",
-    ),
-    (
-        "NFS-e nacional: transmissão",
-        "PARTIAL",
-        "HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção",
-    ),
-    (
-        "IBS/CBS na NF-e",
-        "PARTIAL",
-        "IMPLEMENTATION_PENDING · NONE — pacote 010h traz gIBSCBS/gIBS/gCBS em DFeTiposBasicos; "
-        "implementação em F6",
-    ),
 )
 
 

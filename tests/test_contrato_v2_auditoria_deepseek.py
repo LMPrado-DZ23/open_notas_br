@@ -16,13 +16,14 @@ from pathlib import Path
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.grupos import TribSnIn
-from app.contrato_v2.pedido import ItemV2In, PedidoV2In, converter
+from app.contrato_v2.pedido import CAPACIDADES, ItemV2In, PedidoV2In, converter
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe import leiaute, totais
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import ErroDeNFe
 from app.nfe.pedido import montar_nota
 from app.nfe.validacao import validar_xsd
+from app.rtc import nfe as rtc_nfe
 from pydantic import ValidationError
 
 from tests import nfe_conteudo_comum as c
@@ -326,21 +327,9 @@ def test_capacidades_anunciadas_geram_xml_valido(certificado):
     """Cada grupo de `/v2/capacidades` que os goldens não cobrem: converte, gera, assina e valida no XSD."""
     variantes = {
         "PISQtde/COFINSOutr quantidade/PISST/COFINSST/IS": _com_pis_qtde_e_st_e_is,
-        "gTransfCred": lambda corpo: _ibscbs(
-            corpo, gTransfCred={"competApur": "2026-11", "vIBS_cents": 0, "vCBS_cents": 0}
-        ),
-        "gAjusteCompet": lambda corpo: _ibscbs(
-            corpo, gAjusteCompet={"competApur": "2026-11", "vIBS_cents": 0, "vCBS_cents": 0}
-        ),
-        "gTribSN/gEstornoCred/gCredPresOper": _com_simples_estorno_credito,
-        "gCredPresIBSZFM": lambda corpo: _ibscbs_completo(
-            corpo,
-            gCredPresIBSZFM={
-                "competApur": "2026-11",
-                "tpCredPresIBSZFM": "1",
-                "vCredPresIBSZFM_cents": 0,
-            },
-        ),
+        "gTribSN/gEstornoCred": _com_simples_e_estorno,
+        "gCredPresOper": _com_credito_presumido,
+        "gIBSCBSMono": lambda corpo: corpo.update(c.monofasico()),
     }
     for nome, mudar in variantes.items():
         corpo = c.com_ibs_cbs()
@@ -348,30 +337,67 @@ def test_capacidades_anunciadas_geram_xml_valido(certificado):
         assert nome and validar_xsd(assinar_nfe(c.gerar(corpo, "55"), certificado)) is None
 
 
-def _ibscbs(corpo: dict, **grupo) -> None:
-    ibscbs = corpo["itens"][0]["IBSCBS"]
-    ibscbs.pop("gIBSCBS")
-    ibscbs.update(grupo)
+COMPETENCIA = {"competApur": "2026-11", "vIBS_cents": 1, "vCBS_cents": 1}
+
+
+@pytest.mark.parametrize(
+    ("c_class", "grupo", "valor"),
+    [
+        ("800001", "gTransfCred", COMPETENCIA),
+        ("811001", "gAjusteCompet", COMPETENCIA),
+        (
+            "810001",
+            "gCredPresIBSZFM",
+            {"competApur": "2026-11", "tpCredPresIBSZFM": "1", "vCredPresIBSZFM_cents": 1},
+        ),
+    ],
+)
+def test_grupo_so_de_nota_de_debito_ou_credito_e_indisponivel_e_so_a_ub14_60_o_recusa(
+    c_class, grupo, valor, certificado, monkeypatch
+):
+    """O grupo está na lista de indisponíveis com o motivo; com o CST certo, só a UB14-60 (1202) recusa o pedido, e o
+    XML que ele geraria é válido no XSD (o que falta é a finalidade da nota)."""
+    indisponiveis = {i["capacidade"]: i["motivo"] for i in CAPACIDADES["indisponiveis"]}
+    assert c_class[:3] in indisponiveis[grupo] and "UB14-60" in indisponiveis[grupo]
+    assert not any(grupo in g for g in CAPACIDADES["grupos"])
+    corpo = c.com_ibs_cbs()
+    corpo["itens"][0]["IBSCBS"] = {"CST": c_class[:3], "cClassTrib": c_class, grupo: valor}
     corpo["total"]["IBSCBSTot"] = {"vBCIBSCBS_cents": 0}
+    erro = _recusa(corpo)
+    assert erro.codigo == R
+    assert [d["regra"] for d in erro.extras["detalhes"]] == [
+        "NT 2025.002-RTC v1.61, UB14-60 (rejeição 1202)"
+    ]
+    monkeypatch.setattr(rtc_nfe, "SO_DEBITO_OU_CREDITO", frozenset())
+    assert validar_xsd(assinar_nfe(c.gerar(corpo, "55"), certificado)) is None
 
 
-def _ibscbs_completo(corpo: dict, **grupo) -> None:
-    corpo["itens"][0]["IBSCBS"].update(grupo)
+def _com_simples_e_estorno(corpo: dict) -> None:
+    # 410026: doação com estorno do crédito anterior; o CST 410 não leva gIBSCBS.
+    corpo["itens"][0]["IBSCBS"] = {
+        "CST": "410",
+        "cClassTrib": "410026",
+        "indDoacao": "1",
+        "gTribSN": {"gCBSSN": {"pCBSSN_ppm": 0, "vCBSSN_cents": 0}},
+        "gEstornoCred": {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0},
+    }
+    corpo["total"]["IBSCBSTot"] = {
+        "vBCIBSCBS_cents": 0,
+        "gEstornoCred": {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0},
+        "gTribSN": {"vIBSSN_cents": 0, "vCBSSN_cents": 0},
+    }
 
 
-def _com_simples_estorno_credito(corpo: dict) -> None:
+def _com_credito_presumido(corpo: dict) -> None:
+    # 000003 (regime automotivo, art. 311) permite o crédito presumido; o cCredPres 05 é só da CBS.
     corpo["itens"][0]["IBSCBS"].update(
-        gTribSN={"gCBSSN": {"pCBSSN_ppm": 0, "vCBSSN_cents": 0}},
-        gEstornoCred={"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0},
+        cClassTrib="000003",
         gCredPresOper={
             "vBCCredPres_cents": 0,
-            "cCredPres": "01",
-            "gIBSCredPres": {"pCredPres_ppm": 0, "vCredPres_cents": 0},
+            "cCredPres": "05",
+            "gCBSCredPres": {"pCredPres_ppm": 0, "vCredPres_cents": 0},
         },
     )
-    tot = corpo["total"]["IBSCBSTot"]
-    tot["gEstornoCred"] = {"vIBSEstCred_cents": 0, "vCBSEstCred_cents": 0}
-    tot["gTribSN"] = {"vIBSSN_cents": 0, "vCBSSN_cents": 0}
 
 
 def _com_pis_qtde_e_st_e_is(corpo: dict) -> None:

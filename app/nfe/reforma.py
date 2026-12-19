@@ -25,6 +25,10 @@ IBSCBS (TTribNFe)
 **O que o motor NÃO escolhe:** `CST` e `cClassTrib`. São códigos de tabela da NT 2025.002, e o XSD valida apenas o
 **formato**, não o significado. Escolher "código que parece certo" é o que a regra A4 proíbe: eles vêm do chamador.
 
+**O que o motor confere** (`conferir`, chamado por `app.nfe.gerador` antes de montar o XML): CST e `cClassTrib` nas
+tabelas oficiais vigentes na emissão, o que os indicadores deles exigem e vedam e a alíquota do ano, com as regras de
+`app.rtc.nfe`.
+
 **O que o motor calcula:** `vIBSUF`, `vIBSMun` e `vCBS` a partir da base e das alíquotas, com o mesmo arredondamento
 do resto do motor (ADR-009), e confere que `vIBS = vIBSUF + vIBSMun`.
 """
@@ -32,16 +36,20 @@ do resto do motor (ADR-009), e confere que `vIBS = vIBSUF + vIBSMun`.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from types import SimpleNamespace
 
 from lxml import etree
 
+from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import ErroDeNFe
+from app.rtc import nfe as rtc_nfe
 
 CENTAVO = Decimal("0.01")
-CST_PATTERN = re.compile(r"^\d{3}$")
-C_CLASS_TRIB_PATTERN = re.compile(r"^\d{6}$")
+CST_PATTERN = re.compile(r"^[0-9]{3}$")
+C_CLASS_TRIB_PATTERN = re.compile(r"^[0-9]{6}$")
 
 #: Texto mantido para quem já chama a recusa: emissão **sem** os dados da reforma continua não inventando grupo.
 MOTIVO = (
@@ -114,6 +122,52 @@ class TributoReforma:
     @property
     def valor_cbs(self) -> Decimal:
         return self._valor(self.p_cbs)
+
+
+def _grupo(dados: TributoReforma) -> SimpleNamespace:
+    """O `IBSCBS` que `montar_grupo` escreve, com os nomes que `app.rtc.nfe` lê (só o `gIBSCBS` simples)."""
+
+    def parcela(tag: str, percentual: Decimal) -> SimpleNamespace:
+        return SimpleNamespace(
+            **{f"p{tag}_ppm": int(percentual * 10_000), f"v{tag}_cents": None},
+            gRed=None,
+            gDif=None,
+            gALCZFMCBS=None,
+            indTransicao408=None,
+        )
+
+    return SimpleNamespace(
+        CST=dados.cst,
+        cClassTrib=dados.c_class_trib,
+        gIBSCBS=SimpleNamespace(
+            gIBSUF=parcela("IBSUF", dados.p_ibs_uf),
+            gIBSMun=parcela("IBSMun", dados.p_ibs_mun),
+            gCBS=parcela("CBS", dados.p_cbs),
+            gTribRegular=None,
+            gTribCompraGov=None,
+        ),
+        gIBSCBSMono=None,
+        gTransfCred=None,
+        gAjusteCompet=None,
+        gEstornoCred=None,
+        gCredPresOper=None,
+        gCredPresIBSZFM=None,
+    )
+
+
+def conferir(
+    itens: Iterable[tuple[int, TributoReforma, str]], contexto: rtc_nfe.ContextoNfe
+) -> None:
+    """Confere os itens `(nItem, tributo, NCM)` pelas tabelas oficiais; `ReformaInvalida` com todas as divergências."""
+    recusas: list[str] = []
+
+    def registrar(_codigo: CodigoErro, **detalhe: object) -> None:
+        recusas.append(f"item {detalhe['item']}, {detalhe['tag']}: {detalhe['regra']}")
+
+    for numero, dados, ncm in itens:
+        rtc_nfe.conferir_item(registrar, numero, _grupo(dados), contexto, ncm=ncm)
+    if recusas:
+        raise ReformaInvalida("; ".join(recusas))
 
 
 def recusar_sem_fonte() -> None:
@@ -206,6 +260,7 @@ __all__ = [
     "ReformaInvalida",
     "ReformaSemFonte",
     "TributoReforma",
+    "conferir",
     "dec",
     "montar_grupo",
     "montar_total",

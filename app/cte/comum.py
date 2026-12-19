@@ -22,6 +22,7 @@ from typing import Literal
 from lxml import etree
 
 from app.cte import EMISSAO_OFFLINE
+from app.danfse.localidades import municipio
 from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, chave_valida, codigo_uf, forma_chave
 from notasbr.erros import ChaveInvalida
@@ -52,6 +53,13 @@ CFOP_DE_TRANSPORTE = frozenset(
 )  # fmt: skip
 #: Regras 524 e 908 (954 no CT-e Simplificado): prestação iniciada em UF diversa da do prestador.
 CFOP_UF_DIVERSA = frozenset({"5932", "6932"})
+#: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, p. 20, regra 617 (G024 do
+#: CT-e e H093 do CT-e OS). A lista do CT-e Simplificado é a da NT 2024.002 (`app.ctesimp.gerador`).
+UFS_SEM_TOMADOR_ISENTO = frozenset(
+    {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
+)
+#: `IE` do tomador isento (regra 482).
+ISENTO = "ISENTO"
 
 
 def sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
@@ -116,6 +124,41 @@ def conferir_municipio(municipio_ibge: str, uf: str, *, regra: str, papel: str) 
         return
     if municipio_ibge[:2] != codigo_da_uf(uf):
         raise ValueError(f"rejeição {regra}: código de município diverge da UF ({papel})")
+
+
+def conferir_municipio_existe(municipio_ibge: str, uf: str, *, regra: str, papel: str) -> None:
+    """Município na Tabela de Municípios do IBGE (`data/ibge_municipios.json`): 713, 536, 537, 541, 542."""
+    if uf != UF_EXTERIOR and municipio(municipio_ibge) is None:
+        raise ValueError(
+            f"rejeição {regra}: município {municipio_ibge} inexistente na tabela do IBGE ({papel})"
+        )
+
+
+def conferir_documento_do_tomador(cnpj: str | None, cpf: str | None, *, nota: str = "") -> None:
+    """Regras 444 e 445: dígito de controle e zeros do CNPJ ou do CPF do tomador."""
+    if cnpj is not None and not cnpj_valido(cnpj):
+        raise ValueError(f"{nota}rejeição 444: CNPJ do tomador inválido")
+    if cpf is not None and not cpf_valido(cpf):
+        raise ValueError(f"{nota}rejeição 445: CPF do tomador inválido")
+
+
+def conferir_ie_do_tomador(
+    ie: str | None, *, uf: str, indicador: str, ufs_sem_isento: frozenset[str], nota: str = ""
+) -> None:
+    """Regras 481, 482 e 617: a IE do tomador pelo `indIEToma` (1 contribuinte, 2 isento de inscrição)."""
+    if indicador == "1" and (not ie or ie == ISENTO):
+        raise ValueError(
+            f"{nota}rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
+        )
+    if indicador == "2":
+        if ie != ISENTO:
+            raise ValueError(
+                f"{nota}rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
+            )
+        if uf in ufs_sem_isento:
+            raise ValueError(
+                f"{nota}rejeição 617: UF do tomador ({uf}) não aceita contribuinte isento de inscrição"
+            )
 
 
 def conferir_chaves(
@@ -185,14 +228,19 @@ def conferir_chave(
     return lida
 
 
-def conferir_cfop(
-    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
-) -> None:
-    """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
+def conferir_cfop_de_transporte(cfop: str) -> None:
+    """Regra 676: CFOP na relação do MOC CT-e 4.00, Visão Geral, item 12."""
     if cfop not in CFOP_DE_TRANSPORTE:
         raise ValueError(
             f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
         )
+
+
+def conferir_cfop(
+    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
+) -> None:
+    """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
+    conferir_cfop_de_transporte(cfop)
     if uf_fim == UF_EXTERIOR:
         esperado = "7"
     elif uf_inicio == uf_fim:
@@ -224,26 +272,31 @@ LIMITE_AUTORIZADOS = 10
 def conferir_autorizados(
     autorizados: tuple[str, ...], *, atores: set[str], ambiente: str, emissao: datetime
 ) -> None:
-    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator)."""
+    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator).
+
+    O autorizado pode ser pessoa física: a mensagem diz a posição na lista, nunca o documento.
+    """
     if len(autorizados) > LIMITE_AUTORIZADOS:
         raise ValueError("autorizados ao XML (autXML): no máximo 10")
     vistos: set[str] = set()
-    for documento in autorizados:
+    for posicao, documento in enumerate(autorizados, start=1):
         if len(documento) not in (14, 11):
             raise ValueError(
-                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): {documento!r} tem {len(documento)}"
+                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): o {posicao}º da lista tem "
+                f"{len(documento)} posições"
             )
         if len(documento) == 14 and not cnpj_valido(documento):
-            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
+            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({posicao}º da lista)")
         if len(documento) == 14:
             conferir_cnpj_vigente(documento, ambiente=ambiente, emissao=emissao)
         if len(documento) == 11 and not cpf_valido(documento):
-            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
+            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({posicao}º da lista)")
         if documento in vistos:
-            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({documento})")
+            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({posicao}º da lista)")
         if documento in atores:
             raise ValueError(
-                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e ({documento})"
+                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e "
+                f"({posicao}º da lista)"
             )
         vistos.add(documento)
 

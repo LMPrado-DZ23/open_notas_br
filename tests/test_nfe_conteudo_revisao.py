@@ -12,6 +12,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe import leiaute
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import validar_xsd
+from app.rtc import nfe as rtc_nfe
 from lxml import etree
 
 from tests import nfe_conteudo_comum as c
@@ -150,8 +151,12 @@ MONETARIAS_MONO = [
 
 
 @pytest.mark.parametrize("caminho", MONETARIAS_MONO)
-def test_valor_monetario_do_grupo_livre_entra_no_total(caminho):
-    """Propriedade: toda folha do gIBSCBSMono com total homônimo no XSD é somada no IBSCBSTot.gMono."""
+def test_valor_monetario_do_grupo_livre_entra_no_total(caminho, monkeypatch):
+    """Propriedade: toda folha do gIBSCBSMono com total homônimo no XSD é somada no IBSCBSTot.gMono.
+
+    Uma folha por vez não faz um grupo monofásico coerente com o cClassTrib (`app.rtc.nfe`, coberto em
+    `tests/test_rtc_documentos.py`): aqui só a soma."""
+    monkeypatch.setattr(rtc_nfe, "conferir_item", lambda *_args, **_kwargs: None)
     mono = _preencher(leiaute.elemento("det/imposto/IBSCBS/gIBSCBSMono"), caminho)
     corpo = _com_grupo_livre("gIBSCBSMono", mono)
     tag = caminho.rpartition("/")[2]

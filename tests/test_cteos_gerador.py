@@ -43,7 +43,7 @@ from app.cteos.gerador import (
 )
 from lxml import etree
 
-from tests.cteos_comum import CNPJ, EMISSAO, NS, chave_os, dados, endereco
+from tests.cteos_comum import CHAVE_BPE, CNPJ, EMISSAO, NS, chave_os, dados, endereco
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -66,12 +66,12 @@ def _texto(raiz: etree._Element, caminho: str) -> str | None:
 
 
 def _valores() -> dict:
-    """Transporte de valores: sem modal (regra 829) e com tomador (regra 757)."""
+    """Transporte de valores: sem modal (829), com tomador (757) e com o fim da prestação (380)."""
     return {
         "tipo_servico": TipoServicoOS.VALORES,
         "modal": None,
         "inicio": None,
-        "fim": None,
+        "fim": Local("5208707", "GOIANIA", "GO"),
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",
@@ -87,7 +87,7 @@ def _bagagem() -> dict:
         "fim": None,
         "tributos_federais": None,
         "modal": ModalRodoviarioOS(nro_reg_estadual="1" * 25),
-        "documentos_referenciados": (DocumentoReferenciado(chave_bpe="5" * 44),),
+        "documentos_referenciados": (DocumentoReferenciado(chave_bpe=CHAVE_BPE),),
     }
 
 
@@ -127,7 +127,7 @@ class TestGeracaoValidaNoXSD:
         raiz = etree.fromstring(gerar_assinado(dados(**_bagagem()), certificado))
         assert _texto(raiz, "cte:infCte/cte:ide/cte:tpServ") == "8"
         assert raiz.find(f"{{{NS}}}infCte/{{{NS}}}toma") is None
-        assert _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infDocRef/cte:chBPe") == "5" * 44
+        assert _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infDocRef/cte:chBPe") == CHAVE_BPE
         assert (
             _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infModal/cte:rodoOS/cte:NroRegEstadual")
             == "1" * 25
@@ -153,6 +153,7 @@ class TestGeracaoValidaNoXSD:
                 email="passageiro@exemplo.com.br",
                 endereco=Endereco(**endereco()),
             ),
+            ind_ie_tomador="9",
             percurso=("MG",),
             fim=Local("3106200", "BELO HORIZONTE", "MG"),
             observacoes="VIAGEM DE TESTE",
@@ -303,6 +304,42 @@ class TestRegrasDaChave:
         with pytest.raises(ValueError, match="CNPJ do emitente"):
             gerar(dados(emitente=outro))
 
+    def test_cnpj_do_emitente_com_digito_errado_recusa_mesmo_batendo_com_a_chave(self) -> None:
+        """Chamada direta do gerador: o domínio não passa pelo `Cnpj` do schema, e a chave não confere o dígito do CNPJ."""
+        from notasbr.chave import montar_chave
+
+        errado = CNPJ[:-1] + str((int(CNPJ[-1]) + 1) % 10)
+        chave = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj=errado,
+            modelo="67",
+            serie="1",
+            numero="1",
+            tp_emis="1",
+            c_nf="12345678",
+        )
+        emitente = dataclasses.replace(dados().emitente, cnpj=errado)
+        with pytest.raises(
+            ValueError, match=r"^CNPJ do emitente inválido: o dígito verificador não confere$"
+        ):
+            gerar(dados(emitente=emitente, chave=chave))
+
+    def test_responsavel_tecnico_fecha_o_infcte_sem_csrt(self) -> None:
+        from app.nfe.responsavel_tecnico import ResponsavelTecnico
+
+        responsavel = ResponsavelTecnico(CNPJ, "Contato", "c@x.invalido", "6232221111")
+        inf = _no(gerar(dados(responsavel_tecnico=responsavel)), "cte:infCte")
+        resp = inf[-1]
+        assert resp.tag == f"{{{NS}}}infRespTec"
+        assert [(etree.QName(e).localname, e.text) for e in resp] == [
+            ("CNPJ", CNPJ),
+            ("xContato", "Contato"),
+            ("email", "c@x.invalido"),
+            ("fone", "6232221111"),
+        ]
+        assert not any(e.tag.endswith("infRespTec") for e in gerar(dados()).iter())
+
     def test_data_sem_fuso_recusa(self) -> None:
         with pytest.raises(ValueError, match="fuso"):
             gerar(dados(data_emissao=EMISSAO.replace(tzinfo=None)))
@@ -425,7 +462,7 @@ class TestRegrasPorTipoDeServico:
 
     def test_pessoas_com_tomador_pf_dispensa_inss(self) -> None:
         tomador = Tomador(nome="PASSAGEIRO", cpf="12345678909", endereco=Endereco(**endereco()))
-        assert gerar(dados(tomador=tomador, tributos_federais=None)) is not None
+        assert gerar(dados(tomador=tomador, tributos_federais=None, ind_ie_tomador="9")) is not None
 
     def test_bagagem_sem_documento_referenciado_recusa(self) -> None:
         with pytest.raises(ValueError, match="excesso de bagagem"):
@@ -446,7 +483,7 @@ class TestRegrasPorTipoDeServico:
         ("documento", "mensagem"),
         [
             (DocumentoReferenciado(), "chave do BP-e ou número"),
-            (DocumentoReferenciado(chave_bpe="5" * 44, numero="1"), "chave do BP-e ou número"),
+            (DocumentoReferenciado(chave_bpe=CHAVE_BPE, numero="1"), "chave do BP-e ou número"),
             (DocumentoReferenciado(numero="1"), "número e data"),
             (DocumentoReferenciado(data_emissao=date(2026, 11, 25)), "número e data"),
         ],

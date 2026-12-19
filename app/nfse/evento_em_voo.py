@@ -257,7 +257,7 @@ def conferir_prova(
     grupos = [
         no
         for no in pedido.iterchildren(tag=etree.Element)
-        if re.fullmatch(r"e\d{6}", etree.QName(no).localname)
+        if re.fullmatch(r"e[0-9]{6}", etree.QName(no).localname)
     ]
     exigir(
         [no.tag for no in grupos] == [f"{{{NS_NFSE}}}e{codigo}"], f"não traz só o grupo e{codigo}"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
 from app.nfe import totais
 
 
@@ -202,3 +203,39 @@ def test_ibscbs_sem_subgrupos_so_tem_a_base():
 def test_importacao_nao_confere_vnf_pela_formula():
     assert totais.calcular([_det(cfop="3102")]).vnf_conferivel is False
     assert totais.calcular([_det()]).vnf_conferivel is True
+
+
+def test_servico_com_ibs_cbs_fica_fora_do_vprod():
+    """W07-10: o item de ISSQN vai para o vServ mesmo com IBS/CBS; somado também no vProd, a nota dobraria de valor."""
+    servico = _det(imposto={"ISSQN": {"vBC": D("100.00")}, "IBSCBS": {"CST": "000"}})
+    total = totais.calcular([servico]).grupo
+    assert total["ICMSTot"]["vProd"] == D("0")
+    assert total["ISSQNtot"]["vServ"] == D("100.00")
+    assert total["ICMSTot"]["vNF"] == D("100.00")
+
+
+def test_pis_st_e_cofins_st_somam_no_vnf_e_no_item():
+    item = _det(
+        prod={"vDesc": D("10.00"), "vFrete": D("7.00")},
+        imposto={
+            "ICMS": {"ICMS40": {"vICMSDeson": D("5.00"), "indDeduzDeson": "1"}},
+            "PISST": {"indSomaPISST": "1", "vPIS": D("1.10")},
+            "COFINSST": {"indSomaCOFINSST": "1", "vCOFINS": D("2.20")},
+        },
+    )
+    # 100 - 10 - 5 + 7 + 1,10 + 2,20
+    assert totais.calcular([item]).grupo["ICMSTot"]["vNF"] == D("95.30")
+    assert totais.valor_item(item) == D("95.30")
+
+
+def test_soma_do_issqn_vinda_de_fora_e_recusada():
+    servico = _det(imposto={"ISSQN": {"vBC": D("100.00")}})
+    with pytest.raises(ValueError, match="vServ"):
+        totais.calcular([servico], issqn={"dCompet": "2026-12-01", "vServ": D("1.00")})
+
+
+def test_item_sem_tributo_de_mercadoria_fica_fora_do_vprod():
+    """W07-10: só soma no vProd o item sujeito a ICMS, IBS/CBS ou IS; sem nenhum deles, não entra."""
+    com_icms = _det(imposto=_icms(vBC=D("100.00")))
+    sem_tributo = _det(vprod="30.00")
+    assert totais.calcular([com_icms, sem_tributo]).grupo["ICMSTot"]["vProd"] == D("100.00")

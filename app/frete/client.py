@@ -250,4 +250,4 @@ class MelhorEnvioClient:
 
 
 def _so_digitos(valor: str) -> str:
-    return "".join(c for c in str(valor) if c.isdigit())
+    return "".join(c for c in str(valor) if (c.isascii() and c.isdigit()))

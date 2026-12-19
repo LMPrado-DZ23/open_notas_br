@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.contingencia.assinatura import assinar_chave
-from app.dce import ErroDCe, autorizacao, consulta, evento, gerador, xsd
+from app.dce import REGRA_XSD, ErroDCe, autorizacao, consulta, evento, gerador, xsd
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, conferir
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -392,3 +392,14 @@ class TestMensagens:
 async def test_envio_exige_dce_assinada() -> None:
     with pytest.raises(ValueError, match="assinada"):
         await autorizacao.enviar(object(), url="https://x.invalid", dce_assinada=b"<DCe/>")
+
+
+@pytest.mark.parametrize("ruim", ["\x00", "\x08"], ids=["nulo", "controle"])
+def test_texto_relido_do_banco_com_caractere_fora_do_xml_e_erro_de_leiaute(ruim: str) -> None:
+    """A API recusa na entrada; o gerador também é chamado com dado gravado antes dela."""
+    raiz = etree.Element("raiz")
+    with pytest.raises(ErroDCe) as recusa:
+        gerador._sub(raiz, "xNome", f"NOME{ruim}")
+    assert recusa.value.regra == REGRA_XSD and ruim not in str(recusa.value)
+    with pytest.raises(ErroDCe):
+        gerador._sub(raiz, "obsCont", None, xCampo=f"CAMPO{ruim}")

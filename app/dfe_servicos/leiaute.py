@@ -22,6 +22,7 @@ from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
+from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
@@ -162,7 +163,7 @@ def montar_chave(
         and tp_emis in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE)
     ):
         raise perfil.erro(
-            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
+            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj_recebido(cnpj)}, série {serie}, "
             f"número {numero}, cNF {cnf}, tpEmis {tp_emis})",
             regra=f"{perfil.moc}, Visão Geral, §2.1.3 (chave de acesso)",
         )

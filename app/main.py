@@ -13,6 +13,7 @@ Pontos de projeto que importam em produção:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -22,11 +23,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from opentelemetry.trace import Span
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -42,7 +44,7 @@ from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
-from app.core import trace
+from app.core import rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -52,49 +54,10 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
+from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
-
-#: Rotas cujo corpo carrega segredo (campo `SecretStr`): o erro de validação delas sai sem `input`/`ctx` (ONB-073).
-#: Em campo faltando, o `input` do Pydantic é o corpo inteiro, e o `SecretStr` não mascara esse dicionário.
-#: `tests/test_redacao_de_segredo.py` obriga toda rota com `SecretStr` no corpo a estar aqui.
-ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
-    {
-        "/v1/credenciais-municipais",
-        "/v1/me/integra-contador/credencial",
-        "/v1/me/responsavel-tecnico/csrt",
-        "/v2/nfce/credenciais/csc",
-    }
-)
-#: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo) ou, na DC-e, do remetente e do
-#: destinatário, que costumam ser pessoas físicas (ADR 0030): o 422 de validação não ecoa o
-#: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
-PREFIXOS_COM_DADO_DO_CONSUMIDOR = (
-    "/v1/nfag",
-    "/v2/nfag/",
-    "/v1/nfgas",
-    "/v2/nfgas/",
-    "/v1/dce",
-    "/v2/dce/",
-)
-
-#: Rotas cujo corpo traz CPF (emitente pessoa física, destinatário consumidor, cadastro de produtor rural): o `input`
-#: do erro de validação ecoaria o documento. Fica fora; `loc`, `msg` e `ctx` dizem o campo e o motivo.
-PREFIXOS_COM_CPF_NO_CORPO = (
-    "/v1/nfe/",
-    "/v1/nfce/",
-    "/v1/me/produtores-rurais",
-    "/v2/nfe/",
-    "/v2/nfce/",
-    # BP-e, TM e TA: o passageiro (CPF) e o comprador entram em `comp`, `autXML` e no cartão.
-    "/v1/bpe",
-    "/v2/bpe",
-)
-
-#: Prefixos cujo corpo traz dado do contribuinte (CNPJ, CPF, declaração, XML assinado, termo do procurador): o `input`
-#: do 422 não é ecoado (ADR 0042). Prefixo, e não lista, para que rota nova do Integra Contador já nasça protegida.
-PREFIXOS_SEM_ECO_DO_CORPO = ("/v1/integra-contador/", "/v1/me/integra-contador/")
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +107,27 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
+        with rastreamento.requisicao(
+            request.method, trace_id=contexto.trace_id, pai=contexto.pai
+        ) as span:
+            if span is not None:
+                ids = span.get_span_context()
+                contexto = trace.com_span(
+                    contexto,
+                    trace_id=ids.trace_id,
+                    span_id=ids.span_id,
+                    amostrado=ids.trace_flags.sampled,
+                )
+            return await self._conduzir(request, call_next, request_id, contexto, span)
+
+    async def _conduzir(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+        request_id: str,
+        contexto: trace.ContextoTrace,
+        span: Span | None,
+    ) -> Response:
         token = trace.definir(contexto)
         # O 500 de exceção não tratada sai do `ServerErrorMiddleware`, fora deste: o handler de `Exception`
         # (em `criar_app`) lê estes dois valores do estado da requisição para não perder os cabeçalhos.
@@ -167,6 +151,9 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 )
                 # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
                 _observar_metrica(request, HTTP_500, duracao / 1000)
+                rastreamento.concluir_requisicao(
+                    span, metodo=request.method, rota=_rota(request), status=HTTP_500
+                )
                 raise
             duracao = (time.perf_counter() - inicio) * 1000
             resposta.headers["X-Request-ID"] = request_id
@@ -183,6 +170,9 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 },
             )
             _observar_metrica(request, resposta.status_code, duracao / 1000)
+            rastreamento.concluir_requisicao(
+                span, metodo=request.method, rota=_rota(request), status=resposta.status_code
+            )
             return resposta
         finally:
             trace.restaurar(token)
@@ -269,6 +259,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
 
     _verificar_integridade_dos_schemas(settings)
+    rastreamento.ligar(settings)
 
     logger.info(
         "servico_iniciado",
@@ -279,6 +270,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     finally:
         await dispose_engine()
         await fechar_redis()
+        await asyncio.to_thread(rastreamento.desligar)
         logger.info("servico_encerrado")
 
 
@@ -295,6 +287,12 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # A telemetria nativa do FastAPI grava `url.path` e `url.query` (a chave de acesso e o CNPJ vão no caminho) e, no
+        # log, o valor recusado na validação. Fica desligada, inclusive pela variável de ambiente dela; os spans deste
+        # serviço são os de `app.core.rastreamento`.
+        telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+        # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
+        dependencies=[Depends(exigir_texto_limpo)],
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
@@ -571,20 +569,13 @@ def criar_app() -> FastAPI:
         404, 405 e 409 saíam como `application/problem+json`: o cliente tinha de tratar dois
         formatos de erro. Medido em container antes da correção.
 
-        O campo `detail` mantém **exatamente** a forma antiga (lista de `loc`/`msg`/`type`), porque
-        cliente existente lê isso; os campos RFC 7807 entram ao lado. `jsonable_encoder` é
-        necessário: `exc.errors()` pode carregar `ctx` com objetos que `json.dumps` recusa.
-        """
-        from fastapi.encoders import jsonable_encoder
+        O campo `detail` mantém a lista de `loc`/`msg`/`type`, porque cliente existente lê isso; os campos RFC 7807
+        entram ao lado.
 
-        erros = jsonable_encoder(exc.errors())
-        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
-            PREFIXOS_COM_DADO_DO_CONSUMIDOR + PREFIXOS_SEM_ECO_DO_CORPO
-        ):
-            # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
-            erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
-        elif request.url.path.startswith(PREFIXOS_COM_CPF_NO_CORPO):
-            erros = [{k: v for k, v in erro.items() if k != "input"} for erro in erros]
+        Só esses três saem. O `input` do Pydantic devolveria o que veio: CPF, nome, senha ou CSRT, e em campo
+        faltando o **corpo inteiro**, que `SecretStr` não mascara (ONB-073). `ctx` pode repetir o valor.
+        """
+        erros = [{k: erro[k] for k in ("loc", "msg", "type")} for erro in exc.errors()]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

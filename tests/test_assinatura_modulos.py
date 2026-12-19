@@ -99,6 +99,10 @@ class TestFalhaAoAssinar:
             assinar(raiz, certificado)
 
         assert "não foi possível assinar" in str(erro.value)
+        assert str(erro.value).endswith("(RuntimeError)"), (
+            "só o tipo; o texto da biblioteca pode ter dado"
+        )
+        assert "HSM" not in str(erro.value)
 
     def test_falha_ao_assinar_nfe_vira_erro_assinatura(self, monkeypatch, certificado) -> None:
         """Mesma regra para a NF-e: falha do `signxml` não escapa crua."""
@@ -119,3 +123,4 @@ class TestFalhaAoAssinar:
             modulo.assinar_nfe(_nfe_sem_assinatura(), certificado)
 
         assert "falha ao assinar a NF-e" in str(erro.value)
+        assert str(erro.value) == "falha ao assinar a NF-e (RuntimeError)"

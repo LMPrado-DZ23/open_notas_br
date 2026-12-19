@@ -82,13 +82,14 @@ def envelopar(
     return etree.tostring(envelope, encoding="UTF-8", xml_declaration=True)
 
 
-def _texto_fault(fault: etree._Element) -> str:
-    """`faultstring` (1.1) ou `Reason/Text` (1.2); sem eles, o próprio texto do Fault."""
-    for caminho in ("faultstring", f"{{{NS_SOAP12}}}Reason/{{{NS_SOAP12}}}Text"):
+def _codigo_fault(fault: etree._Element) -> str:
+    """`faultcode` (1.1) ou `Code/Value` (1.2). Só o código: o texto do Fault (`faultstring`, `Reason/Text`) pode
+    repetir o pedido (tomador, credencial) e não vai à mensagem; a resposta bruta, mascarada, fica no XML guardado."""
+    for caminho in ("faultcode", f"{{{NS_SOAP12}}}Code/{{{NS_SOAP12}}}Value"):
         alvo = fault.find(caminho)
-        if alvo is not None and alvo.text:
+        if alvo is not None and alvo.text and alvo.text.strip():
             return alvo.text.strip()
-    return "Fault sem descrição"
+    return "sem código"
 
 
 def desenvelopar(operacao: Operacao, resposta: bytes, *, versao_soap: str = "1.1") -> bytes:
@@ -103,7 +104,7 @@ def desenvelopar(operacao: Operacao, resposta: bytes, *, versao_soap: str = "1.1
         raise ErroSoap(f"resposta não é envelope SOAP {versao_soap}")
     fault = corpo.find(f"{{{ns_soap}}}Fault")
     if fault is not None:
-        raise ErroSoap(f"SOAP Fault do provedor: {_texto_fault(fault)}")
+        raise ErroSoap(f"SOAP Fault do provedor ({_codigo_fault(fault)})")
     saida = corpo.find(f"{{{NS_WS}}}{operacao.value}Response/outputXML")
     if saida is None or not (saida.text or "").strip():
         raise ErroSoap(f"resposta sem {operacao.value}Response/outputXML")

@@ -281,10 +281,10 @@ async def transmitir_gravado(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do {variante.nome} ({exc}); o {variante.nome} não foi recebido",
+            detalhe=f"o autorizador recusou o envelope do {variante.nome} (SOAP Fault); o {variante.nome} não foi recebido",
             motivo=str(exc),
             chave=documento.chave,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await db.commit()
         raise ErroDeCliente(
@@ -318,7 +318,8 @@ def _veredito(documento: FiscalDocument) -> bool:
 
 def _cstat_numerico(codigo: str | None) -> bool:
     """`cStat` do autorizador (só dígitos); `SEM_CONF`, `FAULT` e o vazio não são."""
-    return (codigo or "").isdigit()
+    valor = codigo or ""
+    return valor.isascii() and valor.isdigit()
 
 
 async def _repeticao(
@@ -602,9 +603,9 @@ async def consultar_documento(
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
@@ -730,8 +731,9 @@ async def registrar_evento_documento(
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
-        ) from exc
+            detalhe="o autorizador recusou o envelope do evento (SOAP Fault)",
+            motivo=str(exc),
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

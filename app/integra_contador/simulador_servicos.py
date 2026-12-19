@@ -446,7 +446,7 @@ class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada, MitSimulado, Parce
 
     def _pedido_das_mei(self, contribuinte: str, dados: dict[str, Any]) -> str | Saida:
         periodo = str(dados.get("periodoApuracao") or "")
-        if len(periodo) != 6 or not periodo.isdigit():
+        if len(periodo) != 6 or not (periodo.isascii() and periodo.isdigit()):
             raise _recusa("PGMEI", "MSG_23030", "Parâmetro de entrada inválido.")
         if (contribuinte, periodo) in self.servicos.pagos_mei:
             return [

@@ -32,6 +32,12 @@ class Cst:
     exige_gibscbs: bool
     reducao_aliquota: bool
     diferimento: bool
+    #: `IndMonofasica`, `IndTransferenciaCred`, `IndAjusteCompet` e `IndCredPresIbsZfm`: os grupos `gIBSCBSMono`,
+    #: `gTransfCred`, `gAjusteCompet` e `gCredPresIBSZFM`, que só o leiaute da NF-e tem.
+    monofasica: bool = False
+    transferencia_credito: bool = False
+    ajuste_competencia: bool = False
+    credito_presumido_zfm: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +51,31 @@ class ClassTrib:
     #: 0 não permite indicador de doação, 1 exige, 2 exige quando tributado.
     tipo_doacao: int
     documentos: frozenset[str]
+    #: `ind_gCredPresOper`: 1 permite o `gCredPresOper` (não exige), 0 veda.
+    credito_presumido: bool = False
+    #: Subgrupos do `gIBSCBSMono` que o código exige (os outros são vedados): `ind_gMonoPadrao`, `ind_gMonoReten`,
+    #: `ind_gMonoRet` e `ind_gpBioDiferenca` do IT 2025.002.
+    monofasicos: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class CreditoPresumido:
+    codigo: str
+    #: "Apropria via NF": falso, o crédito só se apropria por evento.
+    apropria_dfe: bool
+    ibs: bool
+    cbs: bool
+    #: `indDecPag`: exige a declaração de pagamento ao fornecedor (`xDecPag`); falso, veda.
+    declaracao_pagamento: bool
+
+
+#: Indicador do cClassTrib -> subgrupo do `gIBSCBSMono` (NT 2025.002-RTC v1.61, UB86 a UB104).
+MONOFASICOS = {
+    "IndMonoVal": "gMonoPadrao",
+    "IndMonoRetem": "gMonoReten",
+    "IndMonoRet": "gMonoRet",
+    "IndPbioDiferenca": "gpBioDiferenca",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +114,20 @@ def cst(codigo: str, quando: date) -> Cst | None:
         exige_gibscbs=achado["IndExigeTrib"],
         reducao_aliquota=achado["IndReducaoAliq"],
         diferimento=achado["IndDiferimento"],
+        monofasica=achado["IndMonofasica"],
+        transferencia_credito=achado["IndTransferenciaCred"],
+        ajuste_competencia=achado["IndAjusteCompet"],
+        credito_presumido_zfm=achado["IndCredPresIbsZfm"],
     )
+
+
+def existe_cst(codigo: str, quando: date) -> bool | None:
+    """`None` quando só a calculadora tem cClassTrib vigente do CST (100, 300, 500 e 600 desde 2027): fica com o
+    autorizador, como em `existe_classificacao`."""
+    if cst(codigo, quando) is not None:
+        return True
+    na_calculadora = any(c.codigo[:3] == codigo for c in calculadora.vigentes_em(quando))
+    return None if na_calculadora else False
 
 
 def classificacao(codigo: str, quando: date) -> ClassTrib | None:
@@ -100,6 +144,8 @@ def classificacao(codigo: str, quando: date) -> ClassTrib | None:
         estorno_cred=achado["IndEstornoCred"],
         tipo_doacao=achado["TipoDoacao"],
         documentos=frozenset(achado["documentos"]),
+        credito_presumido=achado["IndPermiteCredPres"],
+        monofasicos=frozenset(grupo for campo, grupo in MONOFASICOS.items() if achado[campo]),
     )
 
 
@@ -108,6 +154,20 @@ def existe_classificacao(codigo: str, quando: date) -> bool | None:
     na_svrs = classificacao(codigo, quando) is not None
     na_calculadora = calculadora.buscar(codigo, quando=quando) is not None
     return na_svrs if na_svrs == na_calculadora else None
+
+
+def credito_presumido(codigo: str) -> CreditoPresumido | None:
+    """O `cCredPres` na tabela de crédito presumido (`None`: o código não existe nela)."""
+    achado = next((c for c in _dados()["credito_presumido"] if c["cCredPres"] == codigo), None)
+    if achado is None:
+        return None
+    return CreditoPresumido(
+        codigo=codigo,
+        apropria_dfe=achado["apropria_dfe"],
+        ibs="ibs" in achado["tributos"],
+        cbs="cbs" in achado["tributos"],
+        declaracao_pagamento=achado["ind_dec_pag"],
+    )
 
 
 def cclass(modelo: str, codigo: str) -> CClass | None:
@@ -129,4 +189,16 @@ def cclass(modelo: str, codigo: str) -> CClass | None:
     )
 
 
-__all__ = ["CClass", "ClassTrib", "Cst", "cclass", "classificacao", "cst", "existe_classificacao"]
+__all__ = [
+    "MONOFASICOS",
+    "CClass",
+    "ClassTrib",
+    "CreditoPresumido",
+    "Cst",
+    "cclass",
+    "classificacao",
+    "credito_presumido",
+    "cst",
+    "existe_classificacao",
+    "existe_cst",
+]

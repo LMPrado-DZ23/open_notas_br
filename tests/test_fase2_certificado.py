@@ -64,6 +64,10 @@ class TestAbertura:
         certificado = CertificadoA1.de_pfx(gerar_pfx(senha=None))
         assert certificado.cnpj == CNPJ
 
+    @pytest.mark.parametrize("vazia", ["", b""])
+    def test_senha_vazia_do_formulario_e_o_mesmo_que_sem_senha(self, vazia: str | bytes) -> None:
+        assert CertificadoA1.de_pfx(gerar_pfx(senha=None), vazia).cnpj == CNPJ
+
     def test_senha_errada_falha_com_mensagem_util(self) -> None:
         with pytest.raises(ErroCertificado, match="senha incorreta"):
             CertificadoA1.de_pfx(gerar_pfx(), "senha-errada")

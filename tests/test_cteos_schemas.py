@@ -10,7 +10,7 @@ from app.cteos.gerador import Icms20, Icms45, Icms90, IcmsOutraUF, IcmsSN, gerar
 from app.cteos.schemas import CTeOSIn, DocumentoReferenciadoIn, ModalRodoviarioOSIn, TomadorIn
 from pydantic import ValidationError
 
-from tests.cteos_comum import endereco, pedido
+from tests.cteos_comum import CHAVE_BPE, endereco, pedido
 
 
 class TestConversao:
@@ -33,7 +33,7 @@ class TestConversao:
                     "veiculo": {"placa": "ABC1234", "renavam": "123456789", "uf": "GO"},
                 },
                 documentos_referenciados=[
-                    {"chave_bpe": "5" * 44},
+                    {"chave_bpe": CHAVE_BPE},
                     {"numero": "10", "data_emissao": "2026-11-25", "valor": "5.00"},
                 ],
                 percurso=["MG"],
@@ -169,7 +169,7 @@ class TestRecusas:
     @pytest.mark.parametrize(
         ("documento", "mensagem"),
         [
-            ({"chave_bpe": "5" * 44, "numero": "1"}, "não leva dados"),
+            ({"chave_bpe": CHAVE_BPE, "numero": "1"}, "não leva dados"),
             ({"numero": "1"}, "numero e data_emissao"),
             ({}, "numero e data_emissao"),
         ],

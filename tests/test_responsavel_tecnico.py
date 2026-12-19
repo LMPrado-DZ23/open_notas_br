@@ -338,6 +338,15 @@ class TestConfiguracao:
         assert de_novo.status_code == 204, "apagar é idempotente"
         assert (await _csrt(cliente, cab, "PR", "06")).status_code == 200
 
+    async def test_apagar_tira_so_o_csrt_pedido(self, cliente, tenant_pronto, sessao_db) -> None:
+        """Apagar o `idCSRT` errado deixaria valendo o revogado e levaria o bom."""
+        cab = tenant_pronto["cabecalho"]
+        for uf, indice in (("PR", "01"), ("PR", "02"), ("SC", "02")):
+            await _csrt(cliente, cab, uf, indice)
+        await cliente.delete("/v1/me/responsavel-tecnico/csrt/PR/02", headers=cab)
+        restantes = (await sessao_db.execute(select(CsrtTenant.uf, CsrtTenant.id_csrt))).all()
+        assert sorted(map(tuple, restantes)) == [("PR", "01"), ("SC", "02")]
+
     async def test_gravacoes_simultaneas_nao_passam_do_limite(
         self, cliente, tenant_pronto, sessao_db, monkeypatch
     ) -> None:

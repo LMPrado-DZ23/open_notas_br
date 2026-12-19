@@ -73,10 +73,18 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cteos/schemas.py", "componente"),
     ("app/cteos/schemas.py", "self.icms"),
     ("app/cteos/schemas.py", "self.tributos_federais"),
+    ("app/cteos/schemas.py", "self.ibscbs"),
     ("app/cteos/schemas.py", "self.modal"),
     ("app/cteos/schemas.py", "documento"),
     ("app/mdfe/schemas.py", "self.emitente"),
     ("app/mdfe/schemas.py", "m"),
+    # Conferência do IBS/CBS antes do certificado: só o grupo; o ambiente vai à parte, por nome.
+    ("app/cte/ibscbs_pedido.py", "grupo"),
+    # Grupo H do CT-e OS antes do certificado: só endereços e locais; o ambiente vai à parte, por nome.
+    ("app/api/v1/transportes_cteos.py", "pedido.emitente.endereco"),
+    ("app/api/v1/transportes_cteos.py", "tomador.endereco"),
+    ("app/api/v1/transportes_cteos.py", "pedido.inicio"),
+    ("app/api/v1/transportes_cteos.py", "pedido.fim"),
     ("app/mdfe/schemas.py", "d"),
     # Modal rodoviário do MDF-e: submodelos sem ambiente (o `tpAmb` é do `ide`, não do modal).
     ("app/mdfe/schemas.py", "self.modal_rodoviario"),
@@ -101,6 +109,7 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("tests/test_mdfe_gerador.py", "ModalRodoviarioIn(**modal_minimo())"),
     ("tests/test_mdfe_rodoviario.py", "ModalRodoviarioIn(**modal)"),
     ("tests/test_cteos_schemas.py", "tomador"),
+    ("tests/test_rtc_documentos_cte_rotas.py", "IbsCbsIn(**corpo)"),
     (
         "tests/test_cte_conteudo.py",
         "CTeIn(**pedido(ibscbs=ibscbs_2026(), valor_total_dfe='100.00')).ibscbs",

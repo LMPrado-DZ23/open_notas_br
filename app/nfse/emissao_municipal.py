@@ -560,13 +560,19 @@ async def emitir(
     except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
         # Nada saiu: a recusa é local, e quem chama confirma ou desfaz a transação inteira, como nas outras.
         mensagem = str(exc)
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        await _registrar_evento(
+            sessao, invoice, "erro_local", mensagem=mensagem, requisicao={"numero_dps": numero_rps}
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = mensagem
         await sessao.flush()
         raise ErroDeEmissao(mensagem) from exc
 
-    requisicao = {**referencia.como_dict(), "ambiente": config.ambiente.value}
+    requisicao = {
+        **referencia.como_dict(),
+        "numero_dps": numero_rps,
+        "ambiente": config.ambiente.value,
+    }
     evento_id = await tentativa.iniciar(
         sessao,
         invoice,
@@ -698,7 +704,7 @@ async def _transmitir(
     )
     if _rejeitado(resultado) and not ja_informado:
         erro = _rejeicao(resultado, "o município recusou o RPS", invoice.ambiente.value)
-        await _registrar_falha(sessao, invoice, erro)
+        await _registrar_falha(sessao, invoice, erro, numero_dps=requisicao.get("numero_dps"))
         raise erro
 
     erro = _ambiguo(resultado, "o município não confirmou o RPS e a consulta não achou a nota")

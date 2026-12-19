@@ -24,7 +24,6 @@ recalculado (ONB-010/140/150/160/170).
 
 import copy
 import hashlib
-import re
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable, Collection
@@ -417,7 +416,7 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
 def _resposta_gravada(documento: FiscalDocument) -> dict[str, Any] | None:
     """`cStat` e `xMotivo` literais da autoridade; `SEM_CONF` é rótulo interno e não sai (ONB-033)."""
     cstat = documento.codigo_status or ""
-    if not cstat.isdigit():
+    if not (cstat.isascii() and cstat.isdigit()):
         return None
     return {"cStat": cstat, "xMotivo": documento.mensagem_status}
 
@@ -851,18 +850,6 @@ async def _saida_evento(
     )
 
 
-#: Fora de `Char` do XML 1.0 (§2.2): controles menos tab, LF e CR, metades de par substituto e U+FFFE/U+FFFF.
-_FORA_DO_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
-
-
-def _tem_controle(valor: Any) -> bool:
-    if isinstance(valor, dict):
-        return any(_tem_controle(item) for par in valor.items() for item in par)
-    if isinstance(valor, list):
-        return any(_tem_controle(item) for item in valor)
-    return isinstance(valor, str) and _FORA_DO_XML.search(valor) is not None
-
-
 def conferir_dados(corpo: type[BaseModel], tipo: str, dados: dict[str, Any]) -> Any:
     """`dados` conferido com o corpo da rota v1 do evento; campo desconhecido é recusado, nunca ignorado."""
     aceitos = set(corpo.model_fields) - {"ambiente"}
@@ -872,12 +859,7 @@ def conferir_dados(corpo: type[BaseModel], tipo: str, dados: dict[str, Any]) -> 
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"`dados` do evento {tipo} não aceita {sobra}; aceita {sorted(aceitos)}",
         )
-    if _tem_controle(dados):
-        # O XML 1.0 não tem como levar estes caracteres: sem a recusa aqui, a montagem do evento falharia depois.
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"`dados` do evento {tipo} tem caractere de controle, que o XML não aceita",
-        )
+    # Caractere que o XML 1.0 não aceita não chega aqui: a entrada da API o recusa (`app.core.texto_limpo`).
     try:
         return corpo.model_validate(dados)
     except ValidationError as exc:

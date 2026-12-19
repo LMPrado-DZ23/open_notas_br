@@ -14,11 +14,12 @@ A v1.61 (imediata) altera N11-10, W11-10 e W16-10; as duas últimas estão nos t
 não recusa, a partir dela recusa. Homologação e simulação usam a data de teste (a simulação responde como
 homologação, `app.core.ambiente`); produção usa a de produção.
 
-Fora daqui, porque dependem de tabela que o repositório não versiona (Tabela de Indicadores de CST, tabela de
-`cClassTrib` com `ind_g*`, tabela de Crédito Presumido com "Apropria via NF" e `indDecPag`, Tabela de Combustíveis
-Sujeitos à Tributação Monofásica) ou de grupo que o pedido não monta (`finNFe` 5/6, `DFeReferenciado`,
-`gPagAntecipado`, `emit/dest` adicionais): UB62-10, UB89b-10, UB99b-10, UB120-20, UB122-10, UB122-12, UB122a-10/20,
-N12-110, B25.1-30, C24 a C27, E22, E23, VC01 a VC04, VD01 a VD03, UB116-40, UB118a-10. A lista nomeada está em
+As regras que saem das tabelas de CST, de `cClassTrib` e de crédito presumido (UB13-10 a UB14-60, indicadores, alíquota
+do ano, monofásico, UB120-20, UB122-10/12, UB122a-10/20) estão em `app.rtc.nfe`.
+
+Fora daqui, porque dependem da Tabela de Combustíveis Sujeitos à Tributação Monofásica ou de grupo que o pedido não
+monta (`finNFe` 5/6, `DFeReferenciado`, `gPagAntecipado`, `emit/dest` adicionais): UB62-10, UB89b-10, UB99b-10, N12-110,
+B25.1-30, C24 a C27, E22, E23, VC01 a VC04, VD01 a VD03, UB116-40, UB118a-10. A lista nomeada está em
 `docs/REFERENCIAS.md` (NT 2025.002 v1.61).
 """
 
@@ -108,7 +109,11 @@ def _vigencia(etapa: Etapa) -> str:
 
 def ndpi_valido(ndpi: str) -> bool:
     """I07-20: DV do nDPI (AAAANNNNNNNNNND) em módulo 11, o mesmo da chave de acesso (MOC, seção 2.2.6.2)."""
-    return len(ndpi) == 15 and ndpi.isdigit() and digito_verificador(ndpi[:14]) == ndpi[14]
+    return (
+        len(ndpi) == 15
+        and (ndpi.isascii() and ndpi.isdigit())
+        and digito_verificador(ndpi[:14]) == ndpi[14]
+    )
 
 
 def _datas_da_perda(ctx: ContextoRtc, n: int, perda: str, registrar: Registrar) -> None:

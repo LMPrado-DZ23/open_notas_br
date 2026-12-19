@@ -164,7 +164,7 @@ def cstat_publico(documento: FiscalDocument) -> str | None:
     """`cStat` da autoridade: o último código gravado ou, sob rótulo interno (`SEM_CONF`, `FAULT`, `CANCELADA`),
     o do protocolo de autorização; nunca o rótulo."""
     codigo = documento.codigo_status or ""
-    return codigo if codigo.isdigit() else (cstat_da_prova(documento) or None)
+    return codigo if codigo.isascii() and codigo.isdigit() else (cstat_da_prova(documento) or None)
 
 
 async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
@@ -368,7 +368,7 @@ async def emitir_nf3e(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, gravado[0].chave or "") from exc
     return await _saida(db, documento)
@@ -512,7 +512,7 @@ async def cancelar_nf3e(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
     return await _saida(db, documento)

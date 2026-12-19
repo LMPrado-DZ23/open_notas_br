@@ -159,7 +159,7 @@ def montar_env_evento(eventos: tuple[etree._Element, ...], *, id_lote: str) -> b
         raise ErroManifestacao("o lote precisa de ao menos um evento")
     if len(eventos) > MAXIMO_EVENTOS:
         raise ErroManifestacao(f"o lote aceita no máximo {MAXIMO_EVENTOS} eventos")
-    if not id_lote.isdigit() or not 1 <= len(id_lote) <= 15:
+    if not (id_lote.isascii() and id_lote.isdigit()) or not 1 <= len(id_lote) <= 15:
         raise ErroManifestacao(f"idLote precisa ter de 1 a 15 dígitos: {id_lote!r}")
 
     raiz = etree.Element(f"{{{NS}}}envEvento", nsmap={None: NS}, versao=VERSAO)

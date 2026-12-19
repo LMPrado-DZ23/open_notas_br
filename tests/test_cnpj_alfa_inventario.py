@@ -37,10 +37,6 @@ MODULOS_COMUNS = frozenset(
 #: Exceções conhecidas: (arquivo, trecho do achado) -> motivo. Cada uma é um identificador que **não** é CNPJ nem
 #: chave de 44 posições, mas cuja expressão se parece com uma. Não acrescente aqui CNPJ ou chave: use a função comum.
 EXCECOES: dict[tuple[str, str], str] = {
-    ("app/danfe/comum.py", "isdigit() sobre CNPJ/chave: c.isdigit()"): (
-        "código de barras CODE-128 da NT 2025.001 §6: separa dígito de letra para trocar de conjunto (C/A); não "
-        "confere forma nem DV da chave"
-    ),
     ("app/danfe/comum.py", "isdigit() sobre CNPJ/chave: chave[fim].isdigit()"): (
         "código de barras CODE-128 da NT 2025.001 §6: mede a corrida de dígitos para escolher o conjunto C"
     ),

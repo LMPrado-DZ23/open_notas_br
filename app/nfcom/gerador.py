@@ -30,6 +30,7 @@ from decimal import Decimal
 from lxml import etree
 from pydantic import BaseModel
 
+from app.core.erro_seguro import cnpj_recebido
 from app.core.fiscal import dh_emi
 from app.danfse.localidades import municipio
 from app.nfcom import MODELO, NS, VERSAO, ErroNFCom, qrcode, xsd
@@ -94,7 +95,7 @@ def montar_chave(
         and tp_emis in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE)
     ):
         raise ErroNFCom(
-            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
+            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj_recebido(cnpj)}, série {serie}, "
             f"número {numero}, cNF {cnf}, tpEmis {tp_emis})",
             regra=REGRA_CHAVE,
         )

@@ -150,7 +150,7 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
     codigo = documento.codigo_status or ""
     if codigo == "NAO_CONSTA":
         return CSTAT_NAO_CONSTA
-    return codigo if codigo.isdigit() else ""
+    return codigo if (codigo.isascii() and codigo.isdigit()) else ""
 
 
 def cstat_gravado(documento: FiscalDocument) -> str:

@@ -46,6 +46,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
@@ -427,7 +428,7 @@ async def _interessado(
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"o CNPJ consultado ({interessado}) não tem a base do certificado ativo ({do_certificado}); "
+                f"o CNPJ consultado {cnpj_recebido(interessado)} não tem a base do certificado ativo ({do_certificado}); "
                 "o Ambiente Nacional recusaria a consulta"
             ),
         )
@@ -585,13 +586,13 @@ def _xml_completo(linha: DocumentoRecebido) -> str:
 
 
 def _recusou(operacao: str, exc: ErroSefazDefinitivo) -> ErroDeCliente:
-    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o motivo que ele devolveu.
+    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o código do Fault em `motivo`.
 
-    `ErroSefazDefinitivo` só traz a mensagem (código e razão do Fault); não há `cStat` num Fault.
+    Não há `cStat` num Fault, e o texto dele não chega aqui (`ErroSefazDefinitivo` só leva o código).
     """
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_RECUSOU,
-        detalhe=f"{operacao}: o autorizador recusou o pedido: {exc}",
+        detalhe=f"{operacao}: o autorizador recusou o pedido (SOAP Fault)",
         motivo=str(exc),
     )
 
@@ -647,7 +648,7 @@ async def sincronizar(
             motivo_espera=exc.motivo,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise _recusou("distribuição DF-e", exc) from exc
+        raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
@@ -985,7 +986,7 @@ async def manifestar(
             orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise _recusou("manifestação", exc) from exc
+        raise _recusou("manifestação", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"

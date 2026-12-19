@@ -125,7 +125,7 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologad
             continue
         valor = valor.strip()
         esperado = getattr(pedido, atributo)
-        if numerico and not valor.isdigit():
+        if numerico and not (valor.isascii() and valor.isdigit()):
             # Vazio ou não numérico: a resposta não se lê como faixa; depois da transmissão não é 500.
             raise RetornoDeOutraFaixa(f"retorno com {campo} ilegível: {valor!r}")
         igual = int(valor) == int(esperado) if numerico else valor == esperado

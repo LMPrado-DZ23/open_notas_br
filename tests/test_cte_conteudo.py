@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from app.certificates.cofre import CertificadoA1
-from app.cte import PapelTomador
+from app.cte import PapelTomador, comum
 from app.cte import ibscbs as reforma
 from app.cte.comum import Endereco, Icms00, Icms60, IcmsUFFim, Local
 from app.cte.gerador import (
@@ -318,49 +318,6 @@ class TestValoresDoPedido:
                 ],
             },
             {
-                "ibscbs": {
-                    "cst": "200",
-                    "c_class_trib": "200001",
-                    "doacao": True,
-                    "valores": {
-                        "base": "100.00",
-                        "ibs_uf": {
-                            "aliquota": "0.10",
-                            "valor": "0.05",
-                            "percentual_diferimento": "50.00",
-                            "valor_diferimento": "0.05",
-                            "valor_devolvido": "0.00",
-                        },
-                        "ibs_mun": {
-                            "aliquota": "0.00",
-                            "valor": "0.00",
-                            "valor_devolvido": "0.00",
-                            "percentual_devolvido": "0.00",
-                        },
-                        "valor_ibs": "0.05",
-                        "cbs": {
-                            "aliquota": "0.90",
-                            "valor": "0.54",
-                            "percentual_reducao": "40.00",
-                            "aliquota_efetiva": "0.54",
-                        },
-                        "tributacao_regular": {
-                            "cst": "000",
-                            "c_class_trib": "000001",
-                            "aliquota_ibs_uf": "0.10",
-                            "valor_ibs_uf": "0.10",
-                            "aliquota_ibs_mun": "0",
-                            "valor_ibs_mun": "0",
-                            "aliquota_cbs": "0.90",
-                            "valor_cbs": "0.90",
-                        },
-                    },
-                    "simples_nacional": {"aliquota_ibs": "0.10", "valor_ibs": "0.10"},
-                    "estorno_credito": {"valor_ibs": "0.01", "valor_cbs": "0.02"},
-                },
-                "valor_total_dfe": "100.00",
-            },
-            {
                 "cfop": "7358",
                 "fim": {"municipio_ibge": "9999999", "municipio": "EXTERIOR", "uf": "EX"},
                 "destinatario": pessoa(
@@ -387,11 +344,63 @@ class TestValoresDoPedido:
             "multimodal",
             "multimodal-sem-rem-dest",
             "anteriores-separados",
-            "ibscbs-completo",
             "exterior",
         ],
     )
     def test_variantes_validam_no_xsd(self, certificado, extra: dict[str, Any]) -> None:
+        assert gerar_assinado(_dominio(**extra), certificado).startswith(b"<?xml")
+
+    def test_ibscbs_com_todos_os_grupos_valida_no_xsd(self, certificado, monkeypatch) -> None:
+        """Só a montagem e o XSD: nenhum cClassTrib do CT-e admite juntos diferimento, redução, tributação regular e
+        estorno, e as tabelas recusam o conjunto com uma regra por grupo indevido."""
+        extra: dict[str, Any] = {
+            "ibscbs": {
+                "cst": "200",
+                "c_class_trib": "200001",
+                "doacao": True,
+                "valores": {
+                    "base": "100.00",
+                    "ibs_uf": {
+                        "aliquota": "0.10",
+                        "valor": "0.05",
+                        "percentual_diferimento": "50.00",
+                        "valor_diferimento": "0.05",
+                        "valor_devolvido": "0.00",
+                    },
+                    "ibs_mun": {
+                        "aliquota": "0.00",
+                        "valor": "0.00",
+                        "valor_devolvido": "0.00",
+                        "percentual_devolvido": "0.00",
+                    },
+                    "valor_ibs": "0.05",
+                    "cbs": {
+                        "aliquota": "0.90",
+                        "valor": "0.54",
+                        "percentual_reducao": "40.00",
+                        "aliquota_efetiva": "0.54",
+                    },
+                    "tributacao_regular": {
+                        "cst": "000",
+                        "c_class_trib": "000001",
+                        "aliquota_ibs_uf": "0.10",
+                        "valor_ibs_uf": "0.10",
+                        "aliquota_ibs_mun": "0",
+                        "valor_ibs_mun": "0",
+                        "aliquota_cbs": "0.90",
+                        "valor_cbs": "0.90",
+                    },
+                },
+                "simples_nacional": {"aliquota_ibs": "0.10", "valor_ibs": "0.10"},
+                "estorno_credito": {"valor_ibs": "0.01", "valor_cbs": "0.02"},
+            },
+            "valor_total_dfe": "100.00",
+        }
+        with pytest.raises(reforma.RecusaPelasTabelas) as exc:
+            gerar_assinado(_dominio(**extra), certificado)
+        cstats = {str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes}
+        assert cstats == {"368", "366", "369", "393", "322", "303", "1056"}
+        monkeypatch.setattr(reforma, "conferir_tabelas", lambda *_args, **_kwargs: None)
         assert gerar_assinado(_dominio(**extra), certificado).startswith(b"<?xml")
 
 
@@ -765,7 +774,12 @@ class TestValores:
         ).ibscbs.para_dominio()
         _rejeita("rejeição 360", ibscbs=tributos)
         _rejeita("rejeição 365", valor_total_dfe=Decimal("99.00"))
-        # 2027: o total soma IBS e CBS (NT 2026.004 §4); aqui com alíquotas não conferidas (CBS de 2027 sem lei).
+        # 2027: o total soma IBS e CBS (NT 2026.004 §4); IBS 0,05 % + 0,05 %, CBS não conferida (2027 sem lei).
+        tributos = reforma.IbsCbs(
+            "000",
+            "000001",
+            valores=_valores(ibs_uf=_parcela("0.05", "0.05"), ibs_mun=_parcela("0.05", "0.05")),
+        )
         em_2027 = {
             "data_emissao": datetime(2027, 1, 5, 12, 0),
             "chave": chave_cte(),
@@ -787,14 +801,16 @@ class TestValores:
         return {"ibscbs": tributos, "valor_total_dfe": Decimal("100"), **extra}
 
     def test_doacao_com_o_proprio_tomador(self) -> None:
-        """Rejeição 1055 (NT 2026.004): CNPJ/CPF do emitente igual ao do tomador, o documento inteiro."""
+        """Rejeição 1055 (NT 2026.004 v1.02 §3, p. 9): CNPJ-Base do emitente igual ao do tomador."""
         destino = replace(dados().destinatario, cnpj=CNPJ)
         _rejeita("rejeição 1055", **self._doacao(destinatario=destino))
 
-    def test_doacao_a_outro_estabelecimento_da_mesma_raiz_nao_e_1055(self) -> None:
-        """A regra diz CNPJ/CPF igual, não raiz igual: a filial é outro CNPJ e a doação a ela passa."""
+    def test_doacao_a_outro_estabelecimento_da_mesma_raiz_e_1055(self) -> None:
+        """A regra diz "CNPJ-Base/CPF"; só o texto curto da rejeição diz "CNPJ/CPF". A outra raiz passa."""
         destino = replace(dados().destinatario, cnpj=_cnpj_com_dv(CNPJ[:8] + "0002"))
-        gerar(dados(**self._doacao(destinatario=destino)))
+        _rejeita("rejeição 1055", **self._doacao(destinatario=destino))
+        outra_raiz = replace(dados().destinatario, cnpj=_cnpj_com_dv("112223340001"))
+        gerar(dados(**self._doacao(destinatario=outra_raiz)))
 
     def test_doacao_a_cpf_que_comeca_como_a_raiz_do_emitente_nao_e_1055(self) -> None:
         cpf = _cpf_com_dv(CNPJ[:8] + "0")
@@ -876,6 +892,35 @@ class TestAutorizados:
     def test_regras(self, autorizados: tuple[str, ...], padrao: str) -> None:
         _rejeita(padrao, autorizados_xml=autorizados)
 
+    @pytest.mark.parametrize(
+        "autorizados",
+        [("11144477736",), ("11144477735", "11144477735"), ("111.444.777-35",)],
+        ids=["dv-invalido", "duplicado", "com-mascara"],
+    )
+    def test_mensagem_aponta_a_posicao_e_nao_repete_o_cpf(
+        self, autorizados: tuple[str, ...]
+    ) -> None:
+        with pytest.raises(ValueError, match=f"{len(autorizados)}º da lista") as erro:
+            comum.conferir_autorizados(
+                autorizados, atores=set(), ambiente="2", emissao=datetime(2026, 12, 1)
+            )
+        assert "111" not in str(erro.value)
+
+    def test_cnpj_com_letra_valido_passa_pela_posicao_e_cai_na_vigencia(self) -> None:
+        """Junção do CNPJ alfanumérico com a mensagem por posição: o CNPJ com letra bem formado não é 699; antes da
+        implantação no ambiente, a recusa é a da vigência, e o CPF da lista continua fora da mensagem."""
+        from notasbr.cadastros import CnpjAlfanumericoNaoAceito
+
+        alfa = "12ABC34501DE35"
+        comum.conferir_autorizados(
+            (alfa, "11144477735"), atores=set(), ambiente="2", emissao=datetime(2026, 12, 1)
+        )
+        with pytest.raises(CnpjAlfanumericoNaoAceito) as erro:
+            comum.conferir_autorizados(
+                ("11144477735", alfa), atores=set(), ambiente="2", emissao=datetime(2026, 1, 5)
+            )
+        assert "11144477735" not in str(erro.value)
+
 
 # ---------------------------------------------------------------------------
 # IBS/CBS (NT CT-e 2025.001 v1.14b e 2026.004 v1.02; Simples pela 2026.005 SN v1.01)
@@ -902,14 +947,24 @@ def _validar(
     valores: reforma.ValoresIbsCbs, *, emissao: date = date(2026, 11, 26), homologacao: bool = False
 ) -> None:
     reforma.validar(
-        reforma.IbsCbs("000", "000001", valores=valores), emissao=emissao, homologacao=homologacao
+        reforma.IbsCbs("000", "000001", valores=valores),
+        emissao=emissao,
+        homologacao=homologacao,
+        crt="3",
+        regime=None,
+        uf_emitente="GO",
     )
 
 
 class TestIbsCbs:
-    def test_sem_valores_nao_confere_nada(self) -> None:
+    def test_sem_valores_nao_ha_conta_a_conferir(self) -> None:
         reforma.validar(
-            reforma.IbsCbs("410", "410001"), emissao=date(2026, 1, 1), homologacao=False
+            reforma.IbsCbs("410", "410001"),
+            emissao=date(2026, 1, 1),
+            homologacao=False,
+            crt="3",
+            regime=None,
+            uf_emitente="GO",
         )
 
     @pytest.mark.parametrize(
@@ -942,7 +997,14 @@ class TestIbsCbs:
             diferimento=reforma.Diferimento(Decimal("50"), Decimal("0.27")),
             devolucao=reforma.Devolucao(Decimal("0.10"), Decimal("10")),
         )
-        _validar(_valores(cbs=cbs))
+        # As contas passam; o que resta é da tabela: o CST 000 não admite diferimento nem redução na CBS.
+        with pytest.raises(reforma.RecusaPelasTabelas) as exc:
+            _validar(_valores(cbs=cbs))
+        assert [str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes] == [
+            "384",
+            "385",
+            "393",
+        ]
 
     def test_soma_do_ibs(self) -> None:
         with pytest.raises(ValueError, match="rejeição 317"):
@@ -987,7 +1049,14 @@ class TestIbsCbs:
     def test_ano_sem_aliquota_em_lei_nao_e_conferido(self) -> None:
         livre = _valores(ibs_uf=_parcela("9", "9"), valor_ibs=Decimal("9"), cbs=_parcela("9", "9"))
         _validar(livre, emissao=date(2029, 1, 1))
-        _validar(livre, emissao=date(2027, 1, 1))
+        # Em 2027 só a CBS não tem número: o IBS é 0,05 % para a UF e 0,05 % para o município (art. 344).
+        ibs = _parcela("0.05", "0.05")
+        _validar(
+            _valores(ibs_uf=ibs, ibs_mun=ibs, cbs=_parcela("9", "9")), emissao=date(2027, 1, 1)
+        )
+        with pytest.raises(reforma.RecusaPelasTabelas) as exc:
+            _validar(livre, emissao=date(2027, 1, 1))
+        assert [str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes] == ["316", "321"]
 
     @pytest.mark.parametrize(
         ("funcao", "valor", "padrao"),

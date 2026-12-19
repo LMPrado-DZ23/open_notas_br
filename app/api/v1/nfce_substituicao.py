@@ -280,9 +280,9 @@ async def cancelar_por_substituicao(
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
             db,

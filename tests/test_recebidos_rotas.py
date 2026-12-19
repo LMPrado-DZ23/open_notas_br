@@ -150,6 +150,7 @@ class TestCaminhoInteiro:
     async def test_resumo_ciencia_completo_xml_pdf_e_espera(
         self, cliente, sessao_db, tenant_pronto, endpoints_an, an
     ) -> None:
+        # ONB-224: XML completo depois da ciência, com o hash (`x-sha256`).
         cab = tenant_pronto["cabecalho"]
         chave_nfe, proc = nota_completa()
         outra = chave(2)
@@ -323,6 +324,7 @@ class TestEsperaSobreviveAoReinicio:
     async def test_656_barra_tambem_o_consnsu(
         self, cliente, tenant_pronto, endpoints_an, an
     ) -> None:
+        # ONB-221: consumo indevido (656) respeitado; a sincronização não martela o Ambiente Nacional.
         cab = tenant_pronto["cabecalho"]
         an.distribuicao.append(
             ret_dist("656", ult=0, maximo=0, motivo="Rejeicao: Consumo Indevido")
@@ -393,7 +395,8 @@ class TestSincronizarRecusas:
         assert recusada.status_code == 502, recusada.text
         corpo = recusada.json()
         assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", False)
-        assert "CNPJ nao autorizado" in corpo["motivo"]
+        # Só o código do Fault: o texto dele pode repetir o pedido (docs/DECISOES.md, 19/12).
+        assert corpo["motivo"] == "SOAP Fault soap:Receiver"
         assert (await cliente.get("/v2/recebidos/controle", headers=cab)).json() == antes
         assert antes["controles"][0]["ultimo_nsu"] == f"{1:015d}"
         lista = (await cliente.get("/v2/recebidos", headers=cab)).json()
@@ -513,6 +516,7 @@ class TestEscopoDaChave:
 
 class TestListagem:
     async def test_cursor_filtros_e_isolamento(self, cliente, sessao_db, tenant_pronto) -> None:
+        # ONB-220: `/v2/recebidos` em ordem de NSU, com cursor, filtros, `lacunas` e `completo`.
         cab = tenant_pronto["cabecalho"]
         tenant_id = await _tenant_id(sessao_db, tenant_pronto)
         cpf = "11144477735"
@@ -716,6 +720,7 @@ class TestManifestacao:
     async def test_conclusivas_com_justificativa_e_ultima_vale(
         self, cliente, tenant_pronto, endpoints_an, an
     ) -> None:
+        # ONB-222: manifestação com justificativa; entre as conclusivas, vale a última.
         chave_nfe = await self._recebida(cliente, tenant_pronto, an)
         an.eventos.append(ret_env_evento(chave_nfe, tipo="210220"))
         desconhecida = await self._manifestar(

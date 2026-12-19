@@ -17,7 +17,7 @@ class ApuracaoIn(BaseModel):
 
     competencia: str = Field(
         ...,
-        pattern=r"^\d{4}-\d{2}$",
+        pattern=r"^[0-9]{4}-[0-9]{2}$",
         description="AAAA-MM. Só documentos autorizados na competência entram.",
         examples=["2026-11"],
     )

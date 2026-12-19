@@ -68,10 +68,12 @@ class TestSucesso:
 class TestFalhas:
     async def test_fault_e_definitivo(self) -> None:
         transporte = TransporteFalso(RESPOSTA_FAULT)
-        with pytest.raises(ErroSefazDefinitivo, match="schema invalido"):
+        with pytest.raises(ErroSefazDefinitivo) as erro:
             await ClienteSefaz(transporte).chamar(
                 url=URL, xml_fiscal=b"<x/>", servico=servicos_soap.NFE_STATUS
             )
+        # Só o código do Fault: o texto ("schema invalido") pode repetir o pedido e não sai do transporte.
+        assert (str(erro.value), erro.value.codigo) == ("SOAP Fault soap:Sender", "soap:Sender")
 
     async def test_timeout_e_transitorio(self) -> None:
         transporte = TransporteFalso(TimeoutError("estourou"))
