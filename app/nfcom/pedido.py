@@ -37,6 +37,7 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
@@ -406,7 +407,7 @@ class PixIn(Estrito):
 class FaturaNFComIn(Estrito):
     """Grupo `gFat`: competência (AAAAMM), vencimento, período de uso e código de barras."""
 
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     dVencFat: Data
     dPerUsoIni: Data | None = None
     dPerUsoFim: Data | None = None
@@ -437,7 +438,7 @@ class NFPapelNFComIn(Estrito):
     #: `serie` do `gNF`: 3 posições (TString: sem espaço nas pontas).
     serie: str = Field(pattern=r"^\S.\S$")
     nNF: str = Field(pattern=r"^[0-9]{1,9}$")
-    CompetEmis: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
+    CompetEmis: AnoMes = Field(description="AAAAMM")
     hash115: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+/]{32}$")
 
 

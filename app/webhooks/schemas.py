@@ -7,8 +7,10 @@ import uuid
 
 from pydantic import BaseModel, Field
 
+from app.contrato_v2.tipos import Estrito
 
-class WebhookConfigIn(BaseModel):
+
+class WebhookConfigIn(Estrito):
     url: str = Field(..., min_length=10, max_length=500)
     rotacionar_segredo: bool = False
 

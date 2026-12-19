@@ -372,7 +372,10 @@ _CELULAS_NFSE_NACIONAL = (
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência "
+            "REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o "
+            "regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com "
+            "regime por vigência no cadastro"
         ),
     ),
     _c(
@@ -525,6 +528,22 @@ _CELULAS_NFSE_NACIONAL = (
             "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
             "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
         ),
+    ),
+    _c(
+        "NFS-e nacional",
+        "representação (PDF)",
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfse_danfse_adn.py",
+        nota=(
+            "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem "
+            "NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). "
+            "Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, "
+            "dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs "
+            "(F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
+        ),
+        escopo=Escopo(operacao="DANFSe oficial do ADN"),
     ),
     _c(
         "NFS-e nacional",
@@ -4619,10 +4638,17 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
             "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
             "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
-            "da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a "
-            "primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos "
-            "argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas "
-            "de emissão ficam de fora por desenho",
+            "da rota. 30 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
+            "documento v2, o que o motor não fechou em GET /v2/pendentes, contingência, lotes), PDF em base64 "
+            "com o media type, prévia de tributos e, como escrita, emissão de NF-e, NFC-e, NFS-e nacional, "
+            "NFS-e por POST /v1/emissoes (municipal), CT-e, CT-e OS, CT-e Simplificado e MDF-e, reconsulta, "
+            "cancelamento, carta de correção, os demais eventos que a rota v2 de cada modelo transmite "
+            "(registrar_evento), inutilização e recebidos. tools/list mostra só o que "
+            "os escopos da credencial alcançam e tools/call fora do escopo para no MCP. A escrita tem duas "
+            "etapas (token de uso único, 5 minutos, amarrado à credencial e aos argumentos no Redis), é "
+            "idempotente pela chave da rota e entra na trilha de auditoria encadeada com tenant e consumidor; "
+            "isolamento entre tenants provado em tests/test_mcp_operacional.py. Contrato versionado em "
+            "docs/MCP-CONTRATO.json (gerar_contrato_mcp --check no gate). Sem SSE, sessão nem lote",
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,

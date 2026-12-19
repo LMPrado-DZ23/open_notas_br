@@ -348,6 +348,16 @@ async def test_xml_de_evento_ilegivel_nao_derruba_a_consulta(
     resposta = await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
 
     assert resposta.status_code == 200, resposta.text
+    # O evento ilegível não é prova de nada: a situação segue a do protocolo gravado e a consulta (100, autorizada).
+    corpo = resposta.json()
+    assert corpo["cstat"] == "100"
+    assert (corpo["autorizado"], corpo["cancelado"], corpo["situacao_incerta"]) == (
+        True,
+        False,
+        False,
+    )
+    await sessao_db.refresh(documento)
+    assert documento.cancelado_em is None and documento.xml_autorizado
 
 
 # ------------------------------------------------------------------------ F: 101 gravado nos dois

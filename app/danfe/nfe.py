@@ -52,6 +52,8 @@ class DadosNfe:
     ambiente: str = ""
     emitente_nome: str = ""
     emitente_cnpj: str = ""
+    #: "CNPJ" ou "CPF": o emitente produtor rural pessoa física (NT 2018.001 v1.10) não é CNPJ.
+    emitente_rotulo: str = "CNPJ"
     emitente_uf: str = ""
     emitente_ie: str = ""
     serie: str = ""
@@ -134,6 +136,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
         emitente_cnpj=_formatar_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF") or ""
         ),
+        emitente_rotulo="CPF" if _procurar(raiz, "NFe/infNFe/emit/CPF") else "CNPJ",
         emitente_uf=_procurar(raiz, "NFe/infNFe/emit/enderEmit/UF") or "",
         emitente_ie=_procurar(raiz, "NFe/infNFe/emit/IE") or "",
         serie=_procurar(raiz, "NFe/infNFe/ide/serie") or "",
@@ -270,7 +273,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
         "EMITENTE",
         [
             ("NOME/RAZÃO SOCIAL", dados.emitente_nome),
-            ("CNPJ", dados.emitente_cnpj),
+            (dados.emitente_rotulo, dados.emitente_cnpj),
             ("UF", dados.emitente_uf),
             ("INSCRIÇÃO ESTADUAL", dados.emitente_ie),
         ],

@@ -7,6 +7,7 @@ Contrato de entrada (o que a DZ23 envia)::
       "valor": 150.00,                     # obrigatório
       "descricao": "Corte + barba",        # obrigatório
       "competencia": "2026-11",            # opcional (padrão: mês corrente)
+      "data_competencia": "2026-11-28",    # data do serviço; obrigatória se `competencia` não for o mês corrente
       "cliente": {"nome": "...", "documento": "...", "email": "..."},  # opcional
       "pedido_id": "PED-77"                # opcional, guardado como referência
     }
@@ -22,6 +23,8 @@ from typing import Any
 from app.integrations.base import (
     ErroDeIntegracao,
     PedidoEmissao,
+    competencia_opcional,
+    data_competencia_opcional,
     exigir,
     para_decimal,
 )
@@ -48,7 +51,8 @@ class ConectorDz23:
             idempotency_key=f"dz23:{evento_id}",
             valor=valor,
             descricao=descricao,
-            competencia=payload.get("competencia"),
+            competencia=competencia_opcional(payload),
+            data_competencia=data_competencia_opcional(payload),
             tomador_nome=cliente.get("nome"),
             tomador_documento=cliente.get("documento"),
             tomador_email=cliente.get("email"),

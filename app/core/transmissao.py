@@ -8,14 +8,16 @@ o que `tests/test_transmissao_regras.py` agora proíbe):
 - :func:`exigir_producao_habilitada`: produção é flag **desligada por padrão**, por tenant, documento e
   ambiente (MASTER_MISSION E9, §11 e §14). Exige a habilitação do modelo pelo operador
   (`tenant.producao_modelos`, `PUT /v1/admin/tenants/{id}/producao`) **e** o escopo `producao` na chave.
-  Homologação não passa por aqui;
-- :func:`exigir_escopo_de_consulta`: consultar a produção usa o A1 do tenant contra o autorizador de produção,
+  Homologação não passa por aqui.
+  Vale também para a consulta que não parte de um documento do tenant (status do serviço, distribuição DF-e,
+  MDF-e não encerrados), como no `/v2`;
+- :func:`exigir_escopo_de_consulta`: consultar um documento na produção usa o A1 do tenant contra o autorizador de produção,
   então exige o escopo de transmissão mesmo numa leitura (`GET`). Homologação não passa por aqui.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.modelos_producao import (
@@ -38,6 +40,17 @@ from app.db.models.enums import AmbienteFiscal
 
 if TYPE_CHECKING:
     from app.db.models.tenant import Tenant
+
+
+#: O 403 de `exigir_producao_habilitada` nas rotas de consulta, para o contrato publicado.
+RESPOSTA_SEM_PRODUCAO: dict[int | str, dict[str, Any]] = {
+    403: {
+        "description": (
+            "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou "
+            "ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+        )
+    }
+}
 
 
 #: Código do modelo (`mod` do leiaute, coluna `modelo` de `webservices_sefaz`) → slug.
@@ -153,6 +166,7 @@ __all__ = [
     "MODELO_NFE",
     "MODELO_NFSE_MUNICIPAL",
     "MODELO_NFSE_NACIONAL",
+    "RESPOSTA_SEM_PRODUCAO",
     "exigir_escopo_de_consulta",
     "exigir_escopo_de_transmissao",
     "exigir_producao_habilitada",

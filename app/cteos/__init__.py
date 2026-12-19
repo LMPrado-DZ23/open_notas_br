@@ -25,6 +25,7 @@ from pathlib import Path
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -78,7 +79,7 @@ def validar_no_schema(raiz: etree._Element, caminho: Path, *, rotulo: str) -> No
     if schema.validate(raiz):
         return
     erro = schema.error_log[0]
-    raise ErroCTeOS(f"leiaute do {rotulo}: {erro.message} (linha {erro.line})")
+    raise ErroCTeOS(f"leiaute do {rotulo}: {falha_do_xsd(erro)}")
 
 
 def ler_xml(xml: bytes) -> etree._Element:

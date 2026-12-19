@@ -58,8 +58,8 @@ A NFS-e municipal **não tem chave de acesso**: `chave` é o identificador inter
 
 Garantias, na ordem do caminho nacional: idempotência antes de tudo; recusa por registro **antes** de abrir
 o certificado; RPS montado e validado no XSD **antes** de reservar o número (recusa local não gasta
-numeração); tomador com documento exige nome (`RazaoSocial` é obrigatória no 2.04); competência = data de
-emissão, como a `dCompet` da DPS nacional; reconciliação trava a linha da fatura (duas reconciliações
+numeração); tomador com documento exige nome (`RazaoSocial` é obrigatória no 2.04); competência =
+`data_competencia` do pedido ou, no mês corrente, a data de emissão, como a `dCompet` da DPS nacional; reconciliação trava a linha da fatura (duas reconciliações
 simultâneas não gravam dois documentos); número do RPS pelo contador da configuração fiscal (o mesmo da DPS);
 falha de transporte, retorno ilegível ou retorno que não corresponde ao pedido viram consulta por RPS
 antes de qualquer conclusão — sem nota encontrada, a fatura fica `PROCESSANDO` com o evento

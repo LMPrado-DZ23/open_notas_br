@@ -274,6 +274,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6807,7 +6810,7 @@
         "tags": [
           "emissao"
         ],
-        "summary": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+        "summary": "DANFSe (PDF) gerado do XML autorizado",
         "operationId": "baixar_danfse_v1_emissoes__invoice_id__danfse_get",
         "parameters": [
           {
@@ -6841,7 +6844,7 @@
         ],
         "responses": {
           "200": {
-            "description": "PDF do DANFSe",
+            "description": "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.",
             "content": {
               "application/pdf": {}
             }
@@ -12716,6 +12719,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -14331,6 +14337,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "422": {
             "description": "Validation Error",
@@ -17804,6 +17813,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Certificado ausente ou parâmetro inválido"
           },
@@ -17907,6 +17919,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -18007,6 +18022,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -18067,6 +18085,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "422": {
             "description": "Validation Error",
@@ -18446,6 +18467,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "501": {
             "description": "UF sem endpoint de status publicado"
@@ -19125,6 +19149,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "502": {
             "description": "SOAP Fault"
           },
@@ -19799,6 +19826,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "502": {
             "description": "SOAP Fault"
@@ -20484,6 +20514,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "502": {
             "description": "SOAP Fault"
@@ -21194,7 +21227,8 @@
         "tags": [
           "mcp"
         ],
-        "summary": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+        "summary": "Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial",
+        "description": "JSON-RPC 2.0, uma mensagem por requisição (`initialize`, `ping`, `tools/list`, `tools/call`).\n\nCada ferramenta chama uma rota desta API com a mesma `X-API-Key`; `tools/list` mostra só as que os escopos da\ncredencial alcançam. Escrita (emissão, evento, inutilização, reconsulta, recebidos) tem duas etapas: a primeira\nchamada devolve um token de confirmação, a segunda executa; toda chamada de escrita entra na trilha de\nauditoria do tenant. Emissão, evento e inutilização são idempotentes pela chave da rota. O contrato\n(ferramentas, escopos, `inputSchema` e formato de resposta) está versionado em `docs/MCP-CONTRATO.json`.",
         "operationId": "mcp_mcp_post",
         "parameters": [
           {
@@ -31812,6 +31846,98 @@
           }
         }
       }
+    },
+    "/v2/pendentes": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência",
+        "operationId": "listar_pendentes_v2_pendentes_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ModeloV2"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57)",
+              "title": "Modelo"
+            },
+            "description": "filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57)"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaPendentesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -32599,6 +32725,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "aliquota_cbs",
@@ -32707,6 +32834,7 @@
             "description": "infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "pagamento"
@@ -33043,7 +33171,7 @@
         "properties": {
           "competencia": {
             "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$",
             "title": "Competencia",
             "description": "AAAA-MM. Só documentos autorizados na competência entram.",
             "examples": [
@@ -33059,6 +33187,7 @@
             "default": "homologacao"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "competencia"
@@ -35465,6 +35594,7 @@
             "title": "Observacoes"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "serie",
@@ -35845,6 +35975,7 @@
             "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -39365,6 +39496,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_comprovante"
@@ -39411,6 +39543,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_desacordo"
@@ -39439,6 +39572,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_insucesso"
@@ -39455,6 +39589,7 @@
             "description": "motivo do cancelamento, de 15 a 255 caracteres"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -39470,6 +39605,7 @@
             "title": "Justificativa"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -39700,6 +39836,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -41220,6 +41357,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -41601,6 +41739,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "data_hora",
@@ -41729,6 +41868,7 @@
             "description": "CPF com 11 dígitos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -41865,6 +42005,7 @@
             "description": "opcional; escolhe entre o MDF-e recebido em homologação e em produção quando o tenant recebeu a mesma chave nos dois"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConfirmacaoServicoMDFeIn"
       },
@@ -41915,6 +42056,7 @@
             "description": "consNSU: um NSU específico (lacuna); omitido, distNSU a partir do controle"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "uf"
@@ -42069,6 +42211,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConsultaIn"
       },
@@ -42194,6 +42337,7 @@
             "title": "Recibo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "recibo"
@@ -42290,6 +42434,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -43013,6 +43158,7 @@
             "title": "Limite Requisicoes Por Minuto"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConsumidorAjusteIn",
         "description": "Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao\npadrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."
@@ -43052,6 +43198,7 @@
             "title": "Escopos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "slug",
@@ -43160,7 +43307,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "uMed": {
@@ -43222,7 +43369,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "uMed": {
@@ -43826,6 +43973,7 @@
             "title": "Item"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -43869,6 +44017,7 @@
             "title": "Itens"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cep_destino",
@@ -44119,6 +44268,7 @@
             "title": "Dias Validade"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -44257,6 +44407,7 @@
             "default": "1"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge"
@@ -44305,6 +44456,7 @@
             "description": "vCredCBS, até 2 casas"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero_item",
@@ -45600,6 +45752,7 @@
             "title": "Fim"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "documentos",
@@ -45631,6 +45784,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "observacao"
@@ -45672,6 +45826,7 @@
             "default": []
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge",
@@ -45739,6 +45894,7 @@
             "title": "Codigo Beneficio"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "valor",
@@ -46077,6 +46233,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -48054,6 +48211,7 @@
             "description": "chave de acesso da NF-e (44 posições)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_descarga_ibge",
@@ -48891,6 +49049,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "DocumentoReferenciadoIn"
       },
@@ -49519,7 +49678,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -49527,6 +49686,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -50347,6 +50522,7 @@
             "title": "Regime Ibscbs"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj",
@@ -50816,6 +50992,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj_raiz",
@@ -50882,6 +51059,7 @@
             "description": "data do encerramento; omitida, vale o dia corrente em Brasília"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge"
@@ -51835,6 +52013,7 @@
             "title": "Cep"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -52210,6 +52389,7 @@
             "title": "Pais"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -52484,6 +52664,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -52797,6 +52978,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj"
@@ -53546,6 +53728,7 @@
             "description": "Campos exigidos pelo tipo. `xDesc` é gerado pelo catálogo."
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo"
@@ -54168,6 +54351,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -54708,6 +54892,7 @@
             "default": true
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "inicio",
@@ -54985,7 +55170,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -55069,7 +55254,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -55185,7 +55370,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -55259,7 +55444,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -55864,6 +56049,7 @@
             "title": "Dh Viagem"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -56020,6 +56206,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "guias"
@@ -57097,6 +57284,7 @@
             "title": "Rntrc"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -57193,7 +57381,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "vFat_dec": {
@@ -58118,6 +58306,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -58528,6 +58717,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -58841,6 +59031,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -59027,6 +59218,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -59654,6 +59846,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -60876,6 +61069,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -60969,6 +61163,7 @@
             "title": "Grupo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo"
@@ -62541,6 +62736,7 @@
             "title": "Documentos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_carregamento_ibge",
@@ -63095,6 +63291,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "data_hora_tentativa",
@@ -64171,6 +64368,7 @@
             "default": "homologacao"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "uf",
@@ -65204,6 +65402,7 @@
             "default": 1
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "peso_kg",
@@ -65370,6 +65569,7 @@
             "default": "0"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "descricao",
@@ -65702,7 +65902,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -65710,6 +65910,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -65824,6 +66040,7 @@
             "description": "base alternativa ao total do item"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "quantidade",
@@ -66620,6 +66837,37 @@
         ],
         "title": "ListaNcmOut"
       },
+      "ListaPendentesOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "deslocamento": {
+            "type": "integer",
+            "title": "Deslocamento"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/PendenteOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "deslocamento",
+          "itens"
+        ],
+        "title": "ListaPendentesOut"
+      },
       "ListaRecebidosOut": {
         "properties": {
           "itens": {
@@ -66951,6 +67199,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge",
@@ -67469,6 +67718,7 @@
             "description": "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "serie",
@@ -67692,6 +67942,7 @@
             "default": "1"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -67990,6 +68241,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -68936,6 +69188,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ModalRodoviarioOSIn"
       },
@@ -69101,6 +69354,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge",
@@ -71004,7 +71258,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -71012,6 +71266,22 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
           },
           "tomador_documento": {
             "anyOf": [
@@ -72304,6 +72574,7 @@
             "description": "infPag, de 1 a n"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "quantidade_viagens",
@@ -72802,6 +73073,7 @@
             "title": "Ie"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -73925,6 +74197,7 @@
             "deprecated": true
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "emitente",
@@ -74068,6 +74341,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "emitente",
@@ -74597,6 +74871,97 @@
           "estabelecimento"
         ],
         "title": "PendenciaSimplesOut"
+      },
+      "PendenteOut": {
+        "properties": {
+          "origem": {
+            "type": "string",
+            "enum": [
+              "documento_v2",
+              "contingencia"
+            ],
+            "title": "Origem",
+            "description": "`documento_v2`: emissão pelo contrato v2; `contingencia`: documento emitido em contingência"
+          },
+          "modelo": {
+            "type": "string",
+            "title": "Modelo",
+            "description": "modelo do contrato v2 (`nfe`, `cte`...) ou, na contingência, o código do modelo"
+          },
+          "codigo_modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Modelo",
+            "description": "código do modelo na chave de acesso (55, 57...); NFS-e não tem"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia",
+            "description": "referência do contrato v2 (só `documento_v2`)"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave",
+            "description": "chave de acesso, quando já existe"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "o estado efetivo, o mesmo que a leitura mostra: do documento v2 (`GET /v2/{modelo}/documentos/{referencia}`) ou da linha de contingência (`GET /v1/contingencia/{chave}`)"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde",
+            "description": "última mudança do registro v2, ou a emissão em contingência"
+          },
+          "prazo_transmissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Transmissao",
+            "description": "limite do manual para chegar ao autorizador normal (contingência)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origem",
+          "modelo",
+          "estado",
+          "ambiente",
+          "desde"
+        ],
+        "title": "PendenteOut"
       },
       "PeriodoApuracaoMit": {
         "properties": {
@@ -75203,6 +75568,7 @@
             "description": "até 6 casas decimais"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "latitude",
@@ -75376,6 +75742,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "anexo",
@@ -76251,6 +76618,7 @@
             "title": "Modelos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "modelos"
@@ -77016,7 +77384,7 @@
         "properties": {
           "CompetAnalise": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competanalise"
           },
           "gAnalise": {
@@ -78476,6 +78844,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "registro"
@@ -78691,6 +79060,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -79224,6 +79594,7 @@
             "title": "Escopos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
         "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
@@ -81466,6 +81837,7 @@
             "title": "Webhook Url"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "slug",
@@ -81707,6 +82079,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
@@ -81792,6 +82165,7 @@
             "title": "Codigo Tributacao Nacional"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge"
@@ -81856,6 +82230,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
@@ -82315,6 +82690,7 @@
             "title": "Email"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -84571,6 +84947,7 @@
             "title": "Csll"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "TributosFederaisIn"
       },
@@ -85998,6 +86375,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "consumidor",
@@ -86339,6 +86717,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "url"
@@ -86410,6 +86789,7 @@
             "description": "Descrição do motivo (15 a 255 caracteres, exigido pelo schema)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "c_motivo",
@@ -86539,6 +86919,7 @@
             "description": "15 a 255 caracteres (MOC 7.0 §4.9.1) — vai inteira para a SEFAZ"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -86555,6 +86936,7 @@
             "description": "15 a 1000 caracteres (MOC 7.0 §4.10.1)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "correcao"
@@ -86652,6 +87034,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -86683,6 +87066,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "correcoes"
@@ -86790,6 +87174,7 @@
             "description": "alíquota em PERCENTUAL: 18 significa 18%"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tributo",
@@ -86884,6 +87269,7 @@
             "description": "alíquota em PERCENTUAL: 18 = 18%"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tributo",
@@ -86912,6 +87298,7 @@
             "description": "alíquotas informadas pelo chamador: o motor não define alíquota"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "itens",
@@ -87911,6 +88298,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "placa"
@@ -87975,6 +88363,7 @@
             "default": "CENTRO"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj",
@@ -88135,6 +88524,7 @@
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -88227,7 +88617,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -88235,6 +88625,19 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do Anexo I); vazio usa a dela, e outro mês é recusado."
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD. NFS-e nacional: só a data da substituída é aceita (a substituta já a mantém sem este campo). NFS-e municipal: a data da prestação, obrigatória quando `competencia` não é o mês da emissão."
           },
           "tomador_documento": {
             "anyOf": [
@@ -88515,6 +88918,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "valor_servico"

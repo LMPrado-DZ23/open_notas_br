@@ -97,9 +97,11 @@ RECUSA_ENVELOPE = "FAULT"
 #: Cancelamento registrado com prova (mesmo marcador da NF-e): a DC-e deixa de ser "autorizada viva".
 CANCELADA = "CANCELADA"
 SEM_RESPOSTA = "sem resposta válida do autorizador: consulte a chave antes de reenviar"
-#: Circuito do autorizador: um só, nacional (ADR 0030, item 5).
-CIRCUITO = chave_sefaz("AN", "dce")
-CIRCUITO_EVENTO = chave_sefaz("AN", "dce-evento")
+
+
+def circuito_nacional(servico: str, *, ambiente: AmbienteFiscal | str) -> str:
+    """Circuito do autorizador: um só, nacional, por ambiente (ADR 0030, item 5)."""
+    return chave_sefaz("AN", servico, ambiente=ambiente, modelo=MODELO)
 
 
 def recusa_de_leiaute(exc: ErroDCe) -> ErroDeCliente:
@@ -322,7 +324,7 @@ async def transmitir(
     *,
     transporte: TransporteSOAP,
     url: str,
-    circuito: str = CIRCUITO,
+    circuito: str | None = None,
 ) -> None:
     """Grava a DC-e em voo (commit), envia e anota o desfecho nela (sem commit).
 
@@ -341,7 +343,10 @@ async def transmitir(
 
     try:
         resposta = await executar(
-            registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
+            registro_padrao,
+            circuito or circuito_nacional("dce", ambiente=documento.ambiente),
+            chamada,
+            erros_transitorios=(ErroTransporte,),
         )
         resultado = conferir_retorno(resposta.elemento)
     except ErroSefazDefinitivo as exc:
@@ -487,7 +492,12 @@ async def status(
             cuf=codigo_de(uf),
         )
 
-    return await executar(registro_padrao, CIRCUITO, chamada, erros_transitorios=(ErroTransporte,))
+    return await executar(
+        registro_padrao,
+        circuito_nacional("dce", ambiente=ambiente),
+        chamada,
+        erros_transitorios=(ErroTransporte,),
+    )
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -510,7 +520,7 @@ async def cancelar(
     justificativa: str,
     transporte: TransporteSOAP,
     url: str,
-    circuito: str = CIRCUITO_EVENTO,
+    circuito: str | None = None,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Cancelamento:
     """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio.
@@ -586,7 +596,7 @@ async def cancelar(
     async def enviar_evento() -> tuple[evento.ResultadoEvento, bytes | None]:
         resposta = await executar(
             registro_padrao,
-            circuito,
+            circuito or circuito_nacional("dce-evento", ambiente=ambiente),
             lambda: evento.enviar(transporte, url=url, evento_assinado=assinado),
             erros_transitorios=(ErroTransporte,),
         )
@@ -664,7 +674,6 @@ def _desfecho_do_evento(
 
 __all__ = [
     "CANCELADA",
-    "CIRCUITO",
     "RECUSA_ENVELOPE",
     "SEM_CONFIRMACAO",
     "SLUG",

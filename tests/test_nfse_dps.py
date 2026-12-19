@@ -192,7 +192,7 @@ class TestEstrutura:
         assert b"IBSCBS" not in xml
 
     def test_ibscbs_declara_classificacao_sem_aliquota(self) -> None:
-        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="123456789")
+        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="101011100")
         xml = dps_para_bytes(entrada(ibscbs=ibs))
 
         assert b"<cIndOp>000001</cIndOp>" in xml
@@ -204,7 +204,7 @@ class TestEstrutura:
             assert tag_proibida not in xml, tag_proibida
 
     def test_nt009_move_finnfse_e_inverte_cnbs(self) -> None:
-        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="123456789")
+        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="101011100")
         # Data depois da virada: produção em NT 009.
         entrada_nt = entrada(
             ambiente=AmbienteFiscal.PRODUCAO,
@@ -219,7 +219,7 @@ class TestEstrutura:
         assert pos_cnbs < pos_desc
 
     def test_leiaute_anterior_mantem_ordem_antiga(self) -> None:
-        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="123456789")
+        ibs = Ibscbs(c_ind_op="000001", c_class_trib="000001", c_nbs="101011100")
         entrada_antiga = entrada(
             ambiente=AmbienteFiscal.PRODUCAO,
             dh_emi=datetime(2026, 11, 20, 10, 0, 0, tzinfo=FUSO_BR),

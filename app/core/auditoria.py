@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.consumidores import contexto as contexto_consumidor
 from app.core import auditoria_cadeia
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.trilha import transacao_da_trilha
 
 #: Campos aceitos em `detalhe`. Qualquer outro é descartado — a lista é a defesa, não o chamador.
 CHAVES_PERMITIDAS = frozenset(
@@ -76,6 +77,9 @@ CHAVES_PERMITIDAS = frozenset(
         "itens",
         "bytes",
         "sha256",
+        # Servidor MCP (V7 §10.7): o nome da ferramenta chamada, como `acao`. Nome de catálogo do servidor, não dado de
+        # cliente; os argumentos não entram (a chave de idempotência vira resumo em `recurso_id`, o modelo só do catálogo).
+        "ferramenta",
     }
 )
 
@@ -129,7 +133,7 @@ async def registrar(
 
 
 async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEvento:
-    """Grava e **confirma** o evento numa transação própria, em outra conexão do mesmo banco.
+    """Grava e **confirma** o evento numa transação própria, com conexão do pool da trilha (`app/db/trilha.py`).
 
     Para quem precisa deixar um fato na trilha e em seguida chama a rede (autorizador, prefeitura, SEFIN, LCR) com a
     transação da operação ainda aberta: `registrar` trava a cabeça da cadeia do tenant até o commit de quem chamou, e uma
@@ -138,11 +142,17 @@ async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEve
 
     Só serve a fato que **aconteceu** e vale mesmo que a operação desfaça (a conferência da revogação, por exemplo). Evento
     que descreve o desfecho da operação fica na transação dela, depois da rede: `registrar`. Aceita os mesmos campos.
+
+    Se a transação de `sessao` já segura a cabeça de uma cadeia (quem chamou auditou antes), a segunda conexão
+    esperaria por ela, e ela pela segunda: o PostgreSQL não vê esse impasse, porque um dos lados espera no processo.
+    Nesse caso o evento entra na própria transação de `sessao`, que já tem a trava.
+
+    Sem conseguir gravar, levanta `TRILHA_INDISPONIVEL`: quem chama ainda não assinou nem enviou nada.
     """
-    async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as propria:
-        evento = await registrar(propria, **campos)
-        await propria.commit()
-    return evento
+    if await auditoria_cadeia.segura_cabeca(sessao):
+        return await registrar(sessao, **campos)
+    async with transacao_da_trilha() as propria:
+        return await registrar(propria, **campos)
 
 
 __all__ = ["CHAVES_PERMITIDAS", "DetalheInvalido", "registrar", "registrar_a_parte"]

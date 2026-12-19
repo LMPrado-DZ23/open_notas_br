@@ -101,8 +101,8 @@ def _carregar_raizes_do_sistema(contexto: ssl.SSLContext) -> int:
 class CertificadoA1:
     """Certificado A1 desbloqueado em memória.
 
-    Os campos PEM e DER ficam fora do `repr` para que um `print` acidental de
-    objeto nunca despeje material de chave em log.
+    Os campos PEM e DER e o CPF ficam fora do `repr` para que um `print` acidental de
+    objeto nunca despeje material de chave nem dado pessoal em log.
     """
 
     #: CNPJ do e-CNPJ. `None` no e-CPF: o titular pessoa física está em `cpf`.
@@ -117,7 +117,7 @@ class CertificadoA1:
     _key_pem: bytes = field(repr=False)
     _cadeia_pem: tuple[bytes, ...] = field(default=(), repr=False)
     #: CPF do e-CPF (DOC-ICP-04, OID 2.16.76.1.3.1 ou serialNumber). Só o CPF: nascimento, NIS e RG não são lidos.
-    cpf: str | None = None
+    cpf: str | None = field(default=None, repr=False)
 
     @property
     def titular(self) -> Titular | None:

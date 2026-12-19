@@ -29,33 +29,37 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
-from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
+from app.danfse.service import ErroDanfse, obter_danfse
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
+from app.nfse import danfse_adn, tentativa
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
 from app.nfse import substituicao as substituicao_service
-from app.nfse import tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
+from app.nfse.competencia import CAMPO, ErroCompetencia, data_da_nota, mes_pedido
 from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
 from app.nfse.eventos_tipos import TIPOS_DO_CONTRIBUINTE, TIPOS_EVENTO, ErroDeEventoCatalogo
+from app.nfse.executor import em_thread
 from app.nfse.factory import duble_da_nota
 from app.nfse.injecao import (
     OPERACAO_CANCELAMENTO,
@@ -138,16 +142,16 @@ def _emissao_out(
 
 
 def _payload_comparavel(payload: dict) -> dict:
-    """Payload sem a chave de idempotência.
+    """Payload sem a chave de idempotência e sem campo nulo.
 
     A chave viaja no header `Idempotency-Key` **ou** no campo do body, e os dois são contratos
     válidos. Comparar o dump inteiro fazia o mesmo pedido, enviado uma vez de cada forma, parecer
     divergente e devolver 409 — recusa falsa de um reenvio legítimo.
 
-    Campo `None` também sai: é o mesmo que ausente. Sem isso, um campo opcional novo no contrato (os grupos da
-    NT 009) fazia o reenvio de um pedido gravado antes dele parecer outro corpo.
+    Sem tirar o nulo, um campo opcional novo no contrato (os grupos da NT 009) fazia o reenvio de um pedido gravado
+    antes dele parecer outro corpo.
     """
-    return {k: v for k, v in payload.items() if k != "idempotency_key" and v is not None}
+    return {k: v for k, v in sem_nulos(payload).items() if k != "idempotency_key"}
 
 
 def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:
@@ -354,6 +358,14 @@ async def emitir_nfse(
             status_code=200, content=saida.model_dump(mode="json")
         )
 
+    hoje = hoje_em_brasilia()
+    try:
+        # Antes de criar a fatura: a chave continua livre para o mesmo pedido com a data.
+        data_da_nota(dados.competencia, dados.data_competencia, hoje)
+    except ErroCompetencia as exc:
+        registro.registrar_emissao(autorizador=UF_NACIONAL, resultado="local")
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc), campo=CAMPO) from exc
+
     invoice = Invoice(
         tenant_id=tenant.id,
         idempotency_key=chave,
@@ -365,7 +377,7 @@ async def emitir_nfse(
         descricao_servico=dados.descricao,
         # Sem competência explícita, usa o mês corrente: apuração consolida
         # por competência e fatura sem essa informação ficaria fora da apuração.
-        competencia=dados.competencia or competencia_de(),
+        competencia=mes_pedido(dados.competencia, dados.data_competencia, hoje),
         tomador_documento=dados.tomador_documento,
         tomador_nome=dados.tomador_nome,
         tomador_email=str(dados.tomador_email) if dados.tomador_email else None,
@@ -429,6 +441,7 @@ async def _transmitir(
             # municipal, a chave passa a ser por município e a queda de uma prefeitura
             # não para as outras.
             uf=UF_NACIONAL,
+            ambiente=dados.ambiente,
             acao=lambda: emissao_service.emitir(
                 db,
                 tenant,
@@ -614,10 +627,18 @@ async def listar_emissoes(
 
 @router.get(
     "/emissoes/{invoice_id}/danfse",
-    summary="Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+    summary="DANFSe (PDF) gerado do XML autorizado",
     response_class=Response,
     responses={
-        200: {"content": {"application/pdf": {}}, "description": "PDF do DANFSe"},
+        200: {
+            "content": {"application/pdf": {}},
+            "description": (
+                "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o "
+                "motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica "
+                "o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o "
+                "endereço a origem pode ser `adn`."
+            ),
+        },
         404: {"description": "Emissão não encontrada"},
         422: {"description": "Emissão sem XML autorizado"},
     },
@@ -626,6 +647,7 @@ async def baixar_danfse(
     invoice_id: uuid.UUID,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     resultado = await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
@@ -639,17 +661,26 @@ async def baixar_danfse(
         raise HTTPException(status_code=HTTP_422, detail="emissão sem documento fiscal")
 
     _recusar_representacao_municipal(documento)
+    fonte = await danfse_adn.fonte_do_adn(db, tenant, invoice, documento, settings)
     try:
-        pdf = gerar_pdf_do_documento(documento)
+        if fonte.cliente is None:
+            obtido = obter_danfse(documento, None, sem_fonte=fonte.motivo)
+        else:
+            obtido = await em_thread(obter_danfse, documento, fonte.cliente)
     except ErroDanfse as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    finally:
+        if fonte.cliente is not None:
+            fonte.cliente.fechar()
 
     nome = f"danfse-{documento.chave or invoice.id}.pdf"
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nome}"'},
-    )
+    cabecalhos = {
+        "Content-Disposition": f'inline; filename="{nome}"',
+        "X-DANFSe-Origem": obtido.origem,
+    }
+    if obtido.motivo_reserva is not None:
+        cabecalhos["X-DANFSe-Reserva"] = obtido.motivo_reserva
+    return Response(content=obtido.pdf, media_type="application/pdf", headers=cabecalhos)
 
 
 @router.get(
@@ -707,7 +738,7 @@ async def baixar_representacao(
     )
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     """Pedido de cancelamento da NFS-e."""
 
     c_motivo: str = Field(
@@ -790,6 +821,7 @@ async def cancelar_emissao(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_CANCELAMENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: cancelamento_service.cancelar(
                 db,
                 tenant,
@@ -855,7 +887,7 @@ async def tipos_de_evento() -> list[dict[str, object]]:
     ]
 
 
-class EventoIn(BaseModel):
+class EventoIn(Estrito):
     """Registro de evento do catálogo do leiaute."""
 
     codigo: str = Field(
@@ -932,6 +964,7 @@ async def registrar_evento(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_EVENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: eventos_service.registrar(
                 db,
                 tenant,

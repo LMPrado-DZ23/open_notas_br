@@ -150,7 +150,7 @@ async def test_lote_linha_com_chave_de_outro_tipo_falha(cliente, pronto, sessao_
 
 
 async def test_lote_competencia_informada_diferente_e_outro_pedido(cliente, pronto) -> None:
-    assert (await _lote(cliente, pronto, "lote-corpo-002,40.00,Corte,2026-10,,"))["status"] == (
+    assert (await _lote(cliente, pronto, "lote-corpo-002,40.00,Corte,,,"))["status"] == (
         "autorizado"
     )
 

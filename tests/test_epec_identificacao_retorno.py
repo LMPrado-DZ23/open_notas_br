@@ -132,19 +132,52 @@ async def test_nfe_retorno_que_nao_identifica_o_epec_fica_a_confirmar(
     _a_confirmar(await _linha(sessao_db), trecho)
 
 
-async def test_retorno_completo_e_certo_registra_nos_dois(
+@pytest.mark.parametrize("cstat", ["136", "573"])
+async def test_nfe_retorno_completo_e_certo_registra(
+    cstat,
     cliente,
     tenant_pronto,
     endpoints,  # noqa: F811
     transporte_falso,
     sessao_db,
 ) -> None:
-    """Controle: o mesmo construtor sem mudança nenhuma registra (o teste não passa por acidente)."""
-    responde = _resposta("136", {})
-    transporte_falso["impl"] = responde
+    """Controle da NF-e: o mesmo construtor sem mudança nenhuma registra (o teste não passa por acidente)."""
+    transporte_falso["impl"] = _resposta(cstat, {})
     resposta = await cliente.post(
-        "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, "ident-ok")
+        "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, f"ident-ok-{cstat}")
     )
     assert resposta.status_code == 201, resposta.text
     linha = await _linha(sessao_db)
     assert linha.epec_protocolo == "535260000000077" and linha.status == "pendente"
+    assert linha.epec_registrado_em is not None
+
+
+@pytest.mark.parametrize("cstat", ["136", "485"])
+async def test_nfce_retorno_completo_e_certo_registra_ou_aceita_a_duplicidade(
+    cstat,
+    cliente,
+    tenant_pronto,
+    transporte_falso,
+    sessao_db,
+    fonte_resolvida,  # noqa: F811
+) -> None:
+    """Controle da NFC-e: 136 completo registra com protocolo e data; 485 (duplicidade) fica pendente sem recusa."""
+    responde = _resposta(cstat, {})
+
+    async def sefaz(*, url, corpo, timeout_s):
+        assert url == URL_EPEC
+        return await responde(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = sefaz
+    resposta = await _emitir(cliente, tenant_pronto, f"ident-ok-nfce-{cstat}")
+    assert resposta.status_code == 201, resposta.text
+    linha = await _linha(sessao_db)
+    assert linha.status == "pendente" and linha.epec_cstat == cstat
+    if cstat == "136":
+        assert linha.epec_protocolo == "535260000000077"
+        assert linha.epec_registrado_em is not None
+    else:
+        # A resposta de duplicidade não traz o protocolo do EPEC já registrado: nada é inventado, nem recusado.
+        assert linha.epec_protocolo is None and linha.epec_registrado_em is None
+        assert "já tem EPEC para esta numeração" in (linha.epec_motivo or "")
+        assert "a confirmar" not in (linha.epec_motivo or "")

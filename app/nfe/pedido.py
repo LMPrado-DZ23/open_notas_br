@@ -23,6 +23,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.contingencia.servico import ContingenciaOut
+from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import CnpjNormalizado
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
@@ -34,7 +35,7 @@ from notasbr.cadastros import PADRAO_CPF
 from notasbr.chave import forma_chave
 
 
-class _Endereco(BaseModel):
+class _Endereco(Estrito):
     logradouro: str = Field(min_length=1, max_length=60)
     numero: str = Field(min_length=1, max_length=60)
     bairro: str = Field(min_length=1, max_length=60)
@@ -83,7 +84,7 @@ class DestinatarioIn(_Endereco):
     nome: str = Field(min_length=1, max_length=60)
 
 
-class ItemIn(BaseModel):
+class ItemIn(Estrito):
     codigo: str = Field(default="SKU", min_length=1, max_length=60)
     descricao: str = Field(min_length=1, max_length=120)
     ncm: str = Field(min_length=8, max_length=8)
@@ -124,7 +125,7 @@ class ContingenciaIn(BaseModel):
     )
 
 
-class PedidoNfeIn(BaseModel):
+class PedidoNfeIn(Estrito):
     """Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."""
 
     emitente: EmitenteIn

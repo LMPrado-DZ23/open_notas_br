@@ -569,14 +569,16 @@ def tabela_vigente(competencia: date) -> TabelaSimples:
     janela = exigir_vigencia(competencia)
     if competencia < janela.fim_exclusivo:
         return _tabela_lc123(janela)
-    for tabela in tabelas_de_2027():
+    tabelas = tabelas_de_2027()
+    for tabela in tabelas:
         if tabela.inicio <= competencia and (
             tabela.fim_exclusivo is None or competencia < tabela.fim_exclusivo
         ):
             return tabela
+    inicio = f"começa em {tabelas[0].inicio:%Y-%m}" if tabelas else "não foi carregada"
     raise SemTabelaVigente(
         f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a da LC 123 vale até antes "
-        f"de {janela.fim_exclusivo:%Y-%m} e a da Resolução CGSN 196/2026 começa em {tabelas_de_2027()[0].inicio:%Y-%m}",
+        f"de {janela.fim_exclusivo:%Y-%m} e a da Resolução CGSN 196/2026 {inicio}",
         fonte_faltante=f"tabela vigente em {competencia:%Y-%m}, entre as duas carregadas",
     )
 

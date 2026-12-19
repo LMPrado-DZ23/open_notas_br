@@ -9,14 +9,17 @@ from app.nfse.resiliencia import registro_padrao
 class TestRotaUsaCircuito:
     def test_chave_da_emissao_e_a_nacional(self) -> None:
         # NFS-e hoje é só padrão nacional: um circuito cobre todos os municípios.
-        assert chave_da_emissao(UF_NACIONAL) == "sefaz:NACIONAL:autorizacao"
+        assert (
+            chave_da_emissao(UF_NACIONAL, ambiente="2")
+            == "sefaz:NACIONAL:homologacao:nfse:autorizacao"
+        )
 
     def test_circuito_aparece_na_observabilidade_apos_uso(self) -> None:
         from app.core.circuit import Estado
 
         registro_padrao.resetar()
-        registro_padrao.obter(chave_da_emissao(UF_NACIONAL))
-        reportado = registro_padrao.estados()[chave_da_emissao(UF_NACIONAL)]
+        registro_padrao.obter(chave_da_emissao(UF_NACIONAL, ambiente="2"))
+        reportado = registro_padrao.estados()[chave_da_emissao(UF_NACIONAL, ambiente="2")]
         assert reportado == Estado.FECHADO
         registro_padrao.resetar()
 
@@ -49,7 +52,7 @@ class TestRespostaQuandoAberto:
 class TestBloqueio:
     async def test_circuito_aberto_impede_a_chamada(self) -> None:
         registro_padrao.resetar()
-        chave = chave_da_emissao(UF_NACIONAL)
+        chave = chave_da_emissao(UF_NACIONAL, ambiente="2")
         circuito = registro_padrao.obter(chave)
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()
@@ -66,7 +69,7 @@ class TestBloqueio:
         from app.core.circuit import CircuitoAberto
 
         with contextlib.suppress(CircuitoAberto):
-            await emitir_com_circuito(registro_padrao, uf=UF_NACIONAL, acao=nao_devia)
+            await emitir_com_circuito(registro_padrao, uf=UF_NACIONAL, ambiente="2", acao=nao_devia)
         assert chamou is False, "com circuito aberto a SEFIN não pode ser chamada"
         registro_padrao.resetar()
 
@@ -89,9 +92,9 @@ class TestCancelamentoEEventoUsamCircuito:
         from app.nfse.resiliencia import chave_sefaz
 
         chaves = {
-            chave_sefaz(UF_NACIONAL, OPERACAO_EMISSAO),
-            chave_sefaz(UF_NACIONAL, OPERACAO_CANCELAMENTO),
-            chave_sefaz(UF_NACIONAL, OPERACAO_EVENTO),
+            chave_sefaz(UF_NACIONAL, OPERACAO_EMISSAO, ambiente="2", modelo="nfse"),
+            chave_sefaz(UF_NACIONAL, OPERACAO_CANCELAMENTO, ambiente="2", modelo="nfse"),
+            chave_sefaz(UF_NACIONAL, OPERACAO_EVENTO, ambiente="2", modelo="nfse"),
         }
         assert len(chaves) == 3
 
@@ -103,7 +106,9 @@ class TestCancelamentoEEventoUsamCircuito:
         from app.nfse.resiliencia import chave_sefaz, registro_padrao
 
         registro_padrao.resetar()
-        circuito = registro_padrao.obter(chave_sefaz(UF_NACIONAL, OPERACAO_CANCELAMENTO))
+        circuito = registro_padrao.obter(
+            chave_sefaz(UF_NACIONAL, OPERACAO_CANCELAMENTO, ambiente="2", modelo="nfse")
+        )
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()
 
@@ -118,6 +123,7 @@ class TestCancelamentoEEventoUsamCircuito:
             await executar_com_circuito(
                 registro_padrao,
                 uf=UF_NACIONAL,
+                ambiente="2",
                 operacao=OPERACAO_CANCELAMENTO,
                 acao=nao_devia,
             )
@@ -133,7 +139,9 @@ class TestCancelamentoEEventoUsamCircuito:
         from app.nfse.resiliencia import chave_sefaz, registro_padrao
 
         registro_padrao.resetar()
-        circuito = registro_padrao.obter(chave_sefaz(UF_NACIONAL, OPERACAO_EVENTO))
+        circuito = registro_padrao.obter(
+            chave_sefaz(UF_NACIONAL, OPERACAO_EVENTO, ambiente="2", modelo="nfse")
+        )
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()
 
@@ -148,6 +156,7 @@ class TestCancelamentoEEventoUsamCircuito:
             await executar_com_circuito(
                 registro_padrao,
                 uf=UF_NACIONAL,
+                ambiente="2",
                 operacao=OPERACAO_EVENTO,
                 acao=nao_devia,
             )
@@ -164,7 +173,7 @@ class TestCancelamentoEEventoUsamCircuito:
         from app.nfse.resiliencia import RegistroCircuitos, chave_sefaz
 
         um, outro = RegistroCircuitos(), RegistroCircuitos()
-        chave = chave_sefaz(UF_NACIONAL, "autorizacao")
+        chave = chave_sefaz(UF_NACIONAL, "autorizacao", ambiente="2", modelo="nfse")
         for _ in range(um.obter(chave).limite_falhas):
             um.obter(chave).registrar_falha()
 

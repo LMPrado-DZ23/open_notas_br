@@ -307,9 +307,117 @@ def test_numero_do_evento_vem_de_numero_dps_ou_do_rps_da_rota_municipal() -> Non
     assert carga.numero_do_evento(None) is None
 
 
+@pytest.mark.parametrize(
+    "requisicao",
+    [
+        {"rps": "123"},  # JSONB legado ou corrompido: `rps` não é objeto
+        {"rps": 123},
+        {"rps": ["123"]},
+        {"rps": None},
+        {"rps": {}},
+        {"rps": {"numero": None}},
+        {"rps": {"numero": [1]}},
+        "123",
+        ["numero_dps"],
+        {},
+    ],
+)
+def test_numero_do_evento_com_requisicao_fora_do_formato_e_none_e_nao_quebra(requisicao) -> None:
+    assert carga.numero_do_evento(requisicao) is None
+
+
+def test_numero_dps_vale_mais_que_o_rps_e_rps_so_com_objeto() -> None:
+    assert carga.numero_do_evento({"numero_dps": 5, "rps": "9"}) == 5
+    assert carga.numero_do_evento({"numero_dps": None, "rps": {"numero": 9}}) == 9
+
+
 def test_a_serie_comeca_no_numero_1() -> None:
     """Sem nada no número 1 a lacuna é do 1: contar a partir do 2 esconderia o primeiro número perdido."""
     resultado = carga.conferir_numeracao(
         [D(numero=2, situacao="authorized", prova=True)], [], proximo=3
     )
     assert resultado["lacunas_sem_explicacao"] == [{"nDPS": 1}]
+
+
+def test_authorized_sem_prova_nao_explica_a_lacuna_do_proprio_numero() -> None:
+    """Fatura `authorized` sem prova gravada não é autorização: aparece como não autorizada e sem explicação."""
+    resultado = carga.conferir_numeracao(
+        [
+            D(numero=1, situacao="authorized", prova=True),
+            D(numero=2, situacao="authorized", prova=False),
+        ],
+        [],
+        proximo=3,
+    )
+    assert resultado["autorizadas"] == 1
+    assert resultado["nao_autorizados"] == [{"nDPS": 2, "situacao": "authorized", "prova": False}]
+    assert resultado["lacunas_explicadas"] == []
+    assert resultado["lacunas_sem_explicacao"] == [{"nDPS": 2}]
+
+
+def test_authorized_sem_prova_cai_no_evento_do_mesmo_numero() -> None:
+    resultado = carga.conferir_numeracao(
+        [D(numero=1, situacao="authorized", prova=False)],
+        [E(tipo="timeout_ambiguo", numero=1)],
+        proximo=2,
+    )
+    assert resultado["lacunas_explicadas"] == [{"nDPS": 1, "por": "evento timeout_ambiguo"}]
+
+
+def test_documento_nao_autorizado_com_prova_ainda_explica_pela_situacao() -> None:
+    resultado = carga.conferir_numeracao([D(numero=1, situacao="error", prova=True)], [], proximo=2)
+    assert resultado["lacunas_explicadas"] == [{"nDPS": 1, "por": "documento error"}]
+
+
+class _Resposta:
+    def __init__(self, status: int, retryable: bool = True) -> None:
+        self.status_code = status
+        self._corpo = {"retryable": retryable}
+
+    def json(self) -> dict[str, bool]:
+        return self._corpo
+
+
+@pytest.fixture
+def sem_espera(monkeypatch) -> list[float]:
+    esperas: list[float] = []
+
+    async def instantaneo(segundos: float) -> None:
+        esperas.append(segundos)
+
+    monkeypatch.setattr(carga.asyncio, "sleep", instantaneo)
+    return esperas
+
+
+async def test_409_que_nunca_cede_para_no_limite_e_devolve_o_409(sem_espera) -> None:
+    chamadas = 0
+
+    async def repetir():
+        nonlocal chamadas
+        chamadas += 1
+        return _Resposta(409), 1.5
+
+    resposta, duracao = await carga.repetir_se_ocupada(_Resposta(409), 0.1, repetir)
+    assert (resposta.status_code, duracao, chamadas) == (409, 1.5, carga.TENTATIVAS_409)
+
+
+async def test_409_que_cede_devolve_a_resposta_nova(sem_espera) -> None:
+    respostas = iter([(_Resposta(409), 1.0), (_Resposta(201), 2.0)])
+
+    async def repetir():
+        return next(respostas)
+
+    resposta, duracao = await carga.repetir_se_ocupada(_Resposta(409), 0.1, repetir)
+    assert (resposta.status_code, duracao) == (201, 2.0)
+    assert sem_espera == [0.2, 0.2], "espera entre as repetições, sem martelar o servidor"
+
+
+@pytest.mark.parametrize(
+    "pronta", [_Resposta(201), _Resposta(409, retryable=False), _Resposta(504)]
+)
+async def test_so_o_409_retryable_e_repetido(sem_espera, pronta) -> None:
+    async def repetir():
+        raise AssertionError("não devia repetir")
+
+    resposta, duracao = await carga.repetir_se_ocupada(pronta, 0.3, repetir)
+    assert (resposta, duracao) == (pronta, 0.3)

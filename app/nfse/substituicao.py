@@ -53,7 +53,8 @@ from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse import evento_em_voo
-from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
+from app.nfse.adapter import RespostaEmissao, SefinAdapter
+from app.nfse.competencia import mes
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
@@ -65,6 +66,7 @@ from app.nfse.dps import (
 from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.executor import em_thread
+from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import perfil, versao_para_emissao
 from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import SubstituicaoIn
@@ -73,6 +75,8 @@ from app.nfse.servico import (
     RepresentacaoNaoAutorizada,
     RotaNaoPermitida,
     _conferir_indicador_operacao,
+    _conferir_regras_da_competencia,
+    _conferir_tot_trib,
     _config_do_tenant,
     _data_da_emissao,
     _decidir_procuracao,
@@ -188,7 +192,7 @@ def _data_hora(valor: str | None) -> datetime | None:
 
 
 def _agora() -> datetime:
-    """Momento da substituição: data da DPS, versão do leiaute, vigência do cIndOp e prazo."""
+    """Momento da substituição: `dhEmi` da DPS, versão do leiaute e prazo. A competência é a da substituída."""
     return datetime.now(FUSO_BR)
 
 
@@ -355,12 +359,17 @@ async def _conferir_estado(
         )
 
 
-def _competencia(nota: NotaOriginal, pedida: str | None) -> str:
-    competencia = nota.d_compet.strftime("%Y-%m")
-    if pedida is not None and pedida != competencia:
+def _competencia(nota: NotaOriginal, dados: SubstituicaoIn) -> str:
+    competencia = mes(nota.d_compet)
+    if dados.data_competencia not in (None, nota.d_compet):
         raise SubstituicaoRecusada(
-            f"a substituta mantém a competência da NFS-e substituída ({competencia}); recebeu {pedida} "
-            "(regras E0059 a E0064)"
+            f"a substituta mantém a data de competência da NFS-e substituída ({nota.d_compet.isoformat()}); recebeu "
+            f"{dados.data_competencia} (regras E0059 a E0064)"
+        )
+    if dados.competencia not in (None, competencia):
+        raise SubstituicaoRecusada(
+            f"a substituta mantém a competência da NFS-e substituída ({competencia}); recebeu "
+            f"{dados.competencia} (regras E0059 a E0064)"
         )
     return competencia
 
@@ -410,7 +419,7 @@ async def substituir(
     nota = ler_original(documento)
     agora = _agora()
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
-    competencia = _competencia(nota, dados.competencia)
+    competencia = _competencia(nota, dados)
 
     config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
     decisao = decidir_rota(
@@ -436,7 +445,10 @@ async def substituir(
             f"a NFS-e substituída tem chave do leiaute 1.02 e a DPS sairia no {versao.value}, cujo chSubstda não a "
             "aceita (TSChaveNFSe)"
         )
-    _conferir_indicador_operacao(config, agora.date())
+    _conferir_regras_da_competencia(config, nota.d_compet, agora.date())
+    _conferir_indicador_operacao(config, nota.d_compet)
+    # `p_tot_trib_sn` da ME/EPP conferido antes do certificado, como na emissão.
+    _conferir_tot_trib(config)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -490,8 +502,8 @@ async def substituir(
         settings=settings,
         agora=agora,
         versao_leiaute=versao,
+        d_compet=nota.d_compet,
     )
-    entrada.d_compet = nota.d_compet
     entrada.substituicao = Substituicao(
         chave=chave_original, c_motivo=dados.codigo_cancelamento, x_motivo=dados.motivo
     )
@@ -532,14 +544,7 @@ async def substituir(
     # existe e bloqueia outra substituição da mesma nota; a reconciliação consulta a DPS antes de qualquer reenvio.
     await sessao.commit()
 
-    cliente = adapter or SefinNacionalClient(
-        config.ambiente,
-        certificado,
-        base_url=settings.sefin_base_url or None,
-        adn_base_url=None,
-        permitir_host_nao_oficial=bool(settings.sefin_permitir_host_nao_oficial),
-        versao_leiaute=versao,
-    )
+    cliente = cliente_sefin(adapter, settings, config.ambiente, certificado, versao)
     resposta: RespostaEmissao | None = None
     erro: ErroSefin | None = None
     evento_xml: bytes | None = None

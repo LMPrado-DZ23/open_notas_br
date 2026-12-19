@@ -22,6 +22,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app.core.erro_seguro import falha_do_xsd
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.schemas import raiz_schemas
 
@@ -145,7 +146,7 @@ def _conferir(raiz: etree._Element, validador: etree.XMLSchema, *, rotulo: str) 
         return
     # A primeira mensagem basta: a segunda em diante costuma ser consequência dela.
     erro = validador.error_log[0]
-    raise ErroCTe(f"leiaute do {rotulo}: {erro.message} (linha {erro.line})")
+    raise ErroCTe(f"leiaute do {rotulo}: {falha_do_xsd(erro)}")
 
 
 def validar(xml: bytes) -> None:

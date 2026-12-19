@@ -242,12 +242,11 @@ def exigir_cnpj_numerico(valor: str | None, *, leiaute: str) -> str:
 def buscar_cnpj(texto: str | None) -> str | None:
     """Primeiro CNPJ de um texto livre (CN ou O do certificado, por exemplo), na forma canônica.
 
-    O numérico vale pela forma, como sempre valeu; o alfanumérico só vale com DV correto, para uma palavra de
-    14 letras e dígitos qualquer não virar CNPJ.
+    Só com DV correto: protocolo, sequência ou palavra de 14 posições não é CNPJ.
     """
     for achado in _CANDIDATO_CNPJ.finditer(texto or ""):
         num = normalizar_cnpj(achado.group(0))
-        if _CNPJ_NUMERICO.fullmatch(num) or cnpj_valido(num):
+        if cnpj_valido(num):
             return num
     return None
 

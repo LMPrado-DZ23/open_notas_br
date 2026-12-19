@@ -20,6 +20,7 @@ from app.api.v1.emissoes import obter_transporte_municipal
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
@@ -158,7 +159,7 @@ async def enviar_lote(
         )
     )
     if existente is not None:
-        if existente.payload != dados.model_dump(mode="json"):
+        if sem_nulos(existente.payload) != sem_nulos(dados.model_dump(mode="json")):
             raise HTTPException(
                 status_code=HTTP_409,
                 detail=(

@@ -20,6 +20,7 @@ pergunta pela nota.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -55,21 +56,30 @@ class Tentativa:
     recente: bool
 
 
-async def ultima(sessao: AsyncSession, invoice_id: uuid.UUID) -> Tentativa | None:
-    """A tentativa mais recente da fatura, ou `None` se nenhuma guardou o identificador."""
+async def ultimas(
+    sessao: AsyncSession, invoice_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Tentativa]:
+    """A tentativa mais recente de cada fatura, numa consulta só; fatura sem tentativa com identificador fica de fora."""
+    if not invoice_ids:
+        return {}
     linhas = (
         await sessao.execute(
             select(InvoiceEvent, InvoiceEvent.created_at > func.now() - RESERVA)
             .where(
-                InvoiceEvent.invoice_id == invoice_id,
+                InvoiceEvent.invoice_id.in_(invoice_ids),
                 InvoiceEvent.tipo.in_(EVENTOS),
                 InvoiceEvent.requisicao.is_not(None),
             )
             .order_by(InvoiceEvent.created_at.desc(), InvoiceEvent.id)
         )
     ).all()
-    if not linhas:
-        return None
+    por_fatura: dict[uuid.UUID, list[Any]] = {}
+    for evento, recente in linhas:
+        por_fatura.setdefault(evento.invoice_id, []).append((evento, recente))
+    return {fatura: _tentativa(eventos) for fatura, eventos in por_fatura.items()}
+
+
+def _tentativa(linhas: list[Any]) -> Tentativa:
     evento, recente = linhas[0]
     requisicao = dict(evento.requisicao or {})
     # O evento sem desfecho repete a `requisicao` do envio dele, e só o envio tem o XML.
@@ -84,6 +94,11 @@ async def ultima(sessao: AsyncSession, invoice_id: uuid.UUID) -> Tentativa | Non
         em_voo=evento.tipo == ENVIO_INICIADO,
         recente=bool(recente),
     )
+
+
+async def ultima(sessao: AsyncSession, invoice_id: uuid.UUID) -> Tentativa | None:
+    """A tentativa mais recente da fatura, ou `None` se nenhuma guardou o identificador."""
+    return (await ultimas(sessao, [invoice_id])).get(invoice_id)
 
 
 async def iniciar(
@@ -149,4 +164,5 @@ __all__ = [
     "exigir_vencida",
     "iniciar",
     "ultima",
+    "ultimas",
 ]

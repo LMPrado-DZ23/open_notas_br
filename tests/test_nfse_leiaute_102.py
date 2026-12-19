@@ -62,6 +62,7 @@ from app.nfse.dps import (
     LocacaoImovel,
     Prestador,
     Tomador,
+    Tributacao,
     UnidadeImobiliaria,
     dps_para_bytes,
 )
@@ -154,9 +155,12 @@ def _entrada(**extra: object) -> DpsInput:
         "c_trib_nac": "010701",
         "x_desc_serv": "Servico de teste",
         "valor": Decimal("10.00"),
-        "ibscbs": Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789"),
+        "ibscbs": Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100"),
     }
     base.update(extra)
+    if str(base["c_trib_nac"]).startswith("99") and "tributacao" not in extra:
+        # E0532 (Anexo I v1.02, linha 528): o serviço 99.XX.XX é sempre não incidência (tribISSQN = 4).
+        base["tributacao"] = Tributacao(trib_issqn="4")
     return DpsInput(**base)  # type: ignore[arg-type]
 
 
@@ -565,7 +569,7 @@ class TestDpsPorVersao:
         ibs = Ibscbs(
             c_ind_op="100301",
             c_class_trib="000001",
-            c_nbs="123456789",
+            c_nbs="101011100",
             ind_dest="1",
             destinatario=destino,
         )
@@ -654,7 +658,7 @@ def _completa(versao: VersaoLeiaute, **extra: object) -> DpsInput:
         "ibscbs": Ibscbs(
             c_ind_op="100301",
             c_class_trib="000001",
-            c_nbs="123456789",
+            c_nbs="101011100",
             imovel=imovel,
             bens_moveis=[BemMovel("84713012", "Notebook", 2)],
             condominios=condominios,
@@ -718,7 +722,7 @@ class TestGruposDaNt009:
         imovel = Imovel(
             c_mun="3550308", unidades=[UnidadeImobiliaria(c_cib="ABC1234X", ajustes=ajustes)]
         )
-        ibs = Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789", imovel=imovel)
+        ibs = Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100", imovel=imovel)
         antigo = dps_para_bytes(
             _entrada(c_trib_nac="990301", ibscbs=ibs, versao_leiaute=VersaoLeiaute.V1_01)
         )
@@ -746,7 +750,7 @@ def _doc(**campos: object) -> DocumentoAjusteBC:
 
 
 def _com_ibs(**campos: object) -> Ibscbs:
-    return Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789", **campos)  # type: ignore[arg-type]
+    return Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100", **campos)  # type: ignore[arg-type]
 
 
 def _evento(**campos: object) -> AtividadeEvento:

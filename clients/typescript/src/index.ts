@@ -418,6 +418,7 @@ export type CodigoErro =
   | "IDEMPOTENCIA_CONFLITO"
   | "IDEMPOTENCIA_EM_ANDAMENTO"
   | "LIMITADOR_INDISPONIVEL"
+  | "TRILHA_INDISPONIVEL"
   | "MODELO_SEM_MOTOR"
   | "MUNICIPIO_NAO_ADERENTE"
   | "NFCE_NAO_SUPORTADA"
@@ -931,6 +932,8 @@ export interface VendaDz23 {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   cliente?: { nome?: string; documento?: string; email?: string };
   pedido_id?: string;
 }
@@ -939,6 +942,8 @@ export interface Emissao {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -964,6 +969,8 @@ export interface SubstituicaoNfse {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -977,6 +984,8 @@ export interface ItemLoteRps {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -3882,7 +3891,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 449 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 450 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4314,7 +4323,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/cancelamento`, opcoes);
   }
 
-  /** `GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado */
+  /** `GET /v1/emissoes/{invoice_id}/danfse` — DANFSe (PDF) gerado do XML autorizado */
   getV1EmissoesPorInvoiceIdDanfse(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}/danfse`, opcoes);
   }
@@ -6002,6 +6011,11 @@ export class Rotas {
   /** `GET /v2/nfse-nacional/documentos/{referencia}/xml` — XML da NFS-e autorizada */
   getV2NfseNacionalDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/pendentes` — O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência */
+  getV2Pendentes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/pendentes`, opcoes);
   }
 
   /** `GET /v2/preflight` — O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente */

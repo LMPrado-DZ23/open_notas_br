@@ -26,7 +26,7 @@ import copy
 import hashlib
 import secrets
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -66,7 +66,6 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     registro_obrigatorio,
 )
-from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
@@ -77,6 +76,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
@@ -89,7 +89,7 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.documento_travado import reler_com_trava
-from app.db.models.contingencia import STATUS_PENDENTE
+from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -318,41 +318,72 @@ DOCUMENTOS = (
 # ---------------------------------------------------------------------------- estado e saída
 
 
-async def _com_prova(db: AsyncSession, documento: FiscalDocument, tipo: str) -> bool:
-    """Há `procEvento` gravado deste tipo? (O 631 marca a data do cancelamento sem trazer o protocolo.)"""
-    achado = await db.scalar(
-        select(NfeEvento.id)
+async def eventos_com_prova(
+    db: AsyncSession, documentos: Collection[uuid.UUID]
+) -> dict[uuid.UUID, frozenset[str]]:
+    """Tipos de evento com `procEvento` gravado, por documento, numa consulta só. (O 631 marca a data do
+    cancelamento sem trazer o protocolo: data sem `procEvento` não é prova.)"""
+    if not documentos:
+        return {}
+    linhas = await db.execute(
+        select(NfeEvento.fiscal_document_id, NfeEvento.tipo_evento)
         .where(
-            NfeEvento.fiscal_document_id == documento.id,
-            NfeEvento.tipo_evento == tipo,
+            NfeEvento.fiscal_document_id.in_(documentos),
+            NfeEvento.tipo_evento.in_((TIPO_CANCELAMENTO, TIPO_ENCERRAMENTO)),
             NfeEvento.proc_evento.is_not(None),
         )
-        .limit(1)
+        .distinct()
     )
-    return achado is not None
+    provados: dict[uuid.UUID, set[str]] = {}
+    for documento_id, tipo in linhas:
+        provados.setdefault(documento_id, set()).add(tipo)
+    return {documento_id: frozenset(tipos) for documento_id, tipos in provados.items()}
 
 
-async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None) -> str:
-    """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031)."""
+async def chaves_em_contingencia(
+    db: AsyncSession, tenant_id: uuid.UUID, chaves: Collection[str]
+) -> frozenset[str]:
+    """Chaves do tenant com a linha de contingência ainda `pendente`, numa consulta só."""
+    if not chaves:
+        return frozenset()
+    linhas = await db.scalars(
+        select(DocumentoContingencia.chave).where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.chave.in_(chaves),
+            DocumentoContingencia.status == STATUS_PENDENTE,
+        )
+    )
+    return frozenset(linhas)
+
+
+def estado_de(
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    eventos_provados: Collection[str],
+    em_contingencia: bool,
+) -> str:
+    """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031).
+
+    A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
+    `em_contingencia` diz se a chave tem linha de contingência `pendente` (`chaves_em_contingencia`). A leitura de um
+    documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
+    """
     if documento is None:
         return registro.estado
     if documento.xml_autorizado:
         if documento.cancelado_em is not None:
-            com_prova = await _com_prova(db, documento, TIPO_CANCELAMENTO)
-            return "cancelado" if com_prova else "cancelamento_pendente"
+            return "cancelado" if TIPO_CANCELAMENTO in eventos_provados else "cancelamento_pendente"
         if not provas.prova_completa(
             provas.extrair_prova_de_transporte(documento.xml_autorizado),
             modelo=str(MODELOS[ModeloV2(registro.modelo)].codigo),
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         ):
             return "situacao_incerta"
-        if documento.encerrado_em is not None and await _com_prova(
-            db, documento, TIPO_ENCERRAMENTO
-        ):
+        if documento.encerrado_em is not None and TIPO_ENCERRAMENTO in eventos_provados:
             return "encerrado"
         return "autorizado"
-    linha = await contingencia.obter(db, tenant_id=registro.tenant_id, chave=documento.chave or "")
-    if linha is not None and linha.status == STATUS_PENDENTE:
+    if em_contingencia:
         return "em_contingencia"
     if veredito_gravado(documento):
         return "rejeitado"
@@ -364,6 +395,23 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
     if documento.codigo_status in provas.CSTAT_PROCESSANDO:
         return "processando"
     return "situacao_incerta"
+
+
+async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument | None) -> str:
+    """`estado_de` com os fatos deste documento, buscados só quando a regra os usa."""
+    eventos: frozenset[str] = frozenset()
+    contingencia_pendente = False
+    if documento is not None and documento.xml_autorizado:
+        if documento.cancelado_em is not None or documento.encerrado_em is not None:
+            eventos = (await eventos_com_prova(db, [documento.id])).get(documento.id, frozenset())
+    elif documento is not None:
+        chave = documento.chave or ""
+        contingencia_pendente = chave in await chaves_em_contingencia(
+            db, registro.tenant_id, [chave]
+        )
+    return estado_de(
+        registro, documento, eventos_provados=eventos, em_contingencia=contingencia_pendente
+    )
 
 
 def _resposta_gravada(documento: FiscalDocument) -> dict[str, Any] | None:
@@ -521,7 +569,7 @@ async def _emitir(
         numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
     chave = montar_chave(
         c_uf=codigo_uf(pedido.emitente.uf),
-        aamm=pedido.data_emissao.strftime("%y%m"),
+        aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),
         cnpj=pedido.emitente.cnpj,
         modelo=doc.codigo,
         serie=pedido.serie,
@@ -771,7 +819,8 @@ def _prova_evento(doc: _Doc, proc: str | None) -> ProvaEventoTransporteOut:
     inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(
         f"{{{ns}}}{doc.leiaute.retorno}/{{{ns}}}infEvento"
     )
-    assert inf is not None  # `procEvento` gravado só depois de validado no XSD
+    if inf is None:
+        return ProvaEventoTransporteOut()
 
     def campo(tag: str) -> str | None:
         return (inf.findtext(f"{{{ns}}}{tag}") or "").strip() or None
@@ -1078,6 +1127,23 @@ def _prova_na_consulta(
     return None
 
 
+def _pode_listar(doc: _Doc, elemento: etree._Element, gravado: NfeEvento) -> bool:
+    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente."""
+    ns, leiaute = doc.leiaute.ns, doc.leiaute
+    proc = f"{{{ns}}}{leiaute.proc}"
+    for item in elemento.iter(proc):
+        if item.find(proc) is not None:
+            continue  # invólucro (`xs:any`): o evento processado vem dentro, e é lido na volta dele
+        inf = f"{{{ns}}}{leiaute.evento}/{{{ns}}}infEvento/{{{ns}}}"
+        tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
+        sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
+        if not tipo or not sequencia:
+            return True
+        if (tipo, sequencia) == (gravado.tipo_evento, str(gravado.sequencia)):
+            return True
+    return False
+
+
 async def _reconsultar_evento(
     doc: _Doc,
     referencia: str,
@@ -1130,6 +1196,7 @@ async def _reconsultar_evento(
     elif (
         gravado.cstat is None
         and situacao.protocolo_xml is not None
+        and not _pode_listar(doc, elemento, gravado)
         and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
@@ -1363,11 +1430,14 @@ for _doc in DOCUMENTOS:
 
 __all__ = [
     "DOCUMENTOS",
+    "chaves_em_contingencia",
     "com_sha",
     "conferir_dados",
     "conferir_hash",
+    "estado_de",
     "evento_gravado",
     "evento_implementado",
     "evento_obrigatorio",
+    "eventos_com_prova",
     "router",
 ]

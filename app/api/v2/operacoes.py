@@ -286,7 +286,7 @@ async def inutilizar_faixa(
     try:
         resultado = await executar(
             registro_padrao,
-            _circuito(pedido.ambiente, pedido.uf.upper(), "inutilizacao"),
+            _circuito(pedido.ambiente, pedido.uf, "inutilizacao", str(cfg.codigo)),
             lambda: inutilizar(
                 db,
                 tenant_id=tenant_id,
@@ -512,7 +512,7 @@ async def status_servico(
     url = await _url(
         db, ambiente=ambiente, modelo=str(cfg.codigo), uf=uf, servico=ServicoSefaz.NFE_STATUS
     )
-    circuito = _circuito(ambiente, uf.upper(), "status")
+    circuito = _circuito(ambiente, uf, "status", str(cfg.codigo))
     consulta = montar_consStatServ(uf=uf.upper(), ambiente=tp_amb_do_contrato_v2(ambiente))
     transporte = _transporte(ambiente, transporte_real)
     try:

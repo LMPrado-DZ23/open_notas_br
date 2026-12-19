@@ -260,7 +260,9 @@ class TestEventoUnico:
         fault = await _cancelar(cliente, emissor, chave)
         assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
         assert await _eventos() == []
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-evento"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         assert (await _cancelar(cliente, emissor, chave)).status_code == 504
@@ -624,7 +626,9 @@ class TestEmissaoUnica:
     async def test_recusa_antes_do_envio_devolve_a_chave_e_o_numero(
         self, cliente, emissor, autorizador
     ) -> None:
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-autorizacao", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         assert (await _emitir_com_chave(cliente, emissor)).status_code == 504
@@ -963,7 +967,8 @@ class TestAjusteHomologadoNaConsulta:
         assert (saida["situacao"], saida["cstat"], saida["motivo"]) == (
             "autorizado",
             autorizacao,
-            AJUSTE,
+            # O motivo é o do protocolo que deu o `cstat`, não o do 110 da consulta.
+            "Autorizado o uso da NF3e",
         )
         (gravado,) = await _documentos()
         arquivo = _arquivo_emitido(gravado, False)
@@ -1132,7 +1137,9 @@ async def test_reenvio_do_que_nunca_saiu_confere_a_producao_de_novo(
     sessao_db.add_all(endpoints(ambiente="1"))
     await sessao_db.commit()
     await habilitar(["nf3e"])
-    circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+    circuito = registro_padrao.obter(
+        chave_sefaz("RS", "nf3e-autorizacao", ambiente="1", modelo="66")
+    )
     for _ in range(10):
         circuito.registrar_falha()
     aberta = await _emitir_com_chave(cliente, emissor, ambiente="producao")

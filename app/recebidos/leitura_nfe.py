@@ -27,6 +27,7 @@ from lxml import etree
 
 from app.contrato_v2.prova import CSTAT_AUTORIZADA, CSTAT_DENEGADA
 from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
+from app.core.erro_seguro import falha_do_xsd
 from app.recebidos.conteudo import (
     PARSER,
     TIPO_CANCELAMENTO,
@@ -66,7 +67,9 @@ def validar(xml: bytes) -> etree._Element:
     pasta, arquivo = SCHEMAS[qname.localname]
     xsd = schema(pasta, arquivo)
     if not xsd.validate(elemento):
-        raise DocumentoRecebidoInvalido(f"recusado por {arquivo}: {xsd.error_log.last_error}")
+        raise DocumentoRecebidoInvalido(
+            f"recusado por {arquivo}: {falha_do_xsd(xsd.error_log.last_error)}"
+        )
     return elemento
 
 

@@ -39,7 +39,6 @@ from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
-from app.db.session import obter_sessionmaker
 from app.nfe.transporte import TransporteHTTP, enviar_ao_servico
 
 #: Operação registrada em `certificado_usos` quando o certificado abre a conexão com o autorizador.
@@ -68,17 +67,12 @@ async def certificado_para_conexao(
                 "certificado do emitente (mTLS)"
             ),
         )
-    # A trilha de uso vai em sessão e transação **próprias**, commitada aqui mesmo, sucesso ou falha. Na sessão da
-    # rota ela dependia do destino da requisição: rota de leitura não faz commit, rota que recusa depois da chamada
-    # faz rollback — e o uso do A1 que de fato foi apresentado no mTLS sumia da auditoria. Commitar a sessão da rota
-    # não resolve: levaria junto trabalho alheio da requisição. A sessão própria só contém a linha de uso.
-    async with obter_sessionmaker()() as trilha:
-        try:
-            return await certificados.abrir_para_uso(
-                trilha, registro, operacao=operacao, ambiente=ambiente, settings=settings
-            )
-        finally:
-            await trilha.commit()
+    # A linha de uso vai em transação **própria**, commitada na hora, sucesso ou falha. Na transação da rota ela
+    # dependia do destino da requisição: rota de leitura não faz commit, rota que recusa depois da chamada faz
+    # rollback — e o uso do A1 que de fato foi apresentado no mTLS sumia da auditoria.
+    return await certificados.abrir_para_uso(
+        sessao, registro, operacao=operacao, ambiente=ambiente, settings=settings, uso_a_parte=True
+    )
 
 
 def contexto_tls(certificado: CertificadoA1) -> ssl.SSLContext:

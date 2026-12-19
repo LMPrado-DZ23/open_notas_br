@@ -38,8 +38,9 @@ continuam valendo.
 | CEP/CNPJ: só alfanumérico chega ao caminho da URL do provedor; host fixo no código | `TestIdentificadorNaUrlDoProvedor` |
 | URL de autorizador SEFAZ/SEFIN e de frete vem de tabela/configuração do operador, não do tenant | leitura de código; `test_webhook_destino.py`, `app/nfse/transport.verificar_destino` |
 
-Risco residual declarado: **DNS rebinding** entre a checagem e a conexão do `httpx` (o IP validado não é
-fixado na conexão). Resolver de novo na entrega reduz a janela, não a elimina.
+**DNS rebinding** entre a checagem e a conexão: fechado para webhook e LCR (`app/webhooks/service.transporte_de_saida`,
+`tests/test_revogacao_contrato.py`), que conectam no endereço validado. Risco residual declarado: com proxy de saída no
+ambiente, quem resolve o nome é o proxy.
 
 ## 4. Path traversal
 

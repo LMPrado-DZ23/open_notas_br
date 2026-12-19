@@ -244,7 +244,7 @@ async def test_sem_endpoint_de_consulta_nao_reenvia(
 
 async def test_nada_enviado_a_linha_volta_ao_que_era(cliente, tenant_pronto, chave, sefaz) -> None:
     antes = await _linha(chave)
-    circuito = registro_padrao.obter("sefaz:GO:nfce-autorizacao")
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
     assert (await _transmitir(cliente, tenant_pronto, chave)).status_code == 504

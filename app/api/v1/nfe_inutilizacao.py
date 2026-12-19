@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -53,7 +54,7 @@ from app.nfe.validacao import ErroValidacaoNFe
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 
-class InutilizacaoIn(BaseModel):
+class InutilizacaoIn(Estrito):
     uf: str = Field(min_length=2, max_length=2, description="sigla da UF do emitente (ex.: GO)")
     ano: str = Field(min_length=2, max_length=4, description="ano da numeração (ex.: 26)")
     serie: int = Field(ge=0, le=999)
@@ -162,7 +163,7 @@ async def inutilizar_numeracao(
     try:
         registro = await executar(
             registro_padrao,
-            chave_sefaz(pedido.uf.upper(), "inutilizacao"),
+            chave_sefaz(pedido.uf, "inutilizacao", ambiente=ambiente, modelo=pedido.modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

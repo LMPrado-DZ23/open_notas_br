@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -126,7 +127,7 @@ def validar_proc(xml: bytes, *, schemas_dir=None) -> None:
     documento = etree.fromstring(xml, parser)
     if not schema.validate(documento):
         raise ErroValidacaoNFe(
-            f"documento recusado por {'"procMDFe_v3.00.xsd"'}: {schema.error_log.last_error}"
+            f"documento recusado por {'"procMDFe_v3.00.xsd"'}: {falha_do_xsd(schema.error_log.last_error)}"
         )
 
 

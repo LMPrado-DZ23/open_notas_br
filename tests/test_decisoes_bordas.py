@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
+from app.nfse import factory
 from app.nfse import servico as emissao_service
 from app.nfse.adapter import RespostaEmissao
 from sqlalchemy import select
@@ -39,6 +40,7 @@ async def _fatura(sessao, tenant, chave: str, status=StatusFatura.PROCESSANDO) -
         valor_servico="10.00",
         descricao_servico="Servico",
         competencia="2026-11",
+        payload={"data_competencia": "2026-11-28"},
         ambiente="homologacao",
     )
     sessao.add(fatura)
@@ -104,7 +106,7 @@ async def test_caminho_real_abre_certificado_e_fecha_cliente(sessao_db, monkeypa
             cnpj_prestador="11222333000181",
         )
 
-    monkeypatch.setattr(srv, "SefinNacionalClient", ClienteFalso)
+    monkeypatch.setattr(factory, "SefinNacionalClient", ClienteFalso)
     monkeypatch.setattr(srv.certificados, "ativo", ativo)
     monkeypatch.setattr(srv.certificados, "abrir_para_uso", aberto)
     monkeypatch.setattr(srv, "_config_do_tenant", config)

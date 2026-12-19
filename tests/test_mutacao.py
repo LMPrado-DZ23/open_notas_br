@@ -224,6 +224,12 @@ def test_falha_da_maquina_nao_mata_mutante(monkeypatch) -> None:
     assert chamadas == [1, 0]
 
 
+def test_teste_que_passa_e_cita_memoryerror_nao_e_falha_da_maquina(monkeypatch) -> None:
+    chamadas = _pytest_falso(monkeypatch, (0, b"1 passed: test_memoryerror_e_tratado MemoryError"))
+    assert mutacao._rodar_testes(["t"], {}, 1) == 0
+    assert chamadas == [0]
+
+
 def test_falha_de_teste_mata_na_primeira(monkeypatch) -> None:
     chamadas = _pytest_falso(monkeypatch, (1, b"AssertionError"))
     assert mutacao._rodar_testes(["t"], {}, 1) == 1
@@ -241,7 +247,7 @@ def test_tempo_esgotado_conta_como_morto(monkeypatch) -> None:
         raise subprocess.TimeoutExpired(comando, 1)
 
     monkeypatch.setattr(mutacao.subprocess, "run", run)
-    assert mutacao._rodar_testes(["t"], {}, 1) == -1
+    assert mutacao._rodar_testes(["t"], {}, 1) == mutacao.PRAZO_ESGOTADO
 
 
 def test_retomada_nao_mede_de_novo_o_que_nao_mudou(monkeypatch, tmp_path: Path, capsys) -> None:
@@ -250,7 +256,19 @@ def test_retomada_nao_mede_de_novo_o_que_nao_mudou(monkeypatch, tmp_path: Path, 
     def medir(alvo, testes, *, critico, limite, bancadas):
         medidos.append(alvo)
         sobra = [{"indice": 0, "linha": 7, "troca": "Eq -> NotEq"}]
-        return mutacao.Resultado(alvo, critico, 10, 9, sobra, testes, 1.0, mutacao._sha(alvo))
+        return mutacao.Resultado(
+            alvo,
+            critico,
+            10,
+            9,
+            sobra,
+            testes,
+            1.0,
+            mutacao._sha(alvo),
+            10,
+            limite,
+            mutacao._versao_do_mutador(),
+        )
 
     monkeypatch.setattr(mutacao, "medir", medir)
     monkeypatch.setattr(mutacao, "CRITICOS", {"notasbr.chave": ("tests/test_chave.py",)})
@@ -345,3 +363,224 @@ def test_intervalo_de_95_por_cento() -> None:
     baixo, alto = mutacao.intervalo_95(80, 100)
     assert (baixo, alto) == (0.711, 0.867)
     assert mutacao.intervalo_95(10, 10)[1] == 1.0
+
+
+# ---------------------------------------------------------------------------------------------
+# Retomada só com a mesma configuração, baseline lento, falha da máquina e argumentos.
+# ---------------------------------------------------------------------------------------------
+def _medidor(monkeypatch, medidos: list[tuple[str, int | None]], *, pontos: int = 10):
+    def medir(alvo, testes, *, critico, limite, bancadas):
+        medidos.append((alvo, limite))
+        total = min(limite, pontos) if limite else pontos
+        return mutacao.Resultado(
+            alvo,
+            critico,
+            total,
+            total,
+            [],
+            testes,
+            1.0,
+            mutacao._sha(alvo),
+            pontos,
+            limite,
+            mutacao._versao_do_mutador(),
+        )
+
+    monkeypatch.setattr(mutacao, "medir", medir)
+    monkeypatch.setattr(mutacao, "CRITICOS", {"notasbr.chave": ("tests/test_chave.py",)})
+
+
+def _rodar(destino: Path, *extra: str) -> int:
+    return mutacao.main(["--grupo", "criticos", "--json", str(destino), *extra])
+
+
+def test_medida_por_amostra_nao_aprova_a_rodada_completa(monkeypatch, tmp_path: Path) -> None:
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    _rodar(destino, "--limite", "3")
+    _rodar(destino)
+    assert medidos == [("notasbr.chave", 3), ("notasbr.chave", None)]
+
+
+def test_outro_limite_mede_de_novo_e_o_mesmo_limite_reaproveita(
+    monkeypatch, tmp_path: Path
+) -> None:
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    for limite in ("3", "3", "5"):
+        _rodar(destino, "--limite", limite)
+    assert medidos == [("notasbr.chave", 3), ("notasbr.chave", 5)]
+
+
+def test_resultado_completo_guardado_e_reaproveitado_sem_limite(
+    monkeypatch, tmp_path: Path
+) -> None:
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    _rodar(destino)
+    _rodar(destino)
+    assert medidos == [("notasbr.chave", None)]
+
+
+def test_resultado_sem_limite_mas_amostrado_nao_e_reaproveitado(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Registro com `limite` nulo e `total` menor que `pontos`: a amostra não vale por inteiro."""
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    _rodar(destino)
+    (linha,) = json.loads(destino.read_text(encoding="utf-8"))
+    linha["total"] = 4
+    destino.write_text(json.dumps([linha]), encoding="utf-8")
+    _rodar(destino)
+    assert len(medidos) == 2
+
+
+@pytest.mark.parametrize(
+    "campo, valor",
+    [("critico", False), ("versao", "outro-mutador"), ("sha256", "outro-codigo")],
+)
+def test_grupo_mutador_ou_codigo_diferente_nao_reaproveita(
+    monkeypatch, tmp_path: Path, campo: str, valor: object
+) -> None:
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    _rodar(destino)
+    (linha,) = json.loads(destino.read_text(encoding="utf-8"))
+    linha[campo] = valor
+    destino.write_text(json.dumps([linha]), encoding="utf-8")
+    _rodar(destino)
+    assert len(medidos) == 2
+
+
+def test_registro_antigo_sem_limite_nem_versao_mede_de_novo(monkeypatch, tmp_path: Path) -> None:
+    medidos: list[tuple[str, int | None]] = []
+    _medidor(monkeypatch, medidos)
+    destino = tmp_path / "r.json"
+    _rodar(destino)
+    (linha,) = json.loads(destino.read_text(encoding="utf-8"))
+    del linha["limite"], linha["versao"]
+    destino.write_text(json.dumps([linha]), encoding="utf-8")
+    _rodar(destino)
+    assert len(medidos) == 2
+
+
+def test_medicao_guarda_o_limite_e_a_versao(monkeypatch, tmp_path: Path) -> None:
+    fonte = "def f(a, b):\n    if a > b:\n        return a + b\n    return a - b\n"
+    arquivo = tmp_path / "alvo.py"
+    arquivo.write_text(fonte, encoding="utf-8")
+    monkeypatch.setattr(mutacao, "_arquivo_sem_importar", lambda _: arquivo)
+    monkeypatch.setattr(mutacao, "_rodar_testes", lambda *_: 1)
+    monkeypatch.setattr(mutacao, "_baseline_passa", lambda *_: None)
+    existentes = len(mutacao.pontos(fonte))
+    assert existentes > 2
+    amostrado = mutacao.medir("m", ["t"], critico=True, limite=2)
+    completo = mutacao.medir("m", ["t"], critico=True)
+    assert (amostrado.limite, amostrado.total, amostrado.pontos) == (2, 2, existentes)
+    assert (completo.limite, completo.total, completo.pontos) == (None, existentes, existentes)
+    assert amostrado.versao == completo.versao == mutacao._versao_do_mutador() != ""
+
+
+def test_json_de_amostra_nao_e_lido_como_resultados_por_modulo(tmp_path: Path) -> None:
+    destino = tmp_path / "amostra.json"
+    destino.write_text('{"modulos_no_sorteio": 1}', encoding="utf-8")
+    with pytest.raises(SystemExit, match="amostra"):
+        mutacao.main(["--grupo", "criticos", "--json", str(destino)])
+
+
+def test_amostra_nao_sobrescreve_resultados_por_modulo(monkeypatch, tmp_path: Path) -> None:
+    destino = tmp_path / "criticos.json"
+    destino.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(mutacao, "medir_amostra", lambda *_: {"taxa": 1.0})
+    with pytest.raises(SystemExit, match="não o sobrescreve"):
+        mutacao.main(["--amostra", "5", "--json", str(destino)])
+    assert destino.read_text(encoding="utf-8") == "[]"
+
+
+def test_amostra_regrava_a_propria_amostra(monkeypatch, tmp_path: Path) -> None:
+    destino = tmp_path / "demais.json"
+    monkeypatch.setattr(mutacao, "medir_amostra", lambda *_: {"taxa": 1.0})
+    assert mutacao.main(["--amostra", "5", "--json", str(destino)]) == 0
+    assert mutacao.main(["--amostra", "5", "--json", str(destino)]) == 0
+    assert json.loads(destino.read_text(encoding="utf-8")) == {"taxa": 1.0}
+
+
+@pytest.mark.parametrize("opcao", ["--paralelo", "--limite"])
+@pytest.mark.parametrize("valor", ["0", "-2"])
+def test_paralelo_e_limite_precisam_ser_positivos(opcao: str, valor: str) -> None:
+    with pytest.raises(SystemExit) as saida:
+        mutacao.main(["--grupo", "criticos", opcao, valor])
+    assert saida.value.code == 2
+
+
+def test_amostra_zero_e_recusada() -> None:
+    with pytest.raises(SystemExit) as saida:
+        mutacao.main(["--amostra", "0"])
+    assert saida.value.code == 2
+
+
+def test_nenhuma_bancada_e_recusada_em_vez_de_travar_a_fila() -> None:
+    with pytest.raises(ValueError, match="ao menos uma"):
+        mutacao.Bancadas(0)
+
+
+def test_baseline_que_estoura_o_prazo_nao_e_dito_falho(monkeypatch) -> None:
+    monkeypatch.setattr(mutacao, "_rodar_testes", lambda *_: mutacao.PRAZO_ESGOTADO)
+    with pytest.raises(SystemExit) as saida:
+        mutacao._baseline_passa("m", mutacao.Bancadas(1), ["t"])
+    assert "passaram de" in str(saida.value) and "já falham" not in str(saida.value)
+
+
+def test_baseline_que_falha_diz_que_ja_falha(monkeypatch) -> None:
+    monkeypatch.setattr(mutacao, "_rodar_testes", lambda *_: 1)
+    with pytest.raises(SystemExit, match="já falham"):
+        mutacao._baseline_passa("m", mutacao.Bancadas(1), ["t"])
+
+
+def test_baseline_que_passa_segue(monkeypatch) -> None:
+    monkeypatch.setattr(mutacao, "_rodar_testes", lambda *_: 0)
+    mutacao._baseline_passa("m", mutacao.Bancadas(1), ["t"])
+
+
+def test_baseline_lento_da_amostra_tambem_nao_e_dito_falho(monkeypatch) -> None:
+    ponto = mutacao.Ponto(0, 1, "Eq -> NotEq")
+    monkeypatch.setattr(mutacao, "sortear", lambda _: [("app.main", ponto)])
+    monkeypatch.setattr(mutacao, "testes_que_citam", lambda m, _: ["t"])
+    monkeypatch.setattr(mutacao, "_rodar_testes", lambda *_: mutacao.PRAZO_ESGOTADO)
+    with pytest.raises(SystemExit, match="passaram de"):
+        mutacao.medir_amostra(1, mutacao.Bancadas(1))
+
+
+def test_mutante_que_provoca_a_falha_da_maquina_morre_se_o_controle_passa(monkeypatch) -> None:
+    mutante = {mutacao.VAR_MODULO: "m", mutacao.VAR_INDICE: "0"}
+    ambientes: list[dict[str, str]] = []
+
+    def run(comando, env, **_):
+        ambientes.append(env)
+        if mutacao.VAR_MODULO in env:
+            return subprocess.CompletedProcess(comando, 1, stdout=b"MemoryError")
+        return subprocess.CompletedProcess(comando, 0, stdout=b"1 passed")
+
+    monkeypatch.setattr(mutacao.subprocess, "run", run)
+    assert mutacao._rodar_testes(["t"], mutante, 1) == 1
+    assert [mutacao.VAR_MODULO in e for e in ambientes] == [True, True, True, False]
+    assert all(mutacao.VAR_INDICE not in e for e in ambientes if mutacao.VAR_MODULO not in e)
+
+
+def test_falha_da_maquina_com_controle_que_tambem_falha_aborta(monkeypatch) -> None:
+    mutante = {mutacao.VAR_MODULO: "m", mutacao.VAR_INDICE: "0"}
+    _pytest_falso(monkeypatch, *[(1, b"could not connect to server")] * 4)
+    with pytest.raises(SystemExit, match="máquina falhou"):
+        mutacao._rodar_testes(["t"], mutante, 1)
+
+
+def test_controle_que_falha_sem_ser_da_maquina_tambem_aborta(monkeypatch) -> None:
+    mutante = {mutacao.VAR_MODULO: "m", mutacao.VAR_INDICE: "0"}
+    _pytest_falso(monkeypatch, *[(1, b"MemoryError")] * 3, (1, b"AssertionError"))
+    with pytest.raises(SystemExit, match="máquina falhou"):
+        mutacao._rodar_testes(["t"], mutante, 1)

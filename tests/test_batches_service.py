@@ -211,6 +211,7 @@ class TestProcessarLinha:
             descricao_servico="servico",
             tomador_nome="Tomador",
             tomador_documento="11222333000181",
+            payload=None,
         )
         sessao = SessaoFalsa(existente=fatura)
         chamou: list = []

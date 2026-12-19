@@ -666,7 +666,7 @@ async def test_svc_sem_113_nao_emite_nada(
 async def test_svc_com_circuito_aberto_nao_chama(
     cliente, tenant_pronto, endpoints, roteador: Roteador
 ) -> None:
-    for chave_circuito in ("sefaz:SVC-SP:status", "sefaz:SVC-SP:cte"):
+    for chave_circuito in ("sefaz:SVC-SP:homologacao:57:status", "sefaz:SVC-SP:homologacao:57:cte"):
         circuito = registro_padrao.obter(chave_circuito)
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()

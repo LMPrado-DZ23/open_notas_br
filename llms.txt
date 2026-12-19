@@ -2,7 +2,7 @@
 
 > Motor e microserviço de **documentos fiscais brasileiros**.
 
-API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POST /mcp`) usa a mesma credencial e os mesmos escopos; ferramenta de escrita exige o token de confirmação de duas etapas.
+API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POST /mcp`) usa a mesma credencial e os mesmos escopos e lista só as ferramentas que eles alcançam; ferramenta de escrita exige o token de confirmação de duas etapas e fica na trilha de auditoria. Contrato das ferramentas: `docs/MCP-CONTRATO.json`.
 
 ## Documentação
 
@@ -273,6 +273,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 - `GET /v2/recebidos/{chave}/pdf`: DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
 - `POST /v2/recebidos/{chave}/manifestacao`: Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+- `GET /v2/pendentes`: O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
 
 ## credenciais
 
@@ -297,7 +298,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/emissoes`: Lista as emissões do tenant
 - `GET /v1/emissoes/{invoice_id}`: Consulta uma emissão, com o XML autorizado
 - `POST /v1/emissoes/{invoice_id}/reconciliar`: Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
-- `GET /v1/emissoes/{invoice_id}/danfse`: Gera o DANFSe (PDF) localmente a partir do XML autorizado
+- `GET /v1/emissoes/{invoice_id}/danfse`: DANFSe (PDF) gerado do XML autorizado
 - `GET /v1/emissoes/{invoice_id}/representacao`: Representação impressa do documento (DANFE simplificado, DANFSe)
 - `GET /v1/emissoes/cancelamento/motivos`: Motivos de cancelamento aceitos pelo leiaute
 - `POST /v1/emissoes/{invoice_id}/cancelamento`: Cancela a NFS-e autorizada
@@ -376,7 +377,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 ## mcp
 
-- `POST /mcp`: Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita
+- `POST /mcp`: Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial
 
 ## meta
 

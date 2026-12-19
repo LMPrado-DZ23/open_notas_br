@@ -47,6 +47,7 @@ from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import (
+    RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
@@ -391,7 +392,9 @@ async def emitir_nfe(
             idempotency_key=idempotency_key,
         )
 
-    chave_circuito = chave_sefaz(pedido.emitente.uf, "autorizacao")
+    chave_circuito = chave_sefaz(
+        pedido.emitente.uf, "autorizacao", ambiente=ambiente, modelo=MODELO_NFE
+    )
 
     try:
         resultado = await executar(
@@ -624,7 +627,7 @@ async def _exigir_svc_em_operacao(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(svc, "status"),
+            chave_sefaz(svc, "status", ambiente=ambiente, modelo=MODELO_NFE),
             lambda: ClienteSefaz(transporte).chamar(
                 url=url, xml_fiscal=consulta, servico=servicos_soap.NFE_STATUS
             ),
@@ -707,7 +710,7 @@ async def _emitir_na_svc(
     try:
         resultado = await executar(
             registro_padrao,
-            chave_sefaz(svc, "autorizacao"),
+            chave_sefaz(svc, "autorizacao", ambiente=ambiente, modelo=MODELO_NFE),
             lambda: emissao.emitir(
                 db,
                 tenant_id=tenant.id,
@@ -817,6 +820,7 @@ class NfeStatusOut(BaseModel):
     "/status",
     response_model=NfeStatusOut,
     summary="Consulta o status do serviço de autorização de NF-e (não emite)",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def status_nfe(
     uf: str,
@@ -827,6 +831,7 @@ async def status_nfe(
 ) -> NfeStatusOut:
     from app.nfe.lote import montar_consStatServ
 
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(ambiente))
     url = await db.scalar(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_NFE,
@@ -841,7 +846,7 @@ async def status_nfe(
             detalhe=f"sem endpoint de status de NF-e para {uf.upper()} no ambiente {ambiente}",
         )
 
-    chave_circuito = chave_sefaz(uf, "status")
+    chave_circuito = chave_sefaz(uf, "status", ambiente=ambiente, modelo=MODELO_NFE)
     consulta = montar_consStatServ(uf=uf.upper(), ambiente=ambiente)
     # Consulta é idempotente: repetir aqui é seguro (diferente de autorização, que nunca se repete).
     try:

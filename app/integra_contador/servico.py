@@ -44,6 +44,7 @@ from app.core.config import Settings
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.modelos_producao import MODELO_INTEGRA_CONTADOR
+from app.core.rede_real import exigir_rede_real
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.vault import ErroDeCriptografia, obter_cofre
 from app.core.xml_seguro import ler_xml_externo
@@ -160,6 +161,7 @@ async def transporte_real(
     O CNPJ do certificado tem de ser o do contratante: o gerenciador recusa a diferença (`ICGERENCIADOR-016`) e o
     403 é cobrado, então a conferência é aqui, antes de abrir conexão.
     """
+    exigir_rede_real("Integra Contador (Serpro)")
     certificado = await certificado_para_conexao(
         db, tenant.id, operacao=OPERACAO_CERTIFICADO, ambiente="producao", settings=settings
     )
@@ -191,10 +193,10 @@ async def cliente_para(
     exigir_ambiente(ambiente, tenant, settings)
     credencial = await credencial_do_tenant(db, tenant, settings)
     if ambiente == "simulacao":
-        transporte: httpx.AsyncBaseTransport = simulador_do_tenant(
-            tenant.id, credencial
-        ).transporte()
-        return ClienteIntegraContador(credencial, transporte=transporte)
+        simulador = simulador_do_tenant(tenant.id, credencial)
+        return ClienteIntegraContador(
+            credencial, transporte=simulador.transporte(), cache=simulador.cache
+        )
     transporte = await fabrica(db, tenant, credencial, settings)
     return ClienteIntegraContador(
         credencial,

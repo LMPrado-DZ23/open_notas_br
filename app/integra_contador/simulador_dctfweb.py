@@ -248,7 +248,7 @@ class DctfwebSimulada:
             )
         if _ASSINATURA.search(conteudo) is None:
             raise _recusa("TRANS17", "A tag Signature deve ser filha da tag ProcDctf.")
-        if _ASSINATURA.sub(b"", conteudo).decode() != atual["xml_gerado"]:
+        if _ASSINATURA.sub(b"", conteudo) != atual["xml_gerado"].encode():
             raise _recusa("TRANS04", "XML com conteúdo inválido enviado para transmissão.")
         atual["situacao"] = "ATIVA"
         atual["recibo"] = self._proximo()

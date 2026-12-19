@@ -9,12 +9,22 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
+from app.core.competencia import Competencia
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
+from app.nfse.competencia import DataCompetencia, conferir_mes
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, normalizar_cnpj
 
 
@@ -265,8 +275,17 @@ class EmissaoIn(GruposNt009In):
     )
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
-        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
+    competencia: Competencia | None = Field(
+        default=None, description="AAAA-MM; vazio usa a data atual"
+    )
+    data_competencia: DataCompetencia | None = Field(
+        default=None,
+        description=(
+            "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou "
+            "`Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de "
+            "Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão."
+        ),
+        examples=["2026-11-28"],
     )
     tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
@@ -287,6 +306,11 @@ class EmissaoIn(GruposNt009In):
             "não escolhe município por conta própria."
         ),
     )
+
+    @model_validator(mode="after")
+    def _competencia_do_mesmo_mes(self) -> Self:
+        conferir_mes(self.competencia, self.data_competencia)
+        return self
 
     @field_validator("referencia_externa")
     @classmethod
@@ -336,12 +360,18 @@ class SubstituicaoIn(BaseModel):
 
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
+    competencia: Competencia | None = Field(
         default=None,
-        pattern=r"^[0-9]{4}-[0-9]{2}$",
         description=(
             "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do "
             "Anexo I); vazio usa a dela, e outro mês é recusado."
+        ),
+    )
+    data_competencia: DataCompetencia | None = Field(
+        default=None,
+        description=(
+            "AAAA-MM-DD. NFS-e nacional: só a data da substituída é aceita (a substituta já a mantém sem este campo). "
+            "NFS-e municipal: a data da prestação, obrigatória quando `competencia` não é o mês da emissão."
         ),
     )
     tomador_documento: DocumentoDoTomador | None = None
@@ -365,6 +395,11 @@ class SubstituicaoIn(BaseModel):
         max_length=255,
         description="NFS-e nacional: `xMotivo` (15 a 255 caracteres), obrigatório com `codigo_cancelamento` 99.",
     )
+
+    @model_validator(mode="after")
+    def _competencia_do_mesmo_mes(self) -> Self:
+        conferir_mes(self.competencia, self.data_competencia)
+        return self
 
 
 class VinculoSubstituicaoOut(BaseModel):
@@ -407,13 +442,27 @@ class ItemRpsIn(BaseModel):
 
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
-        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
+    competencia: Competencia | None = Field(
+        default=None, description="AAAA-MM; vazio usa a data atual"
+    )
+    data_competencia: DataCompetencia | None = Field(
+        default=None,
+        description=(
+            "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou "
+            "`Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de "
+            "Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão."
+        ),
+        examples=["2026-11-28"],
     )
     tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def _competencia_do_mesmo_mes(self) -> Self:
+        conferir_mes(self.competencia, self.data_competencia)
+        return self
 
 
 class LoteRpsIn(BaseModel):

@@ -180,12 +180,19 @@ def _validar_resposta(chave: str, bruto: bytes) -> SituacaoNFe:
     return situacao
 
 
-async def _protegido(*, uf_circuito: str, chamada, transporte: TransporteSOAP) -> bytes:
+async def _protegido(
+    *,
+    uf_circuito: str,
+    ambiente: AmbienteFiscal,
+    modelo: str,
+    chamada,
+    transporte: TransporteSOAP,
+) -> bytes:
     """Executa a chamada sob circuito + retentativa (consulta é idempotente) e devolve o XML fiscal."""
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf_circuito, "consulta"),
+            chave_sefaz(uf_circuito, "consulta", ambiente=ambiente, modelo=modelo),
             lambda: com_retentativa(chamada),
             erros_transitorios=(ErroTransporte, RetentativasEsgotadas),
         )
@@ -240,6 +247,8 @@ async def situacao_nfe(
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=circuito,
+        ambiente=efetivo,
+        modelo=MODELO_NFE,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,

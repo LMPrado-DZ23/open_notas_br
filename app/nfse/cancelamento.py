@@ -36,14 +36,14 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.db.models.enums import AmbienteFiscal, StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse import cancelamento_em_voo, evento_em_voo
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
-from app.nfse.errors import ErroSefin
+from app.nfse.errors import ErroSefin, mensagem_oficial
 from app.nfse.evento import (
     MOTIVOS_CANCELAMENTO,
     TIPO_CANCELAMENTO,
@@ -60,6 +60,50 @@ logger = logging.getLogger(__name__)
 
 class ErroDeCancelamento(Exception):
     """Cancelamento não pode ser realizado."""
+
+
+class CancelamentoImpedidoPorEvento(ErroDeCancelamento):
+    """E0840: um evento já vinculado à NFS-e impede o cancelamento; nada foi assinado nem enviado."""
+
+
+#: Eventos que, já vinculados à NFS-e, impedem o pedido de cancelamento (regra E0840 do Anexo II v1.02, aba
+#: "RN EVENTO_PED.REG.EVENTO", linha 40, que remete à aba "RN EVENTOSxEVENTOS": na coluna "Cancelamento de NFS-e",
+#: as linhas 6 a 14, 18 e 19 trazem "X"). O código é o da aba "TIPO EVENTOS DE NFSe". O bloqueio por ofício (linha
+#: 20, "X/V") depende do que foi bloqueado e fica com a SEFIN. As rejeições (linhas 15 a 17) não impedem.
+EVENTOS_QUE_IMPEDEM_CANCELAMENTO: dict[str, str] = {
+    "101101": "cancelamento de NFS-e",
+    "105102": "cancelamento de NFS-e por substituição",
+    "101103": "solicitação de análise fiscal para cancelamento",
+    "105104": "cancelamento deferido por análise fiscal",
+    "105105": "cancelamento indeferido por análise fiscal",
+    "202201": "confirmação do prestador",
+    "203202": "confirmação do tomador",
+    "204203": "confirmação do intermediário",
+    "205204": "confirmação tácita",
+    "205208": "anulação da rejeição",
+    "305101": "cancelamento de NFS-e por ofício",
+}
+
+
+async def _conferir_eventos_vinculados(sessao: AsyncSession, invoice: Invoice) -> None:
+    """E0840 antes do certificado: evento registrado nesta base que a matriz de eventos não deixa cancelar."""
+    tipos = {f"evento_{codigo}": codigo for codigo in EVENTOS_QUE_IMPEDEM_CANCELAMENTO}
+    vinculado = await sessao.scalar(
+        select(InvoiceEvent.tipo)
+        .where(InvoiceEvent.invoice_id == invoice.id, InvoiceEvent.tipo.in_(tipos))
+        .order_by(InvoiceEvent.tipo)
+        .limit(1)
+    )
+    if vinculado is not None:
+        codigo = tipos[vinculado]
+        raise CancelamentoImpedidoPorEvento(
+            "E0840 (Anexo II v1.02): "
+            + str(
+                mensagem_oficial(
+                    "E0840", evento=f"{EVENTOS_QUE_IMPEDEM_CANCELAMENTO[codigo]} ({codigo})"
+                )
+            )
+        )
 
 
 class FalhaLocalDeCancelamento(ErroDeCancelamento):
@@ -158,6 +202,7 @@ async def cancelar(
             settings=conf,
         )
     validar_motivo(c_motivo, x_motivo)
+    await _conferir_eventos_vinculados(sessao, invoice)
     # Só a nota nacional tem versão de leiaute nacional; a ABRASF já saiu acima (o XML dela é 2.04).
     versao = alvo.versao_leiaute
 
@@ -202,18 +247,9 @@ async def cancelar(
         "ambiente": pedido.ambiente,
         "versao_leiaute": versao.value,
     }
-    cliente = adapter
-    if cliente is None:
-        from app.nfse.adapter import SefinNacionalClient
+    from app.nfse.factory import cliente_sefin
 
-        cliente = SefinNacionalClient(
-            documento.ambiente,
-            certificado,
-            base_url=conf.sefin_base_url or None,
-            adn_base_url=None,
-            permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
-            versao_leiaute=versao,
-        )
+    cliente = cliente_sefin(adapter, conf, documento.ambiente, certificado, versao)
 
     try:
         em_voo = await cancelamento_em_voo.iniciar(

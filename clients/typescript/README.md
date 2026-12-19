@@ -46,6 +46,7 @@ try {
     valor: 150.0,
     descricao: "Corte + barba",
     competencia: "2026-11",
+    data_competencia: "2026-11-28", // a data do serviço: obrigatória quando o mês não é o corrente
     cliente: { nome: "Maria Silva", documento: "12345678909" },
   });
 } catch (erro) {

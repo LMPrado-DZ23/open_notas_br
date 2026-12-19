@@ -6685,7 +6685,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6966,6 +6966,34 @@
                 "documentos",
                 "{referencia}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/pendentes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "pendentes"
               ]
             },
             "description": ""
@@ -8117,7 +8145,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8313,7 +8341,7 @@
           }
         },
         {
-          "name": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+          "name": "DANFSe (PDF) gerado do XML autorizado",
           "request": {
             "method": "GET",
             "header": [
@@ -8475,7 +8503,7 @@
             "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o autorizador confirma a troca.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9994,7 +10022,7 @@
       "name": "mcp",
       "item": [
         {
-          "name": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+          "name": "Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial",
           "request": {
             "method": "POST",
             "header": [
@@ -10017,7 +10045,7 @@
                 "mcp"
               ]
             },
-            "description": ""
+            "description": "JSON-RPC 2.0, uma mensagem por requisição (`initialize`, `ping`, `tools/list`, `tools/call`).\n\nCada ferramenta chama uma rota desta API com a mesma `X-API-Key`; `tools/list` mostra só as que os escopos da\ncredencial alcançam. Escrita (emissão, evento, inutilização, reconsulta, recebidos) tem duas etapas: a primeira\nchamada devolve um token de confirmação, a segunda executa; toda chamada de escrita entra na trilha de\nauditoria do tenant. Emissão, evento e inutilização são idempotentes pela chave da rota. O contrato\n(ferramentas, escopos, `inputSchema` e formato de resposta) está versionado em `docs/MCP-CONTRATO.json`."
           }
         }
       ]

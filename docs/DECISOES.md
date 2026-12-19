@@ -1570,3 +1570,405 @@ repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
 - Testes: `tests/test_fault_sem_texto.py` (o texto só é lido em `app/nfe/soap.py`; todo `except ErroSefazDefinitivo`
   usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
   NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.
+
+## 2026-12-19 — Gates de apoio: o que conta como teste, e quando a medição de mutação se reaproveita
+
+Correção dos achados médios do lote C (ferramental e testes fracos). Decisões que mudam o que um gate aceita:
+
+- **Mapa ONB (`scripts/gerar_mapa_onb.py`).** Requisito `atendido` só conta com teste de verdade: função `test*`
+  coletável pelo pytest (módulo ou classe `Test*` sem `__init__`), não pulada (`skip`, `skipif`, `xfail`, `pytestmark`,
+  `pytest.skip()` direto no corpo) e com corpo, que traga o id **no nome** (`test_onb_031_...`) ou em **literal de
+  texto** do código. Comentário, docstring, cabeçalho de módulo e auxiliar que não é teste não contam. Id inexistente no
+  registro continua sendo apontado em qualquer lugar. Consequência: 11 ids que estavam `atendido` só tinham citação em
+  docstring ou comentário (010, 011, 012, 015, 072, 111, 210, 220, 221, 222 e 224) e passaram a `parcial`, com a nota
+  dizendo isso. Não é regressão de código: é lacuna que o gate antigo escondia. Voltam a `atendido` quando o teste que já
+  os cobre passar a citar o id no nome ou em literal.
+- **Retomada da mutação (`scripts/mutacao.py`).** O resultado guardado só é reaproveitado com mesmo código do módulo,
+  mesmos testes, mesmo grupo (crítico ou não), mesmo `--limite` (sem limite, só se a medição cobriu todos os pontos) e
+  o mesmo `scripts/mutacao.py` (SHA-256). Registro antigo, sem `limite` e `versao`, é medido de novo. Falha de conexão
+  ou memória repetida em três rodadas só aborta a medição se o controle (o mesmo pytest sem a mutação) também falhar;
+  se o controle passa, o mutante é quem a provoca e conta como morto. Baseline que estoura o prazo não é mais dito
+  "já falha".
+- **Carga multi-instância.** `authorized` sem prova gravada não explica a lacuna do próprio número: fica em
+  `lacunas_sem_explicacao`, à vista, em vez de sair como "documento authorized".
+
+## 2026-12-19 — Incidente: teste montou o cliente real da SEFIN; duas travas contra rede real nos testes
+
+**O que aconteceu.** Em 2026-12-18, entre 17h e 21h (horário de Brasília), durante a correção de `GET /v2/pendentes`,
+um teste em escrita (`tests/test_v2_pendentes_efetivo.py::test_nfse_incerta_reconciliada_pela_v1_sai_da_lista_e_do_total`)
+chamou `app.nfse.servico.reconciliar_pendentes(sessao_db, idade_min=-1)` **sem adaptador**, duas vezes. Sem adaptador o
+varredor montava `SefinNacionalClient` direto (`_cliente_da_reconciliacao`), ignorando `NFSE_ADAPTER=mock`, e tentou
+**consultar uma DPS** na SEFIN Nacional de homologação com o **certificado sintético** da suíte (AC de teste). Não era
+emissão: só a consulta da DPS de uma nota incerta. A tentativa terminou em `ErroSefin` (`reconciliacao_inconclusiva`).
+**Não se sabe se a requisição saiu da máquina**: o erro não guarda se a falha foi de DNS, de conexão ou de TLS, e não
+havia bloqueio de rede na suíte. O worker não tem o defeito: ele passa `montar_adapter(settings)`, que entrega o dublê.
+
+**Causa.** O cinto de `tests/conftest.py` (`NFSE_ADAPTER=mock`) só valia para quem passava pela fábrica de adaptadores.
+Cinco pontos montavam o cliente real direto (`adapter or SefinNacionalClient(...)`): a emissão e a reconciliação
+(`app/nfse/servico.py`), a substituição (`app/nfse/substituicao.py`), o cancelamento (`app/nfse/cancelamento.py`) e os
+eventos (`app/nfse/eventos.py`). E nada impedia um teste de abrir conexão para fora.
+
+**Decisão: duas travas que se cobrem.**
+1. **No código** (`app/core/rede_real.py`): com `ENVIRONMENT=test` ou `NFSE_ADAPTER=mock`, nenhum cliente real de
+   autorizador é montado — erro `RedeRealBloqueada` com as chamadas do `app` que pediram o cliente. A recusa fica no
+   ponto comum de cada borda: `app.nfse.transport.criar_cliente` (SEFIN Nacional e ADN), `app.nfe.transporte.TransporteHTTP.enviar`
+   sem cliente injetado e fora do loopback (SEFAZ, Ambiente Nacional e o webservice municipal ABRASF, que usa o mesmo
+   transporte; o mTLS medido contra um servidor em `127.0.0.1` passa) e
+   `app.integra_contador.servico.transporte_real` (Serpro). Os cinco pontos da NFS-e passam por
+   `app.nfse.factory.cliente_sefin`: o adaptador que veio, o dublê com `mock`, o real só fora disso. Produção não
+   muda: `ENVIRONMENT=production` com o adaptador real monta o cliente real.
+2. **Na suíte** (`tests/conftest.py::sem_rede_externa`, autouse, sem plugin): socket (`connect`, `connect_ex`,
+   `create_connection`), a conexão do laço do asyncio (`create_connection` e `sock_connect`, porque no Windows o laço
+   conecta por `ConnectEx`) e o DNS (`getaddrinfo`) só para loopback e os hosts de `TEST_DATABASE_URL`, `DATABASE_URL`
+   e `REDIS_URL`. A tentativa ergue `SaidaDeRedeBloqueada` com o destino, e o teste falha no fim mesmo que o código
+   engula a exceção.
+
+Provas em `tests/test_rede_bloqueada.py`; o varredor sem adaptador agora usa o dublê configurado.
+
+**Exceções declaradas à trava do código** (fixture `cliente_real_com_rede_trocada`, que libera só a trava do código; a
+de rede continua ativa): os testes que conferem a **montagem** do cliente real com os métodos de rede trocados —
+`tests/test_nfse_leiaute_102_servico.py::test_timeout_grava_a_versao_e_a_reconciliacao_usa` e
+`::test_configuracao_101_vai_de_ponta_a_ponta`, `tests/test_nfse_rede_livre.py::TestRetomada::test_cliente_real_abre_uma_vez_e_e_fechado`,
+`tests/test_nfe_transporte_http.py::TestMutualTLS::test_ssl_context_vai_para_verify` e
+`tests/test_integra_contador_rotas.py::test_transporte_real_exige_o_e_cnpj_do_contratante`,
+`tests/test_cofre_geradores_ramos.py::TestTransporteDaSefin::test_cliente_usa_o_contexto_tls_do_certificado` e
+`tests/test_ramos_plataforma.py::TestClienteHttp` (os dois, com `httpx.Client` trocado). Os dois de
+`tests/test_nfse_substituicao_nacional.py` que trocavam `SefinNacionalClient` passam a trocá-lo na fábrica.
+
+## 2026-12-19 — A trilha do MCP guarda um resumo da chave de idempotência, nunca o texto
+
+**O defeito.** O servidor MCP grava a trilha antes de a rota validar o pedido e gravava a chave de idempotência como
+veio, em `recurso_id` e em `detalhe.idempotency_key`. Duas consequências: uma `pedido.referencia` como "Maria Silva
+123.456.789-09" ficava na trilha, que é append-only; e a chave de `emitir_nfse_municipal`, que a rota aceita com até 128
+caracteres, estourava `recurso_id` (80) a partir de 81, e a primeira etapa falhava sem devolver o token (provado no
+PostgreSQL: `value too long for type character varying(80)`). O `modelo` fora do catálogo entrava do mesmo jeito.
+
+**Decisão.** `recurso_id` leva `h1:` e o HMAC-SHA256 em hexadecimal (67 caracteres, para qualquer entrada) de tenant e
+chave (`app.core.auditoria_cadeia.resumo_do_chamador`), em todos os desfechos. `detalhe` deixa de repetir a chave, e o
+`modelo` só entra se for um dos que a ferramenta aceita. Sem migration.
+
+- **Por que HMAC e não hash simples.** Há cerca de um bilhão de CPFs válidos: contra um SHA-256 sem segredo, testar todos
+  leva segundos, e o resumo valeria pelo CPF. A chave do HMAC deriva da chave-mestra (HKDF, rótulo próprio), que não
+  está no banco: só com a cópia do banco não há força bruta.
+- **Por que não o sal que a trilha já tem (ADR 0041).** O sal do compromisso fica na mesma linha, ao lado do resumo, e muda
+  a cada evento: não segura força bruta de quem tem o banco e impede a correlação.
+- **Correlação.** A mesma chave dá o mesmo resumo no tenant; em outro tenant, um resumo sem relação.
+
+**Limites.** Quem tem a chave-mestra ainda consegue testar CPFs, então o resumo é pseudônimo, não dado anônimo, e a
+eliminação de dado pessoal da ADR 0041 continua valendo para `recurso_id`. Trocar a chave-mestra interrompe a correlação
+com os eventos anteriores. Em desenvolvimento e teste sem chave definida, a chave-mestra é fixa e pública. Quem lê a
+própria trilha pode repetir uma chave suspeita e comparar o resumo, mas só dentro do próprio tenant e uma chamada por vez.
+
+**Continua aberto.** As rotas do `/v2` têm trilha própria e gravam a chave crua em `detalhe.idempotency_key`: a referência
+da emissão (32 letras e dígitos) e a `idempotencia` do evento, que é texto livre de 8 a 64 caracteres e aceita nome e CPF.
+O mesmo resumo serve para elas; fica para um lote próprio, porque muda a trilha de todas as rotas.
+
+## 2026-12-19 — NFS-e nacional: rejeições do Anexo I e II v1.02 conferidas na fonte
+
+Origem: conferência de leitura que usou como lista as rejeições citadas por um emissor de terceiro. Cada item foi
+conferido de novo na planilha oficial antes de mudar código. Fontes, todas em `sources/oficiais/`:
+`nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx` (aba "RN DPS_NFS-e 1.02"),
+`nfse-nacional-v102-2026-12-14/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx` (abas
+"RN EVENTO_PED.REG.EVENTO", "RN EVENTOSxEVENTOS" e "TIPO EVENTOS DE NFSe"), `faq-nfse-v1.5-20261123.html` e
+`adn-distribuicao-2026-12-13/prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf` (seção 1.5). As linhas
+citadas são as da planilha.
+
+### `totTrib` da ME/EPP (E0712) — defeito corrigido
+
+- **Regra** (linha 602): para ME/EPP "indTotTrib nunca poderá ser informado". O gerador mandava `indTotTrib` para a
+  ME/EPP sem percentual, e a rota **sempre** caía nesse ramo: o serviço de emissão não passava percentual nenhum.
+- **O que a ME/EPP informa**: `TCTribTotal` (XSD 1.01 e 1.02) é `xs:choice` obrigatório de `vTotTrib`, `pTotTrib`,
+  `indTotTrib` e `pTotTribSN`. A E0712 tira só o `indTotTrib`. O `pTotTribSN` **não é obrigatório**: o XSD dá a escolha
+  e a FAQ v1.5, assunto 20.5, o chama de facultativo. Por isso não há 422 por falta dele.
+- **Decisão**: ME/EPP sai com `pTotTribSN` quando `tenant_fiscal_configs.extra["p_tot_trib_sn"]` existe (alíquota
+  nominal da faixa, FAQ 20.5) e, sem ele, com `pTotTrib` — o mesmo grupo de percentuais por esfera que o não optante já
+  usava (E0713, linha 603). O MEI continua com `indTotTrib` (E0710, linha 605). Valor de `p_tot_trib_sn` fora do
+  `TSDec2V2` (0 a 99,99, até 2 casas decimais: 99,995 sairia `100.00`) é 422 local (`RegraDpsRecusada`, campo
+  `p_tot_trib_sn`), antes do certificado e do número, sem ecoar o valor; vale também na substituição.
+- **Percentual zero é informação ao consumidor.** Sem configuração, os percentuais por esfera saem `0.00`, como já
+  acontecia com o não optante: a nota declara carga tributária zero. O motor não inventa percentual. A resposta da
+  emissão (`EmissaoOut`) não tem canal de avisos, então o efeito e o `p_tot_trib_sn` estão na descrição de
+  `simples_nacional` em `PUT /v1/me/config-fiscal` e em `docs/ONBOARDING-HOSPEDADO.md`. **Pendência do dono**: exigir o
+  percentual (422) e criar o campo na API, que hoje não existe (só `extra`, como `c_ind_op` e `reg_ap_trib_sn`).
+- **As duas fontes se contradizem.** FAQ NFS-e v1.5, de **23/11/2026**, assunto 20.5: para ME/EPP o `pTotTribSN` é
+  facultativo "caso o emitente marque indTotTrib = 0". Anexo I v1.02, de **10/12/2026**, linha 602 (E0712): para ME/EPP
+  `indTotTrib` "nunca poderá ser informado". Prevalece o Anexo: é a regra que o autorizador executa (efeito "Rej."), é
+  posterior à FAQ, e a FAQ é texto de orientação. A E0712 também está no Anexo I v1.01 (24/11/2026,
+  linha 595), um dia depois da FAQ: a correção vale para os dois leiautes.
+
+### Exceção do MEI na rota (E0039)
+
+- **Regra** (linha 178): o município emissor tem de estar parametrizado para os emissores nacionais, "exceto quando: 1)
+  o emitente da DPS for MEI (opSimpNac = 2) na data de competência da NFS-e; ou 2) [...] ME/EPP [...] a partir de
+  01/11/2026". A FAQ v1.5, assunto 5.7, confirma. `app/nfse/roteamento.py` agora manda o MEI para o nacional, com o
+  parâmetro municipal confirmado ou não. A regra não traz data de corte para o MEI.
+- **Limite**: a E0039 olha o regime "na data de competência", e o cadastro do tenant só guarda o regime atual
+  (`optante_mei`, `simples_nacional`), sem histórico. Em nota retroativa a uma troca de regime, a rota e o `opSimpNac`
+  saem pelo regime de hoje; quem confere é a SEFIN (E0160).
+- **Pendência nomeada `REGIME-NA-COMPETENCIA`** (matriz, "NFS-e nacional x geração", e dívida técnica de
+  `docs/ROADMAP.md`): resolve-se com o regime por vigência no cadastro (início e fim de MEI, ME/EPP e não optante),
+  lido pela competência da nota. A competência pedida já vai ao `dCompet` (seção "A nota sai com a competência pedida"); o
+  que falta é o regime daquela data.
+- **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
+  nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
+  Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
+  (assunto 1.2) "operações do item 99, sempre liberadas" não está na E0039 para quem não é MEI nem ME/EPP: sem ramo.
+- A mensagem oficial da E0039 junta MEI e ME/EPP numa frase só com a data de 01/11/2026; a regra (coluna de regras) as
+  separa. Vale a regra.
+
+### Recusas locais da DPS (`ErroRegraDps`, com a regra e o campo, sem o valor)
+
+| Regra | Linha | O que se recusa |
+|---|---|---|
+| E0010 | 161 | série fora de 1 a 49999 (aplicativo próprio); o limite tem teste |
+| E0015 | 164 | competência posterior à data de emissão |
+| E0202 | 263 | CNPJ do tomador igual ao do prestador (só CNPJ, como a regra) |
+| E0246 | 292 | país `ZZ` no tomador no exterior (observação 2: proibido na DPS enviada à Sefin Nacional) |
+| E0247 | 301 | e-mail do tomador sem `@` ou sem domínio com ponto (o "etc." da regra não foi inventado) |
+| E0316 | 379 | NBS que não existe na tabela do Anexo B versionada (`app/tax/data/nbs.json.gz`) |
+| E0318 | 380 | exportação (tomador ou intermediário no exterior, ou `cPaisPrestacao`) emitida pelo prestador sem NBS |
+| E0370 | 401 | os 13 subitens de obra: a biblioteca não monta o grupo `obra` |
+| E0390 | 418 | item 12 e subitem 17.10 sem `atvEvento` |
+| E0304 | 371 | `cPaisPrestacao = BR`: o XSD aceita, a regra não; sem a recusa, contava como exportação |
+| E0529 | 525 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil, quando o ISSQN do serviço é devido no local da prestação, ou no do tomador com endereço no Brasil (cenários 6, 10, 34, 38, 66 e 80) |
+| E0590 | 532 | a mesma exportação nos outros seis cenários (2, 30, 58, 62, 72 e 76): exige `cPaisResult`, que a biblioteca não monta |
+| E0532 | 528 | serviço 99.XX.XX sem `tribISSQN = 4` |
+| E0850 | 606 | grupo IBS/CBS com competência anterior a 01/01/2026 |
+
+- **E0529 ou E0590, uma por caso**: as duas cobrem os 12 cenários sem se sobrepor, e o que as separa é o local de
+  incidência, lido da aba MUN.INCID_INFO.SERV_ISSQN (58 códigos no local da prestação e o 17.05.01 no tomador; um teste
+  confere os conjuntos com a planilha). O 11.03.01 está na planilha de incidência como do prestador e na linha 16 da aba
+  de regras como do local da prestação: vale a aba de incidência, e o texto da recusa cita as duas regras.
+- A rota decide `tribISSQN` sozinha: no 99 ela agora manda 4 (E0532) e sem `pAliq` (E0602, linha 567). Antes mandava
+  1, rejeição certa para os fatos geradores 99.03, 99.04 e 99.05 da NT 009.
+- Fixtures de teste que usavam o NBS `123456789` (inexistente) passaram a usar códigos da tabela.
+
+### Ficam com a SEFIN (cadastro ou parametrização do Sistema Nacional)
+
+E0025 (CNC, linha 170), E0041 (endereço do CNPJ, linha 179), E0116 e E0119 (CNC, linhas 221 e 222), E0160 (cadastro do
+Simples, linha 247), E0190 e E0207 (cadastros CNPJ e CPF, linhas 261 e 267), E0540 (parametrização do município,
+linha 531), E0016, E1270, E0037 e E0038 (convênio), E0018, E0020 e E0023 (datas de inscrição no CNPJ, no CPF e no CNC) e
+E0855 (IBS/CBS obrigatório, linha 608). Cada uma tem a mensagem oficial e a orientação em
+`app/nfse/errors.py` (`REGRAS_REMOTAS`), e teste de que a recusa volta classificada como `REJEICAO` com o código.
+
+**E0310 (código fora da lista nacional) também fica com a SEFIN**: a lista versionada (Anexo I, aba
+MUN.INCID_INFO.SERV_ISSQN, igual à do Anexo I v1.01 e à aba LISTA.SERV.NAC. do Anexo B) termina em 99.01.01 e não traz
+99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01, que o próprio Anexo I cita (E0016, E0037, E0038) e que a NT 009
+criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
+
+### Cancelamento (Anexo II v1.02, aba "RN EVENTO_PED.REG.EVENTO")
+
+- E0822 (prazo, linha 33), E0823 (valor, linha 34), E0824 (sem tomador, linha 35) e E0827 (tributo recolhido, linha
+  36) são de nível 3, "conforme parametrização do município". **Não há prazo de 730 dias na fonte**: cada município
+  parametriza o seu, e o motor não tem essa parametrização. Ficam com a SEFIN, com mensagem e orientação no catálogo.
+- E0840 (linha 40) remete à aba "RN EVENTOSxEVENTOS": na coluna "Cancelamento de NFS-e", as linhas 6 a 14, 18 e 19
+  trazem "X" (cancelamento, substituição, análise fiscal e seus desfechos, as quatro confirmações, anulação da rejeição
+  e cancelamento por ofício). Evento desses já registrado nesta base recusa o cancelamento com 409, antes do
+  certificado e sem pedido gravado. O bloqueio por ofício ("X/V", linha 20) fica com a SEFIN; as rejeições ("V") não
+  impedem.
+
+### DANFSe do ADN: pronto e desligado
+
+- **Pendência nomeada (`PENDENCIA_ROTA_DANFSE`): falta a documentação oficial da API do DANFSe.** O manual do ADN v2.1
+  (seção 1.5.2) dá só a rota relativa `GET /danfse/{chaveAcesso}`, e a página oficial das APIs
+  (`F-ADN-APIS-ENDERECOS-20261213`) não lista essa API. Contrato de API sem fonte versionada não sai ligado.
+- **Decisão**: nenhuma chamada sem `NFSE_DANFSE_BASE_URL_HOMOLOGACAO` ou `NFSE_DANFSE_BASE_URL_PRODUCAO`, vazias por
+  padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
+  certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
+- `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
+  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
+  `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
+- O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
+  certificado é gravado antes da consulta: nada fica travado no banco durante a rede.
+- O `GET /v2/nfse/documentos/{referencia}/pdf` continua com a geração própria (o `ETag` dele depende do PDF
+  determinístico).
+
+### Pendente por falta de fonte versionada
+
+- **E0234, E0446 e E0454** não constam do Anexo I v1.02 (nem do v1.01): nada a implementar nem a catalogar.
+- **Resoluções CGSN 191/2026, 169/2022 e 189/2026** não estão em `sources/`: nenhuma regra delas foi usada.
+
+## 2026-12-19 — A nota sai com a competência pedida, ou não sai
+
+**Defeito (alto).** `POST /v1/emissoes`, o `/v2`, o lote de RPS, a venda, os parceiros e o CSV aceitavam `competencia` de
+outro mês, gravavam esse mês na fatura (que decide a rota e a apuração) e emitiam a nota com a data do dia: `dCompet` na
+DPS e `Competencia` no RPS. A fatura dizia novembro e o documento, dezembro.
+
+**Fonte.** Anexo I v1.02, aba "LEIAUTE DPS_NFS-e 1.02", linha 114: `dCompet` é "Ano, Mês e Dia (AAAA-MM-DD)", "a data da
+prestação do serviço". ABRASF 2.04 (`nfse-v2-04-errata.xsd`): `Competencia` é `xsd:date` obrigatório, sem outra regra.
+
+**Decisão.**
+
+- Campo opcional `data_competencia` (AAAA-MM-DD) nos dois contratos de emissão, no item do lote de RPS, na substituição,
+  no serviço da venda, nos eventos DZ23 e Brizu e numa coluna do CSV. É a data que vai no documento.
+- Com `competencia` junto, o mês tem de ser o mesmo (422). `competencia` de mês diferente do da emissão (Brasília) sem a
+  data é 422, antes do certificado e do número, com o campo a informar. **O motor não inventa o dia.** Mês corrente sem
+  data continua como era: o dia da emissão.
+- Em `/v1` e `/v2` a recusa vem antes de criar a fatura: a chave de idempotência continua livre. Em parceiro nada é
+  gravado, e o mesmo `evento_id` volta com a data. No CSV a linha recusada continua inteira no relatório. Fatura antiga,
+  nunca transmitida e sem a data, é completada pelo reenvio; o resto do payload guardado não muda.
+- Venda: conferida ao registrar, porque o corpo não muda depois. A venda do mês corrente sem data e paga no mês seguinte
+  é recusada no pagamento se declarou `competencia`; quem vende para receber depois deve mandar `data_competencia`.
+- **Sem migration.** A data fica em `Invoice.payload`, já persistido. A retomada e a reconciliação reenviam ou consultam o
+  XML assinado, que já a tem. Campo nulo não entra na comparação da repetição: fatura e lote antigos continuam iguais.
+
+**Que data cada ponto usa.**
+
+| Ponto | Data | Fonte ou motivo |
+|---|---|---|
+| `dCompet` (DPS), `Competencia` (RPS) | competência | leiautes acima |
+| `dhEmi`, `DataEmissao` do RPS | emissão | é o instante do documento |
+| rota do MEI e da ME/EPP | competência (mês) | E0039, linha 178: "na data de competência"; o corte é 01/11/2026, primeiro dia do mês |
+| `cIndOp` (Anexo VII) | competência (era a emissão) | linhas 610 e 611: a calculadora é consultada com a "data de competência" |
+| grupo IBS/CBS | competência | E0850, linha 606; E0855, linha 608 |
+| alíquota do ISSQN, `opSimpNac` | cadastro atual | sem vigência no cadastro: `REGIME-NA-COMPETENCIA`; a SEFIN confere (E0160) |
+| versão do leiaute e endpoint | emissão | ADR 0017: depende de quando o serviço passou a receber o 1.02 |
+| tabela NBS e grupos da NT 009 | sem data | a NBS 2.0 versionada não tem vigência; a conferência prévia usa a mesma competência da DPS |
+| procuração | emissão | a DPS é assinada hoje: pela competência, uma procuração vencida "voltaria a valer" |
+| prazo da substituição (730 dias) | emissão | conta da geração da nota original |
+| apuração | competência (mês da fatura) | agora é sempre o mês do documento |
+| laudo (`calculo_audit.data_emissao`) | emissão | a coluna é a data da emissão; a competência está na fatura ligada ao laudo |
+| substituta nacional | a data da substituída | E0059 a E0064, linhas 189 a 194 |
+| substituta municipal | a pedida, ou o dia da emissão | o leiaute ABRASF versionado não diz que a competência se mantém |
+| mês corrente | Brasília (era UTC) | às 21h do último dia do mês o UTC já está no mês seguinte |
+
+**Regras de `dCompet` do Anexo I v1.02.** Locais: E0015 (linha 164, posterior à emissão) e E0850 (linha 606, IBS/CBS antes
+de 01/01/2026). Ficam com a SEFIN, no catálogo: E0016, E1270, E0018, E0020, E0023 e E0025 (linhas 165 a 170: convênio,
+CNPJ, CPF e CNC) e E0855 (linha 608): a FAQ v1.5, assunto 15.1, diz que até 31/12/2026 a falta do grupo "não rejeita" e
+escalona a data por serviço e regime. A FAQ, assunto 23.1, confirma "competências passadas, nunca futuras". No municipal,
+data futura não é recusada pelo motor: o ABRASF versionado não a proíbe.
+
+**Parceiros.** Recusa local que não tinha tratamento próprio (rota, regra da DPS, competência) saía como erro 500 para o
+DZ23 e o Brizu, que repetiriam para sempre. Agora é 422 `pedido_recusado`, com o motivo, sem gravar nada.
+
+**Notas já autorizadas com a divergência.** Não foram alteradas. Para achá-las, compare o mês da fatura com o do XML:
+
+```sql
+SELECT i.id, i.competencia, substring(d.xml_autorizado from '<(?:[A-Za-z0-9]+:)?(?:dCompet|Competencia)>([0-9-]{10})') AS no_documento
+  FROM invoices i JOIN fiscal_documents d ON d.invoice_id = i.id
+ WHERE i.tipo_documento = 'nfse' AND i.status = 'authorized'
+   AND substring(d.xml_autorizado from '<(?:[A-Za-z0-9]+:)?(?:dCompet|Competencia)>([0-9-]{7})') <> i.competencia;
+```
+
+O que o emissor faz na nacional: **a substituição não resolve**, porque a substituta mantém a data de competência (E0059 a
+E0064). O caminho é cancelar, no prazo e nas condições do município (E0822), e emitir de novo com `data_competencia`; fora
+do prazo, é com a prefeitura. Na municipal, o leiaute não impede a substituta com outra competência; vale a regra do
+município. Até lá, a apuração conta a nota no mês da fatura, e não no do documento.
+
+## 2026-12-19 — Corpo de entrada fechado, circuito por endereço e trava nas consultas de produção
+
+Triagem dos achados médios (lista A): M212, M526, M302, M180, M538 e M543.
+
+- **Campo desconhecido é 422 em todo corpo da API** (v1 e v2, aninhados inclusive), com o caminho do campo e sem o
+  valor. Os modelos herdam de `app.contrato_v2.tipos.Estrito`; `tests/test_entrada_inventario.py` percorre os corpos das
+  rotas e reprova modelo aberto e campo de conteúdo livre sem motivo nomeado. Os `dados` de evento do BP-e, da NF-e/NFC-e
+  e da DC-e recusam nome que o tipo não usa. Modelos de resposta continuam abertos.
+- **A chave do circuito é a do endereço**: `sefaz:<UF>:<ambiente>:<modelo>:<serviço>`, com `ambiente` e `modelo`
+  obrigatórios na assinatura. Homologação fora do ar não abre a produção, nem um modelo o do outro. O CT-e OS divide com
+  o CT-e a consulta, o status e o evento, que têm a mesma URL na tabela oficial. Muda o nome em
+  `/v1/health/circuitos`, na métrica `opennotas_circuito_estado` e em `servico` do aviso `servico.degradado`.
+- **A cota de emissão continua por tenant e consumidor, sem o ambiente**: ela mede a carga que o cliente põe no serviço,
+  não a saúde de um endereço; separar dobraria o limite publicado. A janela é de um minuto.
+- **Consulta de produção que não parte de um documento do tenant** (status do serviço, distribuição DF-e da NF-e e do
+  MDF-e, MDF-e não encerrados) exige o modelo habilitado e o escopo `producao`, como no `/v2`. A consulta de um documento
+  segue com o escopo de emissão, agora também em `GET /v1/transportes/consulta`.
+- **A mensagem do validador XSD sai sem o valor recusado** (`app.core.erro_seguro.falha_do_xsd`): elemento, regra e linha.
+  Pendência: o XSD ABRASF 2.04 da NFS-e municipal (`app/nfse/abrasf204/esquema.py`) ainda cita o valor.
+- **Exceção da UB95a-20 e da UB100-10** (NT 2025.002-RTC v1.61): pede NF-e ou NFC-e referenciada no cabeçalho com emissão
+  anterior a 2027. O ano sai do `AAMM` da chave; complementar ou devolução sem essa referência é recusada antes do envio.
+- **IBS/CBS do item em `app.nfe.reforma`** arredonda o empate para o par (ADR-017), como o contrato v2 confere.
+
+## 2026-12-19 — Achados médios do motor comum: o que mudou e o que ficou como está
+
+**Trilha do certificado (M156, M483).** A falha ao abrir o A1 (envelope ilegível, vencido, cadeia recusada) é gravada em
+`certificado_usos` em transação própria: na da requisição, o rollback da resposta de erro a desfazia. O uso com sucesso
+na assinatura continua na transação da operação. `registrar_a_parte` confere se a transação de quem chama já segura a
+cabeça da cadeia (pela trava de tabela em `pg_locks`); se segura, o evento entra nela, porque a segunda conexão esperaria
+por quem espera por ela, e o PostgreSQL não vê esse impasse. Nesse caso o evento cai junto se a operação desfizer; o
+aviso `certificado_revogacao_indeterminada` no log fica de todo modo.
+
+**Rotação da chave-mestra e a trilha (M176).** O cálculo do HMAC não mudou. `auditoria_cadeia.verificar` aceita as chaves
+anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. O script e a rota
+`GET /v1/admin/auditoria/integridade` as leem de `MASTER_ENCRYPTION_KEYS_ANTERIORES`; elas não abrem cofre nem assinam.
+
+**DNS rebinding (M170).** Webhook e LCR conectam no endereço que acabaram de validar (`transporte_de_saida`), com o nome
+do destino no `Host` e no SNI. Com proxy de saída no ambiente, quem resolve e conecta é o proxy, e o endereço não é
+fixado.
+
+**Decidido não corrigir:**
+
+- **M175, tipos que a forma canônica não distingue** (`"1"` e `1` no `detalhe`). `auditoria.registrar` grava todo valor do
+  `detalhe` como texto, e a colisão só existe entre um texto e o valor cujo JSON é esse mesmo texto: a troca não muda o
+  que a trilha diz. Corrigir pede uma versão 2 da forma canônica e manter as duas para sempre.
+- **M068, `CHECK` em `integra_contador_operacoes.situacao` e `ambiente`.** Só o serviço escreve as colunas, com valores
+  fixos no código, e `ambiente` é `Literal` no contrato. A migration seria só para isso.
+- **M083, `consulta_municipal` importa `_ambiente` e `_cpf_cnpj` de `emissao_municipal`.** Sem efeito em execução, e é o
+  que os módulos de `app/nfse` fazem entre si; renomear mexeria em arquivos de três lotes abertos.
+
+## 2026-12-19 — Rotação da chave-mestra alcança todo segredo selado
+
+**Defeito.** `scripts/rotacionar_chave_mestra.py` tinha a própria lista de tabelas e a própria cópia do contexto (AAD).
+Com segredo de webhook configurado pelo serviço, abortava, porque o contexto divergia. Sem ele, terminava com sucesso e
+deixava ilegíveis CSC, CSRT, Integra Contador (credencial e token do procurador), webhook do consumidor e segredo de
+webhook anterior: a verificação percorria a mesma lista incompleta.
+
+- **Inventário único** em `app/segredos_selados.py`, com o AAD da função que o serviço usa ao selar. Dois testes o
+  mantêm completo: um percorre `Base.metadata`, outro as chamadas de selagem em `app/`.
+- **Escrita travada** (`SHARE ROW EXCLUSIVE`) durante a rotação. A trava não alcança o serviço que segue no ar com a
+  chave antiga e grava depois do commit: para isso a rotação pode rodar de novo, e `--conferir` acusa.
+- **`updated_at` não muda**: o CSRT em uso é o último gravado, e re-selar todos ao mesmo tempo trocaria a escolha.
+- **Segredo de `POST /v1/tenants` com `webhook_url`** era selado no contexto do tenant, sem o propósito, e a entrega nunca
+  o abria. Passa a ser selado no contexto certo; o gravado antes abre quando tem a forma do segredo gerado, e a rotação
+  o converte.
+- **Quem rodou a versão antiga**: a chave antiga ainda abre o que ficou para trás (`docs/OPERACAO.md` §5.2).
+
+**Lote municipal com A1 que não abre para o mTLS.** Nada saiu: o lote vai a `rejeitado` com "nada foi enviado ao
+município" e as faturas a `erro`, e o cliente recebe o erro de certificado. Estado novo pediria migration só para isso. A
+mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
+
+**Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
+`dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
+
+## 2026-12-19 — Trilha à parte com pool próprio, proxy por URL e número de RPS sem uso
+
+**A trilha à parte tem um pool só dela** (`app/db/trilha.py`, `DB_TRILHA_POOL_SIZE`, 5). Toda transmissão grava o uso do
+A1 em transação própria com a da requisição aberta. No mesmo pool, com todas as conexões na mão de quem esperava pela
+segunda, ninguém andava até os 30 s do `pool_timeout`.
+
+- **Não troca um limite por outro**: a espera tem um sentido só. A requisição espera pela trilha, e a trilha não pede
+  conexão às requisições; cada gravação segura a dela por um `INSERT` e o `COMMIT`, então a fila anda. O que ela pode
+  esperar de uma requisição é a cabeça da cadeia de auditoria, com teto de 5 s (`lock_timeout`), igual ao do pool.
+- **O teto que existe está à vista**: 35 conexões por processo no padrão, contra 30 antes. Uma conexão avulsa por
+  gravação (`NullPool`) não teria fila, mas somaria até 30 ao processo e o limite viraria o `max_connections`.
+- **Sem conseguir gravar**: `503 TRILHA_INDISPONIVEL`, `retryable`, antes de entregar o certificado: nada é transmitido sem
+  registro. Quando o que se registra é uma falha de abertura, o erro original segue e o log
+  `certificado_uso_nao_registrado` fica no lugar da linha.
+
+**Proxy de saída decidido por URL.** A fixação do endereço (webhook e LCR) só cai quando o `httpx` mandaria aquela URL por
+proxy. A conta usa as funções internas dele (`get_environment_proxies`, `URLPattern`): uma cópia da regra envelheceria. Um
+teste compara com o cliente instalado. O `httpx` também lê o registro do Windows, pela mesma `getproxies`.
+
+**Rotação da chave-mestra em `EXCLUSIVE`.** `SHARE ROW EXCLUSIVE` deixava passar o `SELECT ... FOR UPDATE`: quem travava a
+linha para gravar depois entrava em impasse com a re-selagem. A leitura comum continua.
+
+**Número de RPS de envio que não saiu fica sem uso.** Vale para a emissão unitária, a substituição e o lote. O manual ABRASF
+2.04 (seção 4, p. 7) pede numeração "sequencial crescente"; a tabela oficial de erros recusa o RPS repetido (E10) e não
+tem erro para o que falta. Devolver o número só daria certo sem outra reserva no meio, e deixaria o mesmo número em dois RPS
+assinados e gravados. O evento `erro_local` traz o RPS e diz que o número não será reutilizado: é onde está a justificativa
+da lacuna, se o município a pedir.
+
+**`chave_fora_da_ordem`** na conferência da trilha: o elo confere com uma das chaves informadas, mas depois de outra mais
+nova. Continua reprovando, porque pode ser ordem errada ou assinatura com a chave velha. Elo adulterado sai com o motivo da
+adulteração, mesmo com a ordem errada.
+
+## 2026-12-19 — Teto no `signxml`: a 5.5.1 não assina com SHA-1
+
+- **O que aconteceu.** A 5.5.1 saiu em 2026-12-19, entre a primeira e a última etapa do CI do main (run 50517483984). As
+  oito partes da suíte instalaram a 5.5.0 e passaram; o job final instalou a 5.5.1 e falhou ao coletar os testes.
+- **Causa.** A 5.5.1 recusa SHA-1 ao assinar (`_check_signing_algorithms`), sem a liberação por subclasse que a
+  `check_deprecated_methods` dava. RSA-SHA1 é o algoritmo fixado no leiaute de NF-e, NFC-e, CT-e, MDF-e e ABRASF 2.04: não
+  é escolha do motor. A faixa era `>=3.2`, e uma instalação nova deixaria de assinar qualquer um deles.
+- **Decisão.** Faixa `>=3.2,<5.5.1` nos extras `app` e `assinatura`, com teste (`tests/test_dependencia_da_assinatura.py`).
+- **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
+  política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
+  uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.

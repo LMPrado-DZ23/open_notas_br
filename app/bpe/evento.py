@@ -81,7 +81,18 @@ class Grupo:
 type Campo = tuple[str, str | Grupo]
 
 
+def _conferir_nomes(dados: dict[str, Any], *aceitos: str) -> None:
+    """Campo que o tipo não tem é recusado pelo nome: ignorado, o evento sairia sem o que foi pedido."""
+    sobra = sorted(set(dados) - set(aceitos))
+    if sobra:
+        raise ErroBPe(
+            f"`dados` não aceita {sobra}; aceita {sorted(aceitos)}",
+            regra="pedido do evento (`dados`)",
+        )
+
+
 def _justificativa(dados: dict[str, Any]) -> list[Campo]:
+    _conferir_nomes(dados, "justificativa")
     texto = str(dados.get("justificativa") or "").strip()
     if not MIN_JUSTIFICATIVA <= len(texto) <= MAX_JUSTIFICATIVA:
         raise ErroBPe(
@@ -92,7 +103,9 @@ def _justificativa(dados: dict[str, Any]) -> list[Campo]:
 
 
 def _poltrona(dados: dict[str, Any]) -> list[Campo]:
-    poltrona = str(dados.get("poltrona") or "")
+    _conferir_nomes(dados, "poltrona")
+    valor = dados.get("poltrona")
+    poltrona = "" if valor is None else str(valor)
     if not re.fullmatch(r"0|[1-9][0-9]{0,2}", poltrona):
         raise ErroBPe(
             "`poltrona` é o número da nova poltrona, de 0 a 999 sem zero à esquerda",
@@ -110,6 +123,7 @@ def _centavos(dados: dict[str, Any], chave: str, regra: str) -> str:
 
 def _bagagem(dados: dict[str, Any]) -> list[Campo]:
     """EP04 `qBagagem` (N, quantidade de volumes) e EP05 `vTotBag` (13,2), NT BP-e 2020.001 v1.01 §1."""
+    _conferir_nomes(dados, "qBagagem", "vTotBag_cents", "IBSCBS", "vTotDFe_cents")
     quantidade = str(dados.get("qBagagem") or "")
     if not re.fullmatch(r"[0-9]{1,20}", quantidade):
         raise ErroBPe(
@@ -141,9 +155,9 @@ def _ibscbs_do_evento(bruto: Any) -> Grupo:
     try:
         grupo = IbsCbsBpeIn.model_validate(bruto)
     except ValidationError as exc:
-        raise ErroBPe(
-            f"`IBSCBS` do evento fora do formato: {exc.errors()[0]['msg']}", regra=regra
-        ) from exc
+        erro = exc.errors()[0]
+        campo = ".".join(map(str, ("IBSCBS", *erro["loc"])))
+        raise ErroBPe(f"`{campo}` do evento fora do formato: {erro['msg']}", regra=regra) from exc
     filhos: list[tuple[str, str | Grupo]] = [("CST", grupo.CST), ("cClassTrib", grupo.cClassTrib)]
     if grupo.indDoacao is not None:
         filhos.append(("indDoacao", grupo.indDoacao))
@@ -224,10 +238,9 @@ def conferir_bagagem(dados: dict[str, Any], momento: datetime) -> None:
 def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
     """`pgto` (`TPagamentoRTC`): nPag e idTransacao (atributos), tpMeioPgto, CNPJReceb e CNPJBasePSP."""
     regra = f"{_NT_2026_001} §3 e XSD evVincPgto_v1.00.xsd (TPagamentoRTC)"
-    texto = {
-        chave: str(dados.get(chave) or "")
-        for chave in ("nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP")
-    }
+    nomes = ("nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP")
+    _conferir_nomes(dados, *nomes)
+    texto = {chave: str(dados.get(chave) or "") for chave in nomes}
     formatos = {
         "nPag": r"[1-9][0-9]{0,1}|[1-8][0-9]{2}|9[0-8][0-9]|990",
         "idTransacao": r".{2,35}",
@@ -252,6 +265,7 @@ def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
 
 
 def _cancela_vinculacao(dados: dict[str, Any]) -> list[Campo]:
+    _conferir_nomes(dados, "nProtVincPgto")
     protocolo = str(dados.get("nProtVincPgto") or "")
     if not PROTOCOLO.fullmatch(protocolo):
         raise ErroBPe(
@@ -262,6 +276,7 @@ def _cancela_vinculacao(dados: dict[str, Any]) -> list[Campo]:
 
 
 def _tributos(dados: dict[str, Any]) -> list[Campo]:
+    _conferir_nomes(dados, "vIBS_cents", "vCBS_cents")
     campos: list[Campo] = []
     for chave, tag in (("vIBS_cents", "vIBS"), ("vCBS_cents", "vCBS")):
         valor = dados.get(chave)

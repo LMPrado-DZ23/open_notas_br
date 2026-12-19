@@ -17,10 +17,11 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
@@ -155,7 +156,7 @@ async def revogar_chave_do_tenant(
         raise HTTPException(status_code=404, detail="tenant não encontrado") from exc
 
 
-class ProducaoIn(BaseModel):
+class ProducaoIn(Estrito):
     """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
     Vale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,

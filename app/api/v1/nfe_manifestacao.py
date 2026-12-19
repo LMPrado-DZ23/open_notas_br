@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
@@ -61,7 +62,7 @@ async def obter_transporte(
     return TransporteDoTenant(db, tenant.id, operacao="manifestacao")
 
 
-class ManifestacaoIn(BaseModel):
+class ManifestacaoIn(Estrito):
     tipo: TipoManifestacao = Field(
         description=(
             "210200 confirmação da operação; 210210 ciência da operação; "

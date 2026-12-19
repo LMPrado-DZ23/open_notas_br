@@ -24,13 +24,11 @@ from typing import Any
 import pytest
 from app.core.config import Settings, get_settings
 from app.db.models.tenant import Tenant
-from app.nfse import substituicao
 from app.nfse.adapter import SefinMockAdapter
 from app.nfse.resiliencia import registro_padrao
 from sqlalchemy import update
 
 from tests.test_emissoes_ramos import cabecalho, configurar, criar_tenant, enviar_certificado
-from tests.test_nfse_substituicao_nacional import AGORA
 
 GUIA = Path(__file__).resolve().parent.parent / "docs" / "integrations" / "brizu.md"
 _BLOCO = re.compile(r"<!-- exemplo: (?P<regras>[^>]*?) -->\s*```http\n(?P<corpo>.*?)```", re.DOTALL)
@@ -79,7 +77,6 @@ def sefin(monkeypatch) -> SefinMockAdapter:
         "app.nfse.factory.SefinMockAdapter",
     ):
         monkeypatch.setattr(alvo, lambda *_a, **_k: duble)
-    monkeypatch.setattr(substituicao, "_agora", lambda: AGORA)
     return duble
 
 

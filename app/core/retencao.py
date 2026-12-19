@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from app.core.fiscal import hoje_em_brasilia
+
 #: Fonte do prazo. Caminho relativo à raiz do repositório, registrado em `sources/manifest.yaml`.
 ARQUIVO_CTN = "sources/oficiais/insumos-2026-12-03/legislacao/ctn-l5172-compilado.htm"
 #: Hash do conteúdo com fim de linha **normalizado** (`\\r\\n` -> `\\n`).
@@ -49,7 +51,7 @@ def data_limite_guarda(emitido_em: date) -> date:
 
 def deve_guardar(emitido_em: date, *, hoje: date | None = None) -> bool:
     """`True` enquanto o prazo decadencial corre — ou seja, enquanto o documento não pode ser eliminado."""
-    referencia = hoje or date.today()
+    referencia = hoje or hoje_em_brasilia()
     return referencia < data_limite_guarda(emitido_em)
 
 

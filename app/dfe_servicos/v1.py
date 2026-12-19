@@ -393,7 +393,7 @@ async def emitir(
             gerado,
             transporte=transporte,
             url=url,
-            circuito=servico.circuito(perfil, uf),
+            circuito=servico.circuito(perfil, uf, ambiente=gerado.ambiente),
         )
     except CircuitoAberto as exc:
         # Nada saiu: a repetição da mesma chave envia este mesmo documento.
@@ -428,6 +428,7 @@ async def emitir(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            chave=gerado.chave,
             proxima_acao=f"POST /v1/{perfil.slug}/{gerado.chave}/consultar",
         ) from exc
     await auditoria.registrar(
@@ -557,6 +558,7 @@ async def status(
     *,
     uf: str,
     ambiente: AmbienteFiscal,
+    tenant: Tenant,
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> Status:
@@ -567,13 +569,14 @@ async def status(
     """
     perfil = motor.perfil
     assert perfil.ws_status is not None  # só documento com o serviço de status tem a rota
+    exigir_producao_habilitada(tenant, modelo=perfil.slug, ambiente=ambiente)
     sigla = uf.upper()
     tp = tp_amb(ambiente)
     url = await servico.url_servico(perfil, db, uf=sigla, ambiente=tp, servico=perfil.ws_status)
     try:
         return await executar(
             registro_padrao,
-            chave_sefaz(sigla, f"{perfil.slug}-status"),
+            chave_sefaz(sigla, f"{perfil.slug}-status", ambiente=ambiente, modelo=perfil.modelo),
             lambda: consultar_status(perfil, transporte, url=url, tp_amb=tp),
             erros_transitorios=(ErroTransporte,),
         )

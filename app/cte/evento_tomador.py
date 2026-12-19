@@ -381,7 +381,9 @@ async def registrar(
         resposta = await enviar_evento(
             transporte=transporte,
             executar=executar,
-            circuito=chave_sefaz(uf, perfil.circuito),
+            circuito=chave_sefaz(
+                uf, perfil.circuito, ambiente=ambiente_documento, modelo=perfil.modelo
+            ),
             autorizador=uf,
             url=url,
             assinado=assinado,

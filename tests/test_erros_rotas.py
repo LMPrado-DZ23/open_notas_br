@@ -92,6 +92,7 @@ class TestLista:
                     "TRANSMISSAO_NAO_DISPONIVEL",
                     "CONTINGENCIA_NAO_SUPORTADA",
                     "LIMITADOR_INDISPONIVEL",
+                    "TRILHA_INDISPONIVEL",
                     "MODELO_SEM_MOTOR",
                     "CAPACIDADE_INDISPONIVEL",
                 },

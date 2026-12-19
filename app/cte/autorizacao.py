@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -139,7 +140,9 @@ def validar_proc(xml: bytes, *, schemas_dir=None) -> None:
         raise ErroValidacaoNFe(f"schema ausente: {alvo}")
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(documento):
-        raise ErroValidacaoNFe(f'documento recusado por "{arquivo}": {schema.error_log.last_error}')
+        raise ErroValidacaoNFe(
+            f'documento recusado por "{arquivo}": {falha_do_xsd(schema.error_log.last_error)}'
+        )
 
 
 __all__ = [

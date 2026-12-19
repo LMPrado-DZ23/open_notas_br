@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
+from app.core.fiscal import hoje_em_brasilia
+
 #: Fontes, com hash do conteúdo normalizado (o git reescreve fim de linha no checkout).
 FONTES: dict[str, tuple[str, str]] = {
     "ctn": (
@@ -182,7 +184,7 @@ def avaliar(
     dolo_fraude_simulacao: bool = False,
 ) -> Elegibilidade:
     """Decide se o documento pode ser eliminado **hoje**, com o motivo de cada bloqueio."""
-    referencia = hoje or date.today()
+    referencia = hoje or hoje_em_brasilia()
 
     if dolo_fraude_simulacao and politica.marco_inicial is MarcoInicial.EMISSAO:
         # CTN art. 150, § 5º: nesse caso conta na forma do art. 173, I — o exercício seguinte, não o fato gerador.
@@ -282,7 +284,7 @@ POLITICAS: tuple[PoliticaRetencao, ...] = (
 
 def politica_para(documento: str, *, quando: date | None = None) -> PoliticaRetencao:
     """A política vigente para o documento. Sem política vigente, é **revisão fiscal**, não chute."""
-    referencia = quando or date.today()
+    referencia = quando or hoje_em_brasilia()
     candidatas = [
         item for item in POLITICAS if item.documento == documento and item.vigente_em(referencia)
     ]

@@ -1,0 +1,1889 @@
+{
+  "contrato": 1,
+  "servidor": "open_notas_br",
+  "transporte": "HTTP: POST /mcp, JSON-RPC 2.0, uma mensagem por requisição, credencial em X-API-Key",
+  "protocolVersion": {
+    "proposta": "2025-06-18",
+    "aceitas": [
+      "2025-06-18",
+      "2025-03-26"
+    ]
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    }
+  },
+  "formatos_de_resposta": {
+    "json": "`content[0]` é texto com o corpo JSON da rota, como a API o devolve; `isError` é verdadeiro quando a rota responde 4xx ou 5xx, ou quando o servidor MCP recusa antes da rota (corpo `{codigo, detail}`).",
+    "pdf": "Com a rota em 200: `content[0]` é texto JSON `{media_type, bytes, sha256}` e `content[1]` é um recurso embutido (`type: resource`) com `mimeType` e o PDF em `blob` (base64). Fora do 200, como `json`."
+  },
+  "recusas_do_servidor": {
+    "ARGUMENTO_INVALIDO": "argumento fora do `inputSchema`, ou chave de idempotência ausente; nada chega à rota",
+    "ESCOPO_INSUFICIENTE": "a credencial não tem o escopo da rota da ferramenta; nada chega à rota",
+    "CONFIRMACAO_INVALIDA": "token vencido, já usado, de outra credencial ou de outros argumentos",
+    "CONFIRMACAO_INDISPONIVEL": "sem Redis para guardar a confirmação; a escrita falha fechada"
+  },
+  "ferramentas": [
+    {
+      "nome": "consultar_capacidades",
+      "descricao": "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, BP-e TM e TA, NFS-e), com o estado de cada operação; com uf e ambiente, os serviços do autorizador cadastrados.",
+      "rota": "GET /v1/capacidades",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
+          },
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "producao",
+              "homologacao"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "CapacidadesOut"
+        }
+      }
+    },
+    {
+      "nome": "listar_rejeicoes",
+      "descricao": "Lista rejeições do autorizador com causa, ação recomendada e se repetir adianta.",
+      "rota": "GET /v1/rejeicoes",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "55",
+              "65",
+              "57",
+              "67",
+              "58",
+              "62",
+              "63",
+              "75",
+              "76",
+              "99",
+              "nfse-nacional"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "rejeicao",
+              "resultado",
+              "denegacao"
+            ]
+          },
+          "retentavel": {
+            "type": "boolean"
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "deslocamento": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "ListaRejeicoesOut"
+        }
+      }
+    },
+    {
+      "nome": "consultar_rejeicao",
+      "descricao": "Detalha o código (cStat) de rejeição de um modelo: mensagem oficial, causa, ação e retentabilidade.",
+      "rota": "GET /v1/rejeicoes/{modelo}/{codigo}",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "55",
+              "65",
+              "57",
+              "67",
+              "58",
+              "62",
+              "63",
+              "75",
+              "76",
+              "99",
+              "nfse-nacional"
+            ]
+          },
+          "codigo": {
+            "type": "string",
+            "pattern": "^([0-9]{3}|E[0-9]{4})$"
+          }
+        },
+        "required": [
+          "modelo",
+          "codigo"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "RejeicaoOut"
+        }
+      }
+    },
+    {
+      "nome": "listar_recebidos",
+      "descricao": "Lista os documentos fiscais recebidos (NF-e, CT-e, MDF-e) do tenant, por cursor.",
+      "rota": "GET /v2/recebidos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "cte",
+              "mdfe"
+            ],
+            "description": "documento recebido"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "emitente": {
+            "type": "string",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "ListaRecebidosOut"
+        }
+      }
+    },
+    {
+      "nome": "consultar_recebido",
+      "descricao": "Detalha um documento recebido pela chave, com os eventos distribuídos.",
+      "rota": "GET /v2/recebidos/{chave}",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "interessado": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+          }
+        },
+        "required": [
+          "chave"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "RecebidoDetalheOut"
+        }
+      }
+    },
+    {
+      "nome": "consultar_documento",
+      "descricao": "Andamento de um envio pelo contrato v2: estado, prova e rejeição do documento pela referência, sem ir à autoridade.",
+      "rota": "GET /v2/{modelo}/documentos/{referencia}",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nf3e",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "listar_eventos_documento",
+      "descricao": "Linha do tempo dos eventos (cancelamento, carta de correção...) de um documento do contrato v2, com a prova de cada um.",
+      "rota": "GET /v2/{modelo}/documentos/{referencia}/eventos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "lista de EventoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "gerar_representacao",
+      "descricao": "Gera o PDF do documento (DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE) do XML guardado; sem prova, com a marca de sem valor fiscal. Devolve o PDF em base64 com o media type.",
+      "rota": "GET /v2/{modelo}/documentos/{referencia}/pdf",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          },
+          "formato": {
+            "type": "string",
+            "enum": [
+              "a4",
+              "simplificado",
+              "cupom"
+            ],
+            "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom; os demais modelos ignoram"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "pdf",
+        "rota": {
+          "status": 200,
+          "media_type": "application/pdf",
+          "esquema": null
+        }
+      }
+    },
+    {
+      "nome": "listar_contingencia",
+      "descricao": "Lista os documentos emitidos em contingência que a fila guarda: prazo de transmissão e situação.",
+      "rota": "GET /v1/contingencia",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pendente",
+              "autorizada",
+              "rejeitada",
+              "sem_confirmacao",
+              "epec_recusado"
+            ]
+          },
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "55",
+              "57",
+              "58",
+              "62",
+              "63",
+              "65",
+              "66",
+              "67",
+              "75",
+              "76",
+              "99"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "lista de app__contingencia__servico__ContingenciaOut"
+        }
+      }
+    },
+    {
+      "nome": "consultar_contingencia",
+      "descricao": "Situação da contingência de um documento pela chave de acesso.",
+      "rota": "GET /v1/contingencia/{chave}",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)"
+          }
+        },
+        "required": [
+          "chave"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "app__contingencia__servico__ContingenciaOut"
+        }
+      }
+    },
+    {
+      "nome": "listar_pendentes",
+      "descricao": "Lista o que o motor ainda não fechou no tenant: documentos do contrato v2 recebidos, em processamento, incertos, em contingência ou com cancelamento pendente, e os emitidos em contingência que ainda não chegaram ao autorizador normal. O mais antigo primeiro.",
+      "rota": "GET /v2/pendentes",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nfse-nacional",
+              "nfse-municipal",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe",
+              "dce",
+              "nfcom",
+              "nfgas",
+              "nf3e",
+              "nfag",
+              "bpe",
+              "bpe-tm",
+              "bpe-ta",
+              "gtve"
+            ]
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "deslocamento": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "ListaPendentesOut"
+        }
+      }
+    },
+    {
+      "nome": "listar_lotes",
+      "descricao": "Lista os lotes de emissão (importação de CSV) do tenant, com a situação de processamento.",
+      "rota": "GET /v1/lotes",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "deslocamento": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "lista de LoteOut"
+        }
+      }
+    },
+    {
+      "nome": "consultar_lote",
+      "descricao": "Detalha um lote de emissão, com o relatório linha a linha.",
+      "rota": "GET /v1/lotes/{lote_id}",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "leitura"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lote_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "lote_id"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "LoteDetalheOut"
+        }
+      }
+    },
+    {
+      "nome": "previa_tributos",
+      "descricao": "Prévia do documento antes de emitir: valores e tributos por item, com a memória de cálculo. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
+      "rota": "POST /v1/tributario/simular",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "app__api__v1__tributario__SimulacaoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v1/tributario/simular` como no OpenAPI (`SimulacaoIn: itens e tributos`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "app__api__v1__tributario__SimulacaoOut"
+        }
+      }
+    },
+    {
+      "nome": "previa_ibs_cbs_nfse",
+      "descricao": "Simula CBS e IBS de uma NFS-e com parâmetros explícitos. Não grava nada; a API recebe por POST, então exige o escopo de emissão.",
+      "rota": "POST /v1/tax/simular",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "app__tax__schemas__SimulacaoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": false,
+      "confirmacao_em_duas_etapas": false,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v1/tax/simular` como no OpenAPI (`SimulacaoIn: valor_servico e parâmetros`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "app__tax__schemas__SimulacaoOut"
+        }
+      }
+    },
+    {
+      "nome": "sincronizar_recebidos",
+      "descricao": "ESCRITA: busca um lote na distribuição DF-e do autorizador e grava o que veio. Consome a cota de consulta do autorizador e pode impor espera de 1 hora.",
+      "rota": "POST /v2/recebidos/sincronizar",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "SincronizarRecebidosIn",
+      "escopos": [
+        "emissao",
+        "recebidos"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "cte",
+              "mdfe"
+            ],
+            "description": "documento recebido"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ]
+          },
+          "interessado": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+          },
+          "nsu": {
+            "type": "string",
+            "pattern": "^[0-9]{1,15}$"
+          },
+          "uf_autor": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "SincronizacaoRecebidosOut"
+        }
+      }
+    },
+    {
+      "nome": "manifestar_recebido",
+      "descricao": "ESCRITA: registra a manifestação do destinatário (ciência, confirmação, desconhecimento, não realizada) de uma NF-e recebida no Ambiente Nacional. Tem efeito fiscal.",
+      "rota": "POST /v2/recebidos/{chave}/manifestacao",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "ManifestacaoRecebidoIn",
+      "escopos": [
+        "emissao",
+        "recebidos"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "ciencia",
+              "confirmacao",
+              "desconhecimento",
+              "nao_realizada"
+            ]
+          },
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "chave",
+          "tipo"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "ManifestacaoRecebidoOut"
+        }
+      }
+    },
+    {
+      "nome": "emitir_nfe",
+      "descricao": "ESCRITA: emite a NF-e (55): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/{modelo}/documentos",
+      "valores_fixos": {
+        "caminho": {
+          "modelo": "nfe"
+        },
+        "corpo": {}
+      },
+      "corpo_da_rota": "PedidoV2NumeradoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/nfe/documentos` como no OpenAPI (`PedidoV2NumeradoIn`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_nfce",
+      "descricao": "ESCRITA: emite a NFC-e (65): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/{modelo}/documentos",
+      "valores_fixos": {
+        "caminho": {
+          "modelo": "nfce"
+        },
+        "corpo": {}
+      },
+      "corpo_da_rota": "PedidoV2NumeradoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/nfce/documentos` como no OpenAPI (`PedidoV2NumeradoIn`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_nfse",
+      "descricao": "ESCRITA: emite a NFS-e nacional: valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/nfse-nacional/documentos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "NfseNacionalV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/nfse-nacional/documentos` como no OpenAPI (`NfseNacionalV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoNfseV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_cte",
+      "descricao": "ESCRITA: emite o CT-e (57): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/cte/documentos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "CTeV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/cte/documentos` como no OpenAPI (`CTeV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_cteos",
+      "descricao": "ESCRITA: emite o CT-e OS (67): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/cteos/documentos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "CTeOSV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/cteos/documentos` como no OpenAPI (`CTeOSV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_cte_simplificado",
+      "descricao": "ESCRITA: emite o CT-e Simplificado (57): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/cte-simplificado/documentos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "CTeSimplificadoV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/cte-simplificado/documentos` como no OpenAPI (`CTeSimplificadoV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_mdfe",
+      "descricao": "ESCRITA: emite o MDF-e (58): valida, numera, assina e transmite ao autorizador (em `simulacao`, ao simulador). Tem efeito fiscal. Idempotente por `pedido.referencia`.",
+      "rota": "POST /v2/mdfe/documentos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "MDFeV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.referencia",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v2/mdfe/documentos` como no OpenAPI (`MDFeV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "reconsultar_documento",
+      "descricao": "ESCRITA: pergunta à autoridade pela situação de um envio incerto e grava o veredito com prova; nunca reenvia.",
+      "rota": "POST /v2/{modelo}/documentos/{referencia}/reconsultar",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": null,
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": null,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 200,
+          "media_type": "application/json",
+          "esquema": "DocumentoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "cancelar_documento",
+      "descricao": "ESCRITA: pede o cancelamento do documento ao autorizador (evento com prova). Tem efeito fiscal. Idempotente por `idempotencia`.",
+      "rota": "POST /v2/{modelo}/documentos/{referencia}/eventos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {
+          "tipo": "cancelamento"
+        }
+      },
+      "corpo_da_rota": "EventoV2In",
+      "escopos": [
+        "emissao",
+        "eventos"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "idempotencia",
+        "cabecalho": null
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          },
+          "idempotencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "chave de idempotência do evento: repetir a mesma chave com os mesmos dados devolve o evento já registrado, sem transmitir de novo; com outros dados, conflito"
+          },
+          "dados": {
+            "type": "object",
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia",
+          "idempotencia"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "EventoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "corrigir_documento",
+      "descricao": "ESCRITA: registra carta de correção no autorizador (evento com prova). Tem efeito fiscal. Idempotente por `idempotencia`.",
+      "rota": "POST /v2/{modelo}/documentos/{referencia}/eventos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {
+          "tipo": "carta_correcao"
+        }
+      },
+      "corpo_da_rota": "EventoV2In",
+      "escopos": [
+        "emissao",
+        "eventos"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "idempotencia",
+        "cabecalho": null
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "cte",
+              "cteos",
+              "cte-simplificado"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          },
+          "idempotencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "chave de idempotência do evento: repetir a mesma chave com os mesmos dados devolve o evento já registrado, sem transmitir de novo; com outros dados, conflito"
+          },
+          "dados": {
+            "type": "object",
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia",
+          "idempotencia",
+          "dados"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "EventoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "registrar_evento",
+      "descricao": "ESCRITA: registra no autorizador um evento do documento, além do cancelamento e da carta de correção (encerramento e inclusão de condutor do MDF-e, cancelamento por substituição da NFC-e, eventos de entrega do CT-e, confirmação ou rejeição da NFS-e...). O `tipo` aceito depende do `modelo`. Tem efeito fiscal. Idempotente por `idempotencia`.",
+      "rota": "POST /v2/{modelo}/documentos/{referencia}/eventos",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "EventoV2In",
+      "escopos": [
+        "emissao",
+        "eventos"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "idempotencia",
+        "cabecalho": null
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfce",
+              "nfse-nacional",
+              "cte",
+              "cteos",
+              "cte-simplificado",
+              "mdfe"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "referência do documento no contrato v2 (a chave de idempotência da emissão)"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "alteracao_pagamento",
+              "cancelamento_comprovante",
+              "cancelamento_insucesso",
+              "cancelamento_substituicao",
+              "comprovante_entrega",
+              "confirmacao_prestador",
+              "encerramento",
+              "gtv",
+              "inclusao_condutor",
+              "inclusao_dfe",
+              "insucesso_entrega",
+              "pagamento_operacao",
+              "registro_multimodal",
+              "rejeicao_prestador"
+            ],
+            "description": "nfce: cancelamento_substituicao; nfse-nacional: confirmacao_prestador, rejeicao_prestador; cte: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; cteos: gtv; cte-simplificado: registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso; mdfe: encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento"
+          },
+          "idempotencia": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z_-]{8,64}$",
+            "description": "chave de idempotência do evento: repetir a mesma chave com os mesmos dados devolve o evento já registrado, sem transmitir de novo; com outros dados, conflito"
+          },
+          "dados": {
+            "type": "object",
+            "description": "campos do evento, os mesmos da rota (ex.: `justificativa` no cancelamento da NF-e, `correcao` na carta de correção); `consultar_capacidades` lista os eventos de cada modelo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia",
+          "tipo",
+          "idempotencia"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "nfce"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "cancelamento_substituicao"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "nfse-nacional"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "confirmacao_prestador",
+                    "rejeicao_prestador"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "cte"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "registro_multimodal",
+                    "comprovante_entrega",
+                    "cancelamento_comprovante",
+                    "insucesso_entrega",
+                    "cancelamento_insucesso"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "cteos"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "gtv"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "cte-simplificado"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "registro_multimodal",
+                    "comprovante_entrega",
+                    "cancelamento_comprovante",
+                    "insucesso_entrega",
+                    "cancelamento_insucesso"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "modelo": {
+                  "const": "mdfe"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "tipo": {
+                  "enum": [
+                    "encerramento",
+                    "inclusao_condutor",
+                    "inclusao_dfe",
+                    "pagamento_operacao",
+                    "alteracao_pagamento"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "EventoV2Out"
+        }
+      }
+    },
+    {
+      "nome": "emitir_nfse_municipal",
+      "descricao": "ESCRITA: emite a NFS-e por POST /v1/emissoes, a rota que segue a configuração fiscal do tenant (o município pelo ABRASF quando o tenant está configurado assim). Tem efeito fiscal. Idempotente por `pedido.idempotency_key`, enviada no header `Idempotency-Key`.",
+      "rota": "POST /v1/emissoes",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "EmissaoIn",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "pedido.idempotency_key",
+        "cabecalho": "Idempotency-Key"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pedido": {
+            "type": "object",
+            "description": "corpo de `POST /v1/emissoes` como no OpenAPI (`EmissaoIn`); `idempotency_key` (8 a 128 caracteres) é a chave de idempotência: a mesma chave com o mesmo corpo devolve a emissão já feita, sem transmitir de novo"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "pedido"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "EmissaoOut"
+        }
+      }
+    },
+    {
+      "nome": "inutilizar_numeracao",
+      "descricao": "ESCRITA: inutiliza uma faixa de numeração de NF-e ou NFC-e no autorizador, com prova. Tem efeito fiscal. Idempotente por `referencia`.",
+      "rota": "POST /v2/{modelo}/inutilizacoes",
+      "valores_fixos": {
+        "caminho": {},
+        "corpo": {}
+      },
+      "corpo_da_rota": "InutilizacaoV2In",
+      "escopos": [
+        "emissao"
+      ],
+      "escrita": true,
+      "confirmacao_em_duas_etapas": true,
+      "idempotencia": {
+        "argumento": "referencia",
+        "cabecalho": null
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfe",
+              "nfce"
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "description": "chave de idempotência da inutilização (32 caracteres)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ]
+          },
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "serie": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "numero_inicial": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999
+          },
+          "numero_final": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999
+          },
+          "justificativa": {
+            "type": "string",
+            "pattern": "^[\\s\\S]{15,255}$"
+          },
+          "ano": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$"
+          },
+          "confirmacao": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{12}$",
+            "description": "token que a primeira chamada devolve; só o envie, repetindo os mesmos argumentos, depois de o usuário confirmar a ação descrita acima"
+          }
+        },
+        "required": [
+          "modelo",
+          "referencia",
+          "ambiente",
+          "uf",
+          "serie",
+          "numero_inicial",
+          "numero_final",
+          "justificativa"
+        ],
+        "additionalProperties": false
+      },
+      "resposta": {
+        "formato": "json",
+        "rota": {
+          "status": 201,
+          "media_type": "application/json",
+          "esquema": "InutilizacaoV2Out"
+        }
+      }
+    }
+  ]
+}

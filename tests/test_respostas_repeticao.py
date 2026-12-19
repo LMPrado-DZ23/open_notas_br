@@ -30,6 +30,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from app.nfe import reconciliacao
+from app.nfe.base import digito_verificador
 from app.nfe.reconciliacao import cstat_da_prova
 from app.transportes import reconciliacao as transportes
 from sqlalchemy import delete, select
@@ -157,8 +158,12 @@ async def test_transporte_rejeitado_com_nprot_repete_a_rejeicao_gravada(
     assert primeira.status_code == 200, primeira.text
     assert (primeira.json()["autorizado"], primeira.json()["cstat"]) == (False, "207")
     documento = await _documento()
+    # A coluna é o protocolo de autorização: o `nProt` de uma rejeição não vai para ela (só a linha antiga o tem).
+    assert documento.protocolo is None
     if linha_antiga:
         await gravar(documento.id, protocolo=PROTOCOLO_REJEICAO)
+    antes = (await _documento()).protocolo
+    assert antes == (PROTOCOLO_REJEICAO if linha_antiga else None)
 
     transporte_falso["impl"] = _proibido
     segunda = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
@@ -173,8 +178,8 @@ async def test_transporte_rejeitado_com_nprot_repete_a_rejeicao_gravada(
         "em_processamento": False,
         "contingencia": None,
     }
-    # A coluna é o protocolo de autorização: o `nProt` de uma rejeição não vai para ela.
-    assert documento.protocolo is None
+    # Relido do banco: a repetição responde do gravado e não escreve na coluna.
+    assert (await _documento()).protocolo == antes
 
 
 @pytest.mark.parametrize(
@@ -1131,13 +1136,17 @@ async def test_cancelar_uma_nota_nao_fecha_a_fatura_que_outra_nota_ainda_acobert
     emitida = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
     chave = emitida.json()["chave"]
     primeira = await _documento()
+    # Outra chave **válida**: o último dígito do `cNF` muda e o DV (módulo 11) é recalculado.
+    corpo43 = chave[:42] + ("1" if chave[42] != "1" else "2")
+    outra_chave = corpo43 + digito_verificador(corpo43)
+    assert outra_chave != chave
     sessao_db.add(
         FiscalDocument(
             tenant_id=primeira.tenant_id,
             invoice_id=primeira.invoice_id,
             tipo_documento="nfe",
             ambiente="homologacao",
-            chave=chave[:-1] + ("8" if chave[-1] != "8" else "7"),
+            chave=outra_chave,
             protocolo="135260000000088",
             xml_autorizado=PROVA,
             codigo_status="100" if outra == "autorizada" else "CANCELADA",

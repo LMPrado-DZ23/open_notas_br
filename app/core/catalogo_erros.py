@@ -52,6 +52,8 @@ class CodigoErro(StrEnum):
     COTA_EXCEDIDA = "COTA_EXCEDIDA"
     #: O storage do limitador falhou e a política é falhar fechada: sem contar, não emite.
     LIMITADOR_INDISPONIVEL = "LIMITADOR_INDISPONIVEL"
+    #: O registro à parte da trilha (uso do certificado, revogação indeterminada) não pôde ser gravado.
+    TRILHA_INDISPONIVEL = "TRILHA_INDISPONIVEL"
     #: NF-e com grupo IBS/CBS pedida sem PL oficial de vigência em `sources/`.
     NFE_REFORMA_SEM_FONTE = "NFE_REFORMA_SEM_FONTE"
     #: Pedido de transmissão de NF-e/CT-e/MDF-e: estes documentos geram e assinam, não transmitem.
@@ -417,6 +419,14 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, "
             "fale com o suporte para revisar a cota do plano"
         ),
+    ),
+    CodigoErro.TRILHA_INDISPONIVEL: Definicao(
+        origem=OrigemErro.INTERNO,
+        status=503,
+        retryable=True,
+        titulo="Trilha de auditoria indisponível",
+        mensagem="não foi possível registrar o uso do certificado; nada foi assinado nem enviado com ele",
+        proxima_acao="repita em alguns segundos; se persistir, é incidente de infraestrutura (banco de dados)",
     ),
     CodigoErro.LIMITADOR_INDISPONIVEL: Definicao(
         origem=OrigemErro.INTERNO,

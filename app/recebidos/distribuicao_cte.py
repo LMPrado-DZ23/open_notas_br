@@ -37,6 +37,7 @@ from functools import partial
 from lxml import etree
 
 from app.core import servicos_soap
+from app.core.erro_seguro import falha_do_xsd
 from app.core.ufs import codigo_de
 from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe, descomprimir_doc_zip
 from app.nfe.validacao import ErroValidacaoNFe
@@ -92,7 +93,7 @@ def _montar(*, cnpj: str, ambiente: str, uf: str | None, grupo: str, campo: str,
     xsd = schema(PASTA_SCHEMAS, SCHEMA_PEDIDO)
     if not xsd.validate(raiz):
         raise PedidoForaDoLeiaute(
-            f"pedido recusado por {SCHEMA_PEDIDO}: {xsd.error_log.last_error}"
+            f"pedido recusado por {SCHEMA_PEDIDO}: {falha_do_xsd(xsd.error_log.last_error)}"
         )
     return xml
 

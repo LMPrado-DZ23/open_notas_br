@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import tenant_atual
+from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.tax.schemas import FonteRegimeOut
@@ -71,7 +72,7 @@ from app.tributario.simulacao import RegraTributo, simular
 router = APIRouter(prefix="/tributario", tags=["tributario"])
 
 
-class CalculoIn(BaseModel):
+class CalculoIn(Estrito):
     tributo: Tributo
     base: Decimal = Field(gt=0, description="base de cálculo, em reais")
     aliquota: Decimal = Field(
@@ -120,7 +121,7 @@ class CodigosOut(BaseModel):
     codigos: list[str]
 
 
-class ItemSimulacaoIn(BaseModel):
+class ItemSimulacaoIn(Estrito):
     descricao: str | None = Field(default=None, max_length=120)
     quantidade: Decimal = Field(gt=0)
     valor_unitario: Decimal = Field(ge=0)
@@ -129,12 +130,12 @@ class ItemSimulacaoIn(BaseModel):
     )
 
 
-class RegraIn(BaseModel):
+class RegraIn(Estrito):
     tributo: Tributo
     aliquota: Decimal = Field(ge=0, le=100, description="alíquota em PERCENTUAL: 18 = 18%")
 
 
-class SimulacaoIn(BaseModel):
+class SimulacaoIn(Estrito):
     itens: list[ItemSimulacaoIn] = Field(min_length=1, max_length=990)
     tributos: list[RegraIn] = Field(
         min_length=1,
@@ -171,7 +172,7 @@ class SimulacaoOut(BaseModel):
     fonte_faltante: str = Field(description="o que não tem fonte oficial")
 
 
-class PreviaSimplesIn(BaseModel):
+class PreviaSimplesIn(Estrito):
     anexo: str = Field(
         min_length=1,
         max_length=5,
