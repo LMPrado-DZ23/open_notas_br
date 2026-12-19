@@ -21,7 +21,7 @@ import pytest
 from app.core.config import Settings
 from app.db.models.integra_contador import OperacaoIntegraContador
 from app.db.session import obter_sessionmaker
-from app.integra_contador.cliente import ClienteIntegraContador
+from app.integra_contador.cliente import CACHE, ClienteIntegraContador
 from sqlalchemy import select, text, update
 
 from tests.test_integra_contador_mei import DASN, _emitir
@@ -50,25 +50,38 @@ def _envelope_de(pedido: httpx.Request, *ids: str) -> bool:
 
 
 async def _abertos() -> tuple[int, int]:
-    """Transações abertas e travas de aconselhamento (advisory) de outras conexões do banco de teste."""
+    """Transações abertas e travas de aconselhamento (advisory) de outras conexões do banco de teste (só dele: a trava
+    é por banco, e o servidor pode atender outros bancos de teste ao mesmo tempo)."""
     async with obter_sessionmaker()() as sessao:
         linha = (
             await sessao.execute(
                 text(
                     "select (select count(*) from pg_stat_activity where datname = current_database() "
                     "and pid <> pg_backend_pid() and state like 'idle in transaction%'), "
-                    "(select count(*) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid())"
+                    "(select count(*) from pg_locks where locktype = 'advisory' and pid <> pg_backend_pid() "
+                    "and database = (select oid from pg_database where datname = current_database()))"
                 )
             )
         ).one()
     return int(linha[0]), int(linha[1])
 
 
-def _com_medida(simulador, medidas: list[tuple[int, int]], *servicos: str, antes=None) -> None:
-    """Troca o transporte do simulador por um que mede o banco a cada pedido de serviço (a rede, para o motor)."""
+def _com_medida(
+    simulador,
+    medidas: list[tuple[int, int]],
+    *servicos: str,
+    antes=None,
+    todas: list[tuple[int, int]] | None = None,
+) -> None:
+    """Troca o transporte do simulador por um que mede o banco a cada pedido de serviço (a rede, para o motor).
+
+    `todas`, se dada, recebe a medida de **todo** pedido que sai do processo, inclusive o token do Serpro.
+    """
     interno = simulador.transporte()
 
     async def handler(pedido: httpx.Request) -> httpx.Response:
+        if todas is not None:
+            todas.append(await _abertos())
         if _envelope_de(pedido, *servicos):
             medidas.append(await _abertos())
             if antes is not None:
@@ -84,7 +97,9 @@ async def test_nada_fica_aberto_nem_travado_no_banco_durante_a_rede(
 ) -> None:
     tenant = await _pronto(cliente)
     simulador = _simulador(tenant)
+    CACHE.limpar()  # sem token guardado por outro teste: o pedido de token também sai e é medido
     medidas: list[tuple[int, int]] = []
+    todas: list[tuple[int, int]] = []
     _com_medida(
         simulador,
         medidas,
@@ -92,6 +107,7 @@ async def test_nada_fica_aberto_nem_travado_no_banco_durante_a_rede(
         "GERARDASPDF21",
         "TRANSDECLARACAO151",
         "CONSULTIMADECREC152",
+        todas=todas,
     )
     if via == "consulta":
         resposta = await _consultar(cliente, tenant, {"servico": "INNOVAMSG63"})
@@ -105,6 +121,9 @@ async def test_nada_fica_aberto_nem_travado_no_banco_durante_a_rede(
     # repetição pelo 401): em todas, nada aberto e nenhuma trava.
     assert len(medidas) >= (2 if via == "transmissao" else 1)
     assert medidas == [(0, 0)] * len(medidas)
+    # Todo pedido que sai do processo, o do token inclusive (o primeiro, com o cache limpo), sem transação nem trava.
+    assert len(todas) > len(medidas), "o pedido de token não foi medido"
+    assert todas == [(0, 0)] * len(todas)
 
 
 async def test_duas_requisicoes_iguais_chamam_uma_vez_so(cliente, configuracao) -> None:
@@ -176,7 +195,8 @@ async def test_resposta_tardia_nao_sobrescreve_o_desfecho(cliente, configuracao,
 
 # -- texto de exceção -------------------------------------------------------------------------------------------
 
-SEGREDO = f"CNPJ {CONTRIBUINTE} documento 07123456789012345 xml <ProcDctf>"
+DOCUMENTO_SENSIVEL = "07123456789012345"
+SEGREDO = f"CNPJ {CONTRIBUINTE} documento {DOCUMENTO_SENSIVEL} xml <ProcDctf>"
 
 
 def _quebrar(monkeypatch, *servicos: str) -> None:
@@ -191,9 +211,9 @@ def _quebrar(monkeypatch, *servicos: str) -> None:
 
 
 def _sem_segredo(resposta: httpx.Response, caplog) -> None:
-    assert CONTRIBUINTE not in resposta.text and "07123456789012345" not in resposta.text
+    assert CONTRIBUINTE not in resposta.text and DOCUMENTO_SENSIVEL not in resposta.text
     assert "ProcDctf" not in resposta.text
-    assert "07123456789012345" not in caplog.text and "ProcDctf" not in caplog.text
+    assert DOCUMENTO_SENSIVEL not in caplog.text and "ProcDctf" not in caplog.text
     assert "ValueError" in resposta.text  # só o tipo, para quem investiga
 
 
@@ -263,7 +283,9 @@ async def test_422_do_integra_contador_nao_ecoa_o_corpo(
         metodo, caminho, json=corpo, headers=_cab(tenant, **{"Idempotency-Key": "e-1"})
     )
     assert resposta.status_code == 422, resposta.text
-    assert CONTRIBUINTE not in resposta.text and "ProcDctf" not in resposta.text
+    assert CONTRIBUINTE not in resposta.text
+    assert DOCUMENTO_SENSIVEL not in resposta.text
+    assert "ProcDctf" not in resposta.text
     assert resposta.json()["errors"]  # o motivo continua lá, sem o valor
 
 

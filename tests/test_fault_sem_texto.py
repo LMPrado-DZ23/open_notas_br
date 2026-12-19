@@ -76,31 +76,88 @@ def test_o_texto_do_fault_so_e_separado_em_extrair_falha() -> None:
     assert leitores == ["app/nfe/soap.py"]
 
 
+#: Tratadores do `ErroSefazDefinitivo` em `app/`, por arquivo: os de nome simples, os de tupla (`except (ErroSefazDefinitivo,
+#: ErroTransporte)`) e os que o pegam por atributo (`except perfil.recusas_definitivas`), com ou sem `as`. Tratador novo
+#: ou removido muda a conta e reprova o teste: confira que a exceção só entra como `str(exc)`, `exc.codigo` ou causa, e
+#: acerte este inventário.
+TRATADORES: dict[str, int] = {
+    "app/api/v1/bpe.py": 4,
+    "app/api/v1/contingencia.py": 1,
+    "app/api/v1/dce.py": 4,
+    "app/api/v1/nf3e.py": 2,
+    "app/api/v1/nfce_substituicao.py": 1,
+    "app/api/v1/nfe_consulta.py": 1,
+    "app/api/v1/nfe_emissao.py": 2,
+    "app/api/v1/nfe_eventos.py": 1,
+    "app/api/v1/transportes_consulta.py": 1,
+    "app/api/v1/transportes_mdfe_dfe.py": 1,
+    "app/api/v1/transportes_mdfe_nao_encerrados.py": 1,
+    "app/api/v1/transportes_status.py": 1,
+    "app/api/v1/transportes_transmissao.py": 1,
+    "app/api/v2/bpe.py": 3,
+    "app/api/v2/dce.py": 4,
+    "app/api/v2/documentos.py": 1,
+    "app/api/v2/nf3e.py": 2,
+    "app/api/v2/recebidos.py": 2,
+    "app/bpe/servico.py": 1,
+    "app/contingencia/cte.py": 1,
+    "app/contingencia/nfe.py": 1,
+    "app/contingencia/regularizacao_nfce.py": 1,
+    "app/cte/evento_registro.py": 1,
+    "app/dce/servico.py": 2,
+    "app/dfe_servicos/v1.py": 4,
+    "app/dfe_servicos/v2.py": 4,
+    "app/mdfe/evento_servico.py": 1,
+    "app/nf3e/servico.py": 2,
+    "app/nfe/evento_servico.py": 2,
+}
+
+
+def _nomes_do_tipo(tipo: ast.expr | None) -> list[str]:
+    if isinstance(tipo, ast.Name):
+        return [tipo.id]
+    if isinstance(tipo, ast.Attribute):
+        return [tipo.attr]
+    if isinstance(tipo, ast.Tuple):
+        return [nome for elemento in tipo.elts for nome in _nomes_do_tipo(elemento)]
+    return []
+
+
+def _tratadores() -> list[tuple[str, ast.ExceptHandler]]:
+    """Todo `except` de `app/` que pega o `ErroSefazDefinitivo`, direto, em tupla ou por `recusas_definitivas`."""
+    return [
+        (relativo, no)
+        for relativo, arvore in _arvores()
+        for no in ast.walk(arvore)
+        if isinstance(no, ast.ExceptHandler)
+        and {"ErroSefazDefinitivo", "recusas_definitivas"} & set(_nomes_do_tipo(no.type))
+    ]
+
+
+def test_os_tratadores_do_fault_sao_exatamente_os_do_inventario() -> None:
+    contagem: dict[str, int] = {}
+    for relativo, _ in _tratadores():
+        contagem[relativo] = contagem.get(relativo, 0) + 1
+    assert contagem == TRATADORES
+
+
 def test_toda_traducao_de_fault_usa_so_a_mensagem_ou_o_codigo() -> None:
-    """Em todo `except ErroSefazDefinitivo as exc`, a exceção só entra como `str(exc)`, `{exc}`, `exc.codigo`, causa
-    ou argumento de quem a traduz: o que ela leva é só o código do Fault."""
+    """Em todo `except` do `ErroSefazDefinitivo` com `as exc`, a exceção só entra como `str(exc)`, `{exc}`,
+    `exc.codigo`, causa ou argumento de quem a traduz: o que ela leva é só o código do Fault. Sem `as`, a exceção
+    nem é lida."""
     problemas = []
-    tratadores = 0
-    for relativo, arvore in _arvores():
-        for no in ast.walk(arvore):
-            if not (
-                isinstance(no, ast.ExceptHandler)
-                and isinstance(no.type, ast.Name)
-                and no.type.id == "ErroSefazDefinitivo"
-                and no.name
+    for relativo, no in _tratadores():
+        if not no.name:
+            continue
+        for filho in ast.walk(no):
+            if (
+                isinstance(filho, ast.Attribute)
+                and isinstance(filho.value, ast.Name)
+                and filho.value.id == no.name
+                and filho.attr != "codigo"
             ):
-                continue
-            tratadores += 1
-            for filho in ast.walk(no):
-                if (
-                    isinstance(filho, ast.Attribute)
-                    and isinstance(filho.value, ast.Name)
-                    and filho.value.id == no.name
-                    and filho.attr != "codigo"
-                ):
-                    problemas.append(f"{relativo}:{filho.lineno}: {no.name}.{filho.attr}")
+                problemas.append(f"{relativo}:{filho.lineno}: {no.name}.{filho.attr}")
     assert problemas == []
-    assert tratadores >= 40
 
 
 @pytest.mark.parametrize("versao", ["1.2", "1.1"])
