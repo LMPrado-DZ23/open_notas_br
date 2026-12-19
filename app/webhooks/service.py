@@ -39,15 +39,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores.service import vinculo_vigente
-from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
+from app.core.crypto import Cofre, ErroDeCriptografia
 from app.core.erro_seguro import descrever_erro
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
-from app.webhooks import standard
+from app.webhooks import segredo, standard
 from app.webhooks.assinatura import cabecalhos, gerar_segredo
+from app.webhooks.segredo import Titular
 
 logger = logging.getLogger(__name__)
 
@@ -241,28 +242,6 @@ def _cofre() -> Cofre:
     return Cofre(get_settings().master_key())
 
 
-#: Quem tem endpoint de webhook: o tenant ou o consumidor. Os dois têm os mesmos campos de URL e segredo.
-Titular = Tenant | Consumidor
-
-
-def _aad(tenant_id: object) -> bytes:
-    """Contexto de selagem do segredo de webhook.
-
-    Composto com o do tenant (`tenant:<id>`) e acrescido do propósito. Sem o
-    sufixo, um envelope de certificado A1 poderia ser trocado pelo do segredo de
-    webhook no banco: os dois abririam no mesmo contexto.
-    """
-    return aad_do_tenant(tenant_id) + b":webhook"
-
-
-def _aad_do_titular(titular: Titular) -> bytes:
-    """AAD do segredo do titular. O do consumidor tem prefixo próprio: o envelope de um tenant e o de um consumidor
-    com o mesmo id (impossível na prática, mas não por construção) nunca abrem um no lugar do outro."""
-    if isinstance(titular, Consumidor):
-        return f"consumidor:{titular.id}:webhook".encode()
-    return _aad(titular.id)
-
-
 def proxima_tentativa(tentativas: int, *, agora: datetime | None = None) -> datetime | None:
     """Quando retentar, ou ``None`` se esgotou."""
     if tentativas >= MAX_TENTATIVAS:
@@ -296,7 +275,7 @@ async def configurar_endpoint(
             tenant.webhook_secret_rotacionado_em = _agora()
         segredo_novo = gerar_segredo()
         tenant.webhook_secret_selado = cofre.selar(
-            segredo_novo.encode("utf-8"), aad=_aad_do_titular(tenant)
+            segredo_novo.encode("utf-8"), aad=segredo.aad(tenant)
         )
     await sessao.flush()
     return segredo_novo
@@ -316,7 +295,7 @@ def obter_segredos(tenant: Titular, *, agora: datetime | None = None) -> tuple[b
     if anterior is None or rotacionado is None or momento - rotacionado >= standard.JANELA_ROTACAO:
         return (atual,)
     try:
-        segredo_anterior = _cofre().abrir(anterior, aad=_aad_do_titular(tenant))
+        segredo_anterior = segredo.abrir(_cofre(), anterior, tenant)
     except ErroDeCriptografia:
         # O anterior ilegível não derruba a entrega: o atual assina, e o problema fica no log (sem o segredo).
         logger.warning("webhook_segredo_anterior_ilegivel", extra={"titular_id": str(tenant.id)})
@@ -336,7 +315,7 @@ def obter_segredo(tenant: Titular) -> bytes | None:
     """Segredo em claro, apenas em memória, para assinar a entrega."""
     if tenant.webhook_secret_selado is None:
         return None
-    return _cofre().abrir(tenant.webhook_secret_selado, aad=_aad_do_titular(tenant))
+    return segredo.abrir(_cofre(), tenant.webhook_secret_selado, tenant)
 
 
 async def enfileirar(

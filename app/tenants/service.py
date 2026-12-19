@@ -16,7 +16,6 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.crypto import aad_do_tenant
 from app.core.security import (
     gerar_api_key,
     gerar_segredo_webhook,
@@ -28,6 +27,7 @@ from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.tenants import repository as repo
 from app.tenants.schemas import TenantCreate
+from app.webhooks import segredo
 
 
 class ErroDeTenant(Exception):
@@ -99,7 +99,7 @@ async def criar_tenant(
 
     if dados.webhook_url and segredo_webhook is not None:
         tenant.webhook_secret_selado = selar(
-            segredo_webhook.encode("utf-8"), aad=aad_do_tenant(tenant.id)
+            segredo_webhook.encode("utf-8"), aad=segredo.aad(tenant)
         )
         await sessao.flush()
 

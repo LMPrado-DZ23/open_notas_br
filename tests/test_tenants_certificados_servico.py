@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import pytest
 from app.certificates import service as certificados
-from app.core.crypto import Cofre, aad_do_tenant
+from app.core.config import get_settings
+from app.core.crypto import Cofre
 from app.db.models.enums import AmbienteFiscal, StatusTenant
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.tenants import repository as repo
 from app.tenants import service as tenants
 from app.tenants.schemas import TenantCreate
+from app.webhooks.segredo import aad as aad_do_webhook
+from app.webhooks.service import obter_segredo
 from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -51,11 +54,13 @@ class TestCriacao:
 
         assert segredo is not None
         assert tenant.webhook_secret_selado is not None
-        # O segredo precisa abrir com o aad do próprio tenant.
-        aberto = Cofre(
-            __import__("app.core.config", fromlist=["get_settings"]).get_settings().master_key()
-        ).abrir(tenant.webhook_secret_selado, aad=aad_do_tenant(tenant.id))
-        assert aberto.decode() == segredo
+        # A entrega do webhook precisa abri-lo, no contexto do segredo de webhook (não no do certificado).
+        assert obter_segredo(tenant) == segredo.encode()
+        cofre = Cofre(get_settings().master_key())
+        assert (
+            cofre.abrir(tenant.webhook_secret_selado, aad=aad_do_webhook(tenant)).decode()
+            == segredo
+        )
 
     async def test_segredo_nao_abre_em_outro_tenant(self, sessao_db, cliente) -> None:
         tenant, _, _ = await tenants.criar_tenant(
@@ -68,11 +73,9 @@ class TestCriacao:
         )
         await sessao_db.commit()
 
-        from app.core.config import get_settings
-
         cofre = Cofre(get_settings().master_key())
         with pytest.raises(Exception, match=r"contexto|aad|abrir"):
-            cofre.abrir(tenant.webhook_secret_selado, aad=aad_do_tenant(outro.id))
+            cofre.abrir(tenant.webhook_secret_selado, aad=aad_do_webhook(outro))
 
 
 class TestAutenticacao:

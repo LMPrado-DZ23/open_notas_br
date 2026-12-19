@@ -1580,10 +1580,8 @@ por quem espera por ela, e o PostgreSQL não vê esse impasse. Nesse caso o even
 aviso `certificado_revogacao_indeterminada` no log fica de todo modo.
 
 **Rotação da chave-mestra e a trilha (M176).** O cálculo do HMAC não mudou. `auditoria_cadeia.verificar` aceita as chaves
-anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. Quem as informa é o script
-`verificar_auditoria`, por `MASTER_ENCRYPTION_KEYS_ANTERIORES`. A rota `GET /v1/admin/auditoria/integridade` conhece só a
-chave atual e, depois de uma rotação, continua respondendo `chave_diferente`: pôr a chave aposentada no ambiente do
-serviço desfaria a rotação.
+anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. O script e a rota
+`GET /v1/admin/auditoria/integridade` as leem de `MASTER_ENCRYPTION_KEYS_ANTERIORES`; elas não abrem cofre nem assinam.
 
 **DNS rebinding (M170).** Webhook e LCR conectam no endereço que acabaram de validar (`transporte_de_saida`), com o nome
 do destino no `Host` e no SNI. Com proxy de saída no ambiente, quem resolve e conecta é o proxy, e o endereço não é
@@ -1598,3 +1596,27 @@ fixado.
   fixos no código, e `ambiente` é `Literal` no contrato. A migration seria só para isso.
 - **M083, `consulta_municipal` importa `_ambiente` e `_cpf_cnpj` de `emissao_municipal`.** Sem efeito em execução, e é o
   que os módulos de `app/nfse` fazem entre si; renomear mexeria em arquivos de três lotes abertos.
+
+## 2026-12-19 — Rotação da chave-mestra alcança todo segredo selado
+
+**Defeito.** `scripts/rotacionar_chave_mestra.py` tinha a própria lista de tabelas e a própria cópia do contexto (AAD).
+Com segredo de webhook configurado pelo serviço, abortava, porque o contexto divergia. Sem ele, terminava com sucesso e
+deixava ilegíveis CSC, CSRT, Integra Contador (credencial e token do procurador), webhook do consumidor e segredo de
+webhook anterior: a verificação percorria a mesma lista incompleta.
+
+- **Inventário único** em `app/segredos_selados.py`, com o AAD da função que o serviço usa ao selar. Dois testes o
+  mantêm completo: um percorre `Base.metadata`, outro as chamadas de selagem em `app/`.
+- **Escrita travada** (`SHARE ROW EXCLUSIVE`) durante a rotação. A trava não alcança o serviço que segue no ar com a
+  chave antiga e grava depois do commit: para isso a rotação pode rodar de novo, e `--conferir` acusa.
+- **`updated_at` não muda**: o CSRT em uso é o último gravado, e re-selar todos ao mesmo tempo trocaria a escolha.
+- **Segredo de `POST /v1/tenants` com `webhook_url`** era selado no contexto do tenant, sem o propósito, e a entrega nunca
+  o abria. Passa a ser selado no contexto certo; o gravado antes abre quando tem a forma do segredo gerado, e a rotação
+  o converte.
+- **Quem rodou a versão antiga**: a chave antiga ainda abre o que ficou para trás (`docs/OPERACAO.md` §5.2).
+
+**Lote municipal com A1 que não abre para o mTLS.** Nada saiu: o lote vai a `rejeitado` com "nada foi enviado ao
+município" e as faturas a `erro`, e o cliente recebe o erro de certificado. Estado novo pediria migration só para isso. A
+mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
+
+**Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
+`dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.

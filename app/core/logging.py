@@ -34,6 +34,7 @@ CAMPOS_SENSIVEIS = frozenset(
         "api_key",
         "apikey",
         "master_encryption_key",
+        "master_encryption_keys_anteriores",
         "pfx",
         "p12",
         "certificado",

@@ -394,7 +394,6 @@ async def verificar(
     *,
     cadeia_id: uuid.UUID | None = None,
     conf: Settings | None = None,
-    anteriores: Sequence[bytes] = (),
     lote: int = 1000,
 ) -> Relatorio:
     """Recalcula cada cadeia (ou só `cadeia_id`) e aponta o primeiro elo quebrado de cada uma.
@@ -405,10 +404,11 @@ async def verificar(
     Sem isso, um evento confirmado no meio da conferência apareceria como cauda divergente numa trilha íntegra. Quem
     grava não espera: a foto não trava nada.
 
-    `anteriores`: chaves-mestras que já valeram, da mais antiga à mais recente. A rotação não reassina o passado, e sem
-    elas o elo escrito antes da rotação sai como `chave_diferente`.
+    A rotação da chave-mestra não reassina o passado: o elo escrito antes dela só confere com a chave anterior em
+    `MASTER_ENCRYPTION_KEYS_ANTERIORES`; sem ela, sai como `chave_diferente`.
     """
-    chaves = [_derivar(mestra) for mestra in anteriores] + [chave_hmac(conf)]
+    conf = conf or get_settings()
+    chaves = [_derivar(mestra) for mestra in conf.master_keys_anteriores()] + [chave_hmac(conf)]
     async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as foto:
         await foto.connection(
             execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True}
