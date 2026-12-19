@@ -103,8 +103,8 @@ _CAMPOS_DA_FAIXA = (
 )
 
 
-def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologada: bool) -> None:
-    """Todo campo de faixa que o retorno traz tem de ser o do pedido, e na homologação (102) todos têm de vir.
+def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, aceita: bool) -> None:
+    """Todo campo que o retorno traz tem de ser o do pedido, e no aceite (102) todos têm de vir.
 
     No XSD esses campos e o `nProt` são opcionais (`minOccurs=0`), mas 102 sem a faixa ou sem o protocolo não prova a
     inutilização. O 256 (já inutilizada) pode vir sem eles.
@@ -115,13 +115,15 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologad
     inf = elemento.xpath(
         "(descendant-or-self::nfe:retInutNFe)[1]/nfe:infInut", namespaces={"nfe": NS}
     )[0]
-    if homologada and not (inf.findtext(f"{{{NS}}}nProt") or "").strip():
-        raise RetornoDeOutraFaixa("homologação sem nProt: não há protocolo que a prove")
+    if aceita and not (inf.findtext(f"{{{NS}}}nProt") or "").strip():
+        raise RetornoDeOutraFaixa("cStat 102 sem nProt: não há protocolo que prove a inutilização")
     for campo, atributo, numerico in _CAMPOS_DA_FAIXA:
         valor = inf.findtext(f"{{{NS}}}{campo}")
         if valor is None:
-            if homologada:
-                raise RetornoDeOutraFaixa(f"homologação sem {campo}: não identifica a faixa")
+            if aceita:
+                raise RetornoDeOutraFaixa(
+                    f"cStat 102 sem {campo}: não identifica a inutilização pedida"
+                )
             continue
         valor = valor.strip()
         esperado = getattr(pedido, atributo)
@@ -219,7 +221,7 @@ async def inutilizar(
     )
     resultado = interpretar_retorno(resposta.elemento)
     if resultado.cstat in {CSTAT_HOMOLOGADA, CSTAT_JA_INUTILIZADO}:
-        _conferir_faixa(resposta.elemento, pedido, homologada=resultado.cstat == CSTAT_HOMOLOGADA)
+        _conferir_faixa(resposta.elemento, pedido, aceita=resultado.cstat == CSTAT_HOMOLOGADA)
 
     registro = NfeInutilizacao(
         tenant_id=tenant_id,

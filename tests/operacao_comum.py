@@ -31,7 +31,6 @@ PEDIDO_COM_EMAIL = {
     "destinatario": {
         "documento": CPF_SINTETICO,
         "nome": "Consumidor Operacao",
-        "email": EMAIL_SINTETICO,
         "logradouro": "Avenida B",
         "numero": "200",
         "bairro": "Centro",
@@ -43,7 +42,8 @@ PEDIDO_COM_EMAIL = {
     "itens": [
         {
             "codigo": "SKU-1",
-            "descricao": "Cerveja lata",
+            # Texto livre com e-mail: o campo próprio não existe no pedido v1 (desconhecido é 422).
+            "descricao": f"Cerveja lata {EMAIL_SINTETICO}",
             "ncm": "22030000",
             "cfop": "5102",
             "unidade": "UN",

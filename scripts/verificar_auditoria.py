@@ -7,6 +7,10 @@ Uso (a URL vem de `DATABASE_URL`, a chave HMAC da `MASTER_ENCRYPTION_KEY`, como 
 Imprime o relatório em JSON e sai com **0** quando tudo confere e **1** quando há quebra — para alerta e CI. O
 `ultimo_hash` de cada cadeia é o que vale guardar fora do banco (ticket, cofre de segredos, e-mail ao responsável):
 com ele, apagar a cauda e acertar a cabeça deixa de passar despercebido.
+
+Depois de uma rotação da chave-mestra, os elos antigos continuam assinados pela anterior: informe as que já valeram, da
+mais antiga à mais recente, separadas por vírgula, em `MASTER_ENCRYPTION_KEYS_ANTERIORES` (nunca em argumento de linha de
+comando).
 """
 
 from __future__ import annotations

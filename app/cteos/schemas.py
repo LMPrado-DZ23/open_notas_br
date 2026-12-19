@@ -12,8 +12,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
+from pydantic import AwareDatetime, Field, field_validator, model_validator
 
+from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.cte.pedido_comum import (
     UF_OU_EXTERIOR,
@@ -41,7 +42,7 @@ from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
 
-class EmitenteOSIn(BaseModel):
+class EmitenteOSIn(Estrito):
     #: CNPJ numérico ou alfanumérico (NT Conjunta 2025.001; `TCnpj` do CT-e 4.00).
     cnpj: Cnpj
     ie: str = Field(pattern=r"^[0-9]{2,14}$")
@@ -71,7 +72,7 @@ class EmitenteOSIn(BaseModel):
         )
 
 
-class TomadorIn(BaseModel):
+class TomadorIn(Estrito):
     cnpj: Cnpj | None = None
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
@@ -100,7 +101,7 @@ class TomadorIn(BaseModel):
         )
 
 
-class TributosFederaisIn(BaseModel):
+class TributosFederaisIn(Estrito):
     pis: Dinheiro | None = None
     cofins: Dinheiro | None = None
     ir: Dinheiro | None = None
@@ -113,7 +114,7 @@ class TributosFederaisIn(BaseModel):
         )
 
 
-class DocumentoReferenciadoIn(BaseModel):
+class DocumentoReferenciadoIn(Estrito):
     chave_bpe: ChaveDeAcesso | None = None
     numero: str | None = Field(default=None, min_length=1, max_length=20)
     serie: str | None = Field(default=None, min_length=1, max_length=3)
@@ -143,7 +144,7 @@ class DocumentoReferenciadoIn(BaseModel):
         )
 
 
-class VeiculoIn(BaseModel):
+class VeiculoIn(Estrito):
     placa: str = Field(pattern=r"^([A-Z]{2,3}[0-9]{4}|[A-Z]{3,4}[0-9]{3}|[A-Z0-9]{7})$")
     renavam: str | None = Field(default=None, min_length=9, max_length=11)
     uf: UF_OU_EXTERIOR | None = None
@@ -152,7 +153,7 @@ class VeiculoIn(BaseModel):
         return Veiculo(placa=self.placa, renavam=self.renavam, uf=self.uf)
 
 
-class FretamentoIn(BaseModel):
+class FretamentoIn(Estrito):
     #: 1 = eventual, 2 = contínuo.
     tipo: Literal["1", "2"]
     dh_viagem: AwareDatetime | None = None
@@ -161,7 +162,7 @@ class FretamentoIn(BaseModel):
         return Fretamento(tipo=self.tipo, dh_viagem=self.dh_viagem)
 
 
-class ModalRodoviarioOSIn(BaseModel):
+class ModalRodoviarioOSIn(Estrito):
     taf: str | None = Field(default=None, pattern=r"^[0-9]{12}$")
     nro_reg_estadual: str | None = Field(default=None, pattern=r"^[0-9]{25}$")
     veiculo: VeiculoIn | None = None
@@ -182,7 +183,7 @@ class ModalRodoviarioOSIn(BaseModel):
         )
 
 
-class CTeOSIn(BaseModel):
+class CTeOSIn(Estrito):
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     #: A numeração transacional do projeto exige série >= 1; 890-899 é faixa reservada (regra 670).

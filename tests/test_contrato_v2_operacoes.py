@@ -17,7 +17,6 @@ from sqlalchemy import func, select
 
 from tests.contrato_v2_comum import cabecalho, pedido, referencia
 from tests.nfe_comum import retorno_stat, tenant_com_escopo
-from tests.test_nfce_inutilizacao_integracao import ret_inut
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 JUSTIFICATIVA = "Numeracao pulada por falha no sistema do emissor"
@@ -149,10 +148,11 @@ async def test_resposta_ilegivel_tambem_fica_incerta(cliente, tenant_pronto, tra
     assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
 
 
-async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_resolve(
+async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_vai_ao_autorizador(
     cliente, tenant_pronto, transporte_falso, sessao_db
 ):
-    """102 sem `nProt` não prova nada: incerto e repetível, em vez de faixa gravada e incerta para sempre."""
+    """102 sem `nProt` não prova nada: incerto e repetível. A repetição da faixa que o autorizador já inutilizou volta
+    256 (rejeição "já está inutilizada", não um segundo 102); sem protocolo ela também não prova: incerta, sem inventar."""
     _responde(transporte_falso, _ret_inut(cstat="102", nprot=None))
     corpo = _pedido_inut(ambiente="homologacao")
     primeira = await _inutilizar(cliente, tenant_pronto, corpo)
@@ -164,11 +164,18 @@ async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_resolve(
     )
     assert gravado == "situacao_incerta"
 
-    _responde(transporte_falso, ret_inut(modelo="55", serie="40", inicial="10", final="12"))
+    idas: list[bytes] = []
+
+    async def ja_inutilizada(*, url, corpo, timeout_s):
+        idas.append(corpo)
+        return _ret_inut(cstat="256", nprot=None)
+
+    transporte_falso["impl"] = ja_inutilizada
     segunda = await _inutilizar(cliente, tenant_pronto, corpo)
+    assert len(idas) == 1, "a repetição vai ao autorizador: nada foi gravado como prova"
     assert segunda.status_code == 201, segunda.text
-    assert segunda.json()["estado"] == "homologada"
-    assert segunda.json()["prova"]["cStat"] == "102"
+    assert segunda.json()["estado"] == "situacao_incerta"
+    assert segunda.json()["prova"]["cStat"] == "256"
 
 
 async def test_ja_inutilizada_sem_protocolo_fica_incerta_e_faixa_gravada_e_o_mesmo_fato(

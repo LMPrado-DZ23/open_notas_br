@@ -7,7 +7,7 @@ campos do documento é um dos erros mais comuns em XML remontado ou adulterado.
 
 from __future__ import annotations
 
-from ..cadastros import apenas_digitos, normalizar_cnpj
+from ..cadastros import apenas_digitos, cpf_valido, normalizar_cnpj
 from ..chave import AMBIENTES, TIPO_POR_MODELO, UFS, ChaveAcesso, calcular_dv, forma_chave
 from .base import Contexto, regra
 
@@ -188,12 +188,14 @@ def emitente_na_chave(ctx: Contexto) -> None:
     if not _precisa_chave(ctx, "CHAVE-EMIT-001"):
         return
     assert ctx.chave_parseada is not None
-    documento = ctx.txt("emit/CNPJ") or ctx.txt("emit/CPF")
+    cnpj = ctx.txt("emit/CNPJ")
+    documento = cnpj or ctx.txt("emit/CPF")
     if documento is None:
         return  # OBRIG cobre ausência de CNPJ
     normalizado = normalizar_cnpj(documento).zfill(14)
-    # Emitente pessoa física: CPF tem 11 posições na forma canônica (o CNPJ, numérico ou com letras, 14).
-    e_cpf = len(normalizar_cnpj(documento)) == 11
+    # Pessoa física pela tag, não pelo tamanho: o `emit/CPF` malformado também é dado pessoal. E um CPF posto por engano
+    # em `emit/CNPJ` continua sendo CPF.
+    e_cpf = not cnpj or cpf_valido(cnpj)
     if normalizado != ctx.chave_parseada.cnpj:
         ctx.erro(
             "CHAVE-EMIT-001",

@@ -41,7 +41,7 @@ DATA_ENCERRAMENTO: Final = "20270101"
 class EstadoMit:
     #: Apurações por contribuinte, na ordem de criação.
     apuracoes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    #: Quantas consultas de situação ainda respondem "em curso" antes de `ENCERRADA`.
+    #: Quantas consultas de situação de cada apuração ainda respondem "em curso" antes de `ENCERRADA`.
     encerrando: int = 0
     #: Responde 200 sem o `MSG_0024` de aceite (a página manda conferi-lo antes de dar a apuração por enviada).
     sem_aceite: bool = False
@@ -116,6 +116,7 @@ class MitSimulado:
                 "eventoEspecial": bool(dados.get("ListaEventosEspeciais")),
                 "valorTotalApurado": valor,
                 "protocolo": protocolo,
+                "consultas": 0,
                 "dados": dados,
             }
         )
@@ -147,8 +148,8 @@ class MitSimulado:
                 "MSG_0003", "O campo protocoloEncerramento possui valor inválido ou nulo."
             )
         if achada["situacao"] == 4:
-            if self._mit.encerrando > 0:
-                self._mit.encerrando -= 1
+            if achada["consultas"] < self._mit.encerrando:
+                achada["consultas"] += 1
             else:
                 achada["situacao"] = 3
                 achada["dataEncerramento"] = DATA_ENCERRAMENTO

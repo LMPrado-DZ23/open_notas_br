@@ -77,41 +77,85 @@ class SaidaDeRedeBloqueada(RuntimeError):
     """Um teste tentou sair da máquina (ou do banco e do Redis de teste)."""
 
 
-def _hosts_locais() -> frozenset[str]:
-    """Loopback e os hosts do banco e do Redis de teste, das próprias URLs da suíte."""
-    from urllib.parse import urlsplit
-
-    hosts = {"127.0.0.1", "::1", "localhost"}
-    for variavel in ("TEST_DATABASE_URL", "DATABASE_URL", "REDIS_URL"):
-        url = os.environ.get(variavel, "")
-        if url and (host := urlsplit(url.replace("+asyncpg", "")).hostname):
-            hosts.add(host)
-    return frozenset(hosts)
+#: Porta padrão do serviço quando a URL do banco ou do Redis não a traz.
+_PORTA_PADRAO = {"postgresql": 5432, "postgres": 5432, "redis": 6379, "rediss": 6379}
 
 
-def _local(host: object, permitidos: frozenset[str]) -> bool:
-    import ipaddress
+def _servicos_locais(resolver) -> frozenset[tuple[str, int]]:
+    """Pares `(host, porta)` do banco e do Redis de teste: o nome da URL e os endereços em que ele resolve.
 
-    if host is None or host in permitidos:
-        return True
-    texto = host.decode() if isinstance(host, bytes) else str(host)
-    try:
-        return ipaddress.ip_address(texto.split("%", 1)[0]).is_loopback
-    except ValueError:
-        return False
-
-
-@pytest.fixture(autouse=True)
-def sem_rede_externa(monkeypatch):
-    """Nenhum teste sai da máquina: socket, `create_connection` e DNS só para loopback e o banco e o Redis de teste.
-
-    A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
-    traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
-    falso (webhook) troca o resolvedor por cima desta trava.
+    Os nomes de serviço do docker-compose (`postgres`, `redis`) resolvem para IP que não é loopback, e a conexão vai
+    para esse IP: liberar só o nome não basta. Cada par vale só para a porta do serviço. Nome que não resolve não
+    derruba a coleta e não libera nada além do próprio nome.
     """
     import socket
+    from urllib.parse import urlsplit
 
-    permitidos = _hosts_locais()
+    pares: set[tuple[str, int]] = set()
+    for variavel in ("TEST_DATABASE_URL", "DATABASE_URL", "REDIS_URL"):
+        url = os.environ.get(variavel, "")
+        if not url:
+            continue
+        try:
+            partes = urlsplit(url.split("+", 1)[0] + "://" + url.split("://", 1)[-1])
+            host, porta = partes.hostname, partes.port or _PORTA_PADRAO.get(partes.scheme)
+        except ValueError:
+            continue
+        if not host or porta is None:
+            continue
+        pares.add((host.lower(), porta))
+        try:
+            infos = resolver(host, porta, type=socket.SOCK_STREAM)
+        except (OSError, UnicodeError):
+            continue
+        pares.update((str(info[4][0]).split("%", 1)[0], porta) for info in infos)
+    return frozenset(pares)
+
+
+_LIBERADOS: frozenset[tuple[str, int]] | None = None
+#: As funções de rede de verdade que a trava embrulha, por nome; o teste da própria trava as troca por dublês para
+#: provar o que passa sem mandar um byte para fora.
+_ORIGINAIS: dict[str, object] = {}
+
+
+def _liberados() -> frozenset[tuple[str, int]]:
+    """Resolvidos uma vez por processo, com o `getaddrinfo` de verdade, antes de a trava ser instalada."""
+    global _LIBERADOS
+    if _LIBERADOS is None:
+        import socket
+
+        _LIBERADOS = _servicos_locais(socket.getaddrinfo)
+    return _LIBERADOS
+
+
+def _porta(valor: object) -> int | None:
+    try:
+        return int(valor)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        return None
+
+
+def _local(host: object, porta: object = None) -> bool:
+    """Loopback (qualquer porta) ou o par `(endereço ou nome, porta)` do banco e do Redis de teste."""
+    import ipaddress
+
+    if host is None:
+        return True
+    texto = (host.decode() if isinstance(host, bytes) else str(host)).split("%", 1)[0]
+    if texto.lower() == "localhost":
+        return True
+    try:
+        if ipaddress.ip_address(texto).is_loopback:
+            return True
+    except ValueError:
+        pass
+    return (texto.lower(), _porta(porta)) in _liberados()
+
+
+def _instalar_trava(monkeypatch, originais: dict[str, object]) -> list[str]:
+    """Embrulha as funções de rede e devolve a lista das tentativas barradas. `originais` guarda as de verdade."""
+    import socket
+
     tentativas: list[str] = []
 
     def recusar(destino: str) -> None:
@@ -119,31 +163,50 @@ def sem_rede_externa(monkeypatch):
         raise SaidaDeRedeBloqueada(f"teste tentou sair para a rede: {destino}")
 
     def conferir(endereco: object) -> None:
-        if isinstance(endereco, tuple) and not _local(endereco[0], permitidos):
+        if isinstance(endereco, tuple) and not _local(endereco[0], endereco[1]):
             recusar(f"{endereco[0]}:{endereco[1]}")
 
-    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
-    create_connection, getaddrinfo = socket.create_connection, socket.getaddrinfo
+    originais.clear()
+    originais.update(
+        connect=socket.socket.connect,
+        connect_ex=socket.socket.connect_ex,
+        sendto=socket.socket.sendto,
+        sendmsg=getattr(socket.socket, "sendmsg", None),  # não existe no Windows
+        create_connection=socket.create_connection,
+        getaddrinfo=socket.getaddrinfo,
+    )
+    sendmsg = originais["sendmsg"]
 
     def _connect(self, endereco):
         conferir(endereco)
-        return connect(self, endereco)
+        return originais["connect"](self, endereco)
 
     def _connect_ex(self, endereco):
         conferir(endereco)
-        return connect_ex(self, endereco)
+        return originais["connect_ex"](self, endereco)
+
+    def _sendto(self, dados, *args):
+        # `sendto(dados, endereco)` ou `sendto(dados, flags, endereco)`: o destino é o último argumento.
+        conferir(args[-1])
+        return originais["sendto"](self, dados, *args)
+
+    def _sendmsg(self, buffers, *args):
+        # `sendmsg(buffers[, ancdata[, flags[, endereco]]])`: sem endereço, vale o do `connect` (já conferido).
+        if len(args) >= 3:
+            conferir(args[2])
+        return originais["sendmsg"](self, buffers, *args)
 
     def _create_connection(endereco, *args, **kwargs):
         conferir(endereco)
-        return create_connection(endereco, *args, **kwargs)
+        return originais["create_connection"](endereco, *args, **kwargs)
 
     def _getaddrinfo(host, porta, *args, **kwargs):
-        if not _local(host, permitidos):
+        if not _local(host, porta):
             try:
                 # Rótulo fora da regra do DNS (mais de 63 octetos) o próprio Python recusa, sem consultar ninguém.
                 str(host).encode("idna")
             except UnicodeError:
-                return getaddrinfo(host, porta, *args, **kwargs)
+                return originais["getaddrinfo"](host, porta, *args, **kwargs)
             try:
                 import ipaddress
 
@@ -152,7 +215,7 @@ def sem_rede_externa(monkeypatch):
                 )  # IP literal não consulta DNS; a conexão é que é barrada
             except ValueError:
                 recusar(f"DNS {host}:{porta}")
-        return getaddrinfo(host, porta, *args, **kwargs)
+        return originais["getaddrinfo"](host, porta, *args, **kwargs)
 
     # No Windows o laço do asyncio (proactor) conecta por `ConnectEx`, sem passar por `socket.connect`: a conexão
     # assíncrona é conferida na entrada do laço.
@@ -160,12 +223,14 @@ def sem_rede_externa(monkeypatch):
     import asyncio.proactor_events
     import asyncio.selector_events
 
-    criar = asyncio.base_events.BaseEventLoop.create_connection
+    originais["laco_create_connection"] = asyncio.base_events.BaseEventLoop.create_connection
 
     async def _create_connection_do_laco(self, protocolo, host=None, port=None, *args, **kwargs):
         if host is not None and kwargs.get("sock") is None:
             conferir((host, port))
-        return await criar(self, protocolo, host, port, *args, **kwargs)
+        return await originais["laco_create_connection"](
+            self, protocolo, host, port, *args, **kwargs
+        )
 
     monkeypatch.setattr(
         asyncio.base_events.BaseEventLoop, "create_connection", _create_connection_do_laco
@@ -174,17 +239,39 @@ def sem_rede_externa(monkeypatch):
         asyncio.proactor_events.BaseProactorEventLoop,
         asyncio.selector_events.BaseSelectorEventLoop,
     ):
-        original = laco.sock_connect
+        chave = f"sock_connect:{laco.__name__}"
+        originais[chave] = laco.sock_connect
 
-        async def _sock_connect(self, sock, endereco, _original=original):
+        async def _sock_connect(self, sock, endereco, _chave=chave):
             conferir(endereco)
-            return await _original(self, sock, endereco)
+            return await originais[_chave](self, sock, endereco)
 
         monkeypatch.setattr(laco, "sock_connect", _sock_connect)
     monkeypatch.setattr(socket.socket, "connect", _connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", _sendto)
+    if sendmsg is not None:
+        monkeypatch.setattr(socket.socket, "sendmsg", _sendmsg)
     monkeypatch.setattr(socket, "create_connection", _create_connection)
     monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
+    return tentativas
+
+
+@pytest.fixture(autouse=True)
+def sem_rede_externa(monkeypatch):
+    """Nenhum teste sai da máquina.
+
+    Socket (TCP e UDP: `connect`, `sendto`, `sendmsg`), `create_connection`, o laço do asyncio e o DNS só vão para
+    loopback e para o banco e o Redis de teste. Estes valem pelo par endereço e porta do serviço: o nome da URL e os
+    IPs em que ele resolve (resolvidos uma vez, antes da trava), cada um só na porta da URL. Outra porta do mesmo host
+    ou outro IP é barrado.
+
+    A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
+    traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
+    falso (webhook) troca o resolvedor por cima desta trava.
+    """
+    _liberados()  # resolve os nomes do banco e do Redis antes de instalar a trava
+    tentativas = _instalar_trava(monkeypatch, _ORIGINAIS)
     yield tentativas
     if tentativas:
         pytest.fail(f"teste tentou sair para a rede: {', '.join(tentativas)}", pytrace=False)

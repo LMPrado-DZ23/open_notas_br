@@ -518,11 +518,15 @@ class TestMunicipio:
             json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
             headers=cab,
         )
+        # Habilitado, e mesmo assim sem rota: o parâmetro municipal não foi confirmado.
+        await habilitar_producao(
+            sessao_db, dados["tenant"]["id"], "nfse-nacional", "nfse-municipal"
+        )
         producao = await _preflight(
             cliente, cab, modelo="nfse", ambiente="producao", municipio=GOIANIA
         )
         ambiente = _itens(producao)["ambiente"]
-        assert ambiente["situacao"] == "falta" and ambiente["dependencia"] == "AUTORIZACAO_DO_DONO"
+        assert ambiente["situacao"] == "falta" and "aderente_confirmado_em" in ambiente["detalhe"]
         assert producao["pronto"] is False
         cadastro = _itens(producao)["cadastro_municipal"]
         assert cadastro["situacao"] == "falta" and "aderente_confirmado_em" in cadastro["detalhe"]

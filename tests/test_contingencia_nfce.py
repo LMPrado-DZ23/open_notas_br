@@ -409,7 +409,7 @@ async def test_circuito_aberto_nao_chama_o_autorizador(
     cliente, tenant_pronto, endpoints_nfce, transporte_falso
 ) -> None:
     chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
-    circuito = registro_padrao.obter("sefaz:GO:nfce-autorizacao")
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
     resposta = await cliente.post(
@@ -481,7 +481,7 @@ async def test_circuito_aberto_e_a_mesma_venda_sai_off_line_com_a_mesma_idempote
     """PDV: a SEFAZ está fora (circuito aberto, nada enviado); a mesma venda é refeita off-line."""
     from app.db.models.invoice import Invoice
 
-    circuito = registro_padrao.obter("sefaz:GO:nfce-autorizacao")
+    circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
     for _ in range(circuito.limite_falhas):
         circuito.registrar_falha()
     cabecalho = _cabecalho(tenant_pronto, "nfce-cont-pdv")

@@ -62,9 +62,11 @@ def test_conversao_de_unidades_sem_float():
     convertido = converter(PedidoV2In.model_validate(pedido()), modelo_codigo="55")
     imposto = convertido.conteudo.det[0]["imposto"]
     icms = imposto["ICMS"]["ICMS00"]
-    assert icms["pICMS"] == Decimal("17.0000") and icms["vICMS"] == Decimal("17.00")
-    assert imposto["PIS"]["PISAliq"]["pPIS"] == Decimal("1.6500")
-    assert imposto["COFINS"]["COFINSAliq"]["vCOFINS"] == Decimal("7.60")
+    # `Decimal("17") == Decimal("17.0000")`: só o texto prova a escala do leiaute (4 casas na alíquota, 2 no valor).
+    assert isinstance(icms["pICMS"], Decimal) and str(icms["pICMS"]) == "17.0000"
+    assert isinstance(icms["vICMS"], Decimal) and str(icms["vICMS"]) == "17.00"
+    assert str(imposto["PIS"]["PISAliq"]["pPIS"]) == "1.6500"
+    assert str(imposto["COFINS"]["COFINSAliq"]["vCOFINS"]) == "7.60"
     assert convertido.pedido.itens[0].valor_unitario == Decimal("50")
 
 

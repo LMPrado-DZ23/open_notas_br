@@ -253,7 +253,7 @@ async def test_contingencia_resolvida_por_outro_caminho_sai_sem_a_lista_gravar(
     doc = await _cte(cliente, tenant_pronto, **OFF_LINE)
     sefaz.cai = True  # o autorizador recebe e autoriza, mas a resposta não volta
     caiu = await cliente.post(f"/v1/contingencia/{doc['chave']}/transmitir", headers=cab)
-    assert caiu.status_code >= 500, caiu.text
+    assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_INACESSIVEL", caiu.text
     sefaz.cai = False
     linha = await _linha_de_contingencia(sessao_db, doc["chave"])
     assert linha.status == "sem_confirmacao"
@@ -340,7 +340,11 @@ async def test_consultas_da_lista_nao_crescem_com_os_candidatos(
     total_grande, grande = await contar_consultas()
     # Por CT-e off-line: o registro v2 e a linha de contingência; mais a NF-e incerta e o CT-e com 631.
     assert (total_pequeno, total_grande) == (4, 40)
-    assert grande == pequeno, f"{pequeno} consultas com 2 candidatos por tipo-lote, {grande} com 20"
+    assert pequeno > 0, "a contagem não mediu nenhum comando SQL"
+    assert grande == pequeno, (
+        f"{pequeno} comandos SQL com {total_pequeno} pendentes, {grande} com {total_grande}: "
+        "o custo da lista não pode crescer com o número de pendentes"
+    )
     assert len(await _candidatos(sessao_db, tenant_pronto)) == 30, "o rejeitado entrou no recorte"
 
 

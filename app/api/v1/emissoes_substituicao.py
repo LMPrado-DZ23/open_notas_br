@@ -28,6 +28,7 @@ from app.certificates.service import CertificadoAmbiguo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.core.metrics import registro
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
@@ -99,7 +100,8 @@ async def substituir_nfse(
     await travar(db, tenant.id, idempotency_key)
     existente = await _buscar_por_idempotencia(db, tenant.id, idempotency_key)
     if existente is not None:
-        if existente.payload != substituicao.payload_da_substituicao(invoice_id, dados):
+        pedido = substituicao.payload_da_substituicao(invoice_id, dados)
+        if sem_nulos(existente.payload) != sem_nulos(pedido):
             raise HTTPException(
                 status_code=HTTP_409,
                 detail=(
@@ -139,6 +141,7 @@ async def substituir_nfse(
         nova = await emitir_com_circuito(
             registro_padrao,
             uf=UF_NACIONAL,
+            ambiente=original.ambiente,
             acao=lambda: substituicao.substituir(
                 db,
                 tenant,

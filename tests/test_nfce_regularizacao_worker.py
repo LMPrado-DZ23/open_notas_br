@@ -282,7 +282,7 @@ async def test_nada_enviado_volta_a_pendente(
     if motivo == "fault":
         sefaz.modo = "fault"
     else:
-        circuito = registro_padrao.obter("sefaz:GO:nfce-autorizacao")
+        circuito = registro_padrao.obter("sefaz:GO:homologacao:65:autorizacao")
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()
 

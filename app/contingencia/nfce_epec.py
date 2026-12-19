@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import servico as contingencia
@@ -127,7 +127,11 @@ async def exigir_sem_epec_vencido(
                 DocumentoContingencia.modelo == "65",
                 DocumentoContingencia.tp_emis == "4",
                 DocumentoContingencia.status != STATUS_AUTORIZADA,
-                DocumentoContingencia.epec_protocolo.is_not(None),
+                # O 485 diz que a SEFAZ tem o EPEC desta numeração, sem devolver o protocolo: também bloqueia.
+                or_(
+                    DocumentoContingencia.epec_protocolo.is_not(None),
+                    DocumentoContingencia.epec_cstat == epec.CSTAT_EPEC_NFCE_DUPLICIDADE,
+                ),
                 DocumentoContingencia.prazo_transmissao < momento,
                 DocumentoContingencia.chave.like(f"______{cnpj}%"),
             )

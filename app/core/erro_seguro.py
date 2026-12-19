@@ -7,7 +7,9 @@ exceções do próprio `app` têm mensagem escrita por nós; as outras entram pe
 
 from __future__ import annotations
 
+import re
 import traceback
+from typing import Any
 
 from notasbr.cadastros import forma_cnpj
 
@@ -30,6 +32,31 @@ def cnpj_recebido(valor: object) -> str:
     if forma_cnpj(texto):
         return f"(recebido {texto!r})"
     return f"(recebido com {len(texto)} posições)"
+
+
+#: Cabeça da mensagem do libxml2: o elemento (e o atributo), o nome da faceta e, antes do valor, "The value".
+_CABECA_XSD = r"Element '[^']*'(?:, attribute '[^']*')?: "
+_VALOR_XSD = re.compile(
+    rf"(?s)({_CABECA_XSD}(?:\[facet '\w+'\] )?(?:The value )?)'.*'(?= (?:is (?:not|less|greater)|has|does) )"
+)
+#: Moldes que só citam nomes do leiaute.
+_SEM_VALOR_XSD = re.compile(
+    rf"{_CABECA_XSD}(?:\[facet '\w+'\] The value has a length |This element is not |Missing child element|"
+    r"Character content |Element content |The attribute '|No matching global )"
+)
+
+
+def falha_do_xsd(erro: Any) -> str:
+    """A entrada do `error_log` do lxml com o elemento, a regra e a linha, sem o valor recusado.
+
+    A mensagem do validador cita o valor do documento (nome, CPF, endereço). Molde desconhecido sai só com o elemento:
+    antes perder a regra do que mostrar um valor.
+    """
+    texto, trocas = _VALOR_XSD.subn(r"\1(valor omitido)", erro.message, count=1)
+    if not trocas and not _SEM_VALOR_XSD.match(texto):
+        cabeca = re.match(_CABECA_XSD, texto)
+        texto = f"{cabeca[0] if cabeca else ''}fora do leiaute"
+    return f"{texto} (linha {erro.line})"
 
 
 _DIRETA = "The above exception was the direct cause of the following exception"

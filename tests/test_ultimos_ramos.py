@@ -462,11 +462,9 @@ class TestEntregaDeWebhook:
             async def aclose(self) -> None:
                 self.fechado = True
 
-        class _HttpxFalso:
-            HTTPError = httpx.HTTPError
-            AsyncClient = _ClienteProprioFalso
-
-        monkeypatch.setattr(webhook_service, "httpx", _HttpxFalso)
+        # O módulo inteiro, só com o cliente trocado: a decisão de proxy usa o resto do `httpx`.
+        httpx_falso = SimpleNamespace(**{**vars(httpx), "AsyncClient": _ClienteProprioFalso})
+        monkeypatch.setattr(webhook_service, "httpx", httpx_falso)
 
         resultado = await webhook_service.entregar(sessao_db, entrega)
 
@@ -476,4 +474,5 @@ class TestEntregaDeWebhook:
         assert instancias[0].fechado is True, "cliente próprio precisa ser fechado no finally"
         assert instancias[0].kwargs["timeout"] == webhook_service.TIMEOUT_ENTREGA_SEGUNDOS
         assert instancias[0].kwargs["follow_redirects"] is False
+        assert isinstance(instancias[0].kwargs["transport"], webhook_service._TransporteFixado)
         assert instancias[0].entregas[0]["url"] == "https://destino.test/hook"

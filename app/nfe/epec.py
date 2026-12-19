@@ -38,7 +38,7 @@ from datetime import UTC, datetime
 from lxml import etree
 
 from app.core import xml_seguro
-from app.core.erro_seguro import cnpj_recebido
+from app.core.erro_seguro import cnpj_recebido, falha_do_xsd
 from app.core.fiscal import dh_emi as formatar_dh_fiscal
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
@@ -154,7 +154,7 @@ def _validar(xml: bytes, arquivo: str, pasta: str = PASTA) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroEPEC(f"{arquivo} recusou o XML: {schema.error_log.last_error}")
+        raise ErroEPEC(f"{arquivo} recusou o XML: {falha_do_xsd(schema.error_log.last_error)}")
 
 
 def _dec(valor: str | int, *, rotulo: str) -> str:

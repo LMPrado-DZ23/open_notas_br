@@ -317,6 +317,7 @@ class TestEmissao:
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         documento = (await sessao_db.scalars(select(FiscalDocument))).one()
         assert documento.codigo_status == "SEM_CONF" and documento.xml_assinado
+        assert resposta.json()["chave"] == documento.chave
 
     async def test_soap_fault_e_502(self, cliente, tenant, transporte_falso) -> None:
         transporte_falso["resposta"] = (

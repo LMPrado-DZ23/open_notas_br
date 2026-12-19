@@ -56,6 +56,16 @@ def impressao(rota: str, corpo: BaseModel | Mapping[str, Any], *, fora: Iterable
     return hashlib.sha256(f"{rota}\n{canonico}".encode()).hexdigest()
 
 
+def sem_nulos(valor: Any) -> Any:
+    """Corpo sem campo nulo, em qualquer nível: nulo é o mesmo que ausente. Campo opcional que o contrato ganhou depois
+    de o pedido ser gravado não faz o reenvio idêntico parecer outro corpo. Posição de lista não é campo e fica."""
+    if isinstance(valor, dict):
+        return {k: sem_nulos(v) for k, v in valor.items() if v is not None}
+    if isinstance(valor, list):
+        return [sem_nulos(v) for v in valor]
+    return valor
+
+
 def marca(rota: str, assinatura: str) -> dict[str, Any]:
     """`payload` da fatura nova: a impressão do corpo e a rota que a criou."""
     return {CAMPO_IMPRESSAO: assinatura, CAMPO_ROTA: rota}
@@ -113,4 +123,5 @@ __all__ = [
     "conflito",
     "impressao",
     "marca",
+    "sem_nulos",
 ]

@@ -23,6 +23,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from app.core.fiscal import hoje_em_brasilia
+
 CAMINHO_DADOS = Path(__file__).parent / "data" / "ncm.json.gz"
 
 #: Sentinela de "sem fim de vigência" usada pelo arquivo oficial.
@@ -101,7 +103,7 @@ def existe(codigo: str | None, quando: date | None = None) -> bool:
     entrada = buscar(codigo)
     if entrada is None:
         return False
-    return entrada.vigente_em(quando or date.today())
+    return entrada.vigente_em(quando or hoje_em_brasilia())
 
 
 def vigente_em(codigo: str | None, quando: date) -> bool:

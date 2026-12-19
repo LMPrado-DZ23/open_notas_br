@@ -21779,8 +21779,8 @@
       "codigo": "226",
       "tipo": "rejeicao",
       "mensagem": "Código da UF do Usuário Emitente diverge da UF autorizadora",
-      "regra": null,
-      "condicao": "B02-10 Código da UF do Usuário Emitente difere da UF do Web Service",
+      "regra": "J02a",
+      "condicao": "UF da Chave de Acesso difere da UF do Web Service",
       "regras": [
         {
           "regra": "J02a",
@@ -21931,8 +21931,8 @@
       "codigo": "252",
       "tipo": "rejeicao",
       "mensagem": "Ambiente informado diverge do Ambiente de recebimento",
-      "regra": null,
-      "condicao": "B10-10 Tipo do ambiente da DCe difere do ambiente do Web Service",
+      "regra": "J01",
+      "condicao": "Tipo do ambiente da DCe difere do ambiente do Web Service",
       "regras": [
         {
           "regra": "J01",

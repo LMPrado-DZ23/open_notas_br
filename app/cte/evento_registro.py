@@ -701,7 +701,9 @@ async def registrar(
             executar=executar,
             circuito=f"simulador:{perfil.circuito}"
             if simulado
-            else chave_sefaz(autorizador, perfil.circuito),
+            else chave_sefaz(
+                autorizador, perfil.circuito, ambiente=ambiente_fiscal, modelo=perfil.modelo
+            ),
             autorizador=autorizador,
             url=url,
             assinado=assinado,

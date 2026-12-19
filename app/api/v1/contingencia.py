@@ -296,8 +296,8 @@ async def transmitir(
     alvo = (
         await consulta.alvo_da_linha(db, linha) if linha.status == STATUS_SEM_CONFIRMACAO else None
     )
-    uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis
-    como_consultar = desfecho.como_consultar(linha)
+    uf, modelo, tp_emis, ambiente = linha.uf, linha.modelo, linha.tp_emis, linha.ambiente
+    como_consultar = desfecho.como_consultar(linha, documento)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )
@@ -358,7 +358,7 @@ async def transmitir(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, perfil.circuito),
+            chave_sefaz(uf, perfil.circuito, ambiente=ambiente, modelo=perfil.modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

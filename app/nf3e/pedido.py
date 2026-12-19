@@ -19,6 +19,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 
 Centavos = Annotated[int, Field(ge=0, le=10**15)]
@@ -201,7 +202,7 @@ class ItemNF3eIn(Estrito):
 
 
 class HistoricoMesNF3eIn(Estrito):
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     vFat_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{2,4})?$")
     uMed: str = Field(pattern=r"^[1-4]$")
     qtdDias: str = Field(pattern=r"^[0-9]{2}$")
@@ -217,7 +218,7 @@ class HistoricoNF3eIn(Estrito):
 class FaturaNF3eIn(Estrito):
     """`gFat`: débito automático (`codDebAuto`) ou banco e agência, nunca os dois."""
 
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     dVencFat: date
     dProxLeitura: date
     nFat: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")

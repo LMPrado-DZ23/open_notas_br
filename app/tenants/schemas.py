@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.contrato_v2.tipos import Estrito
 from app.db.models.enums import (
     AmbienteFiscal,
     ProvedorFiscal,
@@ -31,7 +32,7 @@ from notasbr.cadastros import (
 _PADRAO_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 
 
-class TenantCreate(BaseModel):
+class TenantCreate(Estrito):
     """Dados para abrir uma conta."""
 
     slug: str = Field(..., min_length=2, max_length=64, examples=["barbearia-centro"])
@@ -99,7 +100,7 @@ class TenantCriadoOut(TenantOut):
     )
 
 
-class RotacionarChaveIn(BaseModel):
+class RotacionarChaveIn(Estrito):
     """Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.
 
     `escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que
@@ -122,7 +123,7 @@ class TenantKeyRotacionadaOut(BaseModel):
     api_key_escopos: list[str] | None = None
 
 
-class TenantFiscalConfigIn(BaseModel):
+class TenantFiscalConfigIn(Estrito):
     """Configuração fiscal de um município para o tenant."""
 
     municipio_ibge: str = Field(..., min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
@@ -168,7 +169,7 @@ class TenantFiscalConfigIn(BaseModel):
 class TenantFiscalConfigOut(TenantFiscalConfigIn):
     """Configuração fiscal persistida."""
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     id: uuid.UUID
     tenant_id: uuid.UUID

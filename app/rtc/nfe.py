@@ -203,6 +203,16 @@ class ContextoNfe:
     cmun_dest: str | None
     #: `ISUFEmit`.
     isuf_emit: str | None = None
+    #: `NFref/refNFe` e `refNFeSig`.
+    chaves_referenciadas: tuple[str, ...] = ()
+
+    @property
+    def de_nota_anterior_a_2027(self) -> bool:
+        """Exceção 1 da UB95a-20 e da UB100-10 (NT 2025.002-RTC v1.61): complementar ou devolução com NF-e ou NFC-e
+        referenciada no cabeçalho emitida antes de 2027. O ano é o `AAMM` da chave (posições 3 e 4)."""
+        return self.fin_nfe in {"2", "4"} and any(
+            chave[2:4] < "27" for chave in self.chaves_referenciadas
+        )
 
 
 def conferir_suframa_do_emitente(
@@ -456,9 +466,7 @@ class _Conferencia:
         if mono is None:
             return
         ano, homologacao = self._ctx.emissao.year, self._ctx.homologacao
-        # Exceções da UB95a-20 e da UB100-10: complementar ou devolução de nota anterior a 2027 (a data da nota
-        # referenciada não está no pedido).
-        de_nota_anterior = self._ctx.fin_nfe in {"2", "4"}
+        de_nota_anterior = self._ctx.de_nota_anterior_a_2027
         for nome, grupo in MONOFASICO.items():
             informado = mono.get(nome)
             tag = f"gIBSCBSMono/{nome}"

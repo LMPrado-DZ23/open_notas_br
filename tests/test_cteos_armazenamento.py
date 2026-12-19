@@ -206,6 +206,7 @@ class TestSituacao:
         cancelado = (await cliente.get(BASE, headers=cabecalho)).json()
         assert cancelado["situacao"] == "cancelado"
         assert cancelado["cancelado_em"] is not None
+        assert cancelado["motivo"] == "documento cancelado"
         assert cancelado["eventos"] == [
             {
                 "tipo_evento": "110111",

@@ -276,6 +276,39 @@ def test_ligar_e_desligar_registram_e_tiram_o_ouvinte_do_pool(
     assert not event.contains(Pool, "checkin", isolado.conexoes.ao_devolver)
 
 
+def test_ligar_que_falha_depois_de_registrar_nao_deixa_ouvinte_no_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Se um nome interno mudar e `ligar` falhar depois do `event.listen`, os ouvintes saem do `Pool` do mesmo jeito."""
+    from app.nfe import transporte as transporte_sefaz
+
+    from tests.rede_sem_trava import instalado
+
+    isolado = Vigia()
+    monkeypatch.delattr(transporte_sefaz.ClienteSefaz, "chamar")
+    with pytest.raises(AttributeError), instalado(monkeypatch, isolado, set()):
+        pytest.fail("não devia chegar aqui: `ligar` falha antes")
+    assert not event.contains(Pool, "checkout", isolado.conexoes.ao_pegar)
+    assert not event.contains(Pool, "checkin", isolado.conexoes.ao_devolver)
+
+
+def test_instalado_registra_dentro_e_tira_ao_sair(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.rede_sem_trava import instalado
+
+    isolado = Vigia()
+    with instalado(monkeypatch, isolado, set()):
+        assert event.contains(Pool, "checkout", isolado.conexoes.ao_pegar)
+        assert event.contains(Pool, "checkin", isolado.conexoes.ao_devolver)
+    assert not event.contains(Pool, "checkout", isolado.conexoes.ao_pegar)
+    assert not event.contains(Pool, "checkin", isolado.conexoes.ao_devolver)
+
+
+def test_desligar_sem_nada_registrado_nao_falha() -> None:
+    from tests.rede_sem_trava import desligar
+
+    desligar(Vigia())
+
+
 def test_modo_sensivel_tira_o_cache_da_conferencia_icp(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.certificates import conferencia
 

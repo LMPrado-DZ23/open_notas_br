@@ -14,10 +14,10 @@ def registro(limite: int = 2) -> RegistroCircuitos:
 
 class TestChave:
     def test_chave_usa_uf_e_autorizacao(self) -> None:
-        assert chave_da_emissao("go") == "sefaz:GO:autorizacao"
+        assert chave_da_emissao("go", ambiente="2") == "sefaz:GO:homologacao:nfse:autorizacao"
 
     def test_ufs_diferentes_chaves_diferentes(self) -> None:
-        assert chave_da_emissao("GO") != chave_da_emissao("SP")
+        assert chave_da_emissao("GO", ambiente="2") != chave_da_emissao("SP", ambiente="2")
 
 
 class TestExecucao:
@@ -25,7 +25,9 @@ class TestExecucao:
         async def acao() -> str:
             return "autorizada"
 
-        assert await emitir_com_circuito(registro(), uf="GO", acao=acao) == "autorizada"
+        assert (
+            await emitir_com_circuito(registro(), uf="GO", ambiente="2", acao=acao) == "autorizada"
+        )
 
     async def test_circuito_aberto_nao_chama_o_servico(self) -> None:
         r = registro(limite=1)
@@ -40,10 +42,10 @@ class TestExecucao:
             return "x"
 
         with pytest.raises(ConnectionError):
-            await emitir_com_circuito(r, uf="GO", acao=falha)
+            await emitir_com_circuito(r, uf="GO", ambiente="2", acao=falha)
 
         with pytest.raises(CircuitoAberto):
-            await emitir_com_circuito(r, uf="GO", acao=nao_devia)
+            await emitir_com_circuito(r, uf="GO", ambiente="2", acao=nao_devia)
         assert executou is False, "circuito aberto não pode chamar o serviço"
 
     async def test_rejeicao_fiscal_propaga_sem_abrir(self) -> None:
@@ -54,8 +56,8 @@ class TestExecucao:
 
         for _ in range(3):
             with pytest.raises(ValueError):
-                await emitir_com_circuito(r, uf="GO", acao=rejeita)
-        assert r.obter(chave_da_emissao("GO")).estado is Estado.FECHADO
+                await emitir_com_circuito(r, uf="GO", ambiente="2", acao=rejeita)
+        assert r.obter(chave_da_emissao("GO", ambiente="2")).estado is Estado.FECHADO
 
 
 class TestIsolamento:
@@ -69,10 +71,10 @@ class TestIsolamento:
             return "autorizada"
 
         with pytest.raises(ConnectionError):
-            await emitir_com_circuito(r, uf="GO", acao=falha)
+            await emitir_com_circuito(r, uf="GO", ambiente="2", acao=falha)
 
-        assert await emitir_com_circuito(r, uf="SP", acao=ok) == "autorizada"
-        assert descrever(r, "GO", "SP") == {"GO": "aberto", "SP": "fechado"}
+        assert await emitir_com_circuito(r, uf="SP", ambiente="2", acao=ok) == "autorizada"
+        assert descrever(r, "GO", "SP", ambiente="2") == {"GO": "aberto", "SP": "fechado"}
 
     async def test_uf_sem_uso_aparece_como_inexistente(self) -> None:
-        assert descrever(registro(), "MG") == {"MG": "inexistente"}
+        assert descrever(registro(), "MG", ambiente="2") == {"MG": "inexistente"}

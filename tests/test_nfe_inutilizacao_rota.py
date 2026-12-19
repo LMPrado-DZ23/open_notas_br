@@ -79,7 +79,8 @@ class TestRetornoSemIdentificacao:
         )
 
         assert resposta.status_code == 504, resposta.text
-        assert f"sem {tag}" in resposta.json()["detail"]
+        assert f"cStat 102 sem {tag}" in resposta.json()["detail"]
+        assert "homologação" not in resposta.json()["detail"]
         assert (await sessao_db.scalars(select(NfeInutilizacao))).all() == []
 
 
@@ -130,7 +131,10 @@ class TestCaminhoFeliz:
         assert cnpj_no_xml.isdigit()
 
     async def test_256_nao_e_erro(self, cliente, tenant_pronto, transporte_falso) -> None:
-        transporte_falso["resposta"] = _retorno(cstat="256")
+        # O 256 não grava prova: pode vir sem o protocolo e sem a faixa.
+        transporte_falso["resposta"] = re.sub(
+            rb"<(nProt|serie)>[^<]*</\1>", b"", _retorno(cstat="256")
+        )
 
         resposta = await cliente.post(
             "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]

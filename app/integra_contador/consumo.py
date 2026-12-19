@@ -22,7 +22,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Final
 
 from sqlalchemy import select, text, update
@@ -30,7 +30,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.catalogo_erros import CodigoErro
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import hoje_em_brasilia
 from app.db.models.integra_contador import LimiteIntegraContador, UsoIntegraContador
 from app.integra_contador.catalogo import Servico, TipoCaminho
 from app.integra_contador.cliente import LimiteExcedido
@@ -43,10 +43,6 @@ PRECO_CENTAVOS: Final[dict[TipoCaminho, int]] = {
     TipoCaminho.APOIAR: 0,
     TipoCaminho.MONITORAR: 0,
 }
-
-
-def hoje_em_brasilia() -> date:
-    return datetime.now(UTC).astimezone(FUSO_BRASILIA).date()
 
 
 def inicio_da_janela(janela: str, dia: date) -> date:

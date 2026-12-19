@@ -12,6 +12,7 @@ from functools import cache
 from lxml import etree
 
 from app.bpe import REGRA_XSD, ErroBPe
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.core.xml_seguro import parser_endurecido
 
@@ -34,7 +35,7 @@ def validar(xml: bytes | etree._Element, nome: str) -> None:
     schema = esquema(nome)
     if not schema.validate(documento):
         erro = schema.error_log.last_error
-        raise ErroBPe(f"recusado por {nome}: {erro.message} (linha {erro.line})", regra=REGRA_XSD)
+        raise ErroBPe(f"recusado por {nome}: {falha_do_xsd(erro)}", regra=REGRA_XSD)
 
 
 __all__ = ["PASTA", "esquema", "parser", "validar"]

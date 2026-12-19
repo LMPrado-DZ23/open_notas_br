@@ -23,6 +23,7 @@ from typing import Any
 from app.integrations.base import (
     ErroDeIntegracao,
     PedidoEmissao,
+    competencia_opcional,
     exigir,
     para_decimal,
 )
@@ -49,7 +50,7 @@ class ConectorBrizu:
             idempotency_key=f"brizu:{evento_id}",
             valor=valor,
             descricao=descricao,
-            competencia=payload.get("competencia"),
+            competencia=competencia_opcional(payload),
             tomador_nome=cliente.get("nome"),
             tomador_documento=cliente.get("documento"),
             tomador_email=cliente.get("email"),

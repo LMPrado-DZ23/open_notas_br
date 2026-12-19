@@ -28,7 +28,7 @@ class ErroCredencial(Exception):
     """Credencial ausente, inativa ou incoerente."""
 
 
-def _aad(tenant_id: uuid.UUID, codigo_ibge: str) -> bytes:
+def aad(tenant_id: uuid.UUID, codigo_ibge: str) -> bytes:
     """AAD do município: tenant + IBGE. Muda o município, muda o AAD."""
     return aad_do_tenant(tenant_id) + b"|" + codigo_ibge.encode("utf-8")
 
@@ -60,7 +60,7 @@ async def salvar(
     Segredo `None` **preserva** o valor anterior: rotacionar só a senha não pode apagar
     o token que já estava lá.
     """
-    aad = _aad(tenant_id, codigo_ibge)
+    contexto = aad(tenant_id, codigo_ibge)
     credencial = await por_municipio(sessao, tenant_id=tenant_id, codigo_ibge=codigo_ibge)
 
     if credencial is None:
@@ -70,11 +70,11 @@ async def salvar(
     credencial.inscricao_municipal = inscricao_municipal or credencial.inscricao_municipal
     credencial.serie_rps_padrao = serie_rps_padrao or credencial.serie_rps_padrao
     if usuario_ws is not None:
-        credencial.usuario_ws_criptografado = cofre.selar(usuario_ws.encode(), aad=aad)
+        credencial.usuario_ws_criptografado = cofre.selar(usuario_ws.encode(), aad=contexto)
     if senha_ws is not None:
-        credencial.senha_ws_criptografada = cofre.selar(senha_ws.encode(), aad=aad)
+        credencial.senha_ws_criptografada = cofre.selar(senha_ws.encode(), aad=contexto)
     if token_ws is not None:
-        credencial.token_ws_criptografado = cofre.selar(token_ws.encode(), aad=aad)
+        credencial.token_ws_criptografado = cofre.selar(token_ws.encode(), aad=contexto)
 
     await sessao.flush()
     return credencial
@@ -97,8 +97,8 @@ def segredo(credencial: CredencialMunicipalTenant, campo: str, *, cofre: Cofre) 
     envelope = getattr(credencial, COLUNA_DO_CAMPO[campo], None)
     if not envelope:
         return None
-    aad = _aad(credencial.tenant_id, credencial.codigo_ibge)
-    return cofre.abrir(envelope, aad=aad).decode()
+    contexto = aad(credencial.tenant_id, credencial.codigo_ibge)
+    return cofre.abrir(envelope, aad=contexto).decode()
 
 
 async def reservar_numero_rps(

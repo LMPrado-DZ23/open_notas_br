@@ -22,6 +22,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from app.core.fiscal import em_brasilia
+
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
     from app.nfe.csc import CscAberto
     from app.nfe.reforma import TributoReforma
@@ -269,7 +271,7 @@ class NotaFiscal:
             if self.validar_ncm:
                 from app.tax import ncm as tabela_ncm
 
-                if not tabela_ncm.existe(item.ncm, (self.dh_emissao or datetime.now()).date()):
+                if not tabela_ncm.existe(item.ncm, _emissao(self).date()):
                     raise ErroDeNFe(
                         f"item {indice}: NCM inexistente na tabela oficial ({item.ncm})"
                     )
@@ -323,7 +325,7 @@ class NotaFiscal:
     def _validar_vigencia_cnpj_alfa(self) -> None:
         """NT 2025.001, cronograma e Nota aos Autorizadores do §4: antes da implantação no ambiente, a SEFAZ
         rejeita CNPJ alfanumérico por falha no DV. Recusar aqui evita gastar número com nota que volta rejeitada."""
-        quando = (self.dh_emissao or datetime.now(UTC)).date()
+        quando = _emissao(self).date()
         documentos = [self.emitente.cnpj]
         if self.destinatario is not None and self.destinatario.id_estrangeiro is None:
             documentos.append(self.destinatario.documento)
@@ -356,14 +358,18 @@ class NotaFiscal:
             )
 
 
+def _emissao(nota: NotaFiscal) -> datetime:
+    """Instante da emissão no fuso do `dhEmi`: a chave (AAMM) e as vigências usam o mesmo mês e dia que ele."""
+    return em_brasilia(nota.dh_emissao or datetime.now(UTC))
+
+
 def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:
     """Monta a chave de 44 posições.
 
     `cDV` entra depois, como dígito verificador; aqui é só a base.
     """
     uf = _codigo_uf(nota.emitente.uf)
-    emissao = nota.dh_emissao or datetime.now()
-    return f"{uf}{emissao:%y%m}{nota.emitente.identificador_chave}{nota.modelo}{nota.serie:03d}{nota.numero:09d}{nota.tipo_emissao}{cnf}"
+    return f"{uf}{_emissao(nota):%y%m}{nota.emitente.identificador_chave}{nota.modelo}{nota.serie:03d}{nota.numero:09d}{nota.tipo_emissao}{cnf}"
 
 
 UF_CODIGO = {

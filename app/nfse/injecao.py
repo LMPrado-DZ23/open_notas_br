@@ -18,8 +18,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.db.models.enums import AmbienteFiscal
 from app.nfse.resiliencia import RegistroCircuitos, chave_sefaz, executar
 
+#: A NFS-e não tem modelo no leiaute: o nome separa a SEFIN dos autorizadores de DF-e na chave.
+MODELO_NFSE = "nfse"
 #: Operação usada na chave do circuito para autorização de NFS-e.
 OPERACAO_EMISSAO = "autorizacao"
 #: Operações de escrita na mesma SEFIN. Circuito separado por operação: uma rejeição de
@@ -38,21 +41,26 @@ async def executar_com_circuito[T](
     *,
     uf: str,
     operacao: str,
+    ambiente: AmbienteFiscal | str,
+    modelo: str = MODELO_NFSE,
     acao: Callable[[], Awaitable[T]],
 ) -> T:
-    """Executa `acao` sob o circuito de `(uf, operacao)`.
+    """Executa `acao` sob o circuito de `(uf, ambiente, modelo, operacao)`.
 
     Genérico de propósito: emissão, cancelamento e evento falam com a **mesma** SEFIN e
     sofrem do mesmo modo quando ela está fora. Antes só a emissão tinha circuito; as outras
     duas queimavam timeout próprio a cada requisição.
     """
-    return await executar(registro, chave_sefaz(uf, operacao), acao)
+    return await executar(
+        registro, chave_sefaz(uf, operacao, ambiente=ambiente, modelo=modelo), acao
+    )
 
 
 async def emitir_com_circuito[T](
     registro: RegistroCircuitos,
     *,
     uf: str,
+    ambiente: AmbienteFiscal | str,
     acao: Callable[[], Awaitable[T]],
 ) -> T:
     """Executa a emissão respeitando o circuito da UF.
@@ -62,14 +70,21 @@ async def emitir_com_circuito[T](
 
     A chave inclui a UF porque GO cair não pode parar SP.
     """
-    return await executar_com_circuito(registro, uf=uf, operacao=OPERACAO_EMISSAO, acao=acao)
+    return await executar_com_circuito(
+        registro, uf=uf, operacao=OPERACAO_EMISSAO, ambiente=ambiente, acao=acao
+    )
 
 
-def chave_da_emissao(uf: str) -> str:
+def chave_da_emissao(uf: str, *, ambiente: AmbienteFiscal | str) -> str:
     """Chave usada para a emissão nesta UF. Exposta para health e teste."""
-    return chave_sefaz(uf, OPERACAO_EMISSAO)
+    return chave_sefaz(uf, OPERACAO_EMISSAO, ambiente=ambiente, modelo=MODELO_NFSE)
 
 
-def descrever(registro: RegistroCircuitos, *ufs: str) -> dict[str, Any]:
+def descrever(
+    registro: RegistroCircuitos, *ufs: str, ambiente: AmbienteFiscal | str
+) -> dict[str, Any]:
     """Estado dos circuitos de emissão das UFs informadas."""
-    return {uf.upper(): registro.estados().get(chave_da_emissao(uf), "inexistente") for uf in ufs}
+    return {
+        uf.upper(): registro.estados().get(chave_da_emissao(uf, ambiente=ambiente), "inexistente")
+        for uf in ufs
+    }

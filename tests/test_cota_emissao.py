@@ -157,7 +157,6 @@ def _pedido() -> dict[str, object]:
                 "unidade": "UN",
                 "quantidade": "1",
                 "valor_unitario": "10.00",
-                "valor_total": "10.00",
                 "cst": "00",
             }
         ],

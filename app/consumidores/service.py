@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -406,6 +406,17 @@ async def autorizar_vinculo(
         raise RecursoNaoEncontrado("consumidor não encontrado")
     if consumidor.id == tenant.consumidor_id:
         raise Conflito("o consumidor dono já opera este tenant; vínculo é para outro consumidor")
+    # O vencido já não autentica, mas sem `revogado_em` ainda ocupa a vaga única do par: a nova autorização o encerra.
+    await sessao.execute(
+        update(VinculoConsumidor)
+        .where(
+            VinculoConsumidor.consumidor_id == consumidor.id,
+            VinculoConsumidor.tenant_id == tenant.id,
+            VinculoConsumidor.revogado_em.is_(None),
+            VinculoConsumidor.expira_em <= func.now(),
+        )
+        .values(revogado_em=func.now(), chave_hash=None)
+    )
     vinculo = VinculoConsumidor(
         consumidor_id=consumidor.id,
         tenant_id=tenant.id,

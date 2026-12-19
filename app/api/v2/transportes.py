@@ -76,6 +76,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
@@ -568,7 +569,7 @@ async def _emitir(
         numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
     chave = montar_chave(
         c_uf=codigo_uf(pedido.emitente.uf),
-        aamm=pedido.data_emissao.strftime("%y%m"),
+        aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),
         cnpj=pedido.emitente.cnpj,
         modelo=doc.codigo,
         serie=pedido.serie,
@@ -818,7 +819,8 @@ def _prova_evento(doc: _Doc, proc: str | None) -> ProvaEventoTransporteOut:
     inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(
         f"{{{ns}}}{doc.leiaute.retorno}/{{{ns}}}infEvento"
     )
-    assert inf is not None  # `procEvento` gravado só depois de validado no XSD
+    if inf is None:
+        return ProvaEventoTransporteOut()
 
     def campo(tag: str) -> str | None:
         return (inf.findtext(f"{{{ns}}}{tag}") or "").strip() or None
@@ -1125,6 +1127,23 @@ def _prova_na_consulta(
     return None
 
 
+def _pode_listar(doc: _Doc, elemento: etree._Element, gravado: NfeEvento) -> bool:
+    """A consulta fala deste evento, com prova ou sem, ou lista um que não se lê: ele não está ausente."""
+    ns, leiaute = doc.leiaute.ns, doc.leiaute
+    proc = f"{{{ns}}}{leiaute.proc}"
+    for item in elemento.iter(proc):
+        if item.find(proc) is not None:
+            continue  # invólucro (`xs:any`): o evento processado vem dentro, e é lido na volta dele
+        inf = f"{{{ns}}}{leiaute.evento}/{{{ns}}}infEvento/{{{ns}}}"
+        tipo = (item.findtext(f"{inf}tpEvento") or "").strip()
+        sequencia = (item.findtext(f"{inf}nSeqEvento") or "").strip().lstrip("0")
+        if not tipo or not sequencia:
+            return True
+        if (tipo, sequencia) == (gravado.tipo_evento, str(gravado.sequencia)):
+            return True
+    return False
+
+
 async def _reconsultar_evento(
     doc: _Doc,
     referencia: str,
@@ -1177,6 +1196,7 @@ async def _reconsultar_evento(
     elif (
         gravado.cstat is None
         and situacao.protocolo_xml is not None
+        and not _pode_listar(doc, elemento, gravado)
         and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.

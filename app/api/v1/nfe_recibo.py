@@ -125,6 +125,8 @@ async def consultar_recibo(
     # Reaproveita a chamada protegida (circuito + retentativa) da consulta.
     bruto = await _protegido(
         uf_circuito=uf,
+        ambiente=efetivo,
+        modelo=modelo,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,

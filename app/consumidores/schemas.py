@@ -21,6 +21,7 @@ from app.consumidores.escopos import (
     EscopoVinculo,
 )
 from app.consumidores.service import Relacao
+from app.contrato_v2.tipos import Estrito
 from app.core.ufs import siglas
 from app.exportacao.tipos import Direcao, Documento
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
@@ -38,7 +39,7 @@ def _slug(valor: str) -> str:
     return normalizado
 
 
-class ConsumidorCreate(BaseModel):
+class ConsumidorCreate(Estrito):
     """Consumidor novo (operação de plataforma). Sem `escopos`, a primeira credencial recebe todos."""
 
     slug: str = Field(..., min_length=2, max_length=64, examples=["brizu"])
@@ -63,7 +64,7 @@ class ConsumidorOut(BaseModel):
     limite_requisicoes_por_minuto: int | None = None
 
 
-class ConsumidorAjusteIn(BaseModel):
+class ConsumidorAjusteIn(Estrito):
     """Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao
     padrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."""
 
@@ -71,7 +72,7 @@ class ConsumidorAjusteIn(BaseModel):
     limite_requisicoes_por_minuto: int | None = Field(default=None, ge=1, le=1_000_000)
 
 
-class CredencialConsumidorIn(BaseModel):
+class CredencialConsumidorIn(Estrito):
     """Credencial adicional. `escopos` vazio é aceito e nega tudo — ausência não vira acesso amplo."""
 
     nome: str = Field(..., min_length=1, max_length=120)
@@ -118,7 +119,7 @@ class TenantDoConsumidorCriadoOut(TenantDoConsumidorOut):
     webhook_secret: str | None = None
 
 
-class EmpresaIn(BaseModel):
+class EmpresaIn(Estrito):
     """Empresa pelo CNPJ raiz (8 posições; alfanumérico a partir de julho/2026)."""
 
     cnpj_raiz: str = Field(..., min_length=8, max_length=10, examples=["11222333"])
@@ -143,7 +144,7 @@ class EmpresaOut(BaseModel):
     created_at: datetime
 
 
-class EstabelecimentoIn(BaseModel):
+class EstabelecimentoIn(Estrito):
     cnpj: str = Field(..., min_length=14, max_length=18, examples=["11222333000181"])
     nome: str | None = Field(default=None, max_length=200)
     uf: str | None = Field(default=None, min_length=2, max_length=2)
@@ -177,7 +178,7 @@ class EstabelecimentoOut(BaseModel):
     created_at: datetime
 
 
-class DelegacaoIn(BaseModel):
+class DelegacaoIn(Estrito):
     """Acesso delegado (o "módulo do contador", ADR 0025): o que o terceiro pode ler e exportar.
 
     Sem `inicio`/`fim`, qualquer período; com eles, a exportação pedida precisa caber na janela.
@@ -203,7 +204,7 @@ class DelegacaoIn(BaseModel):
         }
 
 
-class VinculoIn(BaseModel):
+class VinculoIn(Estrito):
     """O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.
 
     Com `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os

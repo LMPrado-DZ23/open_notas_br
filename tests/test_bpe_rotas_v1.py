@@ -317,6 +317,7 @@ class TestTransmissao:
         assert sem_resposta.status_code == 504, sem_resposta.text
         documento = (await sessao_db.scalars(select(FiscalDocument))).one()
         assert documento.codigo_status == "SEM_CONF" and documento.xml_assinado
+        assert sem_resposta.json()["chave"] == documento.chave
 
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT

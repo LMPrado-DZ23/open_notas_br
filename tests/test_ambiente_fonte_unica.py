@@ -467,8 +467,9 @@ async def test_pedido_com_tpamb_fora_do_leiaute_e_recusado_sem_envio(
 async def test_status_da_nfe_devolve_o_nome_do_ambiente_consultado(
     codigo, cliente, sessao_db, tenant_pronto, transporte_falso
 ) -> None:
-    from tests.nfe_comum import retorno_stat
+    from tests.nfe_comum import habilitar_producao, retorno_stat
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     await _endpoints(sessao_db, ServicoSefaz.NFE_STATUS, modelo="55")
     enviados = _gravador(
         transporte_falso, retorno_stat("<cStat>107</cStat><xMotivo>Servico em Operacao</xMotivo>")

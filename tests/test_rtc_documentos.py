@@ -490,6 +490,8 @@ def test_declaracao_de_pagamento_pela_etapa(dia, homologacao, codigo, declara, e
 IBS_VALOR, IBS_REM = "gIBSMonoAdValorem", "gIBSMonoAdRem"
 CBS_VALOR, CBS_REM = "gCBSMonoAdValorem", "gCBSMonoAdRem"
 EM_2029 = {"emissao": date(2029, 1, 1)}
+DE_2026 = {"chaves_referenciadas": ("522612" + "1" * 38,)}
+DE_2027 = {"chaves_referenciadas": ("522701" + "1" * 38,)}
 
 
 def _mono(codigo: str, *grupos: str, sub: tuple[str, ...] = ("gMonoPadrao",)) -> dict[str, Any]:
@@ -513,9 +515,18 @@ def _mono(codigo: str, *grupos: str, sub: tuple[str, ...] = ("gMonoPadrao",)) ->
         # homologação: a CBS ad rem já pode ser testada em 2026; sem nenhum dos dois, o ad valorem é exigido
         (_mono("620001", IBS_VALOR, CBS_REM), {"homologacao": True}, []),
         (_mono("620001", IBS_VALOR), {"homologacao": True}, ["UB100-20/1259"]),
-        # complementar e devolução de nota anterior a 2027 (a data da nota referenciada não está no pedido)
-        (_mono("620001", IBS_VALOR, CBS_VALOR), {"fin_nfe": "4", **EM_2027}, []),
-        (_mono("620001", IBS_VALOR, CBS_VALOR), {"fin_nfe": "2", **EM_2027}, []),
+        # complementar e devolução de nota anterior a 2027 (o ano é o da chave referenciada)
+        (_mono("620001", IBS_VALOR, CBS_VALOR), {"fin_nfe": "4", **DE_2026, **EM_2027}, []),
+        (_mono("620001", IBS_VALOR, CBS_VALOR), {"fin_nfe": "2", **DE_2026, **EM_2027}, []),
+        *(
+            (
+                _mono("620001", IBS_VALOR, CBS_VALOR),
+                {"fin_nfe": fin_nfe, **referencia, **EM_2027},
+                ["UB95a-20/1246", "UB100-10/1258"],
+            )
+            for fin_nfe in ("2", "4")
+            for referencia in ({}, DE_2027)
+        ),
         # 620003 ("com diferimento") não tem indicador com grupo no leiaute: nada é exigido
         (_item("620003", gIBSCBSMono={}), {}, []),
         # monofásico exigido pelo CST é "implementação futura" (UB13-40)
