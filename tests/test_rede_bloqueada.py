@@ -25,6 +25,7 @@ from app.db.models.invoice import Invoice
 from app.integra_contador import servico as servico_integra
 from app.nfe.transporte import TransporteHTTP
 from app.nfse import servico as servico_nfse
+from app.nfse.adapter import SefinMockAdapter
 from app.nfse.transport import criar_cliente
 from sqlalchemy import select
 
@@ -53,6 +54,31 @@ def test_socket_para_ip_publico_e_recusado(sem_rede_externa) -> None:
         socket.create_connection((DOCUMENTACAO, 443), timeout=0.5)
     assert sem_rede_externa == [f"{DOCUMENTACAO}:443"] * 3
     sem_rede_externa.clear()  # a recusa era o que se queria provar
+
+
+def test_udp_para_ip_publico_e_recusado_e_loopback_segue(sem_rede_externa) -> None:
+    """`sendto` e `sendmsg` (DNS por UDP, por exemplo) também não saem da máquina; o loopback continua."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(0.5)
+        with pytest.raises(SaidaDeRedeBloqueada, match=f"{DOCUMENTACAO}:53"):
+            udp.sendto(b"x", (DOCUMENTACAO, 53))
+        with pytest.raises(SaidaDeRedeBloqueada):
+            udp.sendto(b"x", 0, (DOCUMENTACAO, 53))
+        com_sendmsg = hasattr(udp, "sendmsg")  # o Windows não tem
+        if com_sendmsg:
+            with pytest.raises(SaidaDeRedeBloqueada):
+                udp.sendmsg([b"x"], [], 0, (DOCUMENTACAO, 53))
+        assert sem_rede_externa == [f"{DOCUMENTACAO}:53"] * (3 if com_sendmsg else 2)
+        sem_rede_externa.clear()  # a recusa era o que se queria provar
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as destino:
+            destino.bind(("127.0.0.1", 0))
+            porta = destino.getsockname()[1]
+            assert udp.sendto(b"ab", ("127.0.0.1", porta)) == 2
+            if com_sendmsg:
+                assert udp.sendmsg([b"cd"], [], 0, ("127.0.0.1", porta)) == 2
+            destino.settimeout(1)
+            assert destino.recv(10) == b"ab"
+    assert sem_rede_externa == []
 
 
 async def test_conexao_assincrona_e_dns_externos_sao_recusados(sem_rede_externa) -> None:
@@ -134,7 +160,9 @@ def test_so_o_loopback_passa_pela_trava_com_destino(destino, passa) -> None:
     ("ambiente", "adaptador", "recusa"),
     [
         ("test", "sefin", True),
+        ("test", "mock", True),
         ("development", "mock", True),
+        ("production", "mock", True),
         ("development", "sefin", False),
         ("production", "sefin", False),
     ],
@@ -150,11 +178,19 @@ def test_so_teste_e_dubles_travam_producao_monta_o_real(
     if recusa:
         with pytest.raises(RedeRealBloqueada):
             exigir_rede_real("SEFIN Nacional/ADN")
+        with pytest.raises(RedeRealBloqueada):
+            criar_cliente()  # nem o cliente real nem um dublê disfarçado: não é montado
     else:
         exigir_rede_real("SEFIN Nacional/ADN")
         cliente = criar_cliente()  # construção não abre conexão
-        assert isinstance(cliente, httpx.Client)
-        cliente.close()
+        try:
+            # O cliente real: `httpx.Client` com o transporte de rede do httpx, nunca `MockTransport` nem o dublê.
+            assert type(cliente) is httpx.Client
+            assert type(cliente._transport) is httpx.HTTPTransport
+            assert not isinstance(cliente._transport, httpx.MockTransport)
+            assert not isinstance(cliente, SefinMockAdapter)
+        finally:
+            cliente.close()
 
 
 async def test_varredor_sem_adaptador_usa_o_duble_configurado(

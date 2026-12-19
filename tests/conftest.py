@@ -103,7 +103,7 @@ def _local(host: object, permitidos: frozenset[str]) -> bool:
 
 @pytest.fixture(autouse=True)
 def sem_rede_externa(monkeypatch):
-    """Nenhum teste sai da máquina: socket, `create_connection` e DNS só para loopback e o banco e o Redis de teste.
+    """Nenhum teste sai da máquina: socket (TCP e UDP: `sendto`, `sendmsg`), `create_connection` e DNS só para loopback e o banco e o Redis de teste.
 
     A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
     traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
@@ -123,6 +123,8 @@ def sem_rede_externa(monkeypatch):
             recusar(f"{endereco[0]}:{endereco[1]}")
 
     connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+    sendto = socket.socket.sendto
+    sendmsg = getattr(socket.socket, "sendmsg", None)  # não existe no Windows
     create_connection, getaddrinfo = socket.create_connection, socket.getaddrinfo
 
     def _connect(self, endereco):
@@ -132,6 +134,17 @@ def sem_rede_externa(monkeypatch):
     def _connect_ex(self, endereco):
         conferir(endereco)
         return connect_ex(self, endereco)
+
+    def _sendto(self, dados, *args):
+        # `sendto(dados, endereco)` ou `sendto(dados, flags, endereco)`: o destino é o último argumento.
+        conferir(args[-1])
+        return sendto(self, dados, *args)
+
+    def _sendmsg(self, buffers, *args):
+        # `sendmsg(buffers[, ancdata[, flags[, endereco]]])`: sem endereço, vale o do `connect` (já conferido).
+        if len(args) >= 3:
+            conferir(args[2])
+        return sendmsg(self, buffers, *args)
 
     def _create_connection(endereco, *args, **kwargs):
         conferir(endereco)
@@ -183,6 +196,9 @@ def sem_rede_externa(monkeypatch):
         monkeypatch.setattr(laco, "sock_connect", _sock_connect)
     monkeypatch.setattr(socket.socket, "connect", _connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", _sendto)
+    if sendmsg is not None:
+        monkeypatch.setattr(socket.socket, "sendmsg", _sendmsg)
     monkeypatch.setattr(socket, "create_connection", _create_connection)
     monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
     yield tentativas
