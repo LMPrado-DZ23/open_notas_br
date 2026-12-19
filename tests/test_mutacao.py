@@ -285,6 +285,28 @@ def test_todo_modulo_dos_demais_tem_teste_que_o_exercita() -> None:
     assert sem == []
 
 
+def test_rota_em_f_string_com_constante_do_modulo_conta() -> None:
+    """`app.api.v1.produtores_rurais` declara `f"{ROTA}/{{serie}}"`: o caminho vem da constante, não fica de fora."""
+    import ast
+
+    codigo = (
+        'ROTA = "/me/produtores-rurais"\n'
+        '@router.put(f"{ROTA}/{{serie}}")\ndef a(): ...\n'
+        '@router.get(f"{OUTRA}/x/{valor}")\ndef b(): ...\n'
+        '@router.get(f"/v1/{obj.attr}/listar")\ndef c(): ...\n'
+        "@router.get(caminho)\ndef d(): ...\n"
+    )
+    # Constante desconhecida no começo não dá caminho; atributo no meio vira só um corte, como `{param}`.
+    assert mutacao._rotas_do_modulo(ast.parse(codigo)) == [
+        "/me/produtores-rurais/",
+        "/v1/",
+        "/listar",
+    ]
+    assert "tests/test_produtor_rural_rotas.py" in mutacao.testes_que_citam(
+        "app.api.v1.produtores_rurais", mutacao.modulos_demais()["app.api.v1.produtores_rurais"]
+    )
+
+
 def test_citacao_direta_por_rota_e_por_quem_usa_o_modulo() -> None:
     demais = mutacao.modulos_demais()
 

@@ -604,8 +604,34 @@ def _textos_dos_testes() -> dict[str, str]:
     }
 
 
+def _caminho_literal(no: ast.expr, constantes: dict[str, str]) -> str | None:
+    """O caminho de um decorador: texto fixo, ou f-string com constante do módulo (`f"{ROTA}/{{serie}}"`)."""
+    if isinstance(no, ast.Constant) and isinstance(no.value, str):
+        return no.value
+    if not isinstance(no, ast.JoinedStr):
+        return None
+    partes: list[str] = []
+    for parte in no.values:
+        if isinstance(parte, ast.Constant):
+            partes.append(str(parte.value))
+        elif isinstance(parte, ast.FormattedValue) and isinstance(parte.value, ast.Name):
+            partes.append(constantes.get(parte.value.id, "{}"))
+        else:
+            partes.append("{}")
+    return "".join(partes)
+
+
 def _rotas_do_modulo(arvore: ast.Module) -> list[str]:
     """Trechos fixos dos caminhos que o módulo serve (`/nfe/emitir`): prefixo do roteador e decoradores de rota."""
+    constantes = {
+        alvo.id: no.value.value
+        for no in arvore.body
+        if isinstance(no, ast.Assign)
+        and isinstance(no.value, ast.Constant)
+        and isinstance(no.value.value, str)
+        for alvo in no.targets
+        if isinstance(alvo, ast.Name)
+    }
     rotas: list[str] = []
     for no in ast.walk(arvore):
         if isinstance(no, ast.Call):
@@ -617,9 +643,9 @@ def _rotas_do_modulo(arvore: ast.Module) -> list[str]:
                 and isinstance(k.value.value, str)
             ]
         for d in getattr(no, "decorator_list", []):
-            if isinstance(d, ast.Call) and d.args and isinstance(d.args[0], ast.Constant):
-                caminho = str(d.args[0].value)
-                if caminho.startswith("/"):
+            if isinstance(d, ast.Call) and d.args:
+                caminho = _caminho_literal(d.args[0], constantes)
+                if caminho and caminho.startswith("/"):
                     rotas += [p for p in re.split(r"\{[^}]*\}", caminho) if len(p) > 3]
     return rotas
 
