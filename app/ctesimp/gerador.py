@@ -521,7 +521,10 @@ def validar_regras(dados: DadosCTeSimp) -> ChaveAcesso:
             raise ValueError(
                 f"{NT}, rejeição 836: CNPJ do responsável técnico inválido (PUT /v1/me/responsavel-tecnico)"
             )
-        if not (responsavel.fone.isdigit() and 7 <= len(responsavel.fone) <= 12):
+        if not (
+            (responsavel.fone.isascii() and responsavel.fone.isdigit())
+            and 7 <= len(responsavel.fone) <= 12
+        ):
             # O cadastro aceita o telefone da NF-e (6 a 14 dígitos); o `infRespTec` do CT-e só 7 a 12 (§3, item 226).
             raise ValueError(
                 f"{NT} §3, item 226: o telefone do responsável técnico no CT-e tem de 7 a 12 dígitos "

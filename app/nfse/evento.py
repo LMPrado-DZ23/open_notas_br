@@ -39,6 +39,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.core.erro_seguro import cnpj_recebido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from notasbr.cadastros import forma_cnpj
@@ -103,7 +104,7 @@ def _validar_chave_e_tipo(chave: str, tipo: str, versao: VersaoLeiaute) -> None:
         raise ErroDeEvento(
             f"chave fora do padrão do leiaute {regra.versao.value} (TSChaveNFSe): {regra.padrao_chave}"
         )
-    if not re.fullmatch(r"\d{6}", tipo):
+    if not re.fullmatch(r"[0-9]{6}", tipo):
         raise ErroDeEvento(f"tipo de evento deve ter 6 dígitos; recebeu {tipo!r}")
 
 
@@ -136,7 +137,7 @@ class PedidoCancelamento:
             raise ErroDeEvento("verAplic deve ter de 1 a 20 caracteres")
 
         if not forma_cnpj(self.cnpj_autor):
-            raise ErroDeEvento(f"CNPJAutor inválido: {self.cnpj_autor!r}")
+            raise ErroDeEvento(f"CNPJAutor inválido {cnpj_recebido(self.cnpj_autor)}")
 
         if self.c_motivo not in MOTIVOS_CANCELAMENTO:
             aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO))

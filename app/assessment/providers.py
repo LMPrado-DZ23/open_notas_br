@@ -83,7 +83,7 @@ def _digitos(semente: str, quantidade: int) -> str:
     duas vezes para a mesma apuração não pode produzir números diferentes.
     """
     resumo = hashlib.sha256(semente.encode("utf-8")).hexdigest()
-    digitos = "".join(c for c in resumo if c.isdigit()).ljust(quantidade, "0")
+    digitos = "".join(c for c in resumo if c.isascii() and c.isdigit()).ljust(quantidade, "0")
     return digitos[:quantidade]
 
 

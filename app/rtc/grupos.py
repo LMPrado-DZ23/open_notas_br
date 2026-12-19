@@ -47,8 +47,8 @@ class IbsMunIn(Estrito):
 
 
 class TribRegularIn(Estrito):
-    CSTReg: str = Field(pattern=r"^\d{3}$")
-    cClassTribReg: str = Field(pattern=r"^\d{6}$")
+    CSTReg: str = Field(pattern=r"^[0-9]{3}$")
+    cClassTribReg: str = Field(pattern=r"^[0-9]{6}$")
     pAliqEfetRegIBSUF_ppm: Ppm
     vTribRegIBSUF_cents: Centavos
     pAliqEfetRegIBSMun_ppm: Ppm

@@ -29,6 +29,7 @@ from app.nfe.recibo import (
     validar_pedido,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from lxml import etree
 from sqlalchemy import select
 
 RECIBO = "123456789012345"
@@ -662,3 +663,75 @@ class TestRota:
         assert resposta.status_code == 200
         assert resposta.json()["processado"] is True
         assert resposta.json()["autorizadas"] == 0
+
+    async def _pedir_com(self, cliente, tenant_pronto, app_teste, transporte):
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: transporte
+        try:
+            return await cliente.post(
+                f"/v1/nfe/recibos/{RECIBO}?uf=GO", headers=tenant_pronto["cabecalho"]
+            )
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+    async def test_soap_fault_e_recusa_definitiva_sem_corpo_bruto_e_sem_gravar(
+        self, cliente, tenant_pronto, app_teste, sessao_db
+    ) -> None:
+        """A SEFAZ responde com SOAP Fault: 502 `AUTORIZADOR_RECUSOU`, não retentável, uma chamada só, e o documento
+        fica como estava. O texto do Fault (que pode repetir o que foi enviado) não volta na resposta."""
+        from tests.test_nfe_transporte import TransporteFalso
+
+        tenant_uuid = uuid.UUID(tenant_pronto["tenant"]["id"])
+        documento = await _documento(sessao_db, tenant_uuid, chave=CHAVE)
+        await self._endpoint(sessao_db)
+        fault = (
+            b'<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">'
+            b"<soap12:Body><soap12:Fault><soap12:Code><soap12:Value>soap:Sender"
+            b"</soap12:Value></soap12:Code><soap12:Reason><soap12:Text>CPF 11144477735 sem cadastro"
+            b"</soap12:Text></soap12:Reason></soap12:Fault></soap12:Body></soap12:Envelope>"
+        )
+        transporte = TransporteFalso(fault)
+
+        resposta = await self._pedir_com(cliente, tenant_pronto, app_teste, transporte)
+
+        assert resposta.status_code == 502, resposta.text
+        corpo = resposta.json()
+        assert corpo["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert corpo["retryable"] is False
+        assert "SOAP Fault" in corpo["detail"] and "soap:Sender" in corpo["motivo"]
+        assert "11144477735" not in resposta.text and "sem cadastro" not in resposta.text
+        assert len(transporte.chamadas) == 1, "recusa definitiva não é repetida"
+        atualizado = await sessao_db.get(FiscalDocument, documento.id)
+        await sessao_db.refresh(atualizado)
+        assert (atualizado.codigo_status, atualizado.protocolo, atualizado.xml_autorizado) == (
+            "105",
+            None,
+            None,
+        )
+
+    async def test_5xx_do_autorizador_e_transitorio_e_pode_repetir(
+        self, cliente, tenant_pronto, app_teste, sessao_db
+    ) -> None:
+        from app.nfe.transporte import ErroTransporte
+
+        from tests.test_nfe_transporte import TransporteFalso
+
+        await self._endpoint(sessao_db)
+        resposta = await self._pedir_com(
+            cliente, tenant_pronto, app_teste, TransporteFalso(ErroTransporte("HTTP 503"))
+        )
+
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+
+
+@pytest.mark.parametrize("recibo", ["7", "1" * 15])
+def test_recibo_nos_limites_do_leiaute_e_aceito(recibo: str) -> None:
+    """`TRec`: de 1 a 15 dígitos, os dois extremos inclusive."""
+    raiz = etree.fromstring(montar_consReciNFe(recibo=recibo, ambiente="2"))
+    assert raiz.findtext("{*}nRec") == recibo
+
+
+def test_recibo_de_16_digitos_e_recusado_antes_da_rede() -> None:
+    with pytest.raises(ErroValidacaoNFe, match="1 a 15"):
+        montar_consReciNFe(recibo="1" * 16, ambiente="2")

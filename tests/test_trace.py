@@ -5,7 +5,7 @@ não confiável: nada dele vai cru para o log); a resposta devolve o `traceparen
 requisição, de qualquer módulo, carrega `trace_id`/`span_id`/`request_id`; o contexto não vaza entre
 requisições simultâneas nem depois da requisição ou da exceção.
 
-Não se prova (ADR 0003): spans por chamada externa, exportação OTLP e propagação até o worker.
+Spans e exportação OTLP têm teste próprio (`tests/test_rastreamento.py`). Não se prova (ADR 0003): propagação até o worker.
 """
 
 from __future__ import annotations

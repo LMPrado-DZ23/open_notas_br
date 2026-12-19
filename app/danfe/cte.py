@@ -182,7 +182,7 @@ def _documento(valor: str) -> str:
 
 
 def _data(valor: str) -> str:
-    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", valor)
+    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
     if not achado:
         return valor
     ano, mes, dia, hora, minuto = achado.groups()
@@ -336,7 +336,7 @@ RESPONSAVEL_FATURAMENTO = {"1": "1-Ferrovia de origem", "2": "2-Ferrovia de dest
 
 
 def _data_curta(valor: str) -> str:
-    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})", valor)
+    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})", valor)
     return f"{achado.group(3)}/{achado.group(2)}/{achado.group(1)}" if achado else valor
 
 

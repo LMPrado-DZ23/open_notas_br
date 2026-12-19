@@ -1,4 +1,4 @@
-"""O 422 de validação das rotas do BP-e, do TM e do TA não ecoa o CPF do passageiro (`PREFIXOS_COM_CPF_NO_CORPO`).
+"""O 422 de validação das rotas do BP-e, do TM e do TA não ecoa o CPF do passageiro (o 422 sai só com `loc`, `msg` e `type`).
 
 O `input` de cada erro do Pydantic é o corpo (ou o valor do campo): com o CPF do comprador ou do passageiro, ele voltaria
 em claro em `detail` e `errors`. Valores sintéticos.

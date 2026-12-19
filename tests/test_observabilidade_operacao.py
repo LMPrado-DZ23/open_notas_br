@@ -26,6 +26,7 @@ import re
 import pytest
 from app.core.logging import BIBLIOTECAS_QUE_VAZAM_DADO, FormatadorJSON, configurar_logging
 from app.core.metrics import FAIXAS_SEGUNDOS, ROTA_DESCONHECIDA, Registro, registro
+from app.db.session import obter_engine
 from app.main import MiddlewareRequisicao, criar_app
 from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -406,11 +407,26 @@ class TestLogSemPiiNaEmissao:
         achados = achados_de_pii(capturar_log.getvalue(), LITERAIS)
         assert {"cnpj", "cpf_literal", "nome_do_destinatario"} <= set(achados)
 
-    async def test_controle_negativo_log_do_sqlalchemy_em_info_reprova_a_varredura(
+    async def test_log_do_sqlalchemy_em_info_sai_sem_os_parametros(
         self, cliente, tenant_pronto, transporte_falso, capturar_log
     ) -> None:
-        """O outro vazamento: `sqlalchemy.engine` em INFO grava SQL **com os parâmetros** (XML inteiro)."""
+        """Mesmo que alguém ligue o log de SQL, o engine do app esconde os parâmetros (`hide_parameters`)."""
         logging.getLogger("sqlalchemy.engine.Engine").setLevel(logging.INFO)
+
+        await _emissao_sintetica_completa(cliente, tenant_pronto, transporte_falso)
+
+        saida = capturar_log.getvalue()
+        assert "INSERT INTO fiscal_documents" in saida, (
+            "o log de SQL precisa existir para a prova valer"
+        )
+        assert achados_de_pii(saida, LITERAIS) == []
+
+    async def test_controle_negativo_log_do_sqlalchemy_com_parametros_reprova_a_varredura(
+        self, cliente, tenant_pronto, transporte_falso, capturar_log
+    ) -> None:
+        """O outro vazamento: sem `hide_parameters`, `sqlalchemy.engine` em INFO grava o XML inteiro nos parâmetros."""
+        logging.getLogger("sqlalchemy.engine.Engine").setLevel(logging.INFO)
+        obter_engine().sync_engine.hide_parameters = False
 
         await _emissao_sintetica_completa(cliente, tenant_pronto, transporte_falso)
 

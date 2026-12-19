@@ -58,6 +58,7 @@ def test_ppm_fora_da_faixa_e_recusado():
 
 
 def test_conversao_de_unidades_sem_float():
+    # ONB-012: nome da tag do leiaute + sufixo de unidade (`pICMS_ppm`, `vICMS_cents`) traduzido sem float.
     convertido = converter(PedidoV2In.model_validate(pedido()), modelo_codigo="55")
     imposto = convertido.conteudo.det[0]["imposto"]
     icms = imposto["ICMS"]["ICMS00"]

@@ -266,7 +266,7 @@ class EmissaoIn(GruposNt009In):
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
     competencia: str | None = Field(
-        default=None, pattern=r"^\d{4}-\d{2}$", description="AAAA-MM; vazio usa a data atual"
+        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
     )
     tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
@@ -280,7 +280,7 @@ class EmissaoIn(GruposNt009In):
     ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
     municipio_ibge: str | None = Field(
         default=None,
-        pattern=r"^\d{7}$",
+        pattern=r"^[0-9]{7}$",
         description=(
             "Município de incidência (7 dígitos). Obrigatório quando o tenant tem "
             "configuração fiscal para mais de um município no mesmo ambiente: a nota "

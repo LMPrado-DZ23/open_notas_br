@@ -195,3 +195,30 @@ async def test_segredo_anterior_ilegivel_nao_derruba_a_entrega(
         select(WebhookDelivery).order_by(WebhookDelivery.created_at.desc())
     )
     assert entrega.status.value == "delivered"
+
+
+@pytest.mark.parametrize("sinal", [1, -1])
+def test_tolerancia_do_relogio_e_de_cinco_minutos_exatos(sinal: int) -> None:
+    """O prazo está no contrato do webhook: 300 s passam e 301 s não, para trás e para a frente, nos dois formatos."""
+    corpo, agora = b"{}", 1_800_000_000
+    segredo = standard.PREFIXO + "c2VncmVkby1kZS10ZXN0ZQ=="
+
+    def conferir(momento: int) -> None:
+        cabecalho = assinatura.cabecalhos(
+            b"s", corpo, evento="e", entrega_id="i", timestamp=momento
+        )
+        assinatura.verificar(b"s", corpo, cabecalho[assinatura.CABECALHO_ASSINATURA], agora=agora)
+
+    def conferir_padrao(momento: int) -> None:
+        assinada = standard.assinar(segredo, corpo, entrega_id="i", timestamp=momento)
+        standard.verificar(
+            segredo, corpo, entrega_id="i", timestamp=momento, assinatura=assinada, agora=agora
+        )
+
+    for chamada, erro in (
+        (conferir, assinatura.AssinaturaInvalida),
+        (conferir_padrao, standard.AssinaturaInvalida),
+    ):
+        chamada(agora + sinal * 300)
+        with pytest.raises(erro, match="replay"):
+            chamada(agora + sinal * 301)

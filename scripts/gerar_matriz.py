@@ -95,21 +95,8 @@ def _tabela_documento(documento: str) -> list[str]:
     return linhas
 
 
-def _tabela_antes_depois() -> list[str]:
-    linhas = [
-        "## 3. Antes → depois (por que a classificação mudou)",
-        "",
-        "| Capacidade | Antes (`ESTADO.md`) | Agora (três dimensões) |",
-        "|---|---|---|",
-    ]
-    for capacidade, antes, depois in matriz.ANTES_DEPOIS:
-        linhas.append(f"| {capacidade} | {antes} | {depois} |")
-    linhas.append("")
-    return linhas
-
-
 def _legenda() -> list[str]:
-    linhas = ["## 4. Legenda", ""]
+    linhas = ["## 3. Legenda", ""]
     for dimensao, rotulos in LEGENDA.items():
         linhas.append(f"**{dimensao}**")
         linhas.append("")
@@ -157,11 +144,10 @@ def render() -> str:
     ]
     for documento in (*DOCUMENTOS, *matriz.DOMINIOS_UNIVERSAIS):
         linhas.extend(_tabela_documento(documento))
-    linhas.extend(_tabela_antes_depois())
     linhas.extend(_legenda())
     linhas.extend(
         [
-            "## 5. O que esta matriz não prova",
+            "## 4. O que esta matriz não prova",
             "",
             "- **Não** prova que o autorizador aceita o documento: isso é `HOMOLOGATED`, com protocolo.",
             "- `TESTED_INTEGRATION` prova o pipeline contra o leiaute (respostas reais gravadas), não contra a SEFAZ.",

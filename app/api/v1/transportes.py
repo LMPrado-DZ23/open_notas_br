@@ -26,6 +26,7 @@ from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.erro_seguro import cnpj_recebido
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe, ibscbs_pedido
 from app.cte.gerador import DadosCTe
@@ -136,7 +137,7 @@ def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | Non
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
                 "o certificado ativo não pertence ao CNPJ do emitente: "
-                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_do_emitente or 'vazio'}"
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_recebido(cnpj_do_emitente)}"
             ),
             proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
         )

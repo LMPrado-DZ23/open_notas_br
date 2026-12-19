@@ -27,6 +27,7 @@ from typing import TypedDict
 
 from lxml import etree
 
+from app.core.erro_seguro import cnpj_recebido
 from app.core.schemas import raiz_schemas
 from app.core.xml_seguro import parser_endurecido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
@@ -356,13 +357,15 @@ def construir_evento(
     if ambiente not in ("1", "2"):
         raise ErroDeEventoCatalogo("tpAmb deve ser '1' ou '2'")
     if not forma_cnpj(cnpj_autor):
-        raise ErroDeEventoCatalogo(f"CNPJAutor inválido: {cnpj_autor!r}")
+        raise ErroDeEventoCatalogo(f"CNPJAutor inválido {cnpj_recebido(cnpj_autor)}")
     regra = perfil(versao)
     if not regra.chave_valida(chave):
         raise ErroDeEventoCatalogo(
             f"chave da NFS-e fora do padrão do leiaute {regra.versao.value}: {regra.padrao_chave}"
         )
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([-+]\d{2}:\d{2})", dh_evento):
+    if not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([-+][0-9]{2}:[0-9]{2})", dh_evento
+    ):
         raise ErroDeEventoCatalogo(
             "dhEvento deve ser AAAA-MM-DDTHH:MM:SS±HH:MM "
             "(o leiaute não aceita 'Z', apesar do tipo se chamar TSDateTimeUTC)"

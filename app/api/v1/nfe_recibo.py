@@ -101,7 +101,7 @@ async def consultar_recibo(
     ),
 ) -> ResultadoReciboOut:
     exigir_escopo_de_transmissao(tenant)
-    if not recibo.isdigit() or not (1 <= len(recibo) <= 15):
+    if not (recibo.isascii() and recibo.isdigit()) or not (1 <= len(recibo) <= 15):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="número do recibo deve ter de 1 a 15 dígitos",

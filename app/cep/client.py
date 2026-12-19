@@ -61,7 +61,7 @@ class Endereco:
 
 def normalizar(cep: str) -> str:
     """Aceita `01001-000`, `01001000` e ` 01001000 `; devolve 8 dígitos."""
-    digitos = re.sub(r"\D", "", str(cep or ""))
+    digitos = re.sub(r"[^0-9]", "", str(cep or ""))
     if len(digitos) != 8:
         raise CepInvalido(f"CEP deve ter 8 dígitos; recebeu {cep!r}")
     return digitos

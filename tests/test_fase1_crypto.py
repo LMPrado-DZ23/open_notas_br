@@ -82,3 +82,21 @@ class TestAad:
     def test_aad_por_tenant_e_distinto(self) -> None:
         assert aad_do_tenant("a") != aad_do_tenant("b")
         assert aad_do_tenant("a") == b"tenant:a"
+
+
+def test_vault_usa_a_chave_da_configuracao_recebida() -> None:
+    """Quem passa a configuração espera a chave dela, não a do processo: com outra chave o envelope não abre."""
+    import base64
+
+    from app.core import vault
+    from app.core.config import Settings
+
+    def conf(byte: bytes) -> Settings:
+        chave = base64.b64encode(byte * 32).decode()
+        return Settings(environment="staging", nfse_adapter="mock", master_encryption_key=chave)
+
+    selado = vault.selar(b"segredo", aad=b"t", settings=conf(b"a"))
+    assert vault.abrir(selado, aad=b"t", settings=conf(b"a")) == b"segredo"
+    for outra in (conf(b"b"), None):
+        with pytest.raises(ErroDeCriptografia):
+            vault.abrir(selado, aad=b"t", settings=outra)

@@ -264,7 +264,7 @@ class NotaFiscal:
                 raise ErroDeNFe(f"item {indice}: desconto não pode ser negativo")
             if item.desconto > item.valor_total:
                 raise ErroDeNFe(f"item {indice}: desconto maior que o valor do item")
-            if not re.fullmatch(r"\d{8}", item.ncm):
+            if not re.fullmatch(r"[0-9]{8}", item.ncm):
                 raise ErroDeNFe(f"item {indice}: NCM deve ter 8 dígitos")
             if self.validar_ncm:
                 from app.tax import ncm as tabela_ncm
@@ -273,7 +273,7 @@ class NotaFiscal:
                     raise ErroDeNFe(
                         f"item {indice}: NCM inexistente na tabela oficial ({item.ncm})"
                     )
-            if not re.fullmatch(r"\d{4}", item.cfop):
+            if not re.fullmatch(r"[0-9]{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
 
     def _validar_emitente_cpf(self) -> None:
@@ -349,8 +349,10 @@ class NotaFiscal:
                     "CPF do destinatário (destinatario.documento) com dígito verificador inválido"
                 )
         elif not cnpj_valido(destinatario.documento):
+            # Sem o valor: um CPF com pontuação também tem 14 posições e cai neste ramo.
             raise ErroDeNFe(
-                f"CNPJ do destinatário com dígito verificador inválido: {destinatario.documento}"
+                "CNPJ do destinatário com dígito verificador inválido "
+                f"(recebido com {len(destinatario.documento)} posições)"
             )
 
 

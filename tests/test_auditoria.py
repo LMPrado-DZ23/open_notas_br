@@ -40,6 +40,28 @@ class TestImutabilidade:
         await sessao_db.rollback()
         assert "append-only" in str(erro.value)
 
+    async def test_consumidor_informado_vale_sobre_o_da_requisicao(
+        self, sessao_db, tenant_id
+    ) -> None:
+        """Quem grava em nome de outro (lote, exportação) informa o consumidor; o do contexto só cobre a falta."""
+        from app.consumidores import contexto
+        from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID, Consumidor
+
+        outro = Consumidor(slug="outro-consumidor", nome="Outro")
+        sessao_db.add(outro)
+        await sessao_db.flush()
+        campos = {
+            "acao": "teste.autor",
+            "recurso_tipo": "teste",
+            "ator": "a",
+            "tenant_id": tenant_id,
+        }
+        with contexto.usando(CONSUMIDOR_PADRAO_ID, tenant_id):
+            explicito = await auditoria.registrar(sessao_db, consumidor_id=outro.id, **campos)
+            do_contexto = await auditoria.registrar(sessao_db, **campos)
+        assert explicito.consumidor_id == outro.id
+        assert do_contexto.consumidor_id == CONSUMIDOR_PADRAO_ID
+
     async def test_delete_e_recusado_pelo_banco(self, sessao_db) -> None:
         evento = await auditoria.registrar(
             sessao_db,

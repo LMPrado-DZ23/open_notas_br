@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.erro_seguro import descrever_erro
 from app.worker import dlq as dlq_service
 
 #: Exceções que justificam nova tentativa.
@@ -46,7 +47,7 @@ class ResultadoTarefa:
 
 
 def _descrever(exc: BaseException) -> str:
-    return f"{type(exc).__name__}: {exc}"
+    return descrever_erro(exc)
 
 
 async def executar_com_dlq[T](

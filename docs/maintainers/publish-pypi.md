@@ -54,7 +54,8 @@ gh variable set PYPI_ENVIRONMENT       --body pypi
 gh variable set PYPI_REPOSITORY_URL    --body https://upload.pypi.org/legacy/
 ```
 
-O job usa `permissions: id-token: write` e `pypa/gh-action-pypi-publish@release/v1`: **nenhum token é
+O job usa `permissions: id-token: write` e `pypa/gh-action-pypi-publish`, fixada pelo SHA do commit (v1.14.3, ramo `release/v1`; o Dependabot propõe
+a troca): **nenhum token é
 criado**. O `environment` pausa no reviewer configurado (hoje `LMPrado-DZ23`), então nada publica sem
 aprovação.
 

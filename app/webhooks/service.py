@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores.service import vinculo_vigente
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
+from app.core.erro_seguro import descrever_erro
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import StatusWebhook
@@ -838,7 +839,7 @@ async def processar_pendentes(
             # de todo mundo. O registro fica com o motivo e o laço continua.
             logger.exception("webhook_entrega_inesperada", extra={"entrega_id": str(entrega.id)})
             entrega.status = StatusWebhook.FALHOU
-            entrega.ultimo_erro = f"erro inesperado: {type(exc).__name__}: {str(exc)[:300]}"
+            entrega.ultimo_erro = f"erro inesperado: {descrever_erro(exc)}"
         await sessao.commit()
         if entrega.status == StatusWebhook.ENTREGUE:
             contagem["entregues"] += 1

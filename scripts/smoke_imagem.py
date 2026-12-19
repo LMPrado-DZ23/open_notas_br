@@ -68,6 +68,9 @@ class Config:
     host_do_banco: str | None = None
     porta: int = PORTA_DA_API
     espera_s: float = 180.0
+    #: Teto de cada chamada HTTP. A arm64 sob QEMU é lenta: a primeira chamada a `/metrics` passou dos 10 s no #238.
+    #: Chamada que estoura é repetida até `espera_s`; o teto por chamada só evita prender o smoke num socket mudo.
+    timeout_http_s: float = 30.0
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -175,14 +178,91 @@ def _docker(argumentos: Sequence[str], *, tolerar: bool = False) -> str:
     return resultado.stdout
 
 
-def _http(url: str) -> tuple[int, dict[str, str], str]:
+@dataclass(frozen=True)
+class RespostaHttp:
+    """Status, cabeçalhos e corpo; sem resposta, `status` 0 e `falha` diz por quê (tempo esgotado ou conexão)."""
+
+    status: int
+    cabecalhos: dict[str, str]
+    corpo: str
+    falha: str = ""
+
+    def descrever(self) -> str:
+        return self.falha or f"respondeu HTTP {self.status}"
+
+
+def _pedir(url: str, *, timeout_s: float = 10.0) -> RespostaHttp:
     try:
-        with urllib.request.urlopen(url, timeout=10) as resposta:  # nosec B310 - URL do loopback, esquema fixo
-            return resposta.status, dict(resposta.headers), resposta.read().decode("utf-8")
+        with urllib.request.urlopen(url, timeout=timeout_s) as resposta:  # nosec B310 - URL do loopback, esquema fixo
+            return RespostaHttp(
+                resposta.status, dict(resposta.headers), resposta.read().decode("utf-8")
+            )
     except urllib.error.HTTPError as erro:
-        return erro.code, dict(erro.headers), erro.read().decode("utf-8")
-    except (urllib.error.URLError, OSError):
-        return 0, {}, ""
+        return RespostaHttp(erro.code, dict(erro.headers), erro.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError) as erro:
+        motivo = getattr(erro, "reason", erro)
+        if isinstance(erro, TimeoutError) or isinstance(motivo, TimeoutError):
+            return RespostaHttp(0, {}, "", f"tempo esgotado ({timeout_s:g}s por chamada)")
+        return RespostaHttp(0, {}, "", f"sem resposta ({type(motivo).__name__})")
+
+
+def _http(url: str, *, timeout_s: float = 10.0) -> tuple[int, dict[str, str], str]:
+    resposta = _pedir(url, timeout_s=timeout_s)
+    return resposta.status, resposta.cabecalhos, resposta.corpo
+
+
+def aguardar_resposta(
+    url: str,
+    conferir: Callable[[RespostaHttp], list[str]],
+    *,
+    limite_s: float,
+    timeout_s: float,
+    intervalo_s: float = 1.0,
+) -> tuple[RespostaHttp, list[str]]:
+    """Pede `url` até `conferir` não achar nada ou o prazo acabar; devolve a última resposta e o que faltou nela.
+
+    Uma chamada lenta (QEMU) ou um 503 de quem ainda está subindo não reprova sozinho: reprova o que continua
+    errado no fim do prazo, com o motivo (tempo esgotado, HTTP N ou a série que falta).
+    """
+    resposta = RespostaHttp(0, {}, "", "nenhuma chamada feita")
+    erros = ["nenhuma chamada feita"]
+
+    def tentar() -> bool:
+        nonlocal resposta, erros
+        resposta = _pedir(url, timeout_s=timeout_s)
+        erros = conferir(resposta)
+        return not erros
+
+    esperar(tentar, limite_s=limite_s, intervalo_s=intervalo_s)
+    return resposta, erros
+
+
+def conferir_metricas(resposta: RespostaHttp) -> list[str]:
+    """`/metrics` com 200 e as séries exigidas; sem 200, o motivo (tempo esgotado ou o status)."""
+    if resposta.status != 200:
+        return [f"/metrics {resposta.descrever()}"]
+    return erros_das_metricas(resposta.corpo)
+
+
+def conferir_health(resposta: RespostaHttp) -> list[str]:
+    if resposta.status == 0:
+        return [f"/health {resposta.descrever()}"]
+    try:
+        corpo = json.loads(resposta.corpo or "{}")
+    except json.JSONDecodeError:
+        corpo = None
+    if not isinstance(corpo, dict):
+        return [f"/health respondeu {resposta.status} sem JSON"]
+    return erros_do_health(resposta.status, corpo)
+
+
+def conferir_versao(resposta: RespostaHttp) -> list[str]:
+    if resposta.status != 200:
+        return [f"/version {resposta.descrever()}"]
+    try:
+        return [] if json.loads(resposta.corpo).get("versao") else ["/version sem o campo versao"]
+    except (json.JSONDecodeError, AttributeError):
+        return ["/version sem JSON"]
 
 
 def _passo(nome: str, detalhe: str, relatorio: list[dict[str, str]]) -> None:
@@ -272,20 +352,23 @@ def rodar(config: Config) -> list[dict[str, str]]:
         _docker(comando_run(config, banco_url=banco_url, argumentos=[], nome=nome_api))
         base_url = f"http://127.0.0.1:{config.porta}"
         if not esperar(
-            lambda: _http(f"{base_url}/health/live")[0] == 200, limite_s=config.espera_s
+            lambda: _http(f"{base_url}/health/live", timeout_s=config.timeout_http_s)[0] == 200,
+            limite_s=config.espera_s,
         ):
             logs = _docker(["docker", "logs", "--tail", "40", nome_api], tolerar=True)
             raise FalhaDoSmoke(
                 f"/health/live não respondeu em {config.espera_s:.0f}s. Logs:\n{logs}"
             )
-        status, cabecalhos, corpo = _http(f"{base_url}/health")
-        erros = erros_do_health(status, json.loads(corpo or "{}"))
+        prazo = {"limite_s": config.espera_s, "timeout_s": config.timeout_http_s}
+        health, erros = aguardar_resposta(f"{base_url}/health", conferir_health, **prazo)
         if erros:
             raise FalhaDoSmoke("; ".join(erros))
-        versao = json.loads(_http(f"{base_url}/version")[2])["versao"]
-        status_m, _, metricas = _http(f"{base_url}/metrics")
-        erros = erros_das_metricas(metricas) + ([] if status_m == 200 else [f"/metrics {status_m}"])
-        if not any(chave.lower() == "x-request-id" for chave in cabecalhos):
+        resposta_versao, erros = aguardar_resposta(f"{base_url}/version", conferir_versao, **prazo)
+        if erros:
+            raise FalhaDoSmoke("; ".join(erros))
+        versao = json.loads(resposta_versao.corpo)["versao"]
+        _, erros = aguardar_resposta(f"{base_url}/metrics", conferir_metricas, **prazo)
+        if not any(chave.lower() == "x-request-id" for chave in health.cabecalhos):
             erros.append("a resposta não traz X-Request-ID")
         if erros:
             raise FalhaDoSmoke("; ".join(erros))
@@ -329,7 +412,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--host-do-banco", default=None, help="host do banco visto pelo contêiner")
     parser.add_argument("--porta", type=int, default=PORTA_DA_API)
     parser.add_argument(
-        "--espera", type=float, default=180.0, help="segundos até /health/live responder"
+        "--espera",
+        type=float,
+        default=180.0,
+        help="segundos até /health/live responder (e prazo de /health, /version e /metrics)",
+    )
+    parser.add_argument(
+        "--timeout-http",
+        type=float,
+        default=30.0,
+        help="teto de cada chamada HTTP, repetida até --espera",
     )
     argumentos = parser.parse_args(argv)
     config = Config(
@@ -341,6 +433,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         host_do_banco=argumentos.host_do_banco,
         porta=argumentos.porta,
         espera_s=argumentos.espera,
+        timeout_http_s=argumentos.timeout_http,
     )
     try:
         relatorio = rodar(config)

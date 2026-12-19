@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.erro_seguro import cnpj_recebido
 from app.db.models.numeracao import NumeracaoIdentidade
 
 #: `TNF` dos leiautes: `[1-9]{1}[0-9]{0,8}`.
@@ -60,7 +61,7 @@ async def reservar(
     if numero is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"a série {serie} do CNPJ {cnpj} usou os {NUMERO_MAXIMO} números do leiaute: use outra série",
+            detalhe=f"a série {serie} do CNPJ {cnpj_recebido(cnpj)} usou os {NUMERO_MAXIMO} números do leiaute: use outra série",
         )
     return int(numero)
 

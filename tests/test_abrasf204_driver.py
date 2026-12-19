@@ -441,7 +441,8 @@ class TestCredencialNuncaVaza:
         resultado = await self._driver_com_credencial(
             TransporteFalso(fault), certificado
         ).gerar_nfse(rps_exemplo())
-        assert resultado.mensagem == "SOAP Fault do provedor: senha *** invalida"
+        assert resultado.mensagem == "SOAP Fault do provedor (sem código)"
+        assert SENHA_WS not in resultado.mensagem and "invalida" not in resultado.mensagem
 
     async def test_erro_local_mascarado(self, certificado) -> None:
         # Segredo digitado (por engano) num campo: o erro do XSD cita o valor, e a mensagem o mascara.

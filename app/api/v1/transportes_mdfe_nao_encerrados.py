@@ -30,6 +30,7 @@ from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import Cnpj, cnpj_do_leiaute_numerico
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
@@ -90,7 +91,7 @@ async def interessado_do_certificado(
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"o CNPJ consultado ({interessado}) não tem a base do certificado ativo ({do_certificado}); "
+                f"o CNPJ consultado {cnpj_recebido(interessado)} não tem a base do certificado ativo ({do_certificado}); "
                 "o autorizador recusaria com 213 (MDF-e) ou 491 (distribuição DF-e)"
             ),
         )
@@ -179,7 +180,11 @@ async def consultar_nao_encerrados(
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Repetir o mesmo pedido daria a mesma recusa.
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_RECUSOU, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou o pedido (SOAP Fault)",
+            motivo=str(exc),
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
 

@@ -51,17 +51,11 @@ from app.mdfe import validar as validar_mdfe
 from app.mdfe.consulta import consultar_status as consultar_status_mdfe
 from app.mdfe.gerador import Descarga
 from app.mdfe.gerador import gerar as gerar_mdfe
-from app.nfe.autorizacao import (
-    ErroDeAutorizacao,
-    ResultadoAutorizacao,
-    consultar_recibo,
-)
 from app.nfe.base import ErroDeNFe
 from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
-from app.nfe.retorno import CSTAT_AUTORIZADA, Protocolo, Retorno, Situacao, ler
 from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, extrair_falha
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteHTTP
+from app.nfe.transporte import RespostaSefaz, TransporteHTTP
 from app.nfse.constants import LEIAUTE_ANTERIOR, LEIAUTE_NT009, leiaute
 from app.nfse.credenciais import segredo
 from app.nfse.drivers_factory import MunicipioParaDriver, criar_driver
@@ -301,64 +295,6 @@ class TestLoteENFe:
         with pytest.raises(ErroDeNFe, match="não é XML válido"):
             montar_enviNFe([b"<NFe>"])
 
-    def test_retorno_sem_cstat_nem_protocolo_e_indefinido(self) -> None:
-        # Sem informação, a situação é `indefinida` — nunca "autorizada" por omissão.
-        retorno = ler(f'<retEnviNFe xmlns="{NS_NFE}" versao="4.00"/>'.encode())
-
-        assert retorno.situacao is Situacao.INDEFINIDA
-        assert retorno.autorizada is False
-
-
-class TestLeituraDoRetorno:
-    def test_protocolo_e_none_quando_nenhuma_nota_foi_autorizada(self) -> None:
-        protocolo = Protocolo(
-            chave="1" * 44,
-            cstat="110",
-            xmotivo="Denegada",
-            numero_protocolo=None,
-            data_recebimento=None,
-        )
-        retorno = Retorno(cstat="104", xmotivo="Lote processado", protocolos=(protocolo,))
-        resultado = ResultadoAutorizacao(situacao=retorno.situacao, retorno=retorno)
-
-        assert resultado.situacao is Situacao.DENEGADA
-        assert resultado.protocolo is None
-        assert resultado.autorizada is False
-
-    def test_retorno_autorizado_tem_protocolo(self) -> None:
-        xml = (
-            f'<retEnviNFe xmlns="{NS_NFE}"><cStat>104</cStat>'
-            f"<protNFe><infProt><chNFe>{'1' * 44}</chNFe>"
-            f"<cStat>{CSTAT_AUTORIZADA}</cStat><xMotivo>Autorizado</xMotivo>"
-            "</infProt></protNFe></retEnviNFe>"
-        ).encode()
-
-        retorno = ler(xml)
-
-        assert retorno.situacao is Situacao.AUTORIZADA
-        assert retorno.autorizada is True
-        assert retorno.protocolos[0].chave == "1" * 44
-
-
-_RESPOSTA_FAULT = (
-    b'<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">'
-    b"<soap12:Body><soap12:Fault><soap12:Code><soap12:Value>soap:Sender"
-    b"</soap12:Value></soap12:Code><soap12:Reason><soap12:Text>schema invalido"
-    b"</soap12:Text></soap12:Reason></soap12:Fault></soap12:Body></soap12:Envelope>"
-)
-
-
-class TestConsultarRecibo:
-    async def test_fault_na_consulta_vira_erro_de_autorizacao(self) -> None:
-        cliente = ClienteSefaz(_TransporteFalso(_RESPOSTA_FAULT))
-
-        with pytest.raises(ErroDeAutorizacao, match="recusou a consulta"):
-            await consultar_recibo(
-                cliente,
-                url="https://homologacao.sefaz.example/nfe/recibo",
-                xml_consulta=b"<consReciNFe/>",
-            )
-
 
 class TestEnvelopeSOAP:
     def test_resposta_que_nao_e_xml_recusa(self) -> None:
@@ -475,20 +411,6 @@ class TestGeradorDoCTe:
         endereco_xml(raiz, "enderEmit", replace(dados_cte().emitente.endereco, cep=None))
 
         assert raiz.find("{*}enderEmit/{*}CEP") is None
-
-
-class _TransporteFalso:
-    """Transporte SOAP falso: devolve bytes ou levanta, sem rede."""
-
-    def __init__(self, resposta: bytes | Exception) -> None:
-        self._resposta = resposta
-        self.chamadas: list[dict] = []
-
-    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        self.chamadas.append({"url": url, "corpo": corpo, "timeout_s": timeout_s})
-        if isinstance(self._resposta, Exception):
-            raise self._resposta
-        return self._resposta
 
 
 class _ClienteSefazFalso:

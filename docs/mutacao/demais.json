@@ -1,0 +1,562 @@
+{
+ "modulos_no_sorteio": 345,
+ "mutantes_no_sorteio": 20279,
+ "modulos_sorteados": 109,
+ "total": 150,
+ "mortos": 104,
+ "taxa": 0.6933333333333334,
+ "intervalo_95": [
+  0.615,
+  0.762
+ ],
+ "meta": 0.6,
+ "sobreviventes": [
+  {
+   "modulo": "app.api.v1.emissoes",
+   "indice": 95,
+   "linha": 656,
+   "troca": "15 -> 16",
+   "testes": [
+    "tests/test_emissoes_ramos.py",
+    "tests/test_nfse_substituicao_nacional.py",
+    "tests/test_nfse_substituicao_municipal.py",
+    "tests/test_nfse_emissao_municipal.py",
+    "tests/test_eventos_rota.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v1.nfce_substituicao",
+   "indice": 8,
+   "linha": 185,
+   "troca": "return x -> return None",
+   "testes": [
+    "tests/test_cliente_python_cobertura.py",
+    "tests/test_cliente_typescript.py",
+    "tests/test_nfce_regularizacao.py",
+    "tests/test_nfce_emitir_rota.py",
+    "tests/test_consumidores_vinculo.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v1.nfce_substituicao",
+   "indice": 40,
+   "linha": 221,
+   "troca": "10 -> 11",
+   "testes": [
+    "tests/test_cliente_python_cobertura.py",
+    "tests/test_cliente_typescript.py",
+    "tests/test_nfce_regularizacao.py",
+    "tests/test_nfce_emitir_rota.py",
+    "tests/test_consumidores_vinculo.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v1.nfe_documentos",
+   "indice": 25,
+   "linha": 115,
+   "troca": "1 -> 2",
+   "testes": [
+    "tests/test_contrato_v2.py",
+    "tests/test_contrato_v2_reconsulta.py",
+    "tests/test_transporte_mtls.py",
+    "tests/test_cliente_python_cobertura.py",
+    "tests/test_cliente_typescript.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v1.nfe_emissao",
+   "indice": 120,
+   "linha": 254,
+   "troca": "0 -> 1",
+   "testes": [
+    "tests/test_transporte_mtls.py",
+    "tests/test_nfe_emitir_rota.py",
+    "tests/test_cliente_python_cobertura.py",
+    "tests/test_contrato_v2.py",
+    "tests/test_cliente_typescript.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v1.responsavel_tecnico",
+   "indice": 39,
+   "linha": 281,
+   "troca": "Eq -> NotEq",
+   "testes": [
+    "tests/test_responsavel_tecnico.py"
+   ]
+  },
+  {
+   "modulo": "app.api.v2.documentos",
+   "indice": 47,
+   "linha": 916,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_contrato_v2.py",
+    "tests/test_contrato_v2_reconsulta.py",
+    "tests/test_consumidores_vinculo.py",
+    "tests/test_reconciliacao_corrida.py",
+    "tests/test_contrato_v2_pdf.py"
+   ]
+  },
+  {
+   "modulo": "app.batches.csv",
+   "indice": 39,
+   "linha": 101,
+   "troca": "In -> NotIn",
+   "testes": [
+    "tests/test_lotes.py",
+    "tests/test_lote_cruzado.py",
+    "tests/test_batches_service.py",
+    "tests/test_correcoes_csv_cep.py",
+    "tests/test_lote_parcial.py"
+   ]
+  },
+  {
+   "modulo": "app.consumidores.schemas",
+   "indice": 11,
+   "linha": 193,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_consumidores.py",
+    "tests/test_consumidores_vinculo.py",
+    "tests/test_consumidores_isolamento.py",
+    "tests/test_admin_producao.py",
+    "tests/test_consumidores_webhook.py"
+   ]
+  },
+  {
+   "modulo": "app.contingencia.nfce_epec",
+   "indice": 54,
+   "linha": 226,
+   "troca": "Or -> And",
+   "testes": [
+    "tests/test_nfce_epec_sp.py"
+   ]
+  },
+  {
+   "modulo": "app.contingencia.regularizacao_nfce",
+   "indice": 86,
+   "linha": 270,
+   "troca": "Add -> Sub",
+   "testes": [
+    "tests/test_producao_trava.py",
+    "tests/test_nfce_regularizacao_worker.py"
+   ]
+  },
+  {
+   "modulo": "app.core.errors",
+   "indice": 14,
+   "linha": 81,
+   "troca": "False -> True",
+   "testes": [
+    "tests/test_emissoes_ramos.py",
+    "tests/test_servicos_ramos.py",
+    "tests/test_errors_rfc7807.py",
+    "tests/test_nfse_drivers.py"
+   ]
+  },
+  {
+   "modulo": "app.core.middleware_ratelimit",
+   "indice": 34,
+   "linha": 72,
+   "troca": "503 -> 504",
+   "testes": [
+    "tests/test_middleware_ratelimit.py",
+    "tests/test_ratelimit_fail_closed.py"
+   ]
+  },
+  {
+   "modulo": "app.cte.comum",
+   "indice": 114,
+   "linha": 400,
+   "troca": "True -> False",
+   "testes": [
+    "tests/test_cte_conteudo.py",
+    "tests/test_cte_gerador.py",
+    "tests/test_cofre_geradores_ramos.py",
+    "tests/test_ctesimp_gerador.py"
+   ]
+  },
+  {
+   "modulo": "app.cte.evento_prestacao",
+   "indice": 6,
+   "linha": 125,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_cliente_typescript.py",
+    "tests/test_cliente_python_cobertura.py",
+    "tests/test_consumidores_vinculo.py",
+    "tests/test_producao_trava.py",
+    "tests/test_cte_ambiente_inventario.py"
+   ]
+  },
+  {
+   "modulo": "app.cte.eventos_prestacao",
+   "indice": 163,
+   "linha": 118,
+   "troca": "False -> True",
+   "testes": [
+    "tests/test_cte_eventos_prestacao.py",
+    "tests/test_cte_eventos_prestacao_rotas.py"
+   ]
+  },
+  {
+   "modulo": "app.cte.pedido_comum",
+   "indice": 15,
+   "linha": 51,
+   "troca": "60 -> 61",
+   "testes": [
+    "tests/test_cte_ambiente_inventario.py",
+    "tests/test_transporte_autorizacao.py",
+    "tests/test_transporte_schemas.py",
+    "tests/test_cte_conteudo.py",
+    "tests/test_cte_modais.py"
+   ]
+  },
+  {
+   "modulo": "app.cte.schemas",
+   "indice": 135,
+   "linha": 521,
+   "troca": "30 -> 31",
+   "testes": [
+    "tests/test_cte_ambiente_inventario.py",
+    "tests/test_transporte_autorizacao.py",
+    "tests/test_transporte_schemas.py",
+    "tests/test_cte_conteudo.py",
+    "tests/test_cte_modais.py"
+   ]
+  },
+  {
+   "modulo": "app.cteos.schemas",
+   "indice": 37,
+   "linha": 115,
+   "troca": "3 -> 4",
+   "testes": [
+    "tests/test_cteos_schemas.py"
+   ]
+  },
+  {
+   "modulo": "app.ctesimp.gerador",
+   "indice": 214,
+   "linha": 537,
+   "troca": "And -> Or",
+   "testes": [
+    "tests/test_ctesimp_gerador.py",
+    "tests/test_ctesimp_pedido_dacte.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.cte",
+   "indice": 46,
+   "linha": 271,
+   "troca": "return x -> return None",
+   "testes": [
+    "tests/test_cte_conteudo.py",
+    "tests/test_cte_modais.py",
+    "tests/test_cte_emissao_integracao.py",
+    "tests/test_cte_gerador.py",
+    "tests/test_danfe_ramos.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.cte",
+   "indice": 57,
+   "linha": 608,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_cte_conteudo.py",
+    "tests/test_cte_modais.py",
+    "tests/test_cte_emissao_integracao.py",
+    "tests/test_cte_gerador.py",
+    "tests/test_danfe_ramos.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.cteos",
+   "indice": 24,
+   "linha": 136,
+   "troca": "Eq -> NotEq",
+   "testes": [
+    "tests/test_danfe_ramos.py",
+    "tests/test_danfe.py",
+    "tests/test_ramos_danfe.py",
+    "tests/test_pdf_deterministico.py",
+    "tests/test_ctesimp_pedido_dacte.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.etiquetas",
+   "indice": 10,
+   "linha": 135,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_danfe_a4_etiquetas.py",
+    "tests/test_ramos_danfe.py",
+    "tests/test_danfe_ramos.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.etiquetas",
+   "indice": 212,
+   "linha": 344,
+   "troca": "Mult -> Div",
+   "testes": [
+    "tests/test_danfe_a4_etiquetas.py",
+    "tests/test_ramos_danfe.py",
+    "tests/test_danfe_ramos.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.nfce",
+   "indice": 162,
+   "linha": 408,
+   "troca": "2 -> 3",
+   "testes": [
+    "tests/test_cupom_dacte.py",
+    "tests/test_danfe_ramos.py",
+    "tests/test_ramos_danfe.py"
+   ]
+  },
+  {
+   "modulo": "app.danfe.nfe",
+   "indice": 65,
+   "linha": 245,
+   "troca": "5 -> 6",
+   "testes": [
+    "tests/test_danfe_ramos.py",
+    "tests/test_danfe.py",
+    "tests/test_ramos_danfe.py",
+    "tests/test_pdf_deterministico.py",
+    "tests/test_ctesimp_pedido_dacte.py"
+   ]
+  },
+  {
+   "modulo": "app.danfse.render",
+   "indice": 53,
+   "linha": 325,
+   "troca": "False -> True",
+   "testes": [
+    "tests/test_cofre_geradores_ramos.py",
+    "tests/test_danfse.py",
+    "tests/test_danfse_oraculo_oficial.py",
+    "tests/test_nfse_leiaute_102.py",
+    "tests/test_ramos_fiscal_app.py"
+   ]
+  },
+  {
+   "modulo": "app.danfse.render",
+   "indice": 241,
+   "linha": 319,
+   "troca": "2 -> 3",
+   "testes": [
+    "tests/test_cofre_geradores_ramos.py",
+    "tests/test_danfse.py",
+    "tests/test_danfse_oraculo_oficial.py",
+    "tests/test_nfse_leiaute_102.py",
+    "tests/test_ramos_fiscal_app.py"
+   ]
+  },
+  {
+   "modulo": "app.exportacao.processamento",
+   "indice": 127,
+   "linha": 924,
+   "troca": "return x -> return None",
+   "testes": [
+    "tests/test_exportacao_fila.py",
+    "tests/test_exportacao_delegacao.py"
+   ]
+  },
+  {
+   "modulo": "app.mdfe.evento",
+   "indice": 69,
+   "linha": 101,
+   "troca": "True -> False",
+   "testes": [
+    "tests/test_mdfe_evento_rotas.py",
+    "tests/test_transporte_transmissao.py",
+    "tests/test_mdfe_evento.py"
+   ]
+  },
+  {
+   "modulo": "app.nfe.inutilizacao_servico",
+   "indice": 19,
+   "linha": 97,
+   "troca": "False -> True",
+   "testes": [
+    "tests/test_inutilizacao_corrida.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.constants",
+   "indice": 17,
+   "linha": 214,
+   "troca": "return x -> return None",
+   "testes": [
+    "tests/test_leiaute_nt009_guard.py",
+    "tests/test_nfse_leiaute_102.py",
+    "tests/test_nfse_substituicao_regras.py",
+    "tests/test_adapter_descodificacao.py",
+    "tests/test_assertivas_fiscais.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.dps",
+   "indice": 193,
+   "linha": 817,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_nfse_substituicao_regras.py",
+    "tests/test_dps_validacao.py",
+    "tests/test_nfse_emissao_municipal_contraprova.py",
+    "tests/test_schema_dps.py",
+    "tests/test_assertivas_fiscais.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.dps",
+   "indice": 326,
+   "linha": 769,
+   "troca": "And -> Or",
+   "testes": [
+    "tests/test_nfse_substituicao_regras.py",
+    "tests/test_dps_validacao.py",
+    "tests/test_nfse_emissao_municipal_contraprova.py",
+    "tests/test_schema_dps.py",
+    "tests/test_assertivas_fiscais.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.drivers_abrasf",
+   "indice": 40,
+   "linha": 217,
+   "troca": "return x -> return None",
+   "testes": [
+    "tests/test_xml_seguro.py",
+    "tests/test_correcoes_fiscais.py",
+    "tests/test_ultimos_ramos.py",
+    "tests/test_envelope_abrasf.py",
+    "tests/test_nfse_driver_assinatura.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.emissao_municipal",
+   "indice": 48,
+   "linha": 879,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_nfse_emissao_municipal_contraprova.py",
+    "tests/test_preflight.py",
+    "tests/test_nfse_substituicao_102.py",
+    "tests/test_nfse_substituicao_nacional.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.eventos",
+   "indice": 42,
+   "linha": 206,
+   "troca": "20000 -> 20001",
+   "testes": [
+    "tests/test_eventos_rota.py",
+    "tests/test_nfse_leiaute_102_servico.py",
+    "tests/test_eventos_service.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.servico",
+   "indice": 87,
+   "linha": 824,
+   "troca": "Is -> IsNot",
+   "testes": [
+    "tests/test_nfse_servico.py",
+    "tests/test_nfse_servico_ramos.py",
+    "tests/test_nfse_leiaute_102_servico.py",
+    "tests/test_producao_trava.py",
+    "tests/test_nfse_emissao_municipal.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.servico",
+   "indice": 99,
+   "linha": 1038,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_nfse_servico.py",
+    "tests/test_nfse_servico_ramos.py",
+    "tests/test_nfse_leiaute_102_servico.py",
+    "tests/test_producao_trava.py",
+    "tests/test_nfse_emissao_municipal.py"
+   ]
+  },
+  {
+   "modulo": "app.nfse.substituicao",
+   "indice": 144,
+   "linha": 347,
+   "troca": "Gt -> GtE",
+   "testes": [
+    "tests/test_nfse_substituicao_nacional.py",
+    "tests/test_nfse_substituicao_102.py",
+    "tests/test_nfse_producao_habilitada.py",
+    "tests/test_nfse_substituicao_regras.py",
+    "tests/test_producao_trava.py"
+   ]
+  },
+  {
+   "modulo": "app.recebidos.conteudo",
+   "indice": 15,
+   "linha": 25,
+   "troca": "False -> True",
+   "testes": [
+    "tests/test_recebidos_mdfe_leitura.py",
+    "tests/test_xml_seguro.py",
+    "tests/test_recebidos_cte_leitura.py"
+   ]
+  },
+  {
+   "modulo": "app.recebidos.distribuicao",
+   "indice": 86,
+   "linha": 228,
+   "troca": "Sub -> Add",
+   "testes": [
+    "tests/test_recebidos_cte.py",
+    "tests/test_recebidos_distribuicao.py",
+    "tests/test_recebidos_mdfe.py",
+    "tests/test_recebidos_webhook.py"
+   ]
+  },
+  {
+   "modulo": "app.tax.integracao_emissao",
+   "indice": 0,
+   "linha": 19,
+   "troca": "corpo do if -> pass",
+   "testes": [
+    "tests/test_tax_integracao_emissao.py"
+   ]
+  },
+  {
+   "modulo": "app.worker.main",
+   "indice": 20,
+   "linha": 231,
+   "troca": "True -> False",
+   "testes": [
+    "tests/test_producao_trava.py",
+    "tests/test_chave_mestra_por_ambiente.py",
+    "tests/test_exportacao.py",
+    "tests/test_worker_healthcheck.py",
+    "tests/test_consumidores_filas.py"
+   ]
+  },
+  {
+   "modulo": "notasbr.api",
+   "indice": 10,
+   "linha": 83,
+   "troca": "Gt -> GtE",
+   "testes": [
+    "tests/test_api.py",
+    "tests/test_lib_ramos_infra.py",
+    "tests/test_consumidores_vinculo.py",
+    "tests/test_seguranca_bola.py"
+   ]
+  }
+ ],
+ "segundos": 4345.6
+}

@@ -1,0 +1,1309 @@
+[
+ {
+  "modulo": "app.nfe.totais",
+  "critico": true,
+  "total": 60,
+  "mortos": 57,
+  "sobreviventes": [
+   {
+    "indice": 52,
+    "linha": 73,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 53,
+    "linha": 73,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 77,
+    "linha": 161,
+    "troca": "IsNot -> Is"
+   }
+  ],
+  "testes": [
+   "tests/test_nfe_totais.py",
+   "tests/test_propriedade_dinheiro_qrcode.py"
+  ],
+  "segundos": 185.9,
+  "sha256": "b3f24ae7c2f57c09f1b34993546419c645f98a31d93d390371b4506ad87890ee",
+  "pontos": 85,
+  "taxa": 0.95,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.calculo",
+  "critico": true,
+  "total": 31,
+  "mortos": 29,
+  "sobreviventes": [
+   {
+    "indice": 21,
+    "linha": 56,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 22,
+    "linha": 56,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_tributario_calculo.py",
+   "tests/test_tributario_simulacao.py"
+  ],
+  "segundos": 102.6,
+  "sha256": "64455058dd67801a97c140f6580df78b4d3e74a21dfce20cc12e882a50d081dd",
+  "pontos": 31,
+  "taxa": 0.9355,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.codigos",
+  "critico": true,
+  "total": 16,
+  "mortos": 14,
+  "sobreviventes": [
+   {
+    "indice": 14,
+    "linha": 29,
+    "troca": "1 -> 2"
+   },
+   {
+    "indice": 15,
+    "linha": 55,
+    "troca": "4 -> 5"
+   }
+  ],
+  "testes": [
+   "tests/test_tributario_codigos.py"
+  ],
+  "segundos": 50.7,
+  "sha256": "a6eae3d19c69100a5d6c70bf027b0ed8efc573e6af01baf1c7c4f47ee05ec23c",
+  "pontos": 16,
+  "taxa": 0.875,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.reforma",
+  "critico": true,
+  "total": 29,
+  "mortos": 24,
+  "sobreviventes": [
+   {
+    "indice": 15,
+    "linha": 100,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 19,
+    "linha": 124,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 21,
+    "linha": 60,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 23,
+    "linha": 100,
+    "troca": "2026 -> 2027"
+   },
+   {
+    "indice": 24,
+    "linha": 124,
+    "troca": "2026 -> 2027"
+   }
+  ],
+  "testes": [
+   "tests/test_tributario_reforma_aliquotas.py",
+   "tests/test_motor_tributario_ibs_cbs.py"
+  ],
+  "segundos": 170.5,
+  "sha256": "656e32e460758bbc5a60b857ccda8891f412affe9298ccd354ac89aa15c4ee7a",
+  "pontos": 29,
+  "taxa": 0.8276,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.regimes",
+  "critico": true,
+  "total": 60,
+  "mortos": 52,
+  "sobreviventes": [
+   {
+    "indice": 173,
+    "linha": 704,
+    "troca": "And -> Or"
+   },
+   {
+    "indice": 218,
+    "linha": 1139,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 227,
+    "linha": 1223,
+    "troca": "Or -> And"
+   },
+   {
+    "indice": 273,
+    "linha": 1580,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 319,
+    "linha": 320,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 328,
+    "linha": 356,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 337,
+    "linha": 385,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 355,
+    "linha": 587,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_motor_tributario_regimes.py",
+   "tests/test_motor_tributario_simples_mei.py",
+   "tests/test_motor_tributario_fontes.py",
+   "tests/test_motor_tributario_fecop.py",
+   "tests/test_motor_tributario_ibs_cbs.py",
+   "tests/test_motor_tributario_difal_cv153.py",
+   "tests/test_motor_tributario_nao_aplicavel.py",
+   "tests/test_simples_lc214.py"
+  ],
+  "segundos": 1242.7,
+  "sha256": "f5bc63547afef6720ea8ade65170e113a760180de78760e42c09520cb92f1de9",
+  "pontos": 547,
+  "taxa": 0.8667,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.simples",
+  "critico": true,
+  "total": 60,
+  "mortos": 55,
+  "sobreviventes": [
+   {
+    "indice": 40,
+    "linha": 84,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 41,
+    "linha": 84,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 42,
+    "linha": 94,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 43,
+    "linha": 94,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 44,
+    "linha": 123,
+    "troca": "1 -> 2"
+   }
+  ],
+  "testes": [
+   "tests/test_tributario_simples.py",
+   "tests/test_simples_lc214.py",
+   "tests/test_tributario_simples_previa.py"
+  ],
+  "segundos": 193.0,
+  "sha256": "74b3a609a881e4547907e47d5e2d5c976afd8c1031a834a2c50e4a74fb34854c",
+  "pontos": 67,
+  "taxa": 0.9167,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.tributario.simples_previa",
+  "critico": true,
+  "total": 60,
+  "mortos": 50,
+  "sobreviventes": [
+   {
+    "indice": 48,
+    "linha": 564,
+    "troca": "And -> Or"
+   },
+   {
+    "indice": 53,
+    "linha": 126,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 55,
+    "linha": 135,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 57,
+    "linha": 143,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 60,
+    "linha": 158,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 62,
+    "linha": 167,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 67,
+    "linha": 266,
+    "troca": "1 -> 2"
+   },
+   {
+    "indice": 88,
+    "linha": 308,
+    "troca": "1 -> 2"
+   },
+   {
+    "indice": 122,
+    "linha": 449,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 136,
+    "linha": 393,
+    "troca": "1 -> 2"
+   }
+  ],
+  "testes": [
+   "tests/test_tributario_simples_previa.py",
+   "tests/test_simples_lc214.py"
+  ],
+  "segundos": 209.4,
+  "sha256": "922afcf53fc658907623990e56e005d9fdd528069ef907ce4d5fe9b5fd76f85c",
+  "pontos": 139,
+  "taxa": 0.8333,
+  "meta": 0.8
+ },
+ {
+  "modulo": "notasbr.chave",
+  "critico": true,
+  "total": 60,
+  "mortos": 57,
+  "sobreviventes": [
+   {
+    "indice": 19,
+    "linha": 119,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 45,
+    "linha": 123,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 53,
+    "linha": 160,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_chave.py",
+   "tests/test_propriedade_chave_documentos.py",
+   "tests/test_regras_chave.py"
+  ],
+  "segundos": 195.8,
+  "sha256": "3bdbe51b4c56d23eac10ed3d386b7966b09395d1c31037668397a4feadcc4864",
+  "pontos": 97,
+  "taxa": 0.95,
+  "meta": 0.8
+ },
+ {
+  "modulo": "notasbr.cadastros",
+  "critico": true,
+  "total": 60,
+  "mortos": 52,
+  "sobreviventes": [
+   {
+    "indice": 2,
+    "linha": 40,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 8,
+    "linha": 80,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 13,
+    "linha": 105,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 38,
+    "linha": 25,
+    "troca": "5 -> 6"
+   },
+   {
+    "indice": 85,
+    "linha": 104,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 94,
+    "linha": 118,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 107,
+    "linha": 153,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 135,
+    "linha": 160,
+    "troca": "4 -> 5"
+   }
+  ],
+  "testes": [
+   "tests/test_cadastros.py",
+   "tests/test_propriedade_chave_documentos.py"
+  ],
+  "segundos": 192.8,
+  "sha256": "3b942bc928ec5d76a9c42438c95ad99619b2d2fd129a831e063f1c8bf11af27c",
+  "pontos": 166,
+  "taxa": 0.8667,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfe.numeracao",
+  "critico": true,
+  "total": 26,
+  "mortos": 24,
+  "sobreviventes": [
+   {
+    "indice": 6,
+    "linha": 61,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 15,
+    "linha": 48,
+    "troca": "0 -> 1"
+   }
+  ],
+  "testes": [
+   "tests/test_numeracao_nfe.py",
+   "tests/test_propriedade_concorrencia.py"
+  ],
+  "segundos": 131.1,
+  "sha256": "1f20c611e42df34bf37ad5950a9d54929468ddeb8eaeb0ec9b7e9da9c08c5345",
+  "pontos": 26,
+  "taxa": 0.9231,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfse.servico:_reservar_numero_dps_no_banco",
+  "critico": true,
+  "total": 6,
+  "mortos": 6,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_concorrencia_numeracao.py"
+  ],
+  "segundos": 50.6,
+  "sha256": "80832b43735ff3959371d040a425e8c50a47fc82d24ba8763b43adee63cb5f40",
+  "pontos": 6,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfse.credenciais:reservar_numero_rps",
+  "critico": true,
+  "total": 8,
+  "mortos": 8,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_nfse_credenciais.py"
+  ],
+  "segundos": 45.0,
+  "sha256": "14fa3123595c2fc3e94be98ba0bac2a0b8cb878e01c521ec1a3b65526cac6c72",
+  "pontos": 8,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.idempotencia",
+  "critico": true,
+  "total": 15,
+  "mortos": 15,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_concorrencia_numeracao.py",
+   "tests/test_idempotencia_concorrencia.py",
+   "tests/test_propriedade_ssrf_cursor_catalogo.py"
+  ],
+  "segundos": 216.0,
+  "sha256": "a7316fc08db8a7cb890f47eccc681dadb12aea288abdbe8030b6cfbc5cee8b81",
+  "pontos": 15,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfe.assinatura",
+  "critico": true,
+  "total": 11,
+  "mortos": 9,
+  "sobreviventes": [
+   {
+    "indice": 2,
+    "linha": 108,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 6,
+    "linha": 106,
+    "troca": "return x -> return None"
+   }
+  ],
+  "testes": [
+   "tests/test_assinatura_modulos.py",
+   "tests/test_nfe_gerador.py",
+   "tests/test_seguranca_xml_hostil.py"
+  ],
+  "segundos": 188.6,
+  "sha256": "dbcf02739e15b2e0ff36d0a759ad815fd83c72b2973b50873ce7a4f3c8462b54",
+  "pontos": 11,
+  "taxa": 0.8182,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfse.signer",
+  "critico": true,
+  "total": 50,
+  "mortos": 40,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 77,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 3,
+    "linha": 143,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 4,
+    "linha": 160,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 10,
+    "linha": 234,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 31,
+    "linha": 172,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 34,
+    "linha": 229,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 41,
+    "linha": 229,
+    "troca": "2 -> 3"
+   },
+   {
+    "indice": 46,
+    "linha": 103,
+    "troca": "False -> True"
+   },
+   {
+    "indice": 47,
+    "linha": 168,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 49,
+    "linha": 101,
+    "troca": "1 -> 2"
+   }
+  ],
+  "testes": [
+   "tests/test_assinatura_modulos.py",
+   "tests/test_xsw_assinatura.py",
+   "tests/test_xml_seguro.py"
+  ],
+  "segundos": 166.9,
+  "sha256": "3a4c7087c96526981614661795760a13a5a941ec26f40d5368fdf95ba15803e4",
+  "pontos": 50,
+  "taxa": 0.8,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfse.abrasf204.assinatura",
+  "critico": true,
+  "total": 3,
+  "mortos": 3,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_abrasf204_assinatura.py"
+  ],
+  "segundos": 13.7,
+  "sha256": "065bfcbb7145f7e9c28de8bd8bd3e170a4fbc36d0a14b676f20c8ad8e36114b9",
+  "pontos": 3,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.webhooks.assinatura",
+  "critico": true,
+  "total": 23,
+  "mortos": 19,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 29,
+    "troca": "300 -> 301"
+   },
+   {
+    "indice": 8,
+    "linha": 67,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 12,
+    "linha": 97,
+    "troca": "Gt -> GtE"
+   },
+   {
+    "indice": 21,
+    "linha": 69,
+    "troca": "1 -> 2"
+   }
+  ],
+  "testes": [
+   "tests/test_webhooks.py",
+   "tests/test_webhook_rotacao.py"
+  ],
+  "segundos": 101.3,
+  "sha256": "97fd11d79dcd703da5ba2982d4d038b4725a35fb64b016eee2e5545072b18e91",
+  "pontos": 23,
+  "taxa": 0.8261,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.webhooks.standard",
+  "critico": true,
+  "total": 54,
+  "mortos": 47,
+  "sobreviventes": [
+   {
+    "indice": 4,
+    "linha": 68,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 27,
+    "linha": 145,
+    "troca": "Gt -> GtE"
+   },
+   {
+    "indice": 35,
+    "linha": 87,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 43,
+    "linha": 194,
+    "troca": "GtE -> Gt"
+   },
+   {
+    "indice": 45,
+    "linha": 170,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 46,
+    "linha": 170,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 50,
+    "linha": 71,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_webhooks_standard.py",
+   "tests/test_webhook_rotacao.py"
+  ],
+  "segundos": 152.5,
+  "sha256": "a5ed8772558d3fafc83601969e2e4f163610a3e366c216de8b34d755b782c6ba",
+  "pontos": 54,
+  "taxa": 0.8704,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.contrato_v2.prova",
+  "critico": true,
+  "total": 50,
+  "mortos": 45,
+  "sobreviventes": [
+   {
+    "indice": 15,
+    "linha": 37,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 30,
+    "linha": 28,
+    "troca": "False -> True"
+   },
+   {
+    "indice": 31,
+    "linha": 28,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 32,
+    "linha": 28,
+    "troca": "False -> True"
+   },
+   {
+    "indice": 33,
+    "linha": 28,
+    "troca": "False -> True"
+   }
+  ],
+  "testes": [
+   "tests/test_contrato_v2_pedido.py",
+   "tests/test_reconciliacao_corrida.py"
+  ],
+  "segundos": 263.2,
+  "sha256": "380186f50cbec73abaa0a80267d94315ef034cc9bcb26ebb688d3a218bb4029d",
+  "pontos": 50,
+  "taxa": 0.9,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfe.recibo",
+  "critico": true,
+  "total": 33,
+  "mortos": 28,
+  "sobreviventes": [
+   {
+    "indice": 12,
+    "linha": 34,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 13,
+    "linha": 34,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 17,
+    "linha": 49,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 18,
+    "linha": 49,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 24,
+    "linha": 82,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_nfe_recibo.py"
+  ],
+  "segundos": 127.9,
+  "sha256": "5e7c273431cb216db4f8e61ec23e5263f01581f768e4ad7943ac3d037f9231bb",
+  "pontos": 33,
+  "taxa": 0.8485,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfe.servico",
+  "critico": true,
+  "total": 60,
+  "mortos": 49,
+  "sobreviventes": [
+   {
+    "indice": 13,
+    "linha": 269,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 31,
+    "linha": 269,
+    "troca": "And -> Or"
+   },
+   {
+    "indice": 35,
+    "linha": 55,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 40,
+    "linha": 101,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 41,
+    "linha": 101,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 48,
+    "linha": 176,
+    "troca": "65 -> 66"
+   },
+   {
+    "indice": 50,
+    "linha": 213,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 56,
+    "linha": 98,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 60,
+    "linha": 267,
+    "troca": "10 -> 11"
+   },
+   {
+    "indice": 70,
+    "linha": 270,
+    "troca": "15 -> 16"
+   },
+   {
+    "indice": 73,
+    "linha": 231,
+    "troca": "500 -> 501"
+   }
+  ],
+  "testes": [
+   "tests/test_nfe_emissao_servico.py",
+   "tests/test_nfe_protocolo_resposta.py",
+   "tests/test_nfce_emissao_servico.py",
+   "tests/test_reconciliacao_corrida.py"
+  ],
+  "segundos": 772.4,
+  "sha256": "2cb6358b0c896e03605520f303ce7d9aececb673ec7d05611bb4ff5d2994fd16",
+  "pontos": 75,
+  "taxa": 0.8167,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.nfe.reconciliacao",
+  "critico": true,
+  "total": 60,
+  "mortos": 52,
+  "sobreviventes": [
+   {
+    "indice": 16,
+    "linha": 179,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 33,
+    "linha": 78,
+    "troca": "Gt -> GtE"
+   },
+   {
+    "indice": 61,
+    "linha": 63,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 74,
+    "linha": 294,
+    "troca": "Or -> And"
+   },
+   {
+    "indice": 79,
+    "linha": 83,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 92,
+    "linha": 381,
+    "troca": "Or -> And"
+   },
+   {
+    "indice": 93,
+    "linha": 294,
+    "troca": "500 -> 501"
+   },
+   {
+    "indice": 95,
+    "linha": 292,
+    "troca": "10 -> 11"
+   }
+  ],
+  "testes": [
+   "tests/test_nfe_consulta.py",
+   "tests/test_nfe_protocolo_resposta.py",
+   "tests/test_reconciliacao_corrida.py",
+   "tests/test_nfe_recibo.py",
+   "tests/test_nfce_consulta.py",
+   "tests/test_respostas_repeticao.py"
+  ],
+  "segundos": 1250.8,
+  "sha256": "6672cb2a3da315e0ac261fc2997da13aa8cb39bcc1e43ad2a4d10b0c66f42e8d",
+  "pontos": 97,
+  "taxa": 0.8667,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.api.deps",
+  "critico": true,
+  "total": 42,
+  "mortos": 40,
+  "sobreviventes": [
+   {
+    "indice": 2,
+    "linha": 41,
+    "troca": "503 -> 504"
+   },
+   {
+    "indice": 41,
+    "linha": 82,
+    "troca": "Or -> And"
+   }
+  ],
+  "testes": [
+   "tests/test_correcoes_escopos.py",
+   "tests/test_fase1_tenants.py",
+   "tests/test_consumidores_suspensao.py",
+   "tests/test_consumidores_vinculo.py",
+   "tests/test_consumidores_isolamento.py",
+   "tests/test_exportacao_delegacao.py",
+   "tests/test_transporte_inventario.py"
+  ],
+  "segundos": 872.5,
+  "sha256": "2724d666185e8c470cd7009c5752749abcb8ff90282195e9946ac3073a4ed49a",
+  "pontos": 42,
+  "taxa": 0.9524,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.transmissao",
+  "critico": true,
+  "total": 16,
+  "mortos": 15,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 53,
+    "troca": "return x -> return None"
+   }
+  ],
+  "testes": [
+   "tests/test_transmissao_regras.py"
+  ],
+  "segundos": 71.1,
+  "sha256": "c76e5acd3dd9ec6bfee58c4e1f5fb68b499980689e54c00180b6ac9f9004e2f3",
+  "pontos": 16,
+  "taxa": 0.9375,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.ambiente",
+  "critico": true,
+  "total": 4,
+  "mortos": 4,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_ambiente_fonte_unica.py",
+   "tests/test_ambiente_contraprova.py"
+  ],
+  "segundos": 80.3,
+  "sha256": "15408f48c462b6123ae613a30660696e144b1f94a7736273ba327ae4417d86f3",
+  "pontos": 4,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.crypto",
+  "critico": true,
+  "total": 24,
+  "mortos": 20,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 23,
+    "troca": "12 -> 13"
+   },
+   {
+    "indice": 14,
+    "linha": 31,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 15,
+    "linha": 31,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 19,
+    "linha": 57,
+    "troca": "LtE -> Lt"
+   }
+  ],
+  "testes": [
+   "tests/test_fase1_crypto.py",
+   "tests/test_cofre_envelope.py"
+  ],
+  "segundos": 74.3,
+  "sha256": "d80de1eca31e58c0cf20d87f4fef09825058e08c81c37f4d362cc4098a841864",
+  "pontos": 24,
+  "taxa": 0.8333,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.vault",
+  "critico": true,
+  "total": 4,
+  "mortos": 4,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_fase1_crypto.py",
+   "tests/test_servicos_ramos.py"
+  ],
+  "segundos": 25.8,
+  "sha256": "dd5b100df6e72b80cc298971f78eb87fe4c77505d3f22274eb02e55d44b5ce12",
+  "pontos": 4,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.certificates.cofre",
+  "critico": true,
+  "total": 60,
+  "mortos": 51,
+  "sobreviventes": [
+   {
+    "indice": 15,
+    "linha": 143,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 29,
+    "linha": 296,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 31,
+    "linha": 326,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 40,
+    "linha": 92,
+    "troca": "NotEq -> Eq"
+   },
+   {
+    "indice": 45,
+    "linha": 104,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 59,
+    "linha": 120,
+    "troca": "False -> True"
+   },
+   {
+    "indice": 61,
+    "linha": 122,
+    "troca": "False -> True"
+   },
+   {
+    "indice": 78,
+    "linha": 176,
+    "troca": "Or -> And"
+   },
+   {
+    "indice": 90,
+    "linha": 177,
+    "troca": "Or -> And"
+   }
+  ],
+  "testes": [
+   "tests/test_fase2_certificado.py",
+   "tests/test_cofre_geradores_ramos.py",
+   "tests/test_cofre_envelope.py",
+   "tests/test_ramos_cofre.py",
+   "tests/test_transporte_mtls.py",
+   "tests/test_cofre_icp_brasil.py"
+  ],
+  "segundos": 1321.7,
+  "sha256": "b552ad067af9f09ae45319b76b2ba4c974fd8b7f310e1e55d096b23e64c401ee",
+  "pontos": 94,
+  "taxa": 0.85,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.certificates.conferencia",
+  "critico": true,
+  "total": 19,
+  "mortos": 17,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 27,
+    "troca": "1024 -> 1025"
+   },
+   {
+    "indice": 11,
+    "linha": 35,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_cofre_icp_brasil.py"
+  ],
+  "segundos": 157.1,
+  "sha256": "b426f6edfffe47473c540321609425dc5146562bb8726659c3aaa49d1ef0330c",
+  "pontos": 19,
+  "taxa": 0.8947,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.certificates.icp_brasil",
+  "critico": true,
+  "total": 60,
+  "mortos": 51,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 42,
+    "troca": "6 -> 7"
+   },
+   {
+    "indice": 12,
+    "linha": 137,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 13,
+    "linha": 139,
+    "troca": "corpo do if -> pass"
+   },
+   {
+    "indice": 33,
+    "linha": 88,
+    "troca": "And -> Or"
+   },
+   {
+    "indice": 38,
+    "linha": 130,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 55,
+    "linha": 74,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 56,
+    "linha": 83,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 62,
+    "linha": 113,
+    "troca": "4 -> 5"
+   },
+   {
+    "indice": 73,
+    "linha": 74,
+    "troca": "False -> True"
+   }
+  ],
+  "testes": [
+   "tests/test_cofre_icp_brasil.py"
+  ],
+  "segundos": 283.3,
+  "sha256": "c5e98b634c7f9d5b247ce6863a1aab402a8675a5aac02e42c82e07da7e4b2b54",
+  "pontos": 83,
+  "taxa": 0.85,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.certificates.revogacao",
+  "critico": true,
+  "total": 60,
+  "mortos": 52,
+  "sobreviventes": [
+   {
+    "indice": 0,
+    "linha": 43,
+    "troca": "512 -> 513"
+   },
+   {
+    "indice": 43,
+    "linha": 56,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 44,
+    "linha": 65,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 47,
+    "linha": 119,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 50,
+    "linha": 150,
+    "troca": "GtE -> Gt"
+   },
+   {
+    "indice": 52,
+    "linha": 167,
+    "troca": "return x -> return None"
+   },
+   {
+    "indice": 57,
+    "linha": 197,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 64,
+    "linha": 90,
+    "troca": "Gt -> GtE"
+   }
+  ],
+  "testes": [
+   "tests/test_cofre_icp_brasil.py"
+  ],
+  "segundos": 360.0,
+  "sha256": "a265640295cbb9cb20360671753a00a2422a5203bad7a5859929ed8bc05b469e",
+  "pontos": 79,
+  "taxa": 0.8667,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.certificates.titular",
+  "critico": true,
+  "total": 39,
+  "mortos": 36,
+  "sobreviventes": [
+   {
+    "indice": 16,
+    "linha": 43,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 17,
+    "linha": 52,
+    "troca": "Lt -> LtE"
+   },
+   {
+    "indice": 31,
+    "linha": 52,
+    "troca": "2 -> 3"
+   }
+  ],
+  "testes": [
+   "tests/test_cofre_icp_brasil.py"
+  ],
+  "segundos": 168.5,
+  "sha256": "c3fad5ae41d98d0c8c653aaa91d877ab7b55d94347809de198132e39b6659776",
+  "pontos": 39,
+  "taxa": 0.9231,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.auditoria",
+  "critico": true,
+  "total": 11,
+  "mortos": 11,
+  "sobreviventes": [],
+  "testes": [
+   "tests/test_auditoria.py",
+   "tests/test_auditoria_cadeia.py",
+   "tests/test_trilha_nao_trava_a_rede.py"
+  ],
+  "segundos": 100.2,
+  "sha256": "1e123acbff0e31bc5cb4193f2a7853a99dc6b48926c9f43f4c5b7eb8b81593dc",
+  "pontos": 11,
+  "taxa": 1.0,
+  "meta": 0.8
+ },
+ {
+  "modulo": "app.core.auditoria_cadeia",
+  "critico": true,
+  "total": 60,
+  "mortos": 54,
+  "sobreviventes": [
+   {
+    "indice": 42,
+    "linha": 192,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 44,
+    "linha": 196,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 69,
+    "linha": 44,
+    "troca": "0 -> 1"
+   },
+   {
+    "indice": 73,
+    "linha": 149,
+    "troca": "16 -> 17"
+   },
+   {
+    "indice": 75,
+    "linha": 168,
+    "troca": "True -> False"
+   },
+   {
+    "indice": 98,
+    "linha": 71,
+    "troca": "True -> False"
+   }
+  ],
+  "testes": [
+   "tests/test_auditoria_cadeia.py"
+  ],
+  "segundos": 328.3,
+  "sha256": "17b157e5f677967fe6ca2fa1f087dfa7358a56c1546ea3d4a05c165be1d38ae8",
+  "pontos": 134,
+  "taxa": 0.9,
+  "meta": 0.8
+ }
+]

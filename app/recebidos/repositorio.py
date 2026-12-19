@@ -188,7 +188,7 @@ def decodificar_cursor(cursor: str) -> tuple[str, uuid.UUID]:
     try:
         bruto = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode("ascii")
         nsu, identificador = bruto.split(":", 1)
-        if len(nsu) != 15 or not nsu.isdigit():
+        if len(nsu) != 15 or not (nsu.isascii() and nsu.isdigit()):
             raise ValueError(nsu)
         return nsu, uuid.UUID(identificador)
     except (binascii.Error, UnicodeDecodeError, ValueError) as exc:

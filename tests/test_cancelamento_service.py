@@ -51,6 +51,9 @@ class SessaoFalsa:
     async def execute(self, consulta: object) -> ResultadoFalso:
         return ResultadoFalso(self._documento)
 
+    async def scalar(self, consulta: object) -> None:
+        """Nenhum evento vinculado que impeça o cancelamento (E0840, `tests/test_nfse_cancelamento_regras.py`)."""
+
 
 TENANT = SimpleNamespace(id=uuid.uuid4())
 CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
