@@ -47,6 +47,7 @@ from app.assessment.providers import (
     obter_provedor,
 )
 from app.core.catalogo_erros import CodigoErro
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.db.models.enums import (
     AmbienteFiscal,
@@ -293,8 +294,8 @@ async def consolidar(
         # deixaria número e linha digitável presos a uma apuração que não existe mais — e a guia
         # pode já ter sido paga. Cancelar a guia é ação explícita de quem conhece o fato.
         raise ApuracaoComGuia(
-            f"a apuração {competencia}/{provedor.value} já tem guia emitida "
-            f"({apuracao.guia_numero}); cancele a guia antes de reconsolidar"
+            f"a apuração {competencia}/{provedor.value} já tem guia emitida; "
+            "cancele a guia antes de reconsolidar"
         )
     if apuracao is None:
         apuracao = TaxAssessment(tenant_id=tenant_id, competencia=competencia, provedor=provedor)
@@ -400,6 +401,6 @@ async def por_id(sessao: AsyncSession, tenant_id: Any, apuracao_id: Any) -> TaxA
 
 
 def competencia_de(quando: date | None = None) -> str:
-    """Competência ``AAAA-MM`` da data informada (padrão: hoje)."""
-    momento = quando or datetime.now(UTC).date()
+    """Competência ``AAAA-MM`` da data informada (padrão: hoje em Brasília)."""
+    momento = quando or hoje_em_brasilia()
     return f"{momento.year:04d}-{momento.month:02d}"

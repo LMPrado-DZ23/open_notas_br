@@ -30,6 +30,7 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
@@ -378,7 +379,7 @@ class TotalNFAgIn(Estrito):
 class FaturaNFAgIn(Estrito):
     """Grupo `gFat` (obrigatório no faturamento normal, G67): débito automático ou banco e agência."""
 
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     dVencFat: Data
     dApresFat: Data | None = None
     dProxLeitura: Data
@@ -401,7 +402,7 @@ class FaturaNFAgIn(Estrito):
 
 
 class ConsumoNFAgIn(Estrito):
-    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    CompetFat: AnoMes
     uMed: Literal["1", "2"]
     qtdDias: str = Field(pattern=r"^[0-9]{5}$")
     medDiaria_dec: str | None = Field(default=None, pattern=MEDIDA)
@@ -439,7 +440,7 @@ class AnaliseIn(Estrito):
 
 
 class QualidadeAguaIn(Estrito):
-    CompetAnalise: str = Field(pattern=r"^[0-9]{6}$")
+    CompetAnalise: AnoMes
     gAnalise: list[AnaliseIn] = Field(min_length=1, max_length=10)
     Conclusao: str | None = Field(default=None, min_length=2, max_length=50)
     cProcesso: str | None = Field(default=None, min_length=2, max_length=50)

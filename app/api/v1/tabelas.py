@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.api.deps import tenant_atual
+from app.core.fiscal import hoje_em_brasilia
 from app.db.models.tenant import Tenant
 from app.tax import cest as tabela_cest
 from app.tax import nbs as tabela_nbs
@@ -143,7 +144,7 @@ async def buscar_ncm(
 
     Não valida vigência na busca (o item pode estar em transição); a consulta por código valida.
     """
-    hoje = date.today()
+    hoje = hoje_em_brasilia()
     itens = tabela_ncm.buscar_texto(q, limite=limite)
     return ListaNcmOut(
         total=len(itens),
@@ -183,7 +184,7 @@ async def consultar_ncm(
         descricao=entrada.descricao,
         inicio=entrada.inicio,
         fim=entrada.fim,
-        vigente=entrada.vigente_em(quando or date.today()),
+        vigente=entrada.vigente_em(quando or hoje_em_brasilia()),
     )
 
 
