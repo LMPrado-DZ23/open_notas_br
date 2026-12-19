@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.consumidores import contexto as contexto_consumidor
 from app.core import auditoria_cadeia
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.trilha import transacao_da_trilha
 
 #: Campos aceitos em `detalhe`. Qualquer outro é descartado — a lista é a defesa, não o chamador.
 CHAVES_PERMITIDAS = frozenset(
@@ -132,7 +133,7 @@ async def registrar(
 
 
 async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEvento:
-    """Grava e **confirma** o evento numa transação própria, em outra conexão do mesmo banco.
+    """Grava e **confirma** o evento numa transação própria, com conexão do pool da trilha (`app/db/trilha.py`).
 
     Para quem precisa deixar um fato na trilha e em seguida chama a rede (autorizador, prefeitura, SEFIN, LCR) com a
     transação da operação ainda aberta: `registrar` trava a cabeça da cadeia do tenant até o commit de quem chamou, e uma
@@ -145,13 +146,13 @@ async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEve
     Se a transação de `sessao` já segura a cabeça de uma cadeia (quem chamou auditou antes), a segunda conexão
     esperaria por ela, e ela pela segunda: o PostgreSQL não vê esse impasse, porque um dos lados espera no processo.
     Nesse caso o evento entra na própria transação de `sessao`, que já tem a trava.
+
+    Sem conseguir gravar, levanta `TRILHA_INDISPONIVEL`: quem chama ainda não assinou nem enviou nada.
     """
     if await auditoria_cadeia.segura_cabeca(sessao):
         return await registrar(sessao, **campos)
-    async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as propria:
-        evento = await registrar(propria, **campos)
-        await propria.commit()
-    return evento
+    async with transacao_da_trilha() as propria:
+        return await registrar(propria, **campos)
 
 
 __all__ = ["CHAVES_PERMITIDAS", "DetalheInvalido", "registrar", "registrar_a_parte"]

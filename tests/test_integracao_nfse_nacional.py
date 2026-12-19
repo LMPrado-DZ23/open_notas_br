@@ -54,6 +54,7 @@ PEDIDO = {
     "valor": "1234.56",
     "descricao": "Consultoria em integracao fiscal",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "municipio_ibge": "3550308",
 }
 
@@ -141,8 +142,8 @@ async def test_geracao_da_dps_confere_campo_a_campo_no_xsd_e_na_assinatura(
     for caminho, valor in esperado.items():
         assert _t(inf, caminho) == valor, caminho
     assert Decimal(_t(inf, "valores/vServPrest/vServ") or "-1") == Decimal(PEDIDO["valor"])
-    # Regra do produto (app/nfse/dps.py): `dCompet` é a data da emissão, não a competência do pedido.
-    assert _t(inf, "dCompet") == (_t(inf, "dhEmi") or "")[:10]
+    # A competência é a data do serviço pedida, não a da emissão.
+    assert _t(inf, "dCompet") == PEDIDO["data_competencia"]
     # O Id da DPS carrega município, CNPJ, série e número (leiaute: "DPS" + 42 dígitos).
     identificador = inf.get("Id", "")
     assert re.fullmatch(r"DPS\d{42}", identificador), identificador

@@ -15,6 +15,7 @@ import logging
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -74,6 +75,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://notasbr:notasbr@127.0.0.1:55434/notasbr"
     db_pool_size: int = 10
     db_max_overflow: int = 20
+    #: Conexões a mais, por processo, só da trilha à parte (`app/db/trilha.py`). O processo usa no máximo
+    #: `db_pool_size + db_max_overflow + db_trilha_pool_size`, e o `max_connections` do banco tem de comportar a soma.
+    db_trilha_pool_size: int = Field(default=5, ge=1)
     db_echo: bool = False
     #: Teto por consulta no servidor (`statement_timeout`). Sem ele, uma consulta patológica
     #: segura a conexão para sempre e esgota o pool — a API inteira para por causa de uma query.
@@ -138,6 +142,11 @@ class Settings(BaseSettings):
     #: ou `1.01` (endpoints antigos, só enquanto o portal os mantiver — data de desligamento não publicada). A
     #: Produção Restrita só publica o 1.01 e não é afetada por esta chave.
     nfse_versao_leiaute_producao: Literal["1.01", "1.02"] = "1.02"
+    #: Base HTTPS da API do DANFSe no ADN, por ambiente. **Vazia por padrão, e sem ela nada é chamado**: o manual do
+    #: ADN v2.1 (seção 1.5.2) dá só a rota relativa `/danfse/{chaveAcesso}` e nenhuma fonte versionada dá a base
+    #: (`app.nfse.adapter.PENDENCIA_ROTA_DANFSE`). Só o operador que tem a documentação oficial a preenche.
+    nfse_danfse_base_url_homologacao: str = ""
+    nfse_danfse_base_url_producao: str = ""
     #: `sefin` = cliente real (padrão). `mock` = dublê determinístico, para
     #: demonstrar o fluxo sem certificado real e rodar a suíte em CI.
     # -- Frete / etiqueta de envio (Melhor Envio) -----------------------
@@ -239,6 +248,25 @@ class Settings(BaseSettings):
         if nivel not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError(f"LOG_LEVEL inválido: {valor!r}")
         return nivel
+
+    @field_validator("nfse_danfse_base_url_homologacao", "nfse_danfse_base_url_producao")
+    @classmethod
+    def _base_do_danfse_https(cls, valor: str) -> str:
+        base = valor.strip().rstrip("/")
+        if not base:
+            return ""
+        partes = urlsplit(base)
+        if (
+            partes.scheme != "https"
+            or not partes.hostname
+            or partes.username is not None
+            or partes.query
+            or partes.fragment
+        ):
+            raise ValueError(
+                "a base da API do DANFSe precisa ser https, só com host e caminho (sem usuário, consulta ou fragmento)"
+            )
+        return base
 
     @property
     def is_production(self) -> bool:

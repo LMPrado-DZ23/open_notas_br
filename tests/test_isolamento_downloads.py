@@ -60,6 +60,7 @@ async def _emitir(cliente, tenant: dict[str, Any], chave: str, valor: str) -> st
             "valor": valor,
             "descricao": "Servico de teste de isolamento",
             "competencia": "2026-11",
+            "data_competencia": "2026-11-28",
         },
         headers=cabecalho(tenant),
     )

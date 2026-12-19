@@ -27,6 +27,12 @@ _sessionmaker: async_sessionmaker[AsyncSession] | None = None
 #: processo e um lote dura minutos — herdar o teto da API abortaria o lote no meio.
 _worker_engine: AsyncEngine | None = None
 _worker_sessionmaker: async_sessionmaker[AsyncSession] | None = None
+#: Engine da trilha à parte (`app/db/trilha.py`), com pool próprio: quem grava nela já segura uma conexão do outro.
+_trilha_engine: AsyncEngine | None = None
+_trilha_sessionmaker: async_sessionmaker[AsyncSession] | None = None
+#: Tetos da trilha, em ms: cada gravação é um `INSERT`; a espera pela cabeça da cadeia, pelo pool e por conexão nova não passa
+#: disto.
+ESPERA_DA_TRILHA_MS = 5_000
 
 
 def criar_engine(
@@ -111,6 +117,36 @@ def obter_sessionmaker_worker() -> async_sessionmaker[AsyncSession]:
     return _worker_sessionmaker
 
 
+def obter_sessionmaker_trilha() -> async_sessionmaker[AsyncSession]:
+    """Fábrica da trilha à parte. Use por `app.db.trilha.transacao_da_trilha`, que confirma e traduz a falha."""
+    global _trilha_engine, _trilha_sessionmaker
+    if _trilha_sessionmaker is None:
+        conf = get_settings()
+        _trilha_engine = create_async_engine(
+            conf.database_url,
+            echo=conf.db_echo,
+            pool_size=conf.db_trilha_pool_size,
+            max_overflow=0,
+            pool_timeout=ESPERA_DA_TRILHA_MS / 1000,
+            pool_pre_ping=True,
+            hide_parameters=True,
+            pool_recycle=conf.db_pool_recycle_s,
+            connect_args={
+                # Abrir conexão nova também tem teto: o padrão do asyncpg é 60 s, e o do pool só conta a fila.
+                "timeout": ESPERA_DA_TRILHA_MS / 1000,
+                "server_settings": {
+                    "statement_timeout": str(2 * ESPERA_DA_TRILHA_MS),
+                    "lock_timeout": str(ESPERA_DA_TRILHA_MS),
+                    "idle_in_transaction_session_timeout": str(conf.db_idle_tx_timeout_ms),
+                },
+            },
+        )
+        rastreamento.instrumentar_banco(_trilha_engine)
+        _trilha_sessionmaker = async_sessionmaker(bind=_trilha_engine, expire_on_commit=False)
+        logger.debug("engine_trilha_criado")
+    return _trilha_sessionmaker
+
+
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """Dependência do FastAPI: uma sessão por requisição.
 
@@ -131,25 +167,34 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def dispose_engine() -> None:
     """Fecha o pool. Chamado no shutdown da aplicação."""
     global _engine, _sessionmaker, _worker_engine, _worker_sessionmaker
+    global _trilha_engine, _trilha_sessionmaker
     if _engine is not None:
         await _engine.dispose()
         logger.debug("engine_descartado")
     if _worker_engine is not None:
         await _worker_engine.dispose()
         logger.debug("engine_worker_descartado")
+    if _trilha_engine is not None:
+        await _trilha_engine.dispose()
+        logger.debug("engine_trilha_descartado")
     _engine = None
     _sessionmaker = None
     _worker_engine = None
     _worker_sessionmaker = None
+    _trilha_engine = None
+    _trilha_sessionmaker = None
 
 
 def reset_engine() -> None:
     """Esquece o engine sem fechar (uso em teste que troca de banco)."""
     global _engine, _sessionmaker, _worker_engine, _worker_sessionmaker
+    global _trilha_engine, _trilha_sessionmaker
     _engine = None
     _sessionmaker = None
     _worker_engine = None
     _worker_sessionmaker = None
+    _trilha_engine = None
+    _trilha_sessionmaker = None
 
 
 async def ping() -> bool:

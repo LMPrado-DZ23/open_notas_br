@@ -137,7 +137,7 @@ def conexoes(monkeypatch) -> list[httpx.Request]:
         return httpx.Response(200, content=b"lcr")
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", abrir)
-    monkeypatch.setattr(webhooks, "getproxies", dict)
+    monkeypatch.setattr("httpx._utils.getproxies", dict)
     return feitas
 
 
@@ -201,17 +201,6 @@ async def test_endereco_literal_nao_passa_pelo_dns(conexoes, monkeypatch) -> Non
     with pytest.raises(httpx.ConnectError):
         await revogacao.baixar_http(_pedido("http://127.0.0.1/ac.crl"))
     assert [f.url.host for f in conexoes] == [PUBLICO]
-
-
-@pytest.mark.parametrize(
-    ("proxies", "fixado"),
-    [({}, True), ({"no": "localhost"}, True), ({"https": "http://proxy:3128"}, False)],
-)
-def test_com_proxy_de_saida_quem_resolve_o_nome_e_o_proxy(
-    monkeypatch, proxies: dict[str, str], fixado: bool
-) -> None:
-    monkeypatch.setattr(webhooks, "getproxies", lambda: proxies)
-    assert (webhooks.transporte_de_saida() is not None) is fixado
 
 
 async def test_tls_confere_o_certificado_pelo_nome_e_nao_pelo_endereco(

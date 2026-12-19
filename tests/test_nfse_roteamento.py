@@ -10,14 +10,23 @@ Estes testes cobrem cada ramo do módulo, com a fonte citada no próprio código
   2026-11-27);
 - município não aderente com parâmetro **confirmado** → bloqueio com pendência;
 - parâmetro **não confirmado** → aviso fora de produção, bloqueio em produção;
-- **exceção de MEI e grupo 99 não implementada**: a alegação não foi confirmada em fonte oficial, e
-  inventar a exceção produziria nota pela rota errada com aparência de autorizada.
+- **exceção do MEI** (regra E0039 do Anexo I v1.02, aba "RN DPS_NFS-e 1.02", linha 178, e FAQ NFS-e v1.5,
+  assunto 5.7): o MEI emite pelo nacional com o município parametrizado ou não. O regime é o atual do
+  cadastro, que não guarda o da competência;
+- **grupo 99 sem MEI nem ME/EPP não tem exceção**: a E0039 não a traz, e a dispensa de convênio do grupo 99 (E0037,
+  E0038 e E0016) é cadastro do Sistema Nacional, conferido pela SEFIN.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pytest
+from app.db.models.enums import AmbienteFiscal
+from app.nfse.errors import mensagem_oficial, orientacao
 from app.nfse.roteamento import DecisaoRota, decidir_rota
+from app.nfse.servico import rota_da_configuracao
 
 
 def _decidir(**over):
@@ -50,13 +59,63 @@ class TestObrigacaoNacional:
         assert decisao.rota == "municipal"
         assert decisao.pendencia
 
-    def test_mei_nao_recebe_tratamento_especial(self) -> None:
-        """A exceção do MEI não foi confirmada em fonte oficial: comportamento é o conservador."""
-        decisao = _decidir(simples_nacional=True, optante_mei=True, competencia="2026-11")
-
-        assert decisao.permitido is False, (
-            "MEI não pode escapar da regra sem fonte oficial que o sustente"
+    @pytest.mark.parametrize("competencia", ["2026-11", "2026-10", None])
+    @pytest.mark.parametrize("ambiente", ["homologacao", "producao"])
+    @pytest.mark.parametrize("confirmado", [True, False])
+    def test_mei_emite_pelo_nacional_sem_parametrizacao_do_municipio(
+        self, competencia: str | None, ambiente: str, confirmado: bool
+    ) -> None:
+        """E0039, exceção 1: "o emitente da DPS for MEI (opSimpNac = 2) na data de competência da NFS-e"."""
+        decisao = _decidir(
+            simples_nacional=True,
+            optante_mei=True,
+            aderente_emissor_nacional=False,
+            aderente_confirmado=confirmado,
+            competencia=competencia,
+            ambiente=ambiente,
         )
+
+        assert decisao.permitido is True
+        assert decisao.rota == "nacional"
+        assert decisao.confirmado is True, "a exceção vem do Anexo I, não do parâmetro municipal"
+        assert "E0039" in decisao.motivo
+        assert decisao.pendencia is None
+
+    @pytest.mark.parametrize("codigo", ["E0016", "E0037", "E0038"])
+    def test_convenio_fica_com_a_sefin_e_o_catalogo_diz_a_excecao_do_99(self, codigo: str) -> None:
+        """E0016, E0037 e E0038 (linhas 165, 176 e 177) dispensam MEI e ME/EPP só nos códigos 99.02 a 99.05."""
+        assert mensagem_oficial(codigo)
+        dica = orientacao(codigo)
+        assert dica is not None and "99.02.01" in dica and "MEI" in dica
+
+    @pytest.mark.parametrize("c_trib_nac", ["010701", "990101", "990201", "990301", "990501"])
+    @pytest.mark.parametrize(("mei", "rota"), [(False, "municipal"), (True, "nacional")])
+    def test_codigo_do_servico_nao_muda_a_rota(self, c_trib_nac: str, mei: bool, rota: str) -> None:
+        """A E0039 não tem exceção para o grupo 99: a rota da configuração só muda com o regime."""
+        config = SimpleNamespace(
+            aderente_emissor_nacional=False,
+            aderente_confirmado_em=datetime(2026, 12, 1, tzinfo=UTC),
+            simples_nacional=False,
+            optante_mei=mei,
+            codigo_tributacao_nacional=c_trib_nac,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
+
+        assert rota_da_configuracao(config, "2026-12").rota == rota  # type: ignore[arg-type]
+
+    def test_regime_usado_e_o_atual_do_cadastro(self) -> None:
+        """Limite documentado: sem histórico de regime, a nota retroativa segue o regime de hoje."""
+        config = SimpleNamespace(
+            aderente_emissor_nacional=False,
+            aderente_confirmado_em=datetime(2026, 12, 1, tzinfo=UTC),
+            simples_nacional=True,
+            optante_mei=True,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+        )
+
+        antiga = rota_da_configuracao(config, "2024-01")  # type: ignore[arg-type]
+        assert antiga == rota_da_configuracao(config, "2026-12")  # type: ignore[arg-type]
+        assert "**Limite:**" in (rota_da_configuracao.__doc__ or "")
 
     def test_competencia_ausente_nao_vira_obrigacao(self) -> None:
         decisao = _decidir(simples_nacional=True, competencia=None)
@@ -163,6 +222,28 @@ class TestPreflightNaRota:
         await sessao_db.commit()
         return tenant
 
+    async def test_mei_em_municipio_nao_aderente_emite_pelo_nacional(
+        self, cliente, sessao_db
+    ) -> None:
+        """E0039, exceção 1: o parâmetro confirmado "não aderente" não barra o MEI."""
+        tenant = await self._preparar(
+            cliente, sessao_db, "rota-mei", simples_nacional=True, optante_mei=True
+        )
+
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={
+                "idempotency_key": "rota-mei-0001",
+                "valor": "10.00",
+                "descricao": "Servico",
+                "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
+            },
+            headers={"X-API-Key": tenant["api_key"]},
+        )
+
+        assert resposta.status_code == 201, resposta.text
+
     async def test_municipio_nao_aderente_bloqueia_emissao(self, cliente, sessao_db) -> None:
         tenant = await self._preparar(cliente, sessao_db, "rota-bloq")
 
@@ -173,6 +254,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
             },
             headers={"X-API-Key": tenant["api_key"]},
         )
@@ -195,6 +277,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
             },
             headers={"X-API-Key": tenant["api_key"]},
         )
@@ -212,6 +295,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-10",
+                "data_competencia": "2026-10-30",
             },
             headers={"X-API-Key": bloqueado["api_key"]},
         )
@@ -222,6 +306,7 @@ class TestPreflightNaRota:
                 "valor": "10.00",
                 "descricao": "Servico",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
             },
             headers={"X-API-Key": liberado["api_key"]},
         )

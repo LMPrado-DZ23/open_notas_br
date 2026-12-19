@@ -2965,13 +2965,13 @@ Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
 
 ### `GET /v1/emissoes/{invoice_id}/danfse`
 
-Gera o DANFSe (PDF) localmente a partir do XML autorizado
+DANFSe (PDF) gerado do XML autorizado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `invoice_id` | path | sim | string |  |
 
-- `200`: PDF do DANFSe
+- `200`: PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.
 - `404`: Emissão não encontrada
 - `422`: Emissão sem XML autorizado
 
@@ -5544,6 +5544,15 @@ Corpo: `application/json`: CalculoRegimeIn
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
 
+### `POST /v1/tributario/simples/apuracao`
+
+Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo
+
+Corpo: `application/json`: ApuracaoSimplesIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
+
 ### `POST /v1/tributario/simples/previa`
 
 Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
@@ -5551,7 +5560,7 @@ Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória 
 Corpo: `application/json`: PreviaSimplesIn
 
 - `200`: Successful Response
-- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
 
 ### `POST /v1/tributario/calcular`
 

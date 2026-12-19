@@ -32,10 +32,11 @@ from app.certificates.cofre import (
 )
 from app.certificates.revogacao import SituacaoRevogacao
 from app.core import auditoria
-from app.core.catalogo_erros import CodigoErro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.db.models.tenant import TenantCertificate
+from app.db.trilha import transacao_da_trilha
 
 logger = logging.getLogger(__name__)
 
@@ -326,9 +327,12 @@ async def registrar_uso(
     """Grava uma linha em `certificado_usos`.
 
     O uso com sucesso entra na transação de quem chama, que controla o commit. A falha (e o uso com `a_parte`) é
-    confirmada em transação própria, em outra conexão do mesmo banco: a exceção que sobe desfaz a transação da
-    requisição, e a linha de falha iria junto. A linha só referencia tenant e certificado, que nenhuma operação trava
-    com `FOR UPDATE`: a segunda conexão não espera a primeira.
+    confirmada em transação própria, com conexão do pool da trilha (`app/db/trilha.py`): a exceção que sobe desfaz a
+    transação da requisição, e a linha de falha iria junto. A linha só referencia tenant e certificado, que nenhuma
+    operação trava com `FOR UPDATE`: a segunda conexão não espera a primeira.
+
+    Se a trilha não gravar: no sucesso, levanta `TRILHA_INDISPONIVEL` antes de o certificado ser entregue, e nada é
+    transmitido sem registro; na falha, vai para o log e o erro original segue.
 
     Guarda operação, ambiente e o **tipo** da exceção. Nunca a mensagem: ela pode conter dado do
     cliente (CNPJ, município, caminho de arquivo) e a auditoria viraria um segundo vazamento.
@@ -347,9 +351,22 @@ async def registrar_uso(
         sessao.add(uso)
         await sessao.flush()
         return
-    async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as propria:
-        propria.add(uso)
-        await propria.commit()
+    try:
+        async with transacao_da_trilha() as propria:
+            propria.add(uso)
+    except ErroDeCliente:
+        if sucesso:
+            raise
+        # A abertura já falhou, e é esse o erro que o cliente precisa ver. O log fica no lugar da linha.
+        logger.error(
+            "certificado_uso_nao_registrado",
+            extra={
+                "tenant_id": str(registro.tenant_id),
+                "certificado_id": str(registro.id),
+                "operacao": operacao,
+                "erro_tipo": erro_tipo,
+            },
+        )
 
 
 async def abrir_para_uso(

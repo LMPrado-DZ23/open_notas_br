@@ -52,6 +52,7 @@ const pedido = {
   valor: 10,
   descricao: "Servico emitido pelo SDK TypeScript",
   competencia: "2026-11",
+  data_competencia: "2026-11-28",
   municipio_ibge: "5200258",
   idempotency_key: `sdk-ts-${randomUUID()}`,
 };
