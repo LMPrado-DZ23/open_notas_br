@@ -23,6 +23,7 @@ EMITENTE = {
 }
 DESTINATARIO = {
     "documento": "11144477735",
+    "indIEDest": "9",
     "nome": "Consumidor Teste",
     "logradouro": "Rua B",
     "numero": "2",
@@ -49,6 +50,7 @@ def item(**extra) -> dict:
         "qCom_dec": "2.0000",
         "vUnCom_cents": 5000,
         "vProd_cents": 10000,
+        "indTot": "1",
         "ICMS": {
             "orig": "0",
             "CST": "00",
@@ -81,6 +83,20 @@ def totais(itens: list[dict]) -> dict:
     }
 
 
+#: O que o pedido v2 exige que o emissor declare, além dos itens e das partes.
+IDE_DECLARADO = {
+    "natOp": "VENDA DE MERCADORIA",
+    "tpNF": "1",
+    "finNFe": "1",
+    "indFinal": "1",
+    "indPres": "1",
+}
+
+
+def dinheiro(centavos: int) -> dict:
+    return {"detPag": [{"tPag": "01", "vPag_cents": centavos}]}
+
+
 def pedido(*, ambiente: str = "simulacao", itens: list[dict] | None = None, **extra) -> dict:
     itens = itens if itens is not None else [item()]
     corpo = {
@@ -91,12 +107,15 @@ def pedido(*, ambiente: str = "simulacao", itens: list[dict] | None = None, **ex
             "motor": "fiscal-engine:v1",
             "arredondamento": "nbr5891-half-even-v1",
         },
+        **IDE_DECLARADO,
+        "transp": {"modFrete": "9"},
         "emitente": copy.deepcopy(EMITENTE),
         "destinatario": copy.deepcopy(DESTINATARIO),
         "itens": itens,
         "total": totais(itens),
     }
     corpo.update(extra)
+    corpo.setdefault("pag", dinheiro(corpo["total"]["vNF_cents"]))
     return corpo
 
 

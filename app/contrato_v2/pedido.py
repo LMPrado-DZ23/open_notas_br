@@ -68,7 +68,13 @@ from app.db.models.enums import AmbienteFiscal
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
 from app.nfe.gerador import dados_destinatario
-from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, PedidoNfeProntoIn
+from app.nfe.pedido import (
+    EmitenteIn,
+    ItemProntoIn,
+    PedidoNfceProntoIn,
+    PedidoNfeIn,
+    PedidoNfeProntoIn,
+)
 from app.nfe.totais import calcular, valor_item
 from app.rtc import nfe as rtc_nfe
 
@@ -192,7 +198,7 @@ class DestinatarioV2In(Estrito):
     cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
     cPais: str | None = Field(default=None, pattern=r"^[0-9]{1,4}$")
     xPais: str | None = Field(default=None, min_length=1, max_length=60)
-    indIEDest: str | None = Field(default=None, pattern=r"^[0-9]$")
+    indIEDest: str = Field(pattern=r"^[0-9]$")
     IE: str | None = Field(default=None, min_length=2, max_length=14)
     email: str | None = Field(default=None, min_length=1, max_length=60)
 
@@ -226,7 +232,7 @@ class ItemV2In(Estrito):
     vSeg_cents: Centavos | None = None
     vDesc_cents: Centavos = 0
     vOutro_cents: Centavos | None = None
-    indTot: str = Field(default="1", pattern=r"^[0-9]$")
+    indTot: str = Field(pattern=r"^[0-9]$")
     DI: list[DiIn] | None = Field(default=None, max_length=100)
     xPed: str | None = Field(default=None, min_length=1, max_length=15)
     nItemPed: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
@@ -363,25 +369,25 @@ class PedidoV2In(Estrito):
     ambiente: Literal["simulacao", "homologacao", "producao"]
     calculo: CalculoIn
     dhEmi: AwareDatetime | None = Field(default=None, description="ISO 8601 com fuso")
-    natOp: str = Field(default="VENDA DE MERCADORIA", min_length=1, max_length=60)
+    natOp: str = Field(min_length=1, max_length=60)
     serie: int = Field(default=1, ge=1, le=999)
-    tpNF: str = Field(default="1", pattern=r"^[0-9]$")
+    tpNF: str = Field(pattern=r"^[0-9]$")
     idDest: str | None = Field(
         default=None,
         pattern=r"^[0-9]$",
         description="sem valor: 1 quando a UF do destinatário é a do emitente, senão 2 (contrato anterior)",
     )
-    finNFe: str = Field(default="1", pattern=r"^[0-9]$")
-    indFinal: str = Field(default="1", pattern=r"^[0-9]$")
-    indPres: str = Field(default="1", pattern=r"^[0-9]$")
+    finNFe: str = Field(pattern=r"^[0-9]$")
+    indFinal: str = Field(pattern=r"^[0-9]$")
+    indPres: str = Field(pattern=r"^[0-9]$")
     indIntermed: str | None = Field(default=None, pattern=r"^[0-9]$")
     NFref: list[NfRefIn] | None = Field(default=None, max_length=999)
     emitente: EmitenteIn
     destinatario: DestinatarioV2In | None = None
     itens: list[ItemV2In] = Field(min_length=1, max_length=990)
     total: TotalV2In
-    transp: TranspIn | None = None
-    pag: PagIn | None = None
+    transp: TranspIn
+    pag: PagIn
     infIntermed: InfIntermedIn | None = None
     infCpl: str | None = Field(default=None, max_length=5000)
     nfce: NfceV2In | None = None
@@ -888,11 +894,10 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         _det(item, n, u, erros)
         for n, (item, u) in enumerate(zip(pedido.itens, unitarios, strict=True), 1)
     ]
-    transp = _modelo(pedido.transp, "transp", erros) or {"modFrete": "9"}
+    transp = _modelo(pedido.transp, "transp", erros) or {}
     _divergencias(leiaute.conferir(leiaute.elemento("transp"), transp, onde="transp"), erros)
-    pag = _modelo(pedido.pag, "pag", erros)
-    if pag is not None:
-        _divergencias(leiaute.conferir(leiaute.elemento("pag"), pag, onde="pag"), erros)
+    pag = _modelo(pedido.pag, "pag", erros) or {}
+    _divergencias(leiaute.conferir(leiaute.elemento("pag"), pag, onde="pag"), erros)
     intermed = _modelo(pedido.infIntermed, "infIntermed", erros)
     if intermed is not None:
         _divergencias(
@@ -995,7 +1000,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     erros.levantar()
 
     itens = [
-        ItemIn(
+        ItemProntoIn(
             codigo=item.cProd,
             descricao=item.xProd,
             ncm=item.NCM,

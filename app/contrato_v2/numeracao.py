@@ -32,7 +32,7 @@ nunca fica atrás de um número já usado.
 from __future__ import annotations
 
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from sqlalchemy import Integer, cast, func, literal, select, update
@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contrato_v2.pedido import PedidoV2In
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoNFe
@@ -87,6 +88,27 @@ def representacao_canonica(dados: dict[str, object]) -> dict[str, object]:
         for campo, valor in dados.items()
         if not (campo in CAMPOS_OPCIONAIS and valor is None)
     }
+
+
+def representacao_anterior(dados: dict[str, Any]) -> dict[str, object]:
+    """O mesmo pedido como era gravado quando `transp`, `pag` e `indIEDest` podiam faltar.
+
+    Faltando, o motor escrevia `modFrete` 9, `tPag` 01 no valor da nota e `indIEDest` pela presença da IE. O cliente que
+    repete a referência, agora com os campos declarados nesses mesmos valores, está repetindo o mesmo pedido.
+    """
+    anterior = {**dados}
+    if sem_nulos(dados["transp"]) == {"modFrete": "9"}:
+        anterior["transp"] = None
+    if sem_nulos(dados["pag"]) == {
+        "detPag": [{"tPag": "01", "vPag_cents": dados["total"]["vNF_cents"]}]
+    }:
+        anterior["pag"] = None
+    destinatario = dados["destinatario"]
+    if destinatario is not None and destinatario["indIEDest"] == (
+        "1" if destinatario["IE"] else "9"
+    ):
+        anterior["destinatario"] = {**destinatario, "indIEDest": None}
+    return anterior
 
 
 def conferir_numero_explicito(pedido: PedidoV2NumeradoIn) -> None:

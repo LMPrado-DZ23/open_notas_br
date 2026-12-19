@@ -385,8 +385,12 @@ def _montar_entrada(
 
     tomador = None
     if invoice.tomador_documento or invoice.tomador_nome:
+        if not invoice.tomador_nome:
+            raise ErroDeEmissao(
+                "tomador com documento e sem nome: informe `tomador.nome` (toma/xNome)"
+            )
         tomador = Tomador(
-            nome=invoice.tomador_nome or "Consumidor não identificado",
+            nome=invoice.tomador_nome,
             documento=invoice.tomador_documento,
             email=invoice.tomador_email,
         )

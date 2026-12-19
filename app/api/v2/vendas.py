@@ -221,9 +221,17 @@ async def _emitir(
         )
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
-    pedido = PedidoV2NumeradoIn.model_validate(
-        {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
-    )
+    try:
+        pedido = PedidoV2NumeradoIn.model_validate(
+            {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
+        )
+    except ValidationError as exc:
+        # Venda registrada antes de o contrato exigir um campo: o documento não sai com o padrão de então.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="a venda foi registrada sem campos que hoje são obrigatórios: registre-a com outra referência",
+            detalhes=_erros(exc, "mercadoria"),
+        ) from exc
     await documentos.emitir_documento(
         modelo=ModeloV2(modelo),
         pedido=pedido,

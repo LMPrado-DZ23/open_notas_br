@@ -34,7 +34,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from notasbr.chave import ChaveAcesso
-from tests.nfe_comum import autorizar_enviado, tenant_com_escopo
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA, autorizar_enviado, tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
@@ -64,6 +64,7 @@ EMITENTE = {
 }
 DESTINATARIO = {
     "documento": "11144477735",
+    "indicador_ie": "9",
     "nome": "Consumidor Integracao",
     "logradouro": "Avenida B",
     "numero": "200",
@@ -75,6 +76,7 @@ DESTINATARIO = {
 }
 ITENS = [
     {
+        **ITEM_DECLARADO,
         "codigo": "SKU-1",
         "descricao": "Cerveja lata",
         "ncm": "22030000",
@@ -84,6 +86,7 @@ ITENS = [
         "valor_unitario": "5.00",
     },
     {
+        **ITEM_DECLARADO,
         "codigo": "SKU-2",
         "descricao": "Refrigerante",
         "ncm": "22021000",
@@ -94,7 +97,12 @@ ITENS = [
         "desconto": "0.50",
     },
 ]
-PEDIDO_NFE = {"emitente": EMITENTE, "destinatario": DESTINATARIO, "itens": ITENS}
+PEDIDO_NFE = {
+    **NOTA_DECLARADA,
+    "emitente": EMITENTE,
+    "destinatario": DESTINATARIO,
+    "itens": ITENS,
+}
 URL_QRCODE = "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe"
 URL_CONSULTA = "www.sefaz.go.gov.br/nfce/consulta"
 PEDIDO_NFCE = {

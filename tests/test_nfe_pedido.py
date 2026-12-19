@@ -28,6 +28,7 @@ from app.nfe.pedido import PedidoNfeIn, gerar_assinado, montar_nota
 from app.nfe.reforma import ReformaSemFonte, recusar_sem_fonte
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DECLARADO, ITEM_DOMINIO, NOTA_DECLARADA
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -50,6 +51,7 @@ PEDIDO = {
     },
     "destinatario": {
         "documento": "11144477735",
+        "indicador_ie": "9",
         "nome": "Consumidor Teste",
         "logradouro": "Rua B",
         "numero": "2",
@@ -59,8 +61,10 @@ PEDIDO = {
         "uf": "GO",
         "cep": "74000000",
     },
+    **NOTA_DECLARADA,
     "itens": [
         {
+            **ITEM_DECLARADO,
             "descricao": "Produto",
             "ncm": "22030000",
             "cfop": "5102",
@@ -212,6 +216,7 @@ class TestDescontoNoDominio:
         nota = montar_nota(_pedido())
         nota.itens[0] = Item(  # type: ignore[index]
             codigo=nota.itens[0].codigo,
+            **ITEM_DOMINIO,
             descricao=nota.itens[0].descricao,
             ncm=nota.itens[0].ncm,
             cfop=nota.itens[0].cfop,
@@ -232,6 +237,7 @@ class TestDescontoNoDominio:
         nota = montar_nota(_pedido())
         nota.itens[0] = Item(  # type: ignore[index]
             codigo=nota.itens[0].codigo,
+            **ITEM_DOMINIO,
             descricao=nota.itens[0].descricao,
             ncm=nota.itens[0].ncm,
             cfop=nota.itens[0].cfop,

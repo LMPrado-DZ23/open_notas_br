@@ -569,7 +569,8 @@ async def emitir_documento(
 
     existente = await buscar_registro(db, tenant, modelo, pedido.referencia)
     if existente is not None:
-        if existente.hash_pedido != hash_pedido:
+        antes = numeracao_v2.representacao_canonica(numeracao_v2.representacao_anterior(dados))
+        if existente.hash_pedido not in (hash_pedido, hash_canonico(antes)):
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_CONFLITO,
                 hash_guardado=existente.hash_pedido,

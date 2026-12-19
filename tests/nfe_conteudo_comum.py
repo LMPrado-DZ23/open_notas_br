@@ -15,7 +15,7 @@ from app.nfe.base import digito_verificador
 from app.nfe.gerador import gerar_nfe
 from app.nfe.pedido import montar_nota
 
-from tests.contrato_v2_comum import DESTINATARIO, EMITENTE
+from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, IDE_DECLARADO, dinheiro
 
 CNPJ_FORNECEDOR = "11444777000161"
 DH_EMISSAO = "2026-12-10T10:00:00-03:00"
@@ -34,12 +34,15 @@ def _base(itens: list[dict], total: dict, **extra) -> dict:
         "ambiente": "simulacao",
         "calculo": {"id": "golden", "motor": "manual", "arredondamento": "nbr5891-half-even-v1"},
         "dhEmi": DH_EMISSAO,
+        **IDE_DECLARADO,
+        "transp": {"modFrete": "9"},
         "emitente": copy.deepcopy(EMITENTE),
         "destinatario": copy.deepcopy(DESTINATARIO),
         "itens": itens,
         "total": total,
     }
     corpo.update(extra)
+    corpo.setdefault("pag", dinheiro(total["vNF_cents"]))
     return corpo
 
 
@@ -68,6 +71,7 @@ def _item(cprod: str, cfop: str, q: str, unit: int, vprod: int, **extra) -> dict
         "qCom_dec": q,
         "vUnCom_cents": unit,
         "vProd_cents": vprod,
+        "indTot": "1",
         **extra,
     }
 

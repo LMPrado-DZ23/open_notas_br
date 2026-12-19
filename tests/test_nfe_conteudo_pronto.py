@@ -72,6 +72,7 @@ def _conteudo(**extra) -> ConteudoPronto:
         "det": (_det(),),
         "total": _total(),
         "transp": {"modFrete": "9"},
+        "pag": {"detPag": [{"tPag": "01", "vPag": D("10.00")}]},
     }
     base.update(extra)
     return ConteudoPronto(**base)
@@ -87,6 +88,7 @@ def _nota(conteudo: ConteudoPronto | None, **extra) -> NotaFiscal:
         "dh_emissao": datetime(2026, 12, 10, 13, 0, tzinfo=UTC),
         "conteudo": conteudo,
         "ambiente": "2",
+        "natureza_operacao": "VENDA DE MERCADORIA",
     }
     base.update(extra)
     return NotaFiscal(**base)
