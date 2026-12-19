@@ -13,6 +13,7 @@ Sem rede e sem banco: sessão, certificado e cliente são dublês.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -68,6 +69,8 @@ def _config(**extra) -> SimpleNamespace:
         proximo_numero_dps=1,
         optante_mei=False,
         simples_nacional=False,
+        regime_inicio=date(2020, 1, 1),
+        regimes_anteriores=None,
         inscricao_municipal=None,
         extra={},
     )

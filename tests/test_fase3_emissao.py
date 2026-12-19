@@ -35,6 +35,7 @@ async def configurar_fiscal(cliente, tenant: dict[str, Any]) -> None:
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": "3550308",
+            "regime_inicio": "2020-01-01",
             "municipio_nome": "São Paulo",
             "uf": "SP",
             "ambiente": "homologacao",

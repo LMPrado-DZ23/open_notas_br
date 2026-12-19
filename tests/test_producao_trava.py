@@ -145,6 +145,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "v2.transportes.emitir": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "v2.transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.emitir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "nfse.substituir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.pedir_evento_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
     **{
@@ -421,7 +422,7 @@ def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
     from app.api.v2 import nfse, transportes
     from app.cte import evento_registro
     from app.mdfe import evento_servico
-    from app.nfse import cancelamento, eventos
+    from app.nfse import cancelamento, eventos, substituicao
 
     assert _chama(transportes._emitir, "exigir_ambiente")
     assert _chama(transportes_transmissao._fluxo, "exigir_producao_habilitada")
@@ -430,6 +431,9 @@ def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
     assert _chama(evento_servico.registrar, "exigir_producao_habilitada")
     assert _chama(nfse.emitir_nfse_v2, "exigir_ambiente")
     assert _chama(nfse.emitir_nfse_v2, "emitir_nfse")
+    assert _chama(nfse.substituir_nfse_v2, "exigir_ambiente")
+    assert _chama(nfse.substituir_nfse_v2, "substituir_nfse")
+    assert _chama(substituicao.substituir, "exigir_producao_habilitada")
     assert _chama(nfse.pedir_evento_nfse_v2, "cancelar_emissao")
     assert _chama(nfse.pedir_evento_nfse_v2, "registrar_evento")
     assert _chama(cancelamento.cancelar, "exigir_producao_habilitada")

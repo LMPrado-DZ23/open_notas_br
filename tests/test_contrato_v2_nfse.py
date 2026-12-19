@@ -977,9 +977,7 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
     corpo = (await cliente.get("/v2/capacidades", headers=cabecalho(pronto))).json()
     modelos = {m["modelo"]: m for m in corpo["modelos"]}
     nacional = modelos["nfse-nacional"]
-    assert nacional["motor_v2"] and nacional["conteudo_fiscal"]["tributos"] == (
-        "configuracao_do_tenant"
-    )
+    assert nacional["motor_v2"] and nacional["conteudo_fiscal"]["tributos"] == "pedido"
     assert {e["tipo"] for e in nacional["eventos"] if e["implementado"]} == {
         "cancelamento",
         "confirmacao_prestador",

@@ -99,7 +99,7 @@ class DestinatarioNfseIn(_IdentificadoIn):
 class PessoaNfseIn(_IdentificadoIn):
     """`toma` e `interm` (`TCInfoPessoa`): um entre `CNPJ`, `CPF`, `NIF` e `cNaoNIF`."""
 
-    CAEPF: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CAEPF: str | None = Field(default=None, min_length=14, max_length=14, pattern=r"^[0-9]+$")
     IM: str | None = Field(default=None, min_length=1, max_length=15)
     xNome: str | None = Field(
         default=None,
@@ -253,7 +253,7 @@ class ServIn(Estrito):
 
 
 class VServPrestIn(Estrito):
-    vServ_cents: Annotated[int, Field(gt=0, le=10**15)]
+    vServ_cents: Annotated[int, Field(gt=0, lt=10**15)]
 
 
 class DescontosIn(Estrito):
@@ -323,7 +323,7 @@ class ExigSuspIn(Estrito):
 class BmIn(Estrito):
     """`BM`: benefício municipal parametrizado pelo município de incidência."""
 
-    nBM: str = Field(pattern=r"^[0-9]{14}$")
+    nBM: str = Field(min_length=14, max_length=14, pattern=r"^[0-9]+$")
     vRedBCBM_cents: Centavos | None = None
     pRedBCBM_ppm: Percentual | None = None
 

@@ -405,7 +405,12 @@ class TestMunicipio:
         await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": FORTALEZA, "uf": "CE", "simples_nacional": False},
+            json={
+                "municipio_ibge": FORTALEZA,
+                "uf": "CE",
+                "simples_nacional": False,
+                "regime_inicio": "2020-01-01",
+            },
             headers=cab,
         )
         await sessao_db.execute(

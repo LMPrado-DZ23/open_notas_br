@@ -523,9 +523,9 @@ class TestFerramentasConferemComOpenapi:
             assert not set(ferramenta.no_caminho) & set(ferramenta.caminho_fixo), ferramenta.nome
             corpo: set[str] = set()
             if "requestBody" in operacao:
-                referencia = operacao["requestBody"]["content"]["application/json"]["schema"][
-                    "$ref"
-                ]
+                declarado = operacao["requestBody"]["content"]["application/json"]["schema"]
+                # Corpo com alternativas: a ferramenta descreve a primeira, a do contrato atual.
+                referencia = declarado.get("oneOf", [declarado])[0]["$ref"]
                 modelo = esquema["components"]["schemas"][referencia.rsplit("/", 1)[-1]]
                 corpo = set(modelo["properties"])
             argumentos = set(ferramenta.propriedades)

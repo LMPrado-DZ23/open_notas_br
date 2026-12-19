@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import pytest
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.errors import mensagem_oficial, orientacao
+from app.nfse.regime import Regime
 from app.nfse.roteamento import DecisaoRota, decidir_rota
 from app.nfse.servico import rota_da_configuracao
 
@@ -101,10 +102,11 @@ class TestObrigacaoNacional:
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
-        assert rota_da_configuracao(config, "2026-12").rota == rota  # type: ignore[arg-type]
+        decisao = rota_da_configuracao(config, "2026-12", Regime(mei, mei))  # type: ignore[arg-type]
+        assert decisao.rota == rota
 
-    def test_regime_usado_e_o_atual_do_cadastro(self) -> None:
-        """Limite documentado: sem histórico de regime, a nota retroativa segue o regime de hoje."""
+    def test_regime_usado_e_o_da_competencia_e_nao_o_do_cadastro(self) -> None:
+        """E0039: o MEI de hoje que não era optante na competência não tem a exceção do MEI naquela nota."""
         config = SimpleNamespace(
             aderente_emissor_nacional=False,
             aderente_confirmado_em=datetime(2026, 12, 1, tzinfo=UTC),
@@ -113,9 +115,9 @@ class TestObrigacaoNacional:
             ambiente=AmbienteFiscal.HOMOLOGACAO,
         )
 
-        antiga = rota_da_configuracao(config, "2024-01")  # type: ignore[arg-type]
-        assert antiga == rota_da_configuracao(config, "2026-12")  # type: ignore[arg-type]
-        assert "**Limite:**" in (rota_da_configuracao.__doc__ or "")
+        antiga = rota_da_configuracao(config, "2024-01", Regime(False, False))  # type: ignore[arg-type]
+        assert antiga.rota == "municipal"
+        assert rota_da_configuracao(config, "2026-12", Regime(True, True)).rota == "nacional"  # type: ignore[arg-type]
 
     def test_competencia_ausente_nao_vira_obrigacao(self) -> None:
         decisao = _decidir(simples_nacional=True, competencia=None)
@@ -192,6 +194,7 @@ class TestPreflightNaRota:
         payload = {
             "municipio_ibge": "5200258",
             "uf": "GO",
+            "regime_inicio": "2020-01-01",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
             "serie_dps": "1",

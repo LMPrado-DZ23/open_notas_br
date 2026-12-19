@@ -59,6 +59,7 @@ async def preparar(cliente, tenant: dict[str, Any]) -> None:
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": "3550308",
+            "regime_inicio": "2020-01-01",
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
@@ -452,6 +453,7 @@ async def _configurar_iss(cliente, tenant: dict[str, Any], aliquota: float | Non
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": "3550308",
+            "regime_inicio": "2020-01-01",
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
