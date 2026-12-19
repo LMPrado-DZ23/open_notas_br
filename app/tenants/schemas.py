@@ -133,7 +133,15 @@ class TenantFiscalConfigIn(Estrito):
     provedor: ProvedorFiscal = ProvedorFiscal.NACIONAL
     ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
     regime_tributario: int = Field(default=1, ge=1, le=4)
-    simples_nacional: bool = True
+    simples_nacional: bool = Field(
+        default=True,
+        description=(
+            "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos "
+            "(regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do "
+            "Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os "
+            "percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor."
+        ),
+    )
     optante_mei: bool = False
     aliquota_iss: Decimal | None = Field(default=None, ge=0, le=1)
     serie_dps: str = Field(default="1", max_length=5)

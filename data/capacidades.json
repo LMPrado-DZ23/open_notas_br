@@ -910,7 +910,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "transmissão",
@@ -922,7 +922,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -1181,7 +1181,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -1270,7 +1270,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "geração",
@@ -3001,7 +3001,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com regime por vigência no cadastro"
         },
         {
           "capacidade": "validação XSD",
@@ -3154,6 +3154,18 @@
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
           "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {
+            "operacao": "DANFSe oficial do ADN"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfse_danfse_adn.py",
+          "fonte": "",
+          "nota": "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs (F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
         },
         {
           "capacidade": "armazenamento",

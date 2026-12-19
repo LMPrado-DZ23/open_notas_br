@@ -39,7 +39,7 @@ import logging
 import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -133,6 +133,12 @@ MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
 
 #: O A1 do tenant não abriu (ausente, vencido, ilegível para o TLS): levantadas antes de qualquer conexão.
 FALHAS_DO_A1 = (ErroDeCliente, ErroCertificado)
+
+#: Número reservado para um envio que não saiu. Não volta ao contador: o manual pede numeração "sequencial crescente"
+#: (ABRASF 2.04, seção 4, p. 7), e a tabela oficial de erros recusa o RPS repetido (E10), sem erro para o que falta
+#: (`sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/`). Devolver só daria certo sem outra reserva no meio, e
+#: poria o mesmo número em dois RPS assinados e gravados.
+RPS_SEM_USO = "o número do RPS não foi enviado e não será reutilizado"
 
 
 async def chamar_sem_excecao(
@@ -300,24 +306,24 @@ def rps_da_fatura(
     *,
     prestador: IdentificacaoPessoa,
     agora: datetime,
+    competencia: date,
 ) -> Rps:
     """Converte fatura + configuração fiscal em `Rps` 2.04 **ainda sem número** (`numerar` dá o número).
 
     Toda declaração fiscal vem da configuração (`CAMPOS_OBRIGATORIOS`); ausente ou inválida, a emissão
     recusa com `ConfiguracaoFiscalAusente` — nada é presumido no documento.
 
-    Competência = data de emissão, como a DPS do caminho nacional (`dCompet` é `dh_emi.date()` em
-    `app/nfse/dps.py`): as duas rotas declaram a mesma competência para a mesma fatura.
+    `competencia` é a de `servico.data_da_competencia`, como o `dCompet` do caminho nacional: as duas rotas declaram a
+    mesma competência para a mesma fatura. O leiaute ABRASF 2.04 só exige que seja uma data (`xsd:date`).
     """
     extra = dict(config.extra or {})
     servico = _servico(extra, invoice, config)
     regime = extra.get("regime_especial_tributacao")
-    hoje = agora.date()
     return Rps(
         id_declaracao="rps0",
         identificacao=IdentificacaoRps(numero=0, serie=str(config.serie_dps or "1")),
-        data_emissao=hoje,
-        competencia=hoje,
+        data_emissao=agora.date(),
+        competencia=competencia,
         servico=servico,
         prestador=prestador,
         tomador=_tomador(invoice),
@@ -343,6 +349,7 @@ def preparar(
     emissor: Emissor,
     prestador_cnpj: str,
     agora: datetime,
+    competencia: date,
 ) -> Rps:
     """Monta e valida o RPS no XSD **antes** de reservar o número: recusa local não consome numeração.
 
@@ -353,7 +360,9 @@ def preparar(
         _cpf_cnpj(prestador_cnpj, papel="prestador"),
         inscricao_municipal=config.inscricao_municipal or emissor.inscricao_municipal,
     )
-    rascunho = rps_da_fatura(invoice, config, prestador=prestador, agora=agora)
+    rascunho = rps_da_fatura(
+        invoice, config, prestador=prestador, agora=agora, competencia=competencia
+    )
     try:
         montar_gerar_nfse(montar_rps(numerar(rascunho, 1)))
     except ErroLeiauteAbrasf as exc:
@@ -623,16 +632,30 @@ async def reenviar(
 
 
 async def _encerrar_sem_envio(
-    sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID, evento_id: uuid.UUID, mensagem: str
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice_id: uuid.UUID,
+    evento_id: uuid.UUID,
+    mensagem: str,
+    *,
+    requisicao: dict[str, Any],
 ) -> None:
     """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    O número do RPS não volta ao contador, e o evento diz qual ficou sem uso (`RPS_SEM_USO`).
 
     Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
     deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
     """
     invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
     if dona and gravado is None:
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "erro_local",
+            mensagem=f"{mensagem}; {RPS_SEM_USO}",
+            requisicao=requisicao,
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = mensagem
     await sessao.commit()
@@ -661,7 +684,9 @@ async def _transmitir(
     except FALHAS_DO_A1 as exc:
         # O A1 não abriu para o mTLS: nenhuma conexão foi feita, e o desfecho é conhecido. É a única falha local que
         # sobra aqui: o RPS já saiu de `preparar_geracao` assinado e validado no XSD, e `transmitir` não monta nada.
-        await _encerrar_sem_envio(sessao, tenant, invoice_id, evento_id, str(exc))
+        await _encerrar_sem_envio(
+            sessao, tenant, invoice_id, evento_id, str(exc), requisicao=requisicao
+        )
         raise
     origem = resultado
     nfse = _nota_do_rps(resultado)

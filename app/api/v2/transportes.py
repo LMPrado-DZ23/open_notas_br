@@ -17,9 +17,10 @@ fiscal nem fluxo: a emissão é a das rotas v1 (`transportes_transmissao._fluxo`
   rede; `registrado` só com o `procEvento` (o 631 sozinho fica incerto) e a reconsulta lê a prova na consulta da chave;
 - **avisos** — ONB-060: toda mudança de estado gera `documento.estado_alterado` com `sequencia_aviso`.
 
-Os campos do documento são os da v1, com valores em texto decimal: as escalas e os nomes da ONB-011/012 (centavos, ppm,
-tag do leiaute) não foram aplicados a estes modelos. O conteúdo fiscal chega pronto do cliente e é conferido, nunca
-recalculado (ONB-010/140/150/160/170).
+O corpo da emissão tem duas formas, e só uma por pedido. A do contrato (`dhEmi`, `emitente` e `documento` com as tags do
+leiaute e `_cents`/`_ppm`/`_dec`, ONB-011/012) está em `app.contrato_v2.tags_*`; a anterior, com os campos da v1 em texto
+decimal, continua aceita e é obsoleta. `_corpo` as distingue; misturadas, o pedido é 422. O conteúdo fiscal chega pronto
+do cliente e é conferido, nunca recalculado (ONB-010/140/150/160/170).
 """
 
 import copy
@@ -29,11 +30,11 @@ import uuid
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from lxml import etree
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -76,6 +77,11 @@ from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
+from app.contrato_v2.tags_base import PedidoEmTags
+from app.contrato_v2.tags_cte import CTeTagsV2In
+from app.contrato_v2.tags_cteos import CTeOSTagsV2In
+from app.contrato_v2.tags_ctesimp import CTeSimplificadoTagsV2In
+from app.contrato_v2.tags_mdfe import MDFeTagsV2In
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -136,9 +142,18 @@ ENVELOPE = frozenset(
 
 
 class _Envelope(BaseModel):
-    """O que todo pedido v2 traz além do documento. `numero` e `chave` são do serviço (ONB-023)."""
+    """O envelope com os campos da v1. `numero` e `chave` são do serviço (ONB-023)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "deprecated": True,
+            "description": (
+                "Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e "
+                "documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido"
+            ),
+        },
+    )
 
     referencia: str = Field(pattern=REFERENCIA)
     ambiente: Literal["simulacao", "homologacao", "producao"]
@@ -163,6 +178,23 @@ class CTeSimplificadoV2In(_Envelope, transportes_ctesimp.CTeSimplificadoTransmis
 
 class MDFeV2In(_Envelope, transportes_transmissao.MDFeTransmissaoIn):
     pass
+
+
+def _corpo(em_tags: type[PedidoEmTags], obsoleto: type[BaseModel]) -> Any:
+    """O tipo do corpo da emissão. É o obsoleto só quando traz campo que só ele tem e nenhum dos do contrato
+    (`dhEmi`, `documento`); no resto vale o do contrato, e o campo do outro formato é recusado como desconhecido."""
+    so_do_contrato = set(em_tags.model_fields) - set(obsoleto.model_fields)
+    so_do_obsoleto = set(obsoleto.model_fields) - set(em_tags.model_fields)
+
+    def escolher(dados: Any, _: Any) -> BaseModel:
+        antigo = (
+            isinstance(dados, dict)
+            and dados.keys() & so_do_obsoleto
+            and not dados.keys() & so_do_contrato
+        )
+        return (obsoleto if antigo else em_tags).model_validate(dados)
+
+    return Annotated[em_tags | obsoleto, WrapValidator(escolher)]
 
 
 class EventoTransporteV2In(BaseModel):
@@ -225,6 +257,8 @@ class _Doc:
     modelo: ModeloV2
     nome: str
     tipo: TipoDocumento
+    #: Corpo do contrato, em tags do leiaute, e o obsoleto, com os campos da v1 (é nele que o primeiro se converte).
+    em_tags: type[PedidoEmTags]
     pedido: type[BaseModel]
     pedido_v1: type[BaseModel]
     emitir: Callable[..., Awaitable[transportes_transmissao.DocumentoEmitidoOut]]
@@ -258,6 +292,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTE,
         nome="CT-e",
         tipo=TipoDocumento.CTE,
+        em_tags=CTeTagsV2In,
         pedido=CTeV2In,
         pedido_v1=transportes_transmissao.CTeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_cte,
@@ -272,6 +307,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTEOS,
         nome="CT-e OS",
         tipo=TipoDocumento.CTE_OS,
+        em_tags=CTeOSTagsV2In,
         pedido=CTeOSV2In,
         pedido_v1=transportes_cteos.CTeOSTransmissaoIn,
         emitir=transportes_cteos.transmitir_cteos,
@@ -290,6 +326,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTE_SIMPLIFICADO,
         nome="CT-e Simplificado",
         tipo=TipoDocumento.CTE,
+        em_tags=CTeSimplificadoTagsV2In,
         pedido=CTeSimplificadoV2In,
         pedido_v1=transportes_ctesimp.CTeSimplificadoTransmissaoIn,
         emitir=transportes_ctesimp.transmitir_cte_simplificado,
@@ -304,6 +341,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.MDFE,
         nome="MDF-e",
         tipo=TipoDocumento.MDFE,
+        em_tags=MDFeTagsV2In,
         pedido=MDFeV2In,
         pedido_v1=transportes_transmissao.MDFeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_mdfe,
@@ -575,6 +613,9 @@ async def _emitir(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    if isinstance(pedido, PedidoEmTags):
+        # O hash é o do corpo recebido; daqui em diante o fluxo é um só.
+        pedido = pedido.converter(doc.pedido)
 
     numero: int | None = None
     if pedido.substitui_referencia is not None:
@@ -1256,7 +1297,7 @@ def _rotas(doc: _Doc) -> APIRouter:
     """As rotas do contrato v2 para um documento de transporte. O corpo da emissão é o do modelo (ONB-003)."""
     router = APIRouter(prefix=f"/{doc.modelo}", tags=["contrato-v2"])
     nome = doc.nome
-    Pedido = doc.pedido
+    Pedido = _corpo(doc.em_tags, doc.pedido)
 
     @router.post(
         "/documentos",

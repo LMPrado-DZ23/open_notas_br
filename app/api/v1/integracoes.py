@@ -36,6 +36,7 @@ from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
 from app.nfse import servico as emissao_service
 from app.nfse.adapter import SefinAdapter
+from app.nfse.competencia import CAMPO, conferir_ou_completar, mes
 from app.nfse.errors import ErroSefin
 from app.nfse.factory import montar_adapter
 
@@ -100,19 +101,19 @@ async def _processar(
     if anterior is not None:
         # O mesmo `evento_id` com outro conteúdo (ou uma chave de outro tipo de documento) não é reenvio: é outro
         # pedido, e devolver a nota antiga o deixaria sem nota.
-        idempotencia_corpo.conferir_campos(
-            anterior,
-            tipo=TipoDocumento.NFSE,
-            campos={
-                "valor_servico": pedido.valor,
-                "descricao_servico": pedido.descricao,
-                "competencia": pedido.competencia,
-                "tomador_nome": pedido.tomador_nome,
-                "tomador_documento": pedido.tomador_documento,
-                "tomador_email": pedido.tomador_email,
-                "referencia_externa": pedido.referencia_externa,
-            },
-        )
+        campos: dict[str, Any] = {
+            "valor_servico": pedido.valor,
+            "descricao_servico": pedido.descricao,
+            "tomador_nome": pedido.tomador_nome,
+            "tomador_documento": pedido.tomador_documento,
+            "tomador_email": pedido.tomador_email,
+            "referencia_externa": pedido.referencia_externa,
+        }
+        if pedido.competencia:
+            # Sem ela no evento, a fatura guarda o mês da emissão.
+            campos["competencia"] = pedido.competencia
+        idempotencia_corpo.conferir_campos(anterior, tipo=TipoDocumento.NFSE, campos=campos)
+        conferir_ou_completar(anterior, pedido.data_competencia)
     if anterior is not None and anterior.status in FATURA_ENCERRADA:
         await db.commit()
         return (
@@ -134,12 +135,18 @@ async def _processar(
         status=StatusFatura.PENDENTE,
         valor_servico=str(pedido.valor),
         descricao_servico=pedido.descricao,
-        competencia=pedido.competencia,
+        # Vazia, a emissão grava o mês da competência com que a nota sai.
+        competencia=pedido.competencia
+        or (pedido.data_competencia and mes(pedido.data_competencia)),
         tomador_nome=pedido.tomador_nome,
         tomador_documento=pedido.tomador_documento,
         tomador_email=pedido.tomador_email,
         referencia_externa=pedido.referencia_externa,
-        payload={"origem": pedido.parceiro, **pedido.origem_payload},
+        payload={
+            "origem": pedido.parceiro,
+            **pedido.origem_payload,
+            CAMPO: pedido.data_competencia.isoformat() if pedido.data_competencia else None,
+        },
     )
     retomada = anterior is not None and anterior.status is StatusFatura.PROCESSANDO
     if anterior is None:
@@ -176,6 +183,13 @@ async def _processar(
         raise HTTPException(
             status_code=HTTP_422,
             detail={"motivo": "certificado_invalido", "mensagem": str(exc)},
+        ) from exc
+    except emissao_service.ErroDeEmissao as exc:
+        # Recusa local (rota, competência, regra da DPS): nada foi gravado, e o evento pode voltar corrigido.
+        await db.rollback()
+        raise HTTPException(
+            status_code=HTTP_422,
+            detail={"motivo": "pedido_recusado", "mensagem": str(exc)},
         ) from exc
     except ErroSefin as exc:
         # O documento saiu: a fatura, o número e o desfecho (recusa ou dúvida) ficam gravados. Na dúvida, o mesmo

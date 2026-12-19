@@ -25,6 +25,7 @@ CORPO = {
     "valor": "10.00",
     "descricao": "Servico de teste de concorrencia real",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "municipio_ibge": "5200258",
 }
 CHAVE = "concorrente-dois-clientes-0001"

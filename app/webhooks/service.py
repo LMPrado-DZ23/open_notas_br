@@ -32,9 +32,9 @@ from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
-from urllib.request import getproxies
 
 import httpx
+from httpx._utils import URLPattern, get_environment_proxies
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -235,12 +235,25 @@ class _TransporteFixado(httpx.AsyncHTTPTransport):
         raise falha
 
 
-def transporte_de_saida() -> httpx.AsyncBaseTransport | None:
-    """Transporte para URL escolhida por terceiro. Com proxy de saída no ambiente é `None` (o do `httpx`): quem resolve
-    o nome e conecta é o proxy, e fixar o endereço aqui o contornaria."""
-    if any(esquema != "no" for esquema in getproxies()):
-        return None
-    return _TransporteFixado()
+def _vai_por_proxy(url: str) -> bool:
+    """O `httpx` mandaria esta URL por um proxy do ambiente? A regra é a dele: as mesmas variáveis (e, no Windows, o
+    mesmo registro), os mesmos padrões de `NO_PROXY` e a mesma precedência de `AsyncClient._transport_for_url`."""
+    regras = get_environment_proxies()
+    alvo = httpx.URL(url)
+    for padrao in sorted(URLPattern(chave) for chave in regras):
+        if padrao.matches(alvo):
+            return regras[padrao.pattern] is not None
+    return False
+
+
+def transporte_de_saida(url: str) -> httpx.AsyncBaseTransport | None:
+    """Transporte para URL escolhida por terceiro. `None` (o do `httpx`) só quando **esta** URL sai por proxy: quem
+    resolve o nome e conecta é ele, e fixar o endereço aqui o contornaria. Conexão direta é sempre fixada."""
+    try:
+        por_proxy = _vai_por_proxy(url)
+    except httpx.InvalidURL:
+        por_proxy = False  # o envio recusa a URL com o mesmo erro
+    return None if por_proxy else _TransporteFixado()
 
 
 def _agora() -> datetime:
@@ -711,7 +724,9 @@ async def entregar(
 
     proprio = cliente is None
     http = cliente or httpx.AsyncClient(
-        timeout=TIMEOUT_ENTREGA_SEGUNDOS, follow_redirects=False, transport=transporte_de_saida()
+        timeout=TIMEOUT_ENTREGA_SEGUNDOS,
+        follow_redirects=False,
+        transport=transporte_de_saida(entrega.url_destino),
     )
     try:
         resposta = await http.post(entrega.url_destino, content=corpo, headers=cabecalho)

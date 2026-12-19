@@ -168,7 +168,7 @@ class TestSimples:
             "competencia": "2026-11",
             "rbt12": "240000.00",
             "receita_mes": "20000.00",
-            "fator_r": "0.30",
+            "sublimite_estadual": "3600000.00",
         }
         resposta = await cliente.post(
             "/v1/tributario/simples/previa", json=corpo, headers=tenant_pronto["cabecalho"]
@@ -283,6 +283,7 @@ class TestAritmeticaEIbsCbs:
 #: fonte com hash (provado acima); rota nova sob estes prefixos obriga a decidir aqui.
 PREVIAS = {
     "POST /v1/tributario/simples/previa",
+    "POST /v1/tributario/simples/apuracao",  # provada em test_simples_apuracao_rota.py
     "POST /v1/tributario/regime/calcular",
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",

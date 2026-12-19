@@ -30,7 +30,8 @@ Requisitos: `open-notas-br-requisitos-dz23.md` do DZ23 (ONB-001 a ONB-224). Deta
 |---|---|---|
 | 140 a 142, 150, 151, 160, 170, 171, 173, 174 | emissão, leitura, reconsulta, XML, PDF, contingência por `tipo_emissao` e eventos dos quatro documentos de transporte, com idempotência por `referencia` e por `idempotencia` | `tests/test_contrato_v2_transportes.py` |
 | 121, 122 (cancelamento) | NFS-e nacional com tentativa nova por `substitui_referencia` e XML do evento por rota | `tests/test_contrato_v2_nfse.py` |
-| 011, 012, 120, 123, 130 a 133 | **não atendidas** nestes modelos: valores em texto decimal com os campos da v1; serviço e tributos da NFS-e vêm da configuração do tenant; sem `apurado_pela_autoridade`; NFS-e municipal só na v1 | — |
+| 010, 011, 012 | corpo dos quatro transportes com as tags do leiaute e `_cents`/`_ppm`/`_dec` (acréscimo de 19/12/2026); o corpo em texto decimal segue aceito, obsoleto | `tests/test_contrato_v2_tags.py`, `tests/test_contrato_v2_tags_rotas.py` |
+| 011, 012, 120, 123, 130 a 133 | **não atendidas** na NFS-e: valores em texto decimal com os campos da v1; serviço e tributos da NFS-e vêm da configuração do tenant; sem `apurado_pela_autoridade`; NFS-e municipal só na v1 | — |
 
 Correção de defeito antigo achada nesta entrega: o gerador escrevia `vDesc` logo depois de `vProd`, e o
 XSD 4.00 recusava **toda** NF-e com desconto no item. Agora `vDesc` vem depois de `vUnTrib`, como o schema manda.

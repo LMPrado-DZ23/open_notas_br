@@ -27,9 +27,7 @@ async def tenant_lote(cliente) -> dict:
     return resposta.json()
 
 
-CSV = (
-    b"idempotency_key,valor,descricao,competencia\nlote-async-0001,10.00,Servico do lote,2026-11\n"
-)
+CSV = b"idempotency_key,valor,descricao,data_competencia\nlote-async-0001,10.00,Servico do lote,2026-11-28\n"
 
 
 async def test_worker_consegue_processar_lote_enfileirado(cliente, tenant_lote, sessao_db) -> None:

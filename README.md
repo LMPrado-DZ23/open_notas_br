@@ -305,6 +305,7 @@ curl -X POST http://127.0.0.1:8081/v1/integracoes/dz23/vendas \
     "valor": 150.00,
     "descricao": "Corte + barba",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "cliente": {"nome": "Ana Silva", "documento": "11144477735"},
     "pedido_id": "PED-77"
   }'
@@ -316,6 +317,7 @@ curl -X POST http://127.0.0.1:8081/v1/integracoes/dz23/vendas \
 | `valor` | sim | aceita número ou `"R$ 1.234,56"` |
 | `descricao` | sim | descrição do serviço na nota |
 | `competencia` | não | `AAAA-MM`; padrão é o mês corrente |
+| `data_competencia` | só se `competencia` não for o mês corrente | `AAAA-MM-DD`, a data da prestação do serviço: é a competência que vai na nota. Sem ela, mês anterior é `422` e nada é gravado: reenvie o mesmo `evento_id` com a data |
 | `cliente` | não | `nome`, `documento`, `email` viram tomador |
 | `pedido_id` | não | guardado como `referencia_externa` |
 
@@ -392,9 +394,11 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
+| `TRILHA_INDISPONIVEL` | 503 | não deu para registrar o uso do certificado; nada foi assinado nem enviado — `retryable: true` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra implementada (teto, sublimite excedido na 6ª faixa, 6ª faixa e ISS acima do teto a partir de 2027, fator R, sublimite estadual, ST, monofásico); `motivo` e `fonte_faltante` no corpo. Até 2026 o ISS acima de 5% e a 6ª faixa com sublimite não excedido (`sublimite_excedido: false`) são calculados (Resolução CGSN 140/2018, art. 21, III) |
 | `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |
+| `SIMPLES_DIVERGENCIA_DE_FONTES` | 422 | Simples na célula em que a lei e a resolução do CGSN divergem: Anexo I, 6ª faixa, de 2029 em diante (19,00% na LC 214/2025, Anexo XVIII; 18,90% na Resolução CGSN 196/2026). Vale na prévia, na apuração e na conferência do PGDAS-D; `fonte_faltante` nomeia as duas fontes; o cálculo volta quando ficarem iguais |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` quando o ano não tem alíquota oficial nem informada em `PUT /v1/me/aliquotas-ibscbs/{ano}` |
 | `ALIQUOTA_ISS_AUSENTE` | 422 | apuração: o município do tenant não tem `aliquota_iss` configurada no ambiente da apuração (`PUT /v1/me/config-fiscal`); o ISS da fatura é indeterminado e o IBS/CBS, que tem o ISS na base, não é calculado — marca cada fatura em `pendencias`, deixa a apuração `pending` com `total_iss: null` e `total_tributos: null`. Alíquota configurada como zero não é ausência: calcula ISS zero e fecha |

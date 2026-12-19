@@ -1122,7 +1122,7 @@
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "CTeV2In",
+      "corpo_da_rota": null,
       "escopos": [
         "emissao"
       ],
@@ -1141,7 +1141,7 @@
         "properties": {
           "pedido": {
             "type": "object",
-            "description": "corpo de `POST /v2/cte/documentos` como no OpenAPI (`CTeV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+            "description": "corpo de `POST /v2/cte/documentos` como no OpenAPI (`CTeTagsV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
           },
           "confirmacao": {
             "type": "string",
@@ -1171,7 +1171,7 @@
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "CTeOSV2In",
+      "corpo_da_rota": null,
       "escopos": [
         "emissao"
       ],
@@ -1190,7 +1190,7 @@
         "properties": {
           "pedido": {
             "type": "object",
-            "description": "corpo de `POST /v2/cteos/documentos` como no OpenAPI (`CTeOSV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+            "description": "corpo de `POST /v2/cteos/documentos` como no OpenAPI (`CTeOSTagsV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
           },
           "confirmacao": {
             "type": "string",
@@ -1220,7 +1220,7 @@
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "CTeSimplificadoV2In",
+      "corpo_da_rota": null,
       "escopos": [
         "emissao"
       ],
@@ -1239,7 +1239,7 @@
         "properties": {
           "pedido": {
             "type": "object",
-            "description": "corpo de `POST /v2/cte-simplificado/documentos` como no OpenAPI (`CTeSimplificadoV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+            "description": "corpo de `POST /v2/cte-simplificado/documentos` como no OpenAPI (`CTeSimplificadoTagsV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
           },
           "confirmacao": {
             "type": "string",
@@ -1269,7 +1269,7 @@
         "caminho": {},
         "corpo": {}
       },
-      "corpo_da_rota": "MDFeV2In",
+      "corpo_da_rota": null,
       "escopos": [
         "emissao"
       ],
@@ -1288,7 +1288,7 @@
         "properties": {
           "pedido": {
             "type": "object",
-            "description": "corpo de `POST /v2/mdfe/documentos` como no OpenAPI (`MDFeV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
+            "description": "corpo de `POST /v2/mdfe/documentos` como no OpenAPI (`MDFeTagsV2In`); `referencia` é a chave de idempotência: a mesma referência com o mesmo corpo devolve o documento já emitido, sem transmitir de novo"
           },
           "confirmacao": {
             "type": "string",

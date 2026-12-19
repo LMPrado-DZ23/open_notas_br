@@ -81,6 +81,223 @@ def test_udp_para_ip_publico_e_recusado_e_loopback_segue(sem_rede_externa) -> No
     assert sem_rede_externa == []
 
 
+# Banco e Redis de teste com nome de serviço do docker-compose: o nome resolve para IP que não é loopback e a conexão vai
+# para o IP. A liberação vale para o par endereço e porta do serviço. Resolução trocada: nenhum byte sai da máquina.
+IP_DO_BANCO = "192.0.2.10"
+OUTRO_IP = "192.0.2.77"
+
+
+def _resolucao_falsa(nome: str, porta: int, **_):
+    tabela = {"banco-teste": IP_DO_BANCO}
+    if nome not in tabela:
+        raise socket.gaierror("nome que não resolve")
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (tabela[nome], porta))]
+
+
+@pytest.fixture
+def servicos_resolvidos(monkeypatch, sem_rede_externa):
+    """Banco `banco-teste:5432` e Redis `cache-teste:6380` (que não resolve), com os originais de rede trocados."""
+    from tests import conftest
+
+    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql+asyncpg://u:s@banco-teste/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:s@banco-teste/db")
+    monkeypatch.setenv("REDIS_URL", "redis://cache-teste:6380/0")
+    liberados = conftest._servicos_locais(_resolucao_falsa)
+    monkeypatch.setattr(conftest, "_LIBERADOS", liberados)
+    chamadas: list[tuple] = []
+
+    def dublê(nome):
+        def chamar(*args, **kwargs):
+            chamadas.append((nome, args[1:] if nome.startswith(("connect", "send")) else args))
+            return 0
+
+        return chamar
+
+    def trocar_originais() -> None:
+        """Só dentro do teste: o laço do asyncio (criado depois da fixture) conecta em loopback com os originais."""
+        for nome in (
+            "connect",
+            "connect_ex",
+            "sendto",
+            "sendmsg",
+            "create_connection",
+            "getaddrinfo",
+        ):
+            monkeypatch.setitem(conftest._ORIGINAIS, nome, dublê(nome))
+
+    return SimpleNamespace(
+        liberados=liberados,
+        chamadas=chamadas,
+        tentativas=sem_rede_externa,
+        trocar_originais=trocar_originais,
+    )
+
+
+def test_servicos_locais_sao_o_nome_e_os_ips_so_na_porta_do_servico(monkeypatch) -> None:
+    from tests import conftest
+
+    monkeypatch.setenv("TEST_DATABASE_URL", "postgresql+asyncpg://u:s@banco-teste/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:s@banco-teste:5433/db")
+    monkeypatch.setenv("REDIS_URL", "redis://cache-teste:6380/0")
+
+    assert conftest._servicos_locais(_resolucao_falsa) == {
+        ("banco-teste", 5432),
+        (IP_DO_BANCO, 5432),
+        ("banco-teste", 5433),
+        (IP_DO_BANCO, 5433),
+        ("cache-teste", 6380),  # não resolve: só o nome, a coleta não cai
+    }
+
+
+@pytest.mark.parametrize(
+    "url", ["postgresql://u:s@/db", "redis://h:porta-ruim/0", "sem-esquema", ""]
+)
+def test_url_sem_host_ou_com_porta_invalida_nao_derruba_a_coleta(monkeypatch, url) -> None:
+    from tests import conftest
+
+    for variavel in ("TEST_DATABASE_URL", "DATABASE_URL", "REDIS_URL"):
+        monkeypatch.setenv(variavel, url)
+
+    assert conftest._servicos_locais(_resolucao_falsa) == frozenset()
+
+
+def test_socket_o_par_do_servico_passa_outra_porta_e_outro_ip_sao_barrados(
+    servicos_resolvidos,
+) -> None:
+    servicos_resolvidos.trocar_originais()
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        for destino in ((IP_DO_BANCO, 5432), ("banco-teste", 5432), ("cache-teste", 6380)):
+            tcp.connect(destino)
+            tcp.connect_ex(destino)
+            udp.sendto(b"x", destino)
+            udp.sendto(b"x", 0, destino)
+            socket.create_connection(destino)
+        tcp.connect(("localhost", 9))  # loopback por nome: qualquer porta
+        assert servicos_resolvidos.tentativas == []
+        assert len(servicos_resolvidos.chamadas) == 3 * 5 + 1
+        for barrado in (
+            (IP_DO_BANCO, 5433),
+            ("banco-teste", 22),
+            (OUTRO_IP, 5432),
+            (OUTRO_IP, 6380),
+        ):
+            for chamada in (
+                lambda d=barrado: tcp.connect(d),
+                lambda d=barrado: tcp.connect_ex(d),
+                lambda d=barrado: udp.sendto(b"x", d),
+                lambda d=barrado: socket.create_connection(d),
+            ):
+                with pytest.raises(SaidaDeRedeBloqueada):
+                    chamada()
+    finally:
+        tcp.close()
+        udp.close()
+    assert len(servicos_resolvidos.chamadas) == 3 * 5 + 1, "o barrado não chegou à rede"
+    servicos_resolvidos.tentativas.clear()
+
+
+def _trava_propria(monkeypatch, liberados):
+    """Monta uma trava nova (com os originais em dicionário próprio) por cima de `socket.socket` como está agora."""
+    from tests import conftest
+
+    monkeypatch.setattr(conftest, "_LIBERADOS", liberados)
+    originais: dict[str, object] = {}
+    return conftest._instalar_trava(monkeypatch, originais), originais
+
+
+def test_sendmsg_dublado_e_embrulhado_confere_o_endereco_e_deixa_passar_o_liberado(
+    servicos_resolvidos,
+) -> None:
+    """O `sendmsg` não existe no Windows: aqui ele é instalado antes de a trava ser montada, nos dois sistemas."""
+    feitas: list[tuple] = []
+
+    def sendmsg(self, buffers, *args):
+        feitas.append(args)
+        return 1
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket.socket, "sendmsg", sendmsg, raising=False)
+        tentativas, originais = _trava_propria(mp, servicos_resolvidos.liberados)
+        assert originais["sendmsg"] is sendmsg
+        assert socket.socket.sendmsg is not sendmsg, "a trava embrulhou o `sendmsg`"
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.sendmsg([b"x"], [], 0, (IP_DO_BANCO, 5432))
+            udp.sendmsg([b"x"], [], 0, ("banco-teste", 5432))
+            udp.sendmsg([b"x"], [], 0, ("127.0.0.1", 9))
+            udp.sendmsg([b"x"])  # sem endereço: vale o do `connect`, que já foi conferido
+            assert len(feitas) == 4
+            for barrado in ((IP_DO_BANCO, 5433), (OUTRO_IP, 5432), ("banco-teste", 22)):
+                with pytest.raises(SaidaDeRedeBloqueada):
+                    udp.sendmsg([b"x"], [], 0, barrado)
+        assert len(feitas) == 4, "o barrado não chegou ao `sendmsg` de verdade"
+        assert tentativas == [f"{IP_DO_BANCO}:5433", f"{OUTRO_IP}:5432", "banco-teste:22"]
+
+
+def test_sem_sendmsg_a_trava_e_montada_sem_erro(servicos_resolvidos) -> None:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(socket.socket, "sendmsg", None, raising=False)  # como no Windows: sem o método
+        tentativas, originais = _trava_propria(mp, servicos_resolvidos.liberados)
+        assert originais["sendmsg"] is None
+        assert socket.socket.sendmsg is None, "nada a embrulhar"
+        assert tentativas == []
+
+
+def test_dns_o_nome_do_servico_so_na_porta_dele(servicos_resolvidos) -> None:
+    servicos_resolvidos.trocar_originais()
+    socket.getaddrinfo("banco-teste", 5432)
+    socket.getaddrinfo("banco-teste", "5432")
+    socket.getaddrinfo("localhost", 80)  # loopback: qualquer porta
+    assert [c[0] for c in servicos_resolvidos.chamadas] == ["getaddrinfo"] * 3
+    for nome, porta in (
+        ("banco-teste", 22),
+        ("banco-teste", None),
+        ("banco-teste", "http"),
+        ("outro-nome", 5432),
+    ):
+        with pytest.raises(SaidaDeRedeBloqueada, match=f"DNS {nome}:{porta}"):
+            socket.getaddrinfo(nome, porta)
+    assert len(servicos_resolvidos.chamadas) == 3
+    servicos_resolvidos.tentativas.clear()
+
+
+async def test_asyncio_o_par_do_servico_passa_outra_porta_e_outro_ip_sao_barrados(
+    servicos_resolvidos, monkeypatch
+) -> None:
+    from tests import conftest
+
+    laco = asyncio.get_running_loop()
+    feitas: list[tuple] = []
+
+    async def conectar(self, sock, endereco):
+        feitas.append(("sock_connect", endereco))
+
+    async def criar(self, protocolo, host=None, port=None, *args, **kwargs):
+        feitas.append(("create_connection", (host, port)))
+
+    # O laço concreto herda `sock_connect` de uma das duas bases embrulhadas pela trava.
+    base = next(
+        c.__name__
+        for c in type(laco).__mro__
+        if f"sock_connect:{c.__name__}" in conftest._ORIGINAIS
+    )
+    monkeypatch.setitem(conftest._ORIGINAIS, f"sock_connect:{base}", conectar)
+    monkeypatch.setitem(conftest._ORIGINAIS, "laco_create_connection", criar)
+
+    for destino in ((IP_DO_BANCO, 5432), ("banco-teste", 5432)):
+        await laco.sock_connect(socket.socket(), destino)
+        await laco.create_connection(asyncio.Protocol, *destino)
+    assert len(feitas) == 4 and servicos_resolvidos.tentativas == []
+    for barrado in ((IP_DO_BANCO, 5433), (OUTRO_IP, 5432), ("banco-teste", 22)):
+        with pytest.raises(SaidaDeRedeBloqueada):
+            await laco.sock_connect(socket.socket(), barrado)
+        with pytest.raises(SaidaDeRedeBloqueada):
+            await laco.create_connection(asyncio.Protocol, *barrado)
+    assert len(feitas) == 4
+    servicos_resolvidos.tentativas.clear()
+
+
 async def test_conexao_assincrona_e_dns_externos_sao_recusados(sem_rede_externa) -> None:
     with pytest.raises(SaidaDeRedeBloqueada):
         await asyncio.open_connection(DOCUMENTACAO, 443)

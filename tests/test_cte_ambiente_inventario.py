@@ -72,6 +72,9 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cteos/schemas.py", "self.fim"),
     ("app/cteos/schemas.py", "componente"),
     ("app/cteos/schemas.py", "self.icms"),
+    ("app/cteos/schemas.py", "self.icms_uf_fim"),
+    # Entregas do simplificado, só para somar o IBSCBSTot: o documento com o ambiente é montado depois, na rota.
+    ("app/contrato_v2/tags_ctesimp.py", "e"),
     ("app/cteos/schemas.py", "self.tributos_federais"),
     ("app/cteos/schemas.py", "self.ibscbs"),
     ("app/cteos/schemas.py", "self.modal"),

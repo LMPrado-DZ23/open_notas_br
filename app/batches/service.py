@@ -26,12 +26,14 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.batches.csv import LinhaLote, LoteLido, ler_csv
 from app.core import idempotencia_corpo
 from app.core.erro_seguro import descrever_erro
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import SefinAdapter
+from app.nfse.competencia import CAMPO, conferir_ou_completar, ler_data, mes_pedido
 from app.nfse.errors import ErroSefin
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,18 @@ class ErroDeLote(Exception):
 
 def _agora() -> datetime:
     return datetime.now(UTC)
+
+
+def _dados_da_linha(linha: LinhaLote) -> dict[str, Any]:
+    """O que a linha manda emitir, como fica no relatório do lote."""
+    return {
+        "valor": str(linha.valor) if linha.valor is not None else None,
+        "descricao": linha.descricao,
+        "competencia": linha.competencia,
+        CAMPO: linha.data_competencia,
+        "tomador_nome": linha.tomador_nome,
+        "tomador_documento": linha.tomador_documento,
+    }
 
 
 async def criar(
@@ -71,11 +85,7 @@ async def criar(
                 "idempotency_key": linha.idempotency_key,
                 # A linha viaja com o lote: o CSV não é persistido (é dado do cliente) e o
                 # worker reidrata daqui. Sem estes campos ele não tem o que emitir.
-                "valor": str(linha.valor) if linha.valor is not None else None,
-                "descricao": linha.descricao,
-                "competencia": linha.competencia,
-                "tomador_nome": linha.tomador_nome,
-                "tomador_documento": linha.tomador_documento,
+                **_dados_da_linha(linha),
             }
             for linha in lote.linhas
         ],
@@ -101,6 +111,7 @@ def linhas_do_job(job: BatchJob) -> LoteLido:
                 valor=Decimal(str(item["valor"])) if item.get("valor") else None,
                 descricao=item.get("descricao") or "",
                 competencia=item.get("competencia"),
+                data_competencia=item.get(CAMPO),
                 tomador_nome=item.get("tomador_nome"),
                 tomador_documento=item.get("tomador_documento"),
             )
@@ -173,6 +184,9 @@ async def processar(
                 "idempotency_key": linha.idempotency_key,
                 "erro": descrever_erro(exc, limite=500),
             }
+            if isinstance(exc, emissao_service.RegraDpsRecusada) and exc.campo == CAMPO:
+                # Falta só a data do serviço: a linha continua no relatório, para ser reenviada com ela.
+                desfecho |= _dados_da_linha(linha)
         relatorio.append(desfecho)
         if desfecho["status"] in ("autorizado", "ja_existia"):
             sucesso += 1
@@ -225,7 +239,7 @@ async def _processar_linha(
 ) -> dict[str, Any]:
     """Emite uma linha e devolve o registro para o relatório."""
     assert linha.valor is not None  # garantido por LinhaLote.valida
-    from app.assessment.service import competencia_de
+    data = ler_data(linha.data_competencia) if linha.data_competencia else None
 
     # Reprocessar o lote não pode duplicar nota: se a chave já foi usada, a
     # linha entra no relatório como "já existia" e reaproveita o documento.
@@ -251,6 +265,7 @@ async def _processar_linha(
         if linha.competencia:
             campos["competencia"] = linha.competencia
         idempotencia_corpo.conferir_campos(fatura_anterior, tipo=TipoDocumento.NFSE, campos=campos)
+        conferir_ou_completar(fatura_anterior, data)
     if fatura_anterior is not None and fatura_anterior.status in FATURA_ENCERRADA:
         return {
             "linha": linha.numero_linha,
@@ -268,9 +283,10 @@ async def _processar_linha(
         status=StatusFatura.PENDENTE,
         valor_servico=str(linha.valor),
         descricao_servico=linha.descricao,
-        competencia=linha.competencia or competencia_de(),
+        competencia=mes_pedido(linha.competencia, data, hoje_em_brasilia()),
         tomador_nome=linha.tomador_nome,
         tomador_documento=linha.tomador_documento,
+        payload={CAMPO: data.isoformat()} if data else None,
     )
     if fatura_anterior is None:
         sessao.add(invoice)

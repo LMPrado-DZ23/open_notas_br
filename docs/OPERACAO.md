@@ -124,7 +124,7 @@ chave antiga, o caminho é regravar esses segredos pelas rotas de cada um.
 
 | Uso | Efeito da rotação | O que fazer |
 |---|---|---|
-| HMAC da trilha de auditoria (`auditoria_cadeia.chave_hmac`) | os elos antigos continuam assinados pela anterior | `MASTER_ENCRYPTION_KEYS_ANTERIORES`, da mais antiga à mais recente: vale para `GET /v1/admin/auditoria/integridade` e para o script. Cada chave só é aceita até o primeiro elo da seguinte |
+| HMAC da trilha de auditoria (`auditoria_cadeia.chave_hmac`) | os elos antigos continuam assinados pela anterior | `MASTER_ENCRYPTION_KEYS_ANTERIORES`, da mais antiga à mais recente: vale para `GET /v1/admin/auditoria/integridade` e para o script. Cada chave só é aceita até o primeiro elo da seguinte. `chave_fora_da_ordem` = o elo confere com uma chave informada, mas depois de outra mais nova: corrija a ordem e confira de novo. Se continuar com a ordem certa, alguém assinou com a chave velha depois da rotação |
 | `state` do OAuth do Melhor Envio (`app/frete/service._assinar`) | autorização começada antes deixa de valer (a janela é de 15 minutos) | o lojista recomeça em `GET /v1/fretes/oauth/iniciar` |
 | Resumo da chave de idempotência na trilha do MCP (`auditoria_cadeia.resumo_do_chamador`) | a mesma chave de idempotência ganha outro resumo: eventos de antes e de depois não se correlacionam por ele. A conferência da cadeia não muda | correlacionar pelo tenant e pela data; nada a converter |
 
@@ -144,6 +144,7 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | Rate limit não bloqueia | Redis indisponível | **fail-open por desenho** (`app/core/ratelimit.py`: storage fora ⇒ permite) |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
+| **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões (35 no padrão) |
 
 ### Fail-open / fail-closed, declarado
 

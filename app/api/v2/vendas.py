@@ -38,6 +38,7 @@ from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import Invoice
@@ -46,6 +47,7 @@ from app.db.models.vendas import Venda
 from app.db.session import get_session
 from app.nfe.transporte import TransporteSOAP
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
+from app.nfse.competencia import CAMPO, ErroCompetencia, data_da_nota
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(tags=["vendas"])
@@ -127,6 +129,21 @@ def _validar_corpos(venda: VendaIn) -> None:
             erros += _erros(exc, nome)
     if erros:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="venda inválida", detalhes=erros)
+
+
+def _conferir_competencia(venda: VendaIn) -> None:
+    """Serviço de outro mês sem `data_competencia` é recusado ao registrar: o corpo da venda não muda depois."""
+    if venda.natureza != "servico":
+        return
+    servico = EmissaoIn.model_validate(venda.servico)
+    try:
+        data_da_nota(servico.competencia, servico.data_competencia, hoje_em_brasilia())
+    except ErroCompetencia as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="venda inválida",
+            detalhes=[{"campo": f"servico.{CAMPO}", "esperado": str(exc)}],
+        ) from exc
 
 
 async def _venda(db: AsyncSession, tenant: Tenant, referencia: str) -> Venda | None:
@@ -336,6 +353,7 @@ async def registrar_venda(
         response.status_code = HTTP_200
         return await _saida(db, tenant, existente, ja_existia=True)
 
+    _conferir_competencia(venda)
     registro = Venda(
         tenant_id=tenant.id,
         referencia=venda.referencia,

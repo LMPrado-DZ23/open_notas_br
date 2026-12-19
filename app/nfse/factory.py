@@ -24,9 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates.cofre import CertificadoA1
 from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal
-from app.db.models.invoice import Invoice, InvoiceEvent
-from app.nfse.adapter import SefinAdapter, SefinMockAdapter, SefinNacionalClient
-from app.nfse.constants import VersaoLeiaute
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinMockAdapter, SefinNacionalClient
+from app.nfse.constants import VersaoLeiaute, host_permitido
 
 
 def montar_adapter(settings: Settings) -> SefinAdapter | None:
@@ -62,8 +62,43 @@ def cliente_sefin(
     )
 
 
-async def duble_da_nota(sessao: AsyncSession, invoice: Invoice) -> SefinMockAdapter:
-    """O dublê com os eventos já registrados nesta nota.
+def _espelho_do_danfse(conf: Settings, ambiente: AmbienteFiscal) -> bool:
+    """Documento de produção nunca vai a espelho: fora dos hosts oficiais, só homologação com a flag ligada."""
+    return conf.sefin_permitir_host_nao_oficial and ambiente is AmbienteFiscal.HOMOLOGACAO
+
+
+def base_do_danfse_permitida(conf: Settings, ambiente: AmbienteFiscal, base: str) -> bool:
+    """Se a `base` do operador é um destino que o cliente aceitaria; conferida antes de abrir o certificado."""
+    return host_permitido(
+        base,
+        permitir_override=_espelho_do_danfse(conf, ambiente),
+        hosts_allowlist=tuple(conf.sefin_hosts_override_allowlist.split(",")),
+    )
+
+
+def cliente_do_danfse(
+    conf: Settings,
+    ambiente: AmbienteFiscal,
+    certificado: CertificadoA1,
+    versao: VersaoLeiaute,
+    *,
+    base: str,
+) -> SefinNacionalClient:
+    """O cliente real que busca o DANFSe no ADN, na `base` que o operador configurou (nunca uma inferida)."""
+    return SefinNacionalClient(
+        ambiente,
+        certificado,
+        base_url=conf.sefin_base_url or None,
+        danfse_base_url=base,
+        permitir_host_nao_oficial=_espelho_do_danfse(conf, ambiente),
+        versao_leiaute=versao,
+    )
+
+
+async def duble_da_nota(
+    sessao: AsyncSession, invoice: Invoice, documento: FiscalDocument | None = None
+) -> SefinMockAdapter:
+    """O dublê com os eventos já registrados nesta nota e, com `documento`, a própria NFS-e autorizada.
 
     Cada requisição cria o seu, e quem numera o evento é a SEFIN: sem memória, o segundo evento do mesmo tipo sairia
     com `nSeqEvento` 1, o do primeiro, e não provaria o pedido.
@@ -80,4 +115,8 @@ async def duble_da_nota(sessao: AsyncSession, invoice: Invoice) -> SefinMockAdap
         requisicao = linha.requisicao or {}
         chave = (str(requisicao.get("chave")), str(requisicao.get("codigo")), linha.sequencia)
         duble._eventos[chave] = (linha.xml_evento or "").encode()
+    if documento is not None and documento.chave and documento.xml_autorizado:
+        duble._emitidas[documento.chave] = RespostaEmissao(
+            chave_acesso=documento.chave, nfse_xml=documento.xml_autorizado.encode()
+        )
     return duble

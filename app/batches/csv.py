@@ -2,13 +2,15 @@
 
 Formato aceito (cabeçalho obrigatório, ordem livre)::
 
-    idempotency_key,valor,descricao,competencia,tomador_nome,tomador_documento
+    idempotency_key,valor,descricao,competencia,data_competencia,tomador_nome,tomador_documento
 
 Decisões que evitam lote pela metade:
 
 - **Cabeçalho é obrigatório.** Sem ele, a primeira linha de dados seria consumida
   como cabeçalho e o lote sairia com uma nota a menos, sem erro.
 - **Caractere que o XML 1.0 não aceita** (NUL, controles) invalida a linha, e a coluna vai vazia ao relatório.
+- **`data_competencia`** (AAAA-MM-DD, a data do serviço) é obrigatória quando `competencia` não é o mês da
+  emissão; a conferência é na emissão da linha, porque o lote pode rodar em outro mês.
 - **Linha inválida não derruba o lote**: entra no relatório com o motivo. O
   usuário precisa saber *qual* linha falhou, e o resto deve ser processado.
 - **Duplicata de `idempotency_key` dentro do arquivo é recusada na leitura.** Duas
@@ -26,9 +28,10 @@ from decimal import Decimal, InvalidOperation
 
 from app.core.competencia import competencia_valida
 from app.core.texto_limpo import texto_invalido
+from app.nfse.competencia import ErroCompetencia, conferir_mes, ler_data
 
 COLUNAS_OBRIGATORIAS = ("idempotency_key", "valor", "descricao")
-COLUNAS_OPCIONAIS = ("competencia", "tomador_nome", "tomador_documento")
+COLUNAS_OPCIONAIS = ("competencia", "data_competencia", "tomador_nome", "tomador_documento")
 CODIFICACOES = ("utf-8-sig", "utf-8", "cp1252")
 
 
@@ -45,6 +48,8 @@ class LinhaLote:
     valor: Decimal | None = None
     descricao: str = ""
     competencia: str | None = None
+    #: AAAA-MM-DD, como veio no arquivo.
+    data_competencia: str | None = None
     tomador_nome: str | None = None
     tomador_documento: str | None = None
     erro: str | None = None
@@ -139,6 +144,11 @@ def _validar(linha: LinhaLote) -> None:
     if linha.competencia and not competencia_valida(linha.competencia):
         linha.erro = "competência deve ser AAAA-MM"
         return
+    if linha.data_competencia:
+        try:
+            conferir_mes(linha.competencia, ler_data(linha.data_competencia))
+        except ErroCompetencia as exc:
+            linha.erro = str(exc)
 
 
 def ler_csv(conteudo: bytes) -> LoteLido:
@@ -182,6 +192,7 @@ def ler_csv(conteudo: bytes) -> LoteLido:
             valor=valor,
             descricao=registro.get("descricao", ""),
             competencia=registro.get("competencia") or None,
+            data_competencia=registro.get("data_competencia") or None,
             tomador_nome=registro.get("tomador_nome") or None,
             tomador_documento=registro.get("tomador_documento") or None,
         )

@@ -1,0 +1,5077 @@
+{
+ "fonte": {
+  "documento": "Resolução CGSN 196/2026, art. 3º: Anexos I a V da Resolução CGSN 140/2018 a partir de 2027",
+  "arquivos": [
+   "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-I.pdf",
+   "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-II.pdf",
+   "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-III.pdf",
+   "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-IV.pdf",
+   "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-V.pdf"
+  ],
+  "manifesto_ids": [
+   "F-SN-RES-CGSN-196-ANEXO-I",
+   "F-SN-RES-CGSN-196-ANEXO-II",
+   "F-SN-RES-CGSN-196-ANEXO-III",
+   "F-SN-RES-CGSN-196-ANEXO-IV",
+   "F-SN-RES-CGSN-196-ANEXO-V"
+  ]
+ },
+ "extrator": "scripts/extrair_simples_cgsn196.py",
+ "anexos": {
+  "I": {
+   "aliquotas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.00",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,00%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "7.30",
+       "valor_a_deduzir": "5940.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "7,30%",
+        "5.940,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "9.50",
+       "valor_a_deduzir": "13860.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "9,50%",
+        "13.860,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "10.70",
+       "valor_a_deduzir": "22500.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "10,70%",
+        "22.500,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "14.30",
+       "valor_a_deduzir": "87300.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "14,30%",
+        "87.300,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "18.90",
+       "valor_a_deduzir": "378000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "18,90%",
+        "378.000,00"
+       ]
+      }
+     ]
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": null,
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.00",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,00%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "7.30",
+       "valor_a_deduzir": "5940.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "7,30%",
+        "5.940,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "9.50",
+       "valor_a_deduzir": "13860.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "9,50%",
+        "13.860,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "10.70",
+       "valor_a_deduzir": "22500.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "10,70%",
+        "22.500,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "14.30",
+       "valor_a_deduzir": "87300.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "14,30%",
+        "87.300,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "18.90",
+       "valor_a_deduzir": "378000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "18,90%",
+        "378.000,00"
+       ]
+      }
+     ]
+    }
+   ],
+   "partilhas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.33",
+        "CPP": "41.50",
+        "ICMS": "34.00",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,33%",
+        "41,50%",
+        "34,00%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.33",
+        "CPP": "41.50",
+        "ICMS": "34.00",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,33%",
+        "41,50%",
+        "34,00%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.33",
+        "CPP": "42.00",
+        "ICMS": "33.50",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,33%",
+        "42,00%",
+        "33,50%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.33",
+        "CPP": "42.00",
+        "ICMS": "33.50",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,33%",
+        "42,00%",
+        "33,50%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.33",
+        "CPP": "42.00",
+        "ICMS": "33.50",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,33%",
+        "42,00%",
+        "33,50%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.58",
+        "CSLL": "10.06",
+        "CBS": "34.02",
+        "CPP": "42.34",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "13,58%",
+        "10,06%",
+        "34,02%",
+        "42,34%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "33.50"
+      },
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "0.17"
+      }
+     }
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": "2030-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "30.60",
+        "IBS": "3.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "30,60%",
+        "3,40%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "30.60",
+        "IBS": "3.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "30,60%",
+        "3,40%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "30.15",
+        "IBS": "3.35"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "30,15%",
+        "3,35%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "30.15",
+        "IBS": "3.35"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "30,15%",
+        "3,35%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "30.15",
+        "IBS": "3.35"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "30,15%",
+        "3,35%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.50",
+        "CSLL": "10.00",
+        "CBS": "34.40",
+        "CPP": "42.10",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "13,50%",
+        "10,00%",
+        "34,40%",
+        "42,10%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "30.15"
+      },
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "3.35"
+      }
+     }
+    },
+    {
+     "inicio": "2030-01-01",
+     "fim_exclusivo": "2031-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "27.20",
+        "IBS": "6.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "27,20%",
+        "6,80%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "27.20",
+        "IBS": "6.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "27,20%",
+        "6,80%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "26.80",
+        "IBS": "6.70"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "26,80%",
+        "6,70%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "26.80",
+        "IBS": "6.70"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "26,80%",
+        "6,70%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "26.80",
+        "IBS": "6.70"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "26,80%",
+        "6,70%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.50",
+        "CSLL": "10.00",
+        "CBS": "34.40",
+        "CPP": "42.10",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "13,50%",
+        "10,00%",
+        "34,40%",
+        "42,10%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "26.80"
+      },
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "6.70"
+      }
+     }
+    },
+    {
+     "inicio": "2031-01-01",
+     "fim_exclusivo": "2032-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "23.80",
+        "IBS": "10.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "23,80%",
+        "10,20%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "23.80",
+        "IBS": "10.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "23,80%",
+        "10,20%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "23.45",
+        "IBS": "10.05"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "23,45%",
+        "10,05%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "23.45",
+        "IBS": "10.05"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "23,45%",
+        "10,05%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "23.45",
+        "IBS": "10.05"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "23,45%",
+        "10,05%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.50",
+        "CSLL": "10.00",
+        "CBS": "34.40",
+        "CPP": "42.10",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "13,50%",
+        "10,00%",
+        "34,40%",
+        "42,10%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "23.45"
+      },
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "10.05"
+      }
+     }
+    },
+    {
+     "inicio": "2032-01-01",
+     "fim_exclusivo": "2033-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "20.40",
+        "IBS": "13.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "20,40%",
+        "13,60%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "ICMS": "20.40",
+        "IBS": "13.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "20,40%",
+        "13,60%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "20.10",
+        "IBS": "13.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "20,10%",
+        "13,40%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "20.10",
+        "IBS": "13.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "20,10%",
+        "13,40%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "ICMS": "20.10",
+        "IBS": "13.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "20,10%",
+        "13,40%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.50",
+        "CSLL": "10.00",
+        "CBS": "34.40",
+        "CPP": "42.10",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "13,50%",
+        "10,00%",
+        "34,40%",
+        "42,10%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "20.10"
+      },
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "13.40"
+      }
+     }
+    },
+    {
+     "inicio": "2033-01-01",
+     "fim_exclusivo": null,
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "IBS": "34.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "34,00%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "41.50",
+        "IBS": "34.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "41,50%",
+        "34,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "IBS": "33.50"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "33,50%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "IBS": "33.50"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "33,50%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "15.50",
+        "CPP": "42.00",
+        "IBS": "33.50"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "15,50%",
+        "42,00%",
+        "33,50%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "13.50",
+        "CSLL": "10.00",
+        "CBS": "34.40",
+        "CPP": "42.10",
+        "IBS": null
+       },
+       "texto_original": [
+        "13,50%",
+        "10,00%",
+        "34,40%",
+        "42,10%",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "IBS": {
+       "aliquota": "14.30",
+       "deduzir": "87300.00",
+       "percentual": "33.50"
+      }
+     }
+    }
+   ]
+  },
+  "II": {
+   "aliquotas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,50%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "7.80",
+       "valor_a_deduzir": "5940.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "7,80%",
+        "5.940,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "10.00",
+       "valor_a_deduzir": "13860.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "10,00%",
+        "13.860,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "11.20",
+       "valor_a_deduzir": "22500.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "11,20%",
+        "22.500,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "14.70",
+       "valor_a_deduzir": "85500.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "14,70%",
+        "85.500,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "29.90",
+       "valor_a_deduzir": "720000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "29,90%",
+        "720.000,00"
+       ]
+      }
+     ]
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": null,
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,50%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "7.80",
+       "valor_a_deduzir": "5940.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "7,80%",
+        "5.940,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "10.00",
+       "valor_a_deduzir": "13860.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "10,00%",
+        "13.860,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "11.20",
+       "valor_a_deduzir": "22500.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "11,20%",
+        "22.500,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "14.70",
+       "valor_a_deduzir": "85500.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "14,70%",
+        "85.500,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "30.00",
+       "valor_a_deduzir": "720000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "30,00%",
+        "720.000,00"
+       ]
+      }
+     ]
+    }
+   ],
+   "partilhas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "13.85",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "32.00",
+        "IBS": "0.15"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "13,85%",
+        "37,50%",
+        "7,50%",
+        "32,00%",
+        "0,15%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "13.85",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "32.00",
+        "IBS": "0.15"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "13,85%",
+        "37,50%",
+        "7,50%",
+        "32,00%",
+        "0,15%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "13.85",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "32.00",
+        "IBS": "0.15"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "13,85%",
+        "37,50%",
+        "7,50%",
+        "32,00%",
+        "0,15%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "13.85",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "32.00",
+        "IBS": "0.15"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "13,85%",
+        "37,50%",
+        "7,50%",
+        "32,00%",
+        "0,15%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "13.85",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "32.00",
+        "IBS": "0.15"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "13,85%",
+        "37,50%",
+        "7,50%",
+        "32,00%",
+        "0,15%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.53",
+        "CSLL": "7.53",
+        "CBS": "25.22",
+        "CPP": "23.59",
+        "IPI": "35.13",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "8,53%",
+        "7,53%",
+        "25,22%",
+        "23,59%",
+        "35,13%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "32.00"
+      },
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "0.15"
+      }
+     }
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": "2030-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.50",
+        "CSLL": "7.50",
+        "CBS": "25.50",
+        "CPP": "23.50",
+        "IPI": "35.00",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "8,50%",
+        "7,50%",
+        "25,50%",
+        "23,50%",
+        "35,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "28.80"
+      },
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "3.20"
+      }
+     }
+    },
+    {
+     "inicio": "2030-01-01",
+     "fim_exclusivo": "2031-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.50",
+        "CSLL": "7.50",
+        "CBS": "25.50",
+        "CPP": "23.50",
+        "IPI": "35.00",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "8,50%",
+        "7,50%",
+        "25,50%",
+        "23,50%",
+        "35,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "25.60"
+      },
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "6.40"
+      }
+     }
+    },
+    {
+     "inicio": "2031-01-01",
+     "fim_exclusivo": "2032-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.50",
+        "CSLL": "7.50",
+        "CBS": "25.50",
+        "CPP": "23.50",
+        "IPI": "35.00",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "8,50%",
+        "7,50%",
+        "25,50%",
+        "23,50%",
+        "35,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "22.40"
+      },
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "9.60"
+      }
+     }
+    },
+    {
+     "inicio": "2032-01-01",
+     "fim_exclusivo": "2033-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "ICMS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "ICMS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.50",
+        "CSLL": "7.50",
+        "CBS": "25.50",
+        "CPP": "23.50",
+        "IPI": "35.00",
+        "ICMS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "8,50%",
+        "7,50%",
+        "25,50%",
+        "23,50%",
+        "35,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ICMS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "19.20"
+      },
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "12.80"
+      }
+     }
+    },
+    {
+     "inicio": "2033-01-01",
+     "fim_exclusivo": null,
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IPI",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "5.50",
+        "CSLL": "3.50",
+        "CBS": "14.00",
+        "CPP": "37.50",
+        "IPI": "7.50",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "5,50%",
+        "3,50%",
+        "14,00%",
+        "37,50%",
+        "7,50%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "8.50",
+        "CSLL": "7.50",
+        "CBS": "25.50",
+        "CPP": "23.50",
+        "IPI": "35.00",
+        "IBS": null
+       },
+       "texto_original": [
+        "8,50%",
+        "7,50%",
+        "25,50%",
+        "23,50%",
+        "35,00%",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "IBS": {
+       "aliquota": "14.70",
+       "deduzir": "85500.00",
+       "percentual": "32.00"
+      }
+     }
+    }
+   ]
+  },
+  "III": {
+   "aliquotas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "6.00",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "6,00%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "11.20",
+       "valor_a_deduzir": "9360.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "11,20%",
+        "9.360,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "13.50",
+       "valor_a_deduzir": "17640.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "13,50%",
+        "17.640,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "16.00",
+       "valor_a_deduzir": "35640.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "16,00%",
+        "35.640,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "21.00",
+       "valor_a_deduzir": "125640.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "21,00%",
+        "125.640,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "32.90",
+       "valor_a_deduzir": "648000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "32,90%",
+        "648.000,00"
+       ]
+      }
+     ]
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": null,
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "6.00",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "6,00%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "11.20",
+       "valor_a_deduzir": "9360.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "11,20%",
+        "9.360,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "13.50",
+       "valor_a_deduzir": "17640.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "13,50%",
+        "17.640,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "16.00",
+       "valor_a_deduzir": "35640.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "16,00%",
+        "35.640,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "21.00",
+       "valor_a_deduzir": "125640.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "21,00%",
+        "125.640,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "33.00",
+       "valor_a_deduzir": "648000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "33,00%",
+        "648.000,00"
+       ]
+      }
+     ]
+    }
+   ],
+   "partilhas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.43",
+        "CPP": "43.40",
+        "ISS": "33.50",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,43%",
+        "43,40%",
+        "33,50%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.91",
+        "CPP": "43.40",
+        "ISS": "32.00",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,91%",
+        "43,40%",
+        "32,00%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.41",
+        "CPP": "43.40",
+        "ISS": "32.50",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,41%",
+        "43,40%",
+        "32,50%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.41",
+        "CPP": "43.40",
+        "ISS": "32.50",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,41%",
+        "43,40%",
+        "32,50%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.43",
+        "CPP": "43.40",
+        "ISS": "33.50",
+        "IBS": "0.17"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,43%",
+        "43,40%",
+        "33,50%",
+        "0,17%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.09",
+        "CSLL": "15.04",
+        "CBS": "19.29",
+        "CPP": "30.58",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,09%",
+        "15,04%",
+        "19,29%",
+        "30,58%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "33.50"
+      },
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "0.17"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "6.02",
+      "CSLL": "5.26",
+      "CBS": "23.20",
+      "CPP": "65.26",
+      "IBS": "0.26"
+     }
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": "2030-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "30.15",
+        "IBS": "3.35"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "30,15%",
+        "3,35%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "17.10",
+        "CPP": "43.40",
+        "ISS": "28.80",
+        "IBS": "3.20"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "17,10%",
+        "43,40%",
+        "28,80%",
+        "3,20%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "29.25",
+        "IBS": "3.25"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "29,25%",
+        "3,25%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "29.25",
+        "IBS": "3.25"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "29,25%",
+        "3,25%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "30.15",
+        "IBS": "3.35"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "30,15%",
+        "3,35%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.00",
+        "CBS": "19.50",
+        "CPP": "30.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,00%",
+        "19,50%",
+        "30,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "30.15"
+      },
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "3.35"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 4,5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "5.73",
+      "CSLL": "5.01",
+      "CBS": "22.33",
+      "CPP": "62.13",
+      "IBS": "4.8"
+     }
+    },
+    {
+     "inicio": "2030-01-01",
+     "fim_exclusivo": "2031-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "26.80",
+        "IBS": "6.70"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "26,80%",
+        "6,70%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "17.10",
+        "CPP": "43.40",
+        "ISS": "25.60",
+        "IBS": "6.40"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "17,10%",
+        "43,40%",
+        "25,60%",
+        "6,40%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "26.00",
+        "IBS": "6.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "26,00%",
+        "6,50%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "26.00",
+        "IBS": "6.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "26,00%",
+        "6,50%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "26.80",
+        "IBS": "6.70"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "26,80%",
+        "6,70%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.00",
+        "CBS": "19.50",
+        "CPP": "30.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,00%",
+        "19,50%",
+        "30,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "26.80"
+      },
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "6.70"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 4%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "5.46",
+      "CSLL": "4.78",
+      "CBS": "21.31",
+      "CPP": "59.29",
+      "IBS": "9.15"
+     }
+    },
+    {
+     "inicio": "2031-01-01",
+     "fim_exclusivo": "2032-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "23.45",
+        "IBS": "10.05"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "23,45%",
+        "10,05%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "17.10",
+        "CPP": "43.40",
+        "ISS": "22.40",
+        "IBS": "9.60"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "17,10%",
+        "43,40%",
+        "22,40%",
+        "9,60%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "22.75",
+        "IBS": "9.75"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "22,75%",
+        "9,75%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "22.75",
+        "IBS": "9.75"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "22,75%",
+        "9,75%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "23.45",
+        "IBS": "10.05"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "23,45%",
+        "10,05%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.00",
+        "CBS": "19.50",
+        "CPP": "30.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,00%",
+        "19,50%",
+        "30,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "23.45"
+      },
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "10.05"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 3,5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "5.23",
+      "CSLL": "4.57",
+      "CBS": "20.38",
+      "CPP": "56.69",
+      "IBS": "13.13"
+     }
+    },
+    {
+     "inicio": "2032-01-01",
+     "fim_exclusivo": "2033-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "20.10",
+        "IBS": "13.40"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "20,10%",
+        "13,40%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "17.10",
+        "CPP": "43.40",
+        "ISS": "19.20",
+        "IBS": "12.80"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "17,10%",
+        "43,40%",
+        "19,20%",
+        "12,80%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "19.50",
+        "IBS": "13.00"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "19,50%",
+        "13,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "ISS": "19.50",
+        "IBS": "13.00"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "19,50%",
+        "13,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "ISS": "20.10",
+        "IBS": "13.40"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "20,10%",
+        "13,40%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.00",
+        "CBS": "19.50",
+        "CPP": "30.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,00%",
+        "19,50%",
+        "30,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "20.10"
+      },
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "13.40"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 3%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 14,92537%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "5.01",
+      "CSLL": "4.38",
+      "CBS": "19.52",
+      "CPP": "54.32",
+      "IBS": "16.77"
+     }
+    },
+    {
+     "inicio": "2033-01-01",
+     "fim_exclusivo": null,
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "IBS": "33.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "33,50%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "17.10",
+        "CPP": "43.40",
+        "IBS": "32.00"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "17,10%",
+        "43,40%",
+        "32,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "IBS": "32.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "32,50%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "16.60",
+        "CPP": "43.40",
+        "IBS": "32.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "16,60%",
+        "43,40%",
+        "32,50%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "4.00",
+        "CSLL": "3.50",
+        "CBS": "15.60",
+        "CPP": "43.40",
+        "IBS": "33.50"
+       },
+       "texto_original": [
+        "4,00%",
+        "3,50%",
+        "15,60%",
+        "43,40%",
+        "33,50%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.00",
+        "CBS": "19.50",
+        "CPP": "30.50",
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,00%",
+        "19,50%",
+        "30,50%",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "IBS": {
+       "aliquota": "21.00",
+       "deduzir": "125640.00",
+       "percentual": "33.50"
+      }
+     }
+    }
+   ]
+  },
+  "IV": {
+   "aliquotas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,50%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "9.00",
+       "valor_a_deduzir": "8100.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "9,00%",
+        "8.100,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "10.20",
+       "valor_a_deduzir": "12420.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "10,20%",
+        "12.420,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "14.00",
+       "valor_a_deduzir": "39780.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "14,00%",
+        "39.780,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "22.00",
+       "valor_a_deduzir": "183780.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "22,00%",
+        "183.780,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "32.90",
+       "valor_a_deduzir": "828000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "32,90%",
+        "828.000,00"
+       ]
+      }
+     ]
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": null,
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "4.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "4,50%",
+        "_"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "9.00",
+       "valor_a_deduzir": "8100.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "9,00%",
+        "8.100,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "10.20",
+       "valor_a_deduzir": "12420.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "10,20%",
+        "12.420,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "14.00",
+       "valor_a_deduzir": "39780.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "14,00%",
+        "39.780,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "22.00",
+       "valor_a_deduzir": "183780.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "22,00%",
+        "183.780,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "33.00",
+       "valor_a_deduzir": "828000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "33,00%",
+        "828.000,00"
+       ]
+      }
+     ]
+    }
+   ],
+   "partilhas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.26",
+        "ISS": "44.50",
+        "IBS": "0.24"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,26%",
+        "44,50%",
+        "0,24%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "24.73",
+        "ISS": "40.00",
+        "IBS": "0.27"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "24,73%",
+        "40,00%",
+        "0,27%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "23.74",
+        "ISS": "40.00",
+        "IBS": "0.26"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "23,74%",
+        "40,00%",
+        "0,26%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "22.75",
+        "ISS": "40.00",
+        "IBS": "0.25"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "22,75%",
+        "40,00%",
+        "0,25%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "21.76",
+        "ISS": "40.00",
+        "IBS": "0.24"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "21,76%",
+        "40,00%",
+        "0,24%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.71",
+        "CSLL": "21.59",
+        "CBS": "24.70",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "53,71%",
+        "21,59%",
+        "24,70%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "40.00"
+      },
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "0.24"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "31.33",
+      "CSLL": "32.00",
+      "CBS": "36.27",
+      "IBS": "0.40"
+     }
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": "2030-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.50",
+        "ISS": "40.05",
+        "IBS": "4.45"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,50%",
+        "40,05%",
+        "4,45%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "25.00",
+        "ISS": "36.00",
+        "IBS": "4.00"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "25,00%",
+        "36,00%",
+        "4,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "24.00",
+        "ISS": "36.00",
+        "IBS": "4.00"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "24,00%",
+        "36,00%",
+        "4,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "23.00",
+        "ISS": "36.00",
+        "IBS": "4.00"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "23,00%",
+        "36,00%",
+        "4,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "22.00",
+        "ISS": "36.00",
+        "IBS": "4.00"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "22,00%",
+        "36,00%",
+        "4,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.50",
+        "CSLL": "21.50",
+        "CBS": "25.00",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "53,50%",
+        "21,50%",
+        "25,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "36.00"
+      },
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "4.00"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 4,5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "29.38",
+      "CSLL": "30.00",
+      "CBS": "34.38",
+      "IBS": "6.25"
+     }
+    },
+    {
+     "inicio": "2030-01-01",
+     "fim_exclusivo": "2031-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.50",
+        "ISS": "35.60",
+        "IBS": "8.90"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,50%",
+        "35,60%",
+        "8,90%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "25.00",
+        "ISS": "32.00",
+        "IBS": "8.00"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "25,00%",
+        "32,00%",
+        "8,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "24.00",
+        "ISS": "32.00",
+        "IBS": "8.00"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "24,00%",
+        "32,00%",
+        "8,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "23.00",
+        "ISS": "32.00",
+        "IBS": "8.00"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "23,00%",
+        "32,00%",
+        "8,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "22.00",
+        "ISS": "32.00",
+        "IBS": "8.00"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "22,00%",
+        "32,00%",
+        "8,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.50",
+        "CSLL": "21.50",
+        "CBS": "25.00",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "53,50%",
+        "21,50%",
+        "25,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "32.00"
+      },
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "8.00"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 4%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "27.65",
+      "CSLL": "28.24",
+      "CBS": "32.35",
+      "IBS": "11.76"
+     }
+    },
+    {
+     "inicio": "2031-01-01",
+     "fim_exclusivo": "2032-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.50",
+        "ISS": "31.15",
+        "IBS": "13.35"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,50%",
+        "31,15%",
+        "13,35%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "25.00",
+        "ISS": "28.00",
+        "IBS": "12.00"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "25,00%",
+        "28,00%",
+        "12,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "24.00",
+        "ISS": "28.00",
+        "IBS": "12.00"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "24,00%",
+        "28,00%",
+        "12,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "23.00",
+        "ISS": "28.00",
+        "IBS": "12.00"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "23,00%",
+        "28,00%",
+        "12,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "22.00",
+        "ISS": "28.00",
+        "IBS": "12.00"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "22,00%",
+        "28,00%",
+        "12,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.50",
+        "CSLL": "21.50",
+        "CBS": "25.00",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "53,50%",
+        "21,50%",
+        "25,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "28.00"
+      },
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "12.00"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 3,5%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "26.11",
+      "CSLL": "26.67",
+      "CBS": "30.56",
+      "IBS": "16.67"
+     }
+    },
+    {
+     "inicio": "2032-01-01",
+     "fim_exclusivo": "2033-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "ISS (*)",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.50",
+        "ISS": "26.70",
+        "IBS": "17.80"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,50%",
+        "26,70%",
+        "17,80%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "25.00",
+        "ISS": "24.00",
+        "IBS": "16.00"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "25,00%",
+        "24,00%",
+        "16,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "24.00",
+        "ISS": "24.00",
+        "IBS": "16.00"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "24,00%",
+        "24,00%",
+        "16,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "23.00",
+        "ISS": "24.00",
+        "IBS": "16.00"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "23,00%",
+        "24,00%",
+        "16,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "22.00",
+        "ISS": "24.00",
+        "IBS": "16.00"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "22,00%",
+        "24,00%",
+        "16,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.50",
+        "CSLL": "21.50",
+        "CBS": "25.00",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "53,50%",
+        "21,50%",
+        "25,00%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "24.00"
+      },
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "16.00"
+      }
+     },
+     "nota": "(*) O percentual efetivo máximo devido ao ISS será de 3%, transferindo-se a diferença, de forma proporcional, aos tributos federais e IBS da mesma faixa de receita bruta anual. Sendo assim, na 5ª faixa, quando a alíquota efetiva for superior a 12,5%, a repartição será:",
+     "redistribuicao_iss": {
+      "IRPJ": "24.74",
+      "CSLL": "25.26",
+      "CBS": "28.95",
+      "IBS": "21.05"
+     }
+    },
+    {
+     "inicio": "2033-01-01",
+     "fim_exclusivo": null,
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "15.20",
+        "CBS": "21.50",
+        "IBS": "44.50"
+       },
+       "texto_original": [
+        "18,80%",
+        "15,20%",
+        "21,50%",
+        "44,50%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "19.80",
+        "CSLL": "15.20",
+        "CBS": "25.00",
+        "IBS": "40.00"
+       },
+       "texto_original": [
+        "19,80%",
+        "15,20%",
+        "25,00%",
+        "40,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "20.80",
+        "CSLL": "15.20",
+        "CBS": "24.00",
+        "IBS": "40.00"
+       },
+       "texto_original": [
+        "20,80%",
+        "15,20%",
+        "24,00%",
+        "40,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "17.80",
+        "CSLL": "19.20",
+        "CBS": "23.00",
+        "IBS": "40.00"
+       },
+       "texto_original": [
+        "17,80%",
+        "19,20%",
+        "23,00%",
+        "40,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "18.80",
+        "CSLL": "19.20",
+        "CBS": "22.00",
+        "IBS": "40.00"
+       },
+       "texto_original": [
+        "18,80%",
+        "19,20%",
+        "22,00%",
+        "40,00%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "53.50",
+        "CSLL": "21.50",
+        "CBS": "25.00",
+        "IBS": null
+       },
+       "texto_original": [
+        "53,50%",
+        "21,50%",
+        "25,00%",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "IBS": {
+       "aliquota": "22.00",
+       "deduzir": "183780.00",
+       "percentual": "40.00"
+      }
+     }
+    }
+   ]
+  },
+  "V": {
+   "aliquotas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "15.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "15,50%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "18.00",
+       "valor_a_deduzir": "4500.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "18,00%",
+        "4.500,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "19.50",
+       "valor_a_deduzir": "9900.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "19,50%",
+        "9.900,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "20.50",
+       "valor_a_deduzir": "17100.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "20,50%",
+        "17.100,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "23.00",
+       "valor_a_deduzir": "62100.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "23,00%",
+        "62.100,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "30.40",
+       "valor_a_deduzir": "540000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "30,40%",
+        "540.000,00"
+       ]
+      }
+     ]
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": null,
+     "faixas": [
+      {
+       "faixa": 1,
+       "receita_bruta_12m_de": "0.00",
+       "receita_bruta_12m_ate": "180000.00",
+       "aliquota_nominal_percentual": "15.50",
+       "valor_a_deduzir": "0",
+       "texto_original": [
+        "1ª Faixa",
+        "Até 180.000,00",
+        "15,50%",
+        "-"
+       ]
+      },
+      {
+       "faixa": 2,
+       "receita_bruta_12m_de": "180000.01",
+       "receita_bruta_12m_ate": "360000.00",
+       "aliquota_nominal_percentual": "18.00",
+       "valor_a_deduzir": "4500.00",
+       "texto_original": [
+        "2ª Faixa",
+        "De 180.000,01 a 360.000,00",
+        "18,00%",
+        "4.500,00"
+       ]
+      },
+      {
+       "faixa": 3,
+       "receita_bruta_12m_de": "360000.01",
+       "receita_bruta_12m_ate": "720000.00",
+       "aliquota_nominal_percentual": "19.50",
+       "valor_a_deduzir": "9900.00",
+       "texto_original": [
+        "3ª Faixa",
+        "De 360.000,01 a 720.000,00",
+        "19,50%",
+        "9.900,00"
+       ]
+      },
+      {
+       "faixa": 4,
+       "receita_bruta_12m_de": "720000.01",
+       "receita_bruta_12m_ate": "1800000.00",
+       "aliquota_nominal_percentual": "20.50",
+       "valor_a_deduzir": "17100.00",
+       "texto_original": [
+        "4ª Faixa",
+        "De 720.000,01 a 1.800.000,00",
+        "20,50%",
+        "17.100,00"
+       ]
+      },
+      {
+       "faixa": 5,
+       "receita_bruta_12m_de": "1800000.01",
+       "receita_bruta_12m_ate": "3600000.00",
+       "aliquota_nominal_percentual": "23.00",
+       "valor_a_deduzir": "62100.00",
+       "texto_original": [
+        "5ª Faixa",
+        "De 1.800.000,01 a 3.600.000,00",
+        "23,00%",
+        "62.100,00"
+       ]
+      },
+      {
+       "faixa": 6,
+       "receita_bruta_12m_de": "3600000.01",
+       "receita_bruta_12m_ate": "4800000.00",
+       "aliquota_nominal_percentual": "30.50",
+       "valor_a_deduzir": "540000.00",
+       "texto_original": [
+        "6ª Faixa",
+        "De 3.600.000,01 a 4.800.000,00",
+        "30,50%",
+        "540.000,00"
+       ]
+      }
+     ]
+    }
+   ],
+   "partilhas": [
+    {
+     "inicio": "2027-01-01",
+     "fim_exclusivo": "2029-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "16.96",
+        "CPP": "28.85",
+        "ISS": "14.00",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "16,96%",
+        "28,85%",
+        "14,00%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "16.96",
+        "CPP": "27.85",
+        "ISS": "17.00",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "16,96%",
+        "27,85%",
+        "17,00%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "17.95",
+        "CPP": "23.85",
+        "ISS": "19.00",
+        "IBS": "0.20"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "17,95%",
+        "23,85%",
+        "19,00%",
+        "0,20%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "18.94",
+        "CPP": "23.85",
+        "ISS": "21.00",
+        "IBS": "0.21"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "18,94%",
+        "23,85%",
+        "21,00%",
+        "0,21%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "16.96",
+        "CPP": "23.85",
+        "ISS": "23.50",
+        "IBS": "0.19"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "16,96%",
+        "23,85%",
+        "23,50%",
+        "0,19%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.10",
+        "CSLL": "15.54",
+        "CBS": "19.78",
+        "CPP": "29.58",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,10%",
+        "15,54%",
+        "19,78%",
+        "29,58%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "23.50"
+      },
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "0.19"
+      }
+     }
+    },
+    {
+     "inicio": "2029-01-01",
+     "fim_exclusivo": "2030-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "28.85",
+        "ISS": "12.60",
+        "IBS": "1.40"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "17,15%",
+        "28,85%",
+        "12,60%",
+        "1,40%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "27.85",
+        "ISS": "15.30",
+        "IBS": "1.70"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "17,15%",
+        "27,85%",
+        "15,30%",
+        "1,70%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "18.15",
+        "CPP": "23.85",
+        "ISS": "17.10",
+        "IBS": "1.90"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "18,15%",
+        "23,85%",
+        "17,10%",
+        "1,90%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "19.15",
+        "CPP": "23.85",
+        "ISS": "18.90",
+        "IBS": "2.10"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "19,15%",
+        "23,85%",
+        "18,90%",
+        "2,10%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "17.15",
+        "CPP": "23.85",
+        "ISS": "21.15",
+        "IBS": "2.35"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "17,15%",
+        "23,85%",
+        "21,15%",
+        "2,35%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.50",
+        "CBS": "20.00",
+        "CPP": "29.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,50%",
+        "20,00%",
+        "29,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "21.15"
+      },
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "2.35"
+      }
+     }
+    },
+    {
+     "inicio": "2030-01-01",
+     "fim_exclusivo": "2031-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "28.85",
+        "ISS": "11.20",
+        "IBS": "2.80"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "17,15%",
+        "28,85%",
+        "11,20%",
+        "2,80%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "27.85",
+        "ISS": "13.60",
+        "IBS": "3.40"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "17,15%",
+        "27,85%",
+        "13,60%",
+        "3,40%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "18.15",
+        "CPP": "23.85",
+        "ISS": "15.20",
+        "IBS": "3.80"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "18,15%",
+        "23,85%",
+        "15,20%",
+        "3,80%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "19.15",
+        "CPP": "23.85",
+        "ISS": "16.80",
+        "IBS": "4.20"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "19,15%",
+        "23,85%",
+        "16,80%",
+        "4,20%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "17.15",
+        "CPP": "23.85",
+        "ISS": "18.80",
+        "IBS": "4.70"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "17,15%",
+        "23,85%",
+        "18,80%",
+        "4,70%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.50",
+        "CBS": "20.00",
+        "CPP": "29.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,50%",
+        "20,00%",
+        "29,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "18.80"
+      },
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "4.70"
+      }
+     }
+    },
+    {
+     "inicio": "2031-01-01",
+     "fim_exclusivo": "2032-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "28.85",
+        "ISS": "9.80",
+        "IBS": "4.20"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "17,15%",
+        "28,85%",
+        "9,80%",
+        "4,20%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "27.85",
+        "ISS": "11.90",
+        "IBS": "5.10"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "17,15%",
+        "27,85%",
+        "11,90%",
+        "5,10%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "18.15",
+        "CPP": "23.85",
+        "ISS": "13.30",
+        "IBS": "5.70"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "18,15%",
+        "23,85%",
+        "13,30%",
+        "5,70%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "19.15",
+        "CPP": "23.85",
+        "ISS": "14.70",
+        "IBS": "6.30"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "19,15%",
+        "23,85%",
+        "14,70%",
+        "6,30%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "17.15",
+        "CPP": "23.85",
+        "ISS": "16.45",
+        "IBS": "7.05"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "17,15%",
+        "23,85%",
+        "16,45%",
+        "7,05%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.50",
+        "CBS": "20.00",
+        "CPP": "29.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,50%",
+        "20,00%",
+        "29,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "16.45"
+      },
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "7.05"
+      }
+     }
+    },
+    {
+     "inicio": "2032-01-01",
+     "fim_exclusivo": "2033-01-01",
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "ISS",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "28.85",
+        "ISS": "8.40",
+        "IBS": "5.60"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "17,15%",
+        "28,85%",
+        "8,40%",
+        "5,60%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "27.85",
+        "ISS": "10.20",
+        "IBS": "6.80"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "17,15%",
+        "27,85%",
+        "10,20%",
+        "6,80%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "18.15",
+        "CPP": "23.85",
+        "ISS": "11.40",
+        "IBS": "7.60"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "18,15%",
+        "23,85%",
+        "11,40%",
+        "7,60%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "19.15",
+        "CPP": "23.85",
+        "ISS": "12.60",
+        "IBS": "8.40"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "19,15%",
+        "23,85%",
+        "12,60%",
+        "8,40%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "17.15",
+        "CPP": "23.85",
+        "ISS": "14.10",
+        "IBS": "9.40"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "17,15%",
+        "23,85%",
+        "14,10%",
+        "9,40%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.50",
+        "CBS": "20.00",
+        "CPP": "29.50",
+        "ISS": null,
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,50%",
+        "20,00%",
+        "29,50%",
+        "-",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "ISS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "14.10"
+      },
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "9.40"
+      }
+     }
+    },
+    {
+     "inicio": "2033-01-01",
+     "fim_exclusivo": null,
+     "colunas": [
+      "IRPJ",
+      "CSLL",
+      "CBS",
+      "CPP",
+      "IBS"
+     ],
+     "faixas": [
+      {
+       "faixa": 1,
+       "percentuais": {
+        "IRPJ": "25.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "28.85",
+        "IBS": "14.00"
+       },
+       "texto_original": [
+        "25,00%",
+        "15,00%",
+        "17,15%",
+        "28,85%",
+        "14,00%"
+       ]
+      },
+      {
+       "faixa": 2,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "15.00",
+        "CBS": "17.15",
+        "CPP": "27.85",
+        "IBS": "17.00"
+       },
+       "texto_original": [
+        "23,00%",
+        "15,00%",
+        "17,15%",
+        "27,85%",
+        "17,00%"
+       ]
+      },
+      {
+       "faixa": 3,
+       "percentuais": {
+        "IRPJ": "24.00",
+        "CSLL": "15.00",
+        "CBS": "18.15",
+        "CPP": "23.85",
+        "IBS": "19.00"
+       },
+       "texto_original": [
+        "24,00%",
+        "15,00%",
+        "18,15%",
+        "23,85%",
+        "19,00%"
+       ]
+      },
+      {
+       "faixa": 4,
+       "percentuais": {
+        "IRPJ": "21.00",
+        "CSLL": "15.00",
+        "CBS": "19.15",
+        "CPP": "23.85",
+        "IBS": "21.00"
+       },
+       "texto_original": [
+        "21,00%",
+        "15,00%",
+        "19,15%",
+        "23,85%",
+        "21,00%"
+       ]
+      },
+      {
+       "faixa": 5,
+       "percentuais": {
+        "IRPJ": "23.00",
+        "CSLL": "12.50",
+        "CBS": "17.15",
+        "CPP": "23.85",
+        "IBS": "23.50"
+       },
+       "texto_original": [
+        "23,00%",
+        "12,50%",
+        "17,15%",
+        "23,85%",
+        "23,50%"
+       ]
+      },
+      {
+       "faixa": 6,
+       "percentuais": {
+        "IRPJ": "35.00",
+        "CSLL": "15.50",
+        "CBS": "20.00",
+        "CPP": "29.50",
+        "IBS": null
+       },
+       "texto_original": [
+        "35,00%",
+        "15,50%",
+        "20,00%",
+        "29,50%",
+        "-"
+       ]
+      }
+     ],
+     "acima_da_quinta_faixa": {
+      "IBS": {
+       "aliquota": "23.00",
+       "deduzir": "62100.00",
+       "percentual": "23.50"
+      }
+     }
+    }
+   ]
+  }
+ }
+}
