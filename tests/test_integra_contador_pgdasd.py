@@ -149,8 +149,9 @@ def test_atividade_com_substituicao_vai_ao_motor_que_recusa() -> None:
 def test_substituicao_em_uma_atividade_recusa_o_anexo_inteiro_sem_valor_parcial() -> None:
     """Contraprova: ST numa atividade não exclui ICMS de parte da receita — a conferência inteira é recusada.
 
-    `valores_pela_previa` marca o anexo e o motor recusa antes de qualquer conta
-    (`app/tributario/simples_previa.py`, `_recusar_combinacoes`: SIMPLES_ST_NAO_SUPORTADA). Nenhum valor sai.
+    A conferência segrega por atividade e recusa a atividade com substituição antes de qualquer conta, porque não
+    recebe a qualificação por tributo (`conferencia_simples._recusar_atividade`: SIMPLES_ST_NAO_SUPORTADA). Nenhum
+    valor sai, e o ICMS da atividade 1 nunca é tirado junto.
     """
     with pytest.raises(NaoSuportado) as erro:
         conferencia_simples.valores_devidos(

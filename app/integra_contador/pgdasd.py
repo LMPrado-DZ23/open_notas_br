@@ -1,4 +1,4 @@
-"""PGDAS-D pelo Integra Contador: leiaute dos `dados`, conferência pela prévia do Simples e leitura das respostas.
+"""PGDAS-D pelo Integra Contador: leiaute dos `dados`, conferência pelo motor do Simples e leitura das respostas.
 
 Campos com os nomes e tipos das páginas oficiais (arquivo de páginas `F-IC-DOC-PAGINAS-20261213`):
 `entregar_declaracao_mensal_entrada` (objetos Declaracao, ReceitaBrutaAnterior, FolhaSalario, NaoOptante,
@@ -6,14 +6,15 @@ Estabelecimento, Atividade, ReceitaAtividade, Isencao, Reducao, Qualificação T
 ValorDevido), `gerar_das*`, `consultar_*` e `dados_de_dominio` (códigos de tributo e atividades). Os nomes ficam em
 camelCase de propósito: o objeto `declaracao` vai à Receita como veio, sem tradução que pudesse perder campo.
 
-**Conferência pela prévia** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a regra f da entrega diz que, com `indicadorComparacao`, a
-Receita só transmite se `valoresParaComparacao` for exatamente igual ao que ela calcular. O motor calcula com a
-prévia do Simples (`app.tributario.simples_previa`, partilha por anexo) e manda o resultado como valores para
-comparação: divergência de um centavo para a transmissão do lado da Receita (`MSG_ISN_035`), sem efeito. O anexo de
-cada atividade é informado por quem declara — o motor não o deduz (mesma regra da prévia). Recusa, com motivo, o que
-a prévia não cobre com fonte: receita externa, regime de caixa, valor fixo, não optante, isenção, redução,
-qualificação ou exigibilidade suspensa, atividade com substituição tributária, retenção ou tributação monofásica, e
-tributo sem código no domínio do PGDAS-D (CBS e IBS de 2027 em diante).
+**Conferência pelo motor** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a
+regra f da entrega diz que, com `indicadorComparacao`, a Receita só transmite se `valoresParaComparacao` for
+exatamente igual ao que ela calcular. O motor calcula atividade por atividade, com a regra da apuração segregada do
+Simples (`app.tributario.simples_regras.percentuais_efetivos`) e o arredondamento por tributo do PGDAS-D, e manda o
+resultado como valores para comparação: divergência de um centavo para a transmissão do lado da Receita
+(`MSG_ISN_035`), sem efeito. O anexo de cada atividade é informado por quem declara — o motor não o deduz. Recusa, com
+motivo, o que a conferência não recebe: receita externa, regime de caixa, valor fixo, não optante, isenção, redução,
+qualificação ou exigibilidade suspensa, atividade com substituição tributária, retenção ou tributação monofásica, 6ª
+faixa (sublimite) e tributo sem código no domínio do PGDAS-D (CBS e IBS de 2027 em diante).
 """
 
 from __future__ import annotations
@@ -38,9 +39,9 @@ CODIGO_DO_TRIBUTO: Final[dict[str, int]] = {
 }
 #: `dados_de_dominio`, "Atividades": a descrição diz "Com substituição tributária/tributação monofásica" (2, 5),
 #: "com retenção/substituição tributária de ISS" (12, 15, 18, 21, 24, 27, 42) ou "com substituição tributária de
-#: ICMS" (35, 37). A prévia não segrega essas receitas (`FONTE_SEGREGACAO` do motor).
+#: ICMS" (35, 37). Sem a qualificação por tributo a conferência não sabe o que sai do DAS e recusa.
 ATIVIDADES_COM_SUBSTITUICAO: Final = frozenset({2, 5, 12, 15, 18, 21, 24, 27, 35, 37, 42})
-#: Atividades "para o exterior" no mesmo domínio: a prévia não trata a receita de exportação.
+#: Atividades "para o exterior" no mesmo domínio: a conferência não trata a receita de exportação.
 ATIVIDADES_EXTERIOR: Final = frozenset({3, 6, 8, 28, 29, 30, 31, 32, 33, 38, 39, 43})
 
 #: "Campo deve ser entre 0 e 99999999.99" (`MSG_ISN_010`) e valores com no máximo 2 casas.
@@ -152,7 +153,7 @@ class TributoAvulso(_Oficial):
 
 
 class ConferenciaNaoSuportada(ValueError):
-    """A prévia não cobre esta declaração com fonte; `motivo` é estável."""
+    """A conferência pelo motor não cobre esta declaração; `motivo` é estável."""
 
     def __init__(self, motivo: str, detalhe: str) -> None:
         super().__init__(detalhe)

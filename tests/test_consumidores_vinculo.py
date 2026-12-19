@@ -636,6 +636,7 @@ _OPERACOES = [
     "POST /v1/contingencia/{chave}/epec",
     "GET /v1/contingencia/{chave}/representacao",
     "POST /v1/tributario/simples/previa",
+    "POST /v1/tributario/simples/apuracao",
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",
     "POST /v1/tributario/regime/calcular",

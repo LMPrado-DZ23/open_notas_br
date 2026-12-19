@@ -128,7 +128,11 @@ class Conferencia(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     previa: ConferenciaPrevia | None = Field(
-        default=None, description="calcular pela prévia do Simples (partilha por anexo)"
+        default=None,
+        description=(
+            "calcular pelo motor do Simples, atividade por atividade (apuração segregada, arredondada por "
+            "tributo); atividade com substituição, 6ª faixa e o que a conferência não recebe são recusa"
+        ),
     )
     valores: list[pgdasd.ValorDevido] | None = Field(
         default=None, description="valores informados por quem declara, por código de tributo"

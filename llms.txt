@@ -592,6 +592,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 ## tributario
 
 - `POST /v1/tributario/regime/calcular`: Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes
+- `POST /v1/tributario/simples/apuracao`: Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo
 - `POST /v1/tributario/simples/previa`: Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
 - `POST /v1/tributario/calcular`: Calcula um tributo a partir de base e alíquota informadas
 - `POST /v1/tributario/simular`: Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir
