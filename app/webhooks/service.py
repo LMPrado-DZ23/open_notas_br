@@ -31,6 +31,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
+from urllib.request import getproxies
 
 import httpx
 from sqlalchemy import select
@@ -119,7 +120,11 @@ def _recusar_se_interno(endereco: Endereco, *, origem: str) -> None:
 
 
 def _host(url: str) -> tuple[str, Endereco | None]:
-    partes = urlsplit(url)
+    try:
+        partes = urlsplit(url)
+        httpx.URL(url)
+    except (ValueError, httpx.InvalidURL) as exc:
+        raise ErroWebhook("URL de webhook malformada") from exc
     if partes.scheme not in {"http", "https"}:
         raise ErroWebhook("URL de webhook deve começar com http:// ou https://")
     if not partes.hostname:
@@ -165,14 +170,61 @@ async def validar_destino_resolvido(url: str) -> str:
 
     Fecha o desvio "nome público que aponta para `127.0.0.1`" (ex.: serviços de DNS curinga),
     na configuração e de novo a cada entrega. Nome que não resolve passa aqui — a conexão falha
-    sozinha. Risco residual declarado (DNS rebinding): o nome pode trocar de endereço entre esta
-    checagem e a conexão do `httpx`, que não expõe forma limpa de fixar o IP validado.
+    sozinha. O nome pode trocar de endereço entre esta checagem e a conexão (DNS rebinding): quem conecta
+    usa `transporte_de_saida`, que valida de novo e vai ao endereço que validou.
     """
-    host, endereco = _host(url)
-    if endereco is None:
-        for resolvido in await resolver_nome(host):
-            _recusar_se_interno(ipaddress.ip_address(resolvido), origem=f", resolvido de {host}")
+    await _enderecos_validados(url)
     return url
+
+
+async def _enderecos_validados(url: str) -> list[str]:
+    """Endereços para onde a URL aponta, todos globais; um interno entre eles recusa o destino inteiro."""
+    host, endereco = _host(url)
+    if endereco is not None:
+        return [str(endereco)]
+    resolvidos = await resolver_nome(host)
+    for resolvido in resolvidos:
+        _recusar_se_interno(ipaddress.ip_address(resolvido), origem=f", resolvido de {host}")
+    return resolvidos
+
+
+class _TransporteFixado(httpx.AsyncHTTPTransport):
+    """Conecta no endereço que acabou de validar, sem outra consulta de DNS no meio.
+
+    O `Host` continua o do destino (o `httpx` o põe antes daqui), e o nome do destino vai no SNI, com o qual o
+    certificado TLS é conferido. Destino recusado é `ConnectError`: nada saiu.
+    """
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        try:
+            enderecos = await _enderecos_validados(str(request.url))
+        except ErroWebhook as exc:
+            raise httpx.ConnectError("destino recusado", request=request) from exc
+        falha: httpx.TransportError = httpx.ConnectError("destino não resolve", request=request)
+        for endereco in enderecos:
+            fixado = httpx.Request(
+                request.method,
+                request.url.copy_with(host=endereco),
+                headers=request.headers,
+                stream=request.stream,
+                extensions={
+                    **request.extensions,
+                    "sni_hostname": request.url.raw_host.decode("ascii"),
+                },
+            )
+            try:
+                return await super().handle_async_request(fixado)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                falha = exc
+        raise falha
+
+
+def transporte_de_saida() -> httpx.AsyncBaseTransport | None:
+    """Transporte para URL escolhida por terceiro. Com proxy de saída no ambiente é `None` (o do `httpx`): quem resolve
+    o nome e conecta é o proxy, e fixar o endereço aqui o contornaria."""
+    if any(esquema != "no" for esquema in getproxies()):
+        return None
+    return _TransporteFixado()
 
 
 def _agora() -> datetime:
@@ -664,7 +716,9 @@ async def entregar(
     entrega.assinatura = padrao[standard.CABECALHO_ASSINATURA].split(" ")[-1]
 
     proprio = cliente is None
-    http = cliente or httpx.AsyncClient(timeout=TIMEOUT_ENTREGA_SEGUNDOS, follow_redirects=False)
+    http = cliente or httpx.AsyncClient(
+        timeout=TIMEOUT_ENTREGA_SEGUNDOS, follow_redirects=False, transport=transporte_de_saida()
+    )
     try:
         resposta = await http.post(entrega.url_destino, content=corpo, headers=cabecalho)
         entrega.codigo_http = resposta.status_code
