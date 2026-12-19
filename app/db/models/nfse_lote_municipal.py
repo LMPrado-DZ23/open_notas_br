@@ -31,7 +31,8 @@ class StatusLoteMunicipal(enum.StrEnum):
     ENVIADO = "enviado"
     #: Situação 4 do município: todas as NFS-e do lote foram persistidas.
     PROCESSADO = "processado"
-    #: O município recusou o lote inteiro (na recepção ou na situação 3 da consulta).
+    #: O município recusou o lote inteiro (na recepção ou na situação 3 da consulta), ou nada chegou a ser enviado
+    #: (o A1 não abriu para o mTLS); a mensagem diz qual.
     REJEITADO = "rejeitado"
     #: A recepção não teve desfecho legível e as consultas por RPS não acharam todas as notas.
     AMBIGUO = "ambiguo"
