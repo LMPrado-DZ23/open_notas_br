@@ -13766,7 +13766,7 @@
             }
           },
           "422": {
-            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo"
+            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
           }
         }
       }
@@ -13820,7 +13820,7 @@
             }
           },
           "422": {
-            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo"
+            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
           }
         }
       }

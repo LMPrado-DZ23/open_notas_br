@@ -62,7 +62,7 @@ from app.tributario.regimes import (
     TributoRegime,
 )
 from app.tributario.regimes import calcular as calcular_por_regime
-from app.tributario.simples import ErroSimples, NaoSuportado, SemTabelaVigente
+from app.tributario.simples import DivergenciaDeFontes, ErroSimples, NaoSuportado, SemTabelaVigente
 from app.tributario.simples_apuracao import apurar
 from app.tributario.simples_previa import FONTE_FORMULA, calcular_previa
 from app.tributario.simples_schemas import ApuracaoSimplesIn, ApuracaoSimplesOut
@@ -561,6 +561,8 @@ def erro_do_simples(exc: ErroSimples) -> ErroDeCliente:
     codigo = CodigoErro.PEDIDO_INVALIDO
     if isinstance(exc, SemTabelaVigente):
         codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
+    elif isinstance(exc, DivergenciaDeFontes):
+        codigo = CodigoErro.SIMPLES_DIVERGENCIA_DE_FONTES
     elif isinstance(exc, NaoSuportado):
         codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
     return ErroDeCliente(
@@ -571,7 +573,8 @@ def erro_do_simples(exc: ErroSimples) -> ErroDeCliente:
 _RECUSAS_SIMPLES: Final[dict[int | str, dict[str, Any]]] = {
     422: {
         "description": (
-            "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` "
+            "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou "
+            "SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` "
             "e `fonte_faltante` no corpo"
         )
     }

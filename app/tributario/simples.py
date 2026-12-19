@@ -69,6 +69,12 @@ class NaoSuportado(ErroSimples):
     codigo_padrao = "SIMPLES_NAO_SUPORTADO"
 
 
+class DivergenciaDeFontes(NaoSuportado):
+    """A lei e a resolução do CGSN trazem números diferentes para a mesma célula: o motor não escolhe um em silêncio."""
+
+    codigo_padrao = "SIMPLES_DIVERGENCIA_LEI_RESOLUCAO"
+
+
 class ExcedeTeto(NaoSuportado):
     """RBT12 acima do teto do anexo, sem a receita acumulada no ano que decide o cálculo."""
 
@@ -282,6 +288,7 @@ __all__ = [
     "CASAS_EXIBICAO",
     "CENTAVO",
     "LIMITE_TECNICO",
+    "DivergenciaDeFontes",
     "ErroSimples",
     "ExcedeTeto",
     "Faixa",

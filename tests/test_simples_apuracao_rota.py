@@ -391,6 +391,12 @@ NAO_CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], str, str]] = {
         "",
     ),
     ("regime de caixa", 1): (_mes(DEPOIS, _p("revenda"), **CAIXA), "SIMPLES_CAIXA_EXTINTO", ""),
+    # Lei e resolução divergem (19,00% x 18,90%): pendente com dependência externa, recusada (ADR 0044).
+    ("Anexo I, 6ª faixa, alíquota nominal", 1): (
+        _mes("2029-02", _p("revenda"), mensal="330000.00"),
+        "SIMPLES_DIVERGENCIA_LEI_RESOLUCAO",
+        "aguarda correção do CGSN ou da lei",
+    ),
 }
 
 
@@ -423,7 +429,7 @@ def test_toda_celula_da_matriz_tem_a_prova_pela_rota() -> None:
     for celula in do_dominio:
         chave = (
             celula.capacidade.removeprefix("regra do Simples: "),
-            int(celula.escopo.vigencia.startswith("de 01/2027")),
+            int(celula.escopo.vigencia.startswith("de ")),  # de 01/2027 (ou 01/2029) em diante
         )
         (implementadas if celula.implementacao == "IMPLEMENTED" else outras).add(chave)
     assert implementadas == set(CALCULADAS)

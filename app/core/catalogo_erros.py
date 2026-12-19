@@ -86,6 +86,9 @@ class CodigoErro(StrEnum):
     CERTIFICADO_CPF_DIVERGENTE = "CERTIFICADO_CPF_DIVERGENTE"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
+    #: Célula do Simples em que a lei complementar e a resolução do CGSN trazem números diferentes (hoje: Anexo I, 6ª
+    #: faixa, de 2029 em diante). `fonte_faltante` nomeia as duas fontes e os dois valores.
+    SIMPLES_DIVERGENCIA_DE_FONTES = "SIMPLES_DIVERGENCIA_DE_FONTES"
     #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
     #: fixo). O campo `motivo` diz qual; `fonte_faltante`, o que falta para cobrir.
     TRIBUTO_NAO_SUPORTADO = "TRIBUTO_NAO_SUPORTADO"
@@ -472,6 +475,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "informe competência dentro da vigência devolvida em `detail`; a primeira tabela carregada vale de "
             "2018-01 em diante"
+        ),
+    ),
+    CodigoErro.SIMPLES_DIVERGENCIA_DE_FONTES: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Lei e resolução do CGSN divergem nesta célula do Simples",
+        mensagem=(
+            "a lei complementar e a resolução do CGSN trazem números diferentes para esta célula; o motor não "
+            "escolhe um deles"
+        ),
+        proxima_acao=(
+            "leia `fonte_faltante`: o cálculo volta quando a resolução e a lei ficarem iguais. Nada foi calculado "
+            "nem enviado"
         ),
     ),
     CodigoErro.TRIBUTO_NAO_SUPORTADO: Definicao(

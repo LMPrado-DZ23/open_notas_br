@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 import yaml
 from app.core.ufs import siglas
-from app.tributario.simples import arredondar_centavo
+from app.tributario.simples import DivergenciaDeFontes
 from app.tributario.simples_previa import (
     ARQUIVO_DE_2027,
     ARQUIVO_DE_2027_ROTULO,
@@ -31,6 +31,7 @@ from app.tributario.simples_previa import (
     tabelas_de_2027,
 )
 from app.tributario.simples_regras import (
+    INICIO_DIVERGENCIA_ANEXO_I,
     REDISTRIBUICAO_ISS,
     SUBLIMITE_FACULTATIVO,
     percentuais_efetivos,
@@ -122,6 +123,11 @@ def test_formula_acima_da_quinta_faixa_e_a_que_o_motor_aplica(anexo: str) -> Non
     rbt12 = Fraction(3_700_000)
     for partilha in _anexos(ARQUIVO_DE_2027)[anexo]["partilhas"]:
         tabela = tabela_vigente(date.fromisoformat(partilha["inicio"]))
+        if anexo == "I" and tabela.inicio >= INICIO_DIVERGENCIA_ANEXO_I:
+            # A 6ª faixa do comércio diverge da lei de 2029 em diante: recusa (`test_simples_divergencia_2029.py`).
+            with pytest.raises(DivergenciaDeFontes):
+                percentuais_efetivos(tabela, anexo, rbt12)
+            continue
         p = percentuais_efetivos(tabela, anexo, rbt12)
         formulas = partilha["acima_da_quinta_faixa"]
         assert set(formulas) == {n for n in ("ICMS", "ISS", "IBS") if n in p.tributos}
@@ -134,22 +140,30 @@ def test_formula_acima_da_quinta_faixa_e_a_que_o_motor_aplica(anexo: str) -> Non
                 assert p.tributos[nome] == (tabela.partilhas[anexo].teto_percentual or 5) < esperado
 
 
-def test_sexta_faixa_do_comercio_em_2029_pela_resolucao() -> None:
-    """RBT12 4.000.000: (4.000.000 x 18,9% - 378.000) / 4.000.000 = 9,45%; pela lei (19%) seriam 9,55%.
+def test_sexta_faixa_do_comercio_em_2029_e_recusada_porque_lei_e_resolucao_divergem() -> None:
+    """RBT12 4.000.000: pela resolução, (4.000.000 x 18,9% - 378.000) / 4.000.000 = 9,45%; pela lei (19%), 9,55%.
 
-    ICMS (30,15%) e IBS (3,35%) sobre 12,1175%. Em 100.000: 9.450,00 + 3.653,43 + 405,94 = 13.509,36."""
-    previa = calcular_previa(
-        anexo="I",
-        competencia="2029-05",
-        rbt12="4000000",
-        receita_mes="100000",
-        receita_acumulada_ano="1000000",
-        sublimite_estadual="3600000",
+    O motor não escolhe nenhum dos dois em silêncio (ADR 0044): a tabela carregada é a da resolução, e o cálculo é
+    recusado com as duas fontes nomeadas até que fiquem iguais."""
+    tabela = tabela_vigente(date(2029, 5, 1))
+    assert tabela.versao_regra == "CGSN196-ANEXOS-I-V-2029"
+    sexta = tabela.faixas["I"][5]
+    assert (sexta.aliquota_nominal, sexta.valor_a_deduzir) == (
+        Decimal("18.90"),
+        Decimal("378000.00"),
     )
-    assert previa.aliquota_efetiva == Decimal("9.4500")
-    exato = Fraction(9450) + Fraction("12117.5") * Fraction("33.5") / 100
-    assert previa.valor_devido == arredondar_centavo(exato) == Decimal("13509.36")
-    assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2029"
+    pela_resolucao = (Fraction(4_000_000) * Fraction("18.9") / 100 - 378_000) / 4_000_000 * 100
+    assert pela_resolucao == Fraction("9.45")
+    with pytest.raises(DivergenciaDeFontes) as erro:
+        calcular_previa(
+            anexo="I",
+            competencia="2029-05",
+            rbt12="4000000",
+            receita_mes="100000",
+            receita_acumulada_ano="1000000",
+            sublimite_estadual="3600000",
+        )
+    assert "18,90%" in str(erro.value) and "19,00%" in str(erro.value)
 
 
 def test_tabelas_do_motor_sao_as_da_resolucao() -> None:

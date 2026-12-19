@@ -90,6 +90,7 @@ from app.tributario.simples_regras import (
     Trecho,
     anexo_do_fator,
     percentuais_efetivos,
+    recusar_divergencia,
     situacao_do_teto,
     somar_meses,
     trechos_do_mes,
@@ -840,6 +841,7 @@ def calcular_previa(
         # Sem a receita do ano, a 6ª faixa depende do que o chamador diz do sublimite; acima do teto é recusa.
         numero = faixa_de(identificador, receita, janela.faixas[identificador]).numero
         if numero == janela.faixas[identificador][-1].numero:
+            recusar_divergencia(janela, identificador, janela.faixas[identificador][-1])
             notas.append(
                 _sexta_faixa_sem_acumulado(
                     identificador, janela, sublimite_excedido=sublimite_excedido

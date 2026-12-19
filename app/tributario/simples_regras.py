@@ -18,6 +18,7 @@ from fractions import Fraction
 from typing import TYPE_CHECKING, Final
 
 from app.tributario.simples import (
+    DivergenciaDeFontes,
     Faixa,
     NaoSuportado,
     aliquota_efetiva_fracao,
@@ -104,6 +105,25 @@ REDISTRIBUICAO_ISS: Final[dict[tuple[str, int], dict[str, Decimal]]] = {
         ("IV", 2032): {"IRPJ": "24.74", "CSLL": "25.26", "CBS": "28.95", "IBS": "21.05"},
     }.items()
 }
+
+
+#: Primeira competência em que a alíquota nominal da 6ª faixa do Anexo I diverge entre a lei e a resolução (ADR 0044).
+INICIO_DIVERGENCIA_ANEXO_I: Final = date(2029, 1, 1)
+DIVERGENCIA_ANEXO_I: Final = (
+    "divergência LC 214/2025 Anexo XVIII x Res. CGSN 196/2026, Anexo I, 6ª faixa, 2029+; aguarda correção do CGSN ou "
+    "da lei. Alíquota nominal de 19,00% na LC 214/2025 (Anexo XVIII, que dá redação ao Anexo I da LC 123/2006) e de "
+    "18,90% na Resolução CGSN 196/2026 (Anexo I da Res. CGSN 140/2018); resolução do CGSN não altera lei "
+    "complementar e o PGDAS-D segue a resolução. O cálculo volta quando as duas trouxerem o mesmo número"
+)
+
+
+def recusar_divergencia(tabela: TabelaSimples, anexo: str, faixa: Faixa) -> None:
+    """Anexo I, 6ª faixa, de 2029 em diante: a lei e a resolução divergem, e a célula não é calculada."""
+    if anexo == "I" and faixa.numero == 6 and tabela.inicio >= INICIO_DIVERGENCIA_ANEXO_I:
+        raise DivergenciaDeFontes(
+            f"não suportado: Anexo I, 6ª faixa, competência de {tabela.inicio:%Y-%m} em diante: {DIVERGENCIA_ANEXO_I}",
+            fonte_faltante=DIVERGENCIA_ANEXO_I,
+        )
 
 
 def mes_seguinte(mes: date) -> date:
@@ -350,6 +370,8 @@ def percentuais_efetivos(
     partilha = tabela.partilhas[anexo]
     base = rbt12 or Fraction(1)
     faixa = next((f for f in faixas if base <= f.ate), faixas[-1])
+    # Acima do limite (6ª faixa no teto) só existe até 2026: de 2027 em diante o excesso é um trecho só.
+    recusar_divergencia(tabela, anexo, faixa)
     efetiva = aliquota_efetiva_fracao(faixa, base)
     passos = [
         f"Anexo {anexo}, faixa {faixa.numero}: (RBT12 x {faixa.aliquota_nominal}% - {faixa.valor_a_deduzir}) / "

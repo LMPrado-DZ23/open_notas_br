@@ -5527,7 +5527,7 @@ Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e v
 Corpo: `application/json`: ApuracaoSimplesIn
 
 - `200`: Successful Response
-- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
 
 ### `POST /v1/tributario/simples/previa`
 
@@ -5536,7 +5536,7 @@ Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória 
 Corpo: `application/json`: PreviaSimplesIn
 
 - `200`: Successful Response
-- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
 
 ### `POST /v1/tributario/calcular`
 

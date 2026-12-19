@@ -119,10 +119,20 @@ ICMS, ISS e IBS acima da 5ª faixa. Duas diferenças de texto não mudam conta: 
 federais" e a resolução "tributos federais e IBS" (as duas tabelas dão parte ao IBS); e a partilha de 2030 dos Anexos
 III e IV da resolução não traz data de fim, que a tabela de 2031 encerra.
 
-**Decisão:** para o DAS vale a resolução vigente, 18,90%. **Ponto a acompanhar:** parece erro de edição da resolução.
-Nos Anexos II a V a 6ª faixa sobe 0,1 ponto em 2029, na lei e na resolução, e só o comércio ficou parado; a R190 já
-trazia o mesmo número. Se o CGSN corrigir, basta versionar o PDF novo e rodar o extrator. O efeito é de 0,10% da
-receita de quem está na 6ª faixa do comércio, a partir de 01/2029; 2027 e 2028 não mudam.
+**Decisão (revista na junção, revisão de 2026-12-18):** a célula não é calculada. Resolução do CGSN não altera lei
+complementar, e o motor não escolhe em silêncio um número que diverge da lei; também não troca para 19,00%, porque o
+PGDAS-D segue a resolução. Prévia, apuração e conferência do PGDAS-D recusam o Anexo I, 6ª faixa, de 01/2029 em diante
+com `SIMPLES_DIVERGENCIA_DE_FONTES` (motivo `SIMPLES_DIVERGENCIA_LEI_RESOLUCAO`), que nomeia as duas fontes e os dois
+valores (`simples_regras.recusar_divergencia`, `tests/test_simples_divergencia_2029.py`). A indústria entra junto,
+porque de 2027 em diante vai ao Anexo I. A 5ª faixa do Anexo I, a 6ª dos outros anexos e 2027 e 2028 seguem
+calculadas.
+
+**Pendência com dependência externa:** divergência LC 214/2025 Anexo XVIII × Res. CGSN 196/2026, Anexo I, 6ª faixa,
+2029+; aguarda correção do CGSN ou da lei. A matriz tem a célula `regra do Simples: Anexo I, 6ª faixa, alíquota
+nominal` como `IMPLEMENTATION_PENDING` com `FONTE_OFICIAL_INDISPONIVEL`. Parece erro de edição da resolução: nos
+Anexos II a V a 6ª faixa sobe 0,1 ponto em 2029, na lei e na resolução, e só o comércio ficou parado; a R190 já trazia o
+mesmo número. Quando as duas fontes ficarem iguais, basta versionar o PDF novo, rodar o extrator e tirar a recusa
+(`test_a_divergencia_ainda_existe_nas_tabelas_carregadas` avisa).
 
 ### Anexo Único da R190
 

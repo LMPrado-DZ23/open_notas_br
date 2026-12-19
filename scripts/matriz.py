@@ -5649,10 +5649,33 @@ def _celula_do_simples(regra: str, vigencia: str) -> Celula:
     )
 
 
-_CELULAS_SIMPLES_COMPLETO = tuple(
-    _celula_do_simples(regra, vigencia)
-    for regra in _REGRAS_DO_SIMPLES
-    for vigencia in (_ATE_2026, _DE_2027)
+_DIVERGENCIA_ANEXO_I = "Anexo I, 6ª faixa, alíquota nominal"
+_CELULAS_SIMPLES_COMPLETO = (
+    *(
+        _celula_do_simples(regra, vigencia)
+        for regra in _REGRAS_DO_SIMPLES
+        for vigencia in (_ATE_2026, _DE_2027)
+    ),
+    # Pendente com dependência externa: a lei e a resolução divergem, e o motor recusa a célula (ADR 0044).
+    _c(
+        _SIMPLES_COMPLETO,
+        f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
+        Implementacao.IMPLEMENTATION_PENDING,
+        Validacao.NONE,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_simples_divergencia_2029.py",
+        nota=(
+            "divergência LC 214/2025 Anexo XVIII x Res. CGSN 196/2026, Anexo I, 6ª faixa, 2029+; aguarda correção do "
+            "CGSN ou da lei. A lei traz 19,00% e a resolução 18,90%; prévia, apuração e conferência do PGDAS-D recusam "
+            "com SIMPLES_DIVERGENCIA_DE_FONTES; 2027 e 2028, as outras faixas e os outros anexos são calculados "
+            "(ADR 0044)"
+        ),
+        fonte=(
+            "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm, Anexo XVIII; "
+            "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-I.pdf, p. 1"
+        ),
+        escopo=Escopo(regime="Simples Nacional", vigencia="de 01/2029 em diante"),
+    ),
 )
 
 
@@ -6015,6 +6038,7 @@ def validar() -> list[str]:
         *CAPACIDADES_EVENTOS,
         *CAPACIDADES_OPERACAO,
         *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
+        f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
     )
 
     for celula in CELULAS:

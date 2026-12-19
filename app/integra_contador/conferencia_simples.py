@@ -42,7 +42,7 @@ from app.integra_contador.pgdasd import (
 )
 from app.tributario.simples import NaoSuportado, arredondar_centavo, faixa_de
 from app.tributario.simples_previa import FONTE_SEGREGACAO, competencia_de, tabela_vigente
-from app.tributario.simples_regras import percentuais_efetivos
+from app.tributario.simples_regras import percentuais_efetivos, recusar_divergencia
 
 ESTRATEGIA: Final = "segregada_por_atividade"
 
@@ -69,6 +69,7 @@ def valores_devidos(
                 )
             anexo = anexos[atividade.idAtividade]
             faixa = faixa_de(anexo, rbt12, tabela.faixas[anexo])  # acima do teto: `ExcedeTeto`
+            recusar_divergencia(tabela, anexo, faixa)
             if faixa is tabela.faixas[anexo][-1]:
                 raise ConferenciaNaoSuportada(
                     "SEXTA_FAIXA",
