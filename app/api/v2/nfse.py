@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from lxml import etree
 from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,8 +84,10 @@ from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
+from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
+from app.nfse.leiaute import versao_para_emissao
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
@@ -175,6 +178,9 @@ def estado_de(
             prova,
             xml=documento.xml_autorizado if documento else None,
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+            prestador=None
+            if registro.ambiente == "simulacao"
+            else provas.prestador_da_dps(documento.xml_assinado if documento else None),
         )
         if not completa:
             return "situacao_incerta"
@@ -238,6 +244,20 @@ async def faturas(
     }
 
 
+def _versao(registro: DocumentoV2, documento: FiscalDocument | None) -> str:
+    """Versão do leiaute do XML da nota (ONB-032, ONB-124); sem XML, a que a DPS deste ambiente e desta data leva."""
+    xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
+    if xml:
+        # O que está escrito na raiz, mesmo que o motor não conheça (a prova já recusa); sem `versao`, é o 1.01.
+        raiz = etree.fromstring(xml.encode("utf-8"), provas.PARSER_SEGURO)
+        return raiz.get("versao") or VersaoLeiaute.V1_01.value
+    return str(
+        versao_para_emissao(
+            ambiente_do_contrato_v2(registro.ambiente), registro.created_at.astimezone(FUSO_BR)
+        ).value
+    )
+
+
 def numero_da_nfse(texto: str | None) -> int | None:
     """`nNFSe` da prova como número; vazio ou com dígito fora de `0-9` (que `int()` aceitaria) fica sem número."""
     valor = texto or ""
@@ -262,7 +282,7 @@ async def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaNfseOut(**prova),
         rejeicao=registro.rejeicao if estado in ("rejeitado", "erro_envio") else None,
-        leiaute=MOTORES_PROPRIOS[MODELO].leiaute,
+        leiaute={**MOTORES_PROPRIOS[MODELO].leiaute, "versao": _versao(registro, documento)},
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
@@ -283,6 +303,23 @@ async def _gravar_estado(
         registro.rejeicao = rejeicao
         await avisar(db, tenant, registro)
     return fatura, documento
+
+
+async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -> bool:
+    """A fatura que nasceu aqui foi concluída (pela emissão, pela v1 ou pelo varredor): o registro segue, com o aviso do
+    contrato v2. `False` quando a fatura não é do v2."""
+    chave = fatura.idempotency_key or ""
+    prefixo = _chave_da_fatura("")
+    registro = (
+        await buscar_registro(db, tenant, MODELO, chave.removeprefix(prefixo))
+        if chave.startswith(prefixo)
+        else None
+    )
+    if registro is None:
+        return False
+    await db.flush()
+    await _gravar_estado(db, tenant, registro)
+    return True
 
 
 def _recusa(detalhe: Any) -> dict[str, Any] | None:
@@ -312,6 +349,17 @@ async def _auditar(
         recurso_id=chave,
         resultado=resultado,
         detalhe={"chave": chave, "idempotency_key": idempotencia, "modelo": str(MODELO)},
+    )
+
+
+def _recusa_local(exc: BaseException, detalhe: str) -> ErroDeCliente:
+    """O 422 do serviço com o código do catálogo: sem A1 utilizável é `CERTIFICADO_AUSENTE`, como nos outros modelos."""
+    causa: BaseException | None = exc
+    while causa is not None and not isinstance(causa, nfse.CertificadoAusente):
+        causa = causa.__cause__
+    return ErroDeCliente(
+        CodigoErro.CERTIFICADO_AUSENTE if causa is not None else CodigoErro.PEDIDO_INVALIDO,
+        detalhe=detalhe,
     )
 
 
@@ -466,7 +514,7 @@ async def emitir_nfse_v2(
     if registro is None:
         assert falha is not None
         if isinstance(falha, HTTPException) and falha.status_code == HTTP_422:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(falha.detail)) from falha
+            raise _recusa_local(falha, str(falha.detail)) from falha
         raise falha
     _, documento = await _gravar_estado(db, tenant, registro, recusa)
     await _auditar(
@@ -558,7 +606,7 @@ async def reconsultar_nfse_v2(
         # Outra requisição concluiu a fatura no meio: vale o que está gravado.
         nao_consta = False
     except nfse.ErroDeEmissao as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        raise _recusa_local(exc, str(exc)) from exc
     await db.commit()
     rejeicao: dict[str, Any] | None = None
     if nao_consta and not emissao_ativa:
@@ -802,11 +850,7 @@ async def pedir_evento_nfse_v2(
         if exc.status_code == HTTP_502:
             falha = exc
         else:
-            nao_saiu = (
-                ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc.detail))
-                if exc.status_code == HTTP_422
-                else exc
-            )
+            nao_saiu = _recusa_local(exc, str(exc.detail)) if exc.status_code == HTTP_422 else exc
     except ErroDeCliente as exc:
         if exc.extras.get("pode_ter_sido_processada"):
             # O pedido saiu e outra requisição retomou a série: o evento fica incerto, e a reconsulta decide.
@@ -949,7 +993,7 @@ async def reconsultar_evento_nfse_v2(
             referencia=referencia,
         ) from exc
     except eventos_nfse.ErroDeEvento as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        raise _recusa_local(exc, str(exc)) from exc
 
     fatura, documento = await _fatura(db, registro, travada=True)
     await db.refresh(registro, with_for_update=True)
@@ -1027,4 +1071,4 @@ async def xml_evento_nfse_v2(
     return com_sha(linha.xml_evento.encode("utf-8"), "application/xml")
 
 
-__all__ = ["em_voo", "estado_de", "faturas", "router"]
+__all__ = ["acompanhar_fatura", "em_voo", "estado_de", "faturas", "router"]

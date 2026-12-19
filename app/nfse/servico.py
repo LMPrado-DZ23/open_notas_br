@@ -213,9 +213,13 @@ async def _notificar_autorizacao(
     e o erro vai para o log — o inverso seria perder nota porque o cliente tem
     endpoint mal configurado.
     """
+    from app.api.v2.nfse import acompanhar_fatura
     from app.webhooks import service as webhook_service
 
     try:
+        if await acompanhar_fatura(sessao, tenant, invoice):
+            # ONB-060/126: um aviso só, o do contrato v2, sem valor nem competência.
+            return
         await webhook_service.enfileirar(
             sessao,
             tenant,

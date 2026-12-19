@@ -111,8 +111,24 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
     return prova
 
 
-def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb: str) -> bool:
-    """Chave no padrão `TSChaveNFSe` da versão do XML, situação de nota gerada, número, `dhProc` e o ambiente pedido."""
+def prestador_da_dps(dps: str | None) -> str:
+    """CNPJ ou CPF do prestador na DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela."""
+    if not dps:
+        return ""
+    raiz = etree.fromstring(dps.encode("utf-8"), PARSER_SEGURO)
+    prestador = next(raiz.iter("{*}prest"), None)
+    if prestador is None:
+        return ""
+    return (prestador.findtext("{*}CNPJ") or prestador.findtext("{*}CPF") or "").strip()
+
+
+def prova_nfse_completa(
+    prova: dict[str, str | None], *, xml: str | None, tp_amb: str, prestador: str | None
+) -> bool:
+    """Chave no padrão `TSChaveNFSe` da versão do XML, com a inscrição do prestador da DPS enviada nas posições 10 a 23
+    (CPF com zeros à esquerda); situação de nota gerada, número, `dhProc` e o ambiente pedido (ONB-031).
+
+    `prestador` é `None` só na simulação, em que a chave é do dublê e não diz de quem é a nota."""
     try:
         chave_valida_no_leiaute = perfil(versao_do_xml(xml)).chave_valida(prova["chave"] or "")
     except ValueError:
@@ -120,6 +136,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
         return False
     return (
         chave_valida_no_leiaute
+        and (prestador is None or (prova["chave"] or "")[9:23] == prestador.zfill(14))
         and prova["cStat"] in CSTAT_NFSE_GERADA
         and (prova["nNFSe"] or "").isascii()
         and (prova["nNFSe"] or "").isdigit()
@@ -170,6 +187,7 @@ __all__ = [
     "extrair_prova_de_transporte",
     "extrair_prova_nfse",
     "instante",
+    "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",
     "prova_vazia",
