@@ -295,6 +295,7 @@ async def transmitir_gravado(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            chave=documento.chave,
             proxima_acao=f"POST /v1/{variante.slug}/{documento.chave}/consultar",
         ) from exc
     await auditoria.registrar(

@@ -428,6 +428,7 @@ async def emitir(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            chave=gerado.chave,
             proxima_acao=f"POST /v1/{perfil.slug}/{gerado.chave}/consultar",
         ) from exc
     await auditoria.registrar(

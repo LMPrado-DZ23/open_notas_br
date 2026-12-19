@@ -238,6 +238,7 @@ class TestEmissao:
         (documento,) = await _documentos()
         assert documento.codigo_status == "SEM_CONF" and documento.xml_assinado
         assert f"/v1/nf3e/{documento.chave}/consultar" in resposta.json()["proxima_acao"]
+        assert resposta.json()["chave"] == documento.chave
 
     async def test_resposta_fora_do_leiaute_e_incerta(self, cliente, emissor, autorizador) -> None:
         autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave).replace(

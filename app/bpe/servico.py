@@ -647,10 +647,10 @@ def tipo_disponivel(nome: str, variante: Variante = COMUM) -> evento.TipoEvento:
     if definicao is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-            detalhe=f"o {variante.nome} não tem o evento {nome!r} do emitente (MOC BP-e 1.00b §3.6)",
+            detalhe=f"o {variante.nome} não tem o evento {nome!r} do emitente ({variante.fonte_dos_eventos})",
         )
     if nome not in variante.eventos and nome not in variante.pendentes:
-        motivo = variante.vedados.get(nome, "não consta da relação de eventos da variante")
+        motivo = variante.fonte_da_recusa(nome)
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"o {variante.nome} não aceita o evento {nome!r}: {motivo}",

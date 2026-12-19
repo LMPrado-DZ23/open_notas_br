@@ -33,6 +33,7 @@ from functools import lru_cache
 from lxml import etree
 
 from app.core import servicos_soap, xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.dfe import DocumentoDFe, descomprimir_doc_zip
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
@@ -83,7 +84,9 @@ def validar(xml: bytes, *, arquivo: str) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = _schema(arquivo)
     if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroDistribuicao(f"documento recusado por {arquivo}: {schema.error_log.last_error}")
+        raise ErroDistribuicao(
+            f"documento recusado por {arquivo}: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 def nsu_15(valor: str, *, rotulo: str = "NSU") -> str:

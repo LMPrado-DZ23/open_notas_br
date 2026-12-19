@@ -62,11 +62,10 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoBPe:
     cstat = _texto(raiz, "n:cStat") or ""
     motivo = _texto(raiz, "n:xMotivo")
     protocolo = raiz.find("n:protBPe", _NS)
-    if protocolo is None:
+    # `infProt` é 1-1 no `TProtBPe`, mas o retorno não passa pelo XSD: `protBPe` sem ele não é protocolo.
+    inf = protocolo.find("n:infProt", _NS) if protocolo is not None else None
+    if protocolo is None or inf is None:
         return ResultadoBPe(cstat, motivo, None, None, None)
-    inf = protocolo.find("n:infProt", _NS)
-    # `infProt` é 1-1 no `TProtBPe`; o retorno passou pelo desenvelopamento.
-    assert inf is not None
     return ResultadoBPe(
         cstat=_texto(inf, "n:cStat") or cstat,
         motivo=_texto(inf, "n:xMotivo") or motivo,

@@ -18,6 +18,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.config import get_settings
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
 # Limite defensivo para XML fiscal recebido de transporte/armazenamento. O limite é deliberadamente
@@ -88,7 +89,7 @@ def validar_xml(
 
     if not schema.validate(raiz):
         primeiro = schema.error_log[0] if schema.error_log else None
-        detalhe = f"{primeiro.message} (linha {primeiro.line})" if primeiro else "sem detalhe"
+        detalhe = falha_do_xsd(primeiro) if primeiro else "sem detalhe"
         raise ErroValidacaoNFe(f"XML não valida em {arquivo}: {detalhe}")
 
 
@@ -108,5 +109,5 @@ def validar_xsd(xml: bytes, *, schemas_dir: Path | None = None) -> None:
 
     if not schema.validate(raiz):
         primeiro = schema.error_log[0] if schema.error_log else None
-        detalhe = f"{primeiro.message} (linha {primeiro.line})" if primeiro else "sem detalhe"
+        detalhe = falha_do_xsd(primeiro) if primeiro else "sem detalhe"
         raise ErroValidacaoNFe(f"XML não valida no XSD 4.00: {detalhe}")

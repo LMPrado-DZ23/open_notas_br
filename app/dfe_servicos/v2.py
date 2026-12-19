@@ -112,8 +112,8 @@ def extrair_prova(perfil: Perfil, xml_autorizado: str | None) -> dict[str, str |
         return prova
     ns = perfil.ns
     inf = etree.fromstring(xml_autorizado.encode("utf-8"), _PARSER).find(f".//{{{ns}}}infProt")
-    # Só se grava `*Proc` validado no `proc*_v1.00.xsd`, que exige o infProt.
-    assert inf is not None
+    if inf is None:
+        return prova
     for campo, tag in (
         ("cStat", "cStat"),
         ("xMotivo", "xMotivo"),
@@ -927,7 +927,8 @@ async def pedir_evento(
         if cancelou:
             registro.estado = "cancelado"
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        if codigo == evento.TIPO_CANCELAMENTO:
+        # 134 e 136 registram o cancelamento sem mudar o documento: não há estado novo a avisar.
+        if cancelou:
             await avisar(db, tenant, registro)
     elif not incerto:
         # Rejeição. O 631 sem a prova que a consulta traria (incerto) deixa o evento em `situacao_incerta`: o mesmo

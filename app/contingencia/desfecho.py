@@ -37,7 +37,7 @@ _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
 _CONSULTA_PROPRIA = {"66": "nf3e", **{modelo: perfil.slug for modelo, perfil in NUCLEO.items()}}
 
 
-def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument | None = None) -> str:
+def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
     proprio = _CONSULTA_PROPRIA.get(linha.modelo)
     if proprio is not None:
@@ -50,7 +50,7 @@ def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument | Non
         )
     if linha.modelo == "63":
         # BP-e normal, TM e TA têm rota própria; a variante sai da raiz do XML gravado.
-        slug = da_raiz(documento.xml_assinado if documento is not None else None).slug
+        slug = da_raiz(documento.xml_assinado).slug
         return f"POST /v1/{slug}/{linha.chave}/consultar"
     if linha.modelo == "99":
         return f"POST /v1/dce/{linha.chave}/consultar"

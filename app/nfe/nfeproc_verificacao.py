@@ -17,6 +17,7 @@ from typing import Literal
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 
+from app.core.erro_seguro import falha_do_xsd
 from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
@@ -141,7 +142,7 @@ def verificar_nfeproc(
     except NfeProcInvalido:
         raise
     except etree.DocumentInvalid as exc:
-        detalhe = exc.error_log[0].message if exc.error_log else str(exc)
+        detalhe = falha_do_xsd(exc.error_log[0]) if exc.error_log else str(exc)
         raise _erro("xsd", detalhe) from exc
 
     if raiz.tag != f"{{{NS_NFE}}}nfeProc" or raiz.get("versao") != "4.00":

@@ -967,7 +967,8 @@ class TestAjusteHomologadoNaConsulta:
         assert (saida["situacao"], saida["cstat"], saida["motivo"]) == (
             "autorizado",
             autorizacao,
-            AJUSTE,
+            # O motivo é o do protocolo que deu o `cstat`, não o do 110 da consulta.
+            "Autorizado o uso da NF3e",
         )
         (gravado,) = await _documentos()
         arquivo = _arquivo_emitido(gravado, False)

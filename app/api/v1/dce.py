@@ -402,6 +402,7 @@ async def emitir_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="sem resposta válida do autorizador; consulte a chave antes de reenviar",
+            chave=chave,
             pode_ter_sido_processada=True,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc

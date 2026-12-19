@@ -85,7 +85,12 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
-from app.nfe.reconciliacao import autorizacao_vigente, cstat_gravado, tem_autorizacao
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_gravado,
+    motivo_gravado,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
@@ -534,7 +539,7 @@ async def obter_cteos(
         ambiente=AmbienteFiscal(documento.ambiente).value,
         situacao=_situacao(documento),
         cstat=cstat_gravado(documento) or None,
-        motivo=documento.mensagem_status,
+        motivo=motivo_gravado(documento),
         protocolo=documento.protocolo if tem_autorizacao(documento) else None,
         autorizado=autorizacao_vigente(documento),
         cancelado_em=documento.cancelado_em,

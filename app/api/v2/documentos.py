@@ -1080,7 +1080,8 @@ def _prova_evento(proc: str | None) -> ProvaEventoOut:
     if not proc:
         return ProvaEventoOut()
     inf = etree.fromstring(proc.encode("utf-8"), provas.PARSER_SEGURO).find(f".//{{{NS}}}infEvento")
-    assert inf is not None  # `retEvento` gravado só depois de interpretado com infEvento
+    if inf is None:
+        return ProvaEventoOut()
 
     def campo(tag: str) -> str | None:
         return (inf.findtext(f"{{{NS}}}{tag}") or "").strip() or None

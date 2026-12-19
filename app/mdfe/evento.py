@@ -38,6 +38,7 @@ from typing import Any
 from lxml import etree
 
 from app.core import servicos_soap
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.mdfe import rodoviario
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
@@ -198,7 +199,9 @@ def _validar(xml: bytes) -> None:
     raiz = etree.fromstring(xml, parser)
     generico = _schema(SCHEMA_EVENTO)
     if not generico.validate(raiz):
-        raise ErroEventoMDFe(f"evento recusado pelo schema: {generico.error_log.last_error}")
+        raise ErroEventoMDFe(
+            f"evento recusado pelo schema: {falha_do_xsd(generico.error_log.last_error)}"
+        )
 
     tipo = raiz.findtext(f"{{{NS_MDFE}}}infEvento/{{{NS_MDFE}}}tpEvento") or ""
     arquivo = SCHEMA_DO_TIPO.get(tipo)
@@ -210,7 +213,7 @@ def _validar(xml: bytes) -> None:
     schema = _schema(arquivo)
     if not schema.validate(especifico):
         raise ErroEventoMDFe(
-            f"detalhe do evento {tipo} recusado pelo schema: {schema.error_log.last_error}"
+            f"detalhe do evento {tipo} recusado pelo schema: {falha_do_xsd(schema.error_log.last_error)}"
         )
 
 

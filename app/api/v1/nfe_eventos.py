@@ -195,7 +195,7 @@ def _emitente(documento: FiscalDocument) -> tuple[Identidade, str]:
     return emitente, uf
 
 
-async def _registrar(
+async def registrar_evento(
     *,
     chave: str,
     tipo: str,
@@ -389,7 +389,7 @@ async def cancelar_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    return await _registrar(
+    return await registrar_evento(
         chave=chave,
         tipo=TP_CANCELAMENTO,
         texto=pedido.justificativa,
@@ -412,7 +412,7 @@ async def carta_correcao_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    return await _registrar(
+    return await registrar_evento(
         chave=chave,
         tipo=TP_CARTA_CORRECAO,
         texto=pedido.correcao,

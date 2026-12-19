@@ -18,6 +18,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
@@ -60,7 +61,7 @@ def _conferir(raiz: etree._Element, schema: etree.XMLSchema, *, rotulo: str) -> 
     if schema.validate(raiz):
         return
     erro = schema.error_log[0]
-    raise ErroMDFe(f"leiaute do {rotulo}: {erro.message} (linha {erro.line})")
+    raise ErroMDFe(f"leiaute do {rotulo}: {falha_do_xsd(erro)}")
 
 
 def validar(xml: bytes) -> None:

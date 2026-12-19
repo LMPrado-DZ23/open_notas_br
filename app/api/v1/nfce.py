@@ -462,6 +462,8 @@ async def emitir_nfce(
             # Falha antes de qualquer tentativa externa (por exemplo, circuito aberto): a
             # intenção pode ser retomada com a mesma Invoice, sem criar uma segunda chave.
             fatura = fatura_existente
+            fatura.status = StatusFatura.PENDENTE
+            fatura.erro = None
         if existente is not None:
             return await _resposta_nfce_existente(db, existente)
 
@@ -1047,7 +1049,7 @@ async def cancelar_nfce(
         raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
     except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    evento = await nfe_eventos._registrar(
+    evento = await nfe_eventos.registrar_evento(
         chave=chave,
         tipo=TP_CANCELAMENTO,
         texto=linha.justificativa,

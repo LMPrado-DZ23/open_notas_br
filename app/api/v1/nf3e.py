@@ -212,6 +212,7 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
         detalhe=f"sem resposta válida do autorizador ({motivo}); consulte a chave antes de qualquer reenvio",
+        chave=chave,
         pode_ter_sido_processada=True,
         proxima_acao=f"POST /v1/nf3e/{chave}/consultar",
     )

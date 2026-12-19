@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
@@ -91,7 +92,9 @@ def _validar(xml: bytes) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroValidacaoNFe(f"envEvento recusado pelo schema: {schema.error_log.last_error}")
+        raise ErroValidacaoNFe(
+            f"envEvento recusado pelo schema: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 def montar_evento(

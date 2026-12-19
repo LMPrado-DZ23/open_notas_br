@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from lxml import etree
 
+from app.core.erro_seguro import falha_do_xsd
 from app.cte import NS, SCHEMAS_MODAIS, VERSAO_MODAL, ErroCTe, _validador
 
 VERSAO = "4.00"
@@ -52,7 +53,7 @@ def _conferir(raiz: etree._Element, validador: etree.XMLSchema, *, rotulo: str) 
     if validador.validate(raiz):
         return
     erro = validador.error_log[0]
-    raise ErroCTeSimp(f"leiaute do {rotulo}: {erro.message} (linha {erro.line})")
+    raise ErroCTeSimp(f"leiaute do {rotulo}: {falha_do_xsd(erro)}")
 
 
 def validar(xml: bytes) -> None:

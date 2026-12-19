@@ -31,7 +31,7 @@ from pathlib import Path
 from lxml import etree
 
 from app.core import servicos_soap
-from app.core.erro_seguro import cnpj_recebido
+from app.core.erro_seguro import cnpj_recebido, falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
@@ -128,7 +128,9 @@ def _schema(caminho: Path) -> etree.XMLSchema:
 
 def _validar_no(schema: etree.XMLSchema, raiz: etree._Element) -> None:
     if not schema.validate(raiz):
-        raise ErroLeiauteEventoCTe(f"evento recusado pelo schema: {schema.error_log.last_error}")
+        raise ErroLeiauteEventoCTe(
+            f"evento recusado pelo schema: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 def _validar(xml: bytes) -> None:
