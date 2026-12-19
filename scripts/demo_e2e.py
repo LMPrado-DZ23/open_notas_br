@@ -193,6 +193,7 @@ def main() -> int:
             "/v1/me/config-fiscal",
             headers=cabecalho,
             json={
+                "simples_nacional": True,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

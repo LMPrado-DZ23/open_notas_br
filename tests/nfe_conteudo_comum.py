@@ -853,4 +853,5 @@ def gerar(corpo: dict, modelo: str, *, numero: int = 1, serie: int = 1) -> bytes
     convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo=modelo)
     nota = montar_nota(convertido.pedido, numero=numero, serie=serie, permitir_nfce=modelo == "65")
     nota.dh_emissao = datetime.fromisoformat(DH_EMISSAO)
+    nota.codigo_numerico = f"{numero:08d}"
     return gerar_nfe(nota)

@@ -99,6 +99,7 @@ async def _executar(n: int, aquecimento: int) -> int:
         config = await http.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

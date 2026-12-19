@@ -25,6 +25,7 @@ async def _preparar(cliente, slug: str) -> dict[str, Any]:
     await cliente.put(
         "/v1/me/config-fiscal",
         json={
+            "simples_nacional": True,
             "municipio_ibge": "3550308",
             "uf": "SP",
             "ambiente": "homologacao",
@@ -61,6 +62,7 @@ class TestCompatibilidade:
         escrita = await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

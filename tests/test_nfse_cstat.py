@@ -51,6 +51,7 @@ class TestPersistencia:
         await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
                 "municipio_ibge": "5200258",
                 "uf": "GO",
                 "ambiente": "homologacao",

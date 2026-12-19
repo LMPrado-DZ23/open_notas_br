@@ -189,7 +189,7 @@ curl http://localhost:8081/v1/me -H "X-API-Key: nb_..."
 # 3) configura o município de emissão
 curl -X PUT http://localhost:8081/v1/me/config-fiscal \
   -H "Content-Type: application/json" -H "X-API-Key: nb_..." \
-  -d '{"municipio_ibge":"3550308","uf":"SP","aderente_emissor_nacional":true}'
+  -d '{"municipio_ibge":"3550308","uf":"SP","simples_nacional":true,"aderente_emissor_nacional":true}'
 ```
 
 A API key aparece **apenas** na resposta de criação/rotação: o servidor guarda só
@@ -656,7 +656,7 @@ KEY=$(echo "$TENANT" | python -c "import json,sys; print(json.load(sys.stdin)['a
 curl -s -X PUT localhost:8081/v1/me/config-fiscal \
   -H "Content-Type: application/json" -H "X-API-Key: $KEY" \
   -d '{"municipio_ibge":"3550308","uf":"SP","ambiente":"homologacao",
-       "codigo_tributacao_nacional":"010701","serie_dps":"1","aliquota_iss":0.05}'
+       "codigo_tributacao_nacional":"010701","serie_dps":"1","aliquota_iss":0.05,"simples_nacional":true}'
 
 # 3) certificado A1
 curl -s -X POST localhost:8081/v1/me/certificados \

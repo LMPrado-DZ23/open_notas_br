@@ -43,6 +43,7 @@ async def preparado(cliente, app_teste, sessao_db):
     await cliente.put(
         "/v1/me/config-fiscal",
         json={
+            "simples_nacional": True,
             "municipio_ibge": "3550308",
             "uf": "SP",
             "ambiente": "homologacao",
@@ -153,6 +154,7 @@ class TestPreRequisitos:
         await cliente.put(
             "/v1/me/config-fiscal",
             json={
+                "simples_nacional": True,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

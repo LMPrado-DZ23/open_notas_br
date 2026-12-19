@@ -26,7 +26,7 @@ from decimal import Decimal
 
 import pytest
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import dispose_engine, obter_sessionmaker
 from httpx import ASGITransport, AsyncClient
@@ -169,7 +169,7 @@ def _conferir_campos(nfe: etree._Element, pedido: dict, *, modelo: str, numero: 
         "n:ide/n:mod": modelo,
         "n:ide/n:serie": str(pedido.get("serie", 1)),
         "n:ide/n:nNF": str(numero),
-        "n:ide/n:natOp": "VENDA DE MERCADORIA",
+        "n:ide/n:natOp": NOTA_DECLARADA["natureza_operacao"],
         "n:ide/n:tpAmb": "2",
         "n:ide/n:cMunFG": pedido["emitente"]["codigo_municipio"],
     }
@@ -432,10 +432,10 @@ class TestNFCe:
         ).all()
         assert sorted(int(n) for n in gravados) == [1, 2, 3, 4, 5]
         proximo = await sessao_db.scalar(
-            select(NumeracaoNFe.proximo_numero).where(
-                NumeracaoNFe.tenant_id == tenant_id,
-                NumeracaoNFe.serie == 3,
-                NumeracaoNFe.modelo == 65,
+            select(NumeracaoIdentidade.proximo_numero).where(
+                NumeracaoIdentidade.tenant_id == tenant_id,
+                NumeracaoIdentidade.serie == 3,
+                NumeracaoIdentidade.modelo == 65,
             )
         )
         assert proximo == 6

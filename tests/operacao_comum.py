@@ -30,6 +30,7 @@ PEDIDO_COM_EMAIL = {
     },
     "destinatario": {
         "documento": CPF_SINTETICO,
+        "indicador_ie": "9",
         "nome": "Consumidor Operacao",
         "logradouro": "Avenida B",
         "numero": "200",
