@@ -585,15 +585,15 @@ def _xml_completo(linha: DocumentoRecebido) -> str:
     return linha.xml_completo
 
 
-def _recusou(operacao: str, texto_do_fault: str) -> ErroDeCliente:
-    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o motivo que ele devolveu.
+def _recusou(operacao: str, exc: ErroSefazDefinitivo) -> ErroDeCliente:
+    """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o código do Fault em `motivo`.
 
-    O texto do Fault (código e razão; não há `cStat` num Fault) vai só em `motivo`, nunca na mensagem da exceção.
+    Não há `cStat` num Fault, e o texto dele não chega aqui (`ErroSefazDefinitivo` só leva o código).
     """
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_RECUSOU,
         detalhe=f"{operacao}: o autorizador recusou o pedido (SOAP Fault)",
-        motivo=texto_do_fault,
+        motivo=str(exc),
     )
 
 
@@ -648,8 +648,7 @@ async def sincronizar(
             motivo_espera=exc.motivo,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
-        raise _recusou("distribuição DF-e", texto_do_fault) from None
+        raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
@@ -987,8 +986,7 @@ async def manifestar(
             orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
-        raise _recusou("manifestação", texto_do_fault) from None
+        raise _recusou("manifestação", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"

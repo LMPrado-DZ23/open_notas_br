@@ -732,15 +732,12 @@ async def _emitir_na_svc(
     # `ao_persistir` roda uma vez, antes de qualquer envio (`emitir`: reserva, gera, persiste e só então transmite;
     # `executar` não repete a ação). Transporte e SOAP Fault só existem depois dele: `linhas` tem a linha.
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
-        contingencia.anotar_tentativa(
-            linhas[0], cstat="", motivo=f"SOAP Fault: {texto_do_fault}", autorizada=False
-        )
+        contingencia.anotar_tentativa(linhas[0], cstat="", motivo=str(exc), autorizada=False)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"a {svc} recusou o envelope (SOAP Fault); a NF-e não foi recebida",
-            motivo=texto_do_fault,
+            motivo=str(exc),
             proxima_acao="inutilize o número reservado depois de corrigir a causa",
         ) from None
     except ErroTransporte as exc:

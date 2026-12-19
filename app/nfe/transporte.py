@@ -27,24 +27,14 @@ class ErroTransporte(Exception):
 class ErroSefazDefinitivo(Exception):
     """A SEFAZ respondeu e recusou (Fault ou cStat de rejeição). **Não retentar**.
 
-    `codigo` é o código do SOAP Fault (`soap:Sender`, `soap:Receiver`...), sem o texto: quem não pode devolver o
-    texto do autorizador (ele pode repetir o que foi enviado, CPF da chave inclusive) devolve só o código.
+    A mensagem é só `SOAP Fault <código>` e `codigo` guarda o código (`soap:Sender`, `soap:Receiver`...). O texto do
+    Fault não entra na exceção: ele pode repetir o que foi enviado (a chave com CPF, o destinatário, o passageiro), e
+    o que sai daqui vai à resposta (`motivo`), ao banco (`xMotivo`, anotação da tentativa) e ao log.
     """
 
     def __init__(self, mensagem: str, *, codigo: str = "") -> None:
         super().__init__(mensagem)
         self.codigo = codigo
-
-    def retirar_texto(self) -> str:
-        """Devolve o texto do Fault e o tira da exceção, que daí em diante diz só o código.
-
-        Quem traduz o Fault em erro de cliente chama isto primeiro: o erro novo leva o texto só em `motivo`, e a
-        exceção original, que continua no `__context__`, não o leva para o log (`formatar_excecao` mostra a mensagem
-        das exceções do `app`). O texto pode repetir o pedido: chave com CPF, destinatário, passageiro.
-        """
-        texto = str(self)
-        self.args = (f"SOAP Fault {self.codigo or 'sem código'}",)
-        return texto
 
 
 class TransporteSOAP(Protocol):
@@ -197,10 +187,10 @@ class ClienteSefaz:
 
         falha = extrair_falha(bruto)
         if falha is not None:
-            raise ErroSefazDefinitivo(
-                f"SOAP Fault {falha.get('code', '')}: {falha.get('reason', '')}".strip(),
-                codigo=falha.get("code", "") or "",
-            )
+            # Só o código: o texto do Fault pode repetir o pedido (chave com CPF, destinatário, passageiro) e não
+            # vai à resposta, ao banco nem ao log. A resposta bruta, para auditoria, é a que o transporte guardar.
+            codigo = falha.get("code", "") or ""
+            raise ErroSefazDefinitivo(f"SOAP Fault {codigo or 'sem código'}", codigo=codigo)
 
         try:
             elemento = desenvelopar(bruto, servico)

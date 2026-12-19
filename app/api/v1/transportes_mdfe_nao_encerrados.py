@@ -179,12 +179,11 @@ async def consultar_nao_encerrados(
             detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador respondeu e recusou. Repetir o mesmo pedido daria a mesma recusa.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o pedido (SOAP Fault)",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc

@@ -388,12 +388,11 @@ async def emitir_dce(
             pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault)",
-            motivo=texto_do_fault,
+            motivo=str(exc),
             chave=chave,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from None
@@ -497,11 +496,10 @@ async def consultar_dce(
     try:
         await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -602,11 +600,10 @@ async def cancelar_dce(
             pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope do evento (SOAP Fault); ele não foi registrado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(

@@ -405,9 +405,8 @@ async def emitir(
             chave=gerado.chave,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # O documento gravado (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
-        await servico.anotar_falha(perfil, db, gerado, mensagem=f"SOAP Fault: {texto_do_fault}")
+        await servico.anotar_falha(perfil, db, gerado, mensagem=str(exc))
         if not servico.fechado(gerado):
             # Não foi recebido: a repetição da mesma chave envia este mesmo documento.
             await fechar_fatura(db, gerado, StatusFatura.ERRO)
@@ -418,7 +417,7 @@ async def emitir(
                 f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
                 "recebida"
             ),
-            motivo=texto_do_fault,
+            motivo=str(exc),
             chave=gerado.chave,
         ) from None
     except ErroTransporte as exc:
@@ -529,12 +528,11 @@ async def consultar(
     try:
         situacao = await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -759,11 +757,10 @@ async def _no_autorizador[R](chamada: Awaitable[R]) -> R:
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope do evento (SOAP Fault)",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(

@@ -1545,3 +1545,27 @@ para as outras traduções de Fault, várias com o texto também no `detalhe`.
   `ErroDeCliente` da consulta de recibo (`__cause__` nulo, `__suppress_context__` verdadeiro, contexto sem o CPF) e o
   log com `exc_info` pelo `FormatadorJSON` sem o CPF. O inventário achou um ponto que gravaria só o código na anotação
   da tentativa de contingência da NF-e; corrigido para gravar o texto, como antes.
+
+## 2026-12-19 — Política única para o SOAP Fault: só o código sai da camada de transporte
+
+Revisão do lote (Codex e DeepSeek, procedente): depois de 18/12, só a consulta de recibo e a de situação da NF-e
+devolviam só o código; as outras traduções punham o texto do Fault em `motivo`, em `rejeicao.xMotivo` e na anotação
+da tentativa de contingência. A regra do projeto é que a mensagem de erro diz o campo, nunca o valor, e o Fault pode
+repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
+
+- **O `ErroSefazDefinitivo` nasce sem o texto.** `ClienteSefaz` levanta `SOAP Fault <código>` (atributo `codigo`); o
+  texto (`Reason/Text`, `faultstring`) só é separado por `extrair_falha` e ninguém o lê. Saiu o
+  `retirar_texto()` de 18/12, que ficava sem uso.
+- **Resposta e banco levam só o código**: `motivo`, `detalhe`, `rejeicao.xMotivo`, a anotação da tentativa
+  (`ultimo_motivo`), `mensagem_status` e a linha do tempo do v2, em todas as 45 traduções de Fault (status do
+  serviço inclusive).
+- **NFS-e municipal (ABRASF)**: o `ErroSoap` do Fault do provedor passa a `SOAP Fault do provedor (<código>)`; o XML
+  de retorno guardado, já mascarado, continua sendo a resposta bruta para auditoria. Nenhum lugar novo guarda o texto.
+- Nenhum tratador, log ou retentativa dependia do `__cause__`: `com_retentativa` classifica pelo tipo, e só
+  `formatar_excecao` lê a cadeia.
+- **Mudança para o cliente da API**: o texto do Fault deixa de aparecer em `motivo` (e em `xMotivo` da rejeição do
+  v2). Fica `SOAP Fault soap:Sender` ou `SOAP Fault soap:Receiver`; o `codigo` do erro (`AUTORIZADOR_RECUSOU`) e o
+  status (502) não mudam.
+- Testes: `tests/test_fault_sem_texto.py` (o texto só é lido em `app/nfe/soap.py`; todo `except ErroSefazDefinitivo`
+  usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
+  NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.

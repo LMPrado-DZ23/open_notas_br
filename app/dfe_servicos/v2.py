@@ -364,10 +364,9 @@ async def emitir(
             referencia=pedido.referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         if not await _fechado(perfil, db, registro, documento):
             registro.estado = "erro_envio"
-            registro.rejeicao = {"cStat": None, "xMotivo": texto_do_fault[:255]}
+            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
@@ -376,7 +375,7 @@ async def emitir(
                 f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
                 "recebida"
             ),
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         await servico.anotar_falha(
@@ -466,12 +465,11 @@ async def reconsultar(
             ao_voltar=lambda: travar(db, tenant_id, f"v2:{modelo}:{referencia}"),
         )
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
             referencia=referencia,
         ) from None
     except ErroTransporte as exc:
@@ -894,19 +892,18 @@ async def pedir_evento(
             referencia=referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
         # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
         if primeira:
             await _fechado(perfil, db, registro, documento)
             item.estado = "rejeitado"
-            item.rejeicao = {"cStat": None, "xMotivo": texto_do_fault[:255]}
+            item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
         await db.commit()

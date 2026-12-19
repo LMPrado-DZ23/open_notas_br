@@ -433,20 +433,19 @@ def montar_router(
                 referencia=pedido.referencia,
             ) from exc
         except ErroSefazDefinitivo as exc:
-            texto_do_fault = exc.retirar_texto()
             await _retomar(db, tenant, registro)
             # Prova gravada por outra transação durante a rede vence o Fault: o estado sai do documento.
             if tem_autorizacao(documento):
                 registro.estado = _estado(documento, registro)
             else:
                 registro.estado = "erro_envio"
-                registro.rejeicao = {"cStat": None, "xMotivo": texto_do_fault[:255]}
+                registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro)
             await db.commit()
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
                 detalhe="o autorizador recusou o envelope do BP-e (SOAP Fault); o BP-e não foi recebido",
-                motivo=texto_do_fault,
+                motivo=str(exc),
             ) from None
         except ErroTransporte as exc:
             await _retomar(db, tenant, registro)
@@ -525,12 +524,11 @@ def montar_router(
         try:
             situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
         except ErroSefazDefinitivo as exc:
-            texto_do_fault = exc.retirar_texto()
             # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
                 detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
-                motivo=texto_do_fault,
+                motivo=str(exc),
                 referencia=referencia,
             ) from None
         except ErroTransporte as exc:
@@ -828,13 +826,12 @@ def montar_router(
                 referencia=referencia,
             ) from exc
         except ErroSefazDefinitivo as exc:
-            texto_do_fault = exc.retirar_texto()
             # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
             # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
             if primeira:
                 await _retomar_evento(db, tenant, registro, item)
                 item.estado = "rejeitado"
-                item.rejeicao = {"cStat": None, "xMotivo": texto_do_fault[:255]}
+                item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
                 await avisar(
                     db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo
                 )
@@ -842,7 +839,7 @@ def montar_router(
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
                 detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
-                motivo=texto_do_fault,
+                motivo=str(exc),
             ) from None
         except ErroTransporte as exc:
             raise ErroDeCliente(

@@ -395,7 +395,8 @@ class TestSincronizarRecusas:
         assert recusada.status_code == 502, recusada.text
         corpo = recusada.json()
         assert (corpo["codigo"], corpo["retryable"]) == ("AUTORIZADOR_RECUSOU", False)
-        assert "CNPJ nao autorizado" in corpo["motivo"]
+        # Só o código do Fault: o texto dele pode repetir o pedido (docs/DECISOES.md, 19/12).
+        assert corpo["motivo"] == "SOAP Fault soap:Receiver"
         assert (await cliente.get("/v2/recebidos/controle", headers=cab)).json() == antes
         assert antes["controles"][0]["ultimo_nsu"] == f"{1:015d}"
         lista = (await cliente.get("/v2/recebidos", headers=cab)).json()

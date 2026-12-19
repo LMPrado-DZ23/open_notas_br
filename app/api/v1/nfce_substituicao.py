@@ -277,12 +277,11 @@ async def cancelar_por_substituicao(
             ),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
-            motivo=texto_do_fault,
+            motivo=str(exc),
         ) from None
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
