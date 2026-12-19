@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import httpx
 import pytest
@@ -64,7 +65,7 @@ async def test_onb_060_reenvia_por_72_h_e_termina_na_fila_morta(
             contagem = await service.processar_pendentes(sessao_db, cliente=http)
             assert sum(contagem.values()) == 1
             await sessao_db.refresh(aviso)
-    esperas = [b - a for a, b in zip(instantes, instantes[1:], strict=False)]
+    esperas = [b - a for a, b in pairwise(instantes)]
     assert instantes[-1] - instantes[0] == timedelta(hours=72)
     assert esperas == sorted(esperas) and len(set(esperas)) == len(esperas)
     assert aviso.status is StatusWebhook.FALHOU and aviso.proxima_tentativa is None

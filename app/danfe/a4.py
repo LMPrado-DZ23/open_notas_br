@@ -37,6 +37,7 @@ vazio e é listado no rodapé, para ninguém supor valor.
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
@@ -45,8 +46,11 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
+from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe.comum import (
+    ROTULO_DADOS_DA_NFE,
     ROTULO_PROTOCOLO_EPEC,
+    TIPO_EMISSAO_FSDA,
     ZONA_AVISO_PAISAGEM,
     CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
@@ -55,10 +59,12 @@ from app.danfe.comum import (
     data_hora_completa,
     desenhar_avisos,
     epec_registrado,
+    fsda_em_contingencia,
     protocolo_com_data,
 )
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
 from notasbr.cadastros import formatar_documento
+from notasbr.chave import dv_modulo11
 from notasbr.xml_util import local, parse_seguro, texto
 
 
@@ -93,6 +99,8 @@ class DadosDanfeA4:
     operacao: str = ""
     natureza: str = ""
     tipo_emissao: str = ""
+    #: "Dados da NF-e" (36 posições), só na FS-DA ainda sem autorização (Anexo II §3.9.2).
+    dados_da_nfe: str = ""
     ambiente: str = ""
 
     emitente_nome: str = ""
@@ -289,7 +297,32 @@ def _duplicatas(raiz) -> list[str]:
 
 
 #: Nome da modalidade de contingência por `tpEmis` (MOC 7.0 Anexo III §2.1).
-MODALIDADES_CONTINGENCIA = {"4": "EPEC", "6": "SVC-AN", "7": "SVC-RS"}
+MODALIDADES_CONTINGENCIA = {"4": "EPEC", "5": "FS-DA", "6": "SVC-AN", "7": "SVC-RS"}
+
+
+def _dados_da_nfe(raiz) -> str:
+    """Código de Barras Adicional "Dados da NF-e" do DANFE em FS-DA: 36 posições (MOC 7.0 Anexo II §3.9.2)."""
+    inf = "NFe/infNFe"
+    uf = _procurar(raiz, f"{inf}/dest/enderDest/UF")
+    exterior = uf in ("", "EX")
+    documento = _procurar(raiz, f"{inf}/dest/CNPJ") or _procurar(raiz, f"{inf}/dest/CPF")
+    total = f"{inf}/total/ICMSTot"
+
+    def valor(tag: str) -> Decimal:
+        return Decimal(_procurar(raiz, f"{total}/{tag}") or "0")
+
+    dados = "".join(
+        (
+            "99" if exterior else codigo_de(uf),
+            TIPO_EMISSAO_FSDA,
+            ("" if exterior else documento).zfill(14),
+            f"{int(valor('vNF') * 100):014d}",
+            "1" if valor("vICMS") > 0 else "2",
+            "1" if valor("vST") > 0 else "2",
+            _procurar(raiz, f"{inf}/ide/dhEmi")[8:10],
+        )
+    )
+    return dados + dv_modulo11(dados)
 
 
 def _contingencia(raiz) -> str:
@@ -464,6 +497,10 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
             }
         )
 
+    if fsda_em_contingencia("nfe", nota.tipo_emissao, nota.protocolo):
+        # XML fora do leiaute (UF ou valor ilegível): o campo fica vazio e entra nos ausentes, como os outros.
+        with suppress(UfDesconhecida, InvalidOperation):
+            nota.dados_da_nfe = _dados_da_nfe(raiz)
     obrigatorios = {
         "chave": nota.chave,
         "numero": nota.numero,
@@ -472,7 +509,8 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         "valor_total": nota.valor_total,
         # Com EPEC registrado, o campo 2 traz o protocolo do EPEC (Anexo II §3.9.3): não falta nada.
         "protocolo": nota.protocolo
-        or ("EPEC" if epec_registrado("nfe", nota.tipo_emissao, nota.protocolo) else ""),
+        or ("EPEC" if epec_registrado("nfe", nota.tipo_emissao, nota.protocolo) else "")
+        or nota.dados_da_nfe,
     }
     nota.ausentes = [campo for campo, valor in obrigatorios.items() if not valor]
     return nota
@@ -567,6 +605,12 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
             ROTULO_PROTOCOLO_EPEC,
             protocolo_com_data(info.epec_protocolo, info.epec_data),
         )
+    elif dados.dados_da_nfe:
+        # Campos 1 e 2 do DANFE em FS-DA: o segundo código de barras e os mesmos 36 dígitos em blocos (Anexo II §3.9.2).
+        rotulo, protocolo = ROTULO_DADOS_DA_NFE, chave_em_blocos(dados.dados_da_nfe)
+        CodigoDeBarrasChave(dados.dados_da_nfe, barHeight=8 * mm, barWidth=0.42).drawOn(
+            pdf, margem + 150 * mm, y - 13.5 * mm
+        )
     else:
         rotulo = "PROTOCOLO DE AUTORIZAÇÃO DE USO"
         protocolo = protocolo_com_data(dados.protocolo, dados.data_autorizacao)
@@ -581,9 +625,10 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
         y -= 10 * mm
     pdf.setFont(NORMAL, 10)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE_EPEC if com_epec else TEXTO_AUTENTICIDADE
-    )
+    if not dados.dados_da_nfe:
+        pdf.drawString(
+            margem, y - 1.5 * mm, TEXTO_AUTENTICIDADE_EPEC if com_epec else TEXTO_AUTENTICIDADE
+        )
     y -= 6 * mm
 
     if f.folha > 1:
