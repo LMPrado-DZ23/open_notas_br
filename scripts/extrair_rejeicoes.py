@@ -363,7 +363,8 @@ def contar_tabela_bpe(arquivo: Path) -> int:
 
 
 def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Um registro por código **de uma fonte**: a primeira ocorrência dá `mensagem`, `regra` e `condicao`.
+    """Um registro por código **de uma fonte**: a primeira ocorrência dá a `mensagem`; `regra` e `condicao` vêm da
+    primeira que traz regra (a primeira pura pode não ter, e então o campo primário ficaria vazio com `regras` cheia).
 
     As outras mensagens ficam em `variantes` e toda regra (identificador e condição) que aponta o código fica em
     `regras`, sem repetir o par.
@@ -386,6 +387,8 @@ def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
         regra = {"regra": item["regra"], "condicao": item["condicao"]}
         if item["regra"] is not None and regra not in atual["regras"]:
             atual["regras"].append(regra)
+        if atual["regra"] is None and item["regra"] is not None:
+            atual["regra"], atual["condicao"] = item["regra"], item["condicao"]
         if mensagem != atual["mensagem"] and mensagem not in atual["variantes"]:
             atual["variantes"].append(mensagem)
     return [por_codigo[codigo] for codigo in sorted(por_codigo)]

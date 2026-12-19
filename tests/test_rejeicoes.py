@@ -163,6 +163,39 @@ class TestRegras:
         ]
         assert unico["variantes"] == ["Outra"]
 
+    def test_primeira_ocorrencia_sem_regra_nao_deixa_o_campo_primario_vazio(self) -> None:
+        def item(regra, condicao):
+            return {
+                "codigo": "226",
+                "tipo": "rejeicao",
+                "mensagem": "Msg",
+                "regra": regra,
+                "condicao": condicao,
+            }
+
+        (unico,) = extrair_rejeicoes._reunir(
+            [item(None, None), item("J02a", "primeira condição"), item("K01", "segunda condição")]
+        )
+        assert (unico["regra"], unico["condicao"]) == ("J02a", "primeira condição")
+        assert [r["regra"] for r in unico["regras"]] == ["J02a", "K01"]
+        (sem_regra,) = extrair_rejeicoes._reunir([item(None, None)])
+        assert (sem_regra["regra"], sem_regra["condicao"], sem_regra["regras"]) == (None, None, [])
+        # Ocorrência sem regra não apaga o que a primeira já trazia.
+        (solta,) = extrair_rejeicoes._reunir([item(None, "condição solta"), item(None, None)])
+        assert (solta["regra"], solta["condicao"], solta["regras"]) == (None, "condição solta", [])
+
+    def test_no_arquivo_gerado_nenhum_codigo_com_regras_tem_o_campo_primario_vazio(self) -> None:
+        dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
+        vazios = [
+            (r["fonte"], r["codigo"])
+            for r in dados["rejeicoes"]
+            if r["regras"] and (r["regra"] is None or r["condicao"] is None)
+        ]
+        assert vazios == []
+        for r in dados["rejeicoes"]:
+            if r["regras"]:
+                assert {"regra": r["regra"], "condicao": r["condicao"]} == r["regras"][0]
+
     def test_o_mesmo_codigo_em_fontes_diferentes_e_registro_diferente(self) -> None:
         dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
         chaves = [(r["fonte"], r["codigo"]) for r in dados["rejeicoes"]]
