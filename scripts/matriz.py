@@ -5461,14 +5461,19 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "tests/test_trace.py",
             "traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da "
             "requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições "
-            "simultâneas. Não chega ao worker (a fila é tabela; ADR 0003)",
+            "simultâneas; com o rastreamento ligado, os ids são os do span exportado. Não chega ao worker (a fila é "
+            "tabela; ADR 0003)",
         ),
         CAPACIDADES_OPERACAO[4]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "docs/adr/0003-traces.md",
-            "decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR",
+            "tests/test_rastreamento.py",
+            "opcional, desligado sem RASTREAMENTO_OTLP_URL (ADR 0003): spans da requisição, do banco, da chamada ao "
+            "autorizador e do job do worker; emissão de NF-e pela rota com PostgreSQL real vira um trace só, que "
+            "continua o do chamador; exportação OTLP/HTTP oficial recebida por coletor local no teste; atributos em "
+            "lista fechada, com varredura de documento, chave, nome e valor sem achado. Fora: ligação do job com a "
+            "requisição que o criou (a fila é tabela), span da entrega de webhook e coletor publicado",
         ),
         CAPACIDADES_OPERACAO[5]: (
             Implementacao.IMPLEMENTED,
@@ -5492,18 +5497,25 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa)",
         ),
         CAPACIDADES_OPERACAO[7]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "tests/test_carga_multi_instancia.py",
+            "scripts/carga_multi_instancia.py: processos próprios da API e do worker no mesmo PostgreSQL e Redis, NF-e e "
+            "NFS-e na mesma série, autorizador falso com latência e queda. Medição de 17/12/2026 (docs/CARGA.md): 3 APIs, "
+            "2 workers, 400 NFS-e e 400 NF-e, 0 número repetido, 0 lacuna sem explicação, conferido em Python e em SQL; "
+            "p50/p95/p99 com a máquina dividida, então valem para comparar, não como capacidade. A versão curta roda na "
+            "suíte",
         ),
         CAPACIDADES_OPERACAO[8]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "docs/MUTACAO.md",
+            "scripts/mutacao.py, medição de 17/12/2026: 34 alvos críticos por critério escrito, cada um com 80% ou mais "
+            "(1090 de 1234 mutantes mortos; módulo com mais de 60 pontos medido por amostra espalhada); demais módulos por "
+            "sorteio com semente fixa, 104 de 150 mortos (69,3%; intervalo de 95% de 61,5% a 76,2%), taxa do conjunto e não de "
+            "cada módulo. Contra PostgreSQL e Redis reais. scripts.gerar_mutacao --check reprova meta não atingida",
         ),
     }.items()
 )
@@ -5947,43 +5959,6 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_INTEGRA_CONTADOR,
     *_CELULAS_OPERACAO,
     *_CELULAS_SIMPLES_COMPLETO,
-)
-
-#: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
-ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
-    (
-        "NFC-e: geração, XSD, assinatura",
-        "BLOCKED (CSC)",
-        "IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote",
-    ),
-    (
-        "NF-e: transmissão",
-        "BLOCKED (credenciamento)",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não",
-    ),
-    ("NF-e: eventos", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado"),
-    ("NF-e: contingência", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — depende de transmissão"),
-    (
-        "CT-e/MDF-e: transmissão",
-        "BLOCKED",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas",
-    ),
-    (
-        "CT-e/MDF-e: eventos",
-        "PARTIAL/BLOCKED",
-        "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado",
-    ),
-    (
-        "NFS-e nacional: transmissão",
-        "PARTIAL",
-        "HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção",
-    ),
-    (
-        "IBS/CBS na NF-e",
-        "PARTIAL",
-        "IMPLEMENTATION_PENDING · NONE — pacote 010h traz gIBSCBS/gIBS/gCBS em DFeTiposBasicos; "
-        "implementação em F6",
-    ),
 )
 
 

@@ -272,26 +272,31 @@ LIMITE_AUTORIZADOS = 10
 def conferir_autorizados(
     autorizados: tuple[str, ...], *, atores: set[str], ambiente: str, emissao: datetime
 ) -> None:
-    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator)."""
+    """Autorizados ao XML: 699 (CNPJ, e a vigência do CNPJ com letra), 700 (CPF), 715 (duplicado) e 828 (já é ator).
+
+    O autorizado pode ser pessoa física: a mensagem diz a posição na lista, nunca o documento.
+    """
     if len(autorizados) > LIMITE_AUTORIZADOS:
         raise ValueError("autorizados ao XML (autXML): no máximo 10")
     vistos: set[str] = set()
-    for documento in autorizados:
+    for posicao, documento in enumerate(autorizados, start=1):
         if len(documento) not in (14, 11):
             raise ValueError(
-                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): {documento!r} tem {len(documento)}"
+                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): o {posicao}º da lista tem "
+                f"{len(documento)} posições"
             )
         if len(documento) == 14 and not cnpj_valido(documento):
-            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
+            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({posicao}º da lista)")
         if len(documento) == 14:
             conferir_cnpj_vigente(documento, ambiente=ambiente, emissao=emissao)
         if len(documento) == 11 and not cpf_valido(documento):
-            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
+            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({posicao}º da lista)")
         if documento in vistos:
-            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({documento})")
+            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({posicao}º da lista)")
         if documento in atores:
             raise ValueError(
-                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e ({documento})"
+                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e "
+                f"({posicao}º da lista)"
             )
         vistos.add(documento)
 

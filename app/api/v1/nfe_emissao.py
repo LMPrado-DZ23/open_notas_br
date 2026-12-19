@@ -40,6 +40,7 @@ from app.core.cota_emissao import (
     EmissaoCota,
     exigir_cota,
 )
+from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
 from app.core.identificadores import cnpj_do_leiaute_numerico
 from app.core.metrics import registro as metricas
@@ -343,7 +344,7 @@ async def emitir_nfe(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
                 "o certificado ativo não pertence ao CNPJ do emitente: "
-                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_emitente or 'vazio'}"
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_recebido(cnpj_emitente)}"
             ),
             proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
         )
@@ -731,16 +732,14 @@ async def _emitir_na_svc(
     # `ao_persistir` roda uma vez, antes de qualquer envio (`emitir`: reserva, gera, persiste e só então transmite;
     # `executar` não repete a ação). Transporte e SOAP Fault só existem depois dele: `linhas` tem a linha.
     except ErroSefazDefinitivo as exc:
-        contingencia.anotar_tentativa(
-            linhas[0], cstat="", motivo=f"SOAP Fault: {exc}", autorizada=False
-        )
+        contingencia.anotar_tentativa(linhas[0], cstat="", motivo=str(exc), autorizada=False)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"a {svc} recusou o envelope ({exc}); a NF-e não foi recebida",
+            detalhe=f"a {svc} recusou o envelope (SOAP Fault); a NF-e não foi recebida",
             motivo=str(exc),
             proxima_acao="inutilize o número reservado depois de corrigir a causa",
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         contingencia.anotar_sem_confirmacao(linhas[0], motivo=str(exc) or "sem resposta")
         await db.commit()

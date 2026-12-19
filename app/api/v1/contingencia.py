@@ -373,7 +373,7 @@ async def transmitir(
         return await sem_envio(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
+                detalhe=f"o autorizador recusou o {perfil.rotulo} (SOAP Fault); nada foi gravado",
                 motivo=str(exc),
             )
         )

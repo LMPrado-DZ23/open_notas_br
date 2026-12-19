@@ -433,7 +433,7 @@ def _cstat(documento: FiscalDocument) -> str:
     except ErroValidacaoNFe:
         # XML guardado que não abre no parser seguro: o código da linha, se for código.
         codigo = documento.codigo_status or ""
-        return codigo if codigo.isdigit() else ""
+        return codigo if (codigo.isascii() and codigo.isdigit()) else ""
 
 
 def _arquivo_emitido(documento: FiscalDocument, cancelado_por_evento: bool) -> Arquivo | None:

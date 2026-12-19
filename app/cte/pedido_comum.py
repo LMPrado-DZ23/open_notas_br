@@ -40,7 +40,7 @@ Percentual = Annotated[Decimal, Field(ge=0, max_digits=5, decimal_places=2)]
 #: `TDec_1104`: até 11 inteiros e 4 decimais.
 Quantidade = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=4)]
 Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
-Municipio = Annotated[str, Field(pattern=r"^\d{7}$")]
+Municipio = Annotated[str, Field(pattern=r"^[0-9]{7}$")]
 #: `cBenef`: 8 ou 10 caracteres visíveis (`[!-ÿ]{8}|[!-ÿ]{10}` no XSD).
 CodigoBeneficio = Annotated[str, Field(pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")]
 
@@ -53,7 +53,7 @@ class EnderecoIn(BaseModel):
     municipio_ibge: Municipio
     municipio: Texto60
     uf: UF
-    cep: str | None = Field(default=None, pattern=r"^\d{8}$")
+    cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
 
     def para_dominio(self) -> Endereco:
         return Endereco(

@@ -121,6 +121,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
     return (
         chave_valida_no_leiaute
         and prova["cStat"] in CSTAT_NFSE_GERADA
+        and (prova["nNFSe"] or "").isascii()
         and (prova["nNFSe"] or "").isdigit()
         and instante(prova["dhProc"]) is not None
         and prova["tpAmb"] == tp_amb
@@ -130,7 +131,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
-        and bool(re.fullmatch(r"\d{15}", prova["nProt"] or ""))
+        and bool(re.fullmatch(r"[0-9]{15}", prova["nProt"] or ""))
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
         and instante(prova["dhRecbto"]) is not None

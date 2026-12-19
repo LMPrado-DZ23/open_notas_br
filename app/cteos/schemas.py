@@ -44,12 +44,12 @@ from notasbr.erros import ChaveInvalida
 class EmitenteOSIn(BaseModel):
     #: CNPJ numérico ou alfanumérico (NT Conjunta 2025.001; `TCnpj` do CT-e 4.00).
     cnpj: Cnpj
-    ie: str = Field(pattern=r"^\d{2,14}$")
+    ie: str = Field(pattern=r"^[0-9]{2,14}$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
     crt: Literal["1", "2", "3", "4"]
     endereco: EnderecoIn
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
     #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.01, §3): 1 para o CRT 1 ou 2; 2, 3 ou 4 para o CRT 3.
     regime_ibscbs: Literal["1", "2", "3", "4"] | None = None
 
@@ -74,10 +74,10 @@ class EmitenteOSIn(BaseModel):
 class TomadorIn(BaseModel):
     cnpj: Cnpj | None = None
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
-    ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
+    ie: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
     endereco: EnderecoIn
     email: str | None = Field(default=None, max_length=60, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 
@@ -162,8 +162,8 @@ class FretamentoIn(BaseModel):
 
 
 class ModalRodoviarioOSIn(BaseModel):
-    taf: str | None = Field(default=None, pattern=r"^\d{12}$")
-    nro_reg_estadual: str | None = Field(default=None, pattern=r"^\d{25}$")
+    taf: str | None = Field(default=None, pattern=r"^[0-9]{12}$")
+    nro_reg_estadual: str | None = Field(default=None, pattern=r"^[0-9]{25}$")
     veiculo: VeiculoIn | None = None
     fretamento: FretamentoIn | None = None
 

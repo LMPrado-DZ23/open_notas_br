@@ -280,7 +280,7 @@ async def emitir_nf3e(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
@@ -747,7 +747,7 @@ async def pedir_evento_nf3e(
             detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
             motivo=str(exc),
             referencia=referencia,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

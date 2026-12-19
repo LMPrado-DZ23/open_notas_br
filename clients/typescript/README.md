@@ -4,15 +4,27 @@ Cliente tipado da API do `open_notas_br`. Cobre **apenas as rotas que existem**.
 
 ## Cobertura
 
-O cliente cobre as famílias que o motor expõe hoje para integração: **NF-e (55)**, **NFC-e (65)**,
-**CT-e (57) e MDF-e (58)**, NFS-e nacional, tabelas fiscais e catálogo de erros.
+Os métodos escritos à mão cobrem as famílias de integração: **NF-e (55)**, **NFC-e (65)**, **CT-e (57) e
+MDF-e (58)**, NFS-e nacional, tabelas fiscais e catálogo de erros.
 
-`tests/test_cliente_typescript.py` compara este cliente com o `openapi.json`: rota nova em
-`/v1/nfe`, `/v1/nfce` ou `/v1/transportes` sem método correspondente **reprova o build**, e método
-que aponta para rota inexistente também.
+Além deles, `notas.rotas` tem **um método por rota pública do contrato** (211 hoje), gerado do `openapi.json`
+por `python -m scripts.gerar_sdk_rotas`, inclusive as rotas por modelo do contrato v2:
 
-Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*`, `/v1/tenants`, `/v1/consumidor/*` e
-`/v1/me/vinculos` (multiconsumidor, ADR 0015) — operação e back-office, não integração de emitente.
+```ts
+const doc = await notas.rotas.postV2PorModeloDocumentos("nfe", { corpo: pedido, idempotencyKey: "pedido-42" });
+const pdf = (await notas.rotas.getV2PorModeloDocumentosPorReferenciaPdf("nfe", "pedido-42")) as ArrayBuffer;
+```
+
+O nome é o verbo mais o caminho (`{param}` vira `Por<Param>`). A resposta é o JSON, o texto (XML, Markdown), um
+`ArrayBuffer` (PDF) ou `undefined` (204); recusa vira `ErroApi` com o `codigo` estável.
+
+Ficam fora, com motivo em `scripts/gerar_sdk_rotas.py`: `/v1/admin/*` (operação do provedor), `/mcp` (cliente
+MCP próprio) e o retorno do OAuth de fretes (chamado pelo navegador).
+
+Verificação: `tests/test_sdk_rotas.py` gera um caso por rota pública a partir do OpenAPI e reprova rota sem método
+nos dois SDKs; `tests/test_sdk_typescript_execucao.py` **executa** este pacote no Node (22.18 ou mais novo, sem
+compilar): cada método gerado contra um `fetch` gravador e um roteiro real contra o motor local (emitir, consultar,
+cancelar, erro e webhook).
 
 ## Honestidade de contrato
 

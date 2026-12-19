@@ -372,11 +372,11 @@ async def emitir(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=(
-                f"o autorizador recusou o envelope da {perfil.rotulo} ({exc}); a {perfil.rotulo} não foi "
+                f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
                 "recebida"
             ),
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await servico.anotar_falha(
             perfil, db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc)
@@ -468,10 +468,10 @@ async def reconsultar(
         # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -902,9 +902,9 @@ async def pedir_evento(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc}); nada foi registrado",
+            detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await db.commit()
         raise ErroDeCliente(

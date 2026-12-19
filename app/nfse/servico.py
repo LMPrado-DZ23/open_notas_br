@@ -41,6 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
+from app.core.erro_seguro import descrever_erro
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
@@ -231,7 +232,7 @@ async def _notificar_autorizacao(
     except Exception as exc:
         logger.warning(
             "webhook_nao_enfileirado",
-            extra={"invoice_id": str(invoice.id), "erro": str(exc)[:200]},
+            extra={"invoice_id": str(invoice.id), "erro": descrever_erro(exc, limite=200)},
         )
 
 
@@ -636,7 +637,9 @@ async def emitir(
         dps_xml = dps_para_bytes(entrada)
         dps_assinada = assinar_dps(dps_xml, certificado)
     except (ErroDps, ErroAssinatura) as exc:
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
+        await _registrar_evento(
+            sessao, invoice, "erro_local", mensagem=str(exc), requisicao={"numero_dps": numero_dps}
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = str(exc)
         await sessao.flush()
@@ -810,7 +813,7 @@ async def _transmitir_dps(
         ambiguo = como_ambiguo(falha)
         await registrar_sem_desfecho(sessao, invoice, ambiguo, requisicao)
         raise ambiguo from falha
-    await _registrar_falha(sessao, invoice, falha)
+    await _registrar_falha(sessao, invoice, falha, numero_dps=requisicao.get("numero_dps"))
     raise falha
 
 
@@ -1058,7 +1061,10 @@ def _leitura_da_autorizacao(resposta: RespostaEmissao) -> dict[str, Any] | None:
     return dados
 
 
-async def _registrar_falha(sessao: AsyncSession, invoice: Invoice, erro: ErroSefin) -> None:
+async def _registrar_falha(
+    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin, *, numero_dps: int | None = None
+) -> None:
+    """Grava a falha da emissão; `numero_dps` liga o evento ao número reservado (é o que explica a lacuna na série)."""
     invoice.status = (
         StatusFatura.REJEITADA if erro.tipo is TipoErroFiscal.REJEICAO else StatusFatura.ERRO
     )
@@ -1071,6 +1077,7 @@ async def _registrar_falha(sessao: AsyncSession, invoice: Invoice, erro: ErroSef
         status=erro.tipo.value,
         mensagem=str(erro),
         resposta=erro.as_dict(),
+        requisicao=None if numero_dps is None else {"numero_dps": numero_dps},
     )
 
 
@@ -1421,7 +1428,7 @@ async def reconciliar_pendentes(
             await sessao.rollback()
             logger.warning(
                 "reconciliacao_varredura_falhou",
-                extra={"invoice_id": str(fatura_id), "erro": str(exc)[:200]},
+                extra={"invoice_id": str(fatura_id), "erro": descrever_erro(exc, limite=200)},
             )
             status = StatusFatura.PROCESSANDO
         if status is StatusFatura.AUTORIZADA:

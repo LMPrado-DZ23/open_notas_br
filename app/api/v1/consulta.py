@@ -4,19 +4,21 @@ Sao as duas consultas que um checkout faz antes de emitir: o CEP preenche o
 endereco (e alimenta o calculo de frete), o CNPJ preenche os dados do cliente e
 traz o codigo IBGE do municipio — que a nota fiscal exige.
 
-Nenhuma das duas grava nada: sao leitura com cache. Por isso aceitam qualquer
-tenant autenticado, sem escopo especial.
+Nenhuma das duas grava nada: sao leitura com cache. Por isso nao pedem credencial,
+e a cota que vale e a do IP.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.cep.service import CepInvalido, CepNaoEncontrado, Endereco, FonteIndisponivel, ServicoCep
+from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.redis import obter_redis
 
-router = APIRouter(tags=["consulta"])
+#: Rota pública que faz trabalho (provedor externo ou banco): chave falsa no cabeçalho não pode furar a cota do IP.
+router = APIRouter(tags=["consulta"], dependencies=[Depends(recusar_se_ip_esgotado)])
 
 
 class EnderecoOut(BaseModel):

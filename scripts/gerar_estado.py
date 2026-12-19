@@ -65,7 +65,7 @@ REFORMA: dict[str, Celula] = {
     "NFS-e nacional": Celula(PASS, "tests/test_leiaute_nt009_guard.py"),
     "NFS-e municipal": Celula(BLOCKED, "motivo: sem leiaute municipal com fonte oficial"),
     "NFC-e": Celula(PARTIAL, "tests/test_nfce_gerador.py"),
-    "CT-e": Celula(BLOCKED, "motivo: sem PL de CT-e com fonte oficial em sources/"),
+    "CT-e": Celula(PASS, "tests/test_cte_conteudo.py"),
     "MDF-e": Celula(BLOCKED, "motivo: sem PL de MDF-e com fonte oficial em sources/"),
 }
 
@@ -320,7 +320,7 @@ oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`).
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |
+| Contingência (NF-e SVC/EPEC, NFC-e, CT-e, CT-e OS e MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar |
 """
 
 

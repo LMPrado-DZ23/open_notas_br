@@ -1,0 +1,244 @@
+{
+  "parametros": {
+    "apps": 3,
+    "workers": 2,
+    "emissoes": 400,
+    "concorrencia": 16,
+    "empresas": 2,
+    "repeticao": 0.25,
+    "espera_webhook_s": 240.0,
+    "emissoes_nfe": 400,
+    "latencia_ms": 200.0,
+    "queda_a_cada": 25
+  },
+  "maquina": {
+    "sistema": "Windows 11",
+    "processador": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "nucleos_logicos": 32,
+    "python": "3.12.10"
+  },
+  "medido_em": "2026-12-18T23:43:39+00:00",
+  "duracao_carga_s": 44.48,
+  "vazao_emissoes_s": 17.62,
+  "latencia": {
+    "emissao": {
+      "n": 500,
+      "p50_ms": 610.0,
+      "p95_ms": 1218.8,
+      "p99_ms": 1484.2
+    },
+    "emissao_nfe": {
+      "n": 386,
+      "p50_ms": 625.0,
+      "p95_ms": 1117.3,
+      "p99_ms": 1259.3
+    },
+    "consulta": {
+      "n": 400,
+      "p50_ms": 141.0,
+      "p95_ms": 375.0,
+      "p99_ms": 500.0
+    },
+    "webhook": {
+      "n": 400,
+      "p50_ms": 45930.0,
+      "p95_ms": 80734.8,
+      "p99_ms": 81984.5
+    }
+  },
+  "documentos": 400,
+  "documentos_respondidos": 400,
+  "documentos_nfe": 384,
+  "quedas_nfe": 16,
+  "chaves_com_mais_de_um_documento": 0,
+  "avisos_sem_chegar": [],
+  "entregas_repetidas": 0,
+  "erros": {},
+  "duplicados": [],
+  "lacunas_sem_explicacao": [],
+  "lacunas_explicadas": [],
+  "nao_autorizados": [],
+  "numeros": {
+    "60fc1f26-a609-4f0e-bc06-c7be7dc8e438": {
+      "autorizadas": 200,
+      "ultimo_reservado": 200
+    },
+    "1a8cbf97-9c84-4a8a-a62a-17d45715d205": {
+      "autorizadas": 200,
+      "ultimo_reservado": 200
+    }
+  },
+  "nfe": {
+    "60fc1f26-a609-4f0e-bc06-c7be7dc8e438": {
+      "duplicados": [],
+      "autorizadas": 192,
+      "ultimo_reservado": 200,
+      "nao_autorizados": [
+        {
+          "nDPS": 25,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 50,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 75,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 100,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 125,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 150,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 175,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 200,
+          "situacao": "pending",
+          "prova": false
+        }
+      ],
+      "lacunas_explicadas": [
+        {
+          "nDPS": 25,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 50,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 75,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 100,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 125,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 150,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 175,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 200,
+          "por": "documento pending"
+        }
+      ],
+      "lacunas_sem_explicacao": []
+    },
+    "1a8cbf97-9c84-4a8a-a62a-17d45715d205": {
+      "duplicados": [],
+      "autorizadas": 192,
+      "ultimo_reservado": 200,
+      "nao_autorizados": [
+        {
+          "nDPS": 25,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 50,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 75,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 100,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 125,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 150,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 175,
+          "situacao": "pending",
+          "prova": false
+        },
+        {
+          "nDPS": 200,
+          "situacao": "pending",
+          "prova": false
+        }
+      ],
+      "lacunas_explicadas": [
+        {
+          "nDPS": 25,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 50,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 75,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 100,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 125,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 150,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 175,
+          "por": "documento pending"
+        },
+        {
+          "nDPS": 200,
+          "por": "documento pending"
+        }
+      ],
+      "lacunas_sem_explicacao": []
+    }
+  },
+  "sql": {
+    "nfe_numero_repetido": [],
+    "nfe_numero_diferente_do_da_chave": [],
+    "nfe_numero_sem_documento": [],
+    "nfse_numero_repetido": [],
+    "nfse_numero_sem_documento_nem_evento": []
+  }
+}

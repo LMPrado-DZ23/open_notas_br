@@ -48,8 +48,8 @@ from app.nfe.base import ErroDeNFe
 from app.rtc import nfe as rtc_nfe
 
 CENTAVO = Decimal("0.01")
-CST_PATTERN = re.compile(r"^\d{3}$")
-C_CLASS_TRIB_PATTERN = re.compile(r"^\d{6}$")
+CST_PATTERN = re.compile(r"^[0-9]{3}$")
+C_CLASS_TRIB_PATTERN = re.compile(r"^[0-9]{6}$")
 
 #: Texto mantido para quem já chama a recusa: emissão **sem** os dados da reforma continua não inventando grupo.
 MOTIVO = (

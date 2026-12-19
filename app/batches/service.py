@@ -25,6 +25,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.batches.csv import LinhaLote, LoteLido, ler_csv
 from app.core import idempotencia_corpo
+from app.core.erro_seguro import descrever_erro
 from app.core.idempotencia import travar
 from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote, TipoDocumento
 from app.db.models.invoice import Invoice
@@ -164,13 +165,13 @@ async def processar(
                 await _desfazer_linha(sessao, job, tenant)
             logger.warning(
                 "lote_linha_falhou",
-                extra={"linha": linha.numero_linha, "erro": str(exc)[:200]},
+                extra={"linha": linha.numero_linha, "erro": descrever_erro(exc, limite=200)},
             )
             desfecho = {
                 "linha": linha.numero_linha,
                 "status": "falhou",
                 "idempotency_key": linha.idempotency_key,
-                "erro": str(exc)[:500],
+                "erro": descrever_erro(exc, limite=500),
             }
         relatorio.append(desfecho)
         if desfecho["status"] in ("autorizado", "ja_existia"):

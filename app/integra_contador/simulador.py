@@ -42,6 +42,7 @@ from typing import Any, Final
 
 import httpx
 
+from app.core.erro_seguro import cnpj_recebido
 from app.integra_contador.catalogo import (
     ENVIAR_TERMO_PROCURADOR,
     SERVICOS,
@@ -298,8 +299,10 @@ class SimuladorIntegraContador(ServicosSimulados):
                 403,
                 "AcessoNegado",
                 22,
-                f"Acesso negado. O autor do pedido de dados de número:{autor} não tem procuração autorizada "
-                f"no Portal eCAC para o Contribuinte de número {contribuinte}.",
+                # O texto do Serpro traz os dois números; o autor e o contribuinte podem ser CPF, e o simulador
+                # devolve só o que não identifica pessoa (CNPJ bem formado ou o tamanho).
+                f"Acesso negado. O autor do pedido de dados de número:{cnpj_recebido(autor)} não tem procuração "
+                f"autorizada no Portal eCAC para o Contribuinte de número {cnpj_recebido(contribuinte)}.",
             )
         return servico
 

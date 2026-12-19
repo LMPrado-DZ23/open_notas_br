@@ -337,18 +337,29 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0001-admin-auth`](adr/0001-admin-auth.md) | Auth mínima de admin para replay de DLQ | 2026-11-26 | aceita e implementada |
 | [`0002-dependencias`](adr/0002-dependencias.md) | `pip check` agora; `pip-audit` com gatilho | 2026-11-26 | aceita e implementada |
 | [`0005-titularidade-e-representacao`](adr/0005-titularidade-e-representacao.md) | Representação por procuração bloqueada até fonte oficial; titular ≠ contribuinte | 2026-11-27 | aceita |
-| [`0003-traces`](adr/0003-traces.md) | OpenTelemetry não agora, com gatilho | 2026-11-27 | aceita (nada instalado) |
+| [`0003-traces`](adr/0003-traces.md) | Rastreamento OpenTelemetry opcional, por OTLP, desligado por padrão | 2026-11-27, revista 2026-12-17 | aceita |
 | [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
+| [`0007-nfce-recibo-local`](adr/0007-nfce-recibo-local.md) | Recibo assíncrono NFC-e como estado local isolado | 2026-12-05 | aceita para a fatia M1-NFCe-6, sem transmissão oficial |
+| [`0008-dsh-auditoria-d1-d9`](adr/0008-dsh-auditoria-d1-d9.md) | Auditoria independente DSH D1–D9 | 2026-12-05 | parcialmente aceita |
+| [`0009-nfce-cancelamento-ator-origem`](adr/0009-nfce-cancelamento-ator-origem.md) | Proveniência da intenção local de cancelamento NFC-e | 2026-12-05 | aceita para a fatia D5, sem transmissão oficial |
+| [`0010-sequencia-eventos-nfe`](adr/0010-sequencia-eventos-nfe.md) | Sequência do XML e serialização dos eventos NF-e | 2026-12-05 | aceita |
+| [`0011-inutilizacao-concorrencia`](adr/0011-inutilizacao-concorrencia.md) | Serialização da inutilização de faixa | 2026-12-05 | aceita |
+| [`0012-conflito-cancelamento-nfce-409`](adr/0012-conflito-cancelamento-nfce-409.md) | Conflito de justificativa no cancelamento NFC-e | 2026-12-05 | aceita |
+| [`0013-parser-xml-fiscal-endurecido`](adr/0013-parser-xml-fiscal-endurecido.md) | Parser XML fiscal endurecido | 2026-12-05 | parcial |
+| [`0014-contrato-v2-dz23`](adr/0014-contrato-v2-dz23.md) | Contrato v2 do DZ23: tributos prontos, referência idempotente e estado com prova | 2026-12-10 | aceita (entrega P0: NF-e e NFC-e) |
 | [`0015-multiconsumidor`](adr/0015-multiconsumidor.md) | Consumidor acima do tenant, vínculo autorizado e expand-contract; cota, webhook e isolamento por consumidor | 2026-12-13 | aceita (primeira e segunda fatias do E10) |
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 | [`0018-teste-de-propriedade-hypothesis`](adr/0018-teste-de-propriedade-hypothesis.md) | Teste de propriedade e fuzz com `hypothesis` (dev), perfil `ci` determinístico e perfil `longo` manual | 2026-12-15 | aceita |
+| [`0025-exportacao-lote-acesso-delegado`](adr/0025-exportacao-lote-acesso-delegado.md) | Exportação de XML em lote e acesso delegado | 2026-12-15 | aceita |
 | [`0019-nfcom-substituicao-e-ajuste`](adr/0019-nfcom-substituicao-e-ajuste.md) | NFCom: substituição, ajuste, cancelamento com prova e eventos do Simples Nacional | 2026-12-15 | aceita |
+| [`0030-dce-pacote-xsd-emissor-e-responsabilidade`](adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md) | DC-e: pacote de XSD vigente, quem emite e quem responde pela declaração | 2026-12-15 | aceita |
 | [`0035-nfag-nfgas-pacotes-e-vigencia`](adr/0035-nfag-nfgas-pacotes-e-vigencia.md) | NFAg e NFGás: PL NT2026.004 RTC 1.02, regras por data, SVRS para as 27 UFs e núcleo comum dos DF-e da SVRS | 2026-12-15 | aceita e implementada |
 | [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
 | [`0044-simples-nacional-completo`](adr/0044-simples-nacional-completo.md) | Simples Nacional completo: regras com vigência e fonte, receita segregada, arredondamento por tributo e o que segue recusado | 2026-12-17 | aceita (Emenda 03, A0) |
 | [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 | [`0042-conector-integra-contador`](adr/0042-conector-integra-contador.md) | Conector comum do Integra Contador (Serpro): autenticação, envelope, erros, cofre | 2026-12-13 | aceita; conector e PGDAS-D implementados em 2026-12-15 contra o simulador |
+| [`0043-bpe-pacote-xsd-e-vigencias`](adr/0043-bpe-pacote-xsd-e-vigencias.md) | BP-e: pacote de XSD vigente e sobreposição das notas técnicas | 2026-12-15 | aceita |
 
 Regra prática: decisão que muda **como o projeto é construído** (dependência, auth, observabilidade,
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,
@@ -1474,3 +1485,88 @@ item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Có
   gravada, o CNPJ do certificado e o resto do pedido é constante ou escapado. Com a recusa na entrada, as guardas
   nunca disparavam. Os testes de rota que provavam a recusa (`test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo`
   nos dois arquivos, `test_v1_texto_fora_do_leiaute_e_422_sem_envio`) continuam e passam pela conferência da entrada.
+
+## 2026-12-18 — `app/nfe/autorizacao.py` e `app/nfe/retorno.py` saem; o retorno real passa pelo leitor em uso
+
+Nada em `app/` nem em `scripts/` chamava os dois módulos: a emissão e a contingência leem o `retEnviNFe` por
+`app.nfe.servico.interpretar_autorizacao`, o recibo por `app.nfe.recibo.interpretar_retorno` e o status por
+`ClienteSefaz.chamar` (`RespostaSefaz`). O `retorno.py` só reconhecia o `cStat` 100 (não o 150) e o `autorizacao.py`
+consultava o recibo em laço, coisa que o motor não faz. Teste que só prova módulo morto não prova nada do motor.
+
+- **Portados** para `tests/test_nfe_retorno_autorizacao.py`, contra `interpretar_autorizacao`, por não terem equivalente:
+  lote 104 sem protocolo não autoriza; denegação (110) sai como desfecho da nota, sem autorização; rejeição com `nProt`
+  não prova autorização; retorno sem `cStat` nem protocolo nunca autoriza por omissão.
+- **XML real**: `tests/test_retorno_real_sefaz.py` lê `sefaz_go_status_homolog_2026-11-26.xml` (o único XML real de
+  retorno versionado) por `ClienteSefaz.chamar`, o caminho do status da v2 e da SVC.
+- **Saíram com equivalente**: 104 com protocolo 100 e os campos da prova (`test_nfe_protocolo_resposta.py`,
+  `test_nfe_emissao_servico.py`); rejeição no lote e rejeição sem `nProt` (`TestRecusasDoLeiaute`,
+  `test_lote104_rejeicao_204_sem_nprot`); 103/105 com recibo (`test_lote103_preserva_recibo`,
+  `test_cstat_105_guarda_recibo_e_nao_autoriza`); consulta do recibo (`test_nfe_recibo.py`); Fault definitivo
+  (`test_nfe_transporte.py`); DOCTYPE recusado no leitor em uso (`test_xml_seguro.py`, `nfe.soap` e `nfe.recibo`).
+- **Saíram por não existir mais o comportamento**: o ciclo `enviar_lote` → `autorizar` → `consultar_recibo` com laço e
+  cota (a emissão é síncrona e o recibo é consultado pela rota, um pedido por vez); "elemento não é retorno da SEFAZ" e
+  `ler` preservando o XML (o leitor em uso recebe a `RespostaSefaz` já desenvelopada, com o bruto em `xml`); a
+  `Situacao` `lote_processado`/`indefinida`, que só existia no módulo apagado.
+- **Achado, corrigido no mesmo lote** (seção abaixo): `POST /v1/nfe/recibos/{recibo}` não tratava o SOAP Fault.
+- `docs/auditoria_inicial.md` continua citando os dois arquivos: é registro histórico de 26/11 e não muda.
+
+## 2026-12-18 — SOAP Fault na consulta de recibo e de situação da NF-e é recusa do autorizador
+
+`POST /v1/nfe/recibos/{recibo}` e `GET /v1/nfe/{chave}/situacao` passam pela mesma chamada protegida
+(`_protegido`, em `app/api/v1/nfe_consulta.py`), que tratava circuito aberto e falha de transporte mas não o
+`ErroSefazDefinitivo`: o SOAP Fault da SEFAZ subia como exceção e a rota respondia 500.
+
+- Fault vira `502 AUTORIZADOR_RECUSOU` (`retryable=false`), como no status da SVC, na consulta dos transportes e na
+  emissão. Não é repetido (uma chamada só) e nada é gravado no documento: a exceção sai antes da leitura do retorno.
+- A resposta leva só o código do Fault (`motivo` "SOAP Fault soap:Sender"); o texto do autorizador fica de fora,
+  porque pode repetir o pedido, e a chave consultada carrega o CPF do emitente pessoa física (série 910-969).
+  `ErroSefazDefinitivo` ganhou o atributo `codigo` para isso; a mensagem da exceção não mudou.
+- Falha transitória (HTTP 5xx, tempo esgotado, conexão) continua `504 AUTORIZADOR_INACESSIVEL`, com
+  `retryable=true`.
+- Testes pela rota em `tests/test_nfe_recibo.py` (Fault com CPF no texto e 5xx) e `tests/test_nfe_consulta.py`
+  (Fault na situação); cinco mutantes do tratamento, cinco mortos.
+
+
+## 2026-12-18 — O texto do SOAP Fault não segue na cadeia de exceções
+
+Revisão do lote (DeepSeek, procedente): o `raise ErroDeCliente(...) from exc` da consulta de recibo guardava o
+`ErroSefazDefinitivo` como causa, e `formatar_excecao` mostra a mensagem das exceções do `app`. Com `exc_info`, o texto
+do Fault (que pode repetir a chave com CPF) ia para o log, justamente o que o tratamento dizia suprimir. O mesmo valia
+para as outras traduções de Fault, várias com o texto também no `detalhe`.
+
+- `ErroSefazDefinitivo.retirar_texto()` devolve o texto e deixa na exceção só o código do Fault. Toda tradução em
+  erro de cliente começa por ele e levanta com `from None`; o texto vai só onde o contrato já o devolvia (`motivo`, a
+  rejeição gravada, a anotação da tentativa), nunca no `detalhe`, que é a mensagem do `ErroDeCliente`. O `__context__`
+  continua sendo a exceção original, já sem o texto.
+- 36 traduções em rotas v1 e v2, contingência, CT-e, MDF-e, DF-e de serviço, BP-e, DC-e e NF3e. Ficam sem
+  `retirar_texto` as consultas de status do serviço (o pedido leva só UF e ambiente) e os dois serviços que relançam a
+  mesma exceção para a rota traduzir.
+- `tests/test_fault_sem_texto.py`: inventário pela árvore sintática (todo `except ErroSefazDefinitivo` tira o texto,
+  levanta com `from None`, não usa a exceção depois e não põe o texto no `detalhe`; exceções com motivo), o
+  `ErroDeCliente` da consulta de recibo (`__cause__` nulo, `__suppress_context__` verdadeiro, contexto sem o CPF) e o
+  log com `exc_info` pelo `FormatadorJSON` sem o CPF. O inventário achou um ponto que gravaria só o código na anotação
+  da tentativa de contingência da NF-e; corrigido para gravar o texto, como antes.
+
+## 2026-12-19 — Política única para o SOAP Fault: só o código sai da camada de transporte
+
+Revisão do lote (Codex e DeepSeek, procedente): depois de 18/12, só a consulta de recibo e a de situação da NF-e
+devolviam só o código; as outras traduções punham o texto do Fault em `motivo`, em `rejeicao.xMotivo` e na anotação
+da tentativa de contingência. A regra do projeto é que a mensagem de erro diz o campo, nunca o valor, e o Fault pode
+repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
+
+- **O `ErroSefazDefinitivo` nasce sem o texto.** `ClienteSefaz` levanta `SOAP Fault <código>` (atributo `codigo`); o
+  texto (`Reason/Text`, `faultstring`) só é separado por `extrair_falha` e ninguém o lê. Saiu o
+  `retirar_texto()` de 18/12, que ficava sem uso.
+- **Resposta e banco levam só o código**: `motivo`, `detalhe`, `rejeicao.xMotivo`, a anotação da tentativa
+  (`ultimo_motivo`), `mensagem_status` e a linha do tempo do v2, em todas as 45 traduções de Fault (status do
+  serviço inclusive).
+- **NFS-e municipal (ABRASF)**: o `ErroSoap` do Fault do provedor passa a `SOAP Fault do provedor (<código>)`; o XML
+  de retorno guardado, já mascarado, continua sendo a resposta bruta para auditoria. Nenhum lugar novo guarda o texto.
+- Nenhum tratador, log ou retentativa dependia do `__cause__`: `com_retentativa` classifica pelo tipo, e só
+  `formatar_excecao` lê a cadeia.
+- **Mudança para o cliente da API**: o texto do Fault deixa de aparecer em `motivo` (e em `xMotivo` da rejeição do
+  v2). Fica `SOAP Fault soap:Sender` ou `SOAP Fault soap:Receiver`; o `codigo` do erro (`AUTORIZADOR_RECUSOU`) e o
+  status (502) não mudam.
+- Testes: `tests/test_fault_sem_texto.py` (o texto só é lido em `app/nfe/soap.py`; todo `except ErroSefazDefinitivo`
+  usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
+  NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.

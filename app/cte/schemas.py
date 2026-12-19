@@ -431,8 +431,8 @@ class EmitenteIn(BaseModel):
 
     #: CNPJ numérico ou alfanumérico (`TCnpj`, NT 2025.001 §4).
     cnpj: Cnpj
-    ie: str = Field(pattern=r"^\d{2,14}$")
-    ie_st: str | None = Field(default=None, pattern=r"^\d{2,14}$")
+    ie: str = Field(pattern=r"^[0-9]{2,14}$")
+    ie_st: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
     #: Código do Regime Tributário: 1 Simples Nacional, 2 SN excesso de sublimite, 3 normal, 4 MEI.
@@ -440,7 +440,7 @@ class EmitenteIn(BaseModel):
     #: `tpRegimeIBSCBS` (NT 2026.005).
     regime_ibscbs: Literal["1", "2", "3", "4"] | None = None
     endereco: EnderecoIn
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
 
     @property
     def uf(self) -> str:
@@ -472,11 +472,11 @@ class PessoaIn(BaseModel):
         default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ
     )
     cpf: str | None = Field(default=None, min_length=TAMANHO_CPF, max_length=TAMANHO_CPF)
-    ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
+    ie: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
     nome_fantasia: Texto60 | None = None
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
     email: str | None = Field(default=None, max_length=60, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
-    inscricao_suframa: str | None = Field(default=None, pattern=r"^\d{8,9}$")
+    inscricao_suframa: str | None = Field(default=None, pattern=r"^[0-9]{8,9}$")
     endereco: EnderecoPessoaIn
 
     @field_validator("cnpj")
@@ -610,7 +610,7 @@ class EmissorDocumentoAnteriorIn(BaseModel):
 
     cnpj: Cnpj | None = None
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
-    ie: str = Field(pattern=r"^\d{2,14}$")
+    ie: str = Field(pattern=r"^[0-9]{2,14}$")
     uf: UF_OU_EXTERIOR
     nome: Texto60
     chaves_cte: list[Chave] = Field(default_factory=list)
@@ -714,8 +714,8 @@ class ParcelaIn(BaseModel):
 class TributacaoRegularIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    cst: str = Field(pattern=r"^\d{3}$")
-    c_class_trib: str = Field(pattern=r"^\d{6}$")
+    cst: str = Field(pattern=r"^[0-9]{3}$")
+    c_class_trib: str = Field(pattern=r"^[0-9]{6}$")
     aliquota_ibs_uf: PercentualRTC
     valor_ibs_uf: Dinheiro
     aliquota_ibs_mun: PercentualRTC
@@ -788,8 +788,8 @@ class IbsCbsIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    cst: str = Field(pattern=r"^\d{3}$")
-    c_class_trib: str = Field(pattern=r"^\d{6}$")
+    cst: str = Field(pattern=r"^[0-9]{3}$")
+    c_class_trib: str = Field(pattern=r"^[0-9]{6}$")
     doacao: bool = False
     valores: ValoresIbsCbsIn | None = None
     simples_nacional: SimplesNacionalIn | None = None
@@ -850,7 +850,7 @@ class CTeIn(BaseModel):
     valor_total_dfe: Dinheiro | None = None
     #: Obrigatória no normal e na substituição; o complementar não leva carga.
     carga: CargaIn | None = None
-    rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^\d{8}$")
+    rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
     aereo: AereoIn | None = None
     aquaviario: AquaviarioIn | None = None
     ferroviario: FerroviarioIn | None = None

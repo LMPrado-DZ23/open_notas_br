@@ -123,3 +123,20 @@ async def test_parametros_invalidos_falham_alto(sessao_db, serie: int, modelo: i
     tenant_id = await _tenant(sessao_db)
     with pytest.raises(ValueError):
         await numeracao.reservar(sessao_db, tenant_id, serie=serie, modelo=modelo)
+
+
+async def test_modelo_da_numeracao_e_o_codigo_do_documento_na_chave() -> None:
+    """Códigos do campo `mod` (MOC 7.0, CT-e 4.00 e MDF-e 3.00): trocar um mistura a sequência de dois documentos."""
+    assert (
+        numeracao.MODELO_NFE,
+        numeracao.MODELO_NFCE,
+        numeracao.MODELO_CTE,
+        numeracao.MODELO_MDFE,
+    ) == (55, 65, 57, 58)
+
+
+async def test_reserva_sem_serie_nem_modelo_e_da_nfe_serie_1(sessao_db) -> None:
+    tenant_id = await _tenant(sessao_db)
+    await numeracao.reservar(sessao_db, tenant_id)
+    assert await numeracao.proximo(sessao_db, tenant_id, serie=1, modelo=55) == 2
+    assert await numeracao.proximo(sessao_db, tenant_id) == 2

@@ -191,7 +191,7 @@ class CTeSimplificadoIn(BaseModel):
     valor_total_dfe: Dinheiro | None = Field(
         default=None, description="total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
     )
-    rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^\d{8}$")
+    rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
     aereo: AereoIn | None = None
     aquaviario: AquaviarioIn | None = None
     substituicao: SubstituicaoIn | None = None

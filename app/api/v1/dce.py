@@ -15,7 +15,7 @@ protocolo como o autorizador os devolveu; a DC-e cancelada não devolve o 100 da
 **Nada vai a autorizador real nos testes**: o transporte é a dependência `obter_transporte`, substituída por um
 dublê. Produção é recusada salvo modelo `dce` habilitado no tenant **e** escopo `producao` na chave, antes de
 certificado, número e rede; consultar a produção exige o escopo `emissao`. Remetente e
-destinatário costumam ser pessoas físicas: o 422 destas rotas não ecoa o corpo (`ROTAS_COM_SEGREDO_NO_CORPO`), e a
+destinatário costumam ser pessoas físicas: o 422 de nenhuma rota ecoa o corpo (só `loc`, `msg` e `type`), e a
 auditoria grava só chave e `cStat`.
 """
 
@@ -395,7 +395,7 @@ async def emitir_dce(
             motivo=str(exc),
             chave=chave,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await db.commit()
         raise ErroDeCliente(
@@ -500,7 +500,7 @@ async def consultar_dce(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -604,7 +604,7 @@ async def cancelar_dce(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope do evento (SOAP Fault); ele não foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

@@ -314,7 +314,7 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 - **Texto de exceção fica fora.** Falha não prevista do conector (resposta fora do formato, defeito) vira
   `INTEGRA_CONTADOR_INACESSIVEL` (nada enviado) ou `RESULTADO_INDETERMINADO` (já enviado) só com o **tipo** da exceção e
   `from None`: o texto pode trazer CNPJ ou documento e não vai à resposta nem ao log. O 422 das rotas `/v1/integra-contador/*`
-  e `/v1/me/integra-contador/*` não ecoa o `input` do corpo; a credencial está em `ROTAS_COM_SEGREDO_NO_CORPO`.
+  e `/v1/me/integra-contador/*` não ecoa o `input` do corpo: o 422 de toda rota sai só com `loc`, `msg` e `type`.
 - **Produção e contratação desligadas por padrão.** O modelo `integra-contador` entra em `MODELOS_HABILITAVEIS` (o operador
   habilita por tenant), a emissão e a transmissão exigem `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA` (desligada, `.env.example`
   sem segredo) e teto e orçamento do dono. Não há contrato com o Serpro (D30): nenhum teste abre conexão real (guarda no

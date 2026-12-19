@@ -38,6 +38,7 @@ from datetime import UTC, datetime
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.core.fiscal import dh_emi as formatar_dh_fiscal
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
@@ -115,7 +116,7 @@ class ResultadoEPEC:
         if self.cstat_lote != "128":
             return f"lote não processado (cStat do lote {self.cstat_lote or 'ausente'})"
         recebida = self.sequencia
-        if recebida is not None and recebida.isdigit():
+        if recebida is not None and (recebida.isascii() and recebida.isdigit()):
             recebida = str(int(recebida))
         for rotulo, valor, esperado in (
             ("chNFe", self.chave, chave),
@@ -212,7 +213,7 @@ def _conferir_base(chave: str, cnpj: str, ie: str, ambiente: str, sequencia: int
     if not forma_chave(chave):
         raise ErroEPEC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     if not forma_cnpj(cnpj):
-        raise ErroEPEC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO}")
+        raise ErroEPEC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(cnpj)}")
     if not ie.strip():
         raise ErroEPEC("EPEC exige a IE do autor (campo obrigatório no leiaute)")
     if ambiente not in {"1", "2"}:
@@ -254,7 +255,7 @@ def montar_evento(
     if bool(dest_cnpj) == bool(dest_cpf):
         raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
     if dest_cnpj and not forma_cnpj(dest_cnpj):
-        raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO}")
+        raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(dest_cnpj)}")
     try:
         exigir_chave_numerica(chave, leiaute=LEIAUTE)
         exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
@@ -366,7 +367,7 @@ def montar_env_evento(
         raise ErroEPEC("o lote precisa de ao menos um evento")
     if len(eventos) > 20:
         raise ErroEPEC("o lote aceita no máximo 20 eventos")
-    if not id_lote.isdigit() or not 1 <= len(id_lote) <= 15:
+    if not (id_lote.isascii() and id_lote.isdigit()) or not 1 <= len(id_lote) <= 15:
         raise ErroEPEC(f"idLote precisa ter de 1 a 15 dígitos: {id_lote!r}")
 
     raiz = etree.Element(f"{{{NS}}}envEvento", nsmap={None: NS}, versao=versao)

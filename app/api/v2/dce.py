@@ -391,7 +391,7 @@ async def emitir(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault); reconsulte antes de substituir",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         if not await _fechado(db, registro, documento):
             registro.estado = "situacao_incerta"
@@ -488,7 +488,7 @@ async def reconsultar(
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -756,7 +756,7 @@ async def pedir_evento(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

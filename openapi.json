@@ -31965,7 +31965,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,3}$"
+                "pattern": "^[0-9]{1,3}$"
               },
               {
                 "type": "null"
@@ -31975,7 +31975,7 @@
           },
           "nSeqAdic": {
             "type": "string",
-            "pattern": "^\\d{1,5}$",
+            "pattern": "^[0-9]{1,5}$",
             "title": "Nseqadic"
           },
           "cFabricante": {
@@ -32001,7 +32001,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,20}$"
+                "pattern": "^[0-9]{1,20}$"
               },
               {
                 "type": "null"
@@ -32413,7 +32413,7 @@
         "properties": {
           "competApur": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
             "title": "Competapur"
           },
           "vIBS_cents": {
@@ -32514,7 +32514,7 @@
         "properties": {
           "tpALCZFMCBS": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Tpalczfmcbs"
           },
           "nProcSuframa": {
@@ -33043,7 +33043,7 @@
         "properties": {
           "competencia": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}$",
             "title": "Competencia",
             "description": "AAAA-MM. Só documentos autorizados na competência entram.",
             "examples": [
@@ -34754,7 +34754,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -36648,7 +36648,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -37126,7 +37126,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -37634,7 +37634,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -38165,7 +38165,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -38779,7 +38779,7 @@
                 "type": "string",
                 "maxLength": 8,
                 "minLength": 8,
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -39684,7 +39684,7 @@
         "properties": {
           "cstat": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cstat"
           },
           "motivo": {
@@ -39911,7 +39911,7 @@
         "properties": {
           "tpIntegra": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Tpintegra"
           },
           "CNPJ": {
@@ -39931,7 +39931,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{2}$"
+                "pattern": "^[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -40821,7 +40821,7 @@
         "properties": {
           "CST": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Cst"
           },
           "vBC_cents": {
@@ -40854,7 +40854,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -40866,7 +40866,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -41095,7 +41095,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -41107,7 +41107,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -41125,7 +41125,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -42190,7 +42190,7 @@
             "type": "string",
             "maxLength": 15,
             "minLength": 1,
-            "pattern": "^\\d+$",
+            "pattern": "^[0-9]+$",
             "title": "Recibo"
           }
         },
@@ -42274,7 +42274,7 @@
         "properties": {
           "cstat": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cstat"
           },
           "motivo": {
@@ -44195,7 +44195,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Codigo Ibge"
           },
           "inscricao_municipal": {
@@ -45643,7 +45643,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Codigo Ibge"
           },
           "nome": {
@@ -46269,7 +46269,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{7}$"
+                "pattern": "^[0-9]{7}$"
               },
               {
                 "type": "null"
@@ -46293,7 +46293,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -46305,7 +46305,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,4}$"
+                "pattern": "^[0-9]{1,4}$"
               },
               {
                 "type": "null"
@@ -46330,7 +46330,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -46731,7 +46731,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -46741,7 +46741,7 @@
           },
           "tPag": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Tpag"
           },
           "xPag": {
@@ -46767,7 +46767,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -47201,7 +47201,7 @@
           },
           "dDI": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "title": "Ddi"
           },
           "xLocDesemb": {
@@ -47217,12 +47217,12 @@
           },
           "dDesemb": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "title": "Ddesemb"
           },
           "tpViaTransp": {
             "type": "string",
-            "pattern": "^\\d{1,2}$",
+            "pattern": "^[0-9]{1,2}$",
             "title": "Tpviatransp"
           },
           "vAFRMM_cents": {
@@ -47240,7 +47240,7 @@
           },
           "tpIntermedio": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Tpintermedio"
           },
           "CNPJ": {
@@ -49519,7 +49519,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{4}-\\d{2}$"
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -49589,7 +49589,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{7}$"
+                "pattern": "^[0-9]{7}$"
               },
               {
                 "type": "null"
@@ -49765,7 +49765,7 @@
           },
           "ie": {
             "type": "string",
-            "pattern": "^\\d{2,14}$",
+            "pattern": "^[0-9]{2,14}$",
             "title": "Ie"
           },
           "uf": {
@@ -50282,7 +50282,7 @@
           },
           "ie": {
             "type": "string",
-            "pattern": "^\\d{2,14}$",
+            "pattern": "^[0-9]{2,14}$",
             "title": "Ie"
           },
           "nome": {
@@ -50321,7 +50321,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{6,14}$"
+                "pattern": "^[0-9]{6,14}$"
               },
               {
                 "type": "null"
@@ -51780,7 +51780,7 @@
           },
           "municipio_ibge": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio": {
@@ -51826,7 +51826,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -52122,7 +52122,7 @@
           },
           "municipio_ibge": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio": {
@@ -52176,7 +52176,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8}$"
+                "pattern": "^[0-9]{8}$"
               },
               {
                 "type": "null"
@@ -53001,7 +53001,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -59891,7 +59891,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{2}$"
+                "pattern": "^[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -59903,7 +59903,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{3}$"
+                "pattern": "^[0-9]{3}$"
               },
               {
                 "type": "null"
@@ -59915,7 +59915,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -60109,7 +60109,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -60238,7 +60238,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,2}$"
+                "pattern": "^[0-9]{1,2}$"
               },
               {
                 "type": "null"
@@ -60250,7 +60250,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -60275,7 +60275,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,2}$"
+                "pattern": "^[0-9]{1,2}$"
               },
               {
                 "type": "null"
@@ -60287,7 +60287,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60299,7 +60299,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60324,7 +60324,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60336,7 +60336,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60374,7 +60374,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -60412,7 +60412,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60424,7 +60424,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60436,7 +60436,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -60448,7 +60448,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -64306,7 +64306,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{2}$"
+                "pattern": "^[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -64442,7 +64442,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,12}$"
+                "pattern": "^[0-9]{1,12}$"
               },
               {
                 "type": "null"
@@ -64458,7 +64458,7 @@
           },
           "CST": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Cst"
           },
           "vBC_cents": {
@@ -64491,7 +64491,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -64503,7 +64503,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -64585,12 +64585,12 @@
         "properties": {
           "CSTIS": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cstis"
           },
           "cClassTribIS": {
             "type": "string",
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "Cclasstribis"
           },
           "vBCIS_cents": {
@@ -64623,7 +64623,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -64648,7 +64648,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -64825,12 +64825,12 @@
           },
           "cMunFG": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Cmunfg"
           },
           "cListServ": {
             "type": "string",
-            "pattern": "^\\d{2}\\.\\d{2}$",
+            "pattern": "^[0-9]{2}\\.[0-9]{2}$",
             "title": "Clistserv"
           },
           "vDeducao_cents": {
@@ -64900,7 +64900,7 @@
           },
           "indISS": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Indiss"
           },
           "cServico": {
@@ -64920,7 +64920,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{7}$"
+                "pattern": "^[0-9]{7}$"
               },
               {
                 "type": "null"
@@ -64932,7 +64932,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,4}$"
+                "pattern": "^[0-9]{1,4}$"
               },
               {
                 "type": "null"
@@ -64955,7 +64955,7 @@
           },
           "indIncentivo": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Indincentivo"
           }
         },
@@ -65041,7 +65041,7 @@
           },
           "dCompet": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
             "title": "Dcompet"
           },
           "vDeducao_cents": {
@@ -65113,7 +65113,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -65900,14 +65900,14 @@
           },
           "NCM": {
             "type": "string",
-            "pattern": "^\\d{8}$",
+            "pattern": "^[0-9]{8}$",
             "title": "Ncm"
           },
           "CEST": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{7}$"
+                "pattern": "^[0-9]{7}$"
               },
               {
                 "type": "null"
@@ -65919,7 +65919,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^20\\d{13}$"
+                "pattern": "^20[0-9]{13}$"
               },
               {
                 "type": "null"
@@ -65983,7 +65983,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{2,3}$"
+                "pattern": "^[0-9]{2,3}$"
               },
               {
                 "type": "null"
@@ -65993,7 +65993,7 @@
           },
           "CFOP": {
             "type": "string",
-            "pattern": "^\\d{4}$",
+            "pattern": "^[0-9]{4}$",
             "title": "Cfop"
           },
           "uCom": {
@@ -66004,7 +66004,7 @@
           },
           "qCom_dec": {
             "type": "string",
-            "pattern": "^\\d{1,11}(\\.\\d{1,4})?$",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
             "title": "Qcom Dec"
           },
           "vUnCom_cents": {
@@ -66024,7 +66024,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,11}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -66086,7 +66086,7 @@
           },
           "indTot": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Indtot",
             "default": "1"
           },
@@ -66122,7 +66122,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,6}$"
+                "pattern": "^[0-9]{1,6}$"
               },
               {
                 "type": "null"
@@ -66900,7 +66900,7 @@
         "properties": {
           "municipio_ibge": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio": {
@@ -68895,7 +68895,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{12}$"
+                "pattern": "^[0-9]{12}$"
               },
               {
                 "type": "null"
@@ -68907,7 +68907,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{25}$"
+                "pattern": "^[0-9]{25}$"
               },
               {
                 "type": "null"
@@ -69091,7 +69091,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Codigo Ibge"
           },
           "nome": {
@@ -69112,7 +69112,7 @@
         "properties": {
           "municipio_ibge": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio": {
@@ -71004,7 +71004,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{4}-\\d{2}$"
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -71079,7 +71079,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{7}$"
+                "pattern": "^[0-9]{7}$"
               },
               {
                 "type": "null"
@@ -74139,7 +74139,7 @@
           },
           "tpNF": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Tpnf",
             "default": "1"
           },
@@ -74147,7 +74147,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -74158,19 +74158,19 @@
           },
           "finNFe": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Finnfe",
             "default": "1"
           },
           "indFinal": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Indfinal",
             "default": "1"
           },
           "indPres": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Indpres",
             "default": "1"
           },
@@ -74178,7 +74178,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -74659,7 +74659,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(\\d{0,14}|ISENTO)$"
+                "pattern": "^([0-9]{0,14}|ISENTO)$"
               },
               {
                 "type": "null"
@@ -74684,7 +74684,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{6,14}$"
+                "pattern": "^[0-9]{6,14}$"
               },
               {
                 "type": "null"
@@ -74709,7 +74709,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8,9}$"
+                "pattern": "^[0-9]{8,9}$"
               },
               {
                 "type": "null"
@@ -74835,7 +74835,7 @@
         "properties": {
           "CST": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Cst"
           },
           "vBC_cents": {
@@ -74868,7 +74868,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -74880,7 +74880,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -75110,7 +75110,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -75122,7 +75122,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -75140,7 +75140,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -78258,12 +78258,12 @@
           },
           "nECF": {
             "type": "string",
-            "pattern": "^\\d{1,3}$",
+            "pattern": "^[0-9]{1,3}$",
             "title": "Necf"
           },
           "nCOO": {
             "type": "string",
-            "pattern": "^\\d{1,6}$",
+            "pattern": "^[0-9]{1,6}$",
             "title": "Ncoo"
           }
         },
@@ -78280,12 +78280,12 @@
         "properties": {
           "cUF": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Cuf"
           },
           "AAMM": {
             "type": "string",
-            "pattern": "^\\d{4}$",
+            "pattern": "^[0-9]{4}$",
             "title": "Aamm"
           },
           "CNPJ": {
@@ -78296,17 +78296,17 @@
           },
           "mod": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Mod"
           },
           "serie": {
             "type": "string",
-            "pattern": "^\\d{1,3}$",
+            "pattern": "^[0-9]{1,3}$",
             "title": "Serie"
           },
           "nNF": {
             "type": "string",
-            "pattern": "^\\d{1,9}$",
+            "pattern": "^[0-9]{1,9}$",
             "title": "Nnf"
           }
         },
@@ -78326,12 +78326,12 @@
         "properties": {
           "cUF": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Cuf"
           },
           "AAMM": {
             "type": "string",
-            "pattern": "^\\d{4}$",
+            "pattern": "^[0-9]{4}$",
             "title": "Aamm"
           },
           "CNPJ": {
@@ -78367,17 +78367,17 @@
           },
           "mod": {
             "type": "string",
-            "pattern": "^\\d{2}$",
+            "pattern": "^[0-9]{2}$",
             "title": "Mod"
           },
           "serie": {
             "type": "string",
-            "pattern": "^\\d{1,3}$",
+            "pattern": "^[0-9]{1,3}$",
             "title": "Serie"
           },
           "nNF": {
             "type": "string",
-            "pattern": "^\\d{1,9}$",
+            "pattern": "^[0-9]{1,9}$",
             "title": "Nnf"
           }
         },
@@ -78667,7 +78667,7 @@
         "properties": {
           "cstat": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cstat"
           },
           "motivo": {
@@ -79066,12 +79066,12 @@
           },
           "CFOP": {
             "type": "string",
-            "pattern": "^\\d{4}$",
+            "pattern": "^[0-9]{4}$",
             "title": "Cfop"
           },
           "cMunFG": {
             "type": "string",
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Cmunfg"
           }
         },
@@ -81648,7 +81648,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio_nome": {
@@ -81797,7 +81797,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio_nome": {
@@ -82251,7 +82251,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(\\d{0,14}|ISENTO)$"
+                "pattern": "^([0-9]{0,14}|ISENTO)$"
               },
               {
                 "type": "null"
@@ -82282,7 +82282,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{6,14}$"
+                "pattern": "^[0-9]{6,14}$"
               },
               {
                 "type": "null"
@@ -82352,7 +82352,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(\\d{0,14}|ISENTO)$"
+                "pattern": "^([0-9]{0,14}|ISENTO)$"
               },
               {
                 "type": "null"
@@ -82369,7 +82369,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{6,14}$"
+                "pattern": "^[0-9]{6,14}$"
               },
               {
                 "type": "null"
@@ -82394,7 +82394,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{8,9}$"
+                "pattern": "^[0-9]{8,9}$"
               },
               {
                 "type": "null"
@@ -83016,7 +83016,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -83041,7 +83041,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -83066,7 +83066,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -83684,7 +83684,7 @@
         "properties": {
           "modFrete": {
             "type": "string",
-            "pattern": "^\\d$",
+            "pattern": "^[0-9]$",
             "title": "Modfrete"
           },
           "transporta": {
@@ -84110,12 +84110,12 @@
         "properties": {
           "CSTReg": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cstreg"
           },
           "cClassTribReg": {
             "type": "string",
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "Cclasstribreg"
           },
           "pAliqEfetRegIBSUF_ppm": {
@@ -84224,12 +84224,12 @@
         "properties": {
           "cst": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cst"
           },
           "c_class_trib": {
             "type": "string",
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "C Class Trib"
           },
           "aliquota_ibs_uf": {
@@ -86194,7 +86194,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}$"
+                "pattern": "^[0-9]{1,15}$"
               },
               {
                 "type": "null"
@@ -86245,7 +86245,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -86257,7 +86257,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+                "pattern": "^[0-9]{1,15}(\\.[0-9]{1,10})?$"
               },
               {
                 "type": "null"
@@ -87211,19 +87211,19 @@
         "properties": {
           "CST": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cst"
           },
           "cClassTrib": {
             "type": "string",
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "Cclasstrib"
           },
           "indDoacao": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d$"
+                "pattern": "^[0-9]$"
               },
               {
                 "type": "null"
@@ -87333,7 +87333,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{4}-\\d{2}$"
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
               },
               {
                 "type": "null"
@@ -87488,14 +87488,14 @@
           },
           "ie": {
             "type": "string",
-            "pattern": "^\\d{2,14}$",
+            "pattern": "^[0-9]{2,14}$",
             "title": "Ie"
           },
           "ie_st": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{2,14}$"
+                "pattern": "^[0-9]{2,14}$"
               },
               {
                 "type": "null"
@@ -87556,7 +87556,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{6,14}$"
+                "pattern": "^[0-9]{6,14}$"
               },
               {
                 "type": "null"
@@ -87580,12 +87580,12 @@
         "properties": {
           "cst": {
             "type": "string",
-            "pattern": "^\\d{3}$",
+            "pattern": "^[0-9]{3}$",
             "title": "Cst"
           },
           "c_class_trib": {
             "type": "string",
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "C Class Trib"
           },
           "doacao": {
@@ -87933,7 +87933,7 @@
             "type": "string",
             "maxLength": 7,
             "minLength": 7,
-            "pattern": "^\\d{7}$",
+            "pattern": "^[0-9]{7}$",
             "title": "Municipio Ibge"
           },
           "municipio": {

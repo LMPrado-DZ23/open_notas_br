@@ -86,7 +86,7 @@ def total_distintos() -> int:
 
 
 def normalizar(codigo: str | None) -> str:
-    return "".join(ch for ch in (codigo or "") if ch.isdigit())
+    return "".join(ch for ch in (codigo or "") if (ch.isascii() and ch.isdigit()))
 
 
 def buscar(codigo: str | None) -> tuple[ItemCest, ...]:
@@ -116,7 +116,7 @@ def ncms(codigo: str | None) -> tuple[str, ...]:
 
 def por_ncm(ncm: str | None) -> tuple[ItemCest, ...]:
     """CESTs que listam este NCM de 8 dígitos. Útil para descobrir o código a partir da mercadoria."""
-    alvo = "".join(ch for ch in (ncm or "") if ch.isdigit())
+    alvo = "".join(ch for ch in (ncm or "") if (ch.isascii() and ch.isdigit()))
     if len(alvo) != 8:
         return ()
     _, indice = _tabela()

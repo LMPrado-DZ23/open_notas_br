@@ -50,6 +50,14 @@ CHECAGENS: tuple[Checagem, ...] = (
         "contrato openapi",
         [sys.executable, "-m", "pytest", "tests/test_openapi_sincronizado.py", "-q"],
     ),
+    # Um método por rota pública nos dois SDKs, gerado do contrato: rota nova sem regenerar reprova aqui.
+    Checagem(
+        "rotas dos SDKs",
+        [sys.executable, "-m", "scripts.gerar_sdk_rotas", "--check"],
+    ),
+    # Emenda 01: requisito ONB atendido precisa de teste que cite o id.
+    Checagem("metas de mutação", [sys.executable, "-m", "scripts.gerar_mutacao", "--check"]),
+    Checagem("mapa ONB -> teste", [sys.executable, "-m", "scripts.gerar_mapa_onb", "--check"]),
     Checagem(
         "colecao Postman",
         [sys.executable, "-m", "scripts.gerar_postman", "--check"],

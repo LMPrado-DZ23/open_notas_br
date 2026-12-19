@@ -55,7 +55,7 @@ def montar_enviNFe(
         )
 
     identificador = str(id_lote)
-    if not re.fullmatch(r"\d{1,15}", identificador):
+    if not re.fullmatch(r"[0-9]{1,15}", identificador):
         raise ErroDeNFe("idLote deve ter de 1 a 15 dígitos")
 
     raiz = etree.Element(f"{NS}enviNFe", nsmap={None: NS_NFE})

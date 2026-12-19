@@ -26,7 +26,7 @@ COPY src ./src
 COPY app ./app
 
 RUN pip install --upgrade pip \
-    && pip install ".[app]"
+    && pip install ".[app,otel]"
 
 COPY alembic.ini ./
 COPY alembic ./alembic

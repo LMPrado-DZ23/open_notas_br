@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from app.certificates.cofre import CertificadoA1
-from app.cte import PapelTomador
+from app.cte import PapelTomador, comum
 from app.cte import ibscbs as reforma
 from app.cte.comum import Endereco, Icms00, Icms60, IcmsUFFim, Local
 from app.cte.gerador import (
@@ -891,6 +891,35 @@ class TestAutorizados:
     )
     def test_regras(self, autorizados: tuple[str, ...], padrao: str) -> None:
         _rejeita(padrao, autorizados_xml=autorizados)
+
+    @pytest.mark.parametrize(
+        "autorizados",
+        [("11144477736",), ("11144477735", "11144477735"), ("111.444.777-35",)],
+        ids=["dv-invalido", "duplicado", "com-mascara"],
+    )
+    def test_mensagem_aponta_a_posicao_e_nao_repete_o_cpf(
+        self, autorizados: tuple[str, ...]
+    ) -> None:
+        with pytest.raises(ValueError, match=f"{len(autorizados)}º da lista") as erro:
+            comum.conferir_autorizados(
+                autorizados, atores=set(), ambiente="2", emissao=datetime(2026, 12, 1)
+            )
+        assert "111" not in str(erro.value)
+
+    def test_cnpj_com_letra_valido_passa_pela_posicao_e_cai_na_vigencia(self) -> None:
+        """Junção do CNPJ alfanumérico com a mensagem por posição: o CNPJ com letra bem formado não é 699; antes da
+        implantação no ambiente, a recusa é a da vigência, e o CPF da lista continua fora da mensagem."""
+        from notasbr.cadastros import CnpjAlfanumericoNaoAceito
+
+        alfa = "12ABC34501DE35"
+        comum.conferir_autorizados(
+            (alfa, "11144477735"), atores=set(), ambiente="2", emissao=datetime(2026, 12, 1)
+        )
+        with pytest.raises(CnpjAlfanumericoNaoAceito) as erro:
+            comum.conferir_autorizados(
+                ("11144477735", alfa), atores=set(), ambiente="2", emissao=datetime(2026, 1, 5)
+            )
+        assert "11144477735" not in str(erro.value)
 
 
 # ---------------------------------------------------------------------------

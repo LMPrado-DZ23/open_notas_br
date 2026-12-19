@@ -117,8 +117,10 @@ REGRA_ARREDONDAMENTO: Final = (
 )
 FONTE_FORMULA: Final = "LC 123/2006, art. 18 §1º-A"
 
-_RE_COMPETENCIA: Final = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
-_RE_TETO: Final = re.compile(r"percentual efetivo máximo devido ao (\w+) será de (\d+(?:,\d+)?)%")
+_RE_COMPETENCIA: Final = re.compile(r"^([0-9]{4})-(0[1-9]|1[0-2])$")
+_RE_TETO: Final = re.compile(
+    r"percentual efetivo máximo devido ao (\w+) será de ([0-9]+(?:,[0-9]+)?)%"
+)
 _MARCA_NOTA: Final = "(*)"
 
 FONTE_FATOR_R: Final = (
@@ -146,12 +148,12 @@ FONTE_SUBLIMITE_EXCEDIDO: Final = (
 #: `simples_regras.REDISTRIBUICAO_ISS` (`tests/test_simples_teto_sexta_faixa.py`).
 ARQUIVO_LEI: Final = PASTA / "lcp123.htm"
 _RE_NOTA_TABELA: Final = re.compile(
-    r"Sendo assim, na 5 ?a faixa, quando a alíquota efetiva for superior a (?P<limiar>\d+(?:,\d+)?)%, a "
+    r"Sendo assim, na 5 ?a faixa, quando a alíquota efetiva for superior a (?P<limiar>[0-9]+(?:,[0-9]+)?)%, a "
     r"repartição será: (?P<cabecalho>.*?) 5 ?a Faixa, ?com ?alíquota efetiva superior a (?P=limiar)%"
-    r"(?P<corpo>.*?)Percentual de ISS fixo em (?P<fixo>\d+(?:,\d+)?)%"
+    r"(?P<corpo>.*?)Percentual de ISS fixo em (?P<fixo>[0-9]+(?:,[0-9]+)?)%"
 )
 #: O travessão é o do texto da lei, não um hífen.
-_RE_PARCELA: Final = re.compile(r"\(?Alíquota efetiva – (\d+(?:,\d+)?)%\) x (\d+,\d+)%")  # noqa: RUF001
+_RE_PARCELA: Final = re.compile(r"\(?Alíquota efetiva – ([0-9]+(?:,[0-9]+)?)%\) x ([0-9]+,[0-9]+)%")  # noqa: RUF001
 
 
 class FonteCorrompida(RuntimeError):
@@ -379,7 +381,7 @@ def montar_tabelas_do_teto(
     for anexo, tabela in partilha.items():
         if tabela.tributo_com_teto is None or tabela.teto_percentual is None:
             continue
-        limiar = re.search(r"superior a (\d+(?:,\d+)?)%", tabela.nota or "")
+        limiar = re.search(r"superior a ([0-9]+(?:,[0-9]+)?)%", tabela.nota or "")
         if limiar is None:
             raise FonteCorrompida(
                 f"Anexo {anexo}: a nota (*) não diz a partir de que alíquota vale a tabela"

@@ -180,6 +180,9 @@ def campos_conferem(ctx: Contexto) -> None:
     )
 
 
+_OMITIDO = "(CPF omitido)"
+
+
 @regra("CHAVE-EMIT-001", "CNPJ/CPF do emitente confere com a chave", ("nfe", "cte"))
 def emitente_na_chave(ctx: Contexto) -> None:
     if not _precisa_chave(ctx, "CHAVE-EMIT-001"):
@@ -189,14 +192,16 @@ def emitente_na_chave(ctx: Contexto) -> None:
     if documento is None:
         return  # OBRIG cobre ausência de CNPJ
     normalizado = normalizar_cnpj(documento).zfill(14)
+    # Emitente pessoa física: CPF tem 11 posições na forma canônica (o CNPJ, numérico ou com letras, 14).
+    e_cpf = len(normalizar_cnpj(documento)) == 11
     if normalizado != ctx.chave_parseada.cnpj:
         ctx.erro(
             "CHAVE-EMIT-001",
-            f"documento do emitente ({documento}) não corresponde ao bloco de "
-            f"14 posições da chave ({ctx.chave_parseada.cnpj})",
+            "documento do emitente não corresponde ao bloco de 14 posições da chave",
             "emit/CNPJ",
-            no_xml=documento,
-            na_chave=ctx.chave_parseada.cnpj,
+            # Emitente pessoa física (CPF): o valor, e o bloco da chave que o carrega, ficam fora do relatório.
+            no_xml=documento if not e_cpf else _OMITIDO,
+            na_chave=ctx.chave_parseada.cnpj if not e_cpf else _OMITIDO,
         )
 
 

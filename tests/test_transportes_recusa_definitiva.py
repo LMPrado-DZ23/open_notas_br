@@ -115,7 +115,9 @@ class TestConsulta:
         assert corpo["codigo"] == "AUTORIZADOR_RECUSOU"
         assert corpo["retryable"] is False
         assert "SOAP Fault" in corpo["detail"]
-        assert "pedido recusado" in corpo["motivo"]
+        # Só o código do Fault: o texto dele pode repetir o pedido (docs/DECISOES.md, 19/12).
+        assert corpo["motivo"] == "SOAP Fault soap:Sender"
+        assert "pedido recusado" not in str(corpo)
         assert consulta_falsa["enviados"] == 1
 
     @pytest.mark.parametrize("documento", sorted(CONSULTAS))
