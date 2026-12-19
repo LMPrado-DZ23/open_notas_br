@@ -201,11 +201,15 @@ A receita segregada foi desenhada para o conector do Integra Contador preencher 
 Na junção:
 
 - **conferência** (`app/integra_contador/conferencia_simples.py`): `ESTRATEGIA` passou de `anexo_inteiro` a
-  `segregada_por_atividade`. Cada atividade declarada é uma parcela; o percentual de cada tributo vem de
-  `percentuais_efetivos`, a regra da apuração, e cada tributo de cada parcela é arredondado ao centavo (decisão 1).
-  `tests/test_integra_contador_conferencia_simples.py` compara com `apurar` para a declaração equivalente. A
-  conferência não recebe a qualificação por tributo nem a receita acumulada no ano: atividade com substituição,
-  retenção ou monofásica e 6ª faixa são recusa, nunca o ICMS tirado do anexo inteiro;
+  `segregada_por_atividade`. Cada `idAtividade` é uma parcela da apuração: a tabela `atividades_pgdasd` só traduz o
+  catálogo oficial (43 atividades) para a atividade do motor, com a fonte, e `simples_apuracao.apurar_avulsa` faz a
+  conta, a mesma de `apurar`. Saem daí o Anexo III sem o ISS (locação de bens móveis e escritório contábil), o III sem
+  o ISS e com o ICMS do I (transporte e comunicação) e o II sem o ICMS e com o ISS do III (IPI e ISS), como o manual
+  descreve (p. 64 a 67). A retenção do ISS e o ICMS do substituído saem pela própria atividade (art. 25, §8º, I, e
+  §9º, II). Não confere, com motivo: exportação (RBT12 própria), ST, monofásica e antecipação de mercadoria (2 e 5,
+  que dependem da qualificação), 6ª faixa, ISS acima do teto com o ISS fora do DAS, anexo que não é o da atividade e,
+  de 2027 em diante, CBS e IBS, que não têm código no PGDAS-D. `tests/test_integra_contador_atividades.py` tem um
+  caso à mão por atividade e a igualdade com `apurar`;
 - **prévia**: o main trouxe `sublimite_excedido` (6ª faixa sem a receita acumulada) e a leitura da nota (*) do HTML da
   LC 123 (`tabelas_do_teto_do_iss`). Os dois ficam: `sublimite_excedido=false` passa pela mesma regra da apuração
   (`percentuais_efetivos`, art. 21, III, b, e IV), `true` é recusa que aponta `receita_acumulada_ano`, e informar os

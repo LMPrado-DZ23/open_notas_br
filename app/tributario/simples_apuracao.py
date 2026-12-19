@@ -59,6 +59,7 @@ from app.tributario.simples_regras import (
     LIMITE_ANUAL,
     LOCAIS,
     REFORMA,
+    SUBLIMITE_OBRIGATORIO,
     FatorR,
     Percentuais,
     Situacao,
@@ -297,6 +298,8 @@ class _Mes:
     historico: dict[date, MesAnterior] = field(default_factory=dict)
     limite: dict[bool, Situacao] = field(default_factory=dict)
     avisos: list[str] = field(default_factory=list)
+    #: RBT12 já apurada por quem chama (`apurar_avulsa`), no lugar da soma do histórico.
+    rbt12_informada: Decimal | None = None
 
     def do_mes(self, mes: date, exportacao: bool) -> Decimal:
         if mes == self.pa:
@@ -305,6 +308,8 @@ class _Mes:
         return anterior.receita_externa if exportacao else anterior.receita_interna
 
     def rbt12(self, exportacao: bool) -> Fraction | None:
+        if self.rbt12_informada is not None:
+            return Fraction(self.rbt12_informada)
         if not self.janela:
             return None
         soma = sum((self.do_mes(mes, exportacao) for mes in self.janela), ZERO)
@@ -958,6 +963,39 @@ def _centavo_minimo(parcelas: list[ParcelaApurada]) -> None:
                 f"{maior.tributo}: menos de um centavo no mês, vale 0.01 (art. 45-A, §2º)",
             ),
         )
+
+
+def apurar_avulsa(
+    parcela: ParcelaReceita, *, competencia: str, rbt12: Decimal, anexo_do_fator_r: str
+) -> tuple[ParcelaApurada, tuple[str, ...]]:
+    """Uma parcela do mercado interno com a RBT12 pronta, pela mesma conta de `apurar`, e os avisos dela.
+
+    É da conferência do PGDAS-D, que recebe a RBT12 e o anexo, e não o histórico. Supõe o ano dentro do sublimite e do
+    limite: quem chama recusa a 6ª faixa. O anexo do Fator R vem de quem declara.
+    """
+    pa = competencia_de(competencia)
+    receita = dinheiro(parcela.receita, "receita da parcela")
+    dentro = Situacao(LIMITE_ANUAL, receita, ZERO, None, False, "dentro do teto")
+    mes = _Mes(
+        entrada=Apuracao(competencia, pa, receita, ZERO, ()),
+        pa=pa,
+        inicio=pa,
+        tabela=tabela_vigente(pa),
+        reforma=pa >= REFORMA,
+        janela=(),
+        receitas={False: receita, True: ZERO},
+        limite={False: dentro},
+        rbt12_informada=rbt12,
+    )
+    fator = FatorR(ZERO, ZERO, Fraction(0), anexo_do_fator_r, "anexo informado por quem declara")
+    apurada = _apurar_parcela(
+        mes,
+        Estabelecimento("declaração", "", ""),
+        parcela,
+        _SublimiteUf(SUBLIMITE_OBRIGATORIO, {False: dentro}),
+        fator,
+    )
+    return apurada, tuple(mes.avisos)
 
 
 def apurar(entrada: Apuracao) -> ResultadoApuracao:

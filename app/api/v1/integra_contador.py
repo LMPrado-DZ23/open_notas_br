@@ -118,7 +118,10 @@ class ConferenciaPrevia(BaseModel):
         Decimal, Field(gt=0, description="receita bruta dos 12 meses anteriores ao PA")
     ]
     anexos: dict[int, pgdasd.Anexo] = Field(
-        description="anexo de cada `idAtividade` declarada: fato do contribuinte, o motor não o deduz"
+        description=(
+            "anexo de cada `idAtividade` declarada; se não for o da atividade no PGDAS-D, a conferência recusa com "
+            "ANEXO_DIVERGENTE. No Fator R (10, 11 e 12) é III ou V, fato do contribuinte"
+        )
     )
 
 
@@ -131,7 +134,7 @@ class Conferencia(BaseModel):
         default=None,
         description=(
             "calcular pelo motor do Simples, atividade por atividade (apuração segregada, arredondada por "
-            "tributo); atividade com substituição, 6ª faixa e o que a conferência não recebe são recusa"
+            "tributo); o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
         ),
     )
     valores: list[pgdasd.ValorDevido] | None = Field(

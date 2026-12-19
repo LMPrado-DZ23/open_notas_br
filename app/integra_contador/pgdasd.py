@@ -8,13 +8,11 @@ camelCase de propósito: o objeto `declaracao` vai à Receita como veio, sem tra
 
 **Conferência pelo motor** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a
 regra f da entrega diz que, com `indicadorComparacao`, a Receita só transmite se `valoresParaComparacao` for
-exatamente igual ao que ela calcular. O motor calcula atividade por atividade, com a regra da apuração segregada do
-Simples (`app.tributario.simples_regras.percentuais_efetivos`) e o arredondamento por tributo do PGDAS-D, e manda o
-resultado como valores para comparação: divergência de um centavo para a transmissão do lado da Receita
-(`MSG_ISN_035`), sem efeito. O anexo de cada atividade é informado por quem declara — o motor não o deduz. Recusa, com
-motivo, o que a conferência não recebe: receita externa, regime de caixa, valor fixo, não optante, isenção, redução,
-qualificação ou exigibilidade suspensa, atividade com substituição tributária, retenção ou tributação monofásica, 6ª
-faixa (sublimite) e tributo sem código no domínio do PGDAS-D (CBS e IBS de 2027 em diante).
+exatamente igual ao que ela calcular. Cada `idAtividade` vira uma parcela da apuração segregada do Simples
+(`atividades_pgdasd`, `app.tributario.simples_apuracao`), com o arredondamento por tributo do PGDAS-D, e o resultado
+vai como valores para comparação: divergência de um centavo para a transmissão do lado da Receita (`MSG_ISN_035`), sem
+efeito. O anexo é informado por quem declara e conferido com o da atividade. O que a fonte não resolve com os dados do
+pedido é recusa com motivo, listada em `conferencia_simples`.
 """
 
 from __future__ import annotations
@@ -37,13 +35,6 @@ CODIGO_DO_TRIBUTO: Final[dict[str, int]] = {
     "IPI": 1008,
     "ISS": 1010,
 }
-#: `dados_de_dominio`, "Atividades": a descrição diz "Com substituição tributária/tributação monofásica" (2, 5),
-#: "com retenção/substituição tributária de ISS" (12, 15, 18, 21, 24, 27, 42) ou "com substituição tributária de
-#: ICMS" (35, 37). Sem a qualificação por tributo a conferência não sabe o que sai do DAS e recusa.
-ATIVIDADES_COM_SUBSTITUICAO: Final = frozenset({2, 5, 12, 15, 18, 21, 24, 27, 35, 37, 42})
-#: Atividades "para o exterior" no mesmo domínio: a conferência não trata a receita de exportação.
-ATIVIDADES_EXTERIOR: Final = frozenset({3, 6, 8, 28, 29, 30, 31, 32, 33, 38, 39, 43})
-
 #: "Campo deve ser entre 0 e 99999999.99" (`MSG_ISN_010`) e valores com no máximo 2 casas.
 Valor = Annotated[Decimal, Field(ge=0, le=Decimal("99999999.99"), decimal_places=2)]
 #: Período de apuração AAAAMM (o PGDAS-D 2018 vale a partir de 01/2018).

@@ -82,9 +82,13 @@ def test_o_ponto_unico_e_o_que_a_rota_chama() -> None:
             [("revenda", "600.00"), ("industria", "400.00")],
         ),
         # Duas atividades do mesmo anexo: soma das parcelas, e não o anexo inteiro de uma vez.
-        ([(1, "333.33"), (1, "666.67")], {1: "I"}, [("revenda", "333.33"), ("revenda", "666.67")]),
+        (
+            [(16, "333.33"), (17, "666.67")],
+            {16: "IV", 17: "IV"},
+            [("servico_anexo_iv", "333.33"), ("servico_anexo_iv", "666.67")],
+        ),
         # Anexo III na 5ª faixa: ISS acima do teto, nota (*) aplicada pela mesma regra da apuração.
-        ([(9, "100000.00")], {9: "III"}, [("servico_anexo_iii", "100000.00")]),
+        ([(14, "100000.00")], {14: "III"}, [("servico_anexo_iii", "100000.00")]),
     ],
 )
 @pytest.mark.parametrize("rbt12", ["120000.00", "2100000.00"])
