@@ -318,6 +318,60 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "o município de incidência registrou tributo recolhido para esta NFS-e; o cancelamento depende da "
         "prefeitura.",
     ),
+    # Anexo I v1.02, linha 285.
+    "E0239": (
+        "O tomador/adquirente de serviço dever ser obrigatoriamente identificado por CNPJ ou CPF e "
+        "seu endereço nacional informado, se houver tributação do IBS/CBS e a incidência ocorrer no "
+        "município do seu endereço no Brasil.",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do tomador: informe "
+        "`toma` com CNPJ ou CPF e endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 286.
+    "E0243": (
+        "O tomador/adquirente de serviço deve ser obrigatoriamente identificado por CNPJ ou CPF e seu"
+        " endereço nacional informado, se houver tributação do IBS/CBS, a incidência ocorrer no "
+        "município do seu endereço no Brasil e houver a informação de que o destinatário é o próprio "
+        "adquirente (indDest = 0).",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do tomador, que é o "
+        "destinatário (`indDest` 0): informe `toma` com CNPJ ou CPF e endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 313.
+    "E0919": (
+        "O destinatário de serviço deve ser obrigatoriamente identificado e seu endereço nacional "
+        "informado, se houver tributação o município de incidência do IBS/CBS ocorrer no município do"
+        " endereço do destinatário de serviço e houver a informação de que o destinatário não é o "
+        "próprio tomador/adquirente (indDest = 1).",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do destinatário "
+        "(`indDest` 1): informe `dest` identificado e com endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 449.
+    "E0425": (
+        "O valor do serviço deve ser maior ou igual ao somatório dos valores informados pque compõem "
+        "a BC do IBS/CBS.",
+        "os valores que compõem a base do IBS/CBS, calculados pela SEFIN, passam de `vServ`. Confira "
+        "descontos, deduções e reembolsos.",
+    ),
+    # Anexo I v1.02, linha 453.
+    "E0433": (
+        "Para locações (subitem 99.03), o valor do serviço deve ser igual ao valor total da operação "
+        "multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vServ` é o valor total da operação vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
+    # Anexo I v1.02, linha 457.
+    "E0434": (
+        "Para locações (subitem 99.03), o valor do desconto incondicionado deve ser igual ao valor "
+        "total do desconto incondicionado multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vDescIncond` é o desconto total vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
+    # Anexo I v1.02, linha 460.
+    "E0443": (
+        "Para locações (subitem 99.03), o valor do desconto condicionado deve ser igual ao valor "
+        "total do desconto condicionado multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vDescCond` é o desconto total vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
     # Anexo I v1.02, linha 544.
     "E0541": (
         "Não existe o código de identificação do benefício municipal informado na DPS para o "

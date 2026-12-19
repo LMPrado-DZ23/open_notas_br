@@ -482,6 +482,13 @@ REMOTAS = (
     "E0310",
     "E0540",
     "E0541",
+    "E0239",
+    "E0243",
+    "E0919",
+    "E0425",
+    "E0433",
+    "E0434",
+    "E0443",
     "E0617",
     "E0619",
     "E0635",
@@ -519,7 +526,8 @@ class TestRegrasRemotas:
         assert erro.tipo is TipoErroFiscal.REJEICAO
         assert erro.transitorio is False
         assert erro.codigos == [codigo]
-        assert erro.mensagens[0].descricao == texto
+        # O texto do autorizador é guardado até `LIMITE_MENSAGEM` caracteres, com a marca do corte.
+        assert erro.mensagens[0].descricao == erros_nfse._resumir(str(texto))
 
     @pytest.mark.usefixtures("leiaute")
     @pytest.mark.parametrize(

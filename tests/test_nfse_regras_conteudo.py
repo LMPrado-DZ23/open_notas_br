@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from app.db.models.enums import AmbienteFiscal
 from app.nfse import regras_conteudo
-from app.nfse.constants import FUSO_BR
+from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
     AjusteBC,
     AtividadeEvento,
@@ -34,6 +34,7 @@ from app.nfse.dps import (
     ExigibilidadeSuspensa,
     Ibscbs,
     Imovel,
+    InfoComplementares,
     LocacaoImovel,
     PisCofins,
     Prestador,
@@ -41,8 +42,11 @@ from app.nfse.dps import (
     Tributacao,
     TributosFederais,
     construir_dps,
+    dps_para_bytes,
 )
 from lxml import etree
+
+from tests.test_nfse_leiaute_102 import _erros, _schema
 
 NO_BRASIL = Endereco("Rua A", "1", "Centro", "5208707", "GO", "74000000")
 FORA = EnderecoExterior("Main", "1", "Down", "US", "10001", "NY", "NY")
@@ -463,6 +467,37 @@ def test_onb_013_regra_do_conteudo_recusa_e_o_vizinho_passa(
         construir_dps(entrada(**recusado))
     assert recusa.value.regra == regra, str(recusa.value)
     construir_dps(entrada(**aceito))
+
+
+@pytest.mark.parametrize("versao", list(VersaoLeiaute), ids=lambda v: v.value)
+@pytest.mark.parametrize(
+    ("trocas", "grupo", "filhos"),
+    [
+        ({"info_compl": InfoComplementares(doc_ref="Contrato 9")}, "infoCompl", ["docRef"]),
+        (
+            {"info_compl": InfoComplementares("ART1", "C", "P", ["1", "2"], "Obs")},
+            "infoCompl",
+            ["idDocTec", "docRef", "xPed", "gItemPed", "xInfComp"],
+        ),
+        (ibs(c_cred_pres="01"), "gIBSCBS", ["cCredPres"]),
+        (ibs(trib_regular=("000", "000001")), "gIBSCBS", ["gTribRegular"]),
+        (ibs(diferimento=(D(1), D(2), D(3))), "gIBSCBS", ["gDif"]),
+        (fed(v_ret_irrf=D(1)), "tribFed", ["vRetIRRF"]),
+        (trib(bm=replace(BM, v_red_bc=D(5))), "BM", ["nBM", "vRedBCBM"]),
+        (
+            trib(v_tot_trib=(D(1), D(0), D(2))),
+            "vTotTrib",
+            ["vTotTribFed", "vTotTribEst", "vTotTribMun"],
+        ),
+    ],
+)
+def test_onb_120_grupo_do_leiaute_vai_so_com_o_que_foi_informado(
+    trocas: dict[str, Any], grupo: str, filhos: list[str], versao: VersaoLeiaute
+) -> None:
+    xml = dps_para_bytes(entrada(versao_leiaute=versao, **trocas))
+    assert _erros(_schema(versao, "DPS"), xml) == []
+    (achado,) = etree.fromstring(xml).iterfind(f".//{{*}}{grupo}")
+    assert [etree.QName(filho).localname for filho in achado] == filhos
 
 
 def test_e0574_nao_se_confunde_com_a_e0427() -> None:
