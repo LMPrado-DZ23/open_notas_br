@@ -48,9 +48,13 @@ from app.api.v2.documentos import (
     _documento,
     avisar,
     buscar_registro,
+    cancelamentos_pendentes,
     emissao_pode_estar_ativa,
+    evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
+    fechar_cancelamento,
+    refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -108,7 +112,11 @@ def _saida(
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
     estado = registro.estado
-    if estado == "autorizado" and documento is not None and foi_cancelada(documento):
+    if (
+        estado in ("autorizado", "cancelamento_pendente")
+        and documento is not None
+        and foi_cancelada(documento)
+    ):
         # Cancelada por fora do v2 (`/v1/nf3e/{chave}/cancelar`): a nota não está mais viva.
         estado = "cancelado"
     return DocumentoV2Out(
@@ -402,6 +410,13 @@ async def reconsultar_nf3e(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
+    if registro.estado == "cancelamento_pendente":
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await reconsultar_evento_nf3e(referencia, pendente, tenant, db, transporte_real)
+        await db.refresh(registro)
+        return _saida(registro, documento)
     # SOAP Fault não prova que a NF3e ficou de fora: a reconsulta decide (e libera o número com 217).
     if documento is None or not (
         registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
@@ -670,7 +685,8 @@ async def pedir_evento_nf3e(
     exigir_producao_habilitada(
         tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
     )
-    if registro.estado != "autorizado":
+    antes = registro.estado
+    if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {registro.estado}",
@@ -698,6 +714,8 @@ async def pedir_evento_nf3e(
     db.add(evento)
     # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
     await db.flush()
+    await _travar_documento_e_registro(db, registro, documento)
+    await refletir_cancelamento(db, registro)
 
     def ligar(intencao: NfeEvento) -> None:
         evento.nfe_evento_id = intencao.id
@@ -732,6 +750,8 @@ async def pedir_evento_nf3e(
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except CircuitoAberto as exc:
         await db.delete(evento)
+        await _travar_documento_e_registro(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -742,6 +762,8 @@ async def pedir_evento_nf3e(
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
         await db.delete(evento)
+        await _travar_documento_e_registro(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -750,6 +772,9 @@ async def pedir_evento_nf3e(
             referencia=referencia,
         ) from None
     except ErroTransporte as exc:
+        await _travar_documento_e_registro(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe="o autorizador não respondeu ao evento; reconsulte o evento antes de repetir",
@@ -772,7 +797,10 @@ async def pedir_evento_nf3e(
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    else:
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.evento",
@@ -902,6 +930,7 @@ async def reconsultar_evento_nf3e(
         and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         evento.estado = "nao_registrado"
+        await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.evento.reconsultar",

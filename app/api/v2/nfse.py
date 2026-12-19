@@ -43,6 +43,9 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     buscar_registro,
+    cancelamentos_incertos,
+    cancelamentos_pendentes,
+    evento_cabe,
     exigir_ambiente,
     registro_obrigatorio,
     verificar_cota,
@@ -155,11 +158,12 @@ def estado_de(
     documento: FiscalDocument | None,
     *,
     tentativa_em_voo: bool,
+    cancelamento_incerto: bool,
 ) -> str:
     """O estado que a fatura prova agora (a v1 e o varredor também a concluem).
 
     A regra, sem banco: `tentativa_em_voo` diz se a última tentativa da fatura ainda está em voo e recente
-    (`tentativa.ultimas`). A leitura de um documento e a lista de pendentes buscam os fatos e chamam esta função.
+    (`tentativa.ultimas`), e `cancelamento_incerto`, se há cancelamento pedido e sem desfecho. A leitura de um documento e a lista de pendentes buscam os fatos e chamam esta função.
     """
     if fatura is None:
         return registro.estado
@@ -172,7 +176,9 @@ def estado_de(
             xml=documento.xml_autorizado if documento else None,
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         )
-        return "autorizado" if completa else "situacao_incerta"
+        if not completa:
+            return "situacao_incerta"
+        return "cancelamento_pendente" if cancelamento_incerto else "autorizado"
     if fatura.status is StatusFatura.REJEITADA:
         return "rejeitado"
     if fatura.status is StatusFatura.PROCESSANDO:
@@ -194,7 +200,13 @@ async def _estado(
     voando = False
     if fatura is not None and fatura.status is StatusFatura.PROCESSANDO:
         voando = em_voo(await tentativa.ultima(db, fatura.id))
-    return estado_de(registro, fatura, documento, tentativa_em_voo=voando)
+    return estado_de(
+        registro,
+        fatura,
+        documento,
+        tentativa_em_voo=voando,
+        cancelamento_incerto=registro.id in await cancelamentos_incertos(db, [registro.id]),
+    )
 
 
 async def faturas(
@@ -514,6 +526,12 @@ async def reconsultar_nfse_v2(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, documento = await _gravar_estado(db, tenant, registro)
+    if registro.estado == "cancelamento_pendente":
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await reconsultar_evento_nfse_v2(referencia, pendente, tenant, db, settings)
+        return await _saida(db, registro)
     if (
         registro.estado not in A_RECONSULTAR
         or fatura is None
@@ -727,7 +745,7 @@ async def pedir_evento_nfse_v2(
         # A SEFIN confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
     fatura, documento = await _fatura(db, registro)
     estado = await _estado(db, registro, fatura, documento)
-    if estado != "autorizado" or fatura is None or documento is None:
+    if not evento_cabe(estado, pedido.tipo) or fatura is None or documento is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
@@ -807,6 +825,10 @@ async def pedir_evento_nfse_v2(
         gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
         assert gravado is not None  # confirmado acima; só esta requisição o apaga
         await db.delete(gravado)
+        await db.flush()
+        await db.refresh(tenant)
+        await db.refresh(registro, with_for_update=True)
+        await _gravar_estado(db, tenant, registro)
         await db.commit()
         raise nao_saiu
 
@@ -830,7 +852,11 @@ async def pedir_evento_nfse_v2(
     elif evento.estado == "situacao_incerta" and not incerto:
         evento.estado = "rejeitado"
         evento.rejeicao = _recusa(detalhe) or {"cStat": None, "xMotivo": detalhe.get("resumo")}
+        await db.flush()
+        await _gravar_estado(db, tenant, registro)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    elif evento.estado == "situacao_incerta":
+        await _gravar_estado(db, tenant, registro)
     await _auditar(
         db,
         tenant,
@@ -938,6 +964,8 @@ async def reconsultar_evento_nfse_v2(
         await _gravar_estado(db, tenant, registro)
     elif datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO:
         evento.estado = "nao_registrado"
+        await db.flush()
+        await _gravar_estado(db, tenant, registro)
     await _auditar(
         db,
         tenant,

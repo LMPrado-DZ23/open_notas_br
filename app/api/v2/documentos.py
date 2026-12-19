@@ -31,6 +31,7 @@ import hashlib
 import os
 import re
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -110,7 +111,7 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 #: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
 LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
 #: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
-#: `cancelamento_pendente` e `encerrado` só aparecem no transporte (`app.api.v2.transportes`).
+#: `encerrado` só aparece no transporte (`app.api.v2.transportes`).
 ESTADOS_DOCUMENTO = (
     "recebido",
     "processando",
@@ -127,8 +128,9 @@ ESTADOS_DOCUMENTO = (
 #: Estados terminados **sem nota**: só eles podem ser substituídos por uma tentativa nova (ONB-021).
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
 #: Estados que têm XML com prova da autoridade (ONB-050).
-COM_XML = frozenset({"autorizado", "cancelado"})
+COM_XML = frozenset({"autorizado", "cancelado", "cancelamento_pendente"})
 #: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
+CODIGO_CANCELAMENTO = "110111"
 EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
@@ -379,6 +381,95 @@ async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) 
     """
     await db.refresh(registro, with_for_update=True)
     return registro.estado in COM_XML
+
+
+async def cancelamentos_incertos(
+    db: AsyncSession, documentos: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Dos documentos v2 dados, os que têm cancelamento pedido e sem desfecho."""
+    if not documentos:
+        return frozenset()
+    return frozenset(
+        await db.scalars(
+            select(EventoV2.documento_id).where(
+                EventoV2.documento_id.in_(documentos),
+                EventoV2.tipo.in_(EVENTOS_DE_CANCELAMENTO),
+                EventoV2.estado == "situacao_incerta",
+            )
+        )
+    )
+
+
+async def refletir_cancelamento(db: AsyncSession, registro: DocumentoV2) -> None:
+    """ONB-030: com um cancelamento sem desfecho, o documento autorizado é `cancelamento_pendente`; decidido que ele
+    não existe (rejeitado, não registrado, nada enviado), volta a `autorizado`. Quem chama já tem o registro travado."""
+    await db.flush()
+    if registro.estado in ("autorizado", "cancelamento_pendente"):
+        registro.estado = (
+            "cancelamento_pendente"
+            if await cancelamentos_incertos(db, [registro.id])
+            else "autorizado"
+        )
+
+
+async def fechar_cancelamento(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, *, antes: str
+) -> None:
+    """`refletir_cancelamento` no fim da requisição, com aviso se o cliente vê um estado diferente do de antes dela."""
+    await db.flush()
+    await db.refresh(registro, with_for_update=True)
+    await refletir_cancelamento(db, registro)
+    if registro.estado != antes:
+        await avisar(db, tenant, registro)
+
+
+async def decidir_cancelamentos(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    *,
+    ausente: bool,
+) -> None:
+    """Depois da consulta de situação, nos modelos sem rota de reconsulta do evento (NFCom, NFAg, NFGás e BP-e).
+
+    Cancelamento com prova gravada no documento: o pedido é `registrado`. A autoridade conhece o documento, não lista
+    o cancelamento (`ausente`) e a transmissão já terminou: `nao_registrado`. O resto continua sem desfecho. O estado
+    do registro, que quem chama acabou de derivar do documento, acompanha.
+    """
+    for pedido in await db.scalars(
+        select(EventoV2)
+        .where(
+            EventoV2.documento_id == registro.id,
+            EventoV2.tipo.in_(EVENTOS_DE_CANCELAMENTO),
+            EventoV2.estado == "situacao_incerta",
+        )
+        .with_for_update()
+    ):
+        if registro.estado == "cancelado":
+            prova = await db.scalar(
+                select(NfeEvento.id).where(
+                    NfeEvento.fiscal_document_id == documento.id,
+                    NfeEvento.tipo_evento == CODIGO_CANCELAMENTO,
+                    NfeEvento.proc_evento.is_not(None),
+                )
+            )
+            if prova is not None:
+                pedido.nfe_evento_id = prova
+                pedido.estado = "registrado"
+                await avisar(
+                    db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
+                )
+        elif ausente and datetime.now(UTC) - pedido.created_at >= EVENTO_ATIVO_MAXIMO:
+            pedido.estado = "nao_registrado"
+    await refletir_cancelamento(db, registro)
+
+
+def evento_cabe(estado: str, tipo: str) -> bool:
+    """Evento pede documento autorizado. Com o cancelamento pendente, só outro pedido de cancelamento."""
+    return estado == "autorizado" or (
+        estado == "cancelamento_pendente" and tipo in EVENTOS_DE_CANCELAMENTO
+    )
 
 
 def estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
@@ -872,6 +963,14 @@ async def reconsultar_documento(
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
+    if registro.estado == "cancelamento_pendente":
+        # Quem decide é a prova do evento, que a consulta de situação lista.
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await reconsultar_evento(modelo, referencia, pendente, tenant, db, transporte_real)
+        await db.refresh(registro)
+        return _saida(registro, documento)
     if registro.estado not in A_RECONSULTAR or documento is None or not documento.chave:
         # Estado final, ou nada saiu do serviço: não há o que perguntar à autoridade.
         return _saida(registro, documento)
@@ -941,6 +1040,21 @@ async def reconsultar_documento(
     )
     await db.commit()
     return _saida(registro, documento)
+
+
+async def cancelamentos_pendentes(db: AsyncSession, registro: DocumentoV2) -> list[str]:
+    """A `idempotencia` de cada cancelamento sem desfecho: reconsultar o documento é reconsultar esses eventos."""
+    return list(
+        await db.scalars(
+            select(EventoV2.idempotencia)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo.in_(EVENTOS_DE_CANCELAMENTO),
+                EventoV2.estado == "situacao_incerta",
+            )
+            .order_by(EventoV2.created_at)
+        )
+    )
 
 
 async def _url_consulta(
@@ -1213,7 +1327,8 @@ async def pedir_evento(
             return await _saida_evento(db, existente, ja_existia=True)
         # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
 
-    if registro.estado != "autorizado":
+    antes = registro.estado
+    if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {registro.estado}",
@@ -1276,6 +1391,9 @@ async def pedir_evento(
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
         evento.created_at = datetime.now(UTC)
     await db.flush()
+    # Na mesma transação da intenção: a queda do processo no envio já deixa o documento `cancelamento_pendente`.
+    await db.refresh(registro, with_for_update=True)
+    await refletir_cancelamento(db, registro)
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
 
@@ -1308,6 +1426,7 @@ async def pedir_evento(
     except evento_servico.DocumentoJaCancelado as exc:
         # Outro pedido (com outra `idempotencia`) cancelou a nota enquanto este esperava a trava: nada saiu.
         await db.delete(evento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -1316,11 +1435,13 @@ async def pedir_evento(
     except evento_servico.EventoEmAndamento:
         # O mesmo evento está na rede por outro pedido: nada saiu deste, e a `idempotencia` continua livre.
         await db.delete(evento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
     except evento_servico.EventoRecusado as exc:
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=False)
@@ -1328,6 +1449,7 @@ async def pedir_evento(
         # O evento montado não passou na validação local: nada saiu. O registro some, como no circuito
         # aberto, para a mesma `idempotencia` não ficar presa num estado incerto que nunca se resolve.
         await db.delete(evento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
@@ -1337,6 +1459,7 @@ async def pedir_evento(
     except CircuitoAberto as exc:
         # Nada saiu: o pedido de evento some e a mesma `idempotencia` pode ser repetida depois.
         await db.delete(evento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -1347,6 +1470,7 @@ async def pedir_evento(
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
         await db.delete(evento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -1354,6 +1478,8 @@ async def pedir_evento(
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe=str(exc) or "o autorizador não respondeu ao evento",
@@ -1373,6 +1499,7 @@ async def pedir_evento(
         # registro: nunca anunciar evento registrado nem documento cancelado sem prova (ONB-031). Fica incerto, como
         # um timeout, e a reconsulta do evento acha o 573 sem vínculo e consulta de novo.
         evento.estado = "situacao_incerta"
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     else:
         # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem.
         await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
@@ -1608,6 +1735,7 @@ async def reconsultar_evento(
             evento.estado = "nao_registrado"
             if orfao is not None:
                 await db.delete(orfao)
+            await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.evento.reconsultar",

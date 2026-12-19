@@ -62,7 +62,10 @@ from app.api.v2.documentos import (
     _documento,
     avisar,
     buscar_registro,
+    cancelamentos_incertos,
+    cancelamentos_pendentes,
     emissao_pode_estar_ativa,
+    evento_cabe,
     exigir_ambiente,
     registro_obrigatorio,
 )
@@ -362,11 +365,13 @@ def estado_de(
     *,
     eventos_provados: Collection[str],
     em_contingencia: bool,
+    cancelamento_incerto: bool,
 ) -> str:
     """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031).
 
     A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
-    `em_contingencia` diz se a chave tem linha de contingência `pendente` (`chaves_em_contingencia`). A leitura de um
+    `em_contingencia` diz se a chave tem linha de contingência `pendente` (`chaves_em_contingencia`), e
+    `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`). A leitura de um
     documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
     """
     if documento is None:
@@ -382,7 +387,7 @@ def estado_de(
             return "situacao_incerta"
         if documento.encerrado_em is not None and TIPO_ENCERRAMENTO in eventos_provados:
             return "encerrado"
-        return "autorizado"
+        return "cancelamento_pendente" if cancelamento_incerto else "autorizado"
     if em_contingencia:
         return "em_contingencia"
     if veredito_gravado(documento):
@@ -401,7 +406,9 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
     """`estado_de` com os fatos deste documento, buscados só quando a regra os usa."""
     eventos: frozenset[str] = frozenset()
     contingencia_pendente = False
+    incerto = False
     if documento is not None and documento.xml_autorizado:
+        incerto = registro.id in await cancelamentos_incertos(db, [registro.id])
         if documento.cancelado_em is not None or documento.encerrado_em is not None:
             eventos = (await eventos_com_prova(db, [documento.id])).get(documento.id, frozenset())
     elif documento is not None:
@@ -410,7 +417,11 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
             db, registro.tenant_id, [chave]
         )
     return estado_de(
-        registro, documento, eventos_provados=eventos, em_contingencia=contingencia_pendente
+        registro,
+        documento,
+        eventos_provados=eventos,
+        em_contingencia=contingencia_pendente,
+        cancelamento_incerto=incerto,
     )
 
 
@@ -733,6 +744,14 @@ async def _reconsultar(
     documento = await _reler(db, registro)
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
+    if registro.estado == "cancelamento_pendente":
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await _reconsultar_evento(
+                doc, referencia, pendente, tenant=tenant, db=db, transporte_real=transporte_real
+            )
+        return await _saida(db, registro, await _documento(db, registro))
     if registro.estado not in A_RECONSULTAR or documento is None:
         await db.commit()
         return await _saida(db, registro, documento)
@@ -960,7 +979,7 @@ async def _pedir_evento(
         # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
     documento = await _documento(db, registro)
     estado = await _estado(db, registro, documento)
-    if estado != "autorizado" or documento is None:
+    if not evento_cabe(estado, pedido.tipo) or documento is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
@@ -1002,7 +1021,7 @@ async def _pedir_evento(
         await db.rollback()
         if enviado:
             raise await _falha_do_evento(
-                db, exc, registro_id=registro_id, pedido=pedido, referencia=referencia
+                db, tenant, exc, registro_id=registro_id, pedido=pedido, referencia=referencia
             ) from exc
         raise  # recusa local: nada foi gravado nem enviado
 
@@ -1036,6 +1055,7 @@ async def _pedir_evento(
 
 async def _falha_do_evento(
     db: AsyncSession,
+    tenant: Tenant,
     falha: ErroDeCliente,
     *,
     registro_id: uuid.UUID,
@@ -1049,8 +1069,9 @@ async def _falha_do_evento(
         evento = await evento_gravado(db, registro_id, pedido.idempotencia)
         if evento is not None and evento.estado == "situacao_incerta":
             await db.delete(evento)
-            await db.commit()
+            await _acompanhar(db, tenant, registro_id)
         return falha
+    await _acompanhar(db, tenant, registro_id)
     if falha.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
         return falha
     return ErroDeCliente(
@@ -1059,6 +1080,16 @@ async def _falha_do_evento(
         pode_ter_sido_processada=True,
         referencia=referencia,
     )
+
+
+async def _acompanhar(db: AsyncSession, tenant: Tenant, registro_id: uuid.UUID) -> None:
+    """O documento segue o pedido de evento: cancelamento sem desfecho o deixa `cancelamento_pendente` (ONB-030)."""
+    await db.flush()
+    await db.refresh(tenant)
+    registro = await db.get(DocumentoV2, registro_id, populate_existing=True)
+    assert registro is not None
+    await _gravar_estado(db, tenant, registro, await _reler(db, registro))
+    await db.commit()
 
 
 async def _marcar_registrado(
@@ -1213,6 +1244,8 @@ async def _reconsultar_evento(
     ):
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
         evento.estado = "nao_registrado"
+        await db.flush()
+        await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento.reconsultar")
     await db.commit()
     return await _saida_evento(db, doc, evento, ja_existia=False)

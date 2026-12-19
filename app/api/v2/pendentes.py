@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v2 import nfse, transportes
-from app.api.v2.documentos import ESTADOS_DOCUMENTO
+from app.api.v2.documentos import ESTADOS_DOCUMENTO, cancelamentos_incertos
 from app.contingencia import desfecho
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.core.ambiente import ambiente_fiscal
@@ -233,6 +233,7 @@ async def _estados_efetivos(
         db,
         [f.id for f, _ in faturas.values() if f.status is StatusFatura.PROCESSANDO],
     )
+    incertos = await cancelamentos_incertos(db, [r.id for r, _ in candidatos])
     estados = []
     for registro, documento in candidatos:
         if registro.modelo in TRANSPORTE:
@@ -242,6 +243,7 @@ async def _estados_efetivos(
                 eventos_provados=eventos.get(documento.id, frozenset()) if documento else (),
                 em_contingencia=documento is not None
                 and (documento.chave or "") in em_contingencia,
+                cancelamento_incerto=registro.id in incertos,
             )
         elif registro.modelo == ModeloV2.NFSE_NACIONAL:
             fatura, nota = faturas.get(registro.referencia, (None, None))
@@ -250,6 +252,7 @@ async def _estados_efetivos(
                 fatura,
                 nota,
                 tentativa_em_voo=fatura is not None and nfse.em_voo(tentativas.get(fatura.id)),
+                cancelamento_incerto=registro.id in incertos,
             )
         else:
             estado = registro.estado

@@ -53,10 +53,14 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     buscar_registro,
+    cancelamentos_pendentes,
     emissao_pode_estar_ativa,
     estado_com_prova,
+    evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
+    fechar_cancelamento,
+    refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -469,6 +473,13 @@ async def reconsultar(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
+    if registro.estado == "cancelamento_pendente":
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await reconsultar_evento(referencia, pendente, tenant, db, transporte_real)
+        await db.refresh(registro)
+        return _saida(registro, documento)
     # SOAP Fault e envio sem desfecho não provam que a DC-e ficou de fora: a reconsulta decide (217 libera o número).
     if documento is None or not (
         registro.estado in A_RECONSULTAR
@@ -699,7 +710,8 @@ async def pedir_evento(
     exigir_producao_habilitada(
         tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
     )
-    if item is None and registro.estado != "autorizado":
+    antes = registro.estado
+    if item is None and not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede DC-e autorizada; estado atual: {registro.estado}",
@@ -721,8 +733,11 @@ async def pedir_evento(
         db.add(item)
     item.estado = "situacao_incerta"
     item.created_at = datetime.now(UTC)
-    # Persistente antes do serviço; o commit é o da intenção, na mesma transação.
+    # Persistente antes do serviço; o commit é o da intenção, na mesma transação. Documento fiscal travado antes do
+    # registro, a ordem de todo o v2.
     await db.flush()
+    await _fechado(db, registro, documento)
+    await refletir_cancelamento(db, registro)
     gravado_v2 = item
 
     def ligar(intencao: NfeEvento) -> None:
@@ -743,7 +758,9 @@ async def pedir_evento(
     except CircuitoAberto as exc:
         if primeira:
             await db.delete(item)
-            await db.commit()
+        await _fechado(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -758,6 +775,7 @@ async def pedir_evento(
             await db.refresh(item, with_for_update=True)
             item.estado = "rejeitado"
             item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
             await db.commit()
         raise ErroDeCliente(
@@ -766,6 +784,9 @@ async def pedir_evento(
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
+        await _fechado(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe="o autorizador não respondeu ao evento; reconsulte o evento ou repita o MESMO pedido",
@@ -784,7 +805,10 @@ async def pedir_evento(
     elif not resultado.duplicado:
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    else:
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     await db.commit()
     return await _saida_evento(db, item, ja_existia=False)
 
@@ -870,7 +894,11 @@ async def reconsultar_evento(
         and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         item.estado = "nao_registrado"
-    elif situacao.cstat == CSTAT_CANCELADA and registro.estado == "autorizado":
+        await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
+    elif situacao.cstat == CSTAT_CANCELADA and registro.estado in (
+        "autorizado",
+        "cancelamento_pendente",
+    ):
         registro.estado = _estado(documento, registro)
         await avisar(db, tenant, registro)
     await auditoria.registrar(

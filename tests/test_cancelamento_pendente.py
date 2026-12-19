@@ -1,0 +1,253 @@
+"""ONB-030 e ONB-040: cancelamento sem resposta deixa o documento `cancelamento_pendente`, em todo modelo do v2.
+
+Pela rota, com PostgreSQL real e o simulador de cada modelo no lugar do autorizador: o envio do evento cai sem resposta, o
+documento fica pendente (não `autorizado`), e só a consulta o tira dali. Aqui o desfecho "não existe lá"; o "existe, com
+prova" está nas suítes de cada modelo, com o autorizador que lista o evento.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from app.bpe.simulador import SefazSimuladaBPe
+from app.contrato_v2.simulador import SefazSimulada
+from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
+from app.core import resiliencia
+from app.db.models.contrato_v2 import EventoV2
+from app.db.models.ops import WebhookDelivery
+from app.dce.simulador import SefazSimuladaDCe
+from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
+from app.nf3e.simulador import AutorizadorSimulado
+from sqlalchemy import select, update
+
+from tests import contrato_v2_transportes_comum as transportes
+from tests import (
+    test_bpe_v2,
+    test_dce_v2,
+    test_nf3e_contrato_v2,
+    test_nfag_v2,
+    test_nfcom_v2,
+    test_nfgas_v2,
+)
+from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+
+JUSTIFICATIVA = {"justificativa": "Cancelado a pedido do tomador, sem circulacao"}
+PEDIDOS = {
+    "nfe": pedido,
+    "nfce": pedido_nfce,
+    **{m: (lambda m=m: transportes.pedido(m, ambiente="simulacao")) for m in transportes.MODELOS},
+    "bpe": lambda: test_bpe_v2.pedido(ambiente="simulacao"),
+    "dce": lambda: test_dce_v2.pedido(ambiente="simulacao"),
+    "nfcom": lambda: test_nfcom_v2.pedido(ambiente="simulacao"),
+    "nfag": lambda: test_nfag_v2.pedido(ambiente="simulacao"),
+    "nfgas": lambda: test_nfgas_v2.pedido(ambiente="simulacao"),
+    "nf3e": lambda: test_nf3e_contrato_v2._corpo("simulacao"),
+}
+PROTOCOLO = re.compile(rb"<prot(NFe|CTe|MDFe)[ >].*</prot\1>", re.S)
+FIM_DA_CONSULTA = re.compile(rb"</retConsSit(NFe|CTe|MDFe)>")
+SIMULADORES = (
+    SefazSimulada,
+    SefazSimuladaBPe,
+    SefazSimuladaDCe,
+    SefazSimuladaDfe,
+    AutorizadorSimulado,
+    AutorizadorDeTransporteSimulado,
+)
+
+
+@pytest.fixture(autouse=True)
+def _circuitos_limpos():
+    resiliencia.registro_padrao.resetar()
+    yield
+    resiliencia.registro_padrao.resetar()
+
+
+class Rede:
+    def __init__(self) -> None:
+        self.cai = False
+        #: Ligado, o envio para aqui até `solta`: é o instante em que o pedido está na rede.
+        self.espera: asyncio.Event | None = None
+        self.parado = asyncio.Event()
+        self.protocolo = b""
+
+    def com_memoria(self, resposta: bytes) -> bytes:
+        """O simulador não guarda estado e a consulta dele é sempre 217; aqui ela devolve o protocolo da autorização."""
+        if achado := PROTOCOLO.search(resposta):
+            self.protocolo = achado.group(0)
+        return FIM_DA_CONSULTA.sub(
+            lambda fim: self.protocolo + fim.group(0),
+            resposta.replace(b"<cStat>217<", b"<cStat>100<"),
+        )
+
+
+@pytest.fixture
+def rede(monkeypatch) -> Rede:
+    estado = Rede()
+    for classe in SIMULADORES:
+        original = classe.enviar
+
+        async def enviar(self, *, _original=original, **pedido: Any) -> bytes:
+            if estado.espera is not None:
+                estado.parado.set()
+                await estado.espera.wait()
+            if estado.cai:
+                raise TimeoutError("sem resposta")
+            resposta: bytes = await _original(self, **pedido)
+            return estado.com_memoria(resposta)
+
+        monkeypatch.setattr(classe, "enviar", enviar)
+    return estado
+
+
+class _Documento:
+    def __init__(self, cliente, tenant, modelo: str) -> None:
+        self.cliente, self.cab, self.modelo = cliente, tenant["cabecalho"], modelo
+        self.referencia = ""
+
+    @property
+    def rota(self) -> str:
+        return f"/v2/{self.modelo}/documentos/{self.referencia}"
+
+    async def emitir(self) -> None:
+        corpo = PEDIDOS[self.modelo]()
+        resposta = await self.cliente.post(
+            f"/v2/{self.modelo}/documentos", json=corpo, headers=cabecalho(self.cab, corpo)
+        )
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["estado"] == "autorizado"
+        self.referencia = corpo["referencia"]
+
+    async def pedir(self, tipo: str = "cancelamento", dados=None, idempotencia="cancela-0001"):
+        return await self.cliente.post(
+            f"{self.rota}/eventos",
+            json={"tipo": tipo, "idempotencia": idempotencia, "dados": dados or JUSTIFICATIVA},
+            headers=self.cab,
+        )
+
+    async def estado(self) -> str:
+        return (await self.cliente.get(self.rota, headers=self.cab)).json()["estado"]
+
+    async def reconsultar(self) -> str:
+        resposta = await self.cliente.post(f"{self.rota}/reconsultar", headers=self.cab)
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()["estado"]
+
+    async def pendentes(self) -> list[str]:
+        resposta = await self.cliente.get("/v2/pendentes", headers=self.cab)
+        return [i["estado"] for i in resposta.json()["itens"] if i["origem"] == "documento_v2"]
+
+
+async def _envelhecer(sessao_db) -> None:
+    await sessao_db.execute(
+        update(EventoV2).values(created_at=datetime.now(UTC) - timedelta(hours=1))
+    )
+    await sessao_db.commit()
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_030_040_cancelamento_sem_resposta_deixa_pendente_ate_a_consulta(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    caiu = await documento.pedir()
+    assert caiu.status_code == 504 and caiu.json()["pode_ter_sido_processada"] is True, caiu.text
+    rede.cai = False
+
+    assert await documento.estado() == "cancelamento_pendente"
+    assert await documento.pendentes() == ["cancelamento_pendente"]
+    xml = await cliente.get(f"{documento.rota}/xml", headers=documento.cab)
+    assert xml.status_code == 200, "a autorização continua provada"
+
+    # A transmissão pode ainda estar a caminho: não constar agora não prova nada.
+    assert await documento.reconsultar() == "cancelamento_pendente"
+    await _envelhecer(sessao_db)
+    assert await documento.reconsultar() == "autorizado"
+    assert await documento.pendentes() == []
+    eventos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert [e["estado"] for e in eventos] == ["nao_registrado"]
+
+    # Provado que não está lá, o mesmo pedido pode ir de novo, e desta vez cancela.
+    de_novo = await documento.pedir()
+    assert de_novo.status_code == 201 and de_novo.json()["estado"] == "registrado", de_novo.text
+    assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_030_o_documento_ja_esta_pendente_com_o_pedido_na_rede(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """A queda do processo no meio do envio deixa o que está gravado neste instante."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.espera = asyncio.Event()
+    envio = asyncio.create_task(documento.pedir())
+    try:
+        await asyncio.wait_for(rede.parado.wait(), timeout=20)
+        assert await documento.estado() == "cancelamento_pendente"
+    finally:
+        rede.espera.set()
+    assert (await envio).json()["estado"] == "registrado"
+    assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "dados"),
+    [
+        ("nfe", "carta_correcao", {"correcao": "Corrige a descricao do volume transportado"}),
+        ("nf3e", "vinculacao_pagamento", None),
+        ("mdfe", "encerramento", {"codigo_municipio": "5208707", "uf": "GO"}),
+    ],
+)
+async def test_onb_030_com_o_cancelamento_pendente_nenhum_outro_evento_sai(
+    modelo, tipo, dados, cliente, tenant_pronto, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    if tipo == "vinculacao_pagamento":
+        dados = {
+            "idTransacao": "T1",
+            "tpMeioPgto": "17",
+            "CNPJReceb": "11222333000181",
+            "CNPJBasePSP": "11222333",
+        }
+    outro = await documento.pedir(tipo, dados, "outro-evento-0001")
+    assert outro.status_code in (409, 422), outro.text
+    if outro.status_code == 409:
+        assert outro.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "cancelamento_pendente" in outro.json()["detail"]
+    assert modelo != "nfe" or outro.status_code == 409
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfcom", "bpe", "dce", "nf3e"])
+async def test_onb_030_060_cada_mudanca_do_documento_gera_um_aviso(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    configurado = await cliente.post(
+        "/v1/me/webhook",
+        json={"url": "https://erp.example.com/webhook"},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert configurado.status_code in (200, 201), configurado.text
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    for _ in range(2):
+        # A repetição que cai de novo não muda nada que o cliente já não saiba.
+        await documento.pedir()
+    avisos = [
+        e.payload["estado"]
+        for e in await sessao_db.scalars(
+            select(WebhookDelivery)
+            .where(WebhookDelivery.tipo_evento == "documento.estado_alterado")
+            .order_by(WebhookDelivery.created_at)
+        )
+    ]
+    assert avisos == ["autorizado", "cancelamento_pendente"]

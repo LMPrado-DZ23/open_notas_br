@@ -44,6 +44,7 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
+    CODIGO_CANCELAMENTO,
     COM_XML,
     SUBSTITUIVEIS,
     DocumentoV2Out,
@@ -53,8 +54,12 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     buscar_registro,
+    decidir_cancelamentos,
     emissao_pode_estar_ativa,
+    evento_cabe,
     exigir_ambiente,
+    fechar_cancelamento,
+    refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -518,7 +523,8 @@ def montar_router(
         registro = await registro_obrigatorio(db, tenant, modelo, referencia)
         exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
         documento = await _documento(db, registro)
-        if registro.estado not in A_RECONSULTAR or documento is None:
+        a_decidir = A_RECONSULTAR | {"cancelamento_pendente"}
+        if registro.estado not in a_decidir or documento is None:
             return _saida(registro, documento)
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_CONSULTA)
@@ -542,13 +548,21 @@ def montar_router(
             ) from exc
         await _retomar(db, tenant, registro)
         anterior = registro.estado
-        if registro.estado not in A_RECONSULTAR:
+        if registro.estado not in a_decidir:
             # Outra transação concluiu a referência enquanto esta esperava a resposta: o veredito gravado fica.
             await db.commit()
             return _saida(registro, documento)
         if documento.xml_autorizado:
             registro.estado = _estado(documento, registro)
             registro.rejeicao = None
+            await decidir_cancelamentos(
+                db,
+                tenant,
+                registro,
+                documento,
+                ausente=situacao.cstat in CSTAT_AUTORIZADA
+                and all(item.tipo != CODIGO_CANCELAMENTO for item in situacao.eventos),
+            )
         elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
             # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
             registro.estado = "erro_envio"
@@ -771,11 +785,11 @@ def montar_router(
                     hash_guardado=item.hash_pedido,
                     hash_recebido=hash_pedido,
                 )
-            if item.estado != "situacao_incerta":
+            if item.estado not in ("situacao_incerta", "nao_registrado"):
                 response.status_code = HTTP_200
                 return await _saida_evento(db, item, ja_existia=True)
             # Sem desfecho: o mesmo pedido reenvia a mesma intenção (um 631 depois dela vale como aceite).
-        elif registro.estado != "autorizado":
+        elif not evento_cabe(registro.estado, pedido.tipo):
             raise ErroDeCliente(
                 CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
                 detalhe=f"{pedido.tipo} pede BP-e autorizado; estado atual: {registro.estado}",
@@ -784,8 +798,9 @@ def montar_router(
         assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_RECEPCAO_EVENTO)
-        #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
-        primeira = item is None
+        #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
+        primeira = item is None or item.estado == "nao_registrado"
+        antes = registro.estado
         if item is None:
             item = EventoV2(
                 tenant_id=tenant.id,
@@ -796,7 +811,13 @@ def montar_router(
                 estado="situacao_incerta",
             )
             db.add(item)
-            await db.commit()
+        item.estado = "situacao_incerta"
+        # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
+        item.created_at = datetime.now(UTC)
+        await db.flush()
+        await db.refresh(registro, with_for_update=True)
+        await refletir_cancelamento(db, registro)
+        await db.commit()
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
         evento_v2 = item
 
@@ -824,6 +845,12 @@ def montar_router(
                     ao_registrar_intencao=ligar,
                 )
         except CircuitoAberto as exc:
+            await _retomar_evento(db, tenant, registro, item)
+            if primeira:
+                # Nada saiu nesta nem em outra tentativa: o pedido some e o bilhete segue como estava.
+                await db.delete(item)
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
+            await db.commit()
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -837,6 +864,7 @@ def montar_router(
                 await _retomar_evento(db, tenant, registro, item)
                 item.estado = "rejeitado"
                 item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+                await fechar_cancelamento(db, tenant, registro, antes=antes)
                 await avisar(
                     db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo
                 )
@@ -847,6 +875,9 @@ def montar_router(
                 motivo=str(exc),
             ) from None
         except ErroTransporte as exc:
+            await _retomar_evento(db, tenant, registro, item)
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
+            await db.commit()
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_TIMEOUT,
                 detalhe=f"{exc}; o evento ficou sem desfecho. Repita o MESMO pedido",
@@ -858,6 +889,7 @@ def montar_router(
         if resultado.aceito:
             item.estado = "registrado"
             item.nfe_evento_id = resultado.registro.id
+            await refletir_cancelamento(db, registro)
             await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
             if resultado.cancelou and registro.estado != "cancelado":
                 registro.estado = "cancelado"
@@ -868,6 +900,7 @@ def montar_router(
                 "cStat": resultado.registro.cstat,
                 "xMotivo": resultado.registro.motivo,
             }
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, item, ja_existia=False)
