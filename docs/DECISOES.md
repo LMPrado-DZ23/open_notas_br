@@ -1525,3 +1525,23 @@ consultava o recibo em laço, coisa que o motor não faz. Teste que só prova m�
 - Testes pela rota em `tests/test_nfe_recibo.py` (Fault com CPF no texto e 5xx) e `tests/test_nfe_consulta.py`
   (Fault na situação); cinco mutantes do tratamento, cinco mortos.
 
+
+## 2026-12-18 — O texto do SOAP Fault não segue na cadeia de exceções
+
+Revisão do lote (DeepSeek, procedente): o `raise ErroDeCliente(...) from exc` da consulta de recibo guardava o
+`ErroSefazDefinitivo` como causa, e `formatar_excecao` mostra a mensagem das exceções do `app`. Com `exc_info`, o texto
+do Fault (que pode repetir a chave com CPF) ia para o log, justamente o que o tratamento dizia suprimir. O mesmo valia
+para as outras traduções de Fault, várias com o texto também no `detalhe`.
+
+- `ErroSefazDefinitivo.retirar_texto()` devolve o texto e deixa na exceção só o código do Fault. Toda tradução em
+  erro de cliente começa por ele e levanta com `from None`; o texto vai só onde o contrato já o devolvia (`motivo`, a
+  rejeição gravada, a anotação da tentativa), nunca no `detalhe`, que é a mensagem do `ErroDeCliente`. O `__context__`
+  continua sendo a exceção original, já sem o texto.
+- 36 traduções em rotas v1 e v2, contingência, CT-e, MDF-e, DF-e de serviço, BP-e, DC-e e NF3e. Ficam sem
+  `retirar_texto` as consultas de status do serviço (o pedido leva só UF e ambiente) e os dois serviços que relançam a
+  mesma exceção para a rota traduzir.
+- `tests/test_fault_sem_texto.py`: inventário pela árvore sintática (todo `except ErroSefazDefinitivo` tira o texto,
+  levanta com `from None`, não usa a exceção depois e não põe o texto no `detalhe`; exceções com motivo), o
+  `ErroDeCliente` da consulta de recibo (`__cause__` nulo, `__suppress_context__` verdadeiro, contexto sem o CPF) e o
+  log com `exc_info` pelo `FormatadorJSON` sem o CPF. O inventário achou um ponto que gravaria só o código na anotação
+  da tentativa de contingência da NF-e; corrigido para gravar o texto, como antes.

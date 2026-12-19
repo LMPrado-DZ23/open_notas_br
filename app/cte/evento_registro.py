@@ -505,12 +505,14 @@ async def enviar_evento(
             detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
         # mesmo pedido daria a mesma recusa.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado",
-        ) from exc
+            detalhe="o autorizador recusou o pedido de evento (SOAP Fault); nada foi registrado",
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

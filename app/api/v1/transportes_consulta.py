@@ -159,11 +159,12 @@ async def perguntar(alvo: Destino, transporte: TransporteSOAP) -> etree._Element
             registro_padrao, alvo.circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta de {alvo.documento.upper()} ({exc}); nada foi gravado",
-            motivo=str(exc),
-        ) from exc
+            detalhe=f"o autorizador recusou a consulta de {alvo.documento.upper()} (SOAP Fault); nada foi gravado",
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
     except ValueError as exc:

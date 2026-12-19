@@ -278,13 +278,14 @@ async def transmitir_gravado(
             chave=documento.chave,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do {variante.nome} ({exc}); o {variante.nome} não foi recebido",
-            motivo=str(exc),
+            detalhe=f"o autorizador recusou o envelope do {variante.nome} (SOAP Fault); o {variante.nome} não foi recebido",
+            motivo=texto_do_fault,
             chave=documento.chave,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await db.commit()
         raise ErroDeCliente(
@@ -600,12 +601,13 @@ async def consultar_documento(
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
-            motivo=str(exc),
-        ) from exc
+            detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
@@ -729,10 +731,12 @@ async def registrar_evento_documento(
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
-        ) from exc
+            detalhe="o autorizador recusou o envelope do evento (SOAP Fault)",
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

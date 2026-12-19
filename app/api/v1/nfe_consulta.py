@@ -195,13 +195,14 @@ async def _protegido(*, uf_circuito: str, chamada, transporte: TransporteSOAP) -
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
+        exc.retirar_texto()  # só o código sai: o texto pode repetir a chave, que carrega CPF
         # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. Só o código do Fault sai:
         # o texto dele pode repetir o pedido (a chave consultada carrega o CPF do emitente pessoa física).
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
             motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
-        ) from exc
+        ) from None
     except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

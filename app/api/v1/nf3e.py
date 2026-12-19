@@ -364,11 +364,12 @@ async def emitir_nf3e(
             pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from exc
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, gravado[0].chave or "") from exc
     return await _saida(db, documento)
@@ -508,11 +509,12 @@ async def cancelar_nf3e(
             pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
-            motivo=str(exc),
-        ) from exc
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
     return await _saida(db, documento)

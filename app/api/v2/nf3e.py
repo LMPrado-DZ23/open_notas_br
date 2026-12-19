@@ -271,16 +271,17 @@ async def emitir_nf3e(
             referencia=pedido.referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+        registro.rejeicao = {"cStat": None, "xMotivo": texto_do_fault[:255]}
         await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from exc
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
@@ -739,15 +740,16 @@ async def pedir_evento_nf3e(
             referencia=referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
         await db.delete(evento)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
-            motivo=str(exc),
+            motivo=texto_do_fault,
             referencia=referencia,
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

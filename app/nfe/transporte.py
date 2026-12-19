@@ -35,6 +35,17 @@ class ErroSefazDefinitivo(Exception):
         super().__init__(mensagem)
         self.codigo = codigo
 
+    def retirar_texto(self) -> str:
+        """Devolve o texto do Fault e o tira da exceção, que daí em diante diz só o código.
+
+        Quem traduz o Fault em erro de cliente chama isto primeiro: o erro novo leva o texto só em `motivo`, e a
+        exceção original, que continua no `__context__`, não o leva para o log (`formatar_excecao` mostra a mensagem
+        das exceções do `app`). O texto pode repetir o pedido: chave com CPF, destinatário, passageiro.
+        """
+        texto = str(self)
+        self.args = (f"SOAP Fault {self.codigo or 'sem código'}",)
+        return texto
+
 
 class TransporteSOAP(Protocol):
     """Contrato mínimo de transporte. Implementado por HTTP real e por dublê de teste."""

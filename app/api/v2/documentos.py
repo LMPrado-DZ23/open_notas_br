@@ -1323,14 +1323,15 @@ async def pedir_evento(
             referencia=referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
         await db.delete(evento)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
-            motivo=str(exc),
-        ) from exc
+            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
+            motivo=texto_do_fault,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

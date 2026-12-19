@@ -370,11 +370,12 @@ async def transmitir(
             )
         )
     except ErroSefazDefinitivo as exc:
+        texto_do_fault = exc.retirar_texto()
         return await sem_envio(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
-                motivo=str(exc),
+                detalhe=f"o autorizador recusou o {perfil.rotulo} (SOAP Fault); nada foi gravado",
+                motivo=texto_do_fault,
             )
         )
     except (ErroDeCliente, ErroCertificado) as exc:
