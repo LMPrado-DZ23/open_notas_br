@@ -50,6 +50,7 @@ from app.integra_contador.catalogo import (
     Servico,
     TipoCaminho,
 )
+from app.integra_contador.cliente import CacheDeTokens
 from app.integra_contador.simulador_base import PDF_SIMULADO, Recusa
 from app.integra_contador.simulador_servicos import EstadoServicos, ServicosSimulados
 
@@ -152,6 +153,8 @@ class SimuladorIntegraContador(ServicosSimulados):
         #: Cabeçalhos de cada pedido que passou da autenticação (o teste confere o `X-Request-Tag`).
         self.cabecalhos: list[dict[str, str]] = []
         self._token: tuple[str, str] | None = None
+        #: Cache de quem fala com este simulador: token simulado nunca entra no cache do processo, que vai à Receita.
+        self.cache = CacheDeTokens()
         self._sequencia = itertools.count(1)
 
     # -- controle dos testes -----------------------------------------------------------------------------------

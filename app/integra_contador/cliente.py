@@ -35,6 +35,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -45,6 +46,8 @@ import httpx
 
 from app.core.catalogo_erros import CodigoErro
 from app.integra_contador.catalogo import TIMEOUT_S, URL_AUTENTICACAO, URL_GATEWAY, Servico
+
+logger = logging.getLogger(__name__)
 
 #: Folga antes do vencimento do token: renova antes, para não gastar uma chamada com 401.
 FOLGA_TOKEN_S: Final = 60.0
@@ -82,8 +85,9 @@ class Credencial:
     consumer_secret: str = field(repr=False)
 
     def chave_do_cache(self) -> str:
-        """Identifica o par sem expor a chave: contratante e resumo da consumer key."""
-        resumo = hashlib.sha256(self.consumer_key.encode()).hexdigest()[:16]
+        """Identifica o par sem expor a chave: contratante e resumo da consumer key e do secret."""
+        par = f"{self.consumer_key}:{self.consumer_secret}"
+        resumo = hashlib.sha256(par.encode()).hexdigest()[:16]
         return f"{self.contratante}:{resumo}"
 
 
@@ -176,7 +180,7 @@ class _Token:
 
 
 class CacheDeTokens:
-    """Tokens por par de credencial, só em memória, com uma trava por par para renovar uma vez só."""
+    """Tokens por par de credencial e endereços, só em memória, com uma trava por par para renovar uma vez só."""
 
     def __init__(self) -> None:
         self._tokens: dict[str, _Token] = {}
@@ -308,7 +312,9 @@ class ClienteIntegraContador:
         return _Token(str(access), str(jwt), self._relogio() + float(str(validade)) - FOLGA_TOKEN_S)
 
     async def _token(self, http: httpx.AsyncClient, *, vencido: _Token | None = None) -> _Token:
-        chave = self._credencial.chave_do_cache()
+        chave = "|".join(
+            (self._credencial.chave_do_cache(), self._url_autenticacao, self._url_gateway)
+        )
         async with self._cache.trava(chave):
             if vencido is not None:
                 self._cache.descartar(chave, vencido)
@@ -410,8 +416,16 @@ class ClienteIntegraContador:
                 return self._interpretar(servico, resposta)
 
     async def _devolver(self, servico: Servico) -> None:
-        if self._medidor is not None:
+        """Desfaz o custo. Falha aqui não troca o resultado do pedido: o custo fica contado a mais, e o log diz."""
+        if self._medidor is None:
+            return
+        try:
             await self._medidor.devolver(servico)
+        except Exception as exc:
+            logger.error(
+                "integra_contador_custo_nao_devolvido",
+                extra={"servico": servico.id_servico, "erro": type(exc).__name__},
+            )
 
     async def _enviar(
         self,
@@ -524,10 +538,30 @@ class ClienteIntegraContador:
                 mensagens=mensagens,
             )
         dados = corpo.get("dados")
+        if isinstance(dados, str):
+            try:
+                dados = json.loads(dados, parse_float=Decimal) if dados.strip() else None
+            except ValueError:
+                # Resposta truncada não é "sem dados": lida como vazia, um índice da Receita esconderia o que já existe.
+                # O conteúdo fica fora da mensagem, porque é dado do contribuinte.
+                detalhe = f"{rotulo}: HTTP {status} com `dados` ilegível ({_resumo(mensagens)})"
+                if servico.tipo.muda_estado:
+                    raise ResultadoIndeterminado(
+                        CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+                        detalhe,
+                        http_status=status,
+                        mensagens=mensagens,
+                    ) from None
+                raise Inacessivel(
+                    CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
+                    detalhe,
+                    http_status=status,
+                    mensagens=mensagens,
+                ) from None
         return Resposta(
             http_status=status,
             mensagens=mensagens,
-            dados=_json_ou_none(dados) if isinstance(dados, str) else dados,
+            dados=dados,
             corpo=texto,
             corpo_sha256=hashlib.sha256(resposta.content).hexdigest(),
             cabecalhos={k.lower(): v for k, v in resposta.headers.items()},

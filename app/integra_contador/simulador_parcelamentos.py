@@ -143,7 +143,7 @@ class EstadoParcelamentos:
         pagamentos: tuple[int, ...] = (),
     ) -> dict[str, Any]:
         """Põe um parcelamento (o teste declara o que a Receita já tem): `parcelas` são as disponíveis para o DAS,
-        `pagamentos` os meses (AAAAMM) já pagos, com o detalhe da página."""
+        `pagamentos` os meses (AAAAMM) já pagos, da parcela 1 em diante, com o detalhe da página."""
         registro = {
             "numero": numero,
             "dataDoPedido": 20260102,
@@ -151,20 +151,23 @@ class EstadoParcelamentos:
             "dataDaSituacao": 20260102,
             "ativo": ativo,
             "parcelas": list(parcelas),
-            "pagamentos": {mes: _detalhe_do_pagamento(numero, mes) for mes in pagamentos},
+            "pagamentos": {
+                mes: _detalhe_do_pagamento(numero, mes, parcela)
+                for parcela, mes in enumerate(pagamentos, start=1)
+            },
         }
         self.parcelamentos.setdefault((sistema, contribuinte), []).append(registro)
         return registro
 
 
-def _detalhe_do_pagamento(numero: int, mes: int) -> dict[str, Any]:
+def _detalhe_do_pagamento(numero: int, mes: int, parcela: int) -> dict[str, Any]:
     return {
         "numeroDas": f"07{numero:015d}",
         "dataVencimento": mes * 100 + 20,
         "paDasGerado": mes,
         "geradoEm": f"{mes}15125856",
         "numeroParcelamento": f"{numero:04d}",
-        "numeroParcela": "1",
+        "numeroParcela": str(parcela),
         "dataLimiteAcolhimento": mes * 100 + 29,
         "pagamentoDebitos": [
             {

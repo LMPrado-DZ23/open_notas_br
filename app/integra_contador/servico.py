@@ -191,10 +191,10 @@ async def cliente_para(
     exigir_ambiente(ambiente, tenant, settings)
     credencial = await credencial_do_tenant(db, tenant, settings)
     if ambiente == "simulacao":
-        transporte: httpx.AsyncBaseTransport = simulador_do_tenant(
-            tenant.id, credencial
-        ).transporte()
-        return ClienteIntegraContador(credencial, transporte=transporte)
+        simulador = simulador_do_tenant(tenant.id, credencial)
+        return ClienteIntegraContador(
+            credencial, transporte=simulador.transporte(), cache=simulador.cache
+        )
     transporte = await fabrica(db, tenant, credencial, settings)
     return ClienteIntegraContador(
         credencial,
