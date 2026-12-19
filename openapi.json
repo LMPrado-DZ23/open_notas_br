@@ -3895,7 +3895,7 @@
         "tags": [
           "tenants"
         ],
-        "summary": "Cria ou atualiza a configuração fiscal de um município",
+        "summary": "Cria ou atualiza a configuração fiscal de um prestador num município",
         "operationId": "definir_config_fiscal_v1_me_config_fiscal_put",
         "parameters": [
           {
@@ -30048,6 +30048,49 @@
             }
           },
           {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emitente; dispensável quando só um usa a série",
+              "title": "Cnpj"
+            },
+            "description": "emitente; dispensável quando só um usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "simulacao",
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dispensável quando a série só tem uso num deles",
+              "title": "Ambiente"
+            },
+            "description": "dispensável quando a série só tem uso num deles"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -30078,14 +30121,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "A série tem mais de uma sequência: faltam `cnpj` e `ambiente`"
           }
         }
       }
@@ -45761,6 +45797,15 @@
             "maxLength": 60,
             "minLength": 1,
             "title": "Nome"
+          },
+          "indicador_ie": {
+            "type": "string",
+            "enum": [
+              "2",
+              "9"
+            ],
+            "title": "Indicador Ie",
+            "description": "indIEDest: 2 contribuinte isento de inscrição, 9 não contribuinte"
           }
         },
         "additionalProperties": false,
@@ -45774,7 +45819,8 @@
           "uf",
           "cep",
           "documento",
-          "nome"
+          "nome",
+          "indicador_ie"
         ],
         "title": "DestinatarioIn"
       },
@@ -46014,15 +46060,8 @@
             "title": "Xpais"
           },
           "indIEDest": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "pattern": "^[0-9]$",
             "title": "Indiedest"
           },
           "IE": {
@@ -46054,6 +46093,9 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "indIEDest"
+        ],
         "title": "DestinatarioV2In",
         "description": "Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).\n\nExatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior)."
       },
@@ -49251,6 +49293,20 @@
             ],
             "title": "Municipio Ibge",
             "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "prestador_cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador Cnpj",
+            "description": "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no mesmo município e ambiente"
           }
         },
         "additionalProperties": false,
@@ -50024,7 +50080,19 @@
               }
             ],
             "title": "Documento",
-            "description": "CNPJ ou CPF do emitente"
+            "description": "CNPJ ou CPF (mascarado) do emitente"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj",
+            "description": "CNPJ do emitente; nulo quando ele é pessoa física"
           },
           "nome": {
             "anyOf": [
@@ -50041,6 +50109,7 @@
         "type": "object",
         "required": [
           "documento",
+          "CNPJ",
           "nome"
         ],
         "title": "EmitenteRecebidoOut"
@@ -53647,7 +53716,7 @@
               }
             ],
             "title": "Valor Ibs",
-            "description": "vIBS do item no evento"
+            "description": "vIBS do item no evento; obrigatório em 112120/130/140"
           },
           "valor_cbs": {
             "anyOf": [
@@ -53662,7 +53731,7 @@
               }
             ],
             "title": "Valor Cbs",
-            "description": "vCBS do item no evento"
+            "description": "vCBS do item no evento; obrigatório em 112120/130/140"
           },
           "valor_ibs_estorno": {
             "anyOf": [
@@ -53677,7 +53746,7 @@
               }
             ],
             "title": "Valor Ibs Estorno",
-            "description": "só 112130: crédito a estornar"
+            "description": "obrigatório em 112130: crédito a estornar"
           },
           "valor_cbs_estorno": {
             "anyOf": [
@@ -53692,7 +53761,7 @@
               }
             ],
             "title": "Valor Cbs Estorno",
-            "description": "só 112130: crédito a estornar"
+            "description": "obrigatório em 112130: crédito a estornar"
           },
           "ind_quitacao": {
             "anyOf": [
@@ -61125,8 +61194,7 @@
               "0",
               "3"
             ],
-            "title": "Tpbpe",
-            "default": "0"
+            "title": "Tpbpe"
           },
           "tpCompra": {
             "type": "string",
@@ -61135,8 +61203,7 @@
               "1",
               "2"
             ],
-            "title": "Tpcompra",
-            "default": "0"
+            "title": "Tpcompra"
           },
           "indPres": {
             "type": "string",
@@ -61187,6 +61254,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "tpBPe",
+          "tpCompra",
           "indPres",
           "UFIni",
           "cMunIni",
@@ -64771,8 +64840,7 @@
             "type": "string",
             "maxLength": 60,
             "minLength": 1,
-            "title": "Codigo",
-            "default": "SKU"
+            "title": "Codigo"
           },
           "descricao": {
             "type": "string",
@@ -64835,12 +64903,17 @@
             "title": "Desconto",
             "default": "0"
           },
+          "origem": {
+            "type": "string",
+            "pattern": "^[0-8]$",
+            "title": "Origem",
+            "description": "orig (N11): origem da mercadoria"
+          },
           "cst": {
             "type": "string",
-            "maxLength": 3,
-            "minLength": 2,
+            "const": "00",
             "title": "Cst",
-            "default": "00"
+            "description": "CST do ICMS: só 00; os demais CST e os CSOSN saem pelo /v2"
           },
           "aliquota_icms": {
             "anyOf": [
@@ -64853,8 +64926,7 @@
                 "type": "string"
               }
             ],
-            "title": "Aliquota Icms",
-            "default": "0"
+            "title": "Aliquota Icms"
           },
           "valor_icms": {
             "anyOf": [
@@ -64866,19 +64938,31 @@
                 "type": "string"
               }
             ],
-            "title": "Valor Icms",
-            "default": "0"
+            "title": "Valor Icms"
+          },
+          "pis": {
+            "$ref": "#/components/schemas/PisCofinsDoItemIn"
+          },
+          "cofins": {
+            "$ref": "#/components/schemas/PisCofinsDoItemIn"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "codigo",
           "descricao",
           "ncm",
           "cfop",
           "unidade",
           "quantidade",
-          "valor_unitario"
+          "valor_unitario",
+          "origem",
+          "cst",
+          "aliquota_icms",
+          "valor_icms",
+          "pis",
+          "cofins"
         ],
         "title": "ItemIn"
       },
@@ -65589,8 +65673,7 @@
           "indTot": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indtot",
-            "default": "1"
+            "title": "Indtot"
           },
           "DI": {
             "anyOf": [
@@ -65892,7 +65975,8 @@
           "CFOP",
           "uCom",
           "qCom_dec",
-          "vProd_cents"
+          "vProd_cents",
+          "indTot"
         ],
         "title": "ItemV2In"
       },
@@ -66897,7 +66981,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga em quilogramas (cUnid 01)"
           },
           "data_emissao": {
             "type": "string",
@@ -67104,7 +67189,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga em quilogramas (cUnid 01)"
           },
           "data_emissao": {
             "type": "string",
@@ -67309,7 +67395,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga em quilogramas (cUnid 01)"
           },
           "data_emissao": {
             "type": "string",
@@ -67501,7 +67588,7 @@
               "210240"
             ],
             "title": "Tipo",
-            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa). Até 2 de cada"
           },
           "justificativa": {
             "anyOf": [
@@ -67514,7 +67601,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória em 210220 e 210240"
+            "description": "15 a 255 caracteres; obrigatória em 210240, opcional em 210220"
           },
           "ambiente": {
             "type": "string",
@@ -67618,7 +67705,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras"
+            "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento; proibida nas outras"
           }
         },
         "additionalProperties": false,
@@ -68689,8 +68776,7 @@
               "2",
               "3"
             ],
-            "title": "Finnf3E",
-            "default": "1"
+            "title": "Finnf3E"
           },
           "emit": {
             "$ref": "#/components/schemas/EmitenteNF3eIn"
@@ -68794,6 +68880,7 @@
           "serie",
           "dhEmi",
           "cMunFG",
+          "finNF3e",
           "emit",
           "dest",
           "acessante",
@@ -68963,8 +69050,7 @@
               "2",
               "3"
             ],
-            "title": "Finnf3E",
-            "default": "1"
+            "title": "Finnf3E"
           },
           "emit": {
             "$ref": "#/components/schemas/EmitenteNF3eIn"
@@ -69082,6 +69168,7 @@
           "serie",
           "dhEmi",
           "cMunFG",
+          "finNF3e",
           "emit",
           "dest",
           "acessante",
@@ -70571,6 +70658,20 @@
             ],
             "title": "Municipio Ibge",
             "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "prestador_cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador Cnpj",
+            "description": "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no mesmo município e ambiente"
           },
           "referencia": {
             "type": "string",
@@ -72999,8 +73100,38 @@
           "natureza_operacao": {
             "type": "string",
             "maxLength": 60,
-            "title": "Natureza Operacao",
-            "default": "VENDA DE MERCADORIA"
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "tipo_operacao": {
+            "type": "string",
+            "const": "1",
+            "title": "Tipo Operacao",
+            "default": "1"
+          },
+          "finalidade": {
+            "type": "string",
+            "const": "1",
+            "title": "Finalidade",
+            "default": "1"
+          },
+          "consumidor_final": {
+            "type": "string",
+            "const": "1",
+            "title": "Consumidor Final",
+            "default": "1"
+          },
+          "presenca": {
+            "type": "string",
+            "const": "1",
+            "title": "Presenca",
+            "default": "1"
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "pattern": "^(0[125-9]|1[0-35689]|2[0-2])$",
+            "title": "Forma Pagamento",
+            "description": "tPag (YA02) do valor total da nota. Cartão e Pix (03, 04 e 17) exigem o grupo `card` (391), que só o /v2 tem; 14 não existe na NFC-e (857)"
           },
           "modelo": {
             "type": "string",
@@ -73024,8 +73155,7 @@
           },
           "modalidade_frete": {
             "type": "string",
-            "maxLength": 1,
-            "minLength": 1,
+            "const": "9",
             "title": "Modalidade Frete",
             "default": "9"
           },
@@ -73173,7 +73303,9 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens"
+          "itens",
+          "natureza_operacao",
+          "forma_pagamento"
         ],
         "title": "PedidoNfceIn",
         "description": "Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."
@@ -73198,8 +73330,41 @@
           "natureza_operacao": {
             "type": "string",
             "maxLength": 60,
-            "title": "Natureza Operacao",
-            "default": "VENDA DE MERCADORIA"
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "tipo_operacao": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Tipo Operacao",
+            "description": "tpNF: 0 entrada, 1 saída"
+          },
+          "finalidade": {
+            "type": "string",
+            "const": "1",
+            "title": "Finalidade",
+            "description": "finNFe: só 1 (normal)"
+          },
+          "consumidor_final": {
+            "type": "string",
+            "const": "1",
+            "title": "Consumidor Final",
+            "description": "indFinal: só 1"
+          },
+          "presenca": {
+            "type": "string",
+            "const": "1",
+            "title": "Presenca",
+            "description": "indPres: só 1 (presencial)"
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-9]|2[0-2])$",
+            "title": "Forma Pagamento",
+            "description": "tPag (YA02) do valor total da nota, menos 90 e 99, que pedem campos do /v2"
           },
           "modelo": {
             "type": "string",
@@ -73227,7 +73392,7 @@
             "maxLength": 1,
             "minLength": 1,
             "title": "Modalidade Frete",
-            "default": "9"
+            "description": "modFrete: 9 sem ocorrência de transporte"
           },
           "informacoes_adicionais": {
             "anyOf": [
@@ -73317,7 +73482,14 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens"
+          "itens",
+          "natureza_operacao",
+          "tipo_operacao",
+          "finalidade",
+          "consumidor_final",
+          "presenca",
+          "forma_pagamento",
+          "modalidade_frete"
         ],
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
@@ -73372,8 +73544,7 @@
             "type": "string",
             "maxLength": 60,
             "minLength": 1,
-            "title": "Natop",
-            "default": "VENDA DE MERCADORIA"
+            "title": "Natop"
           },
           "serie": {
             "type": "integer",
@@ -73385,8 +73556,7 @@
           "tpNF": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Tpnf",
-            "default": "1"
+            "title": "Tpnf"
           },
           "idDest": {
             "anyOf": [
@@ -73404,20 +73574,17 @@
           "finNFe": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Finnfe",
-            "default": "1"
+            "title": "Finnfe"
           },
           "indFinal": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indfinal",
-            "default": "1"
+            "title": "Indfinal"
           },
           "indPres": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indpres",
-            "default": "1"
+            "title": "Indpres"
           },
           "indIntermed": {
             "anyOf": [
@@ -73472,24 +73639,10 @@
             "$ref": "#/components/schemas/TotalV2In"
           },
           "transp": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TranspIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/TranspIn"
           },
           "pag": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PagIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/PagIn"
           },
           "infIntermed": {
             "anyOf": [
@@ -73667,9 +73820,16 @@
           "referencia",
           "ambiente",
           "calculo",
+          "natOp",
+          "tpNF",
+          "finNFe",
+          "indFinal",
+          "indPres",
           "emitente",
           "itens",
-          "total"
+          "total",
+          "transp",
+          "pag"
         ],
         "title": "PedidoV2NumeradoIn",
         "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
@@ -74062,6 +74222,54 @@
         ],
         "title": "PgtoVincIn",
         "description": "`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."
+      },
+      "PisCofinsDoItemIn": {
+        "properties": {
+          "cst": {
+            "type": "string",
+            "pattern": "^(01|02|0[4-9]|49|[5-9][0-9])$",
+            "title": "Cst",
+            "description": "CST (menos 03)"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cst"
+        ],
+        "title": "PisCofinsDoItemIn",
+        "description": "PIS ou COFINS do item (grupos Q e S): nada é presumido."
       },
       "PisCofinsIn": {
         "properties": {
@@ -76873,6 +77081,19 @@
             ],
             "title": "Manifestacao Em"
           },
+          "prazo_manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Manifestacao",
+            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -76903,6 +77124,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "prazo_manifestacao",
           "xml_completo",
           "eventos"
         ],
@@ -77042,6 +77264,19 @@
             ],
             "title": "Manifestacao Em"
           },
+          "prazo_manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Manifestacao",
+            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -77065,6 +77300,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "prazo_manifestacao",
           "xml_completo"
         ],
         "title": "RecebidoOut"
@@ -78781,6 +79017,34 @@
             "type": "integer",
             "title": "Serie"
           },
+          "emitente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente",
+            "description": "dono da sequência (CPF mascarado); nulo na série sem uso"
+          },
+          "tp_amb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Amb",
+            "description": "1 produção, 2 homologação e simulação"
+          },
           "proximo_numero": {
             "type": "integer",
             "title": "Proximo Numero",
@@ -78826,19 +79090,34 @@
             },
             "type": "array",
             "title": "Lacunas",
-            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia` ou inutilize"
+            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia`; sobrando, inutilize só se `inutilizacao_disponivel`"
+          },
+          "inutilizacao_disponivel": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inutilizacao Disponivel",
+            "description": "a UF do emitente ainda tem o serviço; falso em AC, BA e SP desde 11/11/2026 (NT 2023.002 v1.02), onde o número pulado não exige pedido; nulo na série sem documento"
           }
         },
         "type": "object",
         "required": [
           "modelo",
           "serie",
+          "emitente",
+          "tp_amb",
           "proximo_numero",
           "ultimo_autorizado",
           "denegados",
           "em_aberto",
           "inutilizadas",
-          "lacunas"
+          "lacunas",
+          "inutilizacao_disponivel"
         ],
         "title": "SerieOut"
       },
@@ -80876,7 +81155,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
-            "default": true
+            "description": "vira opSimpNac da DPS e OptanteSimplesNacional do RPS: declare, o motor não presume o regime"
           },
           "optante_mei": {
             "type": "boolean",
@@ -80964,7 +81243,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "municipio_ibge"
+          "municipio_ibge",
+          "simples_nacional"
         ],
         "title": "TenantFiscalConfigIn",
         "description": "Configuração fiscal de um município para o tenant."
@@ -81026,7 +81306,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
-            "default": true
+            "description": "vira opSimpNac da DPS e OptanteSimplesNacional do RPS: declare, o motor não presume o regime"
           },
           "optante_mei": {
             "type": "boolean",
@@ -81129,6 +81409,7 @@
         "type": "object",
         "required": [
           "municipio_ibge",
+          "simples_nacional",
           "id",
           "tenant_id",
           "created_at",
@@ -87053,20 +87334,20 @@
           "logradouro": {
             "type": "string",
             "maxLength": 60,
-            "title": "Logradouro",
-            "default": "RUA A"
+            "minLength": 2,
+            "title": "Logradouro"
           },
           "numero": {
             "type": "string",
             "maxLength": 60,
-            "title": "Numero",
-            "default": "S/N"
+            "minLength": 1,
+            "title": "Numero"
           },
           "bairro": {
             "type": "string",
             "maxLength": 60,
-            "title": "Bairro",
-            "default": "CENTRO"
+            "minLength": 2,
+            "title": "Bairro"
           }
         },
         "additionalProperties": false,
@@ -87077,7 +87358,10 @@
           "ie",
           "municipio_ibge",
           "municipio",
-          "uf"
+          "uf",
+          "logradouro",
+          "numero",
+          "bairro"
         ],
         "title": "EmitenteIn"
       },

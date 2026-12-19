@@ -534,7 +534,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/tenants`: Lista tenants (administrativo)
 - `GET /v1/me`: Dados do tenant autenticado
 - `POST /v1/me/rotacionar-chave`: Gera nova API key e invalida a anterior
-- `PUT /v1/me/config-fiscal`: Cria ou atualiza a configuração fiscal de um município
+- `PUT /v1/me/config-fiscal`: Cria ou atualiza a configuração fiscal de um prestador num município
 - `GET /v1/me/config-fiscal`: Lista as configurações fiscais do tenant
 - `GET /v1/me/exportacao`: Exporta os dados do tenant (portabilidade)
 

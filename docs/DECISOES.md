@@ -1658,9 +1658,8 @@ eliminação de dado pessoal da ADR 0041 continua valendo para `recurso_id`. Tro
 com os eventos anteriores. Em desenvolvimento e teste sem chave definida, a chave-mestra é fixa e pública. Quem lê a
 própria trilha pode repetir uma chave suspeita e comparar o resumo, mas só dentro do próprio tenant e uma chamada por vez.
 
-**Continua aberto.** As rotas do `/v2` têm trilha própria e gravam a chave crua em `detalhe.idempotency_key`: a referência
-da emissão (32 letras e dígitos) e a `idempotencia` do evento, que é texto livre de 8 a 64 caracteres e aceita nome e CPF.
-O mesmo resumo serve para elas; fica para um lote próprio, porque muda a trilha de todas as rotas.
+**As rotas do `/v2`**, que gravavam a chave crua em `detalhe.idempotency_key`, passaram ao mesmo resumo no lote dos defeitos
+ONB (ver a seção dele).
 
 ## 2026-12-19 — Corpo de entrada fechado, circuito por endereço e trava nas consultas de produção
 
@@ -1735,3 +1734,74 @@ mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
 
 **Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
 `dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
+
+## 2026-12-19 — Defeitos da conferência dos requisitos ONB
+
+**Nada fiscal é presumido.** Endereço "RUA A, S/N, CENTRO" no MDF-e, `cst` 00, origem 0, operação interna, pagamento em
+dinheiro e afins saíam no XML sem que ninguém os declarasse. Passam a ser obrigatórios, com 422 no campo, no v1 e no v2.
+`tests/test_padroes_fiscais_inventario.py` percorre os esquemas das rotas e reprova padrão novo que vire conteúdo
+fiscal; o que ficou tem fonte no próprio inventário. A NFC-e v1 mantém como constantes o que o Anexo I do MOC 7.0 impõe ao
+modelo 65 (regras 706, 715, 716, 717 e 753).
+
+- **Corpo antigo gravado.** A repetição com o corpo que a versão anterior aceitava é 422 no campo que falta; completado, o
+  corpo casa com o hash gravado e devolve o mesmo documento. A leitura por `GET` não muda.
+- **NFS-e: padrões que continuam.** `tribISSQN`, `tpRetISSQN`, `regEspTrib`, `regApTribSN` e `indFinal` saem com valor
+  fixo quando o pedido não os traz. A ONB-120 os leva para o pedido, em outro lote; até lá estão no inventário como
+  pendência nomeada. Tomador com documento e sem nome é recusado, em vez de sair "Consumidor não identificado".
+
+**Numeração por identidade (ONB-023).** O contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e é por CNPJ,
+modelo, série e ambiente (`numeracao_identidade`). A migration 0076 parte do maior número usado por identidade, lido das
+chaves gravadas e das faixas inutilizadas:
+
+- série com um emitente só: o maior entre o contador antigo e o último usado mais um, sem repetir nem pular;
+- série dividida entre CNPJs ou ambientes: cada um segue do seu último número usado; o contador antigo, que somava todos,
+  não é de nenhum;
+- contador sem documento nenhum: vale para cada CNPJ conhecido do tenant, porque não há como saber de quem era.
+
+O critério usado fica escrito em `numeracao_identidade.nota`. `numeracao_nfe` continua no banco, sem uso, para a descida.
+Documento emitido por fora do serviço não é conhecido aqui: quem migra fixa o próximo número com o número explícito do
+`/v2`. O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
+(NT 2019.001 v1.70, B03-10, rejeição 897).
+
+**Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
+transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o
+pedido de inutilização "não se aplica" nessas UFs (Ajuste SINIEF 07/05, cl. 14ª, §6º, e 19/16, cl. 16ª, §6º). O serviço
+deixa de sugerir a inutilização nelas e não inventa substituto.
+
+**Cancelamento sem desfecho (ONB-030 e ONB-040).** Em todo modelo do `/v2` o documento fica `cancelamento_pendente` desde a
+gravação do pedido, antes da rede, até um dos dois: a prova do evento (`cancelado`) ou a consulta que conhece o
+documento e não lista o cancelamento, com a transmissão já terminada (`autorizado`, e o mesmo pedido pode ir de novo).
+Consulta que responde 217 sobre documento autorizado não decide nada. Enquanto pendente, só outro cancelamento é aceito. A
+migration 0077 aplica a regra aos pedidos que já estavam sem desfecho.
+
+**NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
+gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. A prova
+confere a inscrição do prestador na chave (posições 10 a 23). No leiaute 1.01 o XSD não aceita letras nessas posições
+(ADR 0017): nota 1.01 de CNPJ alfanumérico não fecha a prova e fica `situacao_incerta`. Só alcança a homologação, porque a
+produção está no 1.02.
+
+**Filiais no mesmo município (ONB-071).** A configuração da NFS-e é por prestador, município e ambiente (migration 0078), e
+a emissão aceita `prestador_cnpj`. Com mais de uma filial e sem dizer qual, é 422 com os CNPJs: a nota não escolhe. O
+certificado da matriz assina pela filial sem procuração, porque a regra E0718 do Anexo I v1.01 compara só o CNPJ-base;
+raiz diferente segue pela ADR 0016. A rota municipal ABRASF continua exigindo o A1 do próprio prestador.
+`PUT /v1/me/config-fiscal` sem `proximo_numero_dps` deixa a sequência como está: antes a devolvia a 1.
+
+**Manifestação do destinatário (ONB-222).** Justificativa só é exigida na operação não realizada (NT 2020.001 v1.60, H01);
+no desconhecimento é opcional, como no XSD. São dois eventos de cada tipo (Ajuste SINIEF 07/05, cl. 15ª-C, §2º; H02), em 90
+dias da autorização, e 10 para a ciência (caput e §4º; H03).
+
+- **Último dia.** O prazo conta em dias, e o último dia inteiro em Brasília ainda vale.
+- **Retificação.** O §3º dá 30 dias da primeira manifestação, e a NT manda observar os dois prazos sem dizer qual
+  prevalece. O motor recusa só o que passou de ambos; entre um e outro, quem decide é o autorizador.
+- **Sem a data da autorização** (nota que não veio pela distribuição), o prazo fica com o autorizador (rejeição 596).
+- **Repetição.** Igual à que vale hoje devolve a gravada. Igual a uma já substituída é evento novo: a NT dá o exemplo de
+  confirmar, desconhecer e confirmar de novo, e a resposta anterior dizia "já registrada" sem mudar nada.
+
+**Trilha.** Toda rota grava o resumo de `idempotency_key` (`resumo_do_chamador`), não só o MCP: a troca é em
+`auditoria.registrar`. Eventos antigos continuam como foram gravados (a trilha é append-only); quem precisa apagar dado
+pessoal deles usa a eliminação da ADR 0041.
+
+**Transporte que nunca saiu.** Processo encerrado entre a reserva e o envio deixava o CT-e em 504 para sempre na v1. Depois
+que a reserva vence e a consulta responde 217, o mesmo pedido transmite o **XML gravado**, com a mesma chave: se o primeiro
+envio tiver chegado, o autorizador recusa a duplicidade e a consulta traz a prova. Um 217 recebido com a reserva em vigor
+não libera nada.

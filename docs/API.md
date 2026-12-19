@@ -2582,9 +2582,11 @@ Próximo número, último autorizado e lacunas conhecidas da série
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `serie` | path | sim | integer |  |
+| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles |
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `422`: A série tem mais de uma sequência: faltam `cnpj` e `ambiente`
 
 ### `GET /v2/{modelo}/status-servico`
 
@@ -4926,7 +4928,7 @@ Corpo: `application/json`: RotacionarChaveIn
 
 ### `PUT /v1/me/config-fiscal`
 
-Cria ou atualiza a configuração fiscal de um município
+Cria ou atualiza a configuração fiscal de um prestador num município
 
 Corpo: `application/json`: TenantFiscalConfigIn
 

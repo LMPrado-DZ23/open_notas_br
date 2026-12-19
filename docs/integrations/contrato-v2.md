@@ -152,7 +152,7 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
 
 ## Corpos de entrada
@@ -423,7 +423,7 @@
 | `serie` | integer | sim |
 | `dhEmi` | string | sim |
 | `cMunFG` | string | sim |
-| `finNF3e` | `1` \| `2` \| `3` | não |
+| `finNF3e` | `1` \| `2` \| `3` | sim |
 | `emit` | EmitenteNF3eIn | sim |
 | `dest` | DestinatarioNF3eIn | sim |
 | `acessante` | AcessanteNF3eIn | sim |
@@ -511,6 +511,7 @@
 | `origem` | OrigemFatura | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `municipio_ibge` | string ou null | não |
+| `prestador_cnpj` | string ou null | não |
 | `referencia` | string | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `substitui_referencia` | string ou null | não |
@@ -555,21 +556,21 @@
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `dhEmi` | string ou null | não |
-| `natOp` | string | não |
+| `natOp` | string | sim |
 | `serie` | integer | não |
-| `tpNF` | string | não |
+| `tpNF` | string | sim |
 | `idDest` | string ou null | não |
-| `finNFe` | string | não |
-| `indFinal` | string | não |
-| `indPres` | string | não |
+| `finNFe` | string | sim |
+| `indFinal` | string | sim |
+| `indPres` | string | sim |
 | `indIntermed` | string ou null | não |
 | `NFref` | lista de NfRefIn ou null | não |
 | `emitente` | app__nfe__pedido__EmitenteIn | sim |
 | `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
-| `transp` | TranspIn ou null | não |
-| `pag` | PagIn ou null | não |
+| `transp` | TranspIn | sim |
+| `pag` | PagIn | sim |
 | `infIntermed` | InfIntermedIn ou null | não |
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
