@@ -408,7 +408,19 @@ async def test_endpoint_de_integridade_aceita_a_chave_anterior(
     assert await integra()
 
 
-def test_chave_anterior_malformada_nao_sobe_e_nao_aparece() -> None:
+async def test_api_com_chave_anterior_malformada_nao_sobe(monkeypatch) -> None:
+    from app.main import lifespan
+    from fastapi import FastAPI
+
+    conf = Settings(_env_file=None, environment="test", master_encryption_keys_anteriores="curta")
+    monkeypatch.setattr("app.main.get_settings", lambda: conf)
+    monkeypatch.setattr("app.main.configurar_logging", lambda *a, **k: None)
+    with pytest.raises(ValueError, match="MASTER_ENCRYPTION_KEYS_ANTERIORES"):
+        async with lifespan(FastAPI()):
+            pytest.fail("a aplicação não podia chegar a servir")
+
+
+def test_chave_anterior_malformada_e_recusada_sem_aparecer() -> None:
     conf = Settings(_env_file=None, environment="test", master_encryption_keys_anteriores="curta")
     with pytest.raises(ValueError, match="MASTER_ENCRYPTION_KEYS_ANTERIORES") as erro:
         conf.master_keys_anteriores()
