@@ -172,6 +172,24 @@ async def encadear(
     evento.hash = assinar(evento, chave)
 
 
+async def segura_cabeca(sessao: AsyncSession) -> bool:
+    """A transação aberta de `sessao` já travou a cabeça de alguma cadeia (`encadear`)?
+
+    A trava de linha não aparece em `pg_locks`, mas a da tabela, que o `FOR UPDATE` pega junto e só sai no fim da
+    transação, aparece; leitura simples pega só `AccessShareLock`.
+    """
+    if not sessao.in_transaction():
+        return False
+    return bool(
+        await sessao.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() "
+                "AND relation = 'auditoria_cadeias'::regclass AND mode <> 'AccessShareLock')"
+            )
+        )
+    )
+
+
 # ---------------------------------------------------------------------------
 # Verificação
 # ---------------------------------------------------------------------------
@@ -512,5 +530,6 @@ __all__ = [
     "chave_hmac",
     "eliminar_dados_pessoais",
     "encadear",
+    "segura_cabeca",
     "verificar",
 ]
