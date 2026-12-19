@@ -697,6 +697,30 @@ async def test_onb_111_cancelamento_da_nfce_e_transmitido_110111_com_o_protocolo
     assert raiz.find(f"{NS}retEvento/{NS}infEvento/{NS}nProt").text == "135260000000099"
 
 
+# ------------------------------------------------------------------------------------------ ONB-032
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_onb_032_leitura_igual_a_emissao_e_ausente_e_null(
+    modelo, cliente, tenant_pronto
+) -> None:
+    """Prova, autoridade, ambiente e leiaute: o GET repete o POST, e o que a autoridade não disse é `null`."""
+    cab = tenant_pronto["cabecalho"]
+    montar = {"nfe": pedido, "nfce": pedido_nfce}[modelo]
+    for cenario, estado in (("autorizar", "autorizado"), ("rejeitar", "rejeitado")):
+        corpo = montar(cenario_simulacao=cenario)
+        emitida = (await _emitir(cliente, tenant_pronto, corpo, modelo)).json()
+        assert emitida["estado"] == estado
+        lida = (
+            await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}", headers=cab)
+        ).json()
+        for campo in ("prova", "autoridade", "ambiente", "leiaute", "rejeicao"):
+            assert lida[campo] == emitida[campo], campo
+        assert lida["leiaute"]["versao"] == "4.00"
+        if estado == "rejeitado":
+            assert lida["prova"] and set(lida["prova"].values()) == {None}
+
+
 # ------------------------------------------------------------------------------------------ ONB-210
 
 MODELOS_FUTUROS = ("nf3e", "nfag", "bpe", "gtve")
@@ -705,13 +729,14 @@ MODELOS_FUTUROS = ("nf3e", "nfag", "bpe", "gtve")
 async def test_onb_210_modelos_futuros_aparecem_em_capacidades_e_nenhuma_rota_finge_funcionar(
     cliente, tenant_pronto
 ) -> None:
-    """Sem motor, o modelo é listado com `motor_v2: false` e toda rota responde 501; com motor, a rota funciona."""
+    """Sem motor, o modelo é listado com `motor: false` e toda rota responde 501; com motor, a rota funciona."""
     cab = tenant_pronto["cabecalho"]
     capacidades = (await cliente.get("/v2/capacidades", headers=cab)).json()
     por_modelo = {m["modelo"]: m for m in capacidades["modelos"]}
     assert set(MODELOS_FUTUROS) <= set(por_modelo)
+    assert all(m["motor"] is m["motor_v2"] for m in capacidades["modelos"])
 
-    sem_motor = [m for m in MODELOS_FUTUROS if por_modelo[m]["motor_v2"] is False]
+    sem_motor = [m for m in MODELOS_FUTUROS if por_modelo[m]["motor"] is False]
     assert sem_motor, "o teste só vale enquanto algum modelo futuro está sem motor"
     for modelo in MODELOS_FUTUROS:
         corpo = pedido()
@@ -726,7 +751,7 @@ async def test_onb_210_modelos_futuros_aparecem_em_capacidades_e_nenhuma_rota_fi
             ),
         ]
         codigos = [(r.status_code, r.json().get("codigo")) for r in respostas]
-        if por_modelo[modelo]["motor_v2"] is False:
+        if por_modelo[modelo]["motor"] is False:
             assert por_modelo[modelo]["ambientes"] == [], modelo
             assert codigos == [(501, "MODELO_SEM_MOTOR")] * 4, modelo
         else:

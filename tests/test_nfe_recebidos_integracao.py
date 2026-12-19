@@ -58,7 +58,7 @@ from tests.verificacao_xmldsig import (
     verificar_assinatura,
 )
 
-AGORA = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
+AGORA = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
 JUSTIFICATIVA = "Mercadoria nunca foi encomendada por esta empresa"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 

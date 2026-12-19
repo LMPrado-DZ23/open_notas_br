@@ -585,6 +585,8 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
             {
                 "modelo": str(cfg.slug),
                 "codigo": cfg.codigo,
+                # O nome do contrato (ONB-210); `motor_v2` é o mesmo valor, no nome anterior.
+                "motor": cfg.motor_v2,
                 "motor_v2": cfg.motor_v2,
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
