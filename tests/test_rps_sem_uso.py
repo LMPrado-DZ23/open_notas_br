@@ -19,6 +19,7 @@ from tests.apoio_emissao_municipal import (
     recepcao_ok,
 )
 from tests.test_nfse_lote_municipal import _config
+from tests.test_nfse_substituicao_municipal import _original, _substituir
 
 pytest_plugins = ["tests.apoio_fixtures_municipal"]
 
@@ -40,7 +41,7 @@ async def _sem_uso(sessao) -> list[int]:
     return sorted(achados)
 
 
-async def test_emissao_unitaria_repetida_usa_o_numero_seguinte(
+async def test_emissao_unitaria_seguinte_usa_o_proximo_numero(
     cliente, sessao_db, prestador, transporte
 ) -> None:
     transporte.respostas["GerarNfse"] = [ErroCertificado(FALHA), gerar_ok(rps=2)]
@@ -49,14 +50,26 @@ async def test_emissao_unitaria_repetida_usa_o_numero_seguinte(
     fatura = (await sessao_db.scalars(select(Invoice))).one()
     assert (fatura.status, fatura.erro) == (StatusFatura.ERRO, FALHA)
 
-    repetida = await emitir(cliente, prestador, "rps-sem-uso-1")
-
-    assert repetida.status_code in (200, 201), repetida.text
+    # A mesma chave devolve a fatura em erro, sem enviar; a nova emissão é com outra chave, e leva o número seguinte.
+    assert (await emitir(cliente, prestador, "rps-sem-uso-1")).status_code == 200
+    assert transporte.operacoes() == ["GerarNfse"]
+    nova = await emitir(cliente, prestador, "rps-sem-uso-1b")
+    assert nova.status_code == 201, nova.text
     assert transporte.operacoes() == ["GerarNfse", "GerarNfse"]
     assert b"<Numero>2</Numero>" in transporte.envios[1]["corpo"].replace(b"&lt;", b"<").replace(
         b"&gt;", b">"
     )
     assert await _sem_uso(sessao_db) == [1]
+    assert (await _config(sessao_db, prestador)).proximo_numero_dps == 3
+
+
+async def test_substituta_que_nao_saiu_declara_o_numero(
+    cliente, sessao_db, prestador, transporte
+) -> None:
+    original = await _original(cliente, prestador)
+    transporte.respostas["SubstituirNfse"] = [ErroCertificado(FALHA)]
+    assert (await _substituir(cliente, prestador, original)).status_code == 422
+    assert await _sem_uso(sessao_db) == [2]
     assert (await _config(sessao_db, prestador)).proximo_numero_dps == 3
 
 
