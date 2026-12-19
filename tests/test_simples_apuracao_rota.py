@@ -323,6 +323,17 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
         )
         for i, quando in enumerate((ANTES, DEPOIS))
     },
+    **{
+        ("ISS acima do teto com o ISS fora do DAS", i): (
+            _mes(quando, _p("servico_anexo_iii", ("ISS", "retencao")), **ISS_EXCEDENTE),
+            lambda c: (
+                "ISS" not in _tributos(c)
+                and len(c["avisos"]) == 1
+                and "confira com o PGDAS-D" in c["avisos"][0]
+            ),
+        )
+        for i, quando in enumerate((ANTES, DEPOIS))
+    },
     ("sublimite por UF e ano", 0): (
         _mes(ANTES, _p("revenda", receita="3350000.01")),
         lambda c: _limite(c, "sublimite")["excesso_no_mes"] == "0.01",
@@ -390,6 +401,11 @@ NAO_CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], str, str]] = {
         "SIMPLES_CAMPO_DE_2027",
         "",
     ),
+    ("IPI e ISS simultâneos", 2): (
+        _mes("2033-02", _p("ipi_e_iss")),
+        "SIMPLES_ATIVIDADE_EXTINTA",
+        "",
+    ),
     ("regime de caixa", 1): (_mes(DEPOIS, _p("revenda"), **CAIXA), "SIMPLES_CAIXA_EXTINTO", ""),
     # Lei e resolução divergem (19,00% x 18,90%): pendente com dependência externa, recusada (ADR 0044).
     ("Anexo I, 6ª faixa, alíquota nominal", 1): (
@@ -429,7 +445,8 @@ def test_toda_celula_da_matriz_tem_a_prova_pela_rota() -> None:
     for celula in do_dominio:
         chave = (
             celula.capacidade.removeprefix("regra do Simples: "),
-            int(celula.escopo.vigencia.startswith("de ")),  # de 01/2027 (ou 01/2029) em diante
+            # 0 até 2026; 1 de 01/2027 (ou 01/2029); 2 de 01/2033 em diante
+            int(celula.escopo.vigencia.startswith("de ")) + ("01/2033" in celula.escopo.vigencia),
         )
         (implementadas if celula.implementacao == "IMPLEMENTED" else outras).add(chave)
     assert implementadas == set(CALCULADAS)

@@ -256,7 +256,9 @@ class PreviaSimplesOut(BaseModel):
         )
     )
     aliquota_efetiva_exata: Decimal = Field(
-        description="alíquota efetiva da faixa (art. 18, §1º-A) sem arredondamento"
+        description=(
+            "alíquota efetiva da faixa (art. 18, §1º-A) com 28 algarismos, para conferência; dízima fica cortada"
+        )
     )
     aliquota_aplicada: Decimal = Field(
         description=(
@@ -265,10 +267,18 @@ class PreviaSimplesOut(BaseModel):
         )
     )
     aliquota_aplicada_exata: Decimal = Field(
-        description="aliquota_aplicada sem arredondamento: valor_devido = receita_mes x ela / 100, ao centavo"
+        description=(
+            "aliquota_aplicada com 28 algarismos, para conferência: dízima fica cortada. O valor que vale é o "
+            "`valor_devido`, que o motor calcula com a fração exata (passo 4 da memória); refazer a conta com este "
+            "campo pode dar um centavo de diferença"
+        )
     )
     valor_devido: Decimal
     partilha: list[ParteTributoOut]
+    avisos: list[str] = Field(
+        default_factory=list,
+        description="leitura da norma sem confirmação em fonte oficial que entrou neste valor; vazio quando não há",
+    )
     passos: list[str]
     formula: str
     fonte_formula: str
@@ -665,6 +675,7 @@ async def previa_simples(
             )
             for parte in previa.partilha
         ],
+        avisos=list(previa.avisos),
         passos=list(previa.passos),
         formula=previa.formula,
         fonte_formula=FONTE_FORMULA,

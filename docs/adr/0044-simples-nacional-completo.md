@@ -156,7 +156,11 @@ limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra no
    levada ao maior percentual dela (LC 123, art. 18, §1º-B, II).
 3. **Excedente do ISS quando o ISS não é pago no DAS** (retido, locação, exportação). O art. 21, III, define o
    percentual de cada tributo, já com a transferência; o art. 25 manda desconsiderar só o do ISS. O excedente
-   transferido fica nos federais. A conferir com o PGDAS-D na junção.
+   transferido fica nos federais. **Pendente de confirmação com o PGDAS-D.** Pesquisa de 2026-12-19: nem a R140 (com a
+   190 e a 196), nem o manual do PGDAS-D v20261113 (o exemplo 8, único com excedente,
+   tem o ISS no DAS; o 11 trata de ICMS), nem o Perguntas e Respostas mostram esse caso calculado. Por isso o resultado traz `avisos` na apuração e na
+   prévia, e a matriz tem a célula `ISS acima do teto com o ISS fora do DAS`, que não conta como concluída. Exemplo:
+   Anexo III, RBT12 3.600.000, ISS retido, 100.000 no mês: 0,86585%, cerca de R$ 865,85, fica nos federais.
 4. **Sublimite do ano anterior.** A receita do ano anterior é comparada com o sublimite da UF no ano do PA (R140, art.
    12, §5º, e MAN 8.4.1). Por isso 2026 não depende do sublimite de 2025.
 5. **Caixa com excesso.** A razão do art. 24, §§2º e 4º, sai da receita de competência, que é a dos limites (art. 19,
@@ -175,6 +179,8 @@ limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra no
     pedir redução aumentava o imposto (P2 do Codex no PR #241: Anexo III, início em 01/2029, R$ 10.000 em 02/2029,
     total de 600,00 para 619,10). Prova: `tests/test_simples_piso_iss.py`, com a propriedade de que a redução nunca
     aumenta o valor devido em 2026 a 2032. De 2033 em diante não há ISS, e a redução dele é qualificação incompatível.
+11. **Subitem da LC 116/2003**: "7.02" e "07.02" são o mesmo. A escrita é normalizada em `ParcelaReceita`, e vale na
+    rota e no motor; item fora de 1 a 40, ou subitem sem dois dígitos ("16.1" seria 16.01 ou 16.10), é recusa.
 
 ## O que continua recusado, e o que falta
 
@@ -214,8 +220,9 @@ Na junção:
   percentuais efetivos dos tributos (13,6093625% no Anexo I, 6ª faixa, RBT12 4.000.000). Aqui voltam a ser a alíquota
   efetiva do art. 18, §1º-A (9,55% no mesmo caso), que é o nome da lei. A taxa que multiplica a receita passa a ter
   campo próprio, aditivo: `aliquota_aplicada` (4 casas) e `aliquota_aplicada_exata` na prévia, e os mesmos campos (6
-  casas) em cada parcela da apuração. Na prévia, `valor_devido = arredondar(receita_mes x aliquota_aplicada_exata /
-  100)`, e o passo 4 da memória mostra a taxa, a fração e a conta. Na apuração, `valor` soma cada tributo arredondado
+  casas) em cada parcela da apuração. Na prévia o valor vem da fração exata; o campo `_exata` tem 28 algarismos e serve
+  para conferência (RBT12 207.000, receita 115,00: o motor dá 5,10; com o campo, 5,09). O passo 4 da memória
+  mostra a taxa, a fração e a conta. Na apuração, `valor` soma cada tributo arredondado
   ao centavo (decisão 1) e fica a no máximo meio centavo por tributo e trecho de `receita x aplicada / 100`; no
   exemplo 6 do manual a diferença aparece (9.935,02 contra 9.935,00). Quem lia `aliquota_efetiva` como a taxa da conta
   no main deve ler `aliquota_aplicada`; pela tabela as duas são iguais.

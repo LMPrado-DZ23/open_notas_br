@@ -216,6 +216,7 @@ export interface PreviaSimples {
   aliquota_efetiva_exata: string;
   /** Soma dos percentuais efetivos dos tributos no DAS: a que multiplica a receita. */
   aliquota_aplicada: string;
+  /** 28 algarismos, para conferência; o valor que vale é `valor_devido`, calculado com a fração exata. */
   aliquota_aplicada_exata: string;
   valor_devido: string;
   partilha: Array<{
@@ -225,6 +226,8 @@ export interface PreviaSimples {
     valor: string;
     ajuste_residuo: string;
   }>;
+  /** Leitura da norma sem confirmação em fonte oficial que entrou no valor; vazio quando não há. */
+  avisos: string[];
   passos: string[];
   formula: string;
   fonte_formula: string;

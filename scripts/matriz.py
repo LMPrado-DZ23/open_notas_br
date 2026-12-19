@@ -5523,6 +5523,11 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
 _SIMPLES_COMPLETO = "Simples completo (Emenda 03, A0)"
 _ATE_2026 = "até 12/2026"
 _DE_2027 = "de 01/2027 em diante"
+_ATE_2032 = "de 01/2027 a 12/2032"
+_DE_2033 = "de 01/2033 em diante"
+#: Atividade com IPI e ISS simultâneos: extinta em 01/01/2033, e o motor recusa a partir daí.
+_SO_ATE_2032 = frozenset({"IPI e ISS simultâneos", "IPI e ISS com ISS acima do teto"})
+_EXCEDENTE_SEM_ISS = "ISS acima do teto com o ISS fora do DAS"
 _R140 = "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json, "
 _LC214 = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm, art. 517: LC 123/2006, "
 _R190 = (
@@ -5587,7 +5592,7 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "IPI e ISS simultâneos": (
         _R140 + "art. 25, §1º, VII",
         _LC227 + "art. 181, IV, d (o art. 18, §4º, VI, da LC 123/2006 só acaba em 2033)",
-        "Anexo II sem o ICMS, com o ISS do Anexo III; recusada de 2033 em diante",
+        "Anexo II sem o ICMS, com o ISS do Anexo III",
     ),
     "IPI e ISS com ISS acima do teto": (None, None, _SEM_REDISTRIBUICAO),
     "atividades só com IBS e CBS": (
@@ -5616,6 +5621,15 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
         + "art. 18, §1º-B, I; nota (*) dos Anexos XX e XXI; Resolução CGSN 196/2026, art. 21, III",
         "excedente repartido pela tabela da lei, conferida número a número com o texto",
     ),
+    _EXCEDENTE_SEM_ISS: (
+        _R140 + "art. 21, III, a, e art. 25, §1º, VI, VIII e IX, §3º e §9º, II e III",
+        _R190
+        + "art. 25, §1º, VIII, e §3º; Resolução CGSN 196/2026, art. 21, III (a diferença vai também ao IBS)",
+        "ISS retido, em valor fixo, exportado, impedido pelo sublimite ou de atividade sem ISS: o excedente fica nos "
+        "demais tributos pela leitura literal, e a resposta traz `avisos`. PENDENTE de confirmação com o PGDAS-D. "
+        "Pesquisa de 2026-12-19: nem a Resolução CGSN 140/2018 (com a 190 e a 196/2026), nem o manual do PGDAS-D "
+        "v20261113 (exemplos 1 a 12), nem o Perguntas e Respostas mostram esse caso calculado",
+    ),
     "regime de caixa": (
         _R140 + "arts. 16, 19 e 144-C",
         "NA:" + _R190 + "art. 16 (receita auferida) e revogação dos arts. 19 e 20",
@@ -5643,6 +5657,9 @@ def _celula_do_simples(regra: str, vigencia: str) -> Celula:
         estado = (Implementacao.NOT_APPLICABLE, Validacao.NONE, Dependencia.NONE)
         fonte = fonte.removeprefix("NA:")
         nota = f"não existe {vigencia}: o pedido é recusado com o motivo"
+    elif regra == _EXCEDENTE_SEM_ISS:
+        # Calculado pela leitura do texto, sem exemplo oficial que o prove: não conta como concluída.
+        estado = (estado[0], Validacao.TESTED_LOCAL, Dependencia.FONTE_OFICIAL_INDISPONIVEL)
     elif regra == "sublimite por UF e ano" and vigencia == _ATE_2026:
         estado = (*estado[:2], Dependencia.FONTE_OFICIAL_INDISPONIVEL)
         fonte = f"{fonte}; Anexo XII (2018 a 2020); noticia-sublimite-2025.html e noticia-sublimite-2026.html"
@@ -5666,7 +5683,21 @@ _CELULAS_SIMPLES_COMPLETO = (
     *(
         _celula_do_simples(regra, vigencia)
         for regra in _REGRAS_DO_SIMPLES
-        for vigencia in (_ATE_2026, _DE_2027)
+        for vigencia in (_ATE_2026, _ATE_2032 if regra in _SO_ATE_2032 else _DE_2027)
+    ),
+    _c(
+        _SIMPLES_COMPLETO,
+        "regra do Simples: IPI e ISS simultâneos",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        Dependencia.NONE,
+        evidencia="tests/test_simples_apuracao_rota.py",
+        nota=(
+            "POST /v1/tributario/simples/apuracao: a atividade acaba em 01/01/2033, e o pedido é recusado com "
+            "SIMPLES_ATIVIDADE_EXTINTA (ADR 0044)"
+        ),
+        fonte=_LC227 + "art. 181, IV, d",
+        escopo=Escopo(regime="Simples Nacional", vigencia=_DE_2033),
     ),
     # Pendente com dependência externa: a lei e a resolução divergem, e o motor recusa a célula (ADR 0044).
     _c(

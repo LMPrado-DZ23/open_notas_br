@@ -55,6 +55,7 @@ from app.tributario.simples_receita import (
     dinheiro,
 )
 from app.tributario.simples_regras import (
+    AVISO_EXCEDENTE_SEM_ISS,
     LIMITE_ANUAL,
     LOCAIS,
     REFORMA,
@@ -432,7 +433,8 @@ def _conferir_municipio(municipio: str, uf: str | None = None) -> str:
         achada = sigla_de(municipio[:2])
     except UfDesconhecida:
         achada = ""
-    if not achada or len(municipio) != 7 or not municipio.isdigit() or uf not in (None, achada):
+    sete_digitos = len(municipio) == 7 and municipio.isascii() and municipio.isdigit()
+    if not achada or not sete_digitos or uf not in (None, achada):
         raise _recusa(
             "SIMPLES_MUNICIPIO_INVALIDO",
             f"município {municipio!r} não é código IBGE de 7 dígitos"
@@ -621,6 +623,7 @@ def _compor(
         principal.aliquota_efetiva,
         principal.tributos,
         principal.passos + complemento.passos,
+        iss_excedente=principal.iss_excedente,
     )
 
 
@@ -773,6 +776,11 @@ def _apurar_parcela(
             reforma=mes.reforma,
         )
     ]
+    if "ISS" not in exigidos and any(percentuais.iss_excedente for _, _, percentuais in trechos):
+        mes.avisos.append(
+            f"{estabelecimento.identificador}, {atividade}: {AVISO_EXCEDENTE_SEM_ISS}"
+        )
+    passos.append("percentuais exibidos com 6 casas; cada conta usa a fração exata")
     valores = dict.fromkeys(exigidos, ZERO)
     exatos = dict.fromkeys(exigidos, Fraction(0))
     for trecho, razao, percentuais in trechos:

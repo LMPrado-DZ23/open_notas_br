@@ -325,6 +325,14 @@ class Percentuais:
     iss_excedente: bool = False
 
 
+#: ISS acima do teto numa receita cujo ISS não vai no DAS (ADR 0044, decisão 3). Nenhuma fonte versionada mostra o caso.
+AVISO_EXCEDENTE_SEM_ISS: Final = (
+    "ISS acima do teto numa receita em que o ISS não é pago no DAS: o excedente ficou nos demais tributos, pela leitura "
+    "literal da Res. CGSN 140/2018 (art. 21, III, transfere a diferença; o art. 25 desconsidera só o percentual do "
+    "ISS). Nem a resolução nem o manual do PGDAS-D trazem exemplo desse caso: confira com o PGDAS-D antes de pagar"
+)
+
+
 def texto_pct(valor: Fraction) -> str:
     return f"{decimal_da_fracao(valor):.6f}%"
 

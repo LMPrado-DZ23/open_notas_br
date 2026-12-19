@@ -7,6 +7,7 @@ grupos de atividade e as qualificações são os do manual do PGDAS-D (6.5 e 6.6
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -120,6 +121,19 @@ QUALIFICACOES: Final[dict[TipoQualificacao, tuple[frozenset[str] | None, str]]] 
 REDUCOES: Final = frozenset({_T.REDUCAO, _T.REDUCAO_CESTA_BASICA})
 #: Serviços em que a lei admite ISS abaixo de 2% (LC 116/2003, art. 8º-A, §1º).
 SUBITENS_SEM_PISO: Final = frozenset({"7.02", "7.05", "16.01"})
+#: Item de 1 a 40, com ou sem o zero à esquerda, e subitem com dois dígitos ("7.02" ou "07.02"). Dígito de subitem
+#: solto é recusa: "16.1" tanto pode ser 16.01 quanto 16.10. O esquema da rota usa este mesmo padrão.
+PADRAO_SUBITEM_LC116: Final = r"^(0?[1-9]|[1-3][0-9]|40)\.(0[1-9]|[1-9][0-9])$"
+
+
+def normalizar_subitem(texto: str) -> str:
+    """Subitem da lista da LC 116/2003 sem o zero à esquerda do item, a forma de `SUBITENS_SEM_PISO`."""
+    if re.fullmatch(PADRAO_SUBITEM_LC116.strip("^$"), texto) is None:
+        raise SimplesInvalido(
+            f"subitem_lc116 {texto!r}: informe item de 1 a 40 e subitem com dois dígitos, como 7.02 ou 07.02",
+            codigo="SIMPLES_SUBITEM_INVALIDO",
+        )
+    return texto.removeprefix("0")
 
 
 class RegimeReceita(StrEnum):
@@ -157,6 +171,11 @@ class ParcelaReceita:
     ipi_mantido: bool = False
     #: Contratação pela administração pública (Res. CGSN 196/2026, art. 25-A): só identifica.
     contratante_publico: bool = False
+
+    def __post_init__(self) -> None:
+        """O subitem fica numa escrita só aqui, e vale para quem chama o motor sem passar pelo esquema da rota."""
+        if self.subitem_lc116 is not None:
+            object.__setattr__(self, "subitem_lc116", normalizar_subitem(self.subitem_lc116))
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.tributario.simples_apuracao import ResultadoApuracao, SituacaoTributo
 from app.tributario.simples_receita import (
+    PADRAO_SUBITEM_LC116,
     Apuracao,
     AtividadeSimples,
     Estabelecimento,
@@ -75,8 +76,11 @@ class ParcelaReceitaIn(_Entrada):
     )
     subitem_lc116: str | None = Field(
         default=None,
-        pattern=r"^[0-9]{2}\.[0-9]{2}$|^7\.0[25]$",
-        description="7.02, 7.05 e 16.01 admitem ISS abaixo de 2%",
+        pattern=PADRAO_SUBITEM_LC116,
+        description=(
+            "subitem da lista da LC 116/2003, item de 1 a 40 com ou sem zero à esquerda (7.02 e 07.02 são o mesmo); "
+            "7.02, 7.05 e 16.01 admitem ISS abaixo de 2%"
+        ),
     )
     ipi_mantido: bool = Field(
         default=False, description="produto com IPI mantido (Anexo II) de 2027 em diante"
@@ -216,8 +220,9 @@ class ParcelaApuradaOut(_Saida):
     aliquota_aplicada_exata: Decimal | None = Field(
         default=None,
         description=(
-            "aliquota_aplicada sem arredondar. `valor` soma cada tributo arredondado ao centavo, e por isso pode "
-            "diferir de receita x aplicada / 100 em até meio centavo por tributo e trecho"
+            "aliquota_aplicada com 28 algarismos, para conferência: dízima fica cortada, e a conta do motor usa a "
+            "fração exata. Vale `valor`, a soma de cada tributo arredondado ao centavo, que pode diferir de receita x "
+            "aplicada / 100 em até meio centavo por tributo e trecho"
         ),
     )
     valor: Decimal | None = Field(description="soma dos tributos calculados, com os suspensos")

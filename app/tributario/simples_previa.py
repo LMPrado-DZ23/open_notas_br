@@ -80,6 +80,7 @@ from app.tributario.simples import (
     ARQUIVO as ARQUIVO_ANEXOS,
 )
 from app.tributario.simples_regras import (
+    AVISO_EXCEDENTE_SEM_ISS,
     LIMITE_ANUAL,
     LOCAIS,
     REFORMA,
@@ -232,6 +233,8 @@ class PreviaSimples:
     fontes: tuple[Fonte, ...]
     formula: str = FORMULA
     regra_arredondamento: str = REGRA_ARREDONDAMENTO
+    #: Leitura da norma sem confirmação em fonte oficial que entrou no valor.
+    avisos: tuple[str, ...] = ()
 
 
 def _sha256(caminho: Path) -> str:
@@ -769,9 +772,10 @@ def _maior_resto(
 
 def _por_percentual_efetivo(
     mensal: Decimal, trechos: Sequence[tuple[Fraction, Percentuais]], fora: frozenset[str]
-) -> tuple[Fraction, Fraction, tuple[ParteTributo, ...]]:
+) -> tuple[Fraction, Fraction, tuple[ParteTributo, ...], dict[str, Fraction]]:
     """Taxa aplicada, valor exato e partilha quando o percentual não é o da tabela: redistribuição, ST, monofásica
-    ou excesso. A taxa é a soma dos percentuais efetivos dos tributos no DAS, ponderada pela razão de cada trecho."""
+    ou excesso. A taxa é a soma dos percentuais efetivos dos tributos no DAS, ponderada pela razão de cada trecho. No fim, a fração de
+    cada tributo no total: o percentual da parte é ela com 4 casas, e só a fração refaz a conta."""
     exatos: dict[str, Fraction] = {}
     for razao, percentuais in trechos:
         for nome, percentual in percentuais.tributos.items():
@@ -784,7 +788,16 @@ def _por_percentual_efetivo(
         (nome, arredondar(parte / taxa * 100, 4), decimal_da_fracao(Fraction(valor) * parte / taxa))
         for nome, parte in exatos.items()
     ]
-    return taxa, sem_arredondar, _maior_resto(valor, partes)
+    fracoes = {nome: parte / taxa for nome, parte in exatos.items()}
+    return taxa, sem_arredondar, _maior_resto(valor, partes), fracoes
+
+
+def _fator(parte: ParteTributo, fracoes: dict[str, Fraction]) -> str:
+    """Fator que refaz a conta da parte: o percentual da tabela, ou a fração quando ele só cabe arredondado."""
+    if parte.tributo not in fracoes:
+        return f"{_texto(parte.percentual)} / 100"
+    fracao = fracoes[parte.tributo]
+    return f"{fracao.numerator}/{fracao.denominator} ({_texto(parte.percentual)}% com 4 casas)"
 
 
 def _texto(valor: Decimal) -> str:
@@ -881,6 +894,7 @@ def calcular_previa(
         and not trechos[0][1].iss_excedente
         and faixa is not janela.faixas[identificador][-1]
     )
+    fracoes: dict[str, Fraction] = {}
     if pela_tabela:
         aplicada = fracao
         sem_arredondar = Fraction(mensal) * aplicada / 100
@@ -891,7 +905,7 @@ def calcular_previa(
         )
         origem = "alíquota efetiva (passo 3)"
     else:
-        aplicada, sem_arredondar, partes = _por_percentual_efetivo(mensal, trechos, fora)
+        aplicada, sem_arredondar, partes, fracoes = _por_percentual_efetivo(mensal, trechos, fora)
         for razao, percentuais in trechos:
             notas.append(
                 f"receita {_texto(arredondar_centavo(Fraction(mensal) * razao))}: "
@@ -908,6 +922,16 @@ def calcular_previa(
         )
     valor = arredondar_centavo(sem_arredondar)
     aplicada_exata = decimal_da_fracao(aplicada)
+    cortada = (
+        ""
+        if Fraction(aplicada_exata) == aplicada
+        else ", usada na conta; o decimal tem 28 algarismos"
+    )
+    avisos = (
+        (AVISO_EXCEDENTE_SEM_ISS,)
+        if excesso.impedido and any(percentuais.iss_excedente for _, percentuais in trechos)
+        else ()
+    )
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
     fim = "sem fim" if janela.fim_exclusivo is None else f"{janela.fim_exclusivo:%Y-%m}"
@@ -922,11 +946,11 @@ def calcular_previa(
         f"(exibida com 4 casas: {_texto(exibida)}%)",
         *(f"3.{indice}. {nota}" for indice, nota in enumerate(notas, start=1)),
         f"4. alíquota aplicada = {origem} = {_texto(aplicada_exata)}% (fração exata {aplicada.numerator}/"
-        f"{aplicada.denominator}); valor devido = {_texto(mensal)} x {_texto(aplicada_exata)} / 100 = "
+        f"{aplicada.denominator}{cortada}); valor devido = {_texto(mensal)} x {_texto(aplicada_exata)} / 100 = "
         f"{_texto(decimal_da_fracao(sem_arredondar))} (fração exata {sem_arredondar.numerator}/"
         f"{sem_arredondar.denominator}) -> {_texto(valor)} (ROUND_HALF_UP no centavo, sobre a fração)",
         *(
-            f"5.{indice}. {parte.tributo} = {_texto(valor)} x {_texto(parte.percentual)} / 100 = "
+            f"5.{indice}. {parte.tributo} = {_texto(valor)} x {_fator(parte, fracoes)} = "
             f"{_texto(parte.valor_exato)} -> {_texto(parte.valor)}"
             + (" (recebeu 0.01 do resíduo)" if parte.ajuste_residuo else "")
             for indice, parte in enumerate(partes, start=1)
@@ -951,6 +975,7 @@ def calcular_previa(
         vigencia_inicio=janela.inicio,
         vigencia_fim_exclusivo=janela.fim_exclusivo,
         fontes=janela.fontes,
+        avisos=avisos,
     )
 
 

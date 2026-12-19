@@ -460,11 +460,14 @@ class Cliente:
         return self._json(self._pedir("POST", "/v1/tributario/simples/apuracao", corpo=pedido))
 
     def calcular_por_regime(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+        """`POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
 
         Valores e alíquotas em **texto decimal** (alíquota em percentual: `"18"` = 18%). Cada tributo volta
         `calculado` (com memória, fundamento e fontes) ou `pendente` (com `motivo` e `fonte_faltante`), nunca
-        zero no lugar do dado que falta. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+        zero no lugar do dado que falta. No Simples Nacional a rota calcula o que fica fora do DAS: ICMS-ST do
+        substituto, FCP-ST, DIFAL na entrada de outra UF, IBS e CBS. No MEI, o DIFAL na entrada, com o FCP do
+        destino. Voltam 422 `TRIBUTO_NAO_SUPORTADO` o tributo que o regime recolhe no DAS (ICMS, IPI, PIS,
+        COFINS e ISS) e, no MEI, também ICMS-ST e FCP pedido fora do DIFAL.
         """
         return self._json(self._pedir("POST", "/v1/tributario/regime/calcular", corpo=pedido))
 

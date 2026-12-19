@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**516 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 380/424 células concluídas** (89.62%); 92 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 516/516 células: esse recorte é prova de homologação e não multiplica o denominador.
+**519 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 380/426 células concluídas** (89.20%); 93 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 519/519 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 8 |
-| implementacao | `IMPLEMENTED` | 386 |
+| implementacao | `IMPLEMENTED` | 388 |
 | implementacao | `IN_PROGRESS` | 5 |
-| implementacao | `NOT_APPLICABLE` | 92 |
+| implementacao | `NOT_APPLICABLE` | 93 |
 | implementacao | `NOT_STARTED` | 25 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 125 |
+| validacao | `NONE` | 126 |
 | validacao | `TESTED_INTEGRATION` | 378 |
-| validacao | `TESTED_LOCAL` | 7 |
+| validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
 | dependencia | `CONTRATO_SERPRO` | 48 |
 | dependencia | `CREDENCIAMENTO` | 93 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 34 |
-| dependencia | `NONE` | 303 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 36 |
+| dependencia | `NONE` | 304 |
 | dependencia | `OUTRA_DEPENDENCIA` | 1 |
 
 ## 2. Células
@@ -649,10 +649,10 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | regra do Simples: imunidade, isenção e redução | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: só o tributo alcançado; piso de 2% do ISS fora dos subitens 7.02, 7.05 e 16.01 (ADR 0044) |
 | regra do Simples: cesta básica | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: isenção e redução do ICMS específicas do Simples (ADR 0044) |
 | regra do Simples: cesta básica | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: isenção e redução do ICMS específicas do Simples (ADR 0044) |
-| regra do Simples: IPI e ISS simultâneos | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Anexo II sem o ICMS, com o ISS do Anexo III; recusada de 2033 em diante (ADR 0044) |
-| regra do Simples: IPI e ISS simultâneos | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Anexo II sem o ICMS, com o ISS do Anexo III; recusada de 2033 em diante (ADR 0044) |
+| regra do Simples: IPI e ISS simultâneos | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Anexo II sem o ICMS, com o ISS do Anexo III (ADR 0044) |
+| regra do Simples: IPI e ISS simultâneos | regime=Simples Nacional; vigencia=de 01/2027 a 12/2032 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Anexo II sem o ICMS, com o ISS do Anexo III (ADR 0044) |
 | regra do Simples: IPI e ISS com ISS acima do teto | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Pesquisa de 2026-12-17: nem a LC 123/2006 nem a Resolução CGSN 140/2018, com as alterações da 190 e da 196/2026, dizem como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; recusa com essa fonte faltante (ADR 0044) |
-| regra do Simples: IPI e ISS com ISS acima do teto | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Pesquisa de 2026-12-17: nem a LC 123/2006 nem a Resolução CGSN 140/2018, com as alterações da 190 e da 196/2026, dizem como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; recusa com essa fonte faltante (ADR 0044) |
+| regra do Simples: IPI e ISS com ISS acima do teto | regime=Simples Nacional; vigencia=de 01/2027 a 12/2032 | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: Pesquisa de 2026-12-17: nem a LC 123/2006 nem a Resolução CGSN 140/2018, com as alterações da 190 e da 196/2026, dizem como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; recusa com essa fonte faltante (ADR 0044) |
 | regra do Simples: atividades só com IBS e CBS | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: não existe até 12/2026: o pedido é recusado com o motivo (ADR 0044) |
 | regra do Simples: atividades só com IBS e CBS | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: bem material sem ICMS no Anexo I e serviço ou bem imaterial sem ISS no Anexo III (ADR 0044) |
 | regra do Simples: sublimite por UF e ano | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: valor proporcional no início, trecho acima do sublimite, impedimento com a data do efeito. Pesquisa de 2026-12-17: 2018 a 2020 no Anexo XII da resolução, 2025 e 2026 nas notícias das Portarias CGSN 49/2024 e 54/2025; 2021 a 2024 (portarias) não estão versionados e são recusados (ADR 0044) |
@@ -663,8 +663,11 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | regra do Simples: limite anual e exclusão | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: limite adicional de exportação, excesso até 20% e acima, com a data do efeito; excluída não tem DAS (ADR 0044) |
 | regra do Simples: ISS acima do teto na partilha | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: excedente repartido pela tabela da lei, conferida número a número com o texto (ADR 0044) |
 | regra do Simples: ISS acima do teto na partilha | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: excedente repartido pela tabela da lei, conferida número a número com o texto (ADR 0044) |
+| regra do Simples: ISS acima do teto com o ISS fora do DAS | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: ISS retido, em valor fixo, exportado, impedido pelo sublimite ou de atividade sem ISS: o excedente fica nos demais tributos pela leitura literal, e a resposta traz `avisos`. PENDENTE de confirmação com o PGDAS-D. Pesquisa de 2026-12-19: nem a Resolução CGSN 140/2018 (com a 190 e a 196/2026), nem o manual do PGDAS-D v20261113 (exemplos 1 a 12), nem o Perguntas e Respostas mostram esse caso calculado (ADR 0044) |
+| regra do Simples: ISS acima do teto com o ISS fora do DAS | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: ISS retido, em valor fixo, exportado, impedido pelo sublimite ou de atividade sem ISS: o excedente fica nos demais tributos pela leitura literal, e a resposta traz `avisos`. PENDENTE de confirmação com o PGDAS-D. Pesquisa de 2026-12-19: nem a Resolução CGSN 140/2018 (com a 190 e a 196/2026), nem o manual do PGDAS-D v20261113 (exemplos 1 a 12), nem o Perguntas e Respostas mostram esse caso calculado (ADR 0044) |
 | regra do Simples: regime de caixa | regime=Simples Nacional; vigencia=até 12/2026 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: a receita recebida só vale para a base do mês; 12/2026 integra o que falta receber (ADR 0044) |
 | regra do Simples: regime de caixa | regime=Simples Nacional; vigencia=de 01/2027 em diante | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: não existe de 01/2027 em diante: o pedido é recusado com o motivo (ADR 0044) |
+| regra do Simples: IPI e ISS simultâneos | regime=Simples Nacional; vigencia=de 01/2033 em diante | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_simples_apuracao_rota.py`](../tests/test_simples_apuracao_rota.py) | POST /v1/tributario/simples/apuracao: a atividade acaba em 01/01/2033, e o pedido é recusado com SIMPLES_ATIVIDADE_EXTINTA (ADR 0044) |
 | regra do Simples: Anexo I, 6ª faixa, alíquota nominal | regime=Simples Nacional; vigencia=de 01/2029 em diante | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_simples_divergencia_2029.py`](../tests/test_simples_divergencia_2029.py) | divergência LC 214/2025 Anexo XVIII x Res. CGSN 196/2026, Anexo I, 6ª faixa, 2029+; aguarda correção do CGSN ou da lei. A lei traz 19,00% e a resolução 18,90%; prévia, apuração e conferência do PGDAS-D recusam com SIMPLES_DIVERGENCIA_DE_FONTES; 2027 e 2028, as outras faixas e os outros anexos são calculados (ADR 0044) |
 
 ## 3. Legenda
