@@ -57,7 +57,8 @@ app = [
   # XMLDSig: assinatura da DPS. `lxml` entrega C14N correto; implementar
   # canonicalizacao a mao e a causa mais comum de assinatura recusada.
   "lxml>=5.2",
-  "signxml>=3.2",
+  # Teto: a 5.5.1 recusa assinar com SHA-1, e RSA-SHA1 é o que o leiaute de NF-e, CT-e, MDF-e e ABRASF 2.04 exige.
+  "signxml>=3.2,<5.5.1",
   # DANFSe local (Fase 4). ReportLab e Python puro: roda em Linux e Windows sem
   # dependencia nativa, diferente de WeasyPrint (pango/cairo).
   "reportlab>=4.2",
@@ -80,7 +81,7 @@ pdf = [
 ]
 # Verificação e geração de XMLDSig (Fase 2).
 assinatura = [
-  "signxml>=3.2",
+  "signxml>=3.2,<5.5.1",
   "cryptography>=42",
 ]
 dev = [
