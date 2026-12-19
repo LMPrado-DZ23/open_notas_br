@@ -235,6 +235,19 @@ async def test_segredo_gravado_durante_a_rotacao_espera_e_a_segunda_passada_o_al
     assert aberto.valor == CSC
 
 
+async def test_verificacao_le_o_banco_e_nao_a_memoria(sessao_db) -> None:
+    """A conferência final é o que impede o commit de um envelope que a chave nova não abre."""
+    tenant_id = (await _tenant(sessao_db)).id
+    linha = await _gravar_csc(sessao_db, tenant_id, NOVA)
+    assert await rotacao.verificar(sessao_db, nova=NOVA) == 1
+    await sessao_db.execute(
+        text("UPDATE credenciais_nfce SET csc_selado = :envelope"),
+        {"envelope": Cofre(ANTIGA).selar(CSC.encode(), aad=csc.aad(tenant_id, "GO", "2"))},
+    )
+    with pytest.raises(rotacao.EnvelopeIlegivel, match=str(linha.id)):
+        await rotacao.verificar(sessao_db, nova=NOVA)
+
+
 async def test_leitura_nao_espera_a_rotacao(sessao_db) -> None:
     tenant = await _tenant(sessao_db)
     await _gravar_csc(sessao_db, tenant.id, ANTIGA)
@@ -253,7 +266,8 @@ async def test_escrita_que_nao_termina_nao_prende_a_rotacao(sessao_db, monkeypat
     monkeypatch.setenv("MASTER_ENCRYPTION_KEY_NOVA", b64(NOVA))
     async with obter_sessionmaker()() as escritora:
         await _gravar_csc(escritora, tenant_id, ANTIGA)
-        assert await rotacao.executar() == 1
+        async with asyncio.timeout(20):  # bem antes do `statement_timeout`, que também a soltaria
+            assert await rotacao.executar() == 1
         await escritora.rollback()
     assert "Pare a API e o worker" in capsys.readouterr().err
 

@@ -82,8 +82,8 @@ def _colunas() -> dict[str, object]:
     return {f"{t.name}.{c.name}": c.type for t in Base.metadata.tables.values() for c in t.columns}
 
 
-def _chamadas(nomes: set[str]) -> set[tuple[str, str]]:
-    """`(arquivo, função)` de cada chamada em `app/` a um dos `nomes`."""
+def _usos(nomes: set[str]) -> set[tuple[str, str]]:
+    """`(arquivo, função)` de cada uso em `app/` de um dos `nomes`, chamado ali ou passado adiante."""
     achadas = set()
     for arquivo in sorted((RAIZ / "app").rglob("*.py")):
         relativo = arquivo.relative_to(RAIZ).as_posix()
@@ -94,11 +94,9 @@ def _chamadas(nomes: set[str]) -> set[tuple[str, str]]:
             no, funcao = pilha.pop()
             if isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef):
                 funcao = no.name
-            if isinstance(no, ast.Call):
-                alvo = no.func
-                nome = alvo.attr if isinstance(alvo, ast.Attribute) else getattr(alvo, "id", "")
-                if nome in nomes:
-                    achadas.add((relativo, funcao))
+            nome = no.attr if isinstance(no, ast.Attribute) else getattr(no, "id", "")
+            if nome in nomes:
+                achadas.add((relativo, funcao))
             pilha.extend((filho, funcao) for filho in ast.iter_child_nodes(no))
     return achadas
 
@@ -118,13 +116,13 @@ def test_toda_coluna_binaria_ou_com_nome_de_selada_esta_no_inventario() -> None:
 
 def test_toda_selagem_em_app_vai_para_coluna_do_inventario() -> None:
     """Pega o envelope que o nome da coluna não revela (JSON, coluna com outro nome)."""
-    assert _chamadas(_SELAR) == set(SELAGENS) | REPASSAM
+    assert _usos(_SELAR) == set(SELAGENS) | REPASSAM
     # `senha_selada` só existe em linha antiga: nada a grava.
     assert set().union(*SELAGENS.values()) == NO_INVENTARIO - {"tenant_certificates.senha_selada"}
 
 
 def test_todo_uso_da_chave_mestra_e_conhecido() -> None:
-    assert _chamadas({"master_key"}) == set(CHAVE_MESTRA)
+    assert _usos({"master_key"}) == set(CHAVE_MESTRA)
 
 
 @pytest.mark.parametrize("selado", INVENTARIO, ids=lambda s: s.tabela)
