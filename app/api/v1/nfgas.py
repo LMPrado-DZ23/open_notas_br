@@ -27,6 +27,7 @@ from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
 from app.core.cota_emissao import EmissaoCota
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -216,7 +217,11 @@ async def emitir_nfgas(
     "/status-servico",
     response_model=StatusNFGasOut,
     summary="Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4)",
-    responses={502: {"description": "SOAP Fault"}, 504: {"description": "Sem resposta"}},
+    responses={
+        **RESPOSTA_SEM_PRODUCAO,
+        502: {"description": "SOAP Fault"},
+        504: {"description": "Sem resposta"},
+    },
 )
 async def status_nfgas(
     uf: str = Query(pattern=r"^[A-Z]{2}$", description="UF do emitente"),
@@ -226,7 +231,12 @@ async def status_nfgas(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> StatusNFGasOut:
     status = await v1.status(
-        MOTOR, uf=uf, ambiente=AmbienteFiscal(ambiente), db=db, transporte=transporte
+        MOTOR,
+        uf=uf,
+        ambiente=AmbienteFiscal(ambiente),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
     )
     return StatusNFGasOut(
         cstat=status.cstat,

@@ -914,6 +914,23 @@ async def test_onb_040_nao_registrado_so_depois_da_transmissao_e_a_mesma_chave_v
     assert await contar(EventoV2) == 1 and await contar(NfeEvento) == 1
 
 
+@pytest.mark.parametrize("modelo", ["cte", "mdfe"])
+async def test_onb_040_evento_listado_sem_prova_nao_libera_o_reenvio(
+    modelo, cliente, tenant_pronto, sefaz
+) -> None:
+    """O autorizador lista o cancelamento, mas o `procEvento` não prova (sem protocolo): continua incerto."""
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    sefaz.cai_no_evento = True
+    await pedir(cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR)
+    (_, retorno), *_ = sefaz.eventos
+    for protocolo in list(retorno.iter("{*}nProt")):
+        protocolo.getparent().remove(protocolo)
+    await envelhecer()
+    reconsulta = f"/v2/{modelo}/documentos/{doc['referencia']}/eventos/evento-0001/reconsultar"
+    depois = await ler(cliente, tenant_pronto, reconsulta, "post")
+    assert depois.json()["estado"] == "situacao_incerta"
+
+
 async def test_onb_031_duplicidade_do_evento_nao_e_prova(cliente, tenant_pronto, sefaz) -> None:
     """631: o cancelamento existe lá, mas sem protocolo fica incerto e o documento `cancelamento_pendente`."""
     doc = await autorizado(cliente, tenant_pronto, "cte")

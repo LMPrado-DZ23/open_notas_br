@@ -38,6 +38,7 @@ from app.core.idempotencia import travar
 from app.core.identificadores import chave_da_rota
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
 from app.core.transmissao import (
+    RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
@@ -268,7 +269,11 @@ async def transmitir_gravado(
     """Transmite o documento já gravado (commit de quem chama) e responde; compartilhado com o TM e o TA."""
     try:
         await servico.transmitir(
-            db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf, variante)
+            db,
+            documento,
+            transporte=transporte,
+            url=url,
+            circuito=servico.circuito(uf, variante, ambiente=documento.ambiente),
         )
     except CircuitoAberto as exc:
         await db.commit()
@@ -520,6 +525,7 @@ async def emitir_bpe(
     "/status",
     response_model=StatusBPeOut,
     summary="Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def status_bpe(
     uf: str = Query(min_length=2, max_length=2, description="UF do emitente"),
@@ -530,6 +536,7 @@ async def status_bpe(
 ) -> StatusBPeOut:
     # Em produção o status também exige o escopo de emissão: consulta com efeito de sondagem do autorizador.
     exigir_escopo_de_consulta(tenant, ambiente=AmbienteFiscal(ambiente))
+    exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     sigla = uf.upper()
     try:
         codigo_de(sigla)

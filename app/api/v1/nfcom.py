@@ -27,6 +27,7 @@ from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
 from app.core.cota_emissao import EmissaoCota
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -220,6 +221,7 @@ class StatusNFComOut(BaseModel):
     response_model=StatusNFComOut,
     summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
     responses={
+        **RESPOSTA_SEM_PRODUCAO,
         501: {"description": "UF sem endpoint de status publicado"},
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         504: {"description": "Autorizador sem resposta"},
@@ -232,7 +234,9 @@ async def status_nfcom(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> StatusNFComOut:
-    resultado = await v1.status(MOTOR, uf=uf, ambiente=ambiente, db=db, transporte=transporte)
+    resultado = await v1.status(
+        MOTOR, uf=uf, ambiente=ambiente, tenant=tenant, db=db, transporte=transporte
+    )
     return StatusNFComOut(
         uf=uf.upper(),
         ambiente=str(ambiente),

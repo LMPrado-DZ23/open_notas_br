@@ -352,7 +352,9 @@ async def emitir_nf3e(
             certificado=certificado,
             transporte=transporte,
             url=url,
-            chave_circuito=chave_sefaz(uf, "nf3e-autorizacao"),
+            chave_circuito=chave_sefaz(
+                uf, "nf3e-autorizacao", ambiente=codigo_amb, modelo=str(servico.MODELO)
+            ),
             ao_persistir=gravado.append,
             invoice_id=invoice_id,
         )
@@ -498,7 +500,9 @@ async def cancelar_nf3e(
             certificado=certificado,
             transporte=transporte,
             url=url,
-            chave_circuito=chave_sefaz(uf, "nf3e-evento"),
+            chave_circuito=chave_sefaz(
+                uf, "nf3e-evento", ambiente=documento.ambiente, modelo=str(servico.MODELO)
+            ),
         )
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc

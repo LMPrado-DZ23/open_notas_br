@@ -30,10 +30,13 @@ from app.api.v1.transportes_mdfe_nao_encerrados import (
     url_do_servico,
 )
 from app.contrato_v2.tipos import Estrito
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_producao_habilitada
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import dfe
@@ -132,6 +135,7 @@ class ControlesMDFeOut(BaseModel):
     "/consultar",
     response_model=ConsultaDistribuicaoOut,
     summary="Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def consultar_distribuicao(
     pedido: ConsultaDistribuicaoIn,
@@ -140,6 +144,7 @@ async def consultar_distribuicao(
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
 ) -> ConsultaDistribuicaoOut:
+    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=ambiente_fiscal(pedido.ambiente))
     url = await url_do_servico(
         sessao, uf=pedido.uf, ambiente=pedido.ambiente, servico=ServicoSefaz.MDFE_DISTRIBUICAO
     )
@@ -163,7 +168,7 @@ async def consultar_distribuicao(
     try:
         resumo = await executar(
             registro_padrao,
-            chave_sefaz(pedido.uf.upper(), "mdfe-distribuicao"),
+            chave_sefaz(pedido.uf, "mdfe-distribuicao", ambiente=pedido.ambiente, modelo="58"),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

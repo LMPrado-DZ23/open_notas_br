@@ -20,7 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.contrato_v2.tipos import Estrito
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_producao_habilitada
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -143,6 +146,7 @@ async def _url_distribuicao(db: AsyncSession, *, ambiente: str) -> str:
     "/consultar",
     response_model=ConsultaOut,
     summary="Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def consultar_dfe(
     pedido: ConsultaIn,
@@ -150,6 +154,7 @@ async def consultar_dfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ConsultaOut:
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
     try:
         alvo = PedidoDFe(ult_nsu=pedido.ult_nsu, nsu=pedido.nsu, chave=pedido.chave)
     except ConsultaDFeInvalida as exc:

@@ -274,6 +274,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -12716,6 +12719,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -14277,6 +14283,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "422": {
             "description": "Validation Error",
@@ -17750,6 +17759,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Certificado ausente ou parâmetro inválido"
           },
@@ -17853,6 +17865,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -17953,6 +17968,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -18013,6 +18031,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "422": {
             "description": "Validation Error",
@@ -18392,6 +18413,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "501": {
             "description": "UF sem endpoint de status publicado"
@@ -19071,6 +19095,9 @@
               }
             }
           },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
+          },
           "502": {
             "description": "SOAP Fault"
           },
@@ -19745,6 +19772,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "502": {
             "description": "SOAP Fault"
@@ -20430,6 +20460,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio"
           },
           "502": {
             "description": "SOAP Fault"
@@ -32468,6 +32501,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "aliquota_cbs",
@@ -32576,6 +32610,7 @@
             "description": "infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "pagamento"
@@ -32928,6 +32963,7 @@
             "default": "homologacao"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "competencia"
@@ -34995,6 +35031,7 @@
             "title": "Observacoes"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "serie",
@@ -35375,6 +35412,7 @@
             "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -38895,6 +38933,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_comprovante"
@@ -38941,6 +38980,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_desacordo"
@@ -38969,6 +39009,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "protocolo_insucesso"
@@ -38985,6 +39026,7 @@
             "description": "motivo do cancelamento, de 15 a 255 caracteres"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -39000,6 +39042,7 @@
             "title": "Justificativa"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -39230,6 +39273,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -40750,6 +40794,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -41131,6 +41176,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "data_hora",
@@ -41259,6 +41305,7 @@
             "description": "CPF com 11 dígitos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -41395,6 +41442,7 @@
             "description": "opcional; escolhe entre o MDF-e recebido em homologação e em produção quando o tenant recebeu a mesma chave nos dois"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConfirmacaoServicoMDFeIn"
       },
@@ -41445,6 +41493,7 @@
             "description": "consNSU: um NSU específico (lacuna); omitido, distNSU a partir do controle"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "uf"
@@ -41599,6 +41648,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConsultaIn"
       },
@@ -41724,6 +41774,7 @@
             "title": "Recibo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "recibo"
@@ -41820,6 +41871,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -42543,6 +42595,7 @@
             "title": "Limite Requisicoes Por Minuto"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ConsumidorAjusteIn",
         "description": "Ajuste de plataforma: suspender/reativar e definir a cota. Campo ausente não muda; `null` na cota volta ao\npadrão da configuração. Suspender desliga a credencial do consumidor **e** as chaves dos tenants dele."
@@ -42582,6 +42635,7 @@
             "title": "Escopos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "slug",
@@ -43356,6 +43410,7 @@
             "title": "Item"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -43399,6 +43454,7 @@
             "title": "Itens"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cep_destino",
@@ -43649,6 +43705,7 @@
             "title": "Dias Validade"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -43787,6 +43844,7 @@
             "default": "1"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge"
@@ -43835,6 +43893,7 @@
             "description": "vCredCBS, até 2 casas"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero_item",
@@ -45130,6 +45189,7 @@
             "title": "Fim"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "documentos",
@@ -45161,6 +45221,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "observacao"
@@ -45202,6 +45263,7 @@
             "default": []
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge",
@@ -45269,6 +45331,7 @@
             "title": "Codigo Beneficio"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "valor",
@@ -45607,6 +45670,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -47549,6 +47613,7 @@
             "description": "chave de acesso da NF-e (44 posições)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_descarga_ibge",
@@ -48386,6 +48451,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "DocumentoReferenciadoIn"
       },
@@ -49842,6 +49908,7 @@
             "title": "Regime Ibscbs"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj",
@@ -50311,6 +50378,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj_raiz",
@@ -50377,6 +50445,7 @@
             "description": "data do encerramento; omitida, vale o dia corrente em Brasília"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge"
@@ -51330,6 +51399,7 @@
             "title": "Cep"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -51705,6 +51775,7 @@
             "title": "Pais"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -51979,6 +52050,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -52292,6 +52364,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj"
@@ -53003,6 +53076,7 @@
             "description": "Campos exigidos pelo tipo. `xDesc` é gerado pelo catálogo."
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo"
@@ -53625,6 +53699,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -54165,6 +54240,7 @@
             "default": true
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "inicio",
@@ -55181,6 +55257,7 @@
             "title": "Dh Viagem"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -55337,6 +55414,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "guias"
@@ -56414,6 +56492,7 @@
             "title": "Rntrc"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -57435,6 +57514,7 @@
             "title": "Valor"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -57845,6 +57925,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -58158,6 +58239,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -58344,6 +58426,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -58971,6 +59054,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -60193,6 +60277,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo",
@@ -60286,6 +60371,7 @@
             "title": "Grupo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "grupo"
@@ -61858,6 +61944,7 @@
             "title": "Documentos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_carregamento_ibge",
@@ -62412,6 +62499,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "data_hora_tentativa",
@@ -63488,6 +63576,7 @@
             "default": "homologacao"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "uf",
@@ -64521,6 +64610,7 @@
             "default": 1
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "peso_kg",
@@ -64687,6 +64777,7 @@
             "default": "0"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "descricao",
@@ -65141,6 +65232,7 @@
             "description": "base alternativa ao total do item"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "quantidade",
@@ -66268,6 +66360,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge",
@@ -66786,6 +66879,7 @@
             "description": "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "serie",
@@ -67009,6 +67103,7 @@
             "default": "1"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
@@ -67307,6 +67402,7 @@
             "default": "2"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tipo"
@@ -68198,6 +68294,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "ModalRodoviarioOSIn"
       },
@@ -68363,6 +68460,7 @@
             "title": "Nome"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "codigo_ibge",
@@ -71566,6 +71664,7 @@
             "description": "infPag, de 1 a n"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "quantidade_viagens",
@@ -71821,6 +71920,7 @@
             "title": "Ie"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -72944,6 +73044,7 @@
             "deprecated": true
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "emitente",
@@ -73087,6 +73188,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "emitente",
@@ -74199,6 +74301,7 @@
             "description": "até 6 casas decimais"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "latitude",
@@ -74357,6 +74460,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "anexo",
@@ -75212,6 +75316,7 @@
             "title": "Modelos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "modelos"
@@ -77330,6 +77435,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "registro"
@@ -77545,6 +77651,7 @@
             "title": "Motivo"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cstat"
@@ -78078,6 +78185,7 @@
             "title": "Escopos"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "RotacionarChaveIn",
         "description": "Parâmetros opcionais da rotação. Sem corpo, o comportamento antigo é preservado.\n\n`escopos`: `leitura` (GET/HEAD/OPTIONS) e `emissao` (escritas). Omitir = sem restrição — é o que\nmantém compatibilidade com quem já usa a chave para tudo. ONB-074 acrescenta três: `eventos` (pede\neventos do `/v2` sem poder emitir), `recebidos` (manifestação e distribuição de DF-e sem poder emitir) e\n`producao` (exigido, junto com a produção habilitada do tenant, para `ambiente=producao`)."
@@ -80311,6 +80419,7 @@
             "title": "Webhook Url"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "slug",
@@ -80637,6 +80746,7 @@
             "title": "Codigo Tributacao Nacional"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "municipio_ibge"
@@ -81142,6 +81252,7 @@
             "title": "Email"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "nome",
@@ -83327,6 +83438,7 @@
             "title": "Csll"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "TributosFederaisIn"
       },
@@ -84754,6 +84866,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "consumidor",
@@ -85095,6 +85208,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "url"
@@ -85166,6 +85280,7 @@
             "description": "Descrição do motivo (15 a 255 caracteres, exigido pelo schema)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "c_motivo",
@@ -85295,6 +85410,7 @@
             "description": "15 a 255 caracteres (MOC 7.0 §4.9.1) — vai inteira para a SEFAZ"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -85311,6 +85427,7 @@
             "description": "15 a 1000 caracteres (MOC 7.0 §4.10.1)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "correcao"
@@ -85408,6 +85525,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "justificativa"
@@ -85439,6 +85557,7 @@
             "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "correcoes"
@@ -85546,6 +85665,7 @@
             "description": "alíquota em PERCENTUAL: 18 significa 18%"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tributo",
@@ -85640,6 +85760,7 @@
             "description": "alíquota em PERCENTUAL: 18 = 18%"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "tributo",
@@ -85668,6 +85789,7 @@
             "description": "alíquotas informadas pelo chamador: o motor não define alíquota"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "itens",
@@ -86667,6 +86789,7 @@
             "title": "Uf"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "placa"
@@ -86731,6 +86854,7 @@
             "default": "CENTRO"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "cnpj",
@@ -86891,6 +87015,7 @@
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "logradouro",
@@ -87271,6 +87396,7 @@
             "default": false
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "valor_servico"

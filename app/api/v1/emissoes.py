@@ -430,6 +430,7 @@ async def _transmitir(
             # municipal, a chave passa a ser por município e a queda de uma prefeitura
             # não para as outras.
             uf=UF_NACIONAL,
+            ambiente=dados.ambiente,
             acao=lambda: emissao_service.emitir(
                 db,
                 tenant,
@@ -791,6 +792,7 @@ async def cancelar_emissao(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_CANCELAMENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: cancelamento_service.cancelar(
                 db,
                 tenant,
@@ -933,6 +935,7 @@ async def registrar_evento(
             registro_padrao,
             uf=UF_NACIONAL,
             operacao=OPERACAO_EVENTO,
+            ambiente=invoice.ambiente,
             acao=lambda: eventos_service.registrar(
                 db,
                 tenant,

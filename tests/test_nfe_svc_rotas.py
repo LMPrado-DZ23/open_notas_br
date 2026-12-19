@@ -200,8 +200,16 @@ class TestEmissaoNaSvc:
             _url_svc(svc, "2", "NFeStatusServicoSVC"),
             _url_svc(svc, "2", "NFeAutorizacaoSVC"),
         ]
-        assert registro_padrao.obter(chave_sefaz(svc, "autorizacao"))._falhas == 1
-        assert registro_padrao.obter(chave_sefaz(uf, "autorizacao"))._falhas == 0
+        assert (
+            registro_padrao.obter(
+                chave_sefaz(svc, "autorizacao", ambiente="2", modelo="55")
+            )._falhas
+            == 1
+        )
+        assert (
+            registro_padrao.obter(chave_sefaz(uf, "autorizacao", ambiente="2", modelo="55"))._falhas
+            == 0
+        )
 
     @pytest.mark.parametrize(
         ("uf", "municipio", "ambiente", "tp_emis", "svc"),
@@ -283,9 +291,12 @@ class TestConsultaNaSvc:
         assert resposta.json()["autorizada"] is True
         assert sefaz.enviados == [("consulta", _url_svc(svc, "2", "NFeConsultaProtocoloSVC"))]
         assert _url_normal(uf, "2", "consulta") not in sefaz.urls()
-        assert registro_padrao.obter(chave_sefaz(svc, "consulta"))._falhas == 0
+        assert (
+            registro_padrao.obter(chave_sefaz(svc, "consulta", ambiente="2", modelo="55"))._falhas
+            == 0
+        )
         # o circuito da UF nem foi criado para esta consulta
-        assert chave_sefaz(uf, "consulta") not in _circuitos()
+        assert chave_sefaz(uf, "consulta", ambiente="2", modelo="55") not in _circuitos()
 
     @pytest.mark.parametrize("uf", sorted(CASOS))
     async def test_reconciliacao_na_svc_que_autoriza_grava_o_protocolo(
@@ -349,7 +360,10 @@ class TestConsultaNaSvc:
         )
         assert consulta.status_code == 200
         assert sefaz.enviados == [("consulta", _url_normal("GO", "2", "consulta"))]
-        assert registro_padrao.obter(chave_sefaz("GO", "consulta"))._falhas == 0
+        assert (
+            registro_padrao.obter(chave_sefaz("GO", "consulta", ambiente="2", modelo="55"))._falhas
+            == 0
+        )
 
     async def test_sem_linha_da_svc_a_consulta_e_501_dizendo_que_e_da_svc(
         self, cliente, tenant_pronto, catalogo, sefaz, sessao_db
@@ -394,8 +408,8 @@ class TestCancelamentoNaSvc:
         assert resposta.json()["tipo_evento"] == "110111"
         assert sefaz.enviados == [("evento", _url_svc(svc, "2", "NFeRecepcaoEventoSVC"))]
         assert _url_normal(uf, "2", "evento") not in sefaz.urls()
-        assert chave_sefaz(svc, "evento") in _circuitos()
-        assert chave_sefaz(uf, "evento") not in _circuitos()
+        assert chave_sefaz(svc, "evento", ambiente="2", modelo="55") in _circuitos()
+        assert chave_sefaz(uf, "evento", ambiente="2", modelo="55") not in _circuitos()
 
     @pytest.mark.parametrize("uf", sorted(CASOS))
     async def test_573_da_svc_e_provado_pela_consulta_na_propria_svc(
@@ -466,7 +480,7 @@ class TestCancelamentoNaSvc:
 
         assert resposta.status_code == 200, resposta.text
         assert sefaz.enviados == [("evento", _url_normal(uf, "2", "evento"))]
-        assert chave_sefaz(uf, "evento") in _circuitos()
+        assert chave_sefaz(uf, "evento", ambiente="2", modelo="55") in _circuitos()
 
     async def test_nfe_normal_cancela_no_autorizador_normal(
         self, cliente, tenant_pronto, catalogo, sefaz

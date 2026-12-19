@@ -18,9 +18,10 @@ Três travas, para que um lote futuro não reabra o buraco:
 3. **Tarefas do worker** (`test_toda_tarefa_do_worker_esta_classificada`): cada função registrada no `arq` está
    classificada, e a que transmite chega ao serviço que tem a trava.
 
-Consultas que não gravam efeito fiscal (situação, status, recibo, distribuição DF-e, reconciliação) seguem a regra
-que a NFS-e já tinha: não passam pela habilitação do modelo. Consultar não emite, não cancela nem queima número; a
-consulta de produção exige o escopo de emissão (`exigir_escopo_de_consulta`: NF-e, NFC-e e as consultas ABRASF).
+Consultas sem efeito fiscal de um documento (situação, recibo, reconciliação) não passam pela habilitação do modelo:
+consultar não emite, não cancela nem queima número; a de produção exige o escopo de emissão
+(`exigir_escopo_de_consulta`). A que não parte de documento do tenant (status do serviço, distribuição DF-e, MDF-e não
+encerrados) passa pela habilitação e pelo escopo `producao`, como no `/v2` (`tests/test_consulta_producao.py`).
 """
 
 from __future__ import annotations
@@ -174,8 +175,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
 SEM_EFEITO_FISCAL: dict[str, str] = {
-    "nfe_emissao.status_nfe": "status do serviço: consulta",
-    "dce.status_dce": "status do serviço: consulta (produção exige escopo de emissão)",
+    "nfe_emissao.status_nfe": "status do serviço: consulta (produção: habilitação e escopo)",
+    "dce.status_dce": "status do serviço: consulta (produção: habilitação e escopo)",
     "dce.consultar_dce": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
     "v2.dce.reconsultar": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
     "v2.dce.reconsultar_evento": "consulta a chave e grava o evento com prova; nunca reenvia",
@@ -187,11 +188,11 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "v2.nf3e.reconsultar_nf3e": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
     "v2.nf3e.reconsultar_evento_nf3e": "consulta a chave e grava o evento com prova; nunca reenvia",
     "nfe_recibo.consultar_recibo": "recibo do lote: consulta",
-    "nfe_dfe.consultar_dfe": "distribuição DF-e: leitura do que já existe no AN",
-    "transportes_consulta.consultar_por_chave": "situação de CT-e/MDF-e: consulta",
-    "transportes_status.consultar_status_transporte": "status do serviço: consulta",
-    "transportes_mdfe_nao_encerrados.consultar_nao_encerrados": "consulta de MDF-e não encerrados",
-    "transportes_mdfe_dfe.consultar_distribuicao": "distribuição DF-e do MDF-e: leitura",
+    "nfe_dfe.consultar_dfe": "distribuição DF-e: leitura do que já existe no AN (produção: habilitação e escopo)",
+    "transportes_consulta.consultar_por_chave": "situação de CT-e/MDF-e: consulta (produção exige escopo de emissão)",
+    "transportes_status.consultar_status_transporte": "status do serviço: consulta (produção: habilitação e escopo)",
+    "transportes_mdfe_nao_encerrados.consultar_nao_encerrados": "consulta de MDF-e não encerrados (produção: habilitação e escopo)",
+    "transportes_mdfe_dfe.consultar_distribuicao": "distribuição DF-e do MDF-e: leitura (produção: habilitação e escopo)",
     "emissoes.reconciliar_emissao": "NFS-e: consulta pelo id da DPS (a régua de origem desta decisão)",
     "nfse_lotes_rps.consultar_lote": (
         "ConsultarLoteRps/ConsultarNfsePorRps do lote já enviado (que passou pela trava): grava as notas que o "
@@ -219,7 +220,7 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "lotes.ver_webhook": "leitura local",
     "lotes.confirmar_rotacao_webhook": "configuração de webhook do tenant",
     "lotes.listar_entregas": "leitura local",
-    "bpe.status_bpe": "status do serviço do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
+    "bpe.status_bpe": "status do serviço do BP-e: consulta (produção: habilitação e escopo)",
     "bpe.consultar_bpe": "situação do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
     "bpe_variantes.consultar": "situação do BP-e TM/TA: consulta (produção exige escopo de emissão)",
     "v2.bpe.reconsultar": "consulta a situação do BP-e v2 gravado (produção exige escopo de emissão)",
@@ -244,7 +245,10 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
                 f"{slug}.consultar_{slug}",
                 "consulta a chave e grava o veredito local (escopo de transmissão)",
             ),
-            (f"{slug}.status_{slug}", "status do serviço: consulta"),
+            (
+                f"{slug}.status_{slug}",
+                "status do serviço: consulta (produção: habilitação e escopo)",
+            ),
             (f"v2.{slug}.reconsultar", "consulta a situação do documento v2 gravado"),
             (f"v2.{slug}.status_servico", "status do serviço: consulta"),
         )

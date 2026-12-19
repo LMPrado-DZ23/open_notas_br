@@ -133,8 +133,11 @@ def _producao_da_nfse(tenant: Tenant, config: TenantFiscalConfig | None) -> Item
             "sem a configuração fiscal do município em produção não há rota para conferir: "
             "PUT /v1/me/config-fiscal",
         )
-    municipal = _rota_da_nfse(config).rota == "municipal"
-    modelo = MODELO_NFSE_MUNICIPAL if municipal else MODELO_NFSE_NACIONAL
+    decisao = _rota_da_nfse(config)
+    if decisao.rota == "indefinida":
+        # Sem rota não há modelo cuja habilitação conferir.
+        return _item("ambiente", "falta", f"{decisao.motivo}: {decisao.pendencia}")
+    modelo = MODELO_NFSE_MUNICIPAL if decisao.rota == "municipal" else MODELO_NFSE_NACIONAL
     try:
         exigir_producao_habilitada(tenant, modelo=modelo, ambiente=config.ambiente)
     except ErroDeCliente as exc:

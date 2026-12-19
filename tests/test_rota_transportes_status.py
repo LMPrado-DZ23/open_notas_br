@@ -14,9 +14,12 @@ from types import SimpleNamespace
 import pytest
 from app.api.v1 import transportes_status as rota
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
+from app.nfse import injecao
 from fastapi import HTTPException
 
-TENANT = SimpleNamespace(id=uuid.uuid4())
+TENANT = SimpleNamespace(
+    id=uuid.uuid4(), producao_modelos=["cte", "mdfe"], api_key_escopos=["producao"]
+)
 CONF = SimpleNamespace()
 
 
@@ -53,7 +56,7 @@ def _preparar(monkeypatch, *, url="https://autorizador/x", tem_certificado=True,
     monkeypatch.setattr(rota.certificados, "ativo", ativo)
     monkeypatch.setattr(rota.certificados, "abrir_para_uso", abrir)
 
-    async def circuito(registro, *, uf, operacao, acao):
+    async def circuito(registro, *, uf, operacao, ambiente, modelo, acao):
         if erro is not None:
             raise erro
         return await acao()
@@ -123,20 +126,25 @@ class TestCaminhoFeliz:
             "motivo": "Servico em operacao",
         }
 
-    async def test_circuito_recebe_uf_maiuscula(self, monkeypatch) -> None:
-        """Circuito escopado por UF: GO não pode consumir timeout de SP."""
-        visto: dict = {}
+    @pytest.mark.parametrize(("documento", "modelo"), [("cte", "57"), ("mdfe", "58")])
+    @pytest.mark.parametrize(("tp_amb", "nome"), [("1", "producao"), ("2", "homologacao")])
+    async def test_circuito_e_o_do_endereco_consultado(
+        self, monkeypatch, documento, modelo, tp_amb, nome
+    ) -> None:
+        """GO não consome timeout de SP, nem a homologação o da produção, nem o CT-e o do MDF-e."""
+        visto: list[str] = []
 
-        async def circuito(registro, *, uf, operacao, acao):
-            visto.update({"uf": uf, "operacao": operacao})
+        async def executar(registro, chave, acao):
+            visto.append(chave)
             return RespostaFalsa()
 
         sessao = _preparar(monkeypatch)
-        monkeypatch.setattr(rota, "executar_com_circuito", circuito)
+        monkeypatch.setattr(rota, "executar_com_circuito", injecao.executar_com_circuito)
+        monkeypatch.setattr(injecao, "executar", executar)
 
-        await rota.consultar_status_transporte(TENANT, sessao, CONF, "cte", "go", "2")
+        await rota.consultar_status_transporte(TENANT, sessao, CONF, documento, "go", tp_amb)
 
-        assert visto == {"uf": "GO", "operacao": "consulta_status"}
+        assert visto == [f"sefaz:GO:{nome}:{modelo}:consulta_status"]
 
 
 class TestCuf:

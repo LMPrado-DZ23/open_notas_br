@@ -362,7 +362,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         TipoDocumento.NFCE.value,
         "NFC-e",
         ServicoSefaz.NFE_AUTORIZACAO,
-        "nfce-autorizacao",
+        "autorizacao",
         _enviar_nfe,
         _interpretar_nfe,
     ),

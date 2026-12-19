@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 
 from tests import nfcom_comum as c
 from tests.idempotencia_comum import com_chave
+from tests.nfe_comum import habilitar_producao
 
 
 @pytest.fixture(autouse=True)
@@ -210,7 +211,7 @@ async def test_ponto_10_consulta_pelo_v1_grava_trilha_como_o_v2_e_o_cancelamento
 
 
 async def test_ponto_12_status_do_servico_pelo_registro_e_pelo_xsd(
-    cliente, tenant, transporte_falso
+    cliente, tenant, transporte_falso, sessao_db
 ) -> None:
     """MOC NFCom 1.00a §4.4: NFComStatusServico/nfcomStatusServicoNF, consStatServNFCom sem compactação."""
     from app.nfcom.status import montar
@@ -239,6 +240,7 @@ async def test_ponto_12_status_do_servico_pelo_registro_e_pelo_xsd(
     assert b"NFComDadosMsg" in enviados[0]["corpo"]
     assert erros_xsd(montar(tp_amb="2"), "nfcom-1.00/consStatServNFCom_v1.00.xsd") == []
 
+    await habilitar_producao(sessao_db, tenant["id"], "nfcom")
     sem_endpoint = await cliente.get(
         "/v1/nfcom/status-servico?uf=SP&ambiente=producao", headers=tenant["cabecalho"]
     )

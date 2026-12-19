@@ -328,9 +328,11 @@ async def _url(
     return url
 
 
-def _circuito(ambiente: str, uf: str, operacao: str) -> str:
+def _circuito(ambiente: str, uf: str, operacao: str, modelo: str) -> str:
     # A simulação não pode abrir (nem fechar) o circuito da SEFAZ real da UF.
-    return f"simulador:{operacao}" if ambiente == "simulacao" else chave_sefaz(uf, operacao)
+    if ambiente == "simulacao":
+        return f"simulador:{operacao}"
+    return chave_sefaz(uf, operacao, ambiente=ambiente, modelo=modelo)
 
 
 async def buscar_registro(
@@ -722,7 +724,7 @@ async def emitir_documento(
         )
 
     convertido_tipo = TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE
-    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao")
+    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao", str(cfg.codigo))
     # ONB-060: o circuito que abre ou fecha durante esta chamada vira aviso `servico.degradado`.
     circuito_antes = str(registro_padrao.obter(chave_circuito).estado)
 
@@ -1271,7 +1273,7 @@ async def pedir_evento(
     try:
         resultado = await executar(
             registro_padrao,
-            _circuito(registro.ambiente, uf, "evento"),
+            _circuito(registro.ambiente, uf, "evento", str(cfg.codigo)),
             lambda: evento_servico.registrar(
                 db,
                 tenant_id=tenant.id,

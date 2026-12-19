@@ -149,7 +149,7 @@ def _circuito(ambiente: str, uf: str, operacao: str) -> str:
     return (
         f"simulador:nf3e-{operacao}"
         if ambiente == "simulacao"
-        else chave_sefaz(uf, f"nf3e-{operacao}")
+        else chave_sefaz(uf, f"nf3e-{operacao}", ambiente=ambiente, modelo=str(servico.MODELO))
     )
 
 

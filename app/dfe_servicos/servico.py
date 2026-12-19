@@ -276,8 +276,8 @@ def uf_do_documento(documento: FiscalDocument) -> str:
     return sigla_de((documento.chave or "")[:2])
 
 
-def circuito(perfil: Perfil, uf: str) -> str:
-    return chave_sefaz(uf, perfil.slug)
+def circuito(perfil: Perfil, uf: str, *, ambiente: AmbienteFiscal | str) -> str:
+    return chave_sefaz(uf, perfil.slug, ambiente=ambiente, modelo=perfil.modelo)
 
 
 async def transmitir(
@@ -997,7 +997,12 @@ async def enviar_evento(
 
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf_do_documento(documento), f"{perfil.slug}-evento"),
+            chave_sefaz(
+                uf_do_documento(documento),
+                f"{perfil.slug}-evento",
+                ambiente=ambiente,
+                modelo=perfil.modelo,
+            ),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

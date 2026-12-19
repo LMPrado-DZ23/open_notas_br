@@ -1,6 +1,6 @@
 """Registro de circuitos por serviço e execução protegida (genérico, não só NFS-e).
 
-Um circuito por **chave** (`sefaz:52:autorizacao`, `municipio:5200258:emitir`). Circuito
+Um circuito por **chave** (`sefaz:GO:producao:55:autorizacao`, `municipio:5200258:producao:emitir`). Circuito
 global seria errado: a SEFAZ de GO cair não pode parar a emissão municipal de São Paulo.
 
 `executar` classifica a exceção antes de contar: só falha transitória abre o circuito.
@@ -14,7 +14,9 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
+from app.core.ambiente import ambiente_fiscal
 from app.core.circuit import CircuitBreaker, CircuitoAberto
+from app.db.models.enums import AmbienteFiscal
 
 T = TypeVar("T")
 
@@ -71,12 +73,24 @@ class RegistroCircuitos:
 registro_padrao = RegistroCircuitos()
 
 
-def chave_sefaz(uf: str, servico: str) -> str:
-    return f"sefaz:{uf.upper()}:{servico}"
+#: Modelo cujos serviços comuns têm o endereço de outro: consulta, status e eventos do CT-e OS (67) são os do CT-e
+#: (57) em todo autorizador de `data/endpoints_cte_oficial.json`. A recepção, que é própria, tem outro `servico`.
+_ENDERECO_DO_MODELO = {"67": "57"}
 
 
-def chave_municipio(codigo_ibge: str, operacao: str) -> str:
-    return f"municipio:{codigo_ibge}:{operacao}"
+def _nome_do_ambiente(ambiente: AmbienteFiscal | str) -> str:
+    """O nome (`producao`), venha o nome ou o `tpAmb`: as duas formas são o mesmo circuito. Outro valor é erro."""
+    return ambiente_fiscal(ambiente) if ambiente in ("1", "2") else AmbienteFiscal(ambiente)
+
+
+def chave_sefaz(uf: str, servico: str, *, ambiente: AmbienteFiscal | str, modelo: str) -> str:
+    """Circuito de um endereço: homologação e produção, e cada modelo, são servidores diferentes na mesma UF."""
+    endereco = _ENDERECO_DO_MODELO.get(modelo, modelo)
+    return f"sefaz:{uf.upper()}:{_nome_do_ambiente(ambiente)}:{endereco}:{servico}"
+
+
+def chave_municipio(codigo_ibge: str, operacao: str, *, ambiente: AmbienteFiscal | str) -> str:
+    return f"municipio:{codigo_ibge}:{_nome_do_ambiente(ambiente)}:{operacao}"
 
 
 async def executar[T](

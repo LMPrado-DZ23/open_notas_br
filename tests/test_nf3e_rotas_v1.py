@@ -329,7 +329,9 @@ class TestEmissao:
     ) -> None:
         from app.core.resiliencia import chave_sefaz
 
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-autorizacao", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         resposta = await _emitir(cliente, emissor)
@@ -885,7 +887,9 @@ class TestCancelamento:
         from app.core.resiliencia import chave_sefaz
 
         chave = await _autorizada(cliente, emissor)
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-evento"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         resposta = await self._cancelar(cliente, emissor, chave)

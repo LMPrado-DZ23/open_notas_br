@@ -263,7 +263,9 @@ def montar_router(
 
     def _circuito(registro: DocumentoV2, uf: str, operacao: str) -> str:
         # A simulação não abre (nem fecha) o circuito do autorizador real da UF.
-        return f"simulador:{operacao}" if _simulacao(registro) else servico.circuito(uf, variante)
+        if _simulacao(registro):
+            return f"simulador:{operacao}"
+        return servico.circuito(uf, variante, ambiente=registro.ambiente)
 
     # ----------------------------------------------------------------------------------- emissão
 

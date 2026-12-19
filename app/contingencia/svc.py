@@ -38,7 +38,7 @@ NA_SVC = {
 
 @dataclass(frozen=True, slots=True)
 class DestinoSvc:
-    """Endereço na SVC e o nome dela, que também é a chave do circuito (`chave_sefaz(svc, ...)`)."""
+    """Endereço na SVC e o nome dela, que também é a chave do circuito (`chave_sefaz`)."""
 
     url: str
     svc: str

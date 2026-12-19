@@ -213,7 +213,7 @@ async def _registrar(
     documento = await _documento(
         db, tenant_id=tenant.id, chave=chave, tipo_documento=tipo_documento
     )
-    documento_id = documento.id
+    documento_id, ambiente = documento.id, documento.ambiente
     exigir_producao_habilitada(
         tenant,
         modelo=SLUG_NFCE if modelo == MODELO_NFCE else SLUG_NFE,
@@ -272,7 +272,7 @@ async def _registrar(
     try:
         resultado = await executar(
             registro_padrao,
-            chave_sefaz(circuito, "evento"),
+            chave_sefaz(circuito, "evento", ambiente=ambiente, modelo=modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

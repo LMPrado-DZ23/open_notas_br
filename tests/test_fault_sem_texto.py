@@ -17,6 +17,7 @@ from app.api.v1 import nfe_consulta
 from app.core import servicos_soap
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.logging import FormatadorJSON
+from app.db.models.enums import AmbienteFiscal
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo
 
 from tests.test_nfe_transporte import TransporteFalso
@@ -137,6 +138,8 @@ async def _erro_do_recibo() -> ErroDeCliente:
     with pytest.raises(ErroDeCliente) as levantado:
         await nfe_consulta._protegido(
             uf_circuito="GO",
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            modelo="55",
             transporte=TransporteFalso(FAULT_COM_CPF),
             chamada=lambda: ClienteSefaz(TransporteFalso(FAULT_COM_CPF)).chamar(
                 url="https://homologacao.sefaz.invalida/nfe/ret",

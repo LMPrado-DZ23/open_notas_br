@@ -163,7 +163,7 @@ async def inutilizar_numeracao(
     try:
         registro = await executar(
             registro_padrao,
-            chave_sefaz(pedido.uf.upper(), "inutilizacao"),
+            chave_sefaz(pedido.uf, "inutilizacao", ambiente=ambiente, modelo=pedido.modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

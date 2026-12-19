@@ -33,17 +33,25 @@ class TestExecucao:
         async def ok() -> str:
             return "autorizada"
 
-        assert await executar(r, chave_sefaz("GO", "autorizacao"), ok) == "autorizada"
-        assert r.obter(chave_sefaz("GO", "autorizacao")).estado is Estado.FECHADO
+        assert (
+            await executar(r, chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55"), ok)
+            == "autorizada"
+        )
+        assert (
+            r.obter(chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")).estado
+            is Estado.FECHADO
+        )
 
     async def test_falha_transitoria_propaga(self) -> None:
         r = registro()
         with pytest.raises(ConnectionError):
-            await executar(r, chave_sefaz("GO", "autorizacao"), falha_transitoria)
+            await executar(
+                r, chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55"), falha_transitoria
+            )
 
     async def test_abre_apos_o_limite(self) -> None:
         r = registro(limite=2)
-        chave = chave_sefaz("GO", "autorizacao")
+        chave = chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")
         for _ in range(2):
             with pytest.raises(ConnectionError):
                 await executar(r, chave, falha_transitoria)
@@ -51,7 +59,7 @@ class TestExecucao:
 
     async def test_aberto_nao_chama_o_servico(self) -> None:
         r = registro(limite=1)
-        chave = chave_sefaz("GO", "autorizacao")
+        chave = chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")
         with pytest.raises(ConnectionError):
             await executar(r, chave, falha_transitoria)
 
@@ -69,7 +77,7 @@ class TestExecucao:
 
     async def test_rejeicao_fiscal_nao_abre(self) -> None:
         r = registro(limite=1)
-        chave = chave_sefaz("GO", "autorizacao")
+        chave = chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")
         for _ in range(3):
             with pytest.raises(ValueError):
                 await executar(r, chave, rejeicao_fiscal)
@@ -83,15 +91,17 @@ class TestExecucao:
             raise TimeoutError
 
         with pytest.raises(asyncio.TimeoutError):
-            await executar(r, chave_sefaz("GO", "status"), estoura)
-        assert r.obter(chave_sefaz("GO", "status")).estado is Estado.ABERTO
+            await executar(r, chave_sefaz("GO", "status", ambiente="2", modelo="55"), estoura)
+        assert (
+            r.obter(chave_sefaz("GO", "status", ambiente="2", modelo="55")).estado is Estado.ABERTO
+        )
 
 
 class TestIsolamento:
     async def test_ufs_diferentes_nao_se_afetam(self) -> None:
         r = registro(limite=1)
-        go = chave_sefaz("GO", "autorizacao")
-        sp = chave_sefaz("SP", "autorizacao")
+        go = chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")
+        sp = chave_sefaz("SP", "autorizacao", ambiente="2", modelo="55")
 
         with pytest.raises(ConnectionError):
             await executar(r, go, falha_transitoria)
@@ -101,23 +111,27 @@ class TestIsolamento:
     async def test_municipios_diferentes_nao_se_afetam(self) -> None:
         r = registro(limite=1)
         with pytest.raises(ConnectionError):
-            await executar(r, chave_municipio("5200258", "emitir"), falha_transitoria)
-        assert r.obter(chave_municipio("3550308", "emitir")).estado is Estado.FECHADO
+            await executar(r, chave_municipio("5200258", "emitir", ambiente="2"), falha_transitoria)
+        assert r.obter(chave_municipio("3550308", "emitir", ambiente="2")).estado is Estado.FECHADO
 
     async def test_sefaz_e_municipio_sao_circuitos_distintos(self) -> None:
         r = registro(limite=1)
         with pytest.raises(ConnectionError):
-            await executar(r, chave_sefaz("GO", "autorizacao"), falha_transitoria)
-        assert r.obter(chave_municipio("5200258", "emitir")).estado is Estado.FECHADO
+            await executar(
+                r, chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55"), falha_transitoria
+            )
+        assert r.obter(chave_municipio("5200258", "emitir", ambiente="2")).estado is Estado.FECHADO
 
 
 class TestObservabilidade:
     async def test_estados_para_metrica(self) -> None:
         r = registro(limite=1)
         with pytest.raises(ConnectionError):
-            await executar(r, chave_sefaz("GO", "autorizacao"), falha_transitoria)
+            await executar(
+                r, chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55"), falha_transitoria
+            )
         estados = r.estados()
-        assert estados[chave_sefaz("GO", "autorizacao")] == Estado.ABERTO
+        assert estados[chave_sefaz("GO", "autorizacao", ambiente="2", modelo="55")] == Estado.ABERTO
 
     def test_resetar_por_chave(self) -> None:
         r = registro()
@@ -139,7 +153,7 @@ class TestRegistroPadrao:
         from app.nfse.resiliencia import registro_padrao
 
         registro_padrao.resetar()
-        chave = chave_sefaz("MT", "autorizacao")
+        chave = chave_sefaz("MT", "autorizacao", ambiente="2", modelo="55")
         with pytest.raises(ConnectionError):
             await executar(registro_padrao, chave, falha_transitoria)
         if registro_padrao.obter(chave).limite_falhas == 1:

@@ -226,7 +226,9 @@ def _url(registro: DocumentoV2, servico_ws: str) -> str:
 
 def _circuito(registro: DocumentoV2) -> str:
     # A simulação não abre (nem fecha) o circuito do autorizador real.
-    return "simulador:dce" if _simulacao(registro) else servico.CIRCUITO
+    if _simulacao(registro):
+        return "simulador:dce"
+    return servico.circuito_nacional("dce", ambiente=registro.ambiente)
 
 
 # ----------------------------------------------------------------------------------- emissão
@@ -788,7 +790,9 @@ async def pedir_evento(
 
 
 def _circuito_evento(registro: DocumentoV2) -> str:
-    return "simulador:dce-evento" if _simulacao(registro) else servico.CIRCUITO_EVENTO
+    if _simulacao(registro):
+        return "simulador:dce-evento"
+    return servico.circuito_nacional("dce-evento", ambiente=registro.ambiente)
 
 
 async def _marcar_registrado(

@@ -273,8 +273,8 @@ def uf_do_documento(documento: FiscalDocument) -> str:
     return sigla_de((documento.chave or "")[:2])
 
 
-def circuito(uf: str, variante: Variante = COMUM) -> str:
-    return chave_sefaz(uf, variante.slug)
+def circuito(uf: str, variante: Variante = COMUM, *, ambiente: AmbienteFiscal | str) -> str:
+    return chave_sefaz(uf, variante.slug, ambiente=ambiente, modelo=MODELO)
 
 
 def _ambiente(documento: FiscalDocument) -> str:
@@ -622,7 +622,7 @@ async def status_servico(
     """`BPeStatusServico` (§4.3), pelo circuito do autorizador da UF."""
     return await executar(
         registro_padrao,
-        chave_sefaz(uf, "bpe-status"),
+        chave_sefaz(uf, "bpe-status", ambiente=tp_amb, modelo=MODELO),
         lambda: consulta.status(transporte, url=url, tp_amb=tp_amb),
         erros_transitorios=(ErroTransporte,),
     )
@@ -857,7 +857,7 @@ async def registrar_evento(
     async def enviar() -> tuple[evento.ResultadoEvento, bytes | None]:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf_do_documento(documento), "bpe-evento"),
+            chave_sefaz(uf_do_documento(documento), "bpe-evento", ambiente=ambiente, modelo=MODELO),
             lambda: evento.enviar(transporte, url=url, evento_assinado=assinado),
             erros_transitorios=(ErroTransporte,),
         )

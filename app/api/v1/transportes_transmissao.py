@@ -525,7 +525,9 @@ async def _fluxo(
     try:
         resposta = await executar(
             registro_padrao,
-            f"simulador:{perfil.tipo}" if simulado else chave_sefaz(svc or uf.upper(), perfil.tipo),
+            f"simulador:{perfil.tipo}"
+            if simulado
+            else chave_sefaz(svc or uf, perfil.tipo, ambiente=ambiente, modelo=perfil.modelo),
             lambda: transmitir(assinado, url),
             erros_transitorios=(ErroTransporte,),
         )

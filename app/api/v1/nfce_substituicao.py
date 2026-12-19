@@ -238,7 +238,7 @@ async def cancelar_por_substituicao(
     try:
         resultado = await executar(
             registro_padrao,
-            chave_sefaz(uf, "evento"),
+            chave_sefaz(uf, "evento", ambiente=documento.ambiente, modelo=MODELO_NFCE),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

@@ -536,7 +536,9 @@ async def emitir_nfce(
         db.add(fatura)
         await db.flush()
 
-    chave_circuito = chave_sefaz(pedido.emitente.uf, "nfce-autorizacao")
+    chave_circuito = chave_sefaz(
+        pedido.emitente.uf, "autorizacao", ambiente=ambiente, modelo=MODELO_NFCE
+    )
     try:
         resultado = await executar(
             registro_padrao,
@@ -1327,6 +1329,8 @@ async def situacao_nfce(
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
+        ambiente=efetivo,
+        modelo=MODELO_NFCE,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,

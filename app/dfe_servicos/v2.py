@@ -219,7 +219,9 @@ async def _url(
 
 def _circuito(perfil: Perfil, registro: DocumentoV2, uf: str) -> str:
     # A simulação não abre (nem fecha) o circuito do autorizador real da UF.
-    return f"simulador:{perfil.slug}" if _simulacao(registro) else servico.circuito(perfil, uf)
+    if _simulacao(registro):
+        return f"simulador:{perfil.slug}"
+    return servico.circuito(perfil, uf, ambiente=registro.ambiente)
 
 
 def _transporte(perfil: Perfil, registro: DocumentoV2, real: TransporteSOAP, cenario: str):

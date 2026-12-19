@@ -409,7 +409,7 @@ class TestNacional:
         assert (await _fatura()).status is esperado
 
     async def test_circuito_aberto_nao_grava_nada(self, cliente, pronto, sefin) -> None:
-        circuito = registro_padrao.obter("sefaz:NACIONAL:autorizacao")
+        circuito = registro_padrao.obter("sefaz:NACIONAL:homologacao:nfse:autorizacao")
         for _ in range(circuito.limite_falhas):
             circuito.registrar_falha()
         assert (await emitir(cliente, pronto, "circuito-1")).status_code >= 500

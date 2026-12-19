@@ -182,6 +182,7 @@ Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)
 | `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ### `GET /v1/bpe/{chave}`
@@ -2828,6 +2829,7 @@ Status do serviço do Ambiente Nacional da DCe (DCeStatusServico, sem efeito no 
 | `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `502`: SOAP Fault
 - `504`: Sem resposta
 - `422`: Validation Error
@@ -3748,6 +3750,7 @@ Status do serviço de autorização da NFAg na UF (NFAgStatusServico, MOC §4.4)
 | `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `502`: SOAP Fault
 - `504`: Sem resposta
 - `422`: Validation Error
@@ -4089,6 +4092,7 @@ Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emi
 | `ambiente` | query | sim | AmbienteFiscal | ambiente do autorizador consultado |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `501`: UF sem endpoint de status publicado
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta
@@ -4242,6 +4246,7 @@ Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
 Corpo: `application/json`: ConsultaIn
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ### `GET /v1/nfe/dfe/recebidos`
@@ -4404,6 +4409,7 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 | `ambiente` | query | não | 1\|2 |  |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ## nfgas
@@ -4446,6 +4452,7 @@ Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4
 | `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `502`: SOAP Fault
 - `504`: Sem resposta
 - `422`: Validation Error
@@ -5346,6 +5353,7 @@ Consulta o status do serviço de CT-e ou MDF-e (não emite)
 | `ambiente` | query | não | 1\|2 | 1 produção, 2 homologação |
 
 - `200`: Retorno do autorizador, com cStat e motivo
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Certificado ausente ou parâmetro inválido
 - `503`: Sem endpoint de status no catálogo para a UF
 - `504`: Autorizador inacessível ou recusou de forma definitiva
@@ -5362,6 +5370,7 @@ Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
 | `ambiente` | query | sim | 1\|2 | 1 produção, 2 homologação |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ### `GET /v1/transportes/mdfe/nao-encerrados`
@@ -5375,6 +5384,7 @@ Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)
 | `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo (`TCnpj` do MDF-e 3.00, letras aceitas) |
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ### `POST /v1/transportes/mdfe/distribuicao/consultar`
@@ -5384,6 +5394,7 @@ Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que volt
 Corpo: `application/json`: ConsultaDistribuicaoIn
 
 - `200`: Successful Response
+- `403`: Em produção: AMBIENTE_PRODUCAO_NAO_HABILITADO (modelo não habilitado para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo exigido); recusado antes de qualquer envio
 - `422`: Validation Error
 
 ### `GET /v1/transportes/mdfe/distribuicao/recebidos`
