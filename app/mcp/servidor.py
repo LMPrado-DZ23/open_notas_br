@@ -17,7 +17,7 @@ from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Credencial, escopo_permite
-from app.core import auditoria
+from app.core import auditoria, auditoria_cadeia
 from app.core.redis import obter_redis
 from app.core.security import hash_api_key
 from app.mcp.ferramentas import FERRAMENTAS, POR_NOME, Ferramenta
@@ -222,24 +222,34 @@ async def _auditar(
     """Trilha de toda chamada de escrita (pedido de confirmação, recusa ou execução), por tenant e consumidor.
 
     Grava e confirma na hora, depois da rota: a trava da cabeça da cadeia (ADR 0041) nunca fica presa enquanto a
-    rota, que audita na mesma cadeia, trabalha. Nos campos, só o que a lista fechada da auditoria aceita.
+    rota, que audita na mesma cadeia, trabalha.
+
+    Grava antes de a rota validar qualquer coisa, então nada do que o chamador escreveu entra como veio: a chave de
+    idempotência vira resumo com segredo, de tamanho fixo (`auditoria_cadeia.resumo_do_chamador`), e o `modelo` só
+    entra se for um dos que a ferramenta aceita.
     """
     credencial = contexto.credencial
     chave = _chave_de_idempotencia(ferramenta, dados)
     modelo = dados.get("modelo", ferramenta.caminho_fixo.get("modelo"))
+    aceitos = ferramenta.propriedades.get("modelo", {}).get(
+        "enum", ferramenta.caminho_fixo.values()
+    )
     await auditoria.registrar(
         contexto.sessao,
         acao=f"mcp.{ferramenta.nome}",
         recurso_tipo="mcp",
-        recurso_id=chave,
+        recurso_id=(
+            None
+            if chave is None
+            else auditoria_cadeia.resumo_do_chamador(credencial.tenant_id, chave)
+        ),
         tenant_id=credencial.tenant_id,
         consumidor_id=credencial.consumidor_id,
         ator=credencial.ator,
         resultado=resultado,
         detalhe={
             "ferramenta": ferramenta.nome,
-            "modelo": modelo if isinstance(modelo, str) else None,
-            "idempotency_key": chave,
+            "modelo": modelo if isinstance(modelo, str) and modelo in aceitos else None,
         },
     )
     await contexto.sessao.commit()

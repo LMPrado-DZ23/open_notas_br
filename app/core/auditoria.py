@@ -77,7 +77,7 @@ CHAVES_PERMITIDAS = frozenset(
         "bytes",
         "sha256",
         # Servidor MCP (V7 §10.7): o nome da ferramenta chamada, como `acao`. Nome de catálogo do servidor, não dado de
-        # cliente; os argumentos não entram (a chave de idempotência vai em `idempotency_key`, o modelo em `modelo`).
+        # cliente; os argumentos não entram (a chave de idempotência vira resumo em `recurso_id`, o modelo só do catálogo).
         "ferramenta",
     }
 )

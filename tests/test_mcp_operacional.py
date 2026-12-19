@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 from app.api import mcp as rota_mcp
 from app.core import auditoria_cadeia
+from app.core.config import Settings
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import UsoConsumidor
@@ -40,7 +41,7 @@ from app.tenants.service import CredencialRevogada
 from app.versao import APP_VERSION
 from redis.exceptions import RedisError
 from scripts import gerar_contrato_mcp
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from tests.consumidor_comum import criar_consumidor, criar_tenant, ligar_admin, vincular
 from tests.contrato_v2_comum import pedido, referencia
@@ -746,11 +747,12 @@ class TestTrilha:
         assert consumidores == [mundo["dono_a"]] * 2 + [mundo["dono_b"]] + [mundo["dono_a"]] * 3
         assert all(e.ator for e in trilha)
         assert trilha[0].ator != trilha[2].ator, "o ator é a credencial que agiu (dono ou vínculo)"
-        assert trilha[1].recurso_id == corpo["referencia"]
+        assert trilha[1].recurso_id == auditoria_cadeia.resumo_do_chamador(
+            mundo["tenant_a"], corpo["referencia"]
+        )
         assert trilha[1].detalhe == {
             "ferramenta": "emitir_nfe",
             "modelo": "nfe",
-            "idempotency_key": corpo["referencia"],
         }
         assert trilha[3].recurso_id is None and trilha[3].detalhe == {
             "ferramenta": "emitir_nfe",
@@ -779,8 +781,97 @@ class TestTrilha:
         assert evento.detalhe == {
             "ferramenta": "cancelar_documento",
             "modelo": "cte",
-            "idempotency_key": "idem-qualquer-1",
         }
+        assert evento.recurso_id == auditoria_cadeia.resumo_do_chamador(
+            mundo["tenant_a"], "idem-qualquer-1"
+        )
+
+    async def test_texto_do_chamador_nao_aparece_em_coluna_nenhuma_da_trilha(
+        self, cliente, sessao_db, mundo, monkeypatch
+    ) -> None:
+        """M634(a): a trilha é gravada antes de a rota validar o formato; nome e CPF na chave não podem entrar nela,
+        em nenhum desfecho (pedido de confirmação, execução e cada recusa), nem pelo `modelo`."""
+        a = mundo["a"]
+        chave = "Maria Silva 123.456.789-09"
+        corpo = {**pedido(), "referencia": chave}
+        erro, recusa = await _confirmado(cliente, a, "emitir_nfe", pedido=corpo)
+        assert erro and recusa["status"] == 422, (
+            "a rota recusa o formato, depois de a trilha gravar o pedido"
+        )
+        await _chamar(cliente, mundo["leitor"], "emitir_nfe", pedido=corpo)
+        await _chamar(cliente, a, "emitir_nfe", pedido=corpo, confirmacao="AAAAAAAAAAAA")
+        await _chamar(cliente, a, "emitir_nfe", pedido=corpo, outro="x")
+        await _chamar(
+            cliente,
+            a,
+            "cancelar_documento",
+            modelo=chave,
+            referencia="ref-qualquer-1",
+            idempotencia="idem-qualquer-1",
+        )
+
+        def fora():
+            raise RedisError("fora do ar")
+
+        monkeypatch.setattr(servidor, "obter_redis", fora)
+        await _chamar(cliente, a, "emitir_nfe", pedido=corpo)
+
+        assert [e.resultado for e in await _trilha(sessao_db)] == [
+            "confirmacao_pedida",
+            "http_422",
+            "escopo_insuficiente",
+            "confirmacao_invalida",
+            "argumento_invalido",
+            "argumento_invalido",
+            "confirmacao_indisponivel",
+        ]
+        # A tabela inteira, coluna a coluna, como o banco a guarda (e não só os campos que o teste conhece).
+        linhas = list(
+            await sessao_db.scalars(text("SELECT row_to_json(a)::text FROM auditoria_eventos a"))
+        )
+        assert linhas
+        for trecho in ("Maria", "Silva", "123.456.789-09", "12345678909", "123.456"):
+            assert not [linha for linha in linhas if trecho in linha], f"{trecho} na trilha"
+
+    async def test_mesma_chave_se_correlaciona_no_tenant_e_nao_entre_tenants(
+        self, cliente, sessao_db, mundo
+    ) -> None:
+        corpo = pedido()
+        await _confirmado(cliente, mundo["a"], "emitir_nfe", pedido=corpo)
+        await _confirmado(cliente, mundo["a"], "emitir_nfe", pedido=corpo)
+        await _token(cliente, mundo["a"], "emitir_nfe", pedido=pedido())
+        await _confirmado(cliente, mundo["b"], "emitir_nfe", pedido=corpo)
+        por_tenant: dict[uuid.UUID, list[str | None]] = {
+            mundo["tenant_a"]: [],
+            mundo["tenant_b"]: [],
+        }
+        for evento in await _trilha(sessao_db):
+            assert evento.tenant_id is not None
+            por_tenant[evento.tenant_id].append(evento.recurso_id)
+        de_a, de_b = por_tenant[mundo["tenant_a"]], por_tenant[mundo["tenant_b"]]
+        assert len(de_a) == 5 and len(set(de_a[:4])) == 1, (
+            "as quatro etapas da mesma chave se correlacionam"
+        )
+        assert de_a[4] != de_a[0], "outra chave, outro resumo"
+        assert len(de_b) == 2 and len(set(de_b)) == 1
+        assert not set(de_a) & set(de_b), (
+            "a mesma chave em A e em B não pode ser ligada pela trilha"
+        )
+
+    def test_resumo_depende_do_segredo_e_nao_se_refaz_por_forca_bruta_sem_ele(
+        self, monkeypatch
+    ) -> None:
+        """O resumo de um CPF não é nenhum hash que se calcule sem a chave-mestra, e muda com ela."""
+        tenant, cpf = uuid.uuid4(), "12345678909"
+        resumo = auditoria_cadeia.resumo_do_chamador(tenant, cpf)
+        assert resumo == auditoria_cadeia.resumo_do_chamador(tenant, cpf)
+        conhecidos = (b"", tenant.bytes, str(tenant).encode(), tenant.hex.encode())
+        assert resumo[3:] not in {hashlib.sha256(p + cpf.encode()).hexdigest() for p in conhecidos}
+        outra = Settings(
+            environment="test", master_encryption_key=base64.b64encode(b"o" * 32).decode()
+        )
+        monkeypatch.setattr(auditoria_cadeia, "get_settings", lambda: outra)
+        assert auditoria_cadeia.resumo_do_chamador(tenant, cpf) != resumo
 
 
 class TestPortaDeEntrada:

@@ -17,6 +17,7 @@ import pytest
 from app.api.v1 import emissoes
 from app.core.config import Settings, get_settings
 from app.core.resiliencia import registro_padrao
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.mcp.ferramentas import EVENTOS_POR_MODELO
@@ -350,3 +351,31 @@ async def test_nfse_municipal_emitida_pelo_municipio_e_idempotente_pela_chave(
     erro, recusa, _ = await _chamar(cliente, prestador, "emitir_nfse_municipal", pedido=sem_chave)
     assert erro and recusa["codigo"] == "ARGUMENTO_INVALIDO"
     assert "`pedido.idempotency_key`" in recusa["detail"]
+
+
+@pytest.mark.parametrize("tamanho", [80, 81, 128])
+async def test_chave_longa_passa_pelas_duas_etapas_e_a_trilha_tem_tamanho_fixo(
+    cliente, sessao_db, prestador, transporte_municipal, tamanho
+) -> None:
+    """M634(b): a rota aceita chave de até 128 caracteres; `recurso_id` da trilha tem 80."""
+    chave = "k" * tamanho
+    corpo = {
+        "valor": "1500.00",
+        "descricao": "Suporte técnico em informática",
+        "idempotency_key": chave,
+    }
+    erro, emissao, _ = await _confirmado(cliente, prestador, "emitir_nfse_municipal", pedido=corpo)
+    assert not erro and emissao["status"] == StatusFatura.AUTORIZADA.value, emissao
+    assert transporte_municipal.operacoes() == ["GerarNfse"]
+    sessao_db.expire_all()
+    trilha = list(
+        await sessao_db.scalars(
+            select(AuditoriaEvento)
+            .where(AuditoriaEvento.recurso_tipo == "mcp")
+            .order_by(AuditoriaEvento.seq)
+        )
+    )
+    assert [e.resultado for e in trilha] == ["confirmacao_pedida", "http_201"]
+    resumos = {e.recurso_id for e in trilha}
+    assert len(resumos) == 1 and chave not in resumos
+    assert [len(resumo) for resumo in resumos if resumo] == [67]
