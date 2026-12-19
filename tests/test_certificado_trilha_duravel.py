@@ -126,7 +126,8 @@ async def test_a_parte_so_usa_a_transacao_de_quem_chama_quando_ela_segura_a_cade
 ) -> None:
     registro = await _registro(sessao_db)
     tenant_id = registro.tenant_id
-    assert not await auditoria_cadeia.segura_cabeca(sessao_db)  # sem transação aberta
+    assert not await auditoria_cadeia.segura_cabeca(sessao_db)
+    assert not sessao_db.in_transaction(), "perguntar não abre transação"
     await sessao_db.execute(select(auditoria_cadeia.AuditoriaCadeia))
     assert not await auditoria_cadeia.segura_cabeca(sessao_db)  # ler a cabeça não a trava
 

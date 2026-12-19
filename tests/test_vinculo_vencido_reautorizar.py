@@ -42,13 +42,14 @@ async def test_reautoriza_o_vencido_e_a_credencial_antiga_nao_volta(
     vigente = await cliente.post("/v1/me/vinculos", json=pedido, headers=tenant["cab"])
     assert vigente.status_code == 409, "vínculo dentro do prazo continua sendo conflito"
 
+    assert (await cliente.get("/v1/apuracoes", headers=do_outro["cab"])).status_code == 200
     await _vencer(sessao_db, antigo["id"])
+    await _vencer(sessao_db, do_outro["id"])
     novo = await vincular(cliente, tenant, vinculado, ["leitura"])
 
     assert novo["id"] != antigo["id"]
     assert (await cliente.get("/v1/apuracoes", headers=novo["cab"])).status_code == 200
     assert (await cliente.get("/v1/apuracoes", headers=antigo["cab"])).status_code == 401
-    assert (await cliente.get("/v1/apuracoes", headers=do_outro["cab"])).status_code == 200
     linhas = (
         await sessao_db.execute(
             select(

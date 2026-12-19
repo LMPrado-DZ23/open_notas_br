@@ -97,9 +97,9 @@ async def test_token_nao_atravessa_credencial_nem_endereco() -> None:
             return httpx.Response(200, json=corpo)
         return httpx.Response(200, json={"status": 200, "mensagens": [], "dados": ""})
 
-    def cliente(segredo: str = SEGREDO, **urls: str) -> ClienteIntegraContador:
+    def cliente(segredo: str = SEGREDO, chave: str = CHAVE, **urls: str) -> ClienteIntegraContador:
         return ClienteIntegraContador(
-            Credencial(CONTRATANTE, CHAVE, segredo),
+            Credencial(CONTRATANTE, chave, segredo),
             transporte=httpx.MockTransport(responder),
             cache=cache,
             **urls,
@@ -114,6 +114,8 @@ async def test_token_nao_atravessa_credencial_nem_endereco() -> None:
     assert len(usadas) == 3
     await _consultar(cliente(url_gateway="https://outro.test/gateway"))
     assert len(usadas) == 4
+    await _consultar(cliente(chave="outra-chave"))
+    assert len(usadas) == 5
 
 
 async def test_simulacao_e_producao_nao_dividem_token(monkeypatch) -> None:
@@ -129,8 +131,16 @@ async def test_simulacao_e_producao_nao_dividem_token(monkeypatch) -> None:
     monkeypatch.setattr(servico, "exigir_ambiente", lambda *_: None)
     real = servico.simulador_do_tenant(uuid.uuid4(), credencial)
 
+    recusados: list[str] = []
+
+    async def responder(pedido: httpx.Request) -> httpx.Response:
+        resposta = await real.transporte().handle_async_request(pedido)
+        if resposta.status_code == 401:
+            recusados.append(str(pedido.url))
+        return resposta
+
     async def fabrica(*_: object) -> httpx.AsyncBaseTransport:
-        return real.transporte()
+        return httpx.MockTransport(responder)
 
     class SemMedidor:
         async def reservar(self, _servico: object) -> None: ...
@@ -148,6 +158,7 @@ async def test_simulacao_e_producao_nao_dividem_token(monkeypatch) -> None:
             await _consultar(cliente)
     simulado = servico.simulador_do_tenant(tenant.id, credencial)
     assert (simulado.autenticacoes, real.autenticacoes) == (1, 1)
+    assert recusados == [], "o token do simulador foi à Receita"
     # Dois tenants com a mesma credencial têm simuladores diferentes: o token de um não serve no outro.
     outro = SimpleNamespace(id=uuid.uuid4())
     cliente = await servico.cliente_para(None, outro, "simulacao", get_settings(), fabrica)
