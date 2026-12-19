@@ -6,11 +6,13 @@ from collections.abc import Callable
 from typing import Any
 
 from app.contingencia import regularizacao_v2
+from app.contrato_v2 import contingencia as contrato
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.contrato_v2_comum import (
     NS,
@@ -199,6 +201,19 @@ async def avisos(sessao_db, referencia: str) -> list[tuple[str, str]]:
         if not item.tipo_evento.startswith("evento."):
             assert set(item.payload) == CORPO_DO_AVISO
     return [(item.tipo_evento, item.payload["estado"]) for item in meus]
+
+
+def retransmissao_no_meio(monkeypatch) -> None:
+    """Outra requisição começa a retransmitir a contingência entre a leitura do registro e a trava da chave dela."""
+    original = contrato.travar
+
+    async def travar(db, tenant_id, recurso: str) -> None:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(update(DocumentoContingencia).values(status="sem_confirmacao"))
+            await outra.commit()
+        await original(db, tenant_id, recurso)
+
+    monkeypatch.setattr(contrato, "travar", travar)
 
 
 async def rodar_worker(implementacao, **extra: Any) -> dict[str, int]:

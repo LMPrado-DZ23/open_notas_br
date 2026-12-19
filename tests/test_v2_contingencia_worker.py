@@ -147,6 +147,7 @@ async def test_onb_104_worker_registra_o_epec_que_faltou_e_depois_transmite(
 async def test_onb_043_queda_espera_consulta_e_so_entao_reenvia(
     cliente, tenant_pronto, sefaz, sessao_db
 ) -> None:
+    await com_webhook(cliente, tenant_pronto)
     doc = await _emitida(cliente, tenant_pronto, "nfe", "5")
     sefaz.envio = cai
     antes = datetime.now(UTC)
@@ -163,6 +164,31 @@ async def test_onb_043_queda_espera_consulta_e_so_entao_reenvia(
     assert [nome for nome, _, _ in sefaz.chamadas] == ["envio", "consulta", "envio"]
     final = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
     assert final["estado"] == "autorizado"
+    # ONB-060: a queda não mudou o estado, então não avisou nada.
+    assert [tipo for tipo, _ in await avisos(sessao_db, doc["referencia"])] == [
+        "documento.estado_alterado",
+        "contingencia.entrou",
+        "documento.estado_alterado",
+        "contingencia.saiu",
+    ]
+
+
+async def test_onb_043_documento_reservado_nao_e_de_outro_worker(
+    cliente, tenant_pronto, sefaz, monkeypatch
+) -> None:
+    """Entre a reserva e o envio a linha está sem trava: é a próxima tentativa gravada que a tira dos outros."""
+    await _emitida(cliente, tenant_pronto, "nfe", "5")
+    original, outros = regularizacao_v2.contingencia_v2.dar_um_passo, []
+
+    async def passo(*args, **kwargs) -> None:
+        if not outros:
+            outros.append(None)
+            outros[0] = await rodar_worker(sefaz)
+        await original(*args, **kwargs)
+
+    monkeypatch.setattr(regularizacao_v2.contingencia_v2, "dar_um_passo", passo)
+    assert await rodar_worker(sefaz) == {**ZERO, "autorizadas": 1}
+    assert outros == [ZERO]
 
 
 async def test_onb_043_rejeitada_sai_da_fila(cliente, tenant_pronto, sefaz) -> None:

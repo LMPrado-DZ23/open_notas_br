@@ -16,7 +16,7 @@ from app.danfe.comum import TEXTO_EPEC, TEXTO_FSDA, TEXTO_SIMULACAO, TEXTO_VIA_E
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
-from app.nfe.validacao import validar_xml, validar_xsd
+from app.nfe.validacao import ErroValidacaoNFe, validar_xml, validar_xsd
 from lxml import etree
 from sqlalchemy import func, select, update
 
@@ -35,9 +35,10 @@ from tests.contingencia_v2_comum import (
     emitir,
     epec,
     recusa,
+    retransmissao_no_meio,
     rota,
 )
-from tests.contrato_v2_comum import NS, pedido, pedido_nfce
+from tests.contrato_v2_comum import NS, pedido, pedido_nfce, situacao
 from tests.golden_pdf import colapsar, texto_normalizado
 from tests.nfe_comum import retorno_stat, tenant_com_escopo
 
@@ -269,6 +270,10 @@ async def test_onb_104_duplicidade_na_svc_fica_incerta(
     sefaz.consulta = cai
     ref = resposta.json()["referencia"]
     assert (await rota(cliente, tenant_pronto, "nfe", ref, "/reconsultar")).status_code == 504
+    # Resposta sem veredito: nem autorizada, nem 217. Nada muda.
+    sefaz.consulta = lambda _c: situacao(resposta.json()["chave"], cstat="656")
+    igual = await rota(cliente, tenant_pronto, "nfe", ref, "/reconsultar")
+    assert igual.json()["estado"] == "situacao_incerta", igual.text
     assert (await _linha(sessao_db)).status == "sem_confirmacao"
 
 
@@ -305,6 +310,26 @@ async def test_soap_fault_na_emissao_normal_termina_sem_nota(cliente, tenant_pro
     assert resposta.status_code == 502, resposta.text
     doc = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
     assert doc["estado"] == "erro_envio" and doc["contingencia"] is None
+
+
+async def test_soap_fault_atrasado_nao_apaga_a_autorizacao_que_a_consulta_provou(
+    cliente, tenant_pronto, transporte_falso, sefaz
+) -> None:
+    corpo = pedido(ambiente="homologacao")
+
+    async def autoriza_pela_consulta(**http) -> bytes:
+        if b"<enviNFe" not in http["corpo"]:
+            return await sefaz(**http)
+        with pytest.raises(TimeoutError):
+            sefaz.recebe_e_cai(http["corpo"])
+        consultada = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+        assert consultada.json()["estado"] == "autorizado", consultada.text
+        return FAULT
+
+    transporte_falso["impl"] = autoriza_pela_consulta
+    assert (await emitir(cliente, tenant_pronto, "nfe", corpo)).status_code == 502
+    doc = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
+    assert doc["estado"] == "autorizado" and doc["rejeicao"] is None
 
 
 async def test_onb_104_svc_fora_de_operacao_nao_emite(
@@ -477,6 +502,36 @@ async def test_onb_022_043_rejeitada_na_regularizacao_e_refeita_com_o_mesmo_nume
     assert final.json()["estado"] == "autorizado" and await _autorizados(sessao_db) == 1
 
 
+@pytest.mark.parametrize(("modelo", "tp_emis"), [("nfe", "5"), ("nfce", "9")])
+async def test_onb_021_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(
+    modelo, tp_emis, cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    doc = await _em_contingencia(cliente, tenant_pronto, modelo, tp_emis)
+    sefaz.envio = recusa("610")
+    await rota(cliente, tenant_pronto, modelo, doc["referencia"], "/regularizar")
+    retransmissao_no_meio(monkeypatch)
+    montar = pedido if modelo == "nfe" else pedido_nfce
+    nova = montar(ambiente="homologacao", substitui_referencia=doc["referencia"])
+    recusada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert await _quantos(sessao_db, FiscalDocument) == 1
+
+
+async def test_onb_022_rejeitada_em_fsda_nao_devolve_o_numero_a_svc(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O número transmitido numa forma de emissão não vai em outra modalidade de contingência (MOC 7.0 Anexo III §2.1.3.5)."""
+    doc = await _em_contingencia(cliente, tenant_pronto, "nfe", "5")
+    sefaz.envio = recusa("610")
+    await rota(cliente, tenant_pronto, "nfe", doc["referencia"], "/regularizar")
+    sefaz.envio = Autoridade().envio
+    nova = corpo_em_contingencia("nfe", "7", substitui_referencia=doc["referencia"])
+    pela_svc = (await emitir(cliente, tenant_pronto, "nfe", nova)).json()
+    assert pela_svc["estado"] == "autorizado", pela_svc
+    assert pela_svc["numero"] == doc["numero"] + 1
+
+
 async def test_onb_021_a_rejeitada_substituida_por_nota_normal_nao_sai_mais(
     cliente, tenant_pronto, sefaz, sessao_db
 ) -> None:
@@ -588,6 +643,54 @@ async def test_onb_104_epec_que_a_consulta_lista_e_registrado_com_o_protocolo(
     assert achado["contingencia"]["epec"]["cStat"] == "136"
     assert achado["contingencia"]["epec"]["nProt"] == "891260000000001"
     assert sefaz.quantas("evento") == 1
+
+
+async def test_onb_104_evento_de_outro_tipo_na_consulta_nao_vale_como_epec(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    sefaz.evento = cai
+    corpo = corpo_em_contingencia("nfe", "4")
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    sefaz.consulta = lambda pedido_: sefaz.com_epec(pedido_).replace(b"110140", b"110110")
+    lida = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")).json()
+    assert lida["estado"] == "situacao_incerta"
+    assert lida["contingencia"]["epec"]["nProt"] is None
+
+
+async def test_onb_060_epec_recusado_depois_da_queda_nao_avisa_saida_sem_entrada(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    await com_webhook(cliente, tenant_pronto)
+    sefaz.evento = cai
+    corpo = corpo_em_contingencia("nfe", "4")
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    sefaz.evento = epec("142", None)
+    await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/regularizar")
+    assert await avisos(sessao_db, corpo["referencia"]) == [
+        ("documento.estado_alterado", "situacao_incerta"),
+        ("documento.estado_alterado", "rejeitado"),
+    ]
+
+
+async def test_onb_104_epec_registrado_durante_a_consulta_nao_e_regravado(
+    cliente, tenant_pronto, transporte_falso, sefaz, sessao_db
+) -> None:
+    sefaz.evento = cai
+    corpo = corpo_em_contingencia("nfe", "4")
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    ref = corpo["referencia"]
+
+    async def registra_no_meio(**http) -> bytes:
+        if b"<consSitNFe" in http["corpo"]:
+            transporte_falso["impl"], sefaz.evento = sefaz, epec("136", "891260000000002")
+            await rota(cliente, tenant_pronto, "nfe", ref, "/regularizar")
+            return sefaz.com_epec(http["corpo"])
+        return await sefaz(**http)
+
+    transporte_falso["impl"] = registra_no_meio
+    lida = (await rota(cliente, tenant_pronto, "nfe", ref, "/reconsultar")).json()
+    assert lida["estado"] == "em_contingencia"
+    assert lida["contingencia"]["epec"]["nProt"] == "891260000000002"
 
 
 async def test_onb_104_epec_recusado_termina_sem_nota(
@@ -712,6 +815,7 @@ async def test_onb_051_impresso_de_cada_modalidade(
         ("nfe", {"dhCont": None}, None),
         ("nfe", {"xJust": " " * 20}, None),
         ("nfe", {"tpEmis": "1"}, None),
+        ("nfce", {"tpEmis": "1"}, None),
     ],
 )
 async def test_onb_043_pedido_de_contingencia_recusado_antes_do_numero(
@@ -722,7 +826,23 @@ async def test_onb_043_pedido_de_contingencia_recusado_antes_do_numero(
     assert resposta.status_code == 422, resposta.text
     if codigo is not None:
         assert resposta.json()["codigo"] == codigo
+    if troca == {"tpEmis": "1"}:
+        assert "só existem com tpEmis diferente de 1" in resposta.text
     assert sefaz.chamadas == [] and await _quantos(sessao_db, FiscalDocument) == 0
+
+
+async def test_onb_043_xml_fora_do_xsd_nao_gasta_numero(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    def recusa_do_xsd(_xml: bytes) -> None:
+        raise ErroValidacaoNFe("elemento fora do leiaute")
+
+    monkeypatch.setattr("app.contingencia.nfe.validar_xsd", recusa_do_xsd)
+    resposta = await emitir(cliente, tenant_pronto, "nfce", corpo_em_contingencia("nfce", "9"))
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "REGRA_LEIAUTE"
+    monkeypatch.undo()
+    doc = await _em_contingencia(cliente, tenant_pronto, "nfce", "9")
+    assert doc["numero"] == 1
 
 
 async def test_onb_112_epec_da_nfce_em_sp_diz_o_que_falta_na_fonte(

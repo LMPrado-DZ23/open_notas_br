@@ -23,7 +23,15 @@ from lxml import etree
 from sqlalchemy import func, select
 
 from tests import dce_comum
-from tests.contingencia_v2_comum import ENTRADA, avisos, cai, com_webhook, emitir, rota
+from tests.contingencia_v2_comum import (
+    ENTRADA,
+    avisos,
+    cai,
+    com_webhook,
+    emitir,
+    retransmissao_no_meio,
+    rota,
+)
 from tests.dfe_servicos_comum import DOCUMENTOS, Doc
 from tests.golden_pdf import colapsar, texto_normalizado
 
@@ -282,6 +290,28 @@ async def test_onb_022_043_rejeitada_na_regularizacao_e_refeita_com_o_mesmo_nume
     assert final.json()["estado"] == "autorizado"
     situacoes = (await sessao_db.scalars(select(DocumentoContingencia.status))).all()
     assert sorted(situacoes) == ["autorizada", "rejeitada"]
+
+
+async def test_onb_021_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(
+    caso, cliente, tenant, autoridade, sessao_db, monkeypatch
+) -> None:
+    doc = await _em_contingencia(cliente, tenant, caso)
+    autoridade.envio = autoridade.recusa
+    await rota(cliente, tenant, caso.slug, doc["referencia"], "/regularizar")
+    retransmissao_no_meio(monkeypatch)
+    nova = caso.corpo("1", substitui_referencia=doc["referencia"])
+    recusada = await emitir(cliente, tenant, caso.slug, nova)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)) == 1
+
+
+async def test_onb_043_dados_da_contingencia_na_emissao_normal_sao_recusados(
+    caso, cliente, tenant, autoridade
+) -> None:
+    resposta = await emitir(cliente, tenant, caso.slug, {**caso.corpo("1"), **ENTRADA})
+    assert resposta.status_code == 422, resposta.text
+    assert autoridade.chamadas == []
 
 
 async def test_onb_070_051_offline_simulado_nao_fala_com_o_autorizador(

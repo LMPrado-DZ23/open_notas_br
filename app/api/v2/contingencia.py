@@ -14,6 +14,7 @@ a do `/v1` (`app.api.v1.contingencia`, `app.contingencia.desfecho`):
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter, Depends
@@ -101,22 +102,16 @@ async def acompanhar(
     await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
-async def _linha_e_documento(
-    db: AsyncSession, registro: DocumentoV2
-) -> tuple[DocumentoContingencia, FiscalDocument] | None:
+async def _reler(
+    db: AsyncSession, tenant_id: uuid.UUID, chave: str
+) -> tuple[DocumentoContingencia, FiscalDocument]:
     """A linha e o documento relidos com a trava da chave, na ordem da transmissão posterior."""
-    linha = await contrato.linha_de(db, registro)
-    if linha is None:
-        return None
-    await travar(db, registro.tenant_id, f"contingencia:{linha.chave}")
-    atual = await contingencia.obter(
-        db, tenant_id=registro.tenant_id, chave=linha.chave, para_atualizar=True
-    )
-    documento = await reler_com_trava(
-        db, registro.tenant_id, FiscalDocument.id == linha.fiscal_document_id
-    )
-    assert atual is not None and documento is not None  # só o CASCADE do tenant os apaga
-    return atual, documento
+    await travar(db, tenant_id, f"contingencia:{chave}")
+    linha = await contingencia.obter(db, tenant_id=tenant_id, chave=chave, para_atualizar=True)
+    assert linha is not None  # só o CASCADE do tenant a apaga
+    documento = await reler_com_trava(db, tenant_id, FiscalDocument.id == linha.fiscal_document_id)
+    assert documento is not None
+    return linha, documento
 
 
 async def sincronizar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -> None:
@@ -130,14 +125,9 @@ async def sincronizar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2) -
     assert documento is not None  # a chave estrangeira da linha é composta com a do documento
     if desfecho.status_efetivo(linha, documento) != STATUS_AUTORIZADA:
         return
-    achados = await _linha_e_documento(db, registro)
-    assert achados is not None
+    linha, documento = await _reler(db, tenant.id, linha.chave)
     await desfecho.sincronizar(
-        db,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        linha=achados[0],
-        documento=achados[1],
+        db, ator=tenant.api_key_prefix, tenant_id=tenant.id, linha=linha, documento=documento
     )
 
 
@@ -169,7 +159,7 @@ async def reconsultar(
         if enviada:
             cstat = await consulta.consultar(db, alvo, transporte)
         else:
-            cstat = await _procurar_epec(db, registro, alvo, transporte)
+            cstat = await _procurar_epec(db, alvo, transporte)
     except (
         consulta.ConsultaSemDesfecho,
         ErroTransporte,
@@ -200,10 +190,7 @@ async def reconsultar(
 
 
 async def _procurar_epec(
-    db: AsyncSession,
-    registro: DocumentoV2,
-    alvo: consulta.AlvoDaConsulta,
-    transporte: TransporteSOAP,
+    db: AsyncSession, alvo: consulta.AlvoDaConsulta, transporte: TransporteSOAP
 ) -> str:
     """O EPEC que ficou sem resposta: a consulta da chave o lista com o protocolo (124, MOC 7.0 §3.3.16)."""
     situacao = await reconsulta.consultar(
@@ -218,9 +205,7 @@ async def _procurar_epec(
         None,
     )
     if prova is not None:
-        achados = await _linha_e_documento(db, registro)
-        assert achados is not None
-        linha, documento = achados
+        linha, documento = await _reler(db, alvo.tenant_id, alvo.chave)
         if contrato.epec_sem_registro(linha) and not contingencia.envio_vigente(linha):
             contingencia.anotar_epec(
                 linha,

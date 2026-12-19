@@ -440,8 +440,6 @@ async def avisar_mudanca(
     """Avisos da mudança de estado já gravada no registro: `documento.estado_alterado` e, uma vez por mudança, a entrada
     em contingência e a saída dela (ONB-060)."""
     await avisar(db, tenant, registro)
-    if registro.estado == anterior:
-        return
     if registro.estado == contingencia_v2.EM_CONTINGENCIA:
         await avisar(db, tenant, registro, tipo_evento="contingencia.entrou")
     elif anterior == contingencia_v2.EM_CONTINGENCIA:

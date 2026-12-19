@@ -24,7 +24,12 @@ from app.db.session import obter_sessionmaker
 from lxml import etree
 from sqlalchemy import select, update
 
-from tests.contingencia_v2_comum import avisos, com_webhook, rodar_worker
+from tests.contingencia_v2_comum import (
+    avisos,
+    com_webhook,
+    retransmissao_no_meio,
+    rodar_worker,
+)
 from tests.contrato_v2_transportes_comum import (
     CODIGO,
     JUSTIFICATIVA,
@@ -559,6 +564,25 @@ async def test_onb_043_217_depois_da_queda_na_regularizacao_do_transporte(
     sefaz.cai, sefaz.processa = False, True
     final = await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")
     assert final.json()["estado"] == "autorizado", final.text
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_onb_021_043_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(
+    modelo, cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    ref = (await emitir(cliente, tenant_pronto, modelo, _offline(modelo))).json()["referencia"]
+    sefaz.cstat = "203"
+    rejeitada = await ler(
+        cliente, tenant_pronto, f"/v2/{modelo}/documentos/{ref}/regularizar", "post"
+    )
+    assert rejeitada.json()["estado"] == "rejeitado", rejeitada.text
+    sefaz.cstat = "100"
+    retransmissao_no_meio(monkeypatch)
+    nova = pedido(modelo, substitui_referencia=ref)
+    recusada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert sefaz.envios["documento"] == 1
 
 
 @pytest.mark.parametrize("modelo", MODELOS)
