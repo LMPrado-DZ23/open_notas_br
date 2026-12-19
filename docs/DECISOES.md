@@ -1494,20 +1494,28 @@ citadas são as da planilha.
 - **Decisão**: ME/EPP sai com `pTotTribSN` quando `tenant_fiscal_configs.extra["p_tot_trib_sn"]` existe (alíquota
   nominal da faixa, FAQ 20.5) e, sem ele, com `pTotTrib` — o mesmo grupo de percentuais por esfera que o não optante já
   usava (E0713, linha 603). O MEI continua com `indTotTrib` (E0710, linha 605). Valor de `p_tot_trib_sn` fora do
-  `TSDec2V2` (0 a 99,99) é 422 local (`RegraDpsRecusada`, campo `p_tot_trib_sn`), antes do certificado e do número, sem
-  ecoar o valor; vale também na substituição.
-- **Pendência do dono**: sem configuração, os percentuais por esfera saem `0.00`, como já acontecia com o não optante. A
-  Lei 12.741/2012 pede valor aproximado; exigir o percentual real é decisão de produto, não de leiaute. Também não há
-  campo na API para `p_tot_trib_sn` (só `extra`, como `c_ind_op` e `reg_ap_trib_sn`).
-- **Divergência de fonte**: a FAQ v1.5 (20.5) ainda diz que a ME/EPP pode marcar `indTotTrib = 0`; o Anexo I v1.02
-  (2026-12-10, mais novo e normativo) proíbe. Vale o Anexo.
+  `TSDec2V2` (0 a 99,99, até 2 casas decimais: 99,995 sairia `100.00`) é 422 local (`RegraDpsRecusada`, campo
+  `p_tot_trib_sn`), antes do certificado e do número, sem ecoar o valor; vale também na substituição.
+- **Percentual zero é informação ao consumidor.** Sem configuração, os percentuais por esfera saem `0.00`, como já
+  acontecia com o não optante: a nota declara carga tributária zero. O motor não inventa percentual. A resposta da
+  emissão (`EmissaoOut`) não tem canal de avisos, então o efeito e o `p_tot_trib_sn` estão na descrição de
+  `simples_nacional` em `PUT /v1/me/config-fiscal` e em `docs/ONBOARDING-HOSPEDADO.md`. **Pendência do dono**: exigir o
+  percentual (422) e criar o campo na API, que hoje não existe (só `extra`, como `c_ind_op` e `reg_ap_trib_sn`).
+- **As duas fontes se contradizem.** FAQ NFS-e v1.5, de **23/11/2026**, assunto 20.5: para ME/EPP o `pTotTribSN` é
+  facultativo "caso o emitente marque indTotTrib = 0". Anexo I v1.02, de **10/12/2026**, linha 602 (E0712): para ME/EPP
+  `indTotTrib` "nunca poderá ser informado". Prevalece o Anexo: é a regra que o autorizador executa (efeito "Rej."), é
+  posterior à FAQ, e a FAQ é texto de orientação. A E0712 também está no Anexo I v1.01 (24/11/2026,
+  linha 595), um dia depois da FAQ: a correção vale para os dois leiautes.
 
 ### Exceção do MEI na rota (E0039)
 
 - **Regra** (linha 178): o município emissor tem de estar parametrizado para os emissores nacionais, "exceto quando: 1)
   o emitente da DPS for MEI (opSimpNac = 2) na data de competência da NFS-e; ou 2) [...] ME/EPP [...] a partir de
   01/11/2026". A FAQ v1.5, assunto 5.7, confirma. `app/nfse/roteamento.py` agora manda o MEI para o nacional, com o
-  parâmetro municipal confirmado ou não, em qualquer competência.
+  parâmetro municipal confirmado ou não. A regra não traz data de corte para o MEI.
+- **Limite**: a E0039 olha o regime "na data de competência", e o cadastro do tenant só guarda o regime atual
+  (`optante_mei`, `simples_nacional`), sem histórico. Em nota retroativa a uma troca de regime, a rota e o `opSimpNac`
+  saem pelo regime de hoje; quem confere é a SEFIN (E0160). Resolver isso exige regime com vigência no cadastro.
 - **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
   nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
   Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
@@ -1527,9 +1535,15 @@ citadas são as da planilha.
 | E0318 | 380 | exportação (tomador ou intermediário no exterior, ou `cPaisPrestacao`) emitida pelo prestador sem NBS |
 | E0370 | 401 | os 13 subitens de obra: a biblioteca não monta o grupo `obra` |
 | E0390 | 418 | item 12 e subitem 17.10 sem `atvEvento` |
-| E0529/E0590 | 525/532 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil: nos 12 cenários da aba EXPORTACAO a DPS é recusada (6, 10, 34, 38, 66, 80) ou exige `cPaisResult` (2, 30, 58, 62, 72, 76), que a biblioteca não monta |
+| E0304 | 371 | `cPaisPrestacao = BR`: o XSD aceita, a regra não; sem a recusa, contava como exportação |
+| E0529 | 525 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil, quando o ISSQN do serviço é devido no local da prestação, ou no do tomador com endereço no Brasil (cenários 6, 10, 34, 38, 66 e 80) |
+| E0590 | 532 | a mesma exportação nos outros seis cenários (2, 30, 58, 62, 72 e 76): exige `cPaisResult`, que a biblioteca não monta |
 | E0532 | 528 | serviço 99.XX.XX sem `tribISSQN = 4` |
 
+- **E0529 ou E0590, uma por caso**: as duas cobrem os 12 cenários sem se sobrepor, e o que as separa é o local de
+  incidência, lido da aba MUN.INCID_INFO.SERV_ISSQN (58 códigos no local da prestação e o 17.05.01 no tomador; um teste
+  confere os conjuntos com a planilha). O 11.03.01 está na planilha de incidência como do prestador e na linha 16 da aba
+  de regras como do local da prestação: vale a aba de incidência, e o texto da recusa cita as duas regras.
 - A rota decide `tribISSQN` sozinha: no 99 ela agora manda 4 (E0532) e sem `pAliq` (E0602, linha 567). Antes mandava
   1, rejeição certa para os fatos geradores 99.03, 99.04 e 99.05 da NT 009.
 - Fixtures de teste que usavam o NBS `123456789` (inexistente) passaram a usar códigos da tabela.
@@ -1557,16 +1571,21 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
   certificado e sem pedido gravado. O bloqueio por ofício ("X/V", linha 20) fica com a SEFIN; as rejeições ("V") não
   impedem.
 
-### DANFSe oficial do ADN
+### DANFSe do ADN: pronto e desligado
 
-- `SefinNacionalClient.danfse` consome `GET /danfse/{chaveAcesso}` (manual do ADN v2.1, seção 1.5.2): PDF em 200,
-  `None` em 404, `RESPOSTA_INVALIDA` se o 200 não for PDF. O dublê responde à rota para a nota que emitiu.
-- `GET /v1/emissoes/{id}/danfse` tenta o ADN e cai na geração própria quando ele falha, não tem a nota ou não há
-  cliente (modo real sem certificado utilizável ou sem endpoint para o par ambiente/versão). O cabeçalho
-  `X-DANFSe-Origem` diz `adn` ou `propria`; na reserva, `X-DANFSe-Reserva` diz o motivo.
-- **Pendência**: o manual dá a rota relativa e não a base. O cliente usa a raiz do ADN (`adn_base_url`), inferida
-  (`PENDENCIA_ROTA_DANFSE`); não houve chamada real. O `GET /v2/nfse/documentos/{referencia}/pdf` continua com a geração
-  própria (o `ETag` dele depende do PDF determinístico).
+- **Pendência nomeada (`PENDENCIA_ROTA_DANFSE`): falta a documentação oficial da API do DANFSe.** O manual do ADN v2.1
+  (seção 1.5.2) dá só a rota relativa `GET /danfse/{chaveAcesso}`, e a página oficial das APIs
+  (`F-ADN-APIS-ENDERECOS-20261213`) não lista essa API. Contrato de API sem fonte versionada não sai ligado.
+- **Decisão**: nenhuma chamada sem `NFSE_DANFSE_BASE_URL_HOMOLOGACAO` ou `NFSE_DANFSE_BASE_URL_PRODUCAO`, vazias por
+  padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
+  certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
+- `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
+  `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
+  `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
+- O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
+  certificado é gravado antes da consulta: nada fica travado no banco durante a rede.
+- O `GET /v2/nfse/documentos/{referencia}/pdf` continua com a geração própria (o `ETag` dele depende do PDF
+  determinístico).
 
 ### Pendente por falta de fonte versionada
 

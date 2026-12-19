@@ -527,6 +527,22 @@ _CELULAS_NFSE_NACIONAL = (
     ),
     _c(
         "NFS-e nacional",
+        "representação (PDF)",
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfse_danfse_adn.py",
+        nota=(
+            "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem "
+            "NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). "
+            "Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, "
+            "dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs "
+            "(F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
+        ),
+        escopo=Escopo(operacao="DANFSe oficial do ADN"),
+    ),
+    _c(
+        "NFS-e nacional",
         "armazenamento",
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,

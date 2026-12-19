@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**481 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 347/391 células concluídas** (88.75%); 90 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 481/481 células: esse recorte é prova de homologação e não multiplica o denominador.
+**482 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 347/392 células concluídas** (88.52%); 90 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 482/482 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -17,20 +17,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 5 |
 | implementacao | `IMPLEMENTED` | 353 |
-| implementacao | `IN_PROGRESS` | 5 |
+| implementacao | `IN_PROGRESS` | 6 |
 | implementacao | `NOT_APPLICABLE` | 90 |
 | implementacao | `NOT_STARTED` | 28 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 123 |
 | validacao | `TESTED_INTEGRATION` | 345 |
-| validacao | `TESTED_LOCAL` | 7 |
+| validacao | `TESTED_LOCAL` | 8 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
 | dependencia | `CONTRATO_SERPRO` | 48 |
 | dependencia | `CREDENCIAMENTO` | 93 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 30 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 31 |
 | dependencia | `NONE` | 272 |
 | dependencia | `OUTRA_DEPENDENCIA` | 1 |
 
@@ -56,6 +56,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adapter_descodificacao.py`](../tests/test_adapter_descodificacao.py) | só o cliente do ADN (GET /contribuintes/DFe/{NSU}?lote=true, cnpjConsulta) com o corpo da implementação de referência; sem rota, sem controle de NSU nem visão em /v2/recebidos (que responde 501 MODELO_SEM_MOTOR). Bloqueado pela D31 (docs/DEPENDENCIAS-DO-DONO.md): o Manual dos Contribuintes da API do ADN v1.1 não traz o corpo da resposta e o Swagger exige certificado ICP-Brasil; pesquisa no REQ-19 do manifesto. Rebaixado de IMPLEMENTED: a capacidade nos outros documentos inclui o controle de NSU, que aqui não existe |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfse_contingencia_nao_aplicavel.py`](../tests/test_nfse_contingencia_nao_aplicavel.py) | XSD oficial da NFS-e nacional 1.01 e 1.02 (sources/oficiais, pacotes do manifesto): TSTipoEmissao só tem '1 - Emissão normal no modelo da NFS-e Nacional' e '2 - Emissão original em leiaute próprio do município com transcrição', e o TCInfDPS não tem tpEmis, dhCont nem xJust; FAQ NFS-e v1.5, 18.5: na falha de transmissão, 'simplesmente tente uma nova transmissão' |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfse_nacional.py`](../tests/test_integracao_nfse_nacional.py) | GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial |
+| representação (PDF) | operacao=DANFSe oficial do ADN | `PENDENTE` | `IN_PROGRESS` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_nfse_danfse_adn.py`](../tests/test_nfse_danfse_adn.py) | PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs (F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfse_nacional.py`](../tests/test_integracao_nfse_nacional.py) | DPS gravada byte a byte igual à que saiu, relida depois de descartar o pool; XML autorizado de GET /v1/emissoes/{id} igual ao gravado; outro tenant recebe 404 |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_concorrencia_numeracao.py`](../tests/test_concorrencia_numeracao.py) | UPDATE ... RETURNING, provado com dois contextos de banco |
 | geração | versao=1.02 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_leiaute_102_servico.py`](../tests/test_nfse_leiaute_102_servico.py) | emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, bens_moveis, condominios) |

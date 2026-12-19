@@ -8313,7 +8313,7 @@
           }
         },
         {
-          "name": "DANFSe (PDF): o oficial do ADN, com a geração própria como reserva",
+          "name": "DANFSe (PDF) gerado do XML autorizado",
           "request": {
             "method": "GET",
             "header": [

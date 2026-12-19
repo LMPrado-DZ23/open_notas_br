@@ -2950,13 +2950,13 @@ Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
 
 ### `GET /v1/emissoes/{invoice_id}/danfse`
 
-DANFSe (PDF): o oficial do ADN, com a geração própria como reserva
+DANFSe (PDF) gerado do XML autorizado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `invoice_id` | path | sim | string |  |
 
-- `200`: PDF do DANFSe. `X-DANFSe-Origem` diz qual saiu: `adn` (o oficial, `GET /danfse/{chaveAcesso}` do manual do ADN v2.1, seção 1.5) ou `propria` (gerado aqui do XML autorizado); na reserva, `X-DANFSe-Reserva` diz por quê.
+- `200`: PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.
 - `404`: Emissão não encontrada
 - `422`: Emissão sem XML autorizado
 

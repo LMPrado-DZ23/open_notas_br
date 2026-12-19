@@ -615,15 +615,16 @@ async def listar_emissoes(
 
 @router.get(
     "/emissoes/{invoice_id}/danfse",
-    summary="DANFSe (PDF): o oficial do ADN, com a geração própria como reserva",
+    summary="DANFSe (PDF) gerado do XML autorizado",
     response_class=Response,
     responses={
         200: {
             "content": {"application/pdf": {}},
             "description": (
-                "PDF do DANFSe. `X-DANFSe-Origem` diz qual saiu: `adn` (o oficial, `GET /danfse/{chaveAcesso}` do "
-                "manual do ADN v2.1, seção 1.5) ou `propria` (gerado aqui do XML autorizado); na reserva, "
-                "`X-DANFSe-Reserva` diz por quê."
+                "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o "
+                "motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica "
+                "o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o "
+                "endereço a origem pode ser `adn`."
             ),
         },
         404: {"description": "Emissão não encontrada"},
@@ -648,14 +649,17 @@ async def baixar_danfse(
         raise HTTPException(status_code=HTTP_422, detail="emissão sem documento fiscal")
 
     _recusar_representacao_municipal(documento)
-    fonte = await danfse_adn.fonte_do_adn(db, tenant, documento, settings)
+    fonte = await danfse_adn.fonte_do_adn(db, tenant, invoice, documento, settings)
     try:
-        obtido = await em_thread(obter_danfse, documento, fonte)
+        if fonte.cliente is None:
+            obtido = obter_danfse(documento, None, sem_fonte=fonte.motivo)
+        else:
+            obtido = await em_thread(obter_danfse, documento, fonte.cliente)
     except ErroDanfse as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
     finally:
-        if fonte is not None:
-            fonte.fechar()
+        if fonte.cliente is not None:
+            fonte.cliente.fechar()
 
     nome = f"danfse-{documento.chave or invoice.id}.pdf"
     cabecalhos = {

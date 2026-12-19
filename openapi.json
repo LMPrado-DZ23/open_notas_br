@@ -6807,7 +6807,7 @@
         "tags": [
           "emissao"
         ],
-        "summary": "DANFSe (PDF): o oficial do ADN, com a geração própria como reserva",
+        "summary": "DANFSe (PDF) gerado do XML autorizado",
         "operationId": "baixar_danfse_v1_emissoes__invoice_id__danfse_get",
         "parameters": [
           {
@@ -6841,7 +6841,7 @@
         ],
         "responses": {
           "200": {
-            "description": "PDF do DANFSe. `X-DANFSe-Origem` diz qual saiu: `adn` (o oficial, `GET /danfse/{chaveAcesso}` do manual do ADN v2.1, seção 1.5) ou `propria` (gerado aqui do XML autorizado); na reserva, `X-DANFSe-Reserva` diz por quê.",
+            "description": "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.",
             "content": {
               "application/pdf": {}
             }
@@ -80552,6 +80552,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
@@ -80701,6 +80702,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
