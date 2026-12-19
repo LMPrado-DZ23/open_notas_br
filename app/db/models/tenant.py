@@ -7,12 +7,13 @@ recurso fiscal pode sair daqui sem `tenant_id` no filtro.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -152,6 +153,13 @@ class TenantFiscalConfig(Base, MixinId, MixinTimestamps):
     )
     optante_mei: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    #: Desde quando vale o regime acima. NULL = o tenant não disse: ele só é conhecido no mês corrente
+    #: (`app/nfse/regime.py`).
+    regime_inicio: Mapped[date | None] = mapped_column(Date)
+    #: Regimes anteriores: `[{"inicio", "fim", "simples_nacional", "optante_mei"}]`, datas em AAAA-MM-DD.
+    regimes_anteriores: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True)
     )
     aliquota_iss: Mapped[Decimal | None] = mapped_column(Numeric(6, 4))
 

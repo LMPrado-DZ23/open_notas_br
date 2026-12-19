@@ -155,6 +155,13 @@ async def definir_config_fiscal(
     db: AsyncSession = Depends(get_session),
 ) -> TenantFiscalConfigOut:
     payload = dados.model_dump()
+    if dados.regimes_anteriores is not None:
+        payload["regimes_anteriores"] = [
+            periodo.model_dump(mode="json") for periodo in dados.regimes_anteriores
+        ]
+    for campo in ("regime_inicio", "regimes_anteriores"):
+        if campo not in dados.model_fields_set:
+            del payload[campo]
     config = await service.definir_config_fiscal(db, tenant.id, payload)
     await db.commit()
     await db.refresh(config)
