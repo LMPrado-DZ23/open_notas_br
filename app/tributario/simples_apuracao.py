@@ -692,12 +692,17 @@ def _fora_do_das(
 def _reduzir(
     percentual: Fraction, qualificacao: Qualificacao | None, parcela: ParcelaReceita
 ) -> Fraction:
-    """Redução do ente sobre o percentual efetivo, com o piso de 2% do ISS (manual, exemplo 12)."""
+    """Redução do ente sobre o percentual efetivo, com o piso de 2% do ISS (manual, exemplo 12).
+
+    Res. CGSN 140/2018, art. 31, parágrafo único: o benefício "não poderá resultar em percentual menor do que 2%". O
+    piso limita a redução e nunca eleva o percentual: se a tabela já dá ISS abaixo de 2% (de 2029 em diante), a
+    redução não se aplica e fica o percentual da tabela (ADR 0044).
+    """
     if qualificacao is None or qualificacao.percentual_reducao is None:
         return percentual
     reduzido = percentual * (1 - Fraction(qualificacao.percentual_reducao) / 100)
     if qualificacao.tributo == "ISS" and parcela.subitem_lc116 not in SUBITENS_SEM_PISO:
-        return max(reduzido, PISO_ISS)
+        return max(reduzido, min(percentual, PISO_ISS))
     return reduzido
 
 

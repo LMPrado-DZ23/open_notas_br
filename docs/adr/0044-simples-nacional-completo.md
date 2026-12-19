@@ -167,6 +167,14 @@ limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra no
 8. **Sem gravação.** A rota calcula e não persiste: não há tabela, migration nem dado a isolar. `/v1/apuracoes`, que
    consolida NFS-e gravada, não muda; juntar as duas é da base da apuração (etapa A1).
 9. **Ordem**: a qualificação se confere contra os tributos da atividade; o impedimento do sublimite vem depois.
+10. **Piso de 2% do ISS na redução** (R140, art. 31, parágrafo único, segmento #1892361; a 190 e a 196/2026 não o
+    alteram): "os benefícios [...] não poderão resultar em percentual menor do que 2% (dois por cento), exceto para os
+    serviços a que se referem os subitens 7.02, 7.05 e 16.01". O piso limita o benefício e nunca eleva o percentual:
+    `max(reduzido, min(sem redução, 2%))`. De 2029 em diante as tabelas já dão ISS abaixo de 2% sem redução (o IBS
+    entra na partilha); ali a redução não se aplica e fica o percentual da tabela. Antes, o piso era incondicional e
+    pedir redução aumentava o imposto (P2 do Codex no PR #241: Anexo III, início em 01/2029, R$ 10.000 em 02/2029,
+    total de 600,00 para 619,10). Prova: `tests/test_simples_piso_iss.py`, com a propriedade de que a redução nunca
+    aumenta o valor devido em 2026 a 2032. De 2033 em diante não há ISS, e a redução dele é qualificação incompatível.
 
 ## O que continua recusado, e o que falta
 
