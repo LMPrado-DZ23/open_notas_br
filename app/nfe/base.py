@@ -71,6 +71,8 @@ class Emitente:
     #: Emitente pessoa física (produtor rural com IE): CPF no lugar do CNPJ, que fica vazio (NT 2018.001 v1.10 e,
     #: para a NFC-e, NT 2023.002 v1.00 "Emitente Pessoa Física (CPF) com Inscrição Estadual - NFC-e").
     cpf: str | None = None
+    #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
+    inscricao_suframa: str | None = None
 
     @property
     def identificador_chave(self) -> str:

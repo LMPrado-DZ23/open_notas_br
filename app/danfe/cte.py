@@ -294,6 +294,34 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
     return linhas
 
 
+def campos_ibs_cbs(imp) -> list[tuple[str, str]]:
+    """Quadro "IBS E CBS" do `imp/IBSCBS` (`TTribCTe`), igual no DACTE e no DACTE OS; vazio sem o grupo."""
+    grupo = next(iter(_filhos(imp, "IBSCBS")), None)
+    if grupo is None:
+        return []
+    return _rotulados(
+        grupo,
+        (
+            ("CST IBS/CBS", "CST", False),
+            ("CLASSIFICAÇÃO TRIBUTÁRIA", "cClassTrib", False),
+            ("BASE DE CÁLCULO", "gIBSCBS/vBC", True),
+            ("ALÍQUOTA IBS UF", "gIBSCBS/gIBSUF/pIBSUF", False),
+            ("VALOR IBS UF", "gIBSCBS/gIBSUF/vIBSUF", True),
+            ("ALÍQUOTA IBS MUNICÍPIO", "gIBSCBS/gIBSMun/pIBSMun", False),
+            ("VALOR IBS MUNICÍPIO", "gIBSCBS/gIBSMun/vIBSMun", True),
+            ("VALOR DO IBS", "gIBSCBS/vIBS", True),
+            ("ALÍQUOTA CBS", "gIBSCBS/gCBS/pCBS", False),
+            ("VALOR DA CBS", "gIBSCBS/gCBS/vCBS", True),
+            ("ALÍQUOTA IBS SIMPLES NACIONAL", "gTribSN/gIBSSN/pIBSSN", False),
+            ("VALOR IBS SIMPLES NACIONAL", "gTribSN/gIBSSN/vIBSSN", True),
+            ("ALÍQUOTA CBS SIMPLES NACIONAL", "gTribSN/gCBSSN/pCBSSN", False),
+            ("VALOR CBS SIMPLES NACIONAL", "gTribSN/gCBSSN/vCBSSN", True),
+            ("ESTORNO DE CRÉDITO DO IBS", "gEstornoCred/vIBSEstCred", True),
+            ("ESTORNO DE CRÉDITO DA CBS", "gEstornoCred/vCBSEstCred", True),
+        ),
+    )
+
+
 TITULOS_DO_MODAL = {
     "aereo": "DADOS DO MODAL AÉREO",
     "aquav": "DADOS DO MODAL AQUAVIÁRIO",
@@ -482,23 +510,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
                 ("ICMS PARA A UF DE INÍCIO", "vICMSUFIni", True),
             ),
         )
-    reforma = next(iter(_filhos(imp, "IBSCBS")), None)
-    if reforma is not None:
-        dados.ibs_cbs = _rotulados(
-            reforma,
-            (
-                ("CST IBS/CBS", "CST", False),
-                ("CLASSIFICAÇÃO TRIBUTÁRIA", "cClassTrib", False),
-                ("BASE DE CÁLCULO", "gIBSCBS/vBC", True),
-                ("ALÍQUOTA IBS UF", "gIBSCBS/gIBSUF/pIBSUF", False),
-                ("VALOR IBS UF", "gIBSCBS/gIBSUF/vIBSUF", True),
-                ("ALÍQUOTA IBS MUNICÍPIO", "gIBSCBS/gIBSMun/pIBSMun", False),
-                ("VALOR IBS MUNICÍPIO", "gIBSCBS/gIBSMun/vIBSMun", True),
-                ("VALOR DO IBS", "gIBSCBS/vIBS", True),
-                ("ALÍQUOTA CBS", "gIBSCBS/gCBS/pCBS", False),
-                ("VALOR DA CBS", "gIBSCBS/gCBS/vCBS", True),
-            ),
-        )
+    dados.ibs_cbs = campos_ibs_cbs(imp)
 
 
 def extrair_dacte(xml: bytes | str) -> DadosDacte:

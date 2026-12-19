@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from app.contrato_v2.pedido import arredonda_par
+from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfse.localidades import municipio
 

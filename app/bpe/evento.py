@@ -37,7 +37,7 @@ from app.bpe import NS, VERSAO, ErroBPe, xsd
 from app.bpe.conferencia import MILHAO
 from app.bpe.gerador import moeda, percentual
 from app.bpe.pedido import IbsCbsBpeIn
-from app.contrato_v2.pedido import arredonda_par
+from app.contrato_v2.tipos import arredonda_par
 from app.core import servicos_soap
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP

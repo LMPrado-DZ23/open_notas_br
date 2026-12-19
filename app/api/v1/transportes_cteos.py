@@ -74,7 +74,8 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
-from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
+from app.cte import ibscbs_pedido
+from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico, grupo_h
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
 from app.cteos.schemas import CTeOSIn
@@ -133,6 +134,45 @@ class CTeOSTransmissaoIn(CTeOSIn):
         return self
 
 
+def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
+    """O que se recusa antes do certificado, do número e da rede: as regras do grupo H que só dependem do pedido
+    (`app.cteos.grupo_h`) e CST, `cClassTrib` e alíquotas pelas tabelas oficiais (`app.cte.ibscbs_pedido`)."""
+    tomador = pedido.tomador
+    detalhes = grupo_h.recusas(
+        grupo_h.PedidoH(
+            tipo_servico=pedido.tipo_servico,
+            emissao=pedido.data_emissao,
+            homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO,
+            cfop=pedido.cfop,
+            ind_ie_tomador=pedido.ind_ie_tomador,
+            emitente=pedido.emitente.endereco.para_dominio(),
+            tomador=(
+                grupo_h.TomadorH(
+                    tomador.endereco.para_dominio(), tomador.cnpj, tomador.cpf, tomador.ie
+                )
+                if tomador is not None
+                else None
+            ),
+            inicio=pedido.inicio.para_dominio() if pedido.inicio is not None else None,
+            fim=pedido.fim.para_dominio() if pedido.fim is not None else None,
+            chaves_bpe=[d.chave_bpe for d in pedido.documentos_referenciados if d.chave_bpe],
+        )
+    )
+    if detalhes:
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=f"{len(detalhes)} regra(s) do grupo H do CT-e OS; veja `detalhes`",
+            detalhes=detalhes,
+        )
+    ibscbs_pedido.conferir(
+        [(None, pedido.ibscbs)],
+        emitente=pedido.emitente,
+        data_emissao=pedido.data_emissao,
+        ambiente=ambiente,
+        modelo="cteos",
+    )
+
+
 @router.post(
     "/cte-os",
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
@@ -166,12 +206,13 @@ async def gerar_cteos_assinado(
         return Response(
             content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
         )
+    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
+    ambiente = AmbienteFiscal.HOMOLOGACAO
+    _conferir_pedido(payload, ambiente)
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
-    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
-    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         dados = await com_responsavel_tecnico(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
@@ -258,6 +299,7 @@ async def transmitir_cteos(
         uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
+        conferir=lambda: _conferir_pedido(pedido, ambiente),
         para_dominio=com_contingencia(
             pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),

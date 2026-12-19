@@ -1326,3 +1326,112 @@ opera, ou mudaria a ordem da emissão. Nada é transmitido nesse ponto.
 - **Mesma declaração refeita em contingência:** `contingencia_offline` fica fora da impressão da `Idempotency-Key`, e a
   repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
   SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.
+
+## 2026-12-17 — CST, cClassTrib e alíquota do IBS/CBS pelas tabelas oficiais na NF-e, NFC-e, CT-e e CT-e Simplificado
+
+Fontes: tabela de CST/cClassTrib e tabela de crédito presumido do Portal DF-e SVRS
+(`sources/oficiais/rtc-tabelas-svrs-2026-12-15/`), planilhas do IT 2025.002 (cClassTrib v1.71 e cCredPres v1.70,
+`sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/`), NT 2025.002-RTC v1.61 (seção 7), NT CT-e 2025.001
+v1.14b (§5), NT CT-e 2026.004 v1.02 (§3) e NT CT-e 2026.005 SN v1.01 (§6). Código: `app/rtc/nfe.py`,
+`app/rtc/regras.py` (`conferir_pelas_tabelas`), `app/cte/ibscbs.py` e `app/cte/ibscbs_pedido.py`.
+
+- **O que passa a ser recusado** (`422 REGRA_LEIAUTE`, com a regra e a rejeição em `detalhes`):
+
+| Assunto | NF-e e NFC-e | CT-e e CT-e Simplificado |
+|---|---|---|
+| CST e cClassTrib inexistentes na data, incompatíveis entre si ou fora do modelo | 1020, 1023, 1024, 1025 | 311, 312, 313, 388 |
+| `gIBSCBS` vedado ou exigido pelo CST | 1021, 1022 | 314, 315 |
+| redução exigida, vedada ou com percentual de outro cClassTrib | 1033, 1074, 1079; 1032, 1007, 1028; 1034, 1046, 1063 | 366, 369, 383; 367, 381, 384; 389, 391, 393 |
+| diferimento exigido ou vedado | 1030, 1044, 1061; 1029, 1083, 1090 | 319, 324, 328; 368, 382, 385 |
+| tributação regular exigida, vedada ou com código inexistente | 1065, 1114, 1066, 1067 | 330, 322, 331, 332 |
+| alíquota que não é a do ano e do ambiente | 1026, 1036, 1037 | 316, 321, 326 |
+| estorno de crédito | 1172, 1173 | 303, 304 |
+| doação | não há regra na NT | 1056, 1057 |
+| monofásico, transferência, ajuste de competência | 1151, 1219 e 1220, 1228 e 1229, 1245 e 1246, 1258 e 1259, os 32 dos subgrupos; 1131, 1132; 1169, 1170 | grupos que o leiaute não tem |
+| crédito presumido da operação e da ZFM | 1049, 1175, 1055, 1368, 1053, 1054, 1050, 1058, 1324, 1325; 1138, 1134, 1135 | idem |
+| cClassTrib só de nota de débito ou de crédito; `gTribCompraGov` sem `gCompraGov` | 1202; 1144 | idem |
+
+- **Antes do certificado, do número e da rede.** No `/v2` a conferência já era antes; no CT-e as regras rodavam dentro
+  do gerador, com o certificado aberto e o número reservado (e devolvido no rollback). As rotas de CT-e e de CT-e
+  Simplificado conferem agora o pedido antes (na transmissão, depois da repetição, que só devolve o gravado), e o
+  gerador repete a conferência. O Simplificado devolve as recusas de todas as entregas juntas, com o `item`.
+- **A data é a da emissão, em Brasília** (a do `dhEmi` do XML). O CT-e e o CT-e Simplificado usavam a data no fuso em que
+  o pedido veio: 01h UTC de 1º de janeiro contava como o ano novo.
+- **IBS zero no CT-e deixa de passar.** Era aceito porque a exceção (tributação regular) dependia da tabela; com ela, só
+  o cClassTrib com o indicador leva zero. O IBS de 2027 e 2028 passa a ser conferido mesmo sem a CBS de 2027 em lei.
+- **Só regra certa.** Duas fontes que divergem não recusam (`existe_classificacao` e, agora, `existe_cst`): os CST 100,
+  300, 500 e 600, que só a calculadora da Receita tem desde 01/01/2027, ficam com o autorizador, também na NFAg, na NFGás
+  e na NFCom. Comparadas as v1.53 e v1.61 da NT 2025.002, as regras ligadas têm o mesmo sentido nas duas e já passaram da
+  data de produção; as de `indDecPag` (1324 e 1325) entram com as etapas 2 e 3 da v1.60.
+- **Com o autorizador**, porque a fonte não resolve: CBS de 2026 em homologação na NF-e (a NT aceita também a de 2027,
+  ainda não publicada) e de 2027 em diante; `gIBSCBS` ausente com CRT 2 e 4 na NF-e ("NT futura"); CBS do CRT 2 na NF-e,
+  que depende do `tpRegimeIBSCBS`, campo que o pedido não tem; CBS zero no CT-e com emitente em estado que tem ZFM ou ALC
+  (as duas NT descrevem a área de formas diferentes); UB13-40 ("implementação futura"); par entre o CST e o cClassTrib da
+  tributação regular.
+- **`/v2/capacidades`**: `gTransfCred`, `gAjusteCompet` e `gCredPresIBSZFM` saem da lista de grupos e entram em
+  `indisponiveis`, com o motivo. O cClassTrib deles só existe em nota de débito ou de crédito (1202), que o motor não
+  emite: o pedido era aceito aqui e recusado sempre pelo autorizador. O esquema do pedido não muda.
+- **CT-e OS**: não montava o grupo `IBSCBS`; passou a montar no mesmo dia (item seguinte).
+- **NF3e e BP-e**: a tabela tem as colunas (`nf3e`, `bpe`, `bpeta`, `bpetm`) e `conferir_pelas_tabelas` as recebe; falta
+  cada documento passar os rótulos da norma dele.
+
+## 2026-12-17 — IBS/CBS no CT-e OS, 1055 pelo CNPJ-Base e inscrição do emitente na SUFRAMA
+
+Fontes: `TCTeOS` do `cteTiposBasico_v4.00.xsd`; NT CT-e 2025.001 v1.14b (§5 e §7), NT CT-e 2026.004 v1.02 (§2 a §5), NT
+CT-e 2026.005 SN v1.01 (§3, §4 e §6); NT 2025.002-RTC v1.61 (C22, UB66a a UB66e e UB120-20); MOC 7.0, Anexo XI.01.
+
+- **CT-e OS** (`app/cteos/`): o pedido ganha `ibscbs` (o mesmo formato do CT-e 57: `gIBSCBS`, `gTribSN`, estorno e
+  doação), `valor_total_dfe`, `valor_liquido` e `emitente.regime_ibscbs`. As contas, as tabelas (coluna `indCTeOS`), 1055,
+  360, 365, 531 e as regras do regime são as de `app/cte/ibscbs.py` (`conferir_documento`, agora comum ao 57 e ao 67), e
+  as tabelas são conferidas antes do certificado e do número. O valor a receber passa a ter por teto o `vTotDFe`, como
+  no 57 (531, NT 2026.004 §5).
+- **Opcional, sem data de obrigatoriedade na fonte**: a regra 001 (rejeição 310, grupo não informado) é "Futura" na NT
+  2025.001 v1.14b §5 e, quando valer, excetua os CRT 1, 2 e 4. Pedido sem o grupo gera o mesmo XML de antes.
+- **DACTE OS**: quadro "IBS E CBS" igual ao do DACTE, só com o grupo no XML. Os dois ganham as linhas do Simples Nacional
+  e do estorno. O Anexo II do MOC é anterior à reforma e não traz modelo.
+- **1055 compara o CNPJ-Base** no CT-e, no Simplificado e no CT-e OS. A coluna da regra (NT 2026.004 v1.02 §3, p. 9)
+  diz: "o CNPJ-Base/CPF do emitente deve ser diferente do CNPJ-Base/CPF do tomador do serviço". O `79ce0903` tinha passado
+  a comparar o documento inteiro com base no texto curto da rejeição ("Doação com CNPJ/CPF do emitente igual do tomador do
+  serviço"), que omite o "Base". Vale a regra, que é também a da NFAg e da NFGás. CPF que começa como a raiz continua
+  aceito.
+- **NF-e, `ISUFEmit`**: o `/v2` aceitava `gALCZFMCBS` sem ter onde informar a inscrição do emitente na SUFRAMA, que a
+  UB66a-10 exige (1190): toda nota com o grupo seria rejeitada. Entra `emitente.inscricao_suframa` (opcional, `/v1` e
+  `/v2`), com 1185 (município fora da ZFM/ALC), 1186 (dígito pelo MOC 7.0, Anexo XI.01), 1190, 1191 (NCM ou área), 1192
+  (processo na Suframa) e 1218 (conta, com a tolerância de R$ 0,01 da NT). Passa a valer a exceção 2 da UB120-20 (créditos
+  07, 10, 11 e 13).
+- **Não montados no CT-e OS**, como no 57: `gCompraGov`, `gALCZFMCBS` e `ISUFEmit`, `gPagAntecipado` e `gMultaJuros`.
+
+## 2026-12-17 — CT-e OS de transporte de valores exige o fim da prestação (H020a, rejeição 380)
+
+Fonte: NT CT-e 2025.001 v1.14b, §14, p. 20: "UF de fim e Município de Fim da prestação devem estar preenchidos". Código:
+`app/cteos/grupo_h.py` (`falta_fim_da_prestacao`) e `app/api/v1/transportes_cteos.py`.
+
+- **Vigência**: "Esta regra será aplicada em produção somente a partir de 05/01/2026". Vale a data de emissão em
+  Brasília: a emissão de 04/01/2026 ainda passa em produção. Para homologação a NT não dá data; o cronograma (p. 3 e 4)
+  traz a mudança na versão 1.00, já implantada, e a regra vale sempre. A rota que só gera é sempre homologação.
+- O campo `fim` já existia no pedido e continua opcional no esquema, porque o excesso de bagagem não o exige.
+- A recusa é `422 REGRA_LEIAUTE`, antes do certificado, do número e da rede; o gerador repete a conferência.
+
+## 2026-12-17 — Regras do grupo H do CT-e OS conferidas com o pedido
+
+Fontes: MOC CT-e 4.00, Anexo I, item 2.2; NT CT-e 2025.001 v1.14b, §15, p. 20 (UFs da 617); MOC CT-e 4.00, Visão Geral,
+item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Código: `app/cteos/grupo_h.py`.
+
+| Assunto | Regras | Rejeições |
+|---|---|---|
+| município do emitente, do tomador, do início e do fim: na UF e na tabela do IBGE | H085, H086, H089, H090, H117 a H120 | 712, 713, 447, 536, 456, 541, 414, 542 |
+| CNPJ e CPF do tomador | H087, H088 | 444, 445 |
+| IE do tomador pelo `indIEToma` | H091, H092, H093 | 481, 482, 617 |
+| CFOP de transporte | H058 | 676 |
+| chave do BP-e referenciado | H029 | 891 |
+
+- **Recusa** `422 REGRA_LEIAUTE`, com o campo do pedido e a regra, todas juntas, antes do certificado, do número e da rede.
+  O gerador repete as conferências.
+- **Uma implementação só**: município, documento e IE do tomador e CFOP estão em `app/cte/comum.py`, usados pelo CT-e 57,
+  pelo Simplificado e pelo CT-e OS. As mensagens e as regras dos dois primeiros não mudaram; a lista de UF da 617 do
+  Simplificado continua a da NT 2024.002.
+- **Só a 676 do CFOP**: a 519 e a 524 (CFOP pela UF de início e fim) não existem no grupo H, então não se aplicam.
+- **Fica com o autorizador a 753 (H021, percurso)**: a regra "será aplicada considerando as divisas possíveis", e não há
+  tabela oficial de divisas entre UF versionada. Também a 209 e a 448, dígito da IE por UF.
+- Sem tomador (só o excesso de bagagem o dispensa), as regras do tomador não são aplicadas.
+- O ano da chave do BP-e vai até o maior entre o de hoje e o da emissão: a regra compara com o da autorização.

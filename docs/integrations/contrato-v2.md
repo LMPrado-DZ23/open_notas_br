@@ -357,6 +357,9 @@
 | `valor_total_tributos` | number ou string ou null | não |
 | `informacoes_fisco` | string ou null | não |
 | `tributos_federais` | TributosFederaisIn ou null | não |
+| `ibscbs` | app__cte__schemas__IbsCbsIn ou null | não |
+| `valor_total_dfe` | number ou string ou null | não |
+| `valor_liquido` | number ou string ou null | não |
 | `descricao_servico` | string | sim |
 | `quantidade` | number ou string ou null | não |
 | `modal` | ModalRodoviarioOSIn ou null | não |

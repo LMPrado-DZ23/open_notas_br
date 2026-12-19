@@ -11,9 +11,9 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `0a6cf40` (0a6cf407729354cb07bfa97c7a8e5d1cc04431e1) |
+| Commit | `b981a9f` (b981a9f90dd7aad07efc593c337af03bc033e9d8) |
 | Data da medição | 2026-12-18 |
-| Testes coletados | 17824 |
+| Testes coletados | 18189 |
 | Rotas na API | 411 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
@@ -104,8 +104,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
-são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
-v1.03) está em `sources/` com sha256.
+são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas
+oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`). O pacote oficial (PL 010h v1.03) está em
+`sources/` com sha256.
 
 ## O que um `PASS` **não** diz
 

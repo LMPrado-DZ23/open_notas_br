@@ -496,6 +496,61 @@ def com_ibs_cbs() -> dict:
     return _base([item], total, pag={"detPag": [{"tPag": "01", "vPag_cents": 10000}]})
 
 
+def ibs_cbs_no_ano(corpo: dict, ano: int) -> dict:
+    """Alíquotas do IBS do ano da emissão no item de `com_ibs_cbs`: em 2027, 0,05 % para a UF e para o município (LC
+    214/25, art. 344), 0,05 de cada um sobre 100,00. A CBS de 2027 não tem número em lei e fica como está."""
+    if ano == 2027:
+        g = corpo["itens"][0]["IBSCBS"]["gIBSCBS"]
+        g["gIBSUF"] = {"pIBSUF_ppm": 500, "vIBSUF_cents": 5}
+        g["gIBSMun"] = {"pIBSMun_ppm": 500, "vIBSMun_cents": 5}
+        gibs = corpo["total"]["IBSCBSTot"]["gIBS"]
+        gibs["gIBSUF"]["vIBSUF_cents"] = gibs["gIBSMun"]["vIBSMun_cents"] = 5
+    return corpo
+
+
+def monofasico() -> dict:
+    """`com_ibs_cbs` com a tributação monofásica de 2026 (CST 620, cClassTrib 620001: só o padrão), ad valorem nos dois
+    tributos: base 100,00, IBS da UF 0,1 % = 0,10 e CBS 0,9 % = 0,90."""
+    corpo = com_ibs_cbs()
+    corpo["itens"][0]["IBSCBS"] = {
+        "CST": "620",
+        "cClassTrib": "620001",
+        "gIBSCBSMono": {
+            "gIBSMonoAdValorem": {
+                "gMonoPadrao": {
+                    "vBCMono_cents": 10000,
+                    "pAliqMonoUF_ppm": 1000,
+                    "vIBSMonoUF_cents": 10,
+                    "pAliqMonoMun_ppm": 0,
+                    "vIBSMonoMun_cents": 0,
+                    "vIBSMono_cents": 10,
+                }
+            },
+            "gCBSMonoAdValorem": {
+                "gMonoPadrao": {
+                    "vBCMono_cents": 10000,
+                    "pAliqMonoCBS_ppm": 9000,
+                    "vCBSMono_cents": 90,
+                }
+            },
+            "vTotIBSMonoItem_cents": 10,
+            "vTotCBSMonoItem_cents": 90,
+        },
+    }
+    corpo["total"]["IBSCBSTot"] = {
+        "vBCIBSCBS_cents": 0,
+        "gMono": {
+            "vIBSMono_cents": 10,
+            "vCBSMono_cents": 90,
+            "vIBSMonoReten_cents": 0,
+            "vCBSMonoReten_cents": 0,
+            "vIBSMonoRet_cents": 0,
+            "vCBSMonoRet_cents": 0,
+        },
+    }
+    return corpo
+
+
 def nfce_pagamentos() -> dict:
     """NFC-e de consumidor não identificado, pago em dinheiro e cartão, com troco."""
     item = _item(
