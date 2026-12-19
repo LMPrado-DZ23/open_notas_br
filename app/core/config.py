@@ -26,6 +26,20 @@ Ambiente = Literal["development", "staging", "production", "test"]
 #: Chave efêmera de desenvolvimento, criada uma vez por processo.
 
 
+def decodificar_chave_mestra(valor: str, *, nome: str) -> bytes:
+    """Decodifica base64 de exatamente 32 bytes, com mensagem de erro útil e sem o valor."""
+    bruto = (valor or "").strip()
+    if not bruto:
+        raise ValueError(f"{nome} ausente")
+    try:
+        chave = base64.b64decode(bruto, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"{nome} não é base64 válido") from exc
+    if len(chave) != 32:
+        raise ValueError(f"{nome} precisa ter 32 bytes (tem {len(chave)})")
+    return chave
+
+
 class Settings(BaseSettings):
     """Configuração tipada da aplicação."""
 
@@ -87,6 +101,9 @@ class Settings(BaseSettings):
 
     # -- segredos -----------------------------------------------------
     master_encryption_key: str = ""
+    #: Chaves-mestras que já valeram, da mais antiga à mais recente, separadas por vírgula. Só conferem elos antigos da
+    #: trilha de auditoria (`auditoria_cadeia.verificar`): não abrem cofre e não assinam nada.
+    master_encryption_keys_anteriores: str = ""
     admin_api_token: str = ""
     # -- identidade (token OIDC/JWT dos sistemas DZ23) -----------------
     #: Emissor esperado (`iss`). Vazio desliga a autenticação por token.
@@ -230,6 +247,14 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.environment in {"development", "test"}
+
+    def master_keys_anteriores(self) -> tuple[bytes, ...]:
+        """Chaves aposentadas. Valor malformado é erro, sem mostrar o valor."""
+        return tuple(
+            decodificar_chave_mestra(parte, nome="MASTER_ENCRYPTION_KEYS_ANTERIORES")
+            for parte in self.master_encryption_keys_anteriores.split(",")
+            if parte.strip()
+        )
 
     def master_key(self) -> bytes:
         """Resolve a chave-mestra AES-256 (32 bytes).

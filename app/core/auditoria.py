@@ -141,7 +141,13 @@ async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEve
 
     Só serve a fato que **aconteceu** e vale mesmo que a operação desfaça (a conferência da revogação, por exemplo). Evento
     que descreve o desfecho da operação fica na transação dela, depois da rede: `registrar`. Aceita os mesmos campos.
+
+    Se a transação de `sessao` já segura a cabeça de uma cadeia (quem chamou auditou antes), a segunda conexão
+    esperaria por ela, e ela pela segunda: o PostgreSQL não vê esse impasse, porque um dos lados espera no processo.
+    Nesse caso o evento entra na própria transação de `sessao`, que já tem a trava.
     """
+    if await auditoria_cadeia.segura_cabeca(sessao):
+        return await registrar(sessao, **campos)
     async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as propria:
         evento = await registrar(propria, **campos)
         await propria.commit()

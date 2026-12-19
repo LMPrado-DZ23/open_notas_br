@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
+from app.core.competencia import competencia_valida
+
 
 class ErroDeIntegracao(Exception):
     """Payload do parceiro inválido ou incompleto."""
@@ -61,6 +63,16 @@ def exigir(payload: dict[str, Any], campo: str, *, tipo: type | None = None) -> 
             f"campo {campo} deveria ser {tipo.__name__}; recebeu {type(valor).__name__}"
         )
     return valor
+
+
+def competencia_opcional(payload: dict[str, Any]) -> str | None:
+    """`competencia` do parceiro: ausente ou vazia usa o padrão; fora do calendário é recusa, não nota."""
+    valor = payload.get("competencia")
+    if valor in (None, ""):
+        return None
+    if not competencia_valida(valor):
+        raise ErroDeIntegracao("campo competencia deve ser AAAA-MM, de um mês do calendário")
+    return str(valor)
 
 
 def para_decimal(valor: Any, campo: str) -> Decimal:

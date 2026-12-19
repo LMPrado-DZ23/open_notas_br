@@ -36,6 +36,7 @@ from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.core.idempotencia_corpo import sem_nulos
 from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -139,16 +140,16 @@ def _emissao_out(
 
 
 def _payload_comparavel(payload: dict) -> dict:
-    """Payload sem a chave de idempotência.
+    """Payload sem a chave de idempotência e sem campo nulo.
 
     A chave viaja no header `Idempotency-Key` **ou** no campo do body, e os dois são contratos
     válidos. Comparar o dump inteiro fazia o mesmo pedido, enviado uma vez de cada forma, parecer
     divergente e devolver 409 — recusa falsa de um reenvio legítimo.
 
-    Campo `None` também sai: é o mesmo que ausente. Sem isso, um campo opcional novo no contrato (os grupos da
-    NT 009) fazia o reenvio de um pedido gravado antes dele parecer outro corpo.
+    Sem tirar o nulo, um campo opcional novo no contrato (os grupos da NT 009) fazia o reenvio de um pedido gravado
+    antes dele parecer outro corpo.
     """
-    return {k: v for k, v in payload.items() if k != "idempotency_key" and v is not None}
+    return {k: v for k, v in sem_nulos(payload).items() if k != "idempotency_key"}
 
 
 def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:

@@ -1,242 +1,243 @@
 """Rotação da chave-mestra: reabre e re-sela todo material cifrado.
 
-**Por que existe.** Até aqui, trocar `MASTER_ENCRYPTION_KEY` tornava ilegível tudo que estava
-selado — certificado A1, segredo de webhook, credenciais municipais, tokens do Melhor Envio. O
-runbook (`docs/OPERACAO.md` §5.2) só podia dizer "reenvie tudo à mão". Este módulo faz a
-re-selagem com uma chave nova, sem tocar nos dados em claro.
-
-**Como funciona.** Para cada linha: abre o envelope com a chave **antiga**, usando o MESMO `aad`
-com que foi selado (o `aad` amarra o blob a tenant e, em credencial municipal, também ao
-município), e sela de novo com a chave **nova**. O `aad` não muda — só a chave.
+**Por que existe.** Trocar `MASTER_ENCRYPTION_KEY` sem re-selar torna ilegível tudo que está selado. Este módulo re-sela
+com a chave nova, sem tocar nos dados em claro. O que ele percorre é o inventário único (`app/segredos_selados.py`), com
+o contexto (AAD) da mesma função que o serviço usa ao selar.
 
 **Garantias que o código impõe:**
 
-- roda em **uma transação**: metade migrado é pior que nada migrado;
-- **verifica depois**: reabre cada envelope gravado com a chave nova antes do commit; se qualquer
-  um falhar, nada é aplicado;
-- **recusa** chave nova ausente, igual à antiga ou malformada;
+- **uma transação**: metade migrado é pior que nada migrado. Uma linha que não abre aborta tudo, sem gravar nada, e o erro
+  diz tabela, coluna e id, nunca o conteúdo;
+- **escrita travada**: as tabelas do inventário ficam travadas contra escrita até o fim. Segredo gravado antes é lido;
+  gravado durante, espera;
+- **pode rodar de novo**: envelope que já abre com a chave nova fica como está. É o que alcança o que um serviço ainda com
+  a chave antiga gravou **depois** da rotação, e o que a versão de antes de 2026-12-19 deixou para trás;
+- **verifica depois**: reabre cada envelope com a chave nova antes do commit;
+- `updated_at` não muda: o CSRT em uso é o último gravado pelo tenant, não o último re-selado;
 - não imprime conteúdo nem chave — só contagens.
 
-Uso (chaves por variável de ambiente; nunca por argumento de linha de comando):
+Uso, com a API e o worker **parados** (chaves por variável de ambiente; nunca por argumento de linha de comando):
 
     MASTER_ENCRYPTION_KEY=<antiga> \
     MASTER_ENCRYPTION_KEY_NOVA=<nova> \
     python -m scripts.rotacionar_chave_mestra
 
-Depois de rodar: atualize a variável de ambiente do serviço para a chave nova e reinicie.
+Depois: `MASTER_ENCRYPTION_KEY` do serviço = nova, `MASTER_ENCRYPTION_KEYS_ANTERIORES` = antiga (trilha de auditoria),
+reinicie e confira, só lendo:
+
+    MASTER_ENCRYPTION_KEY=<nova> python -m scripts.rotacionar_chave_mestra --conferir
+
+Sobra selada por uma chave ainda mais velha entra por `MASTER_ENCRYPTION_KEYS_ANTERIORES` na execução da rotação.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
-import base64
-import binascii
 import os
 import sys
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from typing import Any
 
-from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
-from app.db.models.credencial_municipal import CredencialMunicipalTenant
-from app.db.models.frete import FreteCredencial
-from app.db.models.tenant import Tenant, TenantCertificate
-from sqlalchemy import select
+from app.core.config import Settings
+from app.core.config import decodificar_chave_mestra as decodificar_chave
+from app.core.crypto import Cofre, ErroDeCriptografia
+from app.segredos_selados import INVENTARIO, Selado
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-#: Nome do campo, para o relatório. Nada aqui é segredo.
-_ALVO = "re-selagem da chave-mestra"
+#: Espera pelas escritas em andamento antes de desistir (nada foi gravado até ali).
+ESPERA_DA_TRAVA = "30s"
+
+
+class EnvelopeIlegivel(ErroDeCriptografia):
+    """Envelope que nenhuma das chaves informadas abre. Diz onde está, nunca o conteúdo."""
+
+    def __init__(self, selado: Selado, coluna: str, linha: Any) -> None:
+        super().__init__(
+            f"{selado.tabela}.{coluna} id={linha.id}: não abre com as chaves informadas"
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class Resultado:
     por_tabela: dict[str, int]
+    #: Envelopes que já abriam com a chave nova (a rotação já tinha passado por eles).
+    ja_na_nova: int = 0
 
     @property
     def total(self) -> int:
         return sum(self.por_tabela.values())
 
 
-def decodificar_chave(valor: str, *, nome: str) -> bytes:
-    """Decodifica base64 de exatamente 32 bytes, com mensagem de erro útil."""
-    bruto = (valor or "").strip()
-    if not bruto:
-        raise ValueError(f"{nome} ausente")
-    try:
-        chave = base64.b64decode(bruto, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError(f"{nome} não é base64 válido") from exc
-    if len(chave) != 32:
-        raise ValueError(f"{nome} precisa ter 32 bytes (tem {len(chave)})")
-    return chave
+async def _travar_escrita(sessao: AsyncSession) -> None:
+    tabelas = ", ".join(selado.tabela for selado in INVENTARIO)
+    await sessao.execute(text(f"SET LOCAL lock_timeout = '{ESPERA_DA_TRAVA}'"))
+    await sessao.execute(text(f"LOCK TABLE {tabelas} IN SHARE ROW EXCLUSIVE MODE"))
 
 
-def _aad_credencial_municipal(tenant_id: object, codigo_ibge: str) -> bytes:
-    """Mesmo `aad` de `app/nfse/credenciais.py`: tenant + município."""
-    return aad_do_tenant(tenant_id) + b"|" + codigo_ibge.encode("utf-8")
+async def _envelopes(sessao: AsyncSession) -> AsyncIterator[tuple[Selado, Any, dict[str, bytes]]]:
+    """Cada linha com as colunas seladas preenchidas, como estão no banco agora. Vazio (`b""`) é segredo apagado."""
+    for selado in INVENTARIO:
+        consulta = select(selado.modelo).execution_options(populate_existing=True)
+        for linha in (await sessao.scalars(consulta)).all():
+            cheias = {c: getattr(linha, c) for c in selado.colunas if getattr(linha, c)}
+            if cheias:
+                yield selado, linha, cheias
 
 
-async def _reselar(
-    registros: Iterable[tuple[object, list[str], bytes]],
-    *,
-    antigo: Cofre,
-    novo: Cofre,
-) -> int:
-    """Re-sela os campos indicados de cada registro. Devolve quantos campos mudaram."""
-    alterados = 0
-    for registro, campos, aad in registros:
-        for campo in campos:
-            envelope = getattr(registro, campo)
-            if envelope is None:
-                continue
-            claro = antigo.abrir(envelope, aad=aad)
-            setattr(registro, campo, novo.selar(claro, aad=aad))
-            alterados += 1
-    return alterados
+def _abrir(
+    selado: Selado, coluna: str, linha: Any, envelope: bytes, cofres: Sequence[Cofre]
+) -> bytes:
+    for cofre in cofres:
+        try:
+            return selado.abrir(cofre, envelope, linha)
+        except ErroDeCriptografia:
+            continue
+    raise EnvelopeIlegivel(selado, coluna, linha)
 
 
-async def rotacionar(sessao: AsyncSession, *, antiga: bytes, nova: bytes) -> Resultado:
-    """Re-sela todo material cifrado da chave `antiga` para `nova`.
+async def rotacionar(
+    sessao: AsyncSession, *, antiga: bytes, nova: bytes, anteriores: Sequence[bytes] = ()
+) -> Resultado:
+    """Re-sela com `nova` todo envelope do inventário que `antiga` (ou uma das `anteriores`) abre.
 
-    Não faz commit: quem chama decide. Erro de decifragem em **qualquer** linha aborta a
-    operação inteira — significa que a chave antiga informada não é a que selou aquele dado.
+    Não faz commit: quem chama decide.
     """
     if antiga == nova:
         raise ValueError("a chave nova é igual à antiga; nada a fazer")
-    antigo, novo = Cofre(antiga), Cofre(nova)
-    resultado: dict[str, int] = {}
-
-    # Certificados A1: `selar_pfx` guarda PFX e senha no MESMO envelope.
-    certificados = (await sessao.execute(select(TenantCertificate))).scalars().all()
-    resultado["tenant_certificates"] = await _reselar(
-        ((c, ["pfx_selado", "senha_selada"], aad_do_tenant(c.tenant_id)) for c in certificados),
-        antigo=antigo,
-        novo=novo,
-    )
-
-    tenants = (await sessao.execute(select(Tenant))).scalars().all()
-    resultado["tenants"] = await _reselar(
-        ((t, ["webhook_secret_selado"], aad_do_tenant(t.id)) for t in tenants),
-        antigo=antigo,
-        novo=novo,
-    )
-
-    credenciais = (await sessao.execute(select(CredencialMunicipalTenant))).scalars().all()
-    resultado["credenciais_municipais"] = await _reselar(
-        (
-            (
-                c,
-                ["usuario_ws_criptografado", "senha_ws_criptografada", "token_ws_criptografado"],
-                _aad_credencial_municipal(c.tenant_id, c.codigo_ibge),
+    novo = Cofre(nova)
+    velhos = [Cofre(chave) for chave in (antiga, *anteriores) if chave != nova]
+    await _travar_escrita(sessao)
+    resultado = {selado.tabela: 0 for selado in INVENTARIO}
+    ja_na_nova = 0
+    async for selado, linha, cheias in _envelopes(sessao):
+        contexto = selado.aad(linha)
+        valores: dict[str, Any] = {}
+        for coluna, envelope in cheias.items():
+            try:
+                novo.abrir(envelope, aad=contexto)
+            except ErroDeCriptografia:
+                claro = _abrir(selado, coluna, linha, envelope, [*velhos, novo])
+                valores[coluna] = novo.selar(claro, aad=contexto)
+            else:
+                ja_na_nova += 1
+        if valores:
+            modelo = selado.modelo
+            await sessao.execute(
+                update(modelo)
+                .where(modelo.id == linha.id)
+                .values(**valores, updated_at=modelo.updated_at)
             )
-            for c in credenciais
-        ),
-        antigo=antigo,
-        novo=novo,
-    )
-
-    frete = (await sessao.execute(select(FreteCredencial))).scalars().all()
-    resultado["frete_credenciais"] = await _reselar(
-        (
-            (f, ["access_token_selado", "refresh_token_selado"], aad_do_tenant(f.tenant_id))
-            for f in frete
-        ),
-        antigo=antigo,
-        novo=novo,
-    )
-
-    return Resultado(por_tabela=resultado)
+            resultado[selado.tabela] += len(valores)
+    return Resultado(por_tabela=resultado, ja_na_nova=ja_na_nova)
 
 
 async def verificar(sessao: AsyncSession, *, nova: bytes) -> int:
-    """Reabre com a chave nova todo envelope que deveria estar migrado.
+    """Reabre com a chave nova todo envelope do inventário, lido do banco. Devolve quantos abriram."""
+    ilegiveis = await conferir(sessao, chave=nova)
+    if ilegiveis.erros:
+        raise ilegiveis.erros[0]
+    return ilegiveis.abertos
 
-    Devolve quantos abriram. Levanta `ErroDeCriptografia` no primeiro que falhar — é a prova de
-    que a rotação realmente cobriu o material.
-    """
-    cofre = Cofre(nova)
+
+@dataclass(frozen=True, slots=True)
+class Conferencia:
+    abertos: int
+    erros: tuple[EnvelopeIlegivel, ...]
+
+
+async def conferir(sessao: AsyncSession, *, chave: bytes) -> Conferencia:
+    """Só lê: o que a chave abre, e cada envelope que ela não abre (tabela, coluna e id)."""
+    cofre = Cofre(chave)
     abertos = 0
-
-    for c in (await sessao.execute(select(TenantCertificate))).scalars().all():
-        cofre.abrir(c.pfx_selado, aad=aad_do_tenant(c.tenant_id))
-        abertos += 1
-        if c.senha_selada is not None:
-            cofre.abrir(c.senha_selada, aad=aad_do_tenant(c.tenant_id))
-            abertos += 1
-
-    for t in (await sessao.execute(select(Tenant))).scalars().all():
-        if t.webhook_secret_selado is not None:
-            cofre.abrir(t.webhook_secret_selado, aad=aad_do_tenant(t.id))
-            abertos += 1
-
-    for cm in (await sessao.execute(select(CredencialMunicipalTenant))).scalars().all():
-        aad = _aad_credencial_municipal(cm.tenant_id, cm.codigo_ibge)
-        for campo in (
-            "usuario_ws_criptografado",
-            "senha_ws_criptografada",
-            "token_ws_criptografado",
-        ):
-            envelope = getattr(cm, campo)
-            if envelope is not None:
-                cofre.abrir(envelope, aad=aad)
+    erros: list[EnvelopeIlegivel] = []
+    async for selado, linha, cheias in _envelopes(sessao):
+        for coluna, envelope in cheias.items():
+            try:
+                _abrir(selado, coluna, linha, envelope, [cofre])
+            except EnvelopeIlegivel as exc:
+                erros.append(exc)
+            else:
                 abertos += 1
+    return Conferencia(abertos, tuple(erros))
 
-    for f in (await sessao.execute(select(FreteCredencial))).scalars().all():
-        cofre.abrir(f.access_token_selado, aad=aad_do_tenant(f.tenant_id))
-        abertos += 1
-        if f.refresh_token_selado is not None:
-            cofre.abrir(f.refresh_token_selado, aad=aad_do_tenant(f.tenant_id))
-            abertos += 1
 
-    return abertos
+def _do_ambiente(nome: str) -> bytes:
+    return decodificar_chave(os.environ.get(nome, ""), nome=nome)
 
 
 async def executar() -> int:
-    """Fluxo de linha de comando: lê as duas chaves do ambiente e aplica em uma transação."""
+    """Fluxo de linha de comando: lê as chaves do ambiente e aplica em uma transação."""
     from app.db.session import obter_sessionmaker
 
     try:
-        antiga = decodificar_chave(
-            os.environ.get("MASTER_ENCRYPTION_KEY", ""), nome="MASTER_ENCRYPTION_KEY"
-        )
-        nova = decodificar_chave(
-            os.environ.get("MASTER_ENCRYPTION_KEY_NOVA", ""), nome="MASTER_ENCRYPTION_KEY_NOVA"
-        )
+        antiga = _do_ambiente("MASTER_ENCRYPTION_KEY")
+        nova = _do_ambiente("MASTER_ENCRYPTION_KEY_NOVA")
+        anteriores = Settings().master_keys_anteriores()
     except ValueError as exc:
         print(f"recusando rodar: {exc}", file=sys.stderr)
         return 2
 
-    print(f"[..] {_ALVO}")
+    print("[..] re-selagem da chave-mestra")
     async with obter_sessionmaker()() as sessao:
         try:
-            resultado = await rotacionar(sessao, antiga=antiga, nova=nova)
-        except ErroDeCriptografia as exc:
+            resultado = await rotacionar(sessao, antiga=antiga, nova=nova, anteriores=anteriores)
+            abertos = await verificar(sessao, nova=nova)
+        except (ErroDeCriptografia, ValueError) as exc:
+            await sessao.rollback()
+            print(f"falhou: {exc}. Nada foi gravado.", file=sys.stderr)
+            return 1
+        except DBAPIError as exc:
             await sessao.rollback()
             print(
-                f"falhou: um envelope não abriu com a chave antiga ({exc}). "
-                "Nada foi gravado — a chave informada não é a que selou este dado.",
+                f"falhou no banco ({type(exc.orig).__name__}): há escrita em andamento? Pare a API e o worker e rode "
+                "de novo. Nada foi gravado.",
                 file=sys.stderr,
             )
             return 1
-        except ValueError as exc:
-            await sessao.rollback()
-            print(f"falhou: {exc}", file=sys.stderr)
-            return 1
-
-        try:
-            abertos = await verificar(sessao, nova=nova)
-        except ErroDeCriptografia as exc:
-            await sessao.rollback()
-            print(f"falhou na verificação: {exc}. Nada foi gravado.", file=sys.stderr)
-            return 1
-
         await sessao.commit()
 
     for tabela, quantidade in resultado.por_tabela.items():
         print(f"  {tabela}: {quantidade} campo(s) re-selado(s)")
-    print(f"[OK] {resultado.total} campo(s) re-selado(s); {abertos} reaberto(s) com a chave nova")
-    print("Agora atualize MASTER_ENCRYPTION_KEY do serviço para a chave nova e reinicie.")
+    print(
+        f"[OK] {resultado.total} campo(s) re-selado(s), {resultado.ja_na_nova} já na chave nova; "
+        f"{abertos} reaberto(s) com a chave nova"
+    )
+    print(
+        "Agora: MASTER_ENCRYPTION_KEY = nova, MASTER_ENCRYPTION_KEYS_ANTERIORES com a antiga no fim da lista, reinicie "
+        "API e worker e rode de novo com --conferir."
+    )
     return 0
 
 
+async def executar_conferencia() -> int:
+    """`--conferir`: lista o que a chave atual não abre. Sai 1 se houver algum."""
+    from app.db.session import obter_sessionmaker
+
+    try:
+        chave = _do_ambiente("MASTER_ENCRYPTION_KEY")
+    except ValueError as exc:
+        print(f"recusando rodar: {exc}", file=sys.stderr)
+        return 2
+    async with obter_sessionmaker()() as sessao:
+        resultado = await conferir(sessao, chave=chave)
+    for erro in resultado.erros:
+        print(f"ilegível: {erro}", file=sys.stderr)
+    print(f"{resultado.abertos} envelope(s) abrem com a chave atual; {len(resultado.erros)} não")
+    return 1 if resultado.erros else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument(
+        "--conferir", action="store_true", help="só lê: lista o que a chave atual não abre"
+    )
+    argumentos = parser.parse_args(argv)
+    return asyncio.run(executar_conferencia() if argumentos.conferir else executar())
+
+
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(executar()))
+    raise SystemExit(main())

@@ -27,6 +27,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido
+from app.core.fiscal import em_brasilia
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe, ibscbs_pedido
 from app.cte.gerador import DadosCTe
@@ -79,7 +80,7 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     if chave is None:
         chave = montar_chave(
             c_uf=codigo_uf(payload.emitente.uf),
-            aamm=payload.data_emissao.strftime("%y%m"),
+            aamm=em_brasilia(payload.data_emissao).strftime("%y%m"),
             cnpj=payload.emitente.cnpj,
             modelo=str(modelo),
             serie=payload.serie,

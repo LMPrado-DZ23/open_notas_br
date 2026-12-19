@@ -476,7 +476,7 @@ class TestSegredoEDLQ:
         assert webhook_service.obter_segredo(consumidor) == cenario["segredo_vinculado"].encode()
         cofre = Cofre(get_settings().master_key())
         with pytest.raises(ErroDeCriptografia):
-            cofre.abrir(selado, aad=webhook_service._aad(consumidor.id))
+            cofre.abrir(selado, aad=f"tenant:{consumidor.id}:webhook".encode())
 
     async def test_falha_definitiva_vai_para_a_dlq_do_dono_do_endpoint(
         self, cliente, sessao_db, cenario
@@ -625,7 +625,7 @@ class TestConfiguracao:
 
         def fabrica(**opcoes: Any) -> httpx.AsyncClient:
             configuracoes.append(opcoes)
-            return cliente_real(transport=httpx.MockTransport(handler), **opcoes)
+            return cliente_real(**{**opcoes, "transport": httpx.MockTransport(handler)})
 
         monkeypatch.setattr(webhook_service.httpx, "AsyncClient", fabrica)
 

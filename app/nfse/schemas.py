@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.competencia import Competencia
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, normalizar_cnpj
@@ -265,8 +266,8 @@ class EmissaoIn(GruposNt009In):
     )
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
-        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
+    competencia: Competencia | None = Field(
+        default=None, description="AAAA-MM; vazio usa a data atual"
     )
     tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)
@@ -336,9 +337,8 @@ class SubstituicaoIn(BaseModel):
 
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
+    competencia: Competencia | None = Field(
         default=None,
-        pattern=r"^[0-9]{4}-[0-9]{2}$",
         description=(
             "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do "
             "Anexo I); vazio usa a dela, e outro mês é recusado."
@@ -407,8 +407,8 @@ class ItemRpsIn(BaseModel):
 
     valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
     descricao: str = Field(..., min_length=1, max_length=2000)
-    competencia: str | None = Field(
-        default=None, pattern=r"^[0-9]{4}-[0-9]{2}$", description="AAAA-MM; vazio usa a data atual"
+    competencia: Competencia | None = Field(
+        default=None, description="AAAA-MM; vazio usa a data atual"
     )
     tomador_documento: DocumentoDoTomador | None = None
     tomador_nome: str | None = Field(default=None, max_length=200)

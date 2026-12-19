@@ -1684,3 +1684,54 @@ Triagem dos achados médios (lista A): M212, M526, M302, M180, M538 e M543.
 - **Exceção da UB95a-20 e da UB100-10** (NT 2025.002-RTC v1.61): pede NF-e ou NFC-e referenciada no cabeçalho com emissão
   anterior a 2027. O ano sai do `AAMM` da chave; complementar ou devolução sem essa referência é recusada antes do envio.
 - **IBS/CBS do item em `app.nfe.reforma`** arredonda o empate para o par (ADR-017), como o contrato v2 confere.
+
+## 2026-12-19 — Achados médios do motor comum: o que mudou e o que ficou como está
+
+**Trilha do certificado (M156, M483).** A falha ao abrir o A1 (envelope ilegível, vencido, cadeia recusada) é gravada em
+`certificado_usos` em transação própria: na da requisição, o rollback da resposta de erro a desfazia. O uso com sucesso
+na assinatura continua na transação da operação. `registrar_a_parte` confere se a transação de quem chama já segura a
+cabeça da cadeia (pela trava de tabela em `pg_locks`); se segura, o evento entra nela, porque a segunda conexão esperaria
+por quem espera por ela, e o PostgreSQL não vê esse impasse. Nesse caso o evento cai junto se a operação desfizer; o
+aviso `certificado_revogacao_indeterminada` no log fica de todo modo.
+
+**Rotação da chave-mestra e a trilha (M176).** O cálculo do HMAC não mudou. `auditoria_cadeia.verificar` aceita as chaves
+anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. O script e a rota
+`GET /v1/admin/auditoria/integridade` as leem de `MASTER_ENCRYPTION_KEYS_ANTERIORES`; elas não abrem cofre nem assinam.
+
+**DNS rebinding (M170).** Webhook e LCR conectam no endereço que acabaram de validar (`transporte_de_saida`), com o nome
+do destino no `Host` e no SNI. Com proxy de saída no ambiente, quem resolve e conecta é o proxy, e o endereço não é
+fixado.
+
+**Decidido não corrigir:**
+
+- **M175, tipos que a forma canônica não distingue** (`"1"` e `1` no `detalhe`). `auditoria.registrar` grava todo valor do
+  `detalhe` como texto, e a colisão só existe entre um texto e o valor cujo JSON é esse mesmo texto: a troca não muda o
+  que a trilha diz. Corrigir pede uma versão 2 da forma canônica e manter as duas para sempre.
+- **M068, `CHECK` em `integra_contador_operacoes.situacao` e `ambiente`.** Só o serviço escreve as colunas, com valores
+  fixos no código, e `ambiente` é `Literal` no contrato. A migration seria só para isso.
+- **M083, `consulta_municipal` importa `_ambiente` e `_cpf_cnpj` de `emissao_municipal`.** Sem efeito em execução, e é o
+  que os módulos de `app/nfse` fazem entre si; renomear mexeria em arquivos de três lotes abertos.
+
+## 2026-12-19 — Rotação da chave-mestra alcança todo segredo selado
+
+**Defeito.** `scripts/rotacionar_chave_mestra.py` tinha a própria lista de tabelas e a própria cópia do contexto (AAD).
+Com segredo de webhook configurado pelo serviço, abortava, porque o contexto divergia. Sem ele, terminava com sucesso e
+deixava ilegíveis CSC, CSRT, Integra Contador (credencial e token do procurador), webhook do consumidor e segredo de
+webhook anterior: a verificação percorria a mesma lista incompleta.
+
+- **Inventário único** em `app/segredos_selados.py`, com o AAD da função que o serviço usa ao selar. Dois testes o
+  mantêm completo: um percorre `Base.metadata`, outro as chamadas de selagem em `app/`.
+- **Escrita travada** (`SHARE ROW EXCLUSIVE`) durante a rotação. A trava não alcança o serviço que segue no ar com a
+  chave antiga e grava depois do commit: para isso a rotação pode rodar de novo, e `--conferir` acusa.
+- **`updated_at` não muda**: o CSRT em uso é o último gravado, e re-selar todos ao mesmo tempo trocaria a escolha.
+- **Segredo de `POST /v1/tenants` com `webhook_url`** era selado no contexto do tenant, sem o propósito, e a entrega nunca
+  o abria. Passa a ser selado no contexto certo; o gravado antes abre quando tem a forma do segredo gerado, e a rotação
+  o converte.
+- **Quem rodou a versão antiga**: a chave antiga ainda abre o que ficou para trás (`docs/OPERACAO.md` §5.2).
+
+**Lote municipal com A1 que não abre para o mTLS.** Nada saiu: o lote vai a `rejeitado` com "nada foi enviado ao
+município" e as faturas a `erro`, e o cliente recebe o erro de certificado. Estado novo pediria migration só para isso. A
+mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
+
+**Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
+`dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.

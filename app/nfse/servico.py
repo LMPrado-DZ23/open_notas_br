@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
 from app.core.erro_seguro import descrever_erro
+from app.core.fiscal import em_brasilia, hoje_em_brasilia
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
@@ -244,7 +245,7 @@ def _data_da_emissao(invoice: Invoice) -> date:
     porque a fatura é de mês anterior.
     """
     criado = getattr(invoice, "created_at", None)
-    return criado.date() if criado else date.today()
+    return em_brasilia(criado).date() if criado else hoje_em_brasilia()
 
 
 async def _decidir_procuracao(

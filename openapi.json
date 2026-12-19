@@ -33040,7 +33040,7 @@
         "properties": {
           "competencia": {
             "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}$",
+            "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$",
             "title": "Competencia",
             "description": "AAAA-MM. Só documentos autorizados na competência entram.",
             "examples": [
@@ -42837,7 +42837,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "uMed": {
@@ -42899,7 +42899,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "uMed": {
@@ -49173,7 +49173,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -54577,7 +54577,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -54661,7 +54661,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -54777,7 +54777,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -54851,7 +54851,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "dVencFat": {
@@ -56682,7 +56682,7 @@
         "properties": {
           "CompetFat": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competfat"
           },
           "vFat_dec": {
@@ -65203,7 +65203,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -70488,7 +70488,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"
@@ -76297,7 +76297,7 @@
         "properties": {
           "CompetAnalise": {
             "type": "string",
-            "pattern": "^[0-9]{6}$",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
             "title": "Competanalise"
           },
           "gAnalise": {
@@ -87323,7 +87323,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}$"
+                "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"
               },
               {
                 "type": "null"

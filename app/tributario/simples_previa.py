@@ -561,9 +561,11 @@ def tabela_vigente(competencia: date) -> TabelaSimples:
             tabela.fim_exclusivo is None or competencia < tabela.fim_exclusivo
         ):
             return tabela
+    tabelas = tabelas_lc214()
+    inicio = f"começa em {tabelas[0].inicio:%Y-%m}" if tabelas else "não foi carregada"
     raise SemTabelaVigente(
         f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a da LC 123 vale até antes "
-        f"de {janela.fim_exclusivo:%Y-%m} e a da LC 214/2025 começa em {tabelas_lc214()[0].inicio:%Y-%m}",
+        f"de {janela.fim_exclusivo:%Y-%m} e a da LC 214/2025 {inicio}",
         fonte_faltante=f"tabela vigente em {competencia:%Y-%m}, entre as duas carregadas",
     )
 

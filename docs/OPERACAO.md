@@ -89,24 +89,48 @@ downgrade de uma tabela criada é irreversível para o conteúdo.
 
 ### 5.2 Chave-mestra (`MASTER_ENCRYPTION_KEY`)
 
-- Protege certificados, segredos de webhook e credenciais municipais.
-**Re-selagem existe desde 2026-11-26** (`scripts/rotacionar_chave_mestra.py`, auditoria §53). Ela
-reabre cada envelope com a chave antiga — usando o **mesmo `aad`** com que foi selado — e sela de
-novo com a nova, em uma transação, verificando tudo antes do commit.
+- Protege tudo o que o banco guarda selado: certificados A1, segredos de webhook (tenant e consumidor, o atual e o
+  anterior), credenciais municipais, tokens do Melhor Envio, CSC da NFC-e, CSRT, credencial do Integra Contador e token
+  do procurador. A lista que vale é `app/segredos_selados.py`.
+
+**Rotação**, com a API e o worker **parados**:
 
 ```bash
-MASTER_ENCRYPTION_KEY=<antiga> \
-MASTER_ENCRYPTION_KEY_NOVA=<nova> \
-python -m scripts.rotacionar_chave_mestra
-# depois: atualizar MASTER_ENCRYPTION_KEY do serviço para a nova e reiniciar
+# 1. guarde o `ultimo_hash` de cada cadeia
+python -m scripts.verificar_auditoria
+# 2. re-sele tudo, em uma transação
+MASTER_ENCRYPTION_KEY=<antiga> MASTER_ENCRYPTION_KEY_NOVA=<nova> python -m scripts.rotacionar_chave_mestra
+# 3. no ambiente do serviço: MASTER_ENCRYPTION_KEY=<nova> e <antiga> no fim de MASTER_ENCRYPTION_KEYS_ANTERIORES; reinicie
+# 4. confira, só lendo: sai 1 e lista tabela, coluna e id do que a chave nova não abre
+python -m scripts.rotacionar_chave_mestra --conferir
 ```
 
-Cobre certificados A1 (`pfx_selado` + `senha_selada`), segredo de webhook do tenant, credenciais
-municipais (usuário/senha/token) e tokens do Melhor Envio. Se qualquer envelope não abrir com a
-chave antiga informada, **nada é gravado** — significa que a chave não é a que selou aquele dado.
+- Um envelope que não abre aborta tudo, sem gravar nada; a mensagem diz tabela, coluna e id, nunca o conteúdo.
+- Durante a re-selagem as tabelas ficam travadas contra escrita: o que foi gravado antes é lido, o que chega durante
+  espera. Se a trava não sai em 30 s, o script desiste sem gravar: há serviço no ar.
+- Serviço que continuou no ar com a chave antiga grava segredo com ela **depois** da rotação. O passo 4 acusa; rode o
+  passo 2 de novo, com o mesmo par. Ele deixa como está o que já abre com a chave nova.
+- Guarde a chave antiga até o passo 4 sair limpo, e enquanto a trilha de auditoria precisar ser conferida.
 
-**Antes de 2026-11-26 não havia re-selagem**: quem já operava com a versão anterior precisava
-reenviar A1 e regravar segredos à mão. Esse caminho continua válido como último recurso.
+**Quem rodou a versão de antes de 2026-12-19.** Ela re-selava só certificado, webhook do tenant, credencial municipal e
+Melhor Envio, e terminava dizendo que deu certo. Ficaram na chave antiga, e ilegíveis para o serviço: CSC, CSRT,
+credencial e token de procurador do Integra Contador, webhook do consumidor e o segredo de webhook anterior (janela de
+72 h). Com webhook de tenant configurado em `POST /v1/me/webhook`, ela abortava sem gravar nada. **A chave antiga ainda
+abre o que ficou para trás**: rode o passo 2 com ela em `MASTER_ENCRYPTION_KEY` e a atual em `MASTER_ENCRYPTION_KEY_NOVA`.
+Depois de mais de uma rotação, ponha as outras chaves velhas em `MASTER_ENCRYPTION_KEYS_ANTERIORES` nessa execução. Sem a
+chave antiga, o caminho é regravar esses segredos pelas rotas de cada um.
+
+**O que deriva da chave-mestra e não é envelope** (a rotação não converte):
+
+| Uso | Efeito da rotação | O que fazer |
+|---|---|---|
+| HMAC da trilha de auditoria (`auditoria_cadeia.chave_hmac`) | os elos antigos continuam assinados pela anterior | `MASTER_ENCRYPTION_KEYS_ANTERIORES`, da mais antiga à mais recente: vale para `GET /v1/admin/auditoria/integridade` e para o script. Cada chave só é aceita até o primeiro elo da seguinte |
+| `state` do OAuth do Melhor Envio (`app/frete/service._assinar`) | autorização começada antes deixa de valer (a janela é de 15 minutos) | o lojista recomeça em `GET /v1/fretes/oauth/iniciar` |
+| Resumo da chave de idempotência na trilha do MCP (`auditoria_cadeia.resumo_do_chamador`) | a mesma chave de idempotência ganha outro resumo: eventos de antes e de depois não se correlacionam por ele. A conferência da cadeia não muda | correlacionar pelo tenant e pela data; nada a converter |
+
+As chaves anteriores só conferem a trilha: não abrem cofre nem assinam. Chave vazada não deve ficar lá: quem a tem
+forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_hash` guardado no passo 1.
+
 - Em produção, `master_key()` **recusa subir** sem a variável; em teste/desenvolvimento usa chave
   derivada de constante pública e loga aviso (`master_key_ausente_usando_chave_de_desenvolvimento`).
 

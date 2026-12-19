@@ -76,6 +76,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
@@ -568,7 +569,7 @@ async def _emitir(
         numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
     chave = montar_chave(
         c_uf=codigo_uf(pedido.emitente.uf),
-        aamm=pedido.data_emissao.strftime("%y%m"),
+        aamm=em_brasilia(pedido.data_emissao).strftime("%y%m"),
         cnpj=pedido.emitente.cnpj,
         modelo=doc.codigo,
         serie=pedido.serie,

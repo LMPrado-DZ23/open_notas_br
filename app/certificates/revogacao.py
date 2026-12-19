@@ -8,7 +8,7 @@ Garantias desta consulta:
 
 - endereço vem da extensão `cRLDistributionPoints` do certificado conferido, nunca do cliente;
 - o destino passa pela mesma proteção contra SSRF dos webhooks (`validar_destino_resolvido`): endereço interno,
-  loopback, link-local e afins são recusados antes de qualquer conexão;
+  loopback, link-local e afins são recusados antes de qualquer conexão, e ela vai ao endereço validado;
 - tamanho e tempo têm teto (`CERTIFICADO_REVOGACAO_LIMITE_BYTES`, `CERTIFICADO_REVOGACAO_TIMEOUT_S`), sem seguir
   redirecionamento;
 - a LCR só vale se a assinatura bater com a chave da AC emissora e se ainda estiver dentro do `nextUpdate`;
@@ -32,6 +32,7 @@ from typing import cast
 
 import httpx
 from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.types import CertificateIssuerPublicKeyTypes
 
@@ -42,6 +43,17 @@ logger = logging.getLogger(__name__)
 
 #: Teto de entradas no cache. Cada AC tem uma ou duas LCRs; o teto só impede crescimento sem limite.
 MAXIMO_NO_CACHE = 512
+
+
+#: O que a `cryptography` levanta com algoritmo, tipo de chave ou extensão que ela não lê. O arquivo é de terceiro: não
+#: conseguir conferir é não ter prova, não erro do motor.
+NAO_VERIFICAVEL = (
+    UnsupportedAlgorithm,
+    ValueError,
+    TypeError,
+    x509.DuplicateExtension,
+    x509.UnsupportedGeneralNameType,
+)
 
 
 class SituacaoRevogacao(StrEnum):
@@ -91,7 +103,9 @@ async def baixar_http(
 async def _baixar(pedido: Pedido, transporte_httpx: httpx.AsyncBaseTransport | None) -> bytes:
     async with (
         httpx.AsyncClient(
-            timeout=pedido.timeout_s, follow_redirects=False, transport=transporte_httpx
+            timeout=pedido.timeout_s,
+            follow_redirects=False,
+            transport=transporte_httpx or destino.transporte_de_saida(),
         ) as cliente,
         cliente.stream("GET", pedido.url) as resposta,
     ):
@@ -196,6 +210,8 @@ def _fora_do_escopo(
         escopo.only_contains_attribute_certs
         or (escopo.only_contains_ca_certs and not _ca(certificado))
         or (escopo.only_contains_user_certs and _ca(certificado))
+        # Nome relativo ao emissor não se compara com a URL consultada: sem prova de que cobre este ponto.
+        or escopo.relative_name is not None
         or (escopo.full_name is not None and url not in [n.value for n in escopo.full_name])
     ):
         return "lcr_fora_do_escopo"
@@ -227,8 +243,13 @@ async def _lcr(
             )
         except httpx.HTTPError as exc:
             raise ErroDeConsulta("indisponivel") from exc
+        except httpx.InvalidURL as exc:
+            raise ErroDeConsulta("endereco_invalido") from exc
         lcr = _ler_lcr(bruto)
-        proxima = _conferir_lcr(lcr, emissor, agora)
+        try:
+            proxima = _conferir_lcr(lcr, emissor, agora)
+        except NAO_VERIFICAVEL as exc:
+            raise ErroDeConsulta("lcr_nao_verificavel") from exc
     except ErroDeConsulta as exc:
         _guardar(
             chave,

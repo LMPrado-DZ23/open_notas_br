@@ -24,6 +24,7 @@ import io
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
+from app.core.competencia import competencia_valida
 from app.core.texto_limpo import texto_invalido
 
 COLUNAS_OBRIGATORIAS = ("idempotency_key", "valor", "descricao")
@@ -135,7 +136,7 @@ def _validar(linha: LinhaLote) -> None:
             'coloque o campo entre aspas ("1.234,56")'
         )
         return
-    if linha.competencia and (len(linha.competencia) != 7 or linha.competencia[4] != "-"):
+    if linha.competencia and not competencia_valida(linha.competencia):
         linha.erro = "competência deve ser AAAA-MM"
         return
 

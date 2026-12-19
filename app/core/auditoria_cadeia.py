@@ -25,6 +25,7 @@ import hmac
 import json
 import os
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol, cast
@@ -68,7 +69,10 @@ def chave_hmac(conf: Settings | None = None) -> bytes:
 
 
 def _derivada(rotulo: bytes, conf: Settings | None = None) -> bytes:
-    mestra = (conf or get_settings()).master_key()
+    return _derivar((conf or get_settings()).master_key(), rotulo)
+
+
+def _derivar(mestra: bytes, rotulo: bytes = _ROTULO_CHAVE) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=rotulo).derive(mestra)
 
 
@@ -188,6 +192,24 @@ async def encadear(
     evento.sal = sal
     evento.compromisso_pessoal = compromisso(sal, evento.ator, evento.recurso_id, evento.detalhe)
     evento.hash = assinar(evento, chave)
+
+
+async def segura_cabeca(sessao: AsyncSession) -> bool:
+    """A transação aberta de `sessao` já travou a cabeça de alguma cadeia (`encadear`)?
+
+    A trava de linha não aparece em `pg_locks`, mas a da tabela, que o `FOR UPDATE` pega junto e só sai no fim da
+    transação, aparece; leitura simples pega só `AccessShareLock`.
+    """
+    if not sessao.in_transaction():
+        return False
+    return bool(
+        await sessao.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() "
+                "AND relation = 'auditoria_cadeias'::regclass AND mode <> 'AccessShareLock')"
+            )
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -318,8 +340,9 @@ _COLUNAS_DO_ELO = (
 )
 
 
-def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes) -> str | None:
-    """Primeiro defeito do elo, ou `None`. A ordem dos testes decide o motivo relatado."""
+def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes | None) -> str | None:
+    """Primeiro defeito do elo, ou `None`. A ordem dos testes decide o motivo relatado. Sem `chave`, quem assinou não é
+    nenhuma das chaves aceitas naquele ponto da cadeia."""
     if (evento.seq or 0) < 1:
         # A cadeia começa em 1: zero ou negativo só entra por SQL direto, com os triggers desligados.
         return "seq_invalido"
@@ -329,7 +352,7 @@ def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes) -> st
         return "encadeamento_quebrado"
     if evento.versao_hash != VERSAO:
         return "versao_desconhecida"
-    if evento.chave_id != id_da_chave(chave):
+    if chave is None:
         return "chave_diferente"
     if evento.pessoais_eliminados_em is None:
         if evento.sal is None:
@@ -348,17 +371,26 @@ def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes) -> st
 class _Conferente:
     """Confere uma cadeia elo a elo, sem guardar os eventos: memória constante em cadeia longa."""
 
-    def __init__(self, cadeia_id: uuid.UUID, chave: bytes) -> None:
+    def __init__(self, cadeia_id: uuid.UUID, chaves: Sequence[bytes]) -> None:
         self.relatorio = RelatorioCadeia(cadeia_id=str(cadeia_id))
-        self.chave = chave
+        #: Da mais antiga à atual. Anda só para a frente: depois do primeiro elo de uma chave, a anterior não vale mais.
+        self.chaves = {id_da_chave(chave): chave for chave in chaves}
         self.esperado = 1
+
+    def _chave(self, chave_id: str | None) -> bytes | None:
+        if chave_id not in self.chaves:
+            return None
+        while next(iter(self.chaves)) != chave_id:
+            del self.chaves[next(iter(self.chaves))]
+        return self.chaves[chave_id]
 
     def passo(self, evento: _Elo) -> None:
         relatorio = self.relatorio
         relatorio.eventos += 1
         relatorio.eliminados += evento.pessoais_eliminados_em is not None
         if relatorio.primeira_quebra is None:
-            motivo = _defeito(evento, self.esperado, relatorio.ultimo_hash, self.chave)
+            chave = self._chave(evento.chave_id)
+            motivo = _defeito(evento, self.esperado, relatorio.ultimo_hash, chave)
             if motivo is not None:
                 relatorio.primeira_quebra = Quebra(self.esperado, str(evento.id), motivo)
         relatorio.ultimo_seq, relatorio.ultimo_hash = evento.seq or 0, evento.hash or ""
@@ -389,12 +421,17 @@ async def verificar(
     A leitura é de uma **foto só** do banco (`REPEATABLE READ`, em conexão própria): cabeça e elos vêm do mesmo instante.
     Sem isso, um evento confirmado no meio da conferência apareceria como cauda divergente numa trilha íntegra. Quem
     grava não espera: a foto não trava nada.
+
+    A rotação da chave-mestra não reassina o passado: o elo escrito antes dela só confere com a chave anterior em
+    `MASTER_ENCRYPTION_KEYS_ANTERIORES`; sem ela, sai como `chave_diferente`.
     """
+    conf = conf or get_settings()
+    chaves = [_derivar(mestra) for mestra in conf.master_keys_anteriores()] + [chave_hmac(conf)]
     async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as foto:
         await foto.connection(
             execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True}
         )
-        return await _verificar(foto, cadeia_id=cadeia_id, chave=chave_hmac(conf), lote=lote)
+        return await _verificar(foto, cadeia_id=cadeia_id, chaves=chaves, lote=lote)
 
 
 async def _ler_cabecas(
@@ -409,7 +446,7 @@ async def _ler_cabecas(
 
 
 async def _verificar(
-    sessao: AsyncSession, *, cadeia_id: uuid.UUID | None, chave: bytes, lote: int
+    sessao: AsyncSession, *, cadeia_id: uuid.UUID | None, chaves: Sequence[bytes], lote: int
 ) -> Relatorio:
     consulta_cadeias = select(AuditoriaEvento.cadeia_id).where(
         AuditoriaEvento.cadeia_id.is_not(None)
@@ -424,7 +461,7 @@ async def _verificar(
 
     relatorio = Relatorio()
     for cadeia in sorted(com_eventos | set(cabecas), key=str):
-        conferente = _Conferente(cadeia, chave)
+        conferente = _Conferente(cadeia, chaves)
         # Sem piso na primeira página e com o `id` na chave da página: `seq` zero, negativo ou repetido na virada da
         # página só existe em banco adulterado, e tem de passar pela conferência.
         consulta = (
@@ -530,5 +567,6 @@ __all__ = [
     "chave_hmac",
     "eliminar_dados_pessoais",
     "encadear",
+    "segura_cabeca",
     "verificar",
 ]
