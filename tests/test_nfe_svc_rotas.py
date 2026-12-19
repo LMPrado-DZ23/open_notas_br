@@ -22,6 +22,7 @@ from app.contingencia import svc as roteamento
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.resiliencia import chave_sefaz, registro_padrao
 from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import delete, func, select, update
@@ -259,6 +260,9 @@ class TestEmissaoNaSvc:
         assert resposta.status_code == 422, resposta.text
         assert svc_certa in resposta.json()["detail"]
         assert sefaz.enviados == []
+        # Nenhum número gasto: nem documento, nem fatura, nem contador de numeração.
+        for tabela in (FiscalDocument, Invoice, NumeracaoNFe):
+            assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0, tabela
 
 
 class TestConsultaNaSvc:
