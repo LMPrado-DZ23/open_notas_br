@@ -21,9 +21,9 @@ from notasbr.cadastros import PADRAO_CNPJ
 
 
 class NumeracaoNFe(Base, MixinId, MixinTimestamps):
-    """Contador anterior, por (tenant, série, modelo), sem uso desde a migration 0076.
+    """Contador anterior, por (tenant, série, modelo), parado desde a migration 0076: um gatilho recusa a escrita.
 
-    Nada lê nem escreve aqui. A tabela fica como registro do que cada série contava e para a volta da 0076.
+    A tabela fica como registro do que cada série contava e para a volta da 0076. Só o `piso` é lido.
     """
 
     __tablename__ = "numeracao_nfe"
@@ -45,6 +45,8 @@ class NumeracaoNFe(Base, MixinId, MixinTimestamps):
     proximo_numero: Mapped[int] = mapped_column(
         BigInteger, nullable=False, server_default=text("1")
     )
+    #: Primeiro número de quem ainda não tem linha em `numeracao_identidade`, na série com número sem registro (0076).
+    piso: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class NumeracaoIdentidade(Base, MixinId, MixinTimestamps):

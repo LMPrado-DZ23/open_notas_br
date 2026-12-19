@@ -79,6 +79,40 @@ Verificação mínima depois do restore (nesta ordem):
 Ou seja: rollback de schema **não** é rollback de dados. Antes de descer, faça backup — o
 downgrade de uma tabela criada é irreversível para o conteúdo.
 
+### 4.1 Migration 0076: pare a versão anterior, e confira as séries que saltaram
+
+A 0076 troca o contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e (`numeracao_nfe`, por tenant e série) por
+um por CNPJ, série e ambiente (`numeracao_identidade`).
+
+1. Pare **todos** os processos da versão anterior (`docker compose stop api worker`, ou o equivalente com réplicas). Não há
+   troca gradual nesta migration.
+2. Backup (§2), `alembic upgrade head`, e só então suba a versão nova.
+
+Se um processo antigo continuar no ar, um gatilho recusa a reserva dele em `numeracao_nfe` ("a versão anterior do serviço
+ainda está no ar; pare-a"): a emissão falha com 500 antes de assinar, e nenhum número sai duas vezes. A rota de transporte
+da v1 em que o cliente escolhe o número não usa contador e não é barrada.
+
+Quando há número abaixo do contador antigo sem documento nem emissão na trilha, não se sabe quem o usou, e todo CNPJ
+conhecido do tenant parte do contador antigo, nos dois ambientes. As séries que saltaram:
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 salto%' AND ambiente = '1'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+
+-- de onde parte o CNPJ, ou o produtor, que aparecer depois na mesma série
+SELECT tenant_id, modelo, serie, piso FROM numeracao_nfe WHERE piso IS NOT NULL;
+```
+
+A `nota` diz a faixa (`salto de 101 a 4999`). Em NF-e e NFC-e, se o emitente não a usou em outro sistema, ela é quebra de
+sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou em 11/11/2026 (NT 2023.002 v1.02), e o
+número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
+emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
+
+**Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
+continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
+
 ## 5. Chaves
 
 ### 5.1 Chave de API do tenant

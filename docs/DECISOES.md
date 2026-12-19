@@ -1750,17 +1750,29 @@ modelo 65 (regras 706, 715, 716, 717 e 753).
   pendência nomeada. Tomador com documento e sem nome é recusado, em vez de sair "Consumidor não identificado".
 
 **Numeração por identidade (ONB-023).** O contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e é por CNPJ,
-modelo, série e ambiente (`numeracao_identidade`). A migration 0076 parte do maior número usado por identidade, lido das
-chaves gravadas e das faixas inutilizadas:
+modelo, série e ambiente (`numeracao_identidade`). O uso de cada identidade sai da chave dos documentos; sem o documento, da
+emissão na trilha de auditoria. A migration 0076 tem dois casos por série:
 
-- série com um emitente só: o maior entre o contador antigo e o último usado mais um, sem repetir nem pular;
-- série dividida entre CNPJs ou ambientes: cada um segue do seu último número usado; o contador antigo, que somava todos,
-  não é de nenhum;
-- contador sem documento nenhum: vale para cada CNPJ conhecido do tenant, porque não há como saber de quem era.
+- **sequência somada**: todo número abaixo do contador antigo tem registro. Cada identidade segue do seu maior número mais
+  um, e a que não usou a série começa do 1;
+- **salto**: falta o registro de algum. Toda identidade conhecida do tenant (documentos, estabelecimento, configuração,
+  certificado; na série de CPF, o produtor cadastrado), nos dois ambientes, parte do contador antigo, ou do seu maior número
+  mais um, se for maior. Quem aparecer depois parte do mesmo ponto (`numeracao_nfe.piso`).
 
-O critério usado fica escrito em `numeracao_identidade.nota`. `numeracao_nfe` continua no banco, sem uso, para a descida.
-Documento emitido por fora do serviço não é conhecido aqui: quem migra fixa o próximo número com o número explícito do
-`/v2`. O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
+Saltar é permitido; repetir, não. Comparar só o contador com o maior documento não basta: quem fixa a produção em 5000 e
+emite em homologação grava o 5000, e o avanço some da comparação. A faixa inutilizada também não explica os outros CNPJs.
+`tests/test_migration_numeracao_identidade.py` prova com históricos sorteados que nenhum número usado volta a sair.
+
+O critério fica em `numeracao_identidade.nota`, e as séries que saltaram se listam por ela (`docs/OPERACAO.md` §4.1).
+`numeracao_nfe` fica parada, com um gatilho que recusa a escrita da versão anterior, e serve à descida.
+
+- **O que os dados não mostram.** Número usado em outro sistema **abaixo** do contador antigo, quando todos os números até
+  ele têm registro de outra identidade, não deixa sinal. O autorizador recusa a repetição (204 ou 539), e o emitente
+  segue com o número explícito do `/v2`.
+- **Número explícito.** A versão anterior não gravou que o número veio do pedido, então o documento não diz de quem era o
+  espaço abaixo dele: vale o salto.
+
+O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
 (NT 2019.001 v1.70, B03-10, rejeição 897).
 
 **Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de

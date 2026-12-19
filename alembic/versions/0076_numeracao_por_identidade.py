@@ -8,20 +8,32 @@ O contador antigo (`numeracao_nfe`) é por tenant, série e modelo: duas filiais
 homologação consumiam número da produção. A chave do autorizador é CNPJ, modelo, série e número, em cada ambiente. O
 contador passa a ser a linha de `numeracao_identidade` (0049), que aceita os modelos 55, 57, 58, 65 e 67.
 
-**Critério da carga.** A identidade (CNPJ, modelo, série e número) sai da chave de acesso de cada documento gravado, com
-o ambiente dele, e das faixas inutilizadas. Para o emitente pessoa física, é o CPF precedido de zeros, como na chave.
+**Critério da carga.** A identidade (CNPJ, modelo, série e número, em cada ambiente) sai da chave de acesso dos documentos
+gravados; sem o documento, do evento de emissão na trilha de auditoria. Para o emitente pessoa física, é o CPF precedido
+de zeros, como na chave. O maior número usado conta também a faixa inutilizada pela identidade.
 
-1. Cada identidade parte do maior número que **ela** usou, mais um. Vale para a série usada por mais de um CNPJ ou nos
-   dois ambientes: nenhuma repete número, e nenhuma herda o salto das outras.
-2. Série usada por uma identidade só: vale o maior entre isso e o contador antigo, que era a sequência dela. Documento
-   apagado por retenção não faz o número voltar.
-3. Contador avançado sem documento que diga de quem era: cada CNPJ conhecido do tenant (estabelecimento, configuração
-   fiscal e certificado) parte do contador antigo, nos dois ambientes. Salta, mas não repete.
-4. Inutilização sem o XML do pedido não diz o ambiente: vale para os dois.
+1. **Sequência somada.** Todo número abaixo do contador antigo tem documento ou emissão na trilha: sabe-se de quem foi cada
+   um. Cada identidade parte do maior número que **ela** usou, mais um; a que não usou a série começa do 1.
+2. **Salto.** Falta o registro de algum número abaixo do contador: alguém o avançou (numeração trazida de outro sistema),
+   documentos foram apagados ou uma reserva se perdeu, e não há como saber de quem era. Toda identidade conhecida do tenant,
+   nos dois ambientes, com e sem documento, parte do contador antigo (ou do seu maior número mais um, se for maior).
+   Conhecidas: os CNPJs dos documentos, de estabelecimento, de configuração fiscal e de certificado; nas séries 920 a 969,
+   o CPF do produtor cadastrado na série. Saltar é permitido; repetir, não.
+3. **Identidade que ainda não é conhecida.** `numeracao_nfe.piso` guarda o ponto de partida da série que saltou, e a primeira
+   reserva de quem não tem linha sai dele (`app.nfe.numeracao`).
 
-`numeracao_identidade.nota` guarda, linha a linha, o contador antigo e o caso aplicado. `numeracao_nfe` fica no banco sem
-uso, para a volta: o downgrade leva cada contador ao maior número das identidades (a sequência volta a ser uma só e
-também não repete), apaga as linhas novas e restaura o CHECK.
+Um número sem registro basta para o salto, e não só o contador adiante do maior documento: emitir em homologação depois de
+fixar a produção em 5000 grava o 5000 e esconderia o avanço. A inutilização também não prova nada sobre os outros: diz que
+aquele CNPJ não usou a faixa. Documento sem chave e sem XML tem número, mas não tem dono: conta como número sem registro.
+Emissão na trilha sem o ambiente e inutilização sem o XML do pedido valem para os dois ambientes.
+
+`numeracao_identidade.nota` guarda o caso, linha a linha; as que saltaram começam por `0076 salto` (docs/OPERACAO.md §4.1).
+
+**Versão anterior no ar.** Ela reservaria em `numeracao_nfe`, com números que o contador novo também entrega. Um gatilho
+recusa a escrita: a emissão dela falha antes de assinar, e nada sai.
+
+**Volta.** Cada contador antigo vai ao maior número entre as identidades e ele mesmo, então a sequência única não repete o
+que nenhuma usou. Subir de novo cai no caso 2 quando os números novos deixaram buraco na soma.
 
 O número 0076 e o `down_revision` 0068 são provisórios: o integrador religa a cadeia na mescla.
 """
@@ -42,57 +54,126 @@ depends_on: str | Sequence[str] | None = None
 NOVOS = ("55", "57", "58", "65", "67")
 LISTA = ", ".join(NOVOS)
 CHECK = "ck_numeracao_identidade_modelo"
+CHAVE = "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
 
 CARGA = f"""
-WITH chaves AS (
-    SELECT tenant_id,
-           coalesce(chave, substring(xml_assinado from 'Id="[A-Za-z]{{3,4}}([0-9A-Z]{{44}})"')) AS chave,
-           CASE WHEN ambiente = 'producao' THEN '1' ELSE '2' END AS ambiente
+CREATE TEMP TABLE carga_0076 ON COMMIT DROP AS
+WITH documentos AS (
+    SELECT tenant_id, ambiente::text AS ambiente, numero, serie,
+           CASE tipo_documento WHEN 'nfe' THEN 55 WHEN 'nfce' THEN 65 WHEN 'cte' THEN 57 WHEN 'cteos' THEN 67
+                ELSE 58 END AS modelo,
+           coalesce(chave, substring(xml_assinado from 'Id="[A-Za-z]{{3,4}}([0-9A-Z]{{44}})"')) AS chave
       FROM fiscal_documents
      WHERE tipo_documento IN ('nfe', 'nfce', 'cte', 'cteos', 'mdfe')
-), usados AS (
-    SELECT tenant_id, substr(chave, 7, 14) AS cnpj, substr(chave, 21, 2)::int AS modelo,
-           substr(chave, 23, 3)::int AS serie, ambiente, substr(chave, 26, 9)::bigint AS numero
-      FROM chaves
-     WHERE chave ~ '^[0-9]{{6}}[0-9A-Z]{{12}}[0-9]{{26}}$' AND substr(chave, 21, 2)::int IN ({LISTA})
+), trilha AS (
+    SELECT DISTINCT tenant_id, coalesce(detalhe->>'chave', recurso_id) AS chave, detalhe->>'ambiente' AS ambiente
+      FROM auditoria_eventos
+     WHERE acao ~ '^(v2[.])?(nfe|nfce|cte|cteos|cte-simplificado|mdfe)[.](emitir|emissao)$'
+), chaves AS (
+    SELECT tenant_id, chave, ambiente FROM documentos
     UNION ALL
-    SELECT i.tenant_id, i.cnpj, i.modelo::int, i.serie::int, a.ambiente, i.numero_final::bigint
+    SELECT t.* FROM trilha t
+     WHERE NOT EXISTS (SELECT 1 FROM documentos d WHERE d.tenant_id = t.tenant_id AND d.chave = t.chave)
+), emitidos AS (
+    SELECT c.tenant_id, substr(chave, 7, 14) AS cnpj, substr(chave, 21, 2)::int AS modelo,
+           substr(chave, 23, 3)::int AS serie, a.tp_amb, substr(chave, 26, 9)::bigint AS numero
+      FROM chaves c
+      JOIN (VALUES ('1'), ('2')) AS a (tp_amb)
+        ON a.tp_amb = CASE WHEN c.ambiente IN ('producao', '1') THEN '1'
+                           WHEN c.ambiente IN ('homologacao', 'simulacao', '2') THEN '2' ELSE a.tp_amb END
+     WHERE chave ~ '{CHAVE}' AND substr(chave, 21, 2)::int IN ({LISTA})
+), usados AS (
+    SELECT * FROM emitidos
+    UNION ALL
+    SELECT i.tenant_id, i.cnpj, i.modelo::int, i.serie::int, a.tp_amb, i.numero_final::bigint
       FROM nfe_inutilizacoes i
-      JOIN (VALUES ('1'), ('2')) AS a (ambiente)
-        ON a.ambiente = coalesce(substring(i.xml_pedido from '<tpAmb>([12])</tpAmb>'), a.ambiente)
-     WHERE i.cstat IN ('102', '256')
-), por_identidade AS (
-    SELECT tenant_id, cnpj, modelo, serie, ambiente, max(numero) AS maior,
-           count(*) OVER (PARTITION BY tenant_id, modelo, serie) AS identidades
-      FROM usados
-     GROUP BY tenant_id, cnpj, modelo, serie, ambiente
-), conhecidos AS (
-    SELECT tenant_id, cnpj FROM estabelecimentos
+      JOIN (VALUES ('1'), ('2')) AS a (tp_amb)
+        ON a.tp_amb = coalesce(substring(i.xml_pedido from '<tpAmb>([12])</tpAmb>'), a.tp_amb)
+     WHERE i.cstat IN ('102', '256') AND i.modelo::int IN ({LISTA})
+), maiores AS (
+    SELECT tenant_id, cnpj, modelo, serie, tp_amb, max(numero) AS maior
+      FROM usados GROUP BY tenant_id, cnpj, modelo, serie, tp_amb
+), sem_dono AS (
+    SELECT tenant_id, modelo, serie::int AS serie, max(numero::bigint) + 1 AS proximo
+      FROM documentos
+     WHERE (chave IS NULL OR chave !~ '{CHAVE}') AND numero ~ '^[0-9]{{1,9}}$' AND serie ~ '^[0-9]{{1,3}}$'
+     GROUP BY tenant_id, modelo, serie::int
+), series AS (
+    SELECT tenant_id, modelo, serie, max(antigo) AS antigo, greatest(max(antigo), max(sem_dono), 1) AS contador
+      FROM (SELECT tenant_id, modelo, serie, proximo_numero AS antigo, NULL::bigint AS sem_dono
+              FROM numeracao_nfe WHERE modelo IN ({LISTA})
+            UNION ALL SELECT tenant_id, modelo, serie, NULL, proximo FROM sem_dono
+            UNION ALL SELECT tenant_id, modelo, serie, NULL, NULL FROM maiores) s
+     GROUP BY tenant_id, modelo, serie
+), registrados AS (
+    SELECT s.tenant_id, s.modelo, s.serie, count(DISTINCT e.numero) AS quantos
+      FROM series s
+      JOIN emitidos e ON (e.tenant_id, e.modelo, e.serie) = (s.tenant_id, s.modelo, s.serie)
+                     AND e.numero BETWEEN 1 AND s.contador - 1
+     GROUP BY s.tenant_id, s.modelo, s.serie
+), divisao AS (
+    SELECT tenant_id, modelo, serie, count(*) AS identidades FROM maiores GROUP BY tenant_id, modelo, serie
+), contadores AS (
+    SELECT s.tenant_id, s.modelo, s.serie, s.antigo, coalesce(d.identidades, 0) AS identidades,
+           CASE WHEN s.contador - 1 > coalesce(r.quantos, 0) THEN s.contador END AS piso
+      FROM series s
+      LEFT JOIN registrados r USING (tenant_id, modelo, serie)
+      LEFT JOIN divisao d USING (tenant_id, modelo, serie)
+), cnpjs AS (
+    SELECT tenant_id, cnpj FROM maiores WHERE serie NOT BETWEEN 920 AND 969
+    UNION SELECT tenant_id, cnpj FROM estabelecimentos
     UNION SELECT tenant_id, cnpj_prestador FROM tenant_fiscal_configs
     UNION SELECT tenant_id, regexp_replace(cnpj, '[^0-9A-Z]', '', 'g') FROM tenant_certificates
-), linhas AS (
-    SELECT u.tenant_id, u.cnpj, u.modelo, u.serie, u.ambiente,
-           CASE WHEN u.identidades = 1 THEN greatest(u.maior + 1, coalesce(n.proximo_numero, 1))
-                ELSE u.maior + 1 END AS proximo,
-           format('0076: maior número usado %s; contador antigo da série %s; %s', u.maior,
-                  coalesce(n.proximo_numero::text, 'ausente'),
-                  CASE WHEN u.identidades = 1 THEN 'série de uma identidade só: vale o maior dos dois'
-                       ELSE format('série dividida por %s identidades: vale o número desta', u.identidades) END) AS nota
-      FROM por_identidade u
-      LEFT JOIN numeracao_nfe n USING (tenant_id, modelo, serie)
-    UNION ALL
-    SELECT n.tenant_id, c.cnpj, n.modelo, n.serie, a.ambiente, n.proximo_numero,
-           format('0076: contador antigo %s sem documento que diga o emitente: vale para cada CNPJ do tenant',
-                  n.proximo_numero)
-      FROM numeracao_nfe n
-      JOIN conhecidos c ON c.tenant_id = n.tenant_id AND c.cnpj ~ '^[0-9A-Z]{{12}}[0-9]{{2}}$'
-      CROSS JOIN (VALUES ('1'), ('2')) AS a (ambiente)
-     WHERE n.proximo_numero > 1 AND n.modelo IN ({LISTA})
-       AND NOT EXISTS (SELECT 1 FROM por_identidade u
-                        WHERE (u.tenant_id, u.modelo, u.serie) = (n.tenant_id, n.modelo, n.serie))
+), conhecidas AS (
+    SELECT c.tenant_id, c.modelo, c.serie, i.cnpj, a.tp_amb
+      FROM contadores c
+      JOIN (SELECT tenant_id, NULL::int AS serie, cnpj FROM cnpjs
+            UNION SELECT tenant_id, serie, lpad(cpf, 14, '0') FROM produtores_rurais
+            UNION SELECT tenant_id, serie, cnpj FROM maiores WHERE serie BETWEEN 920 AND 969) i
+        ON i.tenant_id = c.tenant_id
+       AND CASE WHEN c.serie BETWEEN 920 AND 969 THEN i.serie = c.serie ELSE i.serie IS NULL END
+      CROSS JOIN (VALUES ('1'), ('2')) AS a (tp_amb)
+     WHERE c.piso IS NOT NULL AND i.cnpj ~ '^[0-9A-Z]{{12}}[0-9]{{2}}$'
 )
+SELECT tenant_id, modelo, serie, cnpj, tp_amb, m.maior, c.antigo, c.piso, c.identidades
+  FROM contadores c
+  LEFT JOIN (maiores m FULL JOIN conhecidas k USING (tenant_id, modelo, serie, cnpj, tp_amb))
+      USING (tenant_id, modelo, serie)
+"""
+
+LINHAS = """
 INSERT INTO numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota)
-SELECT gen_random_uuid(), tenant_id, cnpj, modelo, serie, ambiente, proximo, nota FROM linhas
+SELECT gen_random_uuid(), tenant_id, cnpj, modelo, serie, tp_amb, greatest(maior + 1, piso),
+       CASE WHEN piso > coalesce(maior, 0) + 1
+            THEN format('0076 salto de %s a %s: há número sem registro de quem o usou; contador antigo %s; maior número desta '
+                        'identidade %s', coalesce(maior, 0) + 1, piso - 1, coalesce(antigo::text, 'ausente'),
+                        coalesce(maior::text, 'nenhum'))
+            ELSE format('0076: maior número usado %s; contador antigo %s; série de %s identidade(s); %s', maior,
+                        coalesce(antigo::text, 'ausente'), identidades,
+                        CASE WHEN piso IS NULL THEN 'todo número tem registro: vale o número desta'
+                             ELSE 'há número sem registro, e o desta já passa do contador' END)
+       END
+  FROM carga_0076 WHERE cnpj IS NOT NULL
+"""
+
+#: A série só com documento sem dono não tem linha no contador antigo: nasce aqui, só para guardar o piso.
+PISO = """
+INSERT INTO numeracao_nfe (id, tenant_id, serie, modelo, proximo_numero, piso)
+SELECT DISTINCT ON (tenant_id, serie, modelo) gen_random_uuid(), tenant_id, serie, modelo, piso, piso
+  FROM carga_0076 WHERE piso IS NOT NULL
+ON CONFLICT (tenant_id, serie, modelo) DO UPDATE SET piso = EXCLUDED.piso
+"""
+
+RECUSA = """
+CREATE FUNCTION numeracao_nfe_parada() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'numeracao_nfe parou na migration 0076: a versão anterior do serviço ainda está no ar; pare-a'
+        USING ERRCODE = 'object_not_in_prerequisite_state';
+END $$
+"""
+GATILHO = """
+CREATE TRIGGER trg_numeracao_nfe_parada BEFORE INSERT OR UPDATE ON numeracao_nfe
+FOR EACH STATEMENT EXECUTE FUNCTION numeracao_nfe_parada()
 """
 
 VOLTA = f"""
@@ -127,12 +208,17 @@ def upgrade() -> None:
     op.add_column("numeracao_identidade", sa.Column("nota", sa.Text(), nullable=True))
     # Emissão em curso com o código anterior termina antes da leitura, e a seguinte espera a carga.
     op.execute("LOCK TABLE numeracao_nfe IN EXCLUSIVE MODE")
-    op.execute(CARGA)
+    op.add_column("numeracao_nfe", sa.Column("piso", sa.BigInteger(), nullable=True))
+    for comando in (CARGA, LINHAS, PISO, RECUSA, GATILHO):
+        op.execute(comando)
 
 
 def downgrade() -> None:
     op.execute("LOCK TABLE numeracao_identidade IN EXCLUSIVE MODE")
+    op.execute("DROP TRIGGER trg_numeracao_nfe_parada ON numeracao_nfe")
+    op.execute("DROP FUNCTION numeracao_nfe_parada()")
     op.execute(VOLTA)
     op.execute(f"DELETE FROM numeracao_identidade WHERE modelo IN ({LISTA})")
     op.drop_column("numeracao_identidade", "nota")
+    op.drop_column("numeracao_nfe", "piso")
     _check([m for m in _atuais() if m not in NOVOS])
