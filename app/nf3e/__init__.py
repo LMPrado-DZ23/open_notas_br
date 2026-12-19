@@ -19,6 +19,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.core.xml_seguro import XmlComDtd, ler_xml_externo, parser_endurecido
 
@@ -76,7 +77,7 @@ def validar_no_schema(raiz: etree._Element, caminho: Path, *, rotulo: str) -> No
     if schema.validate(raiz):
         return
     erro = schema.error_log[0]
-    raise ErroNF3e(f"leiaute do {rotulo}: {erro.message} (linha {erro.line})")
+    raise ErroNF3e(f"leiaute do {rotulo}: {falha_do_xsd(erro)}")
 
 
 def validar(xml: bytes) -> None:

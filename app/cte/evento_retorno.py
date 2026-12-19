@@ -27,6 +27,7 @@ from functools import cache
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -125,7 +126,9 @@ def validar_proc(xml: bytes) -> None:
     """Valida o `procEventoCTe` no XSD oficial; fora do leiaute não é prova de registro."""
     schema = _schema_proc()
     if not schema.validate(etree.fromstring(xml, _parser())):
-        raise ErroValidacaoNFe(f"procEventoCTe fora do leiaute: {schema.error_log.last_error}")
+        raise ErroValidacaoNFe(
+            f"procEventoCTe fora do leiaute: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 __all__ = [

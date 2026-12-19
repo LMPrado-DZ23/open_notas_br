@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.contrato_v2.tipos import Estrito
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
@@ -53,7 +54,7 @@ UF_AMBIENTE_NACIONAL = "AN"
 AUTORIZADOR_SVRS = "SVRS"
 
 
-class CreditoCbsIn(BaseModel):
+class CreditoCbsIn(Estrito):
     """`gCreditoCBS` do 211122 (NT 2026.011, 2.13): um por item da NF-e."""
 
     numero_item: str = Field(pattern=r"^[1-9][0-9]{0,2}$", description="nItem da NF-e (1 a 990)")
@@ -74,7 +75,7 @@ async def obter_transporte(
     return TransporteDoTenant(db, tenant.id, operacao="evento_rtc")
 
 
-class EventoRTCIn(BaseModel):
+class EventoRTCIn(Estrito):
     tipo: TipoEventoRTC = Field(
         description=(
             "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do "

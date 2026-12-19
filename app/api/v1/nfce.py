@@ -37,6 +37,7 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regularizacao_nfce
 from app.contingencia import servico as contingencia
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, idempotencia_corpo, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -139,7 +140,7 @@ class RegularizacaoOut(BaseModel):
     protocolo: str | None = None
 
 
-class RegularizacaoSimuladaIn(BaseModel):
+class RegularizacaoSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
@@ -194,12 +195,12 @@ class CancelamentoNfceOut(BaseModel):
     )
 
 
-class CancelamentoNfceSimuladaIn(BaseModel):
+class CancelamentoNfceSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
 
-class ConsultaReciboNfceIn(BaseModel):
+class ConsultaReciboNfceIn(Estrito):
     recibo: str = Field(min_length=1, max_length=15, pattern=r"^[0-9]+$")
 
 
@@ -217,7 +218,7 @@ class ConsultaReciboNfceOut(BaseModel):
     protocolo: str | None = None
 
 
-class ConsultaReciboNfceSimuladaIn(BaseModel):
+class ConsultaReciboNfceSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
@@ -461,6 +462,8 @@ async def emitir_nfce(
             # Falha antes de qualquer tentativa externa (por exemplo, circuito aberto): a
             # intenção pode ser retomada com a mesma Invoice, sem criar uma segunda chave.
             fatura = fatura_existente
+            fatura.status = StatusFatura.PENDENTE
+            fatura.erro = None
         if existente is not None:
             return await _resposta_nfce_existente(db, existente)
 
@@ -535,7 +538,9 @@ async def emitir_nfce(
         db.add(fatura)
         await db.flush()
 
-    chave_circuito = chave_sefaz(pedido.emitente.uf, "nfce-autorizacao")
+    chave_circuito = chave_sefaz(
+        pedido.emitente.uf, "autorizacao", ambiente=ambiente, modelo=MODELO_NFCE
+    )
     try:
         resultado = await executar(
             registro_padrao,
@@ -1044,7 +1049,7 @@ async def cancelar_nfce(
         raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
     except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    evento = await nfe_eventos._registrar(
+    evento = await nfe_eventos.registrar_evento(
         chave=chave,
         tipo=TP_CANCELAMENTO,
         texto=linha.justificativa,
@@ -1326,6 +1331,8 @@ async def situacao_nfce(
     validar_pedido(pedido)
     bruto = await _protegido(
         uf_circuito=uf,
+        ambiente=efetivo,
+        modelo=MODELO_NFCE,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,

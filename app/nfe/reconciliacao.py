@@ -271,7 +271,7 @@ async def reconciliar(
         return ResultadoReconciliacao(
             chave=chave,
             cstat=cstat_gravado(documento),
-            motivo=documento.mensagem_status,
+            motivo=motivo_gravado(documento),
             autorizada=not cancelada,
             cancelada=cancelada,
             protocolo=documento.protocolo,

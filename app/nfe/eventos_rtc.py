@@ -38,6 +38,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.ambiente import ambiente_fiscal
+from app.core.erro_seguro import falha_do_xsd
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
@@ -158,7 +159,9 @@ def _validar_det(det: etree._Element, arquivo: str) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(det):
-        raise ErroEventoRTC(f"{arquivo} recusou o detEvento: {schema.error_log.last_error}")
+        raise ErroEventoRTC(
+            f"{arquivo} recusou o detEvento: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 def _validar_envelope(xml: bytes) -> None:
@@ -168,7 +171,7 @@ def _validar_envelope(xml: bytes) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroEventoRTC(f"envEvento recusado: {schema.error_log.last_error}")
+        raise ErroEventoRTC(f"envEvento recusado: {falha_do_xsd(schema.error_log.last_error)}")
 
 
 def _dec(valor: Decimal | str | int, *, rotulo: str) -> str:
@@ -484,7 +487,7 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
     alvo = raiz_schemas() / "nfe-evento-1.00" / "procEventoNFe_v1.00.xsd"
     schema = etree.XMLSchema(etree.parse(str(alvo), xml_seguro.parser_endurecido()))
     if not schema.validate(raiz):
-        raise ErroEventoRTC(f"procEventoNFe recusado: {schema.error_log.last_error}")
+        raise ErroEventoRTC(f"procEventoNFe recusado: {falha_do_xsd(schema.error_log.last_error)}")
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 

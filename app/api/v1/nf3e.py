@@ -34,6 +34,7 @@ from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -94,7 +95,7 @@ class NF3eEmissaoIn(NF3eIn):
         return self
 
 
-class CancelamentoNF3eIn(BaseModel):
+class CancelamentoNF3eIn(Estrito):
     #: `TJust` do `evCancNF3e`: 15 a 255 caracteres.
     justificativa: str = Field(min_length=15, max_length=255)
 
@@ -211,6 +212,7 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
         detalhe=f"sem resposta válida do autorizador ({motivo}); consulte a chave antes de qualquer reenvio",
+        chave=chave,
         pode_ter_sido_processada=True,
         proxima_acao=f"POST /v1/nf3e/{chave}/consultar",
     )
@@ -351,7 +353,9 @@ async def emitir_nf3e(
             certificado=certificado,
             transporte=transporte,
             url=url,
-            chave_circuito=chave_sefaz(uf, "nf3e-autorizacao"),
+            chave_circuito=chave_sefaz(
+                uf, "nf3e-autorizacao", ambiente=codigo_amb, modelo=str(servico.MODELO)
+            ),
             ao_persistir=gravado.append,
             invoice_id=invoice_id,
         )
@@ -497,7 +501,9 @@ async def cancelar_nf3e(
             certificado=certificado,
             transporte=transporte,
             url=url,
-            chave_circuito=chave_sefaz(uf, "nf3e-evento"),
+            chave_circuito=chave_sefaz(
+                uf, "nf3e-evento", ambiente=documento.ambiente, modelo=str(servico.MODELO)
+            ),
         )
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc

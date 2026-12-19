@@ -26,6 +26,7 @@ from functools import cache
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
@@ -117,7 +118,7 @@ def validar_proc(xml: bytes) -> None:
     raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
     if not schema.validate(raiz):
         raise ErroRetornoEventoMDFe(
-            f"procEventoMDFe fora do leiaute: {schema.error_log.last_error}"
+            f"procEventoMDFe fora do leiaute: {falha_do_xsd(schema.error_log.last_error)}"
         )
 
 

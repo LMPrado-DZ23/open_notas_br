@@ -27,6 +27,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado
 from app.mdfe import documento, rodoviario
 from app.mdfe.gerador import DadosMDFe, Descarga, Emitente, MunicipioCarregamento
@@ -366,7 +367,7 @@ class ModalRodoviarioIn(_Modal):
         )
 
 
-class EmitenteIn(BaseModel):
+class EmitenteIn(Estrito):
     #: CNPJ (alfanumérico aceito); máscara e minúscula viram a forma canônica.
     cnpj: CnpjNormalizado = Field(min_length=14, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
@@ -392,7 +393,7 @@ class EmitenteIn(BaseModel):
         )
 
 
-class MunicipioCarregamentoIn(BaseModel):
+class MunicipioCarregamentoIn(Estrito):
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     nome: str = Field(min_length=1, max_length=60)
 
@@ -400,7 +401,7 @@ class MunicipioCarregamentoIn(BaseModel):
         return MunicipioCarregamento(codigo_ibge=self.codigo_ibge, nome=self.nome)
 
 
-class DescargaIn(BaseModel):
+class DescargaIn(Estrito):
     """`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga
     própria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."""
 
@@ -548,7 +549,7 @@ class ProdutoPredominanteIn(_Modal):
         )
 
 
-class MDFeIn(BaseModel):
+class MDFeIn(Estrito):
     """Pedido de MDF-e (modelo 58, modal rodoviário).
 
     **Mudança não aditiva:** `tipo_emitente` é obrigatório (`ide/tpEmit`, exigido pelo XSD e antes fixo em 1).

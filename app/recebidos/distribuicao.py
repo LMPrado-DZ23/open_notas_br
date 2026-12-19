@@ -49,6 +49,7 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.erro_seguro import falha_do_xsd
 from app.core.idempotencia import travar
 from app.core.servicos_soap import ServicoSoap
 from app.db.models.distribuicao_dfe import (
@@ -166,7 +167,7 @@ def validar_retorno(motor: Motor, elemento: etree._Element) -> etree._Element:
     xsd = schema(pasta, arquivo)
     if not xsd.validate(elemento):
         raise RetornoForaDoLeiaute(
-            f"retDistDFeInt recusado pelo schema {arquivo}: {xsd.error_log.last_error}"
+            f"retDistDFeInt recusado pelo schema {arquivo}: {falha_do_xsd(xsd.error_log.last_error)}"
         )
     return elemento
 

@@ -237,6 +237,7 @@ class TestEmissao:
         transporte_falso["impl"] = cai
         resposta = await _emitir(cliente, tenant)
         assert resposta.status_code == 504 and "consultar" in resposta.json()["proxima_acao"]
+        assert f"/{resposta.json()['chave']}/" in resposta.json()["proxima_acao"]
 
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT

@@ -81,7 +81,7 @@ async def exigir_svc_em_operacao(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(svc, "status"),
+            chave_sefaz(svc, "status", ambiente=ambiente, modelo=modelo),
             lambda: cte_consulta.consultar_status(
                 ClienteSefaz(transporte), url=url, cuf=codigo_uf(uf), ambiente=ambiente
             ),

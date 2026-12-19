@@ -28,6 +28,7 @@ from itertools import islice
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.ufs import codigo_de
 from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
@@ -108,7 +109,9 @@ def _validar(xml: bytes) -> None:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
     if not schema.validate(etree.fromstring(xml, parser)):
-        raise ErroValidacaoNFe(f"distDFeInt recusado pelo schema: {schema.error_log.last_error}")
+        raise ErroValidacaoNFe(
+            f"distDFeInt recusado pelo schema: {falha_do_xsd(schema.error_log.last_error)}"
+        )
 
 
 def _base(*, cnpj: str, ambiente: str, uf: str | None) -> etree._Element:

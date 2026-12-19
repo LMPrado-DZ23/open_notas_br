@@ -512,7 +512,12 @@ class TestRota:
                 await cliente.get(
                     f"/v1/nfe/{CHAVE}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
                 )
-            assert registro_padrao.obter(chave_sefaz("GO", "consulta")).estado == "aberto"
+            assert (
+                registro_padrao.obter(
+                    chave_sefaz("GO", "consulta", ambiente="2", modelo="55")
+                ).estado
+                == "aberto"
+            )
 
             resposta = await cliente.get(
                 f"/v1/nfe/{CHAVE}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]

@@ -263,7 +263,9 @@ def montar_router(
 
     def _circuito(registro: DocumentoV2, uf: str, operacao: str) -> str:
         # A simulação não abre (nem fecha) o circuito do autorizador real da UF.
-        return f"simulador:{operacao}" if _simulacao(registro) else servico.circuito(uf, variante)
+        if _simulacao(registro):
+            return f"simulador:{operacao}"
+        return servico.circuito(uf, variante, ambiente=registro.ambiente)
 
     # ----------------------------------------------------------------------------------- emissão
 
@@ -741,7 +743,10 @@ def montar_router(
         if MODELOS[modelo].evento(pedido.tipo) is None:
             raise ErroDeCliente(
                 CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-                detalhe=f"o {nome} não tem o evento {pedido.tipo!r} do emitente (MOC BP-e 1.00b §3.6)",
+                detalhe=(
+                    f"o {nome} não tem o evento {pedido.tipo!r} do emitente "
+                    f"({variante.fonte_da_recusa(pedido.tipo)})"
+                ),
             )
         definicao = servico.tipo_disponivel(pedido.tipo, variante)
         dados = dados_do_envelope(pedido.dados)

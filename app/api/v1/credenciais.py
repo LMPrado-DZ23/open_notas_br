@@ -10,11 +10,12 @@ em resposta, e o segredo nunca é devolvido — só o fato de estar ou não cada
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.contrato_v2.tipos import Estrito
 from app.core.config import Settings, get_settings
 from app.core.vault import obter_cofre
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
@@ -26,7 +27,7 @@ from app.nfse import credenciais as svc
 router = APIRouter(prefix="/credenciais-municipais", tags=["credenciais"])
 
 
-class CredencialIn(BaseModel):
+class CredencialIn(Estrito):
     """Dados de entrada. Segredo só entra, nunca sai."""
 
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")

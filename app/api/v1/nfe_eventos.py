@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
 from app.contingencia import svc
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -67,7 +68,7 @@ MODELO_NFE = "55"
 MODELO_NFCE = "65"
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     justificativa: str = Field(
         min_length=15,
         max_length=255,
@@ -75,7 +76,7 @@ class CancelamentoIn(BaseModel):
     )
 
 
-class CartaCorrecaoIn(BaseModel):
+class CartaCorrecaoIn(Estrito):
     correcao: str = Field(
         min_length=15,
         max_length=1000,
@@ -194,7 +195,7 @@ def _emitente(documento: FiscalDocument) -> tuple[Identidade, str]:
     return emitente, uf
 
 
-async def _registrar(
+async def registrar_evento(
     *,
     chave: str,
     tipo: str,
@@ -212,7 +213,7 @@ async def _registrar(
     documento = await _documento(
         db, tenant_id=tenant.id, chave=chave, tipo_documento=tipo_documento
     )
-    documento_id = documento.id
+    documento_id, ambiente = documento.id, documento.ambiente
     exigir_producao_habilitada(
         tenant,
         modelo=SLUG_NFCE if modelo == MODELO_NFCE else SLUG_NFE,
@@ -271,7 +272,7 @@ async def _registrar(
     try:
         resultado = await executar(
             registro_padrao,
-            chave_sefaz(circuito, "evento"),
+            chave_sefaz(circuito, "evento", ambiente=ambiente, modelo=modelo),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
@@ -388,7 +389,7 @@ async def cancelar_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    return await _registrar(
+    return await registrar_evento(
         chave=chave,
         tipo=TP_CANCELAMENTO,
         texto=pedido.justificativa,
@@ -411,7 +412,7 @@ async def carta_correcao_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoOut:
-    return await _registrar(
+    return await registrar_evento(
         chave=chave,
         tipo=TP_CARTA_CORRECAO,
         texto=pedido.correcao,

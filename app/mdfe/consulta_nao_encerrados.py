@@ -27,6 +27,7 @@ from typing import Literal
 from lxml import etree
 
 from app.core import servicos_soap, xml_seguro
+from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
@@ -83,7 +84,7 @@ def validar(xml: bytes, *, arquivo: str) -> None:
     schema = _schema(arquivo)
     if not schema.validate(etree.fromstring(xml, parser)):
         raise ErroConsultaNaoEncerrados(
-            f"documento recusado por {arquivo}: {schema.error_log.last_error}"
+            f"documento recusado por {arquivo}: {falha_do_xsd(schema.error_log.last_error)}"
         )
 
 

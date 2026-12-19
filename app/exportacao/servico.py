@@ -18,6 +18,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
@@ -32,7 +33,7 @@ from app.exportacao.tipos import DIRECOES, DOCUMENTOS, SITUACOES, Direcao, Docum
 ESTADOS_VIGENTES = (*ESTADOS_ATIVOS, "concluida")
 
 
-class ExportacaoIn(BaseModel):
+class ExportacaoIn(Estrito):
     """Pedido de exportação. Sem `documentos`/`direcoes`, vale tudo o que a credencial alcança."""
 
     inicio: AwareDatetime = Field(..., description="Início do período (data de emissão), com fuso")

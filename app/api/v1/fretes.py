@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.contrato_v2.tipos import Estrito
 from app.core.config import Settings, get_settings
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -48,7 +49,7 @@ class StatusOut(BaseModel):
     proximo_passo: str
 
 
-class ItemCarrinho(BaseModel):
+class ItemCarrinho(Estrito):
     peso_kg: Decimal = Field(..., gt=0, le=1000)
     altura_cm: Decimal = Field(..., gt=0, le=300)
     largura_cm: Decimal = Field(..., gt=0, le=300)
@@ -57,7 +58,7 @@ class ItemCarrinho(BaseModel):
     quantidade: int = Field(default=1, ge=1, le=999)
 
 
-class CotacaoIn(BaseModel):
+class CotacaoIn(Estrito):
     cep_destino: str = Field(..., min_length=8, max_length=9, examples=["01001-000"])
     cep_origem: str | None = Field(
         default=None,

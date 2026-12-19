@@ -445,10 +445,13 @@ async def emitir_em_contingencia(
 
 
 def em_contingencia(documento: FiscalDocument) -> bool:
-    """Emitida off-line e ainda sem desfecho do autorizador (o `tpEmis` está na posição 35 da chave)."""
+    """Emitida off-line e ainda sem desfecho do autorizador (o `tpEmis` está na posição 35 da chave).
+
+    O 217 da consulta não é desfecho: só diz que a nota ainda não foi transmitida.
+    """
     return (
         documento.xml_autorizado is None
-        and documento.codigo_status is None
+        and documento.codigo_status in (None, consulta_nf3e.CSTAT_NAO_CONSTA)
         and (documento.chave or "")[34:35] == TP_EMIS_OFFLINE
     )
 
@@ -566,7 +569,7 @@ async def reconsultar(
         documento.protocolo = situacao.protocolo
         # O da autorização provada: o 110 da consulta (ajuste) seria lido adiante como a denegação da NF-e.
         documento.codigo_status = prova["cStat"]
-        documento.mensagem_status = situacao.motivo
+        documento.mensagem_status = prova["xMotivo"]
     elif not tem_autorizacao(documento) and situacao.cstat == consulta_nf3e.CSTAT_NAO_CONSTA:
         documento.codigo_status = situacao.cstat
         documento.mensagem_status = situacao.motivo

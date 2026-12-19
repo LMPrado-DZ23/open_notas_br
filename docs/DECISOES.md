@@ -1661,3 +1661,26 @@ própria trilha pode repetir uma chave suspeita e comparar o resumo, mas só den
 **Continua aberto.** As rotas do `/v2` têm trilha própria e gravam a chave crua em `detalhe.idempotency_key`: a referência
 da emissão (32 letras e dígitos) e a `idempotencia` do evento, que é texto livre de 8 a 64 caracteres e aceita nome e CPF.
 O mesmo resumo serve para elas; fica para um lote próprio, porque muda a trilha de todas as rotas.
+
+## 2026-12-19 — Corpo de entrada fechado, circuito por endereço e trava nas consultas de produção
+
+Triagem dos achados médios (lista A): M212, M526, M302, M180, M538 e M543.
+
+- **Campo desconhecido é 422 em todo corpo da API** (v1 e v2, aninhados inclusive), com o caminho do campo e sem o
+  valor. Os modelos herdam de `app.contrato_v2.tipos.Estrito`; `tests/test_entrada_inventario.py` percorre os corpos das
+  rotas e reprova modelo aberto e campo de conteúdo livre sem motivo nomeado. Os `dados` de evento do BP-e, da NF-e/NFC-e
+  e da DC-e recusam nome que o tipo não usa. Modelos de resposta continuam abertos.
+- **A chave do circuito é a do endereço**: `sefaz:<UF>:<ambiente>:<modelo>:<serviço>`, com `ambiente` e `modelo`
+  obrigatórios na assinatura. Homologação fora do ar não abre a produção, nem um modelo o do outro. O CT-e OS divide com
+  o CT-e a consulta, o status e o evento, que têm a mesma URL na tabela oficial. Muda o nome em
+  `/v1/health/circuitos`, na métrica `opennotas_circuito_estado` e em `servico` do aviso `servico.degradado`.
+- **A cota de emissão continua por tenant e consumidor, sem o ambiente**: ela mede a carga que o cliente põe no serviço,
+  não a saúde de um endereço; separar dobraria o limite publicado. A janela é de um minuto.
+- **Consulta de produção que não parte de um documento do tenant** (status do serviço, distribuição DF-e da NF-e e do
+  MDF-e, MDF-e não encerrados) exige o modelo habilitado e o escopo `producao`, como no `/v2`. A consulta de um documento
+  segue com o escopo de emissão, agora também em `GET /v1/transportes/consulta`.
+- **A mensagem do validador XSD sai sem o valor recusado** (`app.core.erro_seguro.falha_do_xsd`): elemento, regra e linha.
+  Pendência: o XSD ABRASF 2.04 da NFS-e municipal (`app/nfse/abrasf204/esquema.py`) ainda cita o valor.
+- **Exceção da UB95a-20 e da UB100-10** (NT 2025.002-RTC v1.61): pede NF-e ou NFC-e referenciada no cabeçalho com emissão
+  anterior a 2027. O ano sai do `AAMM` da chave; complementar ou devolução sem essa referência é recusada antes do envio.
+- **IBS/CBS do item em `app.nfe.reforma`** arredonda o empate para o par (ADR-017), como o contrato v2 confere.

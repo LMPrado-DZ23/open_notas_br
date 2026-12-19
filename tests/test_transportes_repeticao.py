@@ -160,8 +160,9 @@ async def test_mesma_chave_com_corpo_diferente_devolve_o_primeiro_sem_aviso(
     cab = tenant_pronto["cabecalho"]
     primeira = await cliente.post(rota.caminho, json=rota.corpo(), headers=cab)
     outro = rota.corpo()
-    outro["valor_total"] = "999.00" if "valor_total" in outro else outro.get("valor_total")
-    if "valor_total" not in rota.corpo():
+    if "valor_total" in outro:
+        outro["valor_total"] = "999.00"
+    else:
         outro["emitente"] = {**outro["emitente"], "nome": "OUTRO NOME DO EMITENTE"}
     segunda = await cliente.post(rota.caminho, json=outro, headers=cab)
 

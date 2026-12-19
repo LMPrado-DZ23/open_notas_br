@@ -515,7 +515,9 @@ class TestEmissao:
     async def test_circuito_aberto_nao_grava(self, cliente, emissor, autorizador) -> None:
         from app.core.resiliencia import chave_sefaz
 
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-autorizacao", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         corpo = _corpo()
@@ -716,7 +718,9 @@ class TestEventos:
         from app.core.resiliencia import chave_sefaz
 
         corpo = await _autorizada(cliente, emissor)
-        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-evento"))
+        circuito = registro_padrao.obter(
+            chave_sefaz("RS", "nf3e-evento", ambiente="2", modelo="66")
+        )
         for _ in range(10):
             circuito.registrar_falha()
         resposta = await self._pedir(cliente, emissor, corpo["referencia"], _evento())

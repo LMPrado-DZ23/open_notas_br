@@ -10,8 +10,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from app.contrato_v2.tipos import Estrito
 from app.cte.comum import (
     Componente,
     Desoneracao,
@@ -45,7 +46,7 @@ Municipio = Annotated[str, Field(pattern=r"^[0-9]{7}$")]
 CodigoBeneficio = Annotated[str, Field(pattern=r"^([!-ÿ]{8}|[!-ÿ]{10})$")]
 
 
-class EnderecoIn(BaseModel):
+class EnderecoIn(Estrito):
     logradouro: Texto60
     numero: str = Field(min_length=1, max_length=60)
     complemento: str | None = Field(default=None, min_length=1, max_length=60)
@@ -68,7 +69,7 @@ class EnderecoIn(BaseModel):
         )
 
 
-class LocalIn(BaseModel):
+class LocalIn(Estrito):
     municipio_ibge: Municipio
     municipio: Texto60
     uf: UF_OU_EXTERIOR
@@ -77,7 +78,7 @@ class LocalIn(BaseModel):
         return Local(municipio_ibge=self.municipio_ibge, municipio=self.municipio, uf=self.uf)
 
 
-class ComponenteIn(BaseModel):
+class ComponenteIn(Estrito):
     nome: str = Field(min_length=1, max_length=15)
     valor: Dinheiro
 
@@ -85,7 +86,7 @@ class ComponenteIn(BaseModel):
         return Componente(nome=self.nome, valor=self.valor)
 
 
-class DesoneracaoIn(BaseModel):
+class DesoneracaoIn(Estrito):
     """`vICMSDeson` e `cBenef`: o XSD exige os dois juntos."""
 
     valor: Dinheiro
@@ -99,7 +100,7 @@ def _desoneracao(desoneracao: DesoneracaoIn | None) -> Desoneracao | None:
     return desoneracao.para_dominio() if desoneracao else None
 
 
-class Icms00In(BaseModel):
+class Icms00In(Estrito):
     grupo: Literal["ICMS00"]
     base: Dinheiro
     aliquota: Percentual
@@ -109,7 +110,7 @@ class Icms00In(BaseModel):
         return Icms00(base=self.base, aliquota=self.aliquota, valor=self.valor)
 
 
-class Icms20In(BaseModel):
+class Icms20In(Estrito):
     grupo: Literal["ICMS20"]
     reducao_base: Percentual
     base: Dinheiro
@@ -127,7 +128,7 @@ class Icms20In(BaseModel):
         )
 
 
-class Icms45In(BaseModel):
+class Icms45In(Estrito):
     grupo: Literal["ICMS45"]
     cst: Literal["40", "41", "51"]
     desoneracao: DesoneracaoIn | None = None
@@ -136,7 +137,7 @@ class Icms45In(BaseModel):
         return Icms45(cst=self.cst, desoneracao=_desoneracao(self.desoneracao))
 
 
-class Icms60In(BaseModel):
+class Icms60In(Estrito):
     """ICMS cobrado por substituição tributária: só no CT-e 57."""
 
     grupo: Literal["ICMS60"]
@@ -156,7 +157,7 @@ class Icms60In(BaseModel):
         )
 
 
-class Icms90In(BaseModel):
+class Icms90In(Estrito):
     grupo: Literal["ICMS90"]
     reducao_base: Percentual | None = None
     base: Dinheiro
@@ -176,7 +177,7 @@ class Icms90In(BaseModel):
         )
 
 
-class IcmsOutraUFIn(BaseModel):
+class IcmsOutraUFIn(Estrito):
     grupo: Literal["ICMSOutraUF"]
     reducao_base: Percentual | None = None
     base: Dinheiro
@@ -194,7 +195,7 @@ class IcmsOutraUFIn(BaseModel):
         )
 
 
-class IcmsSNIn(BaseModel):
+class IcmsSNIn(Estrito):
     grupo: Literal["ICMSSN"]
 
     def para_dominio(self) -> IcmsSN:

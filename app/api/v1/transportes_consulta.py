@@ -32,10 +32,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session, tenant_atual
 from app.contingencia import cte as contingencia_cte
 from app.contrato_v2.simulador_transporte import URL_SIMULADOR
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_escopo_de_consulta
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import consulta_situacao as cte_consulta
 from app.cteos import autorizacao as cteos_autorizacao
@@ -140,7 +142,11 @@ async def destino(
             detalhe=f"sem endpoint de consulta de {documento.upper()} para {uf.upper()} no ambiente {ambiente}",
         )
     return Destino(
-        documento, chave, ambiente, url, chave_sefaz(svc or uf.upper(), "consulta_situacao")
+        documento,
+        chave,
+        ambiente,
+        url,
+        chave_sefaz(svc or uf, "consulta_situacao", ambiente=ambiente, modelo=modelo),
     )
 
 
@@ -204,6 +210,7 @@ async def aplicar(
     "/consulta",
     response_model=TransporteConsultaOut,
     summary="Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
+    responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def consultar_por_chave(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
@@ -214,6 +221,7 @@ async def consultar_por_chave(
     uf: Annotated[str, Query(min_length=2, max_length=2)],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
 ) -> TransporteConsultaOut:
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_fiscal(ambiente))
     alvo = await destino(sessao, documento=documento, chave=chave, uf=uf, ambiente=ambiente)
     elemento = await perguntar(alvo, transporte)
     try:

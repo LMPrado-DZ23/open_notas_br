@@ -18,7 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.config import Settings, get_settings
+from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_producao_habilitada
 from app.cte import consulta as cte_consulta
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -51,6 +53,7 @@ _STATUS = {
     "/status",
     summary="Consulta o status do serviço de CT-e ou MDF-e (não emite)",
     responses={
+        **RESPOSTA_SEM_PRODUCAO,
         200: {"description": "Retorno do autorizador, com cStat e motivo"},
         HTTP_422: {"description": "Certificado ausente ou parâmetro inválido"},
         HTTP_503: {"description": "Sem endpoint de status no catálogo para a UF"},
@@ -66,6 +69,7 @@ async def consultar_status_transporte(
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
 ) -> dict[str, str | None]:
     modelo, servico = _STATUS[documento]
+    exigir_producao_habilitada(tenant, modelo=documento, ambiente=ambiente_fiscal(ambiente))
 
     url = await sessao.scalar(
         select(WebserviceSefaz.url).where(
@@ -121,7 +125,12 @@ async def consultar_status_transporte(
         # (emissão, cancelamento, evento) tinham circuito; a consulta queimava 30 s por requisição
         # enquanto a SEFAZ da UF estivesse fora (§85).
         resposta = await executar_com_circuito(
-            registro_padrao, uf=uf.upper(), operacao="consulta_status", acao=_consultar
+            registro_padrao,
+            uf=uf,
+            operacao="consulta_status",
+            ambiente=ambiente,
+            modelo=modelo,
+            acao=_consultar,
         )
     except ErroSefazDefinitivo as exc:
         raise HTTPException(status_code=HTTP_504, detail=str(exc)) from exc
