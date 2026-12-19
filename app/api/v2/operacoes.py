@@ -3,8 +3,8 @@
 Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
 
 - `POST /v2/{modelo}/inutilizacoes` chama `app.nfe.inutilizacao_servico.inutilizar` (o mesmo do
-  `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. A rota existe
-  enquanto o autorizador aceitar o serviço (MOC 7.0 §5.3; a NT 2023.002 prevê eliminá-lo, data a confirmar).
+  `POST /v1/nfe/inutilizacao`) e acrescenta a idempotência por `referencia` e o bloco `prova`. Em AC, BA e SP o serviço
+  acabou em 11/11/2026 (NT 2023.002 v1.02): recusa local, e a série não sugere inutilizar (ONB-042).
   Repetir a mesma referência depois de um timeout é seguro: o autorizador responde 256 ("já inutilizado"), que
   o serviço do v1 já trata como o mesmo fato registrado;
 - `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
@@ -246,6 +246,7 @@ async def inutilizar_faixa(
             return await _saida_inutilizacao(db, existente, pedido, ja_existia=True)
         # Sem resposta da vez anterior: repetir é seguro (256 = o mesmo fato já registrado).
 
+    exigir_inutilizacao(pedido.uf)
     registro_cert = await certificados.ativo(db, tenant.id)
     if registro_cert is None:
         raise ErroDeCliente(
@@ -401,7 +402,13 @@ class SerieOut(BaseModel):
     lacunas: list[FaixaOut] = Field(
         description=(
             "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: "
-            "reaproveite com `substitui_referencia` ou inutilize"
+            "reaproveite com `substitui_referencia`; sobrando, inutilize só se `inutilizacao_disponivel`"
+        )
+    )
+    inutilizacao_disponivel: bool | None = Field(
+        description=(
+            "a UF do emitente ainda tem o serviço; falso em AC, BA e SP desde 11/11/2026 (NT 2023.002 v1.02), onde o "
+            "número pulado não exige pedido; nulo na série sem documento"
         )
     )
 
@@ -555,6 +562,7 @@ async def serie_do_modelo(
             )
         ).all()
     ]
+    uf = next((sigla_de(chave[:2]) for *_, chave in linhas if chave), None)
     ocupadas = _faixas([*autorizados, *denegados, *em_aberto]) + inutilizadas
     return SerieOut(
         modelo=str(modelo),
@@ -567,6 +575,7 @@ async def serie_do_modelo(
         em_aberto=sorted(em_aberto),
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(inutilizadas)],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(proximo - 1, ocupadas)],
+        inutilizacao_disponivel=tem_inutilizacao(uf) if uf else None,
     )
 
 

@@ -92,6 +92,7 @@ from app.nfe.identidade import (
     exigir_certificado_do_emitente,
     exigir_emitente_pf,
 )
+from app.nfe.inutilizacao import FONTE_INUTILIZACAO_ENCERRADA, INUTILIZACAO_ENCERRADA
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -136,6 +137,9 @@ A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
 #: por tentativa, com as novas tentativas do `executar`); passado dele, a emissão morreu sem gravar desfecho.
 EMISSAO_ATIVA_MAXIMA = timedelta(minutes=10)
+#: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
+#: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
+EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
 
 
 class ProvaOut(BaseModel):
@@ -500,6 +504,13 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 # tem inutilização (MOC NFCom 1.00a §3.1: recepção, consulta, status e eventos).
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
+                    # UF -> primeiro dia sem o serviço (ONB-042); as demais UFs seguem com ele.
+                    "inutilizacao_encerrada": (
+                        {uf: fim.isoformat() for uf, fim in INUTILIZACAO_ENCERRADA.items()}
+                        if _motor_nfe(cfg)
+                        else {}
+                    ),
+                    "inutilizacao_fonte": FONTE_INUTILIZACAO_ENCERRADA if _motor_nfe(cfg) else None,
                     "series": _motor_nfe(cfg),
                     "status_servico": _motor_nfe(cfg)
                     or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
@@ -1477,11 +1488,6 @@ def _com_prova_local(gravado: NfeEvento) -> bool:
     return gravado.cstat in reconsulta.cstat_registrado(gravado.tipo_evento) and bool(
         re.fullmatch(r"[0-9]{15}", gravado.protocolo_evento or "")
     )
-
-
-#: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
-#: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
-EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
 
 
 @router.post(
