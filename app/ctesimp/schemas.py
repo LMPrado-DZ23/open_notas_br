@@ -201,6 +201,12 @@ class CTeSimplificadoIn(BaseModel):
     observacoes_contribuinte: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
     observacoes_fisco: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
     autorizados_xml: list[str] = Field(default_factory=list, max_length=10)
+    versao_processo: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20,
+        description="verProc: versão do aplicativo que emite; sem valor, a deste serviço",
+    )
 
     @field_validator("chave")
     @classmethod
@@ -285,6 +291,7 @@ class CTeSimplificadoIn(BaseModel):
             observacoes_contribuinte=tuple(o.para_dominio() for o in self.observacoes_contribuinte),
             observacoes_fisco=tuple(o.para_dominio() for o in self.observacoes_fisco),
             autorizados_xml=tuple(self.autorizados_xml),
+            versao_processo=self.versao_processo,
         )
 
 
