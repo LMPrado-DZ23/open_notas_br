@@ -19,10 +19,23 @@ Fonte usada (consultada em 2026-11-27):
   - a "Autorização de Uso dos Emissores Públicos" (CNC/Painel do Contribuinte) define por onde
     aquele contribuinte emite, e não é opção paralela: é trava de exclusividade.
 
-**Exceções não implementadas, de propósito:** a alegação de que MEI e operações do grupo 99 escapam
-de `aderenteEmissorNacional = 0` **não foi confirmada** em fonte oficial nesta sessão. Não há ramo
-para elas aqui. Implementar exceção sem fonte seria pior que bloquear: produziria nota pela rota
-errada com aparência de autorizada. Quando a fonte aparecer, o ramo entra com teste próprio.
+**Exceção do MEI (regra E0039, implementada com a fonte):** Anexo I v1.02
+(`anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx`), aba "RN DPS_NFS-e 1.02", linha 178, campo `cLocEmi`:
+
+    "O município emissor informado na DPS deve estar parametrizado para utilizar os emissores públicos nacionais,
+    conforme parametrização do município no Sistema Nacional NFS-e. Exceto quando: 1) o emitente da DPS for MEI
+    (opSimpNac = 2) na data de competência da NFS-e; ou 2) o emitente da DPS for ME/EPP (opSimpNac = 3), quando a
+    data de competência informada na DPS for igual ou posterior à 01/11/2026;"
+
+A FAQ NFS-e v1.5 (`sources/oficiais/faq-nfse-v1.5-20261123.html`, assunto 5.7) diz o mesmo da emissão do MEI:
+"obrigatória pelo Emissor Nacional, independentemente de o município ter aderido ao sistema próprio".
+
+**O que continua fora daqui:** E0037, E0038 e E0016 (linhas 176, 177 e 165 da mesma aba) conferem o **convênio** do
+município (existência, situação "ATIVO" e data de ativação) e só dispensam MEI ou ME/EPP quando o código de
+tributação nacional é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01. Convênio é cadastro do Sistema Nacional,
+que este módulo não tem: a recusa volta da SEFIN com a orientação de `app/nfse/errors.py`. A frase da FAQ (assunto
+1.2) sobre "operações do item 99, sempre liberadas nacionalmente" não está na E0039 para quem não é MEI nem ME/EPP;
+sem a regra no Anexo I, não há ramo para ela.
 """
 
 from __future__ import annotations
@@ -103,6 +116,20 @@ def decidir_rota(
             motivo=(
                 "ME/EPP do Simples Nacional com competência a partir de 2026-11: emissão "
                 "exclusivamente pelo Emissor Nacional (FAQ NFS-e v1.2/v1.3)"
+            ),
+            confirmado=True,
+        )
+
+    # 1b. MEI: exceção 1 da E0039 (Anexo I v1.02, aba "RN DPS_NFS-e 1.02", linha 178) — o município emissor não
+    #     precisa estar parametrizado para os emissores nacionais; a FAQ v1.5, assunto 5.7, confirma que o MEI
+    #     emite sempre pelo nacional. Vale em qualquer competência e com o parâmetro municipal confirmado ou não.
+    if optante_mei:
+        return DecisaoRota(
+            rota="nacional",
+            permitido=True,
+            motivo=(
+                "MEI: exceção 1 da regra E0039 do Anexo I v1.02 (o município não precisa estar parametrizado "
+                "para os emissores nacionais); FAQ NFS-e v1.5, assunto 5.7"
             ),
             confirmado=True,
         )

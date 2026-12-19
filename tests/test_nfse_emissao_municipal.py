@@ -262,7 +262,9 @@ class TestEmissao:
             "incentivo_fiscal": True,
         }
         config.cnae_principal = "6209100"
-        config.optante_mei = True
+        # Optante do Simples na rota municipal: ME/EPP com competência anterior a 2026-11. O MEI não serve mais de
+        # exemplo: a exceção 1 da E0039 (Anexo I v1.02, linha 178) o manda sempre para o Emissor Nacional.
+        config.simples_nacional = True
         await sessao_db.commit()
 
         resposta = await emitir(
@@ -271,6 +273,7 @@ class TestEmissao:
             "municipal-cnpj",
             tomador_documento="11.222.333/0001-81",
             tomador_nome="Cliente PJ",
+            competencia="2026-10",
         )
         assert resposta.status_code == 201, resposta.text
         inf = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE).find(

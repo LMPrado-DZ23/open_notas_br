@@ -170,6 +170,46 @@ ORIENTACAO_POR_CODIGO: dict[str, str] = {
     "E2401": "chave de acesso não encontrada na base nacional.",
 }
 
+#: Regras que dependem de cadastro ou de parametrização que só o Sistema Nacional tem (CNC, cadastro CNPJ/CPF,
+#: Simples Nacional, convênio e parâmetros do município). O motor **não** as decide localmente: decidir sem o
+#: cadastro seria recusar o que a SEFIN aceitaria ou aceitar o que ela recusa. A recusa volta da SEFIN com o código;
+#: aqui ficam a mensagem oficial (coluna "MSG. ERRO" do Anexo I v1.02, aba "RN DPS_NFS-e 1.02", ou do Anexo II
+#: v1.02, aba "RN EVENTO_PED.REG.EVENTO", com a linha da planilha) e a orientação do que conferir.
+REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
+    # Anexo I v1.02, linha 165.
+    "E0016": (
+        "A data de competência deve ser igual ou posterior à data de ativação do convênio do município emissor "
+        "informado na DPS, exceto quando o emitente for MEI (opSimpNac = 2) ou ME/EPP (opSimpNac = 3) na data de "
+        "competëncia informada.",
+        "a competência é anterior à ativação do convênio do município emissor. A regra só dispensa MEI e ME/EPP "
+        "quando o cTribNac é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+    # Anexo I v1.02, linha 176.
+    "E0037": (
+        "O código do município emissor informado na DPS é inexistente no cadastro de convênio municipal do sistema "
+        "nacional.",
+        "o município emissor não tem convênio com o Sistema Nacional. A regra só dispensa MEI e ME/EPP quando o "
+        "cTribNac é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+    # Anexo I v1.02, linha 177.
+    "E0038": (
+        'A situação do convênio do município emissor informado na DPS deve ser "ATIVO" no cadastro de convênio '
+        "municipal do sistema nacional.",
+        "o convênio do município emissor não está ativo. A regra só dispensa MEI e ME/EPP quando o cTribNac é "
+        "99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+}
+
+ORIENTACAO_POR_CODIGO.update({codigo: dica for codigo, (_, dica) in REGRAS_REMOTAS.items()})
+
+
+def mensagem_oficial(codigo: str | None) -> str | None:
+    """Texto da coluna "MSG. ERRO" do Anexo I/II v1.02 para os códigos de `REGRAS_REMOTAS`, quando conhecido."""
+    if not codigo:
+        return None
+    regra = REGRAS_REMOTAS.get(codigo.strip().upper())
+    return regra[0] if regra else None
+
 
 def orientacao(codigo: str | None) -> str | None:
     """Dica acionável para um código de erro, quando conhecida."""
