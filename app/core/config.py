@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://notasbr:notasbr@127.0.0.1:55434/notasbr"
     db_pool_size: int = 10
     db_max_overflow: int = 20
+    #: Conexões a mais, por processo, só da trilha à parte (`app/db/trilha.py`). O processo usa no máximo
+    #: `db_pool_size + db_max_overflow + db_trilha_pool_size`, e o `max_connections` do banco tem de comportar a soma.
+    db_trilha_pool_size: int = Field(default=5, ge=1)
     db_echo: bool = False
     #: Teto por consulta no servidor (`statement_timeout`). Sem ele, uma consulta patológica
     #: segura a conexão para sempre e esgota o pool — a API inteira para por causa de uma query.
