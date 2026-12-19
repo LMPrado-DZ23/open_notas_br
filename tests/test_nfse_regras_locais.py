@@ -4,28 +4,36 @@ Fonte: `sources/oficiais/nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfs
 "RN DPS_NFS-e 1.02" (a linha citada em cada caso é a da planilha). Cada recusa local sai como `ErroRegraDps`, com a
 regra e o campo e **sem o valor recusado** (e-mail e documento são dados pessoais).
 
-Decididas aqui (dados da própria entrada): E0010, E0202, E0246 (país ZZ), E0247, E0316, E0318, E0370, E0390,
-E0529/E0590 e E0532. Ficam com a SEFIN, com a mensagem oficial e a orientação em `app/nfse/errors.py`: E0025, E0041,
-E0116, E0119, E0160, E0190, E0207, E0310 e E0540 (cadastro ou parametrização do Sistema Nacional).
+Decididas aqui (dados da própria entrada): E0010, E0202, E0246 (país ZZ), E0247, E0304, E0316, E0318, E0370,
+E0390, E0529, E0532 e E0590. Ficam com a SEFIN, com a mensagem oficial e a orientação em `app/nfse/errors.py`: E0025,
+E0041, E0116, E0119, E0160, E0190, E0207, E0310 e E0540 (cadastro ou parametrização do Sistema Nacional).
 """
 
 from __future__ import annotations
 
+import inspect
 import json
+import re
+import zipfile
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
 from app.db.models.enums import AmbienteFiscal
+from app.nfse import dps
 from app.nfse import errors as erros_nfse
 from app.nfse import servico as emissao_service
-from app.nfse.constants import FUSO_BR, SERIE_API_MAX
+from app.nfse.constants import FUSO_BR, SERIE_API_MAX, VersaoLeiaute
 from app.nfse.dps import (
+    INCIDENCIA_NO_LOCAL_DA_PRESTACAO,
+    INCIDENCIA_NO_TOMADOR,
     SUBITENS_COM_OBRA,
     AtividadeEvento,
     ComercioExterior,
     DpsInput,
+    Endereco,
     EnderecoExterior,
     ErroRegraDps,
     Ibscbs,
@@ -36,12 +44,24 @@ from app.nfse.dps import (
 )
 from app.nfse.errors import TipoErroFiscal, mensagem_oficial, orientacao
 from app.nfse.transport import ResultadoHTTP, erro_http
+from scripts import extrair_nbs
 
 from tests.test_emissoes_ramos import config_servico, fatura, settings_mock
 
 PRESTADOR = "64339333000122"
 #: Um NBS de 9 dígitos que existe na tabela do Anexo B (NBS 2.0) versionada no pacote.
 NBS_EXISTENTE = "101011100"
+
+
+#: Leiaute do caso em curso; a fixture `leiaute` troca.
+_VERSAO: dict[str, VersaoLeiaute] = {"atual": VersaoLeiaute.V1_01}
+
+
+@pytest.fixture(params=list(VersaoLeiaute), ids=lambda v: v.value)
+def leiaute(request, monkeypatch) -> VersaoLeiaute:
+    """As regras estão no Anexo I do 1.01 e no do 1.02: cada classe de regra roda nos dois leiautes."""
+    monkeypatch.setitem(_VERSAO, "atual", request.param)
+    return request.param
 
 
 def _entrada(**overrides: Any) -> DpsInput:
@@ -56,6 +76,7 @@ def _entrada(**overrides: Any) -> DpsInput:
         c_trib_nac="010701",
         x_desc_serv="Servico de teste",
         valor=Decimal("10.00"),
+        versao_leiaute=_VERSAO["atual"],
     )
     base.update(overrides)
     return DpsInput(**base)
@@ -98,6 +119,7 @@ def _ibscbs(c_nbs: str = NBS_EXISTENTE) -> Ibscbs:
     return Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs=c_nbs)
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0010Serie:
     """Linha 161, observação: "00001 a 49999 - Emissão com aplicativo próprio"."""
 
@@ -108,12 +130,14 @@ class TestE0010Serie:
     @pytest.mark.parametrize("serie", [0, SERIE_API_MAX + 1, 70000])
     def test_fora_da_faixa_recusa(self, serie: int) -> None:
         erro = _recusa(_entrada(serie=serie), "E0010", "serie")
-        assert f"série {serie}" not in str(erro), "a mensagem não ecoa o valor recusado"
+        outra = _recusa(_entrada(serie=99_999), "E0010", "serie")
+        assert str(erro) == str(outra), "mensagem fixa: não muda com o valor recusado"
 
     def test_limite_e_o_da_fonte(self) -> None:
         assert SERIE_API_MAX == 49_999
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0202TomadorIgualAoPrestador:
     def test_mesmo_cnpj_recusa_sem_ecoar_o_documento(self) -> None:
         erro = _recusa(
@@ -122,6 +146,8 @@ class TestE0202TomadorIgualAoPrestador:
             "tomador.documento",
         )
         assert PRESTADOR not in str(erro)
+        assert "64.339.333/0001-22" not in str(erro)
+        assert "64339333" not in "".join(c for c in str(erro) if c.isdigit())
 
     def test_cnpj_diferente_passa(self) -> None:
         assert b"<CNPJ>11222333000181</CNPJ>" in dps_para_bytes(_entrada())
@@ -138,6 +164,7 @@ class TestE0202TomadorIgualAoPrestador:
         assert b"<toma>" in dps_para_bytes(_entrada(tomador=Tomador(nome="Consumidor")))
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0247Email:
     @pytest.mark.parametrize(
         "email",
@@ -159,6 +186,7 @@ class TestE0247Email:
         assert f"<email>{email}</email>".encode() in bruto
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0246PaisDesconhecido:
     def test_zz_no_tomador_recusa(self) -> None:
         _recusa(
@@ -182,6 +210,7 @@ class TestE0246PaisDesconhecido:
         assert b"<cPais>US</cPais>" in bruto
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestNbs:
     @pytest.mark.parametrize(
         "c_nbs", ["123456789", "101011199"], ids=["sem-prefixo", "folha-inexistente"]
@@ -213,6 +242,7 @@ class TestNbs:
         assert b"<cPaisPrestacao>US</cPaisPrestacao>" in bruto
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0532Codigo99:
     @pytest.mark.parametrize("trib_issqn", ["1", "2", "3"])
     def test_codigo_99_sem_nao_incidencia_recusa(self, trib_issqn: str) -> None:
@@ -251,16 +281,114 @@ class TestE0532Codigo99:
         assert (entrada.tributacao.p_aliq is None) is (esperado == "4")
 
 
+def _incidencia_da_planilha() -> dict[str, tuple[str, str, str]]:
+    """Código -> (prestador, local da prestação, tomador) da aba de incidência do Anexo I v1.02."""
+    origem = (
+        Path(__file__).resolve().parent.parent
+        / "sources/oficiais/nfse-nacional-v102-2026-12-14"
+        / "anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx"
+    )
+    with zipfile.ZipFile(origem) as pacote:
+        linhas = extrair_nbs._linhas(
+            pacote,
+            extrair_nbs._aba(pacote, "MUN.INCID_INFO.SERV_ISSQN"),
+            extrair_nbs._textos_compartilhados(pacote),
+        )
+    return {
+        linha[0].zfill(6): (linha[2].strip(), linha[3].strip(), linha[4].strip())
+        for linha in linhas
+        if linha[0].isdigit() and len(linha) > 4
+    }
+
+
+class TestIncidenciaDaPlanilha:
+    def test_conjuntos_sao_os_da_fonte(self) -> None:
+        planilha = _incidencia_da_planilha()
+        assert len(planilha) == 337
+        no_local = {c for c, (_, lp, _) in planilha.items() if "X" in lp}
+        no_tomador = {c for c, (_, _, et) in planilha.items() if et not in ("", "-")}
+
+        assert no_local == INCIDENCIA_NO_LOCAL_DA_PRESTACAO
+        assert no_tomador == INCIDENCIA_NO_TOMADOR
+
+
+@pytest.mark.usefixtures("leiaute")
+class TestE0304PaisDaPrestacao:
+    @pytest.mark.parametrize("tp_emit", ["1", "2"])
+    def test_brasil_recusa_antes_das_regras_de_exportacao(self, tp_emit: str) -> None:
+        _recusa(_entrada(c_pais_prestacao="BR", tp_emit=tp_emit), "E0304", "c_pais_prestacao")
+
+
+_NACIONAL = Endereco(
+    logradouro="Rua A",
+    numero="1",
+    bairro="Centro",
+    codigo_municipio="5200258",
+    uf="GO",
+    cep="72900000",
+)
+
+
+@pytest.mark.usefixtures("leiaute")
 class TestE0529E0590Exportacao:
-    def test_exportacao_com_prestacao_no_brasil_recusa(self) -> None:
+    """Os 12 cenários da aba "EXPORTACAO_EMISSÃO_NFS-e" com prestação no Brasil: cada um tem uma regra só."""
+
+    @pytest.mark.parametrize("intermediario", [None, "BR", "US"])
+    @pytest.mark.parametrize(
+        ("c_trib_nac", "tomador", "regra"),
+        [
+            ("010701", "BR", "E0590"),
+            ("010701", "US", "E0590"),
+            ("170501", "BR", "E0529"),
+            ("170501", "US", "E0590"),
+            ("170501", None, "E0590"),
+            ("110201", "BR", "E0529"),
+            ("110201", "US", "E0529"),
+        ],
+    )
+    def test_cada_cenario_tem_a_sua_regra(
+        self, c_trib_nac: str, tomador: str | None, intermediario: str | None, regra: str
+    ) -> None:
+        enderecos = {"BR": _NACIONAL, "US": _exterior(), None: None}
         _recusa(
             _entrada(
-                tomador=Tomador(nome="Estrangeiro", endereco=_exterior()),
+                c_trib_nac=c_trib_nac,
+                tomador=Tomador(nome="Tomador", endereco=enderecos[tomador]),
+                intermediario=None
+                if intermediario is None
+                else Tomador(nome="Intermediario", endereco=enderecos[intermediario]),
                 tributacao=Tributacao(trib_issqn="3"),
                 comercio_exterior=_comex(),
                 ibscbs=_ibscbs(),
             ),
-            "E0529/E0590",
+            regra,
+            "tributacao.trib_issqn",
+        )
+
+    @pytest.mark.parametrize(("c_trib_nac", "regra"), [("110201", "E0590"), ("200101", "E0529")])
+    def test_aguas_maritimas_levam_a_incidencia_ao_prestador(
+        self, c_trib_nac: str, regra: str
+    ) -> None:
+        _recusa(
+            _entrada(
+                c_trib_nac=c_trib_nac,
+                c_loc_prestacao="0000000",
+                tributacao=Tributacao(trib_issqn="3"),
+                comercio_exterior=_comex(),
+            ),
+            regra,
+            "tributacao.trib_issqn",
+        )
+
+    def test_sem_tomador_a_incidencia_nele_e_da_e0590(self) -> None:
+        _recusa(
+            _entrada(
+                c_trib_nac="170501",
+                tomador=None,
+                tributacao=Tributacao(trib_issqn="3"),
+                comercio_exterior=_comex(),
+            ),
+            "E0590",
             "tributacao.trib_issqn",
         )
 
@@ -280,6 +408,7 @@ class TestE0529E0590Exportacao:
         assert b"<tribISSQN>3</tribISSQN>" in bruto
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0370Obra:
     @pytest.mark.parametrize("c_trib_nac", sorted(SUBITENS_COM_OBRA))
     def test_subitem_de_obra_recusa(self, c_trib_nac: str) -> None:
@@ -293,6 +422,7 @@ class TestE0370Obra:
         assert b"<cTribNac>070301</cTribNac>" in dps_para_bytes(_entrada(c_trib_nac="070301"))
 
 
+@pytest.mark.usefixtures("leiaute")
 class TestE0390AtividadeEvento:
     @pytest.mark.parametrize("c_trib_nac", ["120101", "121301", "171001"])
     def test_item_12_ou_17_10_sem_atv_evento_recusa(self, c_trib_nac: str) -> None:
@@ -346,7 +476,24 @@ class TestRegrasRemotas:
         assert erro.codigos == [codigo]
         assert erro.mensagens[0].descricao == texto
 
-    def test_remotas_nao_tem_conferencia_local(self) -> None:
-        """Mesmo dado que a SEFIN recusaria por cadastro sai da montagem: quem decide é ela."""
-        assert dps_para_bytes(_entrada(c_trib_nac="010701"))
+    def test_regras_locais_e_remotas_sao_disjuntas(self) -> None:
+        """Toda regra que a montagem recusa está aqui, e nenhuma delas é das que só a SEFIN decide."""
+        citadas = re.findall(r'ErroRegraDps\(\s*"([^"]+)"', inspect.getsource(dps))
+        locais = set(citadas)
+
+        assert locais == {
+            "E0010",
+            "E0202",
+            "E0246",
+            "E0247",
+            "E0304",
+            "E0316",
+            "E0318",
+            "E0370",
+            "E0390",
+            "E0529",
+            "E0532",
+            "E0590",
+        }
         assert set(REMOTAS) <= set(erros_nfse.REGRAS_REMOTAS)
+        assert locais.isdisjoint(erros_nfse.REGRAS_REMOTAS)

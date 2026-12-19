@@ -296,15 +296,21 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
     ),
 }
 
+#: O lugar que o Anexo II reserva na E0840 para o nome do evento; o Sistema Nacional o preenche na resposta dele.
+_MARCADOR_EVENTO = "<nome_evento_vinculado_a_NFS-e>"
+
 ORIENTACAO_POR_CODIGO.update({codigo: dica for codigo, (_, dica) in REGRAS_REMOTAS.items()})
 
 
-def mensagem_oficial(codigo: str | None) -> str | None:
-    """Texto da coluna "MSG. ERRO" do Anexo I/II v1.02 para os códigos de `REGRAS_REMOTAS`, quando conhecido."""
+def mensagem_oficial(codigo: str | None, *, evento: str = "outro evento") -> str | None:
+    """Texto da coluna "MSG. ERRO" do Anexo I/II v1.02 para os códigos de `REGRAS_REMOTAS`, quando conhecido.
+
+    `evento` entra no lugar do marcador da E0840: o marcador cru nunca sai daqui.
+    """
     if not codigo:
         return None
     regra = REGRAS_REMOTAS.get(codigo.strip().upper())
-    return regra[0] if regra else None
+    return regra[0].replace(_MARCADOR_EVENTO, evento) if regra else None
 
 
 def orientacao(codigo: str | None) -> str | None:

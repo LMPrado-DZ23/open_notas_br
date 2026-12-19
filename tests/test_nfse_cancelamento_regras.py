@@ -14,16 +14,18 @@ aba "RN EVENTO_PED.REG.EVENTO" (linha da planilha citada em cada caso).
 from __future__ import annotations
 
 import json
+import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.core.config import Settings, get_settings
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import Invoice, InvoiceEvent
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfse import cancelamento as cancelamento_service
 from app.nfse.cancelamento import EVENTOS_QUE_IMPEDEM_CANCELAMENTO, CancelamentoImpedidoPorEvento
-from app.nfse.errors import TipoErroFiscal, mensagem_oficial, orientacao
+from app.nfse.errors import REGRAS_REMOTAS, TipoErroFiscal, mensagem_oficial, orientacao
 from app.nfse.transport import ResultadoHTTP, erro_http
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -110,6 +112,7 @@ class TestE0840:
             raise AssertionError("E0840 decide antes de abrir o certificado")
 
         monkeypatch.setattr(cancelamento_service.certificados, "ativo", sem_certificado)
+        monkeypatch.setattr(cancelamento_service.certificados, "abrir_para_uso", sem_certificado)
 
         resposta = await cliente.post(
             f"/v1/emissoes/{emitida['invoice_id']}/cancelamento",
@@ -119,6 +122,8 @@ class TestE0840:
 
         assert resposta.status_code == 409, resposta.text
         assert "E0840" in resposta.text and codigo in resposta.text
+        assert EVENTOS_QUE_IMPEDEM_CANCELAMENTO[codigo] in resposta.text
+        assert "nome_evento" not in resposta.text
         sessao_db.expire_all()
         fatura = await sessao_db.get(Invoice, emitida["invoice_id"])
         assert fatura.status is StatusFatura.AUTORIZADA
@@ -167,6 +172,35 @@ class TestRegrasDoMunicipio:
         assert erro.codigos == [codigo]
         assert erro.pode_ter_sido_processada is False
 
-    def test_prazo_nao_tem_constante_local(self) -> None:
-        """Não há prazo de cancelamento no Anexo II: o motor não pode ter um."""
-        assert not [nome for nome in vars(cancelamento_service) if "PRAZO" in nome.upper()]
+    def test_marcador_da_e0840_nunca_sai(self) -> None:
+        assert "evento de outro evento já está vinculado" in (mensagem_oficial("E0840") or "")
+        assert "evento de confirmação já está" in (
+            mensagem_oficial("E0840", evento="confirmação") or ""
+        )
+        for codigo in REGRAS_REMOTAS:
+            assert "<" not in (mensagem_oficial(codigo) or "")
+
+    async def test_nota_de_tres_anos_nao_e_recusada_aqui(self, cliente, emitida, sessao_db) -> None:
+        """Não há prazo no Anexo II (E0822 é do município): o pedido de nota antiga sai e quem decide é a SEFIN."""
+        antiga = datetime.now(UTC) - timedelta(days=3 * 366)
+        documento = await sessao_db.scalar(select(FiscalDocument))
+        xml = re.sub(
+            r"<(dhProc|dhEmi|dCompet)>[0-9]{4}", rf"<\1>{antiga.year}", documento.xml_autorizado
+        )
+        assert xml != documento.xml_autorizado
+        await sessao_db.execute(
+            update(FiscalDocument).values(xml_autorizado=xml, emitido_em=antiga, created_at=antiga)
+        )
+        await sessao_db.execute(
+            update(Invoice).values(created_at=antiga, competencia=f"{antiga:%Y-%m}")
+        )
+        await sessao_db.commit()
+
+        resposta = await cliente.post(
+            f"/v1/emissoes/{emitida['invoice_id']}/cancelamento",
+            json={"c_motivo": "1", "x_motivo": MOTIVO_OK},
+            headers=emitida["cabecalho"],
+        )
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["status"] == "cancelled"

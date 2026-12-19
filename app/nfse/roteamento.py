@@ -97,6 +97,10 @@ def decidir_rota(
     `ambiente="producao"` exige parâmetro confirmado; fora de produção (homologação/teste) a ausência
     de confirmação vira **aviso**, não bloqueio — senão nenhuma instalação nova conseguiria testar
     antes de parametrizar, e o teste local já roda contra o dublê, não contra a SEFIN.
+
+    `simples_nacional` e `optante_mei` deveriam ser o regime **na data de competência** (E0039). O cadastro do tenant só
+    guarda o regime atual, sem histórico: em nota retroativa a uma troca de regime a decisão usa o de hoje. Quem
+    confere o regime da competência é a SEFIN (E0160).
     """
     competencia_data = _competencia(competencia)
     producao = ambiente == "producao"
@@ -122,7 +126,8 @@ def decidir_rota(
 
     # 1b. MEI: exceção 1 da E0039 (Anexo I v1.02, aba "RN DPS_NFS-e 1.02", linha 178) — o município emissor não
     #     precisa estar parametrizado para os emissores nacionais; a FAQ v1.5, assunto 5.7, confirma que o MEI
-    #     emite sempre pelo nacional. Vale em qualquer competência e com o parâmetro municipal confirmado ou não.
+    #     emite sempre pelo nacional, com o parâmetro municipal confirmado ou não. A regra não tem data de corte
+    #     para o MEI, mas pede o regime na competência: `optante_mei` é o atual (limite no docstring).
     if optante_mei:
         return DecisaoRota(
             rota="nacional",

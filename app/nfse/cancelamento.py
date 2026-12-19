@@ -43,7 +43,7 @@ from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
-from app.nfse.errors import ErroSefin
+from app.nfse.errors import ErroSefin, mensagem_oficial
 from app.nfse.evento import (
     MOTIVOS_CANCELAMENTO,
     TIPO_CANCELAMENTO,
@@ -97,9 +97,12 @@ async def _conferir_eventos_vinculados(sessao: AsyncSession, invoice: Invoice) -
     if vinculado is not None:
         codigo = tipos[vinculado]
         raise CancelamentoImpedidoPorEvento(
-            f"E0840 (Anexo II v1.02): a NFS-e já tem o evento {codigo} "
-            f"({EVENTOS_QUE_IMPEDEM_CANCELAMENTO[codigo]}) vinculado, e o Sistema Nacional não recebe o "
-            "cancelamento depois dele"
+            "E0840 (Anexo II v1.02): "
+            + str(
+                mensagem_oficial(
+                    "E0840", evento=f"{EVENTOS_QUE_IMPEDEM_CANCELAMENTO[codigo]} ({codigo})"
+                )
+            )
         )
 
 

@@ -197,7 +197,12 @@ async def _config_do_tenant(
 
 
 def rota_da_configuracao(config: TenantFiscalConfig, competencia: str | None) -> DecisaoRota:
-    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração e competência."""
+    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração e competência.
+
+    **Limite:** `optante_mei` e `simples_nacional` são o regime **atual** do cadastro, que não guarda histórico. A E0039
+    olha o regime "na data de competência": em nota retroativa a uma troca de regime, a decisão (e o `opSimpNac` da DPS)
+    usa o de hoje, e a SEFIN confere com o cadastro do Simples Nacional (E0160).
+    """
     return decidir_rota(
         aderente_emissor_nacional=config.aderente_emissor_nacional,
         aderente_confirmado=config.aderente_confirmado_em is not None,
@@ -386,10 +391,17 @@ def _p_tot_trib_sn(config: TenantFiscalConfig) -> Decimal | None:
         valor = Decimal(str(bruto))
     except InvalidOperation:
         valor = None
-    if valor is None or not valor.is_finite() or not 0 <= valor < _TETO_P_TOT_TRIB_SN:
+    if (
+        valor is None
+        or not valor.is_finite()
+        or valor.is_signed()
+        or valor >= _TETO_P_TOT_TRIB_SN
+        # Terceira casa seria arredondada na DPS: 99,995 sairia "100.00", fora do tipo, e 6,005 sairia outro número.
+        or int(valor.as_tuple().exponent) < -2
+    ):
         raise RegraDpsRecusada(
             "o percentual aproximado da alíquota do Simples Nacional (pTotTribSN, `TSDec2V2` do XSD) vai de 0 a "
-            "99,99; corrija `p_tot_trib_sn` em tenant_fiscal_configs.extra",
+            "99,99, com até 2 casas decimais; corrija `p_tot_trib_sn` em tenant_fiscal_configs.extra",
             regra="TSDec2V2",
             campo="p_tot_trib_sn",
         )

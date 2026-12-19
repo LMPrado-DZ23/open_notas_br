@@ -63,7 +63,9 @@ from tests.test_emissoes_ramos import (
 CNPJ = "64339333000122"
 
 
-def _entrada(op_simp_nac: str, **tributos: Any) -> DpsInput:
+def _entrada(
+    op_simp_nac: str, *, versao: VersaoLeiaute = VersaoLeiaute.V1_01, **tributos: Any
+) -> DpsInput:
     return DpsInput(
         ambiente=AmbienteFiscal.HOMOLOGACAO,
         c_mun_emissor="5200258",
@@ -80,7 +82,7 @@ def _entrada(op_simp_nac: str, **tributos: Any) -> DpsInput:
         x_desc_serv="Servico de teste",
         valor=Decimal("10.00"),
         tributacao=Tributacao(**tributos),
-        versao_leiaute=VersaoLeiaute.V1_01,
+        versao_leiaute=versao,
     )
 
 
@@ -91,9 +93,15 @@ def _tot_trib(bruto: bytes) -> list[str]:
     return [etree.QName(filho).localname for filho in grupo]
 
 
-@pytest.fixture(scope="module")
-def schema_dps() -> etree.XMLSchema:
-    regra = perfil(VersaoLeiaute.V1_01)
+@pytest.fixture(params=list(VersaoLeiaute), ids=lambda v: v.value)
+def versao(request) -> VersaoLeiaute:
+    """A E0712 está no Anexo I do 1.01 (linha 595) e no do 1.02 (linha 602): cada caso roda nos dois leiautes."""
+    return request.param
+
+
+@pytest.fixture
+def schema_dps(versao: VersaoLeiaute) -> etree.XMLSchema:
+    regra = perfil(versao)
     return etree.XMLSchema(
         etree.parse(str(raiz_schemas() / regra.pasta_schemas / regra.xsd("DPS")))
     )
@@ -104,44 +112,46 @@ def _valida_no_xsd(schema: etree.XMLSchema, bruto: bytes) -> None:
 
 
 class TestGerador:
-    def test_me_epp_sem_percentual_nunca_leva_indtottrib_e0712(self, schema_dps) -> None:
-        bruto = dps_para_bytes(_entrada("3"))
+    def test_me_epp_sem_percentual_nunca_leva_indtottrib_e0712(self, schema_dps, versao) -> None:
+        bruto = dps_para_bytes(_entrada("3", versao=versao))
 
         assert _tot_trib(bruto) == ["pTotTrib"]
         assert b"indTotTrib" not in bruto
         _valida_no_xsd(schema_dps, bruto)
 
-    def test_me_epp_com_percentual_do_simples_usa_ptottribsn(self, schema_dps) -> None:
-        bruto = dps_para_bytes(_entrada("3", p_tot_trib_sn=Decimal("6")))
+    def test_me_epp_com_percentual_do_simples_usa_ptottribsn(self, schema_dps, versao) -> None:
+        bruto = dps_para_bytes(_entrada("3", versao=versao, p_tot_trib_sn=Decimal("6")))
 
         assert _tot_trib(bruto) == ["pTotTribSN"]
         assert b"<pTotTribSN>6.00</pTotTribSN>" in bruto
         _valida_no_xsd(schema_dps, bruto)
 
-    def test_me_epp_com_percentuais_por_esfera_usa_ptottrib(self, schema_dps) -> None:
-        bruto = dps_para_bytes(_entrada("3", p_tot_trib_fed=Decimal("4.5")))
+    def test_me_epp_com_percentuais_por_esfera_usa_ptottrib(self, schema_dps, versao) -> None:
+        bruto = dps_para_bytes(_entrada("3", versao=versao, p_tot_trib_fed=Decimal("4.5")))
 
         assert _tot_trib(bruto) == ["pTotTrib"]
         assert b"<pTotTribFed>4.50</pTotTribFed>" in bruto
         assert b"<pTotTribEst>0.00</pTotTribEst>" in bruto
         _valida_no_xsd(schema_dps, bruto)
 
-    def test_pTotTribSN_tem_precedencia_sobre_as_esferas(self) -> None:
+    def test_pTotTribSN_tem_precedencia_sobre_as_esferas(self, versao) -> None:
         bruto = dps_para_bytes(
-            _entrada("3", p_tot_trib_sn=Decimal("6"), p_tot_trib_fed=Decimal("4.5"))
+            _entrada("3", versao=versao, p_tot_trib_sn=Decimal("6"), p_tot_trib_fed=Decimal("4.5"))
         )
 
         assert _tot_trib(bruto) == ["pTotTribSN"]
 
-    def test_nao_optante_nunca_leva_indtottrib_nem_ptottribsn_e0713(self, schema_dps) -> None:
-        bruto = dps_para_bytes(_entrada("1", p_tot_trib_sn=Decimal("6")))
+    def test_nao_optante_nunca_leva_indtottrib_nem_ptottribsn_e0713(
+        self, schema_dps, versao
+    ) -> None:
+        bruto = dps_para_bytes(_entrada("1", versao=versao, p_tot_trib_sn=Decimal("6")))
 
         assert _tot_trib(bruto) == ["pTotTrib"]
         assert b"pTotTribSN" not in bruto
         _valida_no_xsd(schema_dps, bruto)
 
-    def test_mei_continua_com_indtottrib_e_nunca_ptottribsn_e0710(self, schema_dps) -> None:
-        bruto = dps_para_bytes(_entrada("2", p_tot_trib_sn=Decimal("6")))
+    def test_mei_continua_com_indtottrib_e_nunca_ptottribsn_e0710(self, schema_dps, versao) -> None:
+        bruto = dps_para_bytes(_entrada("2", versao=versao, p_tot_trib_sn=Decimal("6")))
 
         assert _tot_trib(bruto) == ["indTotTrib"]
         _valida_no_xsd(schema_dps, bruto)
@@ -174,7 +184,9 @@ def _config_me_epp(**extra: Any) -> SimpleNamespace:
 
 
 class TestServico:
-    @pytest.mark.parametrize("valor", ["abc", "100", "-1", "NaN"])
+    @pytest.mark.parametrize(
+        "valor", ["abc", "100", "-1", "-0", "NaN", "1.234", "99.995", "6.005", "99.999"]
+    )
     async def test_percentual_fora_do_xsd_recusa_antes_do_certificado_e_do_numero(
         self, servico_dublado, valor: str
     ) -> None:
@@ -184,7 +196,12 @@ class TestServico:
             aberturas.append("certificado")
             raise AssertionError("o certificado não pode ser lido com pTotTribSN fora do XSD")
 
+        async def abrir(*_a: Any, **_k: Any) -> Any:
+            aberturas.append("abertura")
+            raise AssertionError("o certificado não pode ser aberto com pTotTribSN fora do XSD")
+
         servico_dublado.setattr(emissao_service.certificados, "ativo", ativo)
+        servico_dublado.setattr(emissao_service.certificados, "abrir_para_uso", abrir)
         invoice = fatura()
         sessao = sessao_do_servico(_config_me_epp(p_tot_trib_sn=valor))
         adapter = AdapterFalso()
@@ -204,6 +221,25 @@ class TestServico:
             "só documento e configuração: o número não foi reservado"
         )
         assert invoice.status is StatusFatura.PENDENTE
+
+    @pytest.mark.parametrize(
+        ("valor", "no_xml"), [("0", "0.00"), ("6", "6.00"), ("6.5", "6.50"), ("99.99", "99.99")]
+    )
+    def test_limites_do_tipo_passam_e_saem_validos(
+        self, valor: str, no_xml: str, schema_dps, versao
+    ) -> None:
+        percentual = emissao_service._p_tot_trib_sn(_config_me_epp(p_tot_trib_sn=valor))
+        bruto = dps_para_bytes(_entrada("3", versao=versao, p_tot_trib_sn=percentual))
+
+        assert f"<pTotTribSN>{no_xml}</pTotTribSN>".encode() in bruto
+        _valida_no_xsd(schema_dps, bruto)
+
+    def test_99_995_arredondado_sairia_do_tipo(self, schema_dps, versao) -> None:
+        """Por que a terceira casa é recusada: menor que 100, 99,995 sairia "100.00", que o XSD não aceita."""
+        bruto = dps_para_bytes(_entrada("3", versao=versao, p_tot_trib_sn=Decimal("99.995")))
+
+        assert b"<pTotTribSN>100.00</pTotTribSN>" in bruto
+        assert not schema_dps.validate(etree.fromstring(bruto))
 
     @pytest.mark.parametrize(
         ("mei", "simples"), [(False, False), (True, True)], ids=["nao-optante", "mei"]

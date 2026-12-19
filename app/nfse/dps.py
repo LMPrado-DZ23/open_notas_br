@@ -563,6 +563,15 @@ def _validar(entrada: DpsInput) -> None:
         raise ErroDps("informe cPaisPrestacao ou cLocPrestacao, não ambos")
     if entrada.c_pais_prestacao and not _RE_PAIS_ISO.fullmatch(entrada.c_pais_prestacao):
         raise ErroDps("cPaisPrestacao deve ser código de país ISO 3166-1 alfa-2")
+    if entrada.c_pais_prestacao == PAIS_BRASIL_ISO3166_1:
+        # Aba "RN DPS_NFS-e 1.02", linha 371: "deve existir na tabela de país ISO2 e ser diferente de Brasil (BR)". O
+        # XSD aceita (`TSCodPaisISO`), a regra não. Recusado aqui, cPaisPrestacao adiante é sempre exterior.
+        raise ErroRegraDps(
+            "E0304",
+            "c_pais_prestacao",
+            "o país da prestação tem de ser diferente do Brasil; serviço prestado no Brasil informa o município "
+            "(cLocPrestacao)",
+        )
 
     if (
         trib.tp_ret_issqn == "2"
@@ -656,6 +665,90 @@ PAIS_DESCONHECIDO = "ZZ"
 _RE_EMAIL_ESTRUTURA = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 
 
+#: Serviços com o ISSQN devido no local da prestação: aba "MUN.INCID_INFO.SERV_ISSQN" do Anexo I v1.02 (igual no v1.01),
+#: coluna "Local da Prestação (LP)". Os demais seguem a regra geral da aba, o estabelecimento do prestador.
+INCIDENCIA_NO_LOCAL_DA_PRESTACAO = frozenset(
+    [
+        "030401",
+        "030402",
+        "030403",
+        "030501",
+        "070201",
+        "070202",
+        "070401",
+        "070501",
+        "070502",
+        "070901",
+        "070902",
+        "071001",
+        "071002",
+        "071101",
+        "071102",
+        "071201",
+        "071601",
+        "071701",
+        "071801",
+        "071901",
+        "110101",
+        "110102",
+        "110201",
+        "110401",
+        "110402",
+        "120101",
+        "120201",
+        "120301",
+        "120401",
+        "120501",
+        "120601",
+        "120701",
+        "120801",
+        "120901",
+        "120902",
+        "120903",
+        "121001",
+        "121101",
+        "121201",
+        "121401",
+        "121501",
+        "121601",
+        "121701",
+        "141401",
+        "141402",
+        "141403",
+        "141404",
+        "160101",
+        "160102",
+        "160103",
+        "160104",
+        "160201",
+        "171001",
+        "171002",
+        "200101",
+        "200201",
+        "200301",
+        "220101",
+    ]
+)
+#: Mesma aba, coluna "Estabelecimento / Domicílio do Tomador (ET)".
+INCIDENCIA_NO_TOMADOR = frozenset({"170501"})
+#: `cLocPrestacao` de "Águas Marítimas": a incidência volta ao prestador, menos no 20.01.01 (nota * da mesma aba).
+AGUAS_MARITIMAS = "0000000"
+
+
+def _exportacao_vedada(entrada: DpsInput) -> bool:
+    """Se, com prestação no Brasil, o cenário é dos que a E0529 recusa (os outros são da E0590).
+
+    Incidência no local da prestação: sempre. Incidência no tomador: só com endereço dele no Brasil; no exterior ou não
+    informado, a linha 532 (E0590) é que se aplica.
+    """
+    codigo = entrada.c_trib_nac
+    if codigo in INCIDENCIA_NO_TOMADOR:
+        return entrada.tomador is not None and isinstance(entrada.tomador.endereco, Endereco)
+    return codigo in INCIDENCIA_NO_LOCAL_DA_PRESTACAO and (
+        entrada.c_loc_prestacao != AGUAS_MARITIMAS or codigo == "200101"
+    )
+
+
 def _endereco_no_exterior(pessoa: Tomador | None) -> bool:
     return pessoa is not None and isinstance(pessoa.endereco, EnderecoExterior)
 
@@ -729,16 +822,24 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
             "o serviço 99.XX.XX (sem incidência de ISSQN e ICMS) exige tribISSQN = 4 (não incidência)",
         )
 
-    # E0529 (linha 525) e E0590 (linha 532), cenários da aba "EXPORTACAO_EMISSÃO_NFS-e": com o prestador emitindo,
-    # exportação (tribISSQN = 3) e local da prestação no Brasil, os doze cenários possíveis são 2, 6, 10, 30, 34, 38,
-    # 58, 62, 66, 72, 76 e 80. Em 6, 10, 34, 38, 66 e 80 a exportação é recusada (E0529); nos outros seis é obrigatório
-    # o país do resultado (`cPaisResult`, E0590), que esta biblioteca não monta. Qualquer um é rejeição certa.
+    # Prestador emitindo, exportação (tribISSQN = 3) e local da prestação no Brasil: os doze cenários possíveis da aba
+    # "EXPORTACAO_EMISSÃO_NFS-e" são recusa certa, cada um por uma das duas regras, conforme o local de incidência.
     if entrada.tp_emit == "1" and trib.trib_issqn == "3" and not entrada.c_pais_prestacao:
+        if _exportacao_vedada(entrada):
+            # E0529, linha 525: cenários 6, 10, 34, 38, 66 e 80.
+            raise ErroRegraDps(
+                "E0529",
+                "tributacao.trib_issqn",
+                "com o local da prestação no Brasil e a incidência deste serviço no local da prestação ou no do "
+                "tomador no Brasil, a operação é tributável e não exportação (tribISSQN = 3)",
+            )
+        # E0590, linha 532: cenários 2, 30, 58, 62, 72 e 76.
         raise ErroRegraDps(
-            "E0529/E0590",
+            "E0590",
             "tributacao.trib_issqn",
-            "exportação (tribISSQN = 3) com local da prestação no Brasil: ou o cenário não admite exportação "
-            "(E0529) ou exige o país do resultado do serviço (cPaisResult, E0590), que esta biblioteca não informa",
+            "exportação (tribISSQN = 3) com o local da prestação no Brasil exige o país do resultado do serviço "
+            "(cPaisResult), que esta biblioteca não informa; serviço com incidência no local da prestação seria "
+            "recusado pela E0529",
         )
 
     # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
