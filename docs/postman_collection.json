@@ -4626,7 +4626,7 @@
             "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emissor\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"tpEmis\": \"1\",\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emissor\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4882,7 +4882,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (dceProc)",
+          "name": "XML autorizado com o protocolo (dceProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -5578,7 +5578,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5832,7 +5832,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfagProc)",
+          "name": "XML autorizado com o protocolo (nfagProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -5993,7 +5993,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6247,7 +6247,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfcomProc)",
+          "name": "XML autorizado com o protocolo (nfcomProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -6339,7 +6339,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6593,7 +6593,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfgasProc)",
+          "name": "XML autorizado com o protocolo (nfgasProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -7353,7 +7353,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7609,7 +7609,38 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfeProc)",
+          "name": "Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/regularizar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "regularizar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (nfeProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [

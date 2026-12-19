@@ -67,7 +67,7 @@
 | `GET` | `/v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoDCe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}/pdf` | DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/dce/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/dce/documentos/{referencia}/xml` | XML autorizado com o protocolo (dceProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/dce/documentos/{referencia}/xml` | XML autorizado com o protocolo (dceProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `POST` | `/v2/mdfe/documentos` | Emite MDF-e: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/mdfe/documentos/{referencia}` | Estado do MDF-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/mdfe/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -94,7 +94,7 @@
 | `GET` | `/v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFAg, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}/pdf` | DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/nfag/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfag/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfagProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfagProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfag/status-servico` | Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
@@ -106,7 +106,7 @@
 | `GET` | `/v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFCom, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/pdf` | DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/nfcom/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfcom/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfcomProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfcomProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/status-servico` | Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}` | Estado da NFGás com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
@@ -116,7 +116,7 @@
 | `GET` | `/v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFGas, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}/pdf` | DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/nfgas/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfgas/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfgasProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfgasProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/status-servico` | Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `POST` | `/v2/nfse-nacional/documentos` | Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}` | Estado da NFS-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
@@ -148,9 +148,10 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos` | Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFe) | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/pdf` | Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal | `modelo` (path, obrigatório), `referencia` (path, obrigatório), `formato` (query), `via` (query), `If-None-Match` (header) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/documentos/{referencia}/regularizar` | Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
@@ -382,6 +383,7 @@
 | `substitui_referencia` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `tpEmis` | `1` \| `2` | não |
 | `dhEmi` | string ou null | não |
 | `serie` | integer | não |
 | `emissor` | EmissorDCeIn | sim |
@@ -444,6 +446,9 @@
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `tpEmis` | `1` \| `2` | não |
+| `dhCont` | string ou null | não |
+| `xJust` | string ou null | não |
 | `referencia` | string | sim |
 | `substitui_referencia` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -467,6 +472,9 @@
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `tpEmis` | `1` \| `2` | não |
+| `dhCont` | string ou null | não |
+| `xJust` | string ou null | não |
 | `referencia` | string | sim |
 | `substitui_referencia` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -481,6 +489,9 @@
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `tpEmis` | `1` \| `2` | não |
+| `dhCont` | string ou null | não |
+| `xJust` | string ou null | não |
 | `referencia` | string | sim |
 | `substitui_referencia` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -550,6 +561,9 @@
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
+| `tpEmis` | `1` \| `4` \| `5` \| `6` \| `7` \| `9` | não |
+| `dhCont` | string ou null | não |
+| `xJust` | string ou null | não |
 | `referencia` | string | sim |
 | `substitui_referencia` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -607,7 +621,7 @@
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.reconsultar`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
@@ -622,6 +636,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
+| `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |

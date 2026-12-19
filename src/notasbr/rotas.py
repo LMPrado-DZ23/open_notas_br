@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """449 rotas públicas do contrato, uma por método."""
+    """450 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -5068,7 +5068,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc)"""
+        """`GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/dce/documentos/{_p(referencia)}/xml",
@@ -5444,7 +5444,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc)"""
+        """`GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfag/documentos/{_p(referencia)}/xml",
@@ -5610,7 +5610,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc)"""
+        """`GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfcom/documentos/{_p(referencia)}/xml",
@@ -5750,7 +5750,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc)"""
+        """`GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfgas/documentos/{_p(referencia)}/xml",
@@ -6232,6 +6232,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_por_modelo_documentos_por_referencia_regularizar(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos/{referencia}/regularizar` — Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/regularizar",
+            cabecalhos=cabecalhos,
+        )
+
     def get_v2_por_modelo_documentos_por_referencia_xml(
         self,
         modelo: str | int,
@@ -6239,7 +6253,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc)"""
+        """`GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/xml",

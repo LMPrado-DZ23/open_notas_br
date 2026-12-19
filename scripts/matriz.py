@@ -1162,7 +1162,13 @@ _CELULAS_NFE = (
             "§2.1.3 e §2.3.1); EPEC (tpEmis 4) com o evento 110140 no AN (136/573, §5.12.4), DANFE com a expressão "
             "do EPEC e o protocolo no campo 2 (Anexo II §3.9.3) e POST /v1/contingencia/{chave}/transmitir com a "
             "mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem "
-            "lacuna nem número repetido; XML no XSD 4.00; transporte falso. Fora: FS/FS-DA (tpEmis 2/5)"
+            "lacuna nem número repetido; XML no XSD 4.00; transporte falso. FS-DA (tpEmis 5, Anexo III §2.1.2): emissão "
+            "sem transmitir, DANFE com a expressão e os 'Dados da NF-e' de 36 posições com o segundo código de barras "
+            "(Anexo II §3.9.2), simplificado recusado (§3.11) e transmissão posterior com a mesma chave; a fonte não dá "
+            "o prazo, e nenhum é suposto (tests/test_contingencia_fsda.py). As três modalidades também pelo /v2, com "
+            "estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker "
+            "(tests/test_v2_contingencia_nfe.py, tests/test_v2_contingencia_worker.py). Fora: FS (tpEmis 2), só para o "
+            "estoque de FS-IA do Convênio ICMS 58/95"
         ),
     ),
     _c(
@@ -1406,7 +1412,8 @@ _CELULAS_NFCE = (
             "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
             "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
             "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
-            "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
+            "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado "
+            "em_contingencia e avisos contingencia.entrou e contingencia.saiu (tests/test_v2_contingencia_nfe.py)"
         ),
     ),
     _c(
