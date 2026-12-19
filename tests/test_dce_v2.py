@@ -445,7 +445,6 @@ class TestRotasGenericas:
         for rota in (
             "/v2/dce/status-servico?uf=PR",
             "/v2/dce/series/1",
-            "/v2/dce/contingencia?uf=PR",
         ):
             resposta = await cliente.get(rota, headers=tenant["cabecalho"])
             assert resposta.status_code == 409, resposta.text
@@ -456,9 +455,10 @@ class TestRotasGenericas:
         assert dce["servicos"]["inutilizacao"] is False
         assert [e["tipo"] for e in dce["eventos"]] == ["cancelamento"]
         assert dce["conteudo_fiscal"]["aplicabilidade"].startswith("Declaração de conteúdo")
-        assert {"tpEmit=0", "tpEmit=4", "tpEmis=2 no /v2"} <= {
-            i["capacidade"] for i in dce["conteudo_fiscal"]["indisponiveis"]
-        }
+        indisponiveis = {i["capacidade"] for i in dce["conteudo_fiscal"]["indisponiveis"]}
+        assert {"tpEmit=0", "tpEmit=4"} <= indisponiveis
+        assert dce["contingencia"] == ["offline"]
+        assert not any("tpEmis" in capacidade for capacidade in indisponiveis)
         versao = (await cliente.get("/v2/version")).json()
         assert {
             "modelo": "dce",
