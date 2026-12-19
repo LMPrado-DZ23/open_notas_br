@@ -159,14 +159,23 @@ async def test_consulta_exige_escopo_de_transmissao_e_grava_trilha(
     trilha = await _unico(AuditoriaEvento, AuditoriaEvento.acao == f"{doc.slug}.consultar")
     assert (trilha.recurso_id, trilha.resultado, trilha.detalhe["chave"]) == (chave, "100", chave)
 
-    await sessao_db.execute(update(Tenant).values(api_key_escopos=None))
-    await sessao_db.commit()
-    enviados.clear()
-    sem_escopo = await _consultar(cliente, tenant, doc, chave)
+    # Só `emissao` abre a transmissão: chave sem lista, só de leitura ou só com outros escopos não consulta.
+    for escopos in (None, ["leitura"], ["eventos", "recebidos"], []):
+        await sessao_db.execute(update(Tenant).values(api_key_escopos=escopos))
+        await sessao_db.commit()
+        enviados.clear()
+        sem_escopo = await _consultar(cliente, tenant, doc, chave)
 
-    assert sem_escopo.status_code == 403, sem_escopo.text
-    assert sem_escopo.json()["codigo"] == "ESCOPO_INSUFICIENTE"
-    assert enviados == []
+        assert sem_escopo.status_code == 403, (escopos, sem_escopo.text)
+        assert sem_escopo.json()["codigo"] == "ESCOPO_INSUFICIENTE", escopos
+        assert enviados == [], escopos
+
+    await sessao_db.execute(update(Tenant).values(api_key_escopos=["emissao"]))
+    await sessao_db.commit()
+    so_emissao = await _consultar(cliente, tenant, doc, chave)
+
+    assert so_emissao.status_code == 200, so_emissao.text
+    assert enviados, "com o escopo `emissao` a consulta chega ao autorizador"
 
 
 # ------------------------------------------------------------------------------------- status
