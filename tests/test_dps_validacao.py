@@ -225,7 +225,7 @@ class TestIbscbs:
         ],
     )
     def test_campos_invalidos(self, campo: str, valor: str, trecho: str) -> None:
-        dados = {"c_ind_op": "100301", "c_class_trib": "000001", "c_nbs": "123456789"}
+        dados = {"c_ind_op": "100301", "c_class_trib": "000001", "c_nbs": "101011100"}
         dados[campo] = valor
 
         _recusa(_entrada(ibscbs=Ibscbs(**dados)), trecho)
@@ -234,7 +234,7 @@ class TestIbscbs:
         bruto = dps_para_bytes(
             _entrada(
                 ibscbs=Ibscbs(
-                    c_ind_op="100301", c_class_trib="000001", c_nbs="123456789", ind_dest="0"
+                    c_ind_op="100301", c_class_trib="000001", c_nbs="101011100", ind_dest="0"
                 )
             )
         ).decode()
@@ -247,7 +247,7 @@ class TestIbscbs:
                 ibscbs=Ibscbs(
                     c_ind_op="100301",
                     c_class_trib="000001",
-                    c_nbs="123456789",
+                    c_nbs="101011100",
                     ind_dest="1",
                     destinatario=Tomador(nome="Destino", documento="11222333000181"),
                 )
@@ -425,7 +425,7 @@ class TestE0330ComercioExterior:
             _entrada(
                 ambiente=AmbienteFiscal.PRODUCAO,
                 dh_emi=datetime(2026, 11, 20, 9, 0, tzinfo=FUSO_BR),
-                ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789"),
+                ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100"),
             )
         ).decode()
 

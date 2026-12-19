@@ -40,6 +40,7 @@ from app.nfse.constants import (
     leiaute,
 )
 from app.nfse.leiaute import perfil, versao_para_emissao
+from app.tax import nbs as tabela_nbs
 from notasbr.cadastros import apenas_digitos, normalizar_cnpj, normalizar_documento
 
 ET.register_namespace("", NS_NFSE)
@@ -97,6 +98,19 @@ MAX_DESCONTOS_CONDOMINIO = 10
 
 class ErroDps(Exception):
     """DPS inválida para montagem (falha de forma, não de negócio)."""
+
+
+class ErroRegraDps(ErroDps):
+    """A DPS violaria uma regra do Anexo I que se decide com os dados da própria entrada.
+
+    Carrega `regra` (o código, ex.: `E0202`) e `campo` (o caminho na entrada). A mensagem nunca ecoa o valor recusado:
+    quem corrige precisa do campo e da regra, e o valor pode ser dado pessoal (e-mail, documento).
+    """
+
+    def __init__(self, regra: str, campo: str, motivo: str) -> None:
+        super().__init__(f"{regra} (Anexo I v1.02): {motivo} [campo `{campo}`]")
+        self.regra = regra
+        self.campo = campo
 
 
 @dataclass(slots=True)
@@ -505,9 +519,12 @@ def _validar(entrada: DpsInput) -> None:
 
     serie = int(entrada.serie)
     if not SERIE_API_MIN <= serie <= SERIE_API_MAX:
-        raise ErroDps(
-            f"série {serie} fora da faixa permitida para emissão por sistema próprio "
-            f"({SERIE_API_MIN}-{SERIE_API_MAX}); a série 70000 é do Emissor Web"
+        # Aba "RN DPS_NFS-e 1.02", linha 161 (observação): "00001 a 49999 - Emissão com aplicativo próprio".
+        raise ErroRegraDps(
+            "E0010",
+            "serie",
+            f"série fora da faixa da emissão por aplicativo próprio ({SERIE_API_MIN} a {SERIE_API_MAX}); "
+            "50000 a 69999 é do Emissor Móvel, 70000 a 79999 do Emissor Web e 80000 a 89999 da transcrição manual",
         )
     if entrada.n_dps < 1:
         raise ErroDps("número da DPS deve ser maior que zero")
@@ -610,6 +627,137 @@ def _validar(entrada: DpsInput) -> None:
             if not (ibs.destinatario.nome or "").strip():
                 raise ErroDps("nome do destinatário é obrigatório quando informado (dest/xNome)")
             _validar_endereco(ibs.destinatario.endereco, "destinatário")
+
+    _validar_regras_anexo_i(entrada)
+
+
+#: Subitens que exigem o grupo `obra` (E0370, aba "RN DPS_NFS-e 1.02", linha 401). O texto da regra escreve "07.05,01"
+#: e, na mensagem, "1414.03": são 07.05.01 e 14.14.03, os únicos códigos da lista nacional com esses dígitos.
+SUBITENS_COM_OBRA = frozenset(
+    {
+        "070201",
+        "070202",
+        "070401",
+        "070501",
+        "070502",
+        "070601",
+        "070602",
+        "070701",
+        "070801",
+        "071701",
+        "071901",
+        "141403",
+        "141404",
+    }
+)
+#: País que o sistema próprio do município usa quando não sabe o país (E0246, observações 1 e 2): proibido na DPS
+#: enviada à Sefin Nacional, que é o único destino desta biblioteca.
+PAIS_DESCONHECIDO = "ZZ"
+_RE_EMAIL_ESTRUTURA = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+def _endereco_no_exterior(pessoa: Tomador | None) -> bool:
+    return pessoa is not None and isinstance(pessoa.endereco, EnderecoExterior)
+
+
+def _validar_regras_anexo_i(entrada: DpsInput) -> None:
+    """Regras do Anexo I v1.02 que se decidem só com a entrada, citadas pela linha da aba "RN DPS_NFS-e 1.02".
+
+    Ficam de fora as que dependem de cadastro ou parametrização do Sistema Nacional (convênio, CNC, CNPJ, Simples,
+    parâmetros do município): essas a SEFIN decide, e `app/nfse/errors.py` orienta.
+    """
+    trib = entrada.tributacao
+    tomador = entrada.tomador
+    exportacao = (
+        _endereco_no_exterior(tomador)
+        or _endereco_no_exterior(entrada.intermediario)
+        or bool(entrada.c_pais_prestacao)
+    )
+
+    # E0202, linha 263: "CNPJ do tomador é igual ao CNPJ do prestador. Para efeitos desta regra comparar o CNPJ
+    # completo."
+    documento_tomador = normalizar_cnpj(tomador.documento or "") if tomador is not None else ""
+    if len(documento_tomador) == 14 and documento_tomador == normalizar_cnpj(
+        entrada.prestador.documento
+    ):
+        raise ErroRegraDps(
+            "E0202", "tomador.documento", "o tomador do serviço não pode ser o próprio prestador"
+        )
+
+    # E0247, linha 301: "Email deve ser informado conforme estrutura (conter @, ponto etc.)."
+    if tomador is not None and tomador.email and not _RE_EMAIL_ESTRUTURA.fullmatch(tomador.email):
+        raise ErroRegraDps(
+            "E0247",
+            "tomador.email",
+            "e-mail do tomador fora da estrutura exigida (endereço com @ e domínio com ponto)",
+        )
+
+    # E0246, linha 292, observação 2: cPais = ZZ "não é permitido na DPS enviada para a Sefin Nacional NFS-e".
+    if _endereco_no_exterior(tomador):
+        assert tomador is not None and isinstance(tomador.endereco, EnderecoExterior)
+        if tomador.endereco.codigo_pais == PAIS_DESCONHECIDO:
+            raise ErroRegraDps(
+                "E0246",
+                "tomador.endereco.codigo_pais",
+                "o país desconhecido (ZZ) é só do compartilhamento pelo sistema próprio do município; na DPS "
+                "enviada à Sefin Nacional o país do tomador no exterior tem de existir",
+            )
+
+    c_nbs = entrada.ibscbs.c_nbs if entrada.ibscbs is not None else None
+    # E0316, linha 379: o NBS informado tem de existir na tabela do Anexo B (NBS 2.0), versionada no pacote.
+    if c_nbs is not None and not tabela_nbs.valido_para_dps(c_nbs):
+        raise ErroRegraDps(
+            "E0316",
+            "ibscbs.c_nbs",
+            "código NBS inexistente na tabela NBS do Anexo B (NBS 2.0) do Sistema Nacional",
+        )
+    # E0318, linha 380: emitente prestador com tomador ou intermediário no exterior, ou com cPaisPrestacao, "então é
+    # obrigatório informar na DPS um item da NBS". O NBS desta biblioteca vem do grupo IBS/CBS.
+    if entrada.tp_emit == "1" and exportacao and c_nbs is None:
+        raise ErroRegraDps(
+            "E0318",
+            "ibscbs.c_nbs",
+            "exportação de serviço exige um item da NBS na DPS (informe o grupo IBS/CBS com o NBS)",
+        )
+
+    c_trib_nac = entrada.c_trib_nac
+    # E0532, linha 528: serviço 99.XX.XX "não há incidência do ISSQN (tribISSQN = 4)".
+    if c_trib_nac.startswith("99") and trib.trib_issqn != "4":
+        raise ErroRegraDps(
+            "E0532",
+            "tributacao.trib_issqn",
+            "o serviço 99.XX.XX (sem incidência de ISSQN e ICMS) exige tribISSQN = 4 (não incidência)",
+        )
+
+    # E0529 (linha 525) e E0590 (linha 532), cenários da aba "EXPORTACAO_EMISSÃO_NFS-e": com o prestador emitindo,
+    # exportação (tribISSQN = 3) e local da prestação no Brasil, os doze cenários possíveis são 2, 6, 10, 30, 34, 38,
+    # 58, 62, 66, 72, 76 e 80. Em 6, 10, 34, 38, 66 e 80 a exportação é recusada (E0529); nos outros seis é obrigatório
+    # o país do resultado (`cPaisResult`, E0590), que esta biblioteca não monta. Qualquer um é rejeição certa.
+    if entrada.tp_emit == "1" and trib.trib_issqn == "3" and not entrada.c_pais_prestacao:
+        raise ErroRegraDps(
+            "E0529/E0590",
+            "tributacao.trib_issqn",
+            "exportação (tribISSQN = 3) com local da prestação no Brasil: ou o cenário não admite exportação "
+            "(E0529) ou exige o país do resultado do serviço (cPaisResult, E0590), que esta biblioteca não informa",
+        )
+
+    # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
+    if c_trib_nac in SUBITENS_COM_OBRA:
+        raise ErroRegraDps(
+            "E0370",
+            "c_trib_nac",
+            "o subitem exige o grupo de informações de obra (serv/obra), que esta biblioteca não monta",
+        )
+
+    # E0390, linha 418: item 12 ou subitem 17.10 exigem o grupo `atvEvento`.
+    if (
+        c_trib_nac.startswith("12") or c_trib_nac.startswith("1710")
+    ) and entrada.atv_evento is None:
+        raise ErroRegraDps(
+            "E0390",
+            "atv_evento",
+            "o item 12 e o subitem 17.10 exigem o grupo de informações de atividade/evento (serv/atvEvento)",
+        )
 
 
 def _validar_substituicao(subst: Substituicao, versao: VersaoLeiaute) -> None:

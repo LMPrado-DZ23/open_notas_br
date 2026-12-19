@@ -336,7 +336,7 @@ async def test_recusa_local_devolve_a_referencia(cliente, pronto, sefin, sessao_
     assert sem.status_code == 422 and sem.json()["codigo"] == "PEDIDO_INVALIDO", sem.text
     await sessao_db.execute(
         update(TenantFiscalConfig).values(
-            extra={"c_nbs": "123456789", "c_ind_op": "999999", "c_class_trib": "000001"}
+            extra={"c_nbs": "101011100", "c_ind_op": "999999", "c_class_trib": "000001"}
         )
     )
     await sessao_db.commit()

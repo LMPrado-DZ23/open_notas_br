@@ -448,6 +448,7 @@ def _montar_entrada(
 
     # Regime do Simples: CRT 1/2/4 -> 3 (ME/EPP), MEI -> 2, regime normal -> 1.
     op_simp_nac = "2" if config.optante_mei else ("3" if config.simples_nacional else "1")
+    sem_incidencia = config.codigo_tributacao_nacional.startswith("99")
 
     return DpsInput(
         ambiente=config.ambiente,
@@ -474,13 +475,18 @@ def _montar_entrada(
         valor=valor,
         v_desc_incond=desconto or None,
         tributacao=Tributacao(
-            trib_issqn="1",
+            # E0532 (Anexo I v1.02, linha 528): o serviço 99.XX.XX não tem incidência do ISSQN, tribISSQN = 4.
+            trib_issqn="4" if sem_incidencia else "1",
             tp_ret_issqn="1",
             # E0617 (observado em produção restrita): prestador NÃO optante do
             # Simples (opSimpNac = 1) em município ATIVO no padrão nacional não
             # pode informar alíquota — quem calcula é o município. Informar a
-            # alíquota nesse caso é recusa certa.
-            p_aliq=(None if op_simp_nac == "1" else _aliquota_em_percentual(config.aliquota_iss)),
+            # alíquota nesse caso é recusa certa. E0602 (linha 567): sem incidência, alíquota nunca.
+            p_aliq=(
+                None
+                if op_simp_nac == "1" or sem_incidencia
+                else _aliquota_em_percentual(config.aliquota_iss)
+            ),
             # E0712/E0710/E0713: só a ME/EPP leva pTotTribSN; o gerador escolhe o grupo de `totTrib` pelo regime.
             p_tot_trib_sn=_p_tot_trib_sn(config) if op_simp_nac == "3" else None,
         ),

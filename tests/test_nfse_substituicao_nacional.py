@@ -462,7 +462,7 @@ class TestRecusaLocal:
         await sessao_db.execute(
             update(TenantFiscalConfig)
             .where(TenantFiscalConfig.tenant_id == uuid.UUID(tenant["id"]))
-            .values(extra={"c_ind_op": "999999", "c_nbs": "123456789", "c_class_trib": "000001"})
+            .values(extra={"c_ind_op": "999999", "c_nbs": "101011100", "c_class_trib": "000001"})
         )
         await sessao_db.commit()
 
@@ -685,14 +685,14 @@ class TestCamposQueNaoMudam:
     ) -> None:
         await configurar(cliente, tenant, simples_nacional=True)
         original = await _original(
-            cliente, tenant, tomador_documento="11222333000181", tomador_nome="Cliente PJ"
+            cliente, tenant, tomador_documento="64339333000122", tomador_nome="Cliente PJ"
         )
 
         resposta = await _substituir(
             cliente,
             tenant,
             original,
-            **{"tomador_documento": "11222333000181", "tomador_nome": "Cliente PJ", **mudanca},
+            **{"tomador_documento": "64339333000122", "tomador_nome": "Cliente PJ", **mudanca},
         )
 
         assert resposta.status_code == 422
@@ -704,14 +704,14 @@ class TestCamposQueNaoMudam:
     ) -> None:
         await configurar(cliente, tenant, simples_nacional=True)
         original = await _original(
-            cliente, tenant, tomador_documento="11222333000181", tomador_nome="Cliente PJ"
+            cliente, tenant, tomador_documento="64339333000122", tomador_nome="Cliente PJ"
         )
 
         resposta = await _substituir(
             cliente,
             tenant,
             original,
-            tomador_documento="11.222.333/0001-81",
+            tomador_documento="64.339.333/0001-22",
             tomador_nome="Cliente PJ",
             descricao="Descricao corrigida",
         )

@@ -1328,7 +1328,7 @@ def config_servico(**extra: Any) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-EXTRA_IBS_CBS = {"c_ind_op": "100301", "c_class_trib": "000001", "c_nbs": "123456789"}
+EXTRA_IBS_CBS = {"c_ind_op": "100301", "c_class_trib": "000001", "c_nbs": "101011100"}
 
 
 class TestMontagemDaEntrada:

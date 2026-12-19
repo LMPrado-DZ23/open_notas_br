@@ -176,6 +176,67 @@ ORIENTACAO_POR_CODIGO: dict[str, str] = {
 #: aqui ficam a mensagem oficial (coluna "MSG. ERRO" do Anexo I v1.02, aba "RN DPS_NFS-e 1.02", ou do Anexo II
 #: v1.02, aba "RN EVENTO_PED.REG.EVENTO", com a linha da planilha) e a orientação do que conferir.
 REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
+    # Anexo I v1.02, linha 170.
+    "E0025": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data autorizasção de uso do "
+        "emissores, registrada no CNC do município correspondente ao município emissor da DPS (cLocEmi) para o "
+        "contribuinte.",
+        "a competência é anterior à autorização de uso dos emissores nacionais registrada no CNC do município "
+        "emissor. Confira a data de autorização no Painel do Contribuinte/CNC; a emissão só vale a partir da maior "
+        "data entre a autorização individual e a vigência do convênio.",
+    ),
+    # Anexo I v1.02, linha 179.
+    "E0041": (
+        "O município emissor não corresponde ao município do emitente MEI ou ME/EPP no CNPJ.",
+        "para MEI e ME/EPP emitindo como prestador, o município emissor (cLocEmi) tem de ser o do endereço do "
+        "CNPJ na Receita Federal. Confira o município da configuração fiscal contra o cartão CNPJ.",
+    ),
+    # Anexo I v1.02, linha 221.
+    "E0116": (
+        "A IM deve ser informada para o emitente prestador do serviço na DPS, conforme informações complementares "
+        "registradas no CNC NFS-e do município emissor informado na DPS.",
+        "o município emissor tem registro complementar do contribuinte no CNC: informe a inscrição municipal "
+        "registrada lá (`inscricao_municipal` da configuração fiscal).",
+    ),
+    # Anexo I v1.02, linha 222.
+    "E0119": (
+        "IM do emitente prestador não está autorizado a emitir NFS-e, conforme informações complementares "
+        "registradas no CNC NFS-e do município emissor informado na DPS.",
+        "a inscrição municipal informada não está autorizada a emitir no CNC do município emissor. Confira a "
+        "situação da inscrição com a prefeitura.",
+    ),
+    # Anexo I v1.02, linha 247.
+    "E0160": (
+        "No mês de competência da NFS-e, a opção de situação perante o Simples Nacional, do prestador, informada na "
+        "DPS não está de acordo com o cadastro Simples Nacional.",
+        "o regime informado (`simples_nacional`/`optante_mei` da configuração fiscal) diverge do cadastro do "
+        "Simples Nacional na competência. Confira a situação no Portal do Simples e ajuste a configuração.",
+    ),
+    # Anexo I v1.02, linha 261.
+    "E0190": (
+        "CNPJ do tomador não encontrado no cadastro CNPJ.",
+        "o CNPJ do tomador não existe no cadastro da Receita na competência. Confira o documento do tomador.",
+    ),
+    # Anexo I v1.02, linha 267.
+    "E0207": (
+        "CPF do tomador não encontrado no cadastro CPF.",
+        "o CPF do tomador não existe no cadastro da Receita na competência. Confira o documento do tomador.",
+    ),
+    # Anexo I v1.02, linha 373.
+    "E0310": (
+        "O código de tributação nacional informado não existe conforme a lista de serviços nacional do Sistema "
+        "Nacional NFS-e.",
+        "o cTribNac não está na lista de serviços nacional vigente. A lista versionada no projeto (Anexo I, aba "
+        "MUN.INCID_INFO.SERV_ISSQN) termina em 99.01.01 e não traz os códigos 99.02 a 99.05 que o próprio Anexo I "
+        "cita: por isso a conferência é da SEFIN. Confira o código na lista nacional publicada.",
+    ),
+    # Anexo I v1.02, linha 531.
+    "E0540": (
+        "Não há incidência do ISSQN (tribISSQN = 4) pois a parametrização do muncípio de incidência do ISSQN "
+        "indica que o código de serviço prestado, informado na DPS, não é incidente neste município.",
+        "o município de incidência parametrizou o serviço como não incidente: a DPS precisa de tribISSQN = 4. "
+        "Confira a parametrização municipal do código de serviço.",
+    ),
     # Anexo I v1.02, linha 165.
     "E0016": (
         "A data de competência deve ser igual ou posterior à data de ativação do convênio do município emissor "
