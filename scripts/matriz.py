@@ -1963,7 +1963,9 @@ _CELULAS_CTE = (
             "saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo "
             "sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT "
             "2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, "
-            "titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado"
+            "titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado. O documento do /v2 é "
+            "regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia "
+            "(tests/test_contrato_v2_transportes.py)"
         ),
     ),
     _c(
@@ -2250,7 +2252,9 @@ _CELULAS_MDFE = (
             "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign "
             "RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, "
             "DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior "
-            "com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso"
+            "com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso. O documento do /v2 é "
+            "regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia "
+            "(tests/test_contrato_v2_transportes.py)"
         ),
     ),
     _c(
@@ -2485,7 +2489,9 @@ _CELULAS_NFCOM = (
             "(150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam "
             "sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a "
             "autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de "
-            "autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso"
+            "autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e "
+            "saída, regularização pela rota e pelo worker "
+            "(tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         ),
     ),
     _nfcom(
@@ -2726,7 +2732,9 @@ _CELULAS_NFAG = (
             "ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
             "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
             "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com "
-            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e "
+            "saída, regularização pela rota e pelo worker "
+            "(tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         ),
     ),
     _nfag(
@@ -2956,7 +2964,9 @@ _CELULAS_NFGAS = (
             "dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
             "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
             "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com "
-            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e "
+            "saída, regularização pela rota e pelo worker "
+            "(tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         ),
     ),
     _nfgas(
@@ -5744,7 +5754,8 @@ _CELULAS_DCE = (
             "RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim "
             "do primeiro dia útil seguinte, transmissão posterior com a mesma chave por "
             "/v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; "
-            "o /v2 não grava em_contingencia (como os demais modelos)"
+            "também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e "
+            "pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         ),
     ),
     _dce(

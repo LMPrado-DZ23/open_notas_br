@@ -71,7 +71,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "042": (PARCIAL, "inutilização no `/v2` sem a data da NT 2023.002"),
     "043": (
         ATENDIDO,
-        "EPEC 110113 do CT-e fora: eliminado pela NT CT-e 2026.004 v1.02 §6; quem pede a contingência é o cliente",
+        "EPEC 110113 do CT-e fora: eliminado pela NT CT-e 2026.004 v1.02 §6; quem pede a contingência é o cliente; a do "
+        "BP-e e da NF3e, fora da tabela do requisito, segue só no `/v1`",
     ),
     "050": (PARCIAL, "o BP-e TA serve `/protocolo` e `/xml-assinado` em vez de `/xml`"),
     "051": (

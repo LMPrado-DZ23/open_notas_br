@@ -664,7 +664,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_cte.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte/emitir: off-line (tpEmis 2, NT CT-e 2026.004 v1.02 §6) com tpEmis na chave, dhCont/xJust no ide (G008/G009; dhCont depois do dhEmi recusado, G010), QR Code com sign RSA-SHA1 do certificado que assina (§9.2.2, G215/G217), XML no XSD 4.00, DACTE com o quadro da contingência e transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT 2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado"
+          "nota": "POST /v1/transportes/cte/emitir: off-line (tpEmis 2, NT CT-e 2026.004 v1.02 §6) com tpEmis na chave, dhCont/xJust no ide (G008/G009; dhCont depois do dhEmi recusado, G010), QR Code com sign RSA-SHA1 do certificado que assina (§9.2.2, G215/G217), XML no XSD 4.00, DACTE com o quadro da contingência e transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT 2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado. O documento do /v2 é regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia (tests/test_contrato_v2_transportes.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -1410,7 +1410,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_mdfe.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso"
+          "nota": "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso. O documento do /v2 é regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia (tests/test_contrato_v2_transportes.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -1605,7 +1605,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfcom.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2406,7 +2406,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfag.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2593,7 +2593,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfgas.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2956,7 +2956,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_dce_contingencia.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; o /v2 não grava em_contingencia (como os demais modelos)"
+          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
