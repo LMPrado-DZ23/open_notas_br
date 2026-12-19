@@ -185,7 +185,20 @@ def _config_me_epp(**extra: Any) -> SimpleNamespace:
 
 class TestServico:
     @pytest.mark.parametrize(
-        "valor", ["abc", "100", "-1", "-0", "NaN", "1.234", "99.995", "6.005", "99.999"]
+        "valor",
+        [
+            "abc",
+            "100",
+            "-1",
+            "-0",
+            "NaN",
+            "Infinity",
+            "1E+30",
+            "1.234",
+            "99.995",
+            "6.005",
+            "99.999",
+        ],
     )
     async def test_percentual_fora_do_xsd_recusa_antes_do_certificado_e_do_numero(
         self, servico_dublado, valor: str
@@ -223,7 +236,16 @@ class TestServico:
         assert invoice.status is StatusFatura.PENDENTE
 
     @pytest.mark.parametrize(
-        ("valor", "no_xml"), [("0", "0.00"), ("6", "6.00"), ("6.5", "6.50"), ("99.99", "99.99")]
+        ("valor", "no_xml"),
+        [
+            ("0", "0.00"),
+            ("0.000", "0.00"),
+            ("6", "6.00"),
+            ("6.5", "6.50"),
+            ("6.500", "6.50"),
+            ("99.99", "99.99"),
+            ("99.990", "99.99"),
+        ],
     )
     def test_limites_do_tipo_passam_e_saem_validos(
         self, valor: str, no_xml: str, schema_dps, versao

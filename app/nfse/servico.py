@@ -378,6 +378,7 @@ def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> No
 
 #: Teto exclusivo de `pTotTribSN` (`TSDec2V2`: até 2 dígitos inteiros e 2 casas, ou seja, de 0 a 99,99).
 _TETO_P_TOT_TRIB_SN = Decimal(100)
+_DUAS_CASAS = Decimal("0.01")
 
 
 def _p_tot_trib_sn(config: TenantFiscalConfig) -> Decimal | None:
@@ -398,8 +399,9 @@ def _p_tot_trib_sn(config: TenantFiscalConfig) -> Decimal | None:
         or not valor.is_finite()
         or valor.is_signed()
         or valor >= _TETO_P_TOT_TRIB_SN
-        # Terceira casa seria arredondada na DPS: 99,995 sairia "100.00", fora do tipo, e 6,005 sairia outro número.
-        or int(valor.as_tuple().exponent) < -2
+        # A DPS leva duas casas. O que conta é o valor, não a escrita: "6.500" é 6,50; 99,995 sairia "100.00", fora do
+        # tipo, e 6,005 sairia outro número.
+        or valor != valor.quantize(_DUAS_CASAS)
     ):
         raise RegraDpsRecusada(
             "o percentual aproximado da alíquota do Simples Nacional (pTotTribSN, `TSDec2V2` do XSD) vai de 0 a "

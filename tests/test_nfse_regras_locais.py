@@ -476,6 +476,22 @@ class TestRegrasRemotas:
         assert erro.codigos == [codigo]
         assert erro.mensagens[0].descricao == texto
 
+    @pytest.mark.usefixtures("leiaute")
+    @pytest.mark.parametrize(
+        "caso",
+        [
+            {"c_trib_nac": "419901"},
+            {"d_compet": date(2001, 1, 1)},
+            {"prestador": Prestador(documento=PRESTADOR, op_simp_nac="2")},
+            {"tomador": Tomador(nome="T", documento="00000000000191")},
+            {"tomador": Tomador(nome="T", documento="00000000191")},
+        ],
+        ids=["E0310-codigo", "E0025-competencia", "E0160-regime", "E0190-cnpj", "E0207-cpf"],
+    )
+    def test_caso_que_so_o_cadastro_decide_sai_da_montagem(self, caso: dict[str, Any]) -> None:
+        """Código fora da lista, competência antiga, regime e documento: a montagem não opina, a SEFIN decide."""
+        assert b"<infDPS" in dps_para_bytes(_entrada(**caso))
+
     def test_regras_locais_e_remotas_sao_disjuntas(self) -> None:
         """Toda regra que a montagem recusa está aqui, e nenhuma delas é das que só a SEFIN decide."""
         citadas = re.findall(r'ErroRegraDps\(\s*"([^"]+)"', inspect.getsource(dps))

@@ -12,16 +12,19 @@ endereço de exemplo, não o do ADN.
 from __future__ import annotations
 
 import inspect
+import ssl
 import uuid
+from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
-from app.certificates.cofre import ErroCertificado
+from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
+from app.core.rede_real import RedeRealBloqueada
 from app.danfse import service as danfse_service
 from app.danfse.service import DanfseObtido, ErroDanfse, obter_danfse
 from app.db.models.certificado_uso import CertificadoUso
@@ -41,6 +44,7 @@ from sqlalchemy import select, update
 
 from tests import test_emissoes_ramos as _ramos
 from tests.test_emissoes_ramos import documento_da, fatura
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 # Fixtures dos testes vizinhos, por atribuição (a importação direta vira F811 no parâmetro).
 pronto = _ramos.pronto
@@ -180,6 +184,24 @@ class TestFabrica:
         assert nomeados["danfse_base_url"] == BASE
         assert nomeados["versao_leiaute"] is VersaoLeiaute.V1_01
         assert nomeados["permitir_host_nao_oficial"] is espelho
+
+    @pytest.mark.parametrize(
+        ("ambiente", "flag", "lista", "permitida"),
+        [
+            (AmbienteFiscal.HOMOLOGACAO, True, "outro.exemplo, espelho.exemplo", True),
+            (AmbienteFiscal.HOMOLOGACAO, True, "", False),
+            (AmbienteFiscal.HOMOLOGACAO, False, "espelho.exemplo", False),
+            (AmbienteFiscal.PRODUCAO, True, "espelho.exemplo", False),
+        ],
+    )
+    def test_base_em_espelho_so_com_flag_lista_e_homologacao(
+        self, ambiente: AmbienteFiscal, flag: bool, lista: str, permitida: bool
+    ) -> None:
+        conf = _conf(sefin_permitir_host_nao_oficial=flag, sefin_hosts_override_allowlist=lista)
+
+        assert (
+            factory.base_do_danfse_permitida(conf, ambiente, "https://espelho.exemplo") is permitida
+        )
 
 
 class _Fonte:
@@ -374,6 +396,47 @@ class TestFonteDoAdn:
 
         with pytest.raises(ValueError, match="defeito"):
             await self._fonte(abertura, documento, _conf())
+        assert abertura.sessao.commits == 0, "exceção inesperada não vira commit"
+
+    async def test_par_que_o_tls_nao_carrega_e_certificado_inutilizavel(
+        self, abertura, documento, cliente_real_com_rede_trocada
+    ) -> None:
+        """A chave de outro certificado: o `ssl` de verdade recusa ao montar o contexto do cliente real."""
+        um = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+        outro = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+        um = replace(um, _key_pem=outro._key_pem)
+        with pytest.raises(ssl.SSLError):
+            um.ssl_context()
+        abertura.certificado = um
+
+        fonte = await self._fonte(abertura, documento, _conf())
+
+        assert fonte == danfse_adn.FonteDoAdn(None, "certificado-inutilizavel")
+
+    async def test_erro_de_certificado_na_montagem(self, abertura, documento, monkeypatch) -> None:
+        def montar(*_a: Any, **_k: Any) -> Any:
+            raise ErroCertificado("contexto TLS")
+
+        monkeypatch.setattr(danfse_adn, "cliente_do_danfse", montar)
+
+        assert (
+            await self._fonte(abertura, documento, _conf())
+        ).motivo == "certificado-inutilizavel"
+
+    async def test_trava_de_rede_real_nao_e_engolida(self, abertura, documento) -> None:
+        with pytest.raises(RedeRealBloqueada, match="SEFIN Nacional/ADN"):
+            await self._fonte(abertura, documento, _conf())
+
+    @pytest.mark.parametrize(
+        "base", ["https://adn.exemplo.com.br", "https://adn.nfse.gov.br:porta"]
+    )
+    async def test_host_nao_permitido_nem_abre_o_certificado(
+        self, abertura, documento, base: str
+    ) -> None:
+        conf = _conf(nfse_danfse_base_url_homologacao=base)
+
+        assert (await self._fonte(abertura, documento, conf)).motivo == "host-nao-permitido"
+        assert abertura.passos == []
 
     async def test_leiaute_sem_endpoint(self, abertura, documento) -> None:
         """Homologação não tem endpoint 1.02: o par é recusado na fábrica real, sem rede."""
@@ -509,13 +572,43 @@ class TestRota:
         configurar_rota(_conf())
         adn.resposta = httpx.Response(404)
 
-        def falha(_documento: Any) -> bytes:
+        geradas: list[str] = []
+
+        def falha(documento: Any) -> bytes:
+            geradas.append(documento.chave)
             raise ErroDanfse("sem PDF")
 
         monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", falha)
 
         assert (await self._baixar(cliente, emitida)).status_code == 422
+        chave = emitida["emissao"]["chave"]
+        assert adn.pedidos == [f"{BASE}/danfse/{chave}"], "o ADN foi consultado antes"
+        assert geradas == [chave], "a geração própria foi tentada"
         assert adn.fechados == 1
+
+    async def test_base_fora_dos_hosts_oficiais_nao_sai(
+        self, cliente, emitida, configurar_rota, adn
+    ) -> None:
+        configurar_rota(_conf(nfse_danfse_base_url_homologacao="https://adn.exemplo.com.br"))
+
+        resposta = await self._baixar(cliente, emitida)
+
+        assert resposta.status_code == 200
+        assert resposta.headers["x-danfse-reserva"] == "host-nao-permitido"
+        assert adn.pedidos == []
+
+
+class TestDubleEmissor:
+    def test_pdf_da_nota_que_emitiu_e_nada_para_chave_desconhecida(self) -> None:
+        duble = SefinMockAdapter()
+        emitida = duble.emitir(
+            b'<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infDPS Id="DPS1"/></DPS>'
+        )
+
+        assert duble.danfse(emitida.chave_acesso) == (
+            PDF_DANFSE_DO_DUBLE + emitida.chave_acesso.encode() + b"\n%%EOF\n"
+        )
+        assert duble.danfse(CHAVE) is None
 
 
 class TestDubleDaNota:

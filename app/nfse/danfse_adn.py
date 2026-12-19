@@ -10,6 +10,7 @@ do tenant. Cada impedimento local tem o seu motivo, que vai no cabeçalho `X-DAN
 
 from __future__ import annotations
 
+import ssl
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -23,10 +24,11 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.nfse.constants import LeiauteIndisponivel
-from app.nfse.factory import cliente_do_danfse, duble_da_nota
+from app.nfse.factory import base_do_danfse_permitida, cliente_do_danfse, duble_da_nota
 from app.nfse.leiaute import versao_do_xml
 
 ROTA_SEM_FONTE = "rota-sem-fonte"
+HOST_NAO_PERMITIDO = "host-nao-permitido"
 SEM_XML_AUTORIZADO = "sem-xml-autorizado"
 XML_ILEGIVEL = "xml-ilegivel"
 SEM_CERTIFICADO = "sem-certificado"
@@ -67,6 +69,8 @@ async def fonte_do_adn(
     base = _base(settings, documento.ambiente)
     if not base:
         return FonteDoAdn(None, ROTA_SEM_FONTE)
+    if not base_do_danfse_permitida(settings, documento.ambiente, base):
+        return FonteDoAdn(None, HOST_NAO_PERMITIDO)
     if not documento.xml_autorizado:
         # Sem XML autorizado não há DANFSe, nem do ADN: a geração própria responde com a recusa.
         return FonteDoAdn(None, SEM_XML_AUTORIZADO)
@@ -84,12 +88,16 @@ async def fonte_do_adn(
             sessao, registro, operacao="danfse_adn", settings=settings
         )
     except (ErroCertificado, ErroDeCertificadoDeTenant):
-        return FonteDoAdn(None, CERTIFICADO_INUTILIZAVEL)
-    finally:
-        # O uso do certificado, com ou sem sucesso, fica gravado já: a consulta vem a seguir e nada espera a rede travado.
+        # A tentativa de uso que falhou também fica na trilha do certificado.
         await sessao.commit()
+        return FonteDoAdn(None, CERTIFICADO_INUTILIZAVEL)
+    # O uso do certificado fica gravado já: a consulta vem a seguir e nada espera a rede travado.
+    await sessao.commit()
     try:
         cliente = cliente_do_danfse(settings, documento.ambiente, certificado, versao, base=base)
     except LeiauteIndisponivel:
         return FonteDoAdn(None, LEIAUTE_SEM_ENDPOINT)
+    except (ErroCertificado, ssl.SSLError):
+        # O contexto do mTLS não carrega o par (chave que não é do certificado, cadeia corrompida).
+        return FonteDoAdn(None, CERTIFICADO_INUTILIZAVEL)
     return FonteDoAdn(cliente)

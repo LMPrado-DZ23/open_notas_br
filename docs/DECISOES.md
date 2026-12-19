@@ -1682,7 +1682,12 @@ citadas são as da planilha.
   parâmetro municipal confirmado ou não. A regra não traz data de corte para o MEI.
 - **Limite**: a E0039 olha o regime "na data de competência", e o cadastro do tenant só guarda o regime atual
   (`optante_mei`, `simples_nacional`), sem histórico. Em nota retroativa a uma troca de regime, a rota e o `opSimpNac`
-  saem pelo regime de hoje; quem confere é a SEFIN (E0160). Resolver isso exige regime com vigência no cadastro.
+  saem pelo regime de hoje; quem confere é a SEFIN (E0160).
+- **Pendência nomeada `REGIME-NA-COMPETENCIA`** (matriz, "NFS-e nacional x geração", e dívida técnica de
+  `docs/ROADMAP.md`): resolve-se com o regime por vigência no cadastro (início e fim de MEI, ME/EPP e não optante),
+  lido pela competência da nota. Hoje `POST /v1/emissoes` e o `/v2` **aceitam** `competencia` de mês anterior: ela decide
+  a rota e a apuração, mas a DPS sai com `dCompet` no dia da emissão (só a substituta fixa outra data). Levar a
+  competência pedida à DPS depende dessa vigência.
 - **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
   nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
   Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
@@ -1747,7 +1752,7 @@ criou. Recusar localmente com ela reprovaria o que a SEFIN aceita.
   padrão e só `https`. Uma por ambiente: nota de produção não é consultada no endereço da homologação. Sem a base, o
   certificado nem é aberto e o DANFSe é o gerado aqui. O destino continua passando pela lista de hosts oficiais.
 - `X-DANFSe-Origem` diz `propria` ou `adn`. `X-DANFSe-Reserva` diz o motivo da geração própria: `rota-sem-fonte`,
-  `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
+  `host-nao-permitido` (base fora dos hosts oficiais e da lista de espelhos), `sem-certificado`, `certificado-inutilizavel`, `leiaute-sem-endpoint`, `xml-ilegivel`, `sem-chave`, `adn-sem-nfse` ou
   `adn-<tipo do erro>`. Emissão sem XML autorizado, ou com XML que não se lê, é 422 sem consultar o ADN.
 - O cliente real nasce em `app/nfse/factory.py` e o dublê vem de `duble_da_nota`, com a nota gravada. O uso do
   certificado é gravado antes da consulta: nada fica travado no banco durante a rede.

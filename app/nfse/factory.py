@@ -26,7 +26,7 @@ from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinMockAdapter, SefinNacionalClient
-from app.nfse.constants import VersaoLeiaute
+from app.nfse.constants import VersaoLeiaute, host_permitido
 
 
 def montar_adapter(settings: Settings) -> SefinAdapter | None:
@@ -62,6 +62,20 @@ def cliente_sefin(
     )
 
 
+def _espelho_do_danfse(conf: Settings, ambiente: AmbienteFiscal) -> bool:
+    """Documento de produção nunca vai a espelho: fora dos hosts oficiais, só homologação com a flag ligada."""
+    return conf.sefin_permitir_host_nao_oficial and ambiente is AmbienteFiscal.HOMOLOGACAO
+
+
+def base_do_danfse_permitida(conf: Settings, ambiente: AmbienteFiscal, base: str) -> bool:
+    """Se a `base` do operador é um destino que o cliente aceitaria; conferida antes de abrir o certificado."""
+    return host_permitido(
+        base,
+        permitir_override=_espelho_do_danfse(conf, ambiente),
+        hosts_allowlist=tuple(conf.sefin_hosts_override_allowlist.split(",")),
+    )
+
+
 def cliente_do_danfse(
     conf: Settings,
     ambiente: AmbienteFiscal,
@@ -76,10 +90,7 @@ def cliente_do_danfse(
         certificado,
         base_url=conf.sefin_base_url or None,
         danfse_base_url=base,
-        # Documento de produção nunca vai a espelho: fora dos hosts oficiais a consulta é recusada antes de sair.
-        permitir_host_nao_oficial=(
-            conf.sefin_permitir_host_nao_oficial and ambiente is AmbienteFiscal.HOMOLOGACAO
-        ),
+        permitir_host_nao_oficial=_espelho_do_danfse(conf, ambiente),
         versao_leiaute=versao,
     )
 
