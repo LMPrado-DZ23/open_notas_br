@@ -9,15 +9,27 @@ os dublês dos testes do v2.
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import pytest
+from app.api.v1 import nfe_emissao, transportes_consulta
+from app.api.v2 import pendentes
 from app.core import resiliencia
+from app.core.config import Settings
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice
+from app.db.models.tenant import Tenant
+from app.db.session import obter_engine
+from app.nfse import servico as servico_nfse
+from app.nfse.factory import montar_adapter
 from app.nfse.resiliencia import registro_padrao as registro_nfse
-from sqlalchemy import select
+from sqlalchemy import event, func, select
 
+from tests.contrato_v2_comum import pedido as pedido_nfe
 from tests.contrato_v2_transportes_comum import emitir as emitir_transporte
 from tests.contrato_v2_transportes_comum import pedido as pedido_transporte
 from tests.contrato_v2_transportes_comum import preparar
@@ -56,10 +68,16 @@ async def _incerta(cliente, pronto) -> str:
     return corpo["referencia"]
 
 
+@pytest.mark.parametrize("caminho", ["rota", "varredor"])
 async def test_nfse_incerta_reconciliada_pela_v1_sai_da_lista_e_do_total(
-    cliente, sessao_db, pronto, sefin
+    cliente, sessao_db, pronto, sefin, caminho
 ) -> None:
-    """(a) e (c): o varredor da v1 autoriza uma; a outra, sem resposta da SEFIN, continua pendente."""
+    """(a) e (c): a v1 autoriza uma, pela rota de reconciliação ou pelo varredor do worker; a outra, sem nota na
+    SEFIN, continua pendente.
+
+    O varredor recebe o adaptador como o worker o monta (`montar_adapter`): com `NFSE_ADAPTER=mock`, o dublê. Chamado
+    sem adaptador, ele monta o cliente real da SEFIN (é o comportamento de produção) — nunca num teste.
+    """
     cab = cabecalho(pronto)
     sefin.erro, sefin.erro_da_consulta = _ambiguo(), _ambiguo()
     resolvida = await _incerta(cliente, pronto)
@@ -71,9 +89,16 @@ async def test_nfse_incerta_reconciliada_pela_v1_sai_da_lista_e_do_total(
     fatura = await sessao_db.scalar(
         select(Invoice.id).where(Invoice.idempotency_key == f"v2:nfse-nacional:{resolvida}")
     )
-    reconciliada = await cliente.post(f"/v1/emissoes/{fatura}/reconciliar", headers=cab)
-    assert reconciliada.status_code == 200, reconciliada.text
-    assert reconciliada.json()["status"] == StatusFatura.AUTORIZADA.value
+    if caminho == "rota":
+        reconciliada = await cliente.post(f"/v1/emissoes/{fatura}/reconciliar", headers=cab)
+        assert reconciliada.status_code == 200, reconciliada.text
+        assert reconciliada.json()["status"] == StatusFatura.AUTORIZADA.value
+    else:
+        conf = Settings(environment="test", nfse_adapter="mock")
+        concluidas = await servico_nfse.reconciliar_pendentes(
+            sessao_db, adapter=montar_adapter(conf), settings=conf, idade_min=-1
+        )
+        assert concluidas == [fatura]
     lida = await cliente.get(f"/v2/nfse-nacional/documentos/{resolvida}", headers=cab)
     assert lida.json()["estado"] == "autorizado", "a leitura do v2 já vê a nota autorizada"
 
@@ -135,3 +160,199 @@ async def test_transporte_regularizado_pela_v1_sai_e_o_pendente_de_verdade_fica(
         "deslocamento": 0,
         "itens": [],
     }
+
+
+# ------------------------------------------------------------------ recorte, contingência efetiva e custo
+
+
+OFF_LINE = {
+    "tipo_emissao": "2",
+    "contingencia": {
+        "dh_cont": "2026-11-26T11:00:00-03:00",
+        "justificativa": "Sem conexao com a internet",
+    },
+}
+CANCELAR = {"justificativa": "Cancelado a pedido do tomador do servico"}
+
+
+async def _cte(cliente, tenant_pronto, **extra) -> dict[str, Any]:
+    corpo = pedido_transporte("cte", **extra)
+    resposta = await emitir_transporte(cliente, tenant_pronto, "cte", corpo)
+    assert resposta.status_code == 201, resposta.text
+    return resposta.json()
+
+
+async def _candidatos(sessao_db, tenant_pronto) -> set[str]:
+    sessao_db.expire_all()
+    tenant = await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    return {
+        registro.referencia for registro, _ in await pendentes._candidatos(sessao_db, tenant, None)
+    }
+
+
+async def test_cancelamento_pela_v1_com_631_gravado_autorizado_aparece_e_sai_com_a_prova(
+    cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Ramo do recorte: gravado `autorizado`, a v1 cancela e recebe 631 sem protocolo; a leitura diz
+    `cancelamento_pendente`. Com o `procEvento` gravado depois, `cancelado`, e o documento sai até do recorte."""
+    sefaz = await preparar(sessao_db, transporte_falso)
+    cab = tenant_pronto["cabecalho"]
+    doc = await _cte(cliente, tenant_pronto)
+    assert await _pendentes(cliente, cab) == {
+        "total": 0,
+        "limite": 50,
+        "deslocamento": 0,
+        "itens": [],
+    }
+
+    sefaz.cstat_evento, sefaz.prova_do_evento = "631", False
+    v1 = await cliente.post(
+        f"/v1/transportes/cte/{doc['chave']}/cancelar", json=CANCELAR, headers=cab
+    )
+    assert v1.status_code == 200 and v1.json()["protocolo"] is None, v1.text
+    sessao_db.expire_all()
+    gravado = await sessao_db.scalar(
+        select(DocumentoV2.estado).where(DocumentoV2.referencia == doc["referencia"])
+    )
+    assert gravado == "autorizado", "a v1 não toca no registro do v2"
+    lista = await _pendentes(cliente, cab)
+    assert lista["total"] == 1 and _referencias(lista) == [
+        (doc["referencia"], "cancelamento_pendente")
+    ]
+    lida = await cliente.get(f"/v2/cte/documentos/{doc['referencia']}", headers=cab)
+    assert lida.json()["estado"] == "cancelamento_pendente"
+
+    # Cancelado pela v1 com o `procEvento` (135): `cancelado`, fora da lista e fora do recorte.
+    sefaz.cstat_evento, sefaz.prova_do_evento = "135", True
+    outro = await _cte(cliente, tenant_pronto)
+    com_prova = await cliente.post(
+        f"/v1/transportes/cte/{outro['chave']}/cancelar", json=CANCELAR, headers=cab
+    )
+    assert com_prova.status_code == 200 and com_prova.json()["protocolo"], com_prova.text
+    lida = await cliente.get(f"/v2/cte/documentos/{outro['referencia']}", headers=cab)
+    assert lida.json()["estado"] == "cancelado"
+    assert _referencias(await _pendentes(cliente, cab)) == [
+        (doc["referencia"], "cancelamento_pendente")
+    ]
+    assert await _candidatos(sessao_db, tenant_pronto) == {doc["referencia"]}, (
+        "cancelamento com prova não pode continuar no recorte"
+    )
+
+
+async def test_contingencia_resolvida_por_outro_caminho_sai_sem_a_lista_gravar(
+    cliente, app_teste, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Linha `sem_confirmacao` cujo documento a consulta da v1 já autorizou: a lista mostra o status efetivo
+    (`autorizada`, pela regra de `GET /v1/contingencia/{chave}`) e não grava nada; a leitura da linha, sim."""
+    sefaz = await preparar(sessao_db, transporte_falso)
+    # A consulta por chave usa o mesmo dublê do autorizador (nada sai para a rede).
+    app_teste.dependency_overrides[transportes_consulta.obter_transporte_consulta] = (
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte]
+    )
+    cab = tenant_pronto["cabecalho"]
+    doc = await _cte(cliente, tenant_pronto, **OFF_LINE)
+    sefaz.cai = True  # o autorizador recebe e autoriza, mas a resposta não volta
+    caiu = await cliente.post(f"/v1/contingencia/{doc['chave']}/transmitir", headers=cab)
+    assert caiu.status_code >= 500, caiu.text
+    sefaz.cai = False
+    linha = await _linha_de_contingencia(sessao_db, doc["chave"])
+    assert linha.status == "sem_confirmacao"
+    assert {i["origem"] for i in (await _pendentes(cliente, cab))["itens"]} == {
+        "documento_v2",
+        "contingencia",
+    }
+
+    consulta = await cliente.get(
+        "/v1/transportes/consulta",
+        params={"documento": "cte", "chave": doc["chave"], "uf": "GO", "ambiente": "2"},
+        headers=cab,
+    )
+    assert consulta.status_code == 200, consulta.text
+    antes = await _linha_de_contingencia(sessao_db, doc["chave"])
+    assert antes.status == "sem_confirmacao", "a consulta não sincroniza a linha"
+    auditoria_antes = await _contar(sessao_db, AuditoriaEvento)
+
+    assert await _pendentes(cliente, cab) == {
+        "total": 0,
+        "limite": 50,
+        "deslocamento": 0,
+        "itens": [],
+    }
+    depois = await _linha_de_contingencia(sessao_db, doc["chave"])
+    assert (depois.status, depois.updated_at) == (antes.status, antes.updated_at), "a lista gravou"
+    assert await _contar(sessao_db, AuditoriaEvento) == auditoria_antes
+
+    lida = await cliente.get(f"/v1/contingencia/{doc['chave']}", headers=cab)
+    assert lida.json()["status"] == "autorizada", "a leitura da linha sincroniza pela mesma regra"
+    assert (await _linha_de_contingencia(sessao_db, doc["chave"])).status == "autorizada"
+
+
+async def test_consultas_da_lista_nao_crescem_com_os_candidatos(
+    cliente, sessao_db, tenant_pronto, transporte_falso
+) -> None:
+    """Custo: de 3 para 30 candidatos v2 (CT-e off-line, NF-e incerta e CT-e com 631, mais as linhas de contingência), o
+    mesmo número de consultas SQL.
+    O CT-e rejeitado nem entra no recorte."""
+    sefaz = await preparar(sessao_db, transporte_falso)
+    cab = tenant_pronto["cabecalho"]
+
+    async def lote(quantos: int) -> None:
+        for _ in range(quantos):
+            await _cte(cliente, tenant_pronto, **OFF_LINE)
+            resiliencia.registro_padrao.resetar()  # cada timeout simulado conta no circuito do simulador
+            corpo = pedido_nfe(ambiente="simulacao", cenario_simulacao="sem_resposta")
+            caiu = await cliente.post(
+                "/v2/nfe/documentos",
+                json=corpo,
+                headers={**cab, "Idempotency-Key": corpo["referencia"]},
+            )
+            assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_TIMEOUT", (
+                caiu.text
+            )
+            sefaz.cstat_evento, sefaz.prova_do_evento = "135", True
+            cancelado = await _cte(cliente, tenant_pronto)
+            sefaz.cstat_evento, sefaz.prova_do_evento = "631", False
+            v1 = await cliente.post(
+                f"/v1/transportes/cte/{cancelado['chave']}/cancelar", json=CANCELAR, headers=cab
+            )
+            assert v1.status_code == 200, v1.text
+            sefaz.cstat = "580"  # veredito de recusa: o rejeitado não pode pesar na lista
+            await _cte(cliente, tenant_pronto)
+            sefaz.cstat = "100"
+
+    async def contar_consultas() -> tuple[int, int]:
+        comandos: list[str] = []
+
+        def observar(_conn, _cursor, sql, *_args) -> None:
+            comandos.append(sql)
+
+        motor = obter_engine().sync_engine
+        event.listen(motor, "before_cursor_execute", observar)
+        try:
+            lista = await _pendentes(cliente, cab)
+        finally:
+            event.remove(motor, "before_cursor_execute", observar)
+        return lista["total"], len(comandos)
+
+    await lote(1)
+    total_pequeno, pequeno = await contar_consultas()
+    await lote(9)
+    total_grande, grande = await contar_consultas()
+    # Por CT-e off-line: o registro v2 e a linha de contingência; mais a NF-e incerta e o CT-e com 631.
+    assert (total_pequeno, total_grande) == (4, 40)
+    assert grande == pequeno, f"{pequeno} consultas com 2 candidatos por tipo-lote, {grande} com 20"
+    assert len(await _candidatos(sessao_db, tenant_pronto)) == 30, "o rejeitado entrou no recorte"
+
+
+async def _linha_de_contingencia(sessao_db, chave: str) -> DocumentoContingencia:
+    sessao_db.expire_all()
+    linha = await sessao_db.scalar(
+        select(DocumentoContingencia).where(DocumentoContingencia.chave == chave)
+    )
+    assert linha is not None
+    return linha
+
+
+async def _contar(sessao_db, modelo: Any) -> int:
+    sessao_db.expire_all()
+    return int(await sessao_db.scalar(select(func.count()).select_from(modelo)) or 0)

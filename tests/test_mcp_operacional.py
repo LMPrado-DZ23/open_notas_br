@@ -421,11 +421,13 @@ class TestPendentes:
             cliente, cab, "emitir_nfe", pedido=pedido(cenario_simulacao="rejeitar")
         )
         assert not erro and rejeitado["estado"] == "rejeitado"
-        autorizado, _ = await _emitida(cliente, cab)
+        await _emitida(cliente, cab)
+        # As linhas de contingência apontam para o documento ainda sem autorização (o incerto): com a autorização
+        # gravada, a regra da contingência já as daria por autorizadas.
         await self._contingencia(
             sessao_db,
             tenant_id,
-            autorizado["referencia"],
+            incerto["referencia"],
             [
                 ("pendente", "55", "2"),
                 ("sem_confirmacao", "57", "2"),

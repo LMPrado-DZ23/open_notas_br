@@ -13,15 +13,17 @@ Junta, sem estado novo, as duas filas que já existem:
 Só leitura (escopo `leitura`), sempre filtrado pelo tenant da credencial. Paginação por `limite`/`deslocamento`, como as
 listas do `/v1`; ordem estável: o mais antigo primeiro (o que espera há mais tempo), desempatado pelo id da linha.
 
-**Estado efetivo.** A v1 conclui a fatura ou o documento fiscal sem tocar em `documentos_v2.estado` (a reconciliação da
-NFS-e, a regularização da contingência, o cancelamento do transporte). A leitura do documento v2 deriva o estado do que
-está gravado agora, e a lista usa **a mesma função** da leitura (`estado_efetivo` de `app.api.v2.transportes` e de
-`app.api.v2.nfse`); os outros modelos mostram na leitura o estado gravado (a NF3e só troca `autorizado` por
-`cancelado`, que não é pendência). Essa derivação lê XML, a fatura, a tentativa e a contingência: não cabe numa
-condição SQL. Por isso a consulta separa os **candidatos** com uma condição que é necessária para o estado efetivo
-pendente (veja `_candidatos`), a função da leitura decide cada um, e só então contam-se o `total` e corta-se a página.
-Como o corte é feito sobre o conjunto inteiro já decidido, `total`, `limite` e `deslocamento` descrevem exatamente a
-mesma lista que a página percorre.
+**Estado efetivo.** A v1 conclui a fatura, o documento fiscal ou a linha de contingência sem tocar em
+`documentos_v2.estado` (a reconciliação da NFS-e, a regularização da contingência, o cancelamento do transporte). A
+leitura de cada um deriva o estado do que está gravado agora, e a lista usa **as mesmas regras** da leitura:
+`transportes.estado_de`, `nfse.estado_de` e `desfecho.status_efetivo` (esta é a que `GET /v1/contingencia/{chave}`
+usa antes de gravar a sincronização; aqui nada é gravado). Os outros modelos mostram na leitura o estado gravado (a
+NF3e só troca `autorizado` por `cancelado`, que não é pendência).
+
+As regras leem XML, fatura, tentativa e contingência: não cabem numa condição SQL. A consulta separa os **candidatos**
+(`_candidatos`), os fatos que as regras pedem vêm **em lote** (uma consulta por tipo de fato, qualquer que seja o
+número de candidatos), cada candidato é decidido pela regra da leitura, e só então contam-se o `total` e corta-se a
+página: `total`, `limite` e `deslocamento` descrevem exatamente a lista que a página percorre.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v2 import nfse, transportes
 from app.api.v2.documentos import ESTADOS_DOCUMENTO
+from app.contingencia import desfecho
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.core.ambiente import ambiente_fiscal
 from app.db.models.contingencia import (
@@ -48,9 +51,10 @@ from app.db.models.contingencia import (
 )
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfse import tentativa
 
 router = APIRouter(tags=["contrato-v2"])
 
@@ -68,9 +72,6 @@ assert set(ESTADOS_PENDENTES) <= set(ESTADOS_DOCUMENTO)
 assert set(STATUS_PENDENTES) <= set(STATUS)
 #: Modelos cuja leitura deriva o estado do documento fiscal (`transportes.estado_efetivo`).
 TRANSPORTE = frozenset(str(doc.modelo) for doc in transportes.DOCUMENTOS)
-#: Gravados só com prova completa (ONB-031), que nunca é sobrescrita: no transporte, com o XML autorizado e sem
-#: cancelamento por fora, a leitura não tem como voltar a pendente.
-FECHADOS_COM_PROVA = ("autorizado", "encerrado", "cancelado")
 
 
 class PendenteOut(BaseModel):
@@ -89,8 +90,8 @@ class PendenteOut(BaseModel):
     chave: str | None = Field(default=None, description="chave de acesso, quando já existe")
     estado: str = Field(
         description=(
-            "documento v2: o estado efetivo, o mesmo que a leitura do documento mostra; contingência: a situação "
-            "gravada da linha"
+            "o estado efetivo, o mesmo que a leitura mostra: do documento v2 (`GET /v2/{modelo}/documentos/"
+            "{referencia}`) ou da linha de contingência (`GET /v1/contingencia/{chave}`)"
         )
     )
     ambiente: str
@@ -125,21 +126,34 @@ async def listar_pendentes(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> ListaPendentesOut:
+    candidatos = await _candidatos(db, tenant, modelo)
+    estados = await _estados_efetivos(db, tenant, candidatos)
     pendentes = [
-        _do_v2(registro, chave, estado)
-        for registro, chave in await _candidatos(db, tenant, modelo)
-        if (estado := await _estado_efetivo(db, registro)) in ESTADOS_PENDENTES
+        _do_v2(registro, documento, estado)
+        for (registro, documento), estado in zip(candidatos, estados, strict=True)
+        if estado in ESTADOS_PENDENTES
     ]
-    contingencia = select(DocumentoContingencia).where(
+    consulta = select(DocumentoContingencia).where(
         DocumentoContingencia.tenant_id == tenant.id,
         DocumentoContingencia.status.in_(STATUS_PENDENTES),
     )
     if modelo is not None:
         # Modelo sem código na chave (NFS-e) não tem linha de contingência: `codigo` nulo não casa com nada.
-        contingencia = contingencia.where(
-            DocumentoContingencia.modelo == (MODELOS[modelo].codigo or "")
+        consulta = consulta.where(DocumentoContingencia.modelo == (MODELOS[modelo].codigo or ""))
+    linhas = list(await db.scalars(consulta))
+    documentos = {
+        documento.id: documento
+        for documento in await db.scalars(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant.id,
+                FiscalDocument.id.in_([linha.fiscal_document_id for linha in linhas]),
+            )
         )
-    pendentes += [_da_contingencia(linha) for linha in await db.scalars(contingencia)]
+    }
+    for linha in linhas:
+        status = desfecho.status_efetivo(linha, documentos[linha.fiscal_document_id])
+        if status in STATUS_PENDENTES:
+            pendentes.append(_da_contingencia(linha, status))
     pendentes.sort(key=lambda par: (par[1].desde, par[0]))
     return ListaPendentesOut(
         total=len(pendentes),
@@ -151,28 +165,26 @@ async def listar_pendentes(
 
 async def _candidatos(
     db: AsyncSession, tenant: Tenant, modelo: ModeloV2 | None
-) -> list[tuple[DocumentoV2, str | None]]:
-    """Registros v2 que **podem** estar pendentes: superconjunto do que a leitura diria pendente.
+) -> list[tuple[DocumentoV2, FiscalDocument | None]]:
+    """Registros v2 que podem estar pendentes pela regra da leitura; o resto, ela mesma diz que não está.
 
-    - Estado gravado pendente: sempre candidato (a leitura pode confirmá-lo ou tê-lo resolvido).
-    - Transporte (`transportes._estado`): com documento fiscal, a leitura só diz pendente sem XML autorizado
-      (contingência, `cStat` de processamento, resposta incerta), com cancelamento por fora sem prova
-      (`cancelamento_pendente`) ou com prova incompleta. Esta só existe se o estado gravado não for um dos
-      `FECHADOS_COM_PROVA`, que o v2 só grava com a prova completa e nunca a sobrescreve.
-    - NFS-e (`nfse._estado`): a leitura diz pendente com a fatura em `PROCESSANDO`, ou `AUTORIZADA` com prova
-      incompleta — esta, de novo, só se o estado gravado não for `autorizado`.
-    - Demais modelos: a leitura mostra o estado gravado; o primeiro item basta.
+    - Estado gravado pendente: candidato (a regra confirma ou já o vê resolvido pela v1).
+    - Transporte gravado `autorizado` com cancelamento pela v1 sem `procEvento` (o 631 grava a data sem o
+      protocolo): `transportes.estado_de` diz `cancelamento_pendente`. Com o `procEvento`, `cancelado` (fora).
+
+    Os outros caminhos da regra a partir de um estado gravado de desfecho não existem: o v2 grava `autorizado`,
+    `encerrado` e `cancelado` só com prova completa, que nunca é sobrescrita; `rejeitado` e `denegado` só com o
+    veredito, que a v1 não troca (a consulta só grava denegação ou 217); `erro_envio` só sem nota. Na NFS-e,
+    `PROCESSANDO` só é gravado por `tentativa.iniciar`, na emissão (com o registro em `processando`) ou na retomada de
+    uma fatura que já estava em `PROCESSANDO`. Por isso o rejeitado, com qualquer código, não entra no recorte.
     """
-    fatura = exists().where(
-        Invoice.tenant_id == DocumentoV2.tenant_id,
-        Invoice.idempotency_key == nfse.PREFIXO_DA_FATURA + DocumentoV2.referencia,
-        or_(
-            Invoice.status == StatusFatura.PROCESSANDO,
-            and_(Invoice.status == StatusFatura.AUTORIZADA, DocumentoV2.estado != "autorizado"),
-        ),
+    cancelamento_provado = exists().where(
+        NfeEvento.fiscal_document_id == FiscalDocument.id,
+        NfeEvento.tipo_evento == transportes.TIPO_CANCELAMENTO,
+        NfeEvento.proc_evento.is_not(None),
     )
     consulta = (
-        select(DocumentoV2, FiscalDocument.chave)
+        select(DocumentoV2, FiscalDocument)
         .outerjoin(
             FiscalDocument,
             (FiscalDocument.id == DocumentoV2.fiscal_document_id)
@@ -184,51 +196,89 @@ async def _candidatos(
                 DocumentoV2.estado.in_(ESTADOS_PENDENTES),
                 and_(
                     DocumentoV2.modelo.in_(TRANSPORTE),
-                    FiscalDocument.id.is_not(None),
-                    or_(
-                        FiscalDocument.xml_autorizado.is_(None),
-                        FiscalDocument.cancelado_em.is_not(None),
-                        DocumentoV2.estado.not_in(FECHADOS_COM_PROVA),
-                    ),
+                    FiscalDocument.xml_autorizado.is_not(None),
+                    FiscalDocument.cancelado_em.is_not(None),
+                    ~cancelamento_provado,
                 ),
-                and_(DocumentoV2.modelo == str(ModeloV2.NFSE_NACIONAL), fatura),
             ),
         )
     )
     if modelo is not None:
         consulta = consulta.where(DocumentoV2.modelo == str(modelo))
-    return [(registro, chave) for registro, chave in await db.execute(consulta)]
+    return [(registro, documento) for registro, documento in await db.execute(consulta)]
 
 
-async def _estado_efetivo(db: AsyncSession, registro: DocumentoV2) -> str:
-    """O estado que a leitura do documento v2 mostra, pela função da própria leitura."""
-    if registro.modelo in TRANSPORTE:
-        return await transportes.estado_efetivo(db, registro)
-    if registro.modelo == ModeloV2.NFSE_NACIONAL:
-        return await nfse.estado_efetivo(db, registro)
-    return registro.estado
+async def _estados_efetivos(
+    db: AsyncSession,
+    tenant: Tenant,
+    candidatos: list[tuple[DocumentoV2, FiscalDocument | None]],
+) -> list[str]:
+    """O estado de cada candidato pela regra da leitura, com os fatos buscados em lote (uma consulta por fato)."""
+    transporte = [(r, d) for r, d in candidatos if r.modelo in TRANSPORTE and d is not None]
+    eventos = await transportes.eventos_com_prova(
+        db,
+        [
+            d.id
+            for _, d in transporte
+            if d.xml_autorizado and (d.cancelado_em is not None or d.encerrado_em is not None)
+        ],
+    )
+    em_contingencia = await transportes.chaves_em_contingencia(
+        db, tenant.id, [d.chave or "" for _, d in transporte if not d.xml_autorizado]
+    )
+    faturas = await nfse.faturas(
+        db, tenant.id, [r.referencia for r, _ in candidatos if r.modelo == ModeloV2.NFSE_NACIONAL]
+    )
+    tentativas = await tentativa.ultimas(
+        db,
+        [f.id for f, _ in faturas.values() if f.status is StatusFatura.PROCESSANDO],
+    )
+    estados = []
+    for registro, documento in candidatos:
+        if registro.modelo in TRANSPORTE:
+            estado = transportes.estado_de(
+                registro,
+                documento,
+                eventos_provados=eventos.get(documento.id, frozenset()) if documento else (),
+                em_contingencia=documento is not None
+                and (documento.chave or "") in em_contingencia,
+            )
+        elif registro.modelo == ModeloV2.NFSE_NACIONAL:
+            fatura, nota = faturas.get(registro.referencia, (None, None))
+            estado = nfse.estado_de(
+                registro,
+                fatura,
+                nota,
+                tentativa_em_voo=fatura is not None and nfse.em_voo(tentativas.get(fatura.id)),
+            )
+        else:
+            estado = registro.estado
+        estados.append(estado)
+    return estados
 
 
-def _do_v2(registro: DocumentoV2, chave: str | None, estado: str) -> tuple[str, PendenteOut]:
+def _do_v2(
+    registro: DocumentoV2, documento: FiscalDocument | None, estado: str
+) -> tuple[str, PendenteOut]:
     return str(registro.id), PendenteOut(
         origem="documento_v2",
         modelo=registro.modelo,
         codigo_modelo=MODELOS[ModeloV2(registro.modelo)].codigo,
         referencia=registro.referencia,
-        chave=chave,
+        chave=documento.chave if documento else None,
         estado=estado,
         ambiente=registro.ambiente,
         desde=registro.updated_at,
     )
 
 
-def _da_contingencia(linha: DocumentoContingencia) -> tuple[str, PendenteOut]:
+def _da_contingencia(linha: DocumentoContingencia, status: str) -> tuple[str, PendenteOut]:
     return str(linha.id), PendenteOut(
         origem="contingencia",
         modelo=linha.modelo,
         codigo_modelo=linha.modelo,
         chave=linha.chave,
-        estado=linha.status,
+        estado=status,
         ambiente=str(ambiente_fiscal(linha.ambiente)),
         desde=linha.emitido_em,
         prazo_transmissao=linha.prazo_transmissao,

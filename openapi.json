@@ -73624,7 +73624,7 @@
           "estado": {
             "type": "string",
             "title": "Estado",
-            "description": "documento v2: o estado efetivo, o mesmo que a leitura do documento mostra; contingência: a situação gravada da linha"
+            "description": "o estado efetivo, o mesmo que a leitura mostra: do documento v2 (`GET /v2/{modelo}/documentos/{referencia}`) ou da linha de contingência (`GET /v1/contingencia/{chave}`)"
           },
           "ambiente": {
             "type": "string",
