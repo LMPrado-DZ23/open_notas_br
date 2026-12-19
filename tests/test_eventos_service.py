@@ -24,7 +24,10 @@ from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from tests.apoio_evento_nfse import evento_xml
 
 TENANT = SimpleNamespace(id=uuid.uuid4())
-CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
+#: O adaptador real configurado (caminho de produção): o cliente é o `ClienteFalso` trocado na fábrica.
+CONF = SimpleNamespace(
+    sefin_base_url="", sefin_permitir_host_nao_oficial=False, nfse_adapter="sefin"
+)
 CODIGO_CONTRIBUINTE = "202201"
 CODIGO_OFICIO = "101103"
 
@@ -322,7 +325,7 @@ class TestRegistrar:
             def fechar(self) -> None:
                 fechados.append(True)
 
-        monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient", ClienteFalso)
+        monkeypatch.setattr("app.nfse.factory.SefinNacionalClient", ClienteFalso)
 
         await servico.registrar(
             SessaoFila(ResultadoFalso(_documento())),

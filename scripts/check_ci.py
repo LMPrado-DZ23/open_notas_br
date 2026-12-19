@@ -110,6 +110,12 @@ CHECAGENS: tuple[Checagem, ...] = (
         [sys.executable, "-m", "scripts.gerar_capacidades", "--check"],
     ),
     Checagem("llms.txt e docs da API", [sys.executable, "-m", "scripts.gerar_llms", "--check"]),
+    # Contrato do servidor MCP (ferramentas, escopos, inputSchema, formato de resposta) versionado em
+    # docs/MCP-CONTRATO.json: código e arquivo divergentes reprovam.
+    Checagem(
+        "contrato do servidor MCP",
+        [sys.executable, "-m", "scripts.gerar_contrato_mcp", "--check"],
+    ),
     Checagem(
         "catalogo de rejeicoes",
         [sys.executable, "-m", "scripts.extrair_rejeicoes", "--check"],

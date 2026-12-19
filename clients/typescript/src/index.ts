@@ -3842,7 +3842,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 448 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 449 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5957,6 +5957,11 @@ export class Rotas {
   /** `GET /v2/nfse-nacional/documentos/{referencia}/xml` — XML da NFS-e autorizada */
   getV2NfseNacionalDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/pendentes` — O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência */
+  getV2Pendentes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/pendentes`, opcoes);
   }
 
   /** `GET /v2/preflight` — O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente */

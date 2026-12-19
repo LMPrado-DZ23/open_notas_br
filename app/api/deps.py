@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,6 +56,24 @@ ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def escopos_aceitos(metodo: str, caminho: str) -> tuple[str, ...]:
+    """Escopos que autorizam o método no caminho; qualquer um deles basta (§75, ONB-074).
+
+    `GET`/`HEAD`/`OPTIONS` pedem `leitura`; o resto pede `emissao` ou, nas escritas de `ESCOPOS_ALTERNATIVOS`, o
+    escopo mais estreito da rota. É a regra de `_exigir_escopo`, exposta para quem precisa saber **antes** de
+    chamar a rota (o servidor MCP mostra a cada credencial só as ferramentas que ela pode usar).
+    """
+    if metodo.upper() in METODOS_DE_LEITURA:
+        return ("leitura",)
+    alternativo = next((e for padrao, e in ESCOPOS_ALTERNATIVOS if padrao.match(caminho)), None)
+    return ("emissao",) if alternativo is None else ("emissao", alternativo)
+
+
+def escopo_permite(escopos: list[str] | tuple[str, ...] | None, metodo: str, caminho: str) -> bool:
+    """A credencial com estes escopos passa pela checagem de escopo da rota? `None` = chave sem restrição."""
+    return escopos is None or any(e in escopos for e in escopos_aceitos(metodo, caminho))
+
+
 def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
     """Aplica o escopo da chave ao método HTTP (§75).
 
@@ -67,23 +86,18 @@ def _exigir_escopo(tenant: Tenant, metodo: str, caminho: str = "") -> None:
     geral.
     """
     escopos = tenant.api_key_escopos
-    if escopos is None:
+    if escopos is None or escopo_permite(escopos, metodo, caminho):
         return
-    exigido = "leitura" if metodo.upper() in METODOS_DE_LEITURA else "emissao"
-    if exigido == "emissao":
-        alternativo = next((e for padrao, e in ESCOPOS_ALTERNATIVOS if padrao.match(caminho)), None)
-        if alternativo is not None and alternativo in escopos:
-            return
-    if exigido not in escopos:
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                f"a chave não tem o escopo `{exigido}`. "
-                f"Escopos desta chave: {', '.join(sorted(escopos)) or 'nenhum'}"
-            ),
-            escopo_exigido=exigido,
-            escopos=sorted(escopos),
-        )
+    exigido = escopos_aceitos(metodo, caminho)[0]
+    raise ErroDeCliente(
+        CodigoErro.ESCOPO_INSUFICIENTE,
+        detalhe=(
+            f"a chave não tem o escopo `{exigido}`. "
+            f"Escopos desta chave: {', '.join(sorted(escopos)) or 'nenhum'}"
+        ),
+        escopo_exigido=exigido,
+        escopos=sorted(escopos),
+    )
 
 
 #: Rotas que administram o tenant — credencial, cofre, webhook, configuração. São do **dono**: uma
@@ -153,6 +167,33 @@ async def _autenticar_chave_de_tenant(
     set_committed_value(tenant_vinculado, "api_key_escopos", list(vinculo.escopos))
     set_committed_value(tenant_vinculado, "api_key_prefix", vinculo.chave_prefixo)
     return tenant_vinculado, vinculo, consumidor
+
+
+@dataclass(frozen=True, slots=True)
+class Credencial:
+    """Quem a chave é, sem segredo: o tenant em que age, o consumidor que age, os escopos e o prefixo (ator)."""
+
+    tenant_id: uuid.UUID
+    consumidor_id: uuid.UUID
+    #: `None` = chave sem restrição de escopo (ver `_exigir_escopo`).
+    escopos: tuple[str, ...] | None
+    ator: str
+
+
+async def credencial_da_chave(db: AsyncSession, chave: str) -> Credencial:
+    """A credencial pela mesma autenticação de `tenant_atual`, sem contar uso nem aplicar escopo de rota.
+
+    Para quem precisa dos escopos e da identidade da chave **além** da requisição que já a autenticou (o servidor
+    MCP filtra as ferramentas e grava a trilha com o tenant e o consumidor). Levanta as mesmas exceções do serviço.
+    """
+    tenant, _, consumidor = await _autenticar_chave_de_tenant(db, chave)
+    escopos = tenant.api_key_escopos
+    return Credencial(
+        tenant_id=tenant.id,
+        consumidor_id=consumidor.id,
+        escopos=None if escopos is None else tuple(escopos),
+        ator=tenant.api_key_prefix,
+    )
 
 
 def _recusar_rota_do_dono(caminho: str) -> None:

@@ -36,6 +36,7 @@ from app.api.v1 import emissoes
 from app.core.config import Settings, get_settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.nfse import factory
 from app.nfse import servico as emissao_service
 from app.nfse.adapter import RespostaEmissao, SefinMockAdapter
 from app.nfse.errors import ErroSefin, TipoErroFiscal
@@ -1672,11 +1673,14 @@ class TestServicoEmitir:
                 self.kwargs = kwargs
                 criados.append(self)
 
-        monkeypatch.setattr(emissao_service, "SefinNacionalClient", ClienteProprio)
+        monkeypatch.setattr(factory, "SefinNacionalClient", ClienteProprio)
         invoice = fatura()
 
         doc = await emissao_service.emitir(
-            sessao_do_servico(config_servico()), tenant_falso(invoice.tenant_id), invoice
+            sessao_do_servico(config_servico()),
+            tenant_falso(invoice.tenant_id),
+            invoice,
+            settings=Settings(environment="test", nfse_adapter="sefin"),
         )
 
         assert doc.chave == CHAVE_MOCK

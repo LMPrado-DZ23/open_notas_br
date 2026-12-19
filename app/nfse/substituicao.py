@@ -53,7 +53,7 @@ from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse import evento_em_voo
-from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
+from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
@@ -65,6 +65,7 @@ from app.nfse.dps import (
 from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.executor import em_thread
+from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import perfil, versao_para_emissao
 from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import SubstituicaoIn
@@ -532,14 +533,7 @@ async def substituir(
     # existe e bloqueia outra substituição da mesma nota; a reconciliação consulta a DPS antes de qualquer reenvio.
     await sessao.commit()
 
-    cliente = adapter or SefinNacionalClient(
-        config.ambiente,
-        certificado,
-        base_url=settings.sefin_base_url or None,
-        adn_base_url=None,
-        permitir_host_nao_oficial=bool(settings.sefin_permitir_host_nao_oficial),
-        versao_leiaute=versao,
-    )
+    cliente = cliente_sefin(adapter, settings, config.ambiente, certificado, versao)
     resposta: RespostaEmissao | None = None
     erro: ErroSefin | None = None
     evento_xml: bytes | None = None

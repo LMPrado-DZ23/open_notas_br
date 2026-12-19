@@ -23,6 +23,7 @@ from typing import Any
 import pytest
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import Settings
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.ops import BatchJob
@@ -540,8 +541,11 @@ class TestRetomada:
             with pytest.raises(ErroDeCliente, match="outra requisição"):
                 await _pelo_servico(caida)
 
-    async def test_cliente_real_abre_uma_vez_e_e_fechado(self, caida, monkeypatch) -> None:
-        """Sem dublê injetado, o serviço monta o cliente da SEFIN, o reaproveita no reenvio e o fecha."""
+    async def test_cliente_real_abre_uma_vez_e_e_fechado(
+        self, caida, monkeypatch, cliente_real_com_rede_trocada
+    ) -> None:
+        """Sem dublê injetado e com o adaptador real configurado, o serviço monta o cliente da SEFIN, o reaproveita no
+        reenvio e o fecha."""
         caida.real = SefinMockAdapter()
         fechados: list[bool] = []
         monkeypatch.setattr(SefinNacionalClient, "emitir", lambda _s, dps: caida.emitir(dps))
@@ -555,7 +559,8 @@ class TestRetomada:
             original(self)
 
         monkeypatch.setattr(SefinNacionalClient, "fechar", fechar)
-        assert (await _pelo_servico(None)).chave
+        real = Settings(environment="test", nfse_adapter="sefin")
+        assert (await _pelo_servico(None, settings=real)).chave
         assert len(caida.enviadas) == 2 and fechados == [True]
 
 
