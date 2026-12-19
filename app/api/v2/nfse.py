@@ -381,7 +381,11 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
     """O município do tenant tem de ser do padrão nacional: aqui nunca sai RPS municipal."""
     try:
         config = await nfse._config_do_tenant(
-            db, tenant.id, ambiente_do_contrato_v2(pedido.ambiente), pedido.municipio_ibge
+            db,
+            tenant.id,
+            ambiente_do_contrato_v2(pedido.ambiente),
+            pedido.municipio_ibge,
+            prestador_cnpj=pedido.prestador_cnpj,
         )
     except nfse.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

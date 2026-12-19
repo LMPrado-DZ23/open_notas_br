@@ -413,7 +413,9 @@ async def substituir(
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
     competencia = _competencia(nota, dados.competencia)
 
-    config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
+    config = await _config_do_tenant(
+        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, prestador_cnpj=nota.prestador
+    )
     decisao = decidir_rota(
         aderente_emissor_nacional=config.aderente_emissor_nacional,
         aderente_confirmado=config.aderente_confirmado_em is not None,
