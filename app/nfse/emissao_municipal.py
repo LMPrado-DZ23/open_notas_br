@@ -1195,16 +1195,17 @@ async def _cancelar_no_municipio(
 
     Com pedido anterior sem desfecho, a nota é consultada antes: cancelada, é a prova; ativa, o pedido sai de novo; sem
     nota na resposta, nada é enviado (`resultado` é `None`). Depois do envio, desfecho ambíguo é consultado, e a recusa
-    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem: nenhuma conexão foi feita.
+    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem enquanto nada foi enviado; na consulta
+    depois do envio são consulta sem resposta, porque o pedido já saiu.
 
     A identidade é provada dos dois lados: no retorno do pedido, o driver exige número, CNPJ e município da nota pedida;
     na consulta, RPS e prestador (e o `NfseCancelamento` da própria nota), e aqui o número que o município deu a ela.
     """
 
-    async def consultar() -> NfseRetornada | None:
+    async def consultar(*, locais: tuple[type[Exception], ...] = ()) -> NfseRetornada | None:
         nota = _nota_do_rps(
             await chamar_sem_excecao(
-                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador), locais=locais
             )
         )
         if nota is not None and int(nota.numero) != int(numero):
@@ -1216,7 +1217,7 @@ async def _cancelar_no_municipio(
         return nota
 
     if consultar_antes:
-        nota = await consultar()
+        nota = await consultar(locais=FALHAS_DO_A1)
         if nota is None or nota.cancelada:
             return None, nota
     resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
