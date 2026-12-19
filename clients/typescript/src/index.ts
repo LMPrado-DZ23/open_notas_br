@@ -3448,6 +3448,10 @@ export class ClienteNotas {
    * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
    * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
    * `estado` e `rejeicao`.
+   *
+   * O pedido usa as tags do leiaute com a unidade no nome: centavos (`_cents`) e partes por milhão (`_ppm`) inteiros,
+   * quantidade em texto (`_dec`). O OpenAPI (`components.schemas.*.example`) traz um exemplo completo de cada transporte.
+   * Os campos da v1 em texto decimal, que os transportes usavam, continuam aceitos, mas estão obsoletos.
    */
   emitirV2(
     modelo: ModeloV2,

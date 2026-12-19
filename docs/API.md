@@ -1375,7 +1375,7 @@ Emite CT-e: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeV2In
+Corpo: `application/json`: CTeTagsV2In ou CTeV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1491,7 +1491,7 @@ Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeOSV2In
+Corpo: `application/json`: CTeOSTagsV2In ou CTeOSV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1607,7 +1607,7 @@ Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeSimplificadoV2In
+Corpo: `application/json`: CTeSimplificadoTagsV2In ou CTeSimplificadoV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1723,7 +1723,7 @@ Emite MDF-e: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: MDFeV2In
+Corpo: `application/json`: MDFeTagsV2In ou MDFeV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir

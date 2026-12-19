@@ -1259,6 +1259,10 @@ class Cliente:
         `nfcom`, `nfag`, `nfgas`, `nf3e`, `dce`, `bpe`, `bpe-tm`, `bpe-ta`). A
         `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
         mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
+
+        O pedido usa as tags do leiaute com a unidade no nome: centavos e partes por milhão inteiros, quantidade em
+        texto. O OpenAPI (`components.schemas.*.example`) traz um exemplo completo de cada transporte. Os campos da v1 em
+        texto decimal, que os transportes usavam, continuam aceitos, mas estão obsoletos.
         """
         if not referencia:
             raise ValueError("referencia é obrigatória: é o que impede emissão duplicada")
