@@ -259,6 +259,41 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "o convênio do município emissor não está ativo. A regra só dispensa MEI e ME/EPP quando o cTribNac é "
         "99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
     ),
+    # Anexo II v1.02, linha 33.
+    "E0822": (
+        "O prazo para o cancelamento da NFS-e expirou, conforme parametrização do município emissor da NFS-e.",
+        "o prazo de cancelamento é parametrizado por cada município emissor e não está no Anexo II. Passado o "
+        "prazo, o caminho é a solicitação de análise fiscal (evento 101103) ou a substituição.",
+    ),
+    # Anexo II v1.02, linha 34.
+    "E0823": (
+        "Valor da NFS-e a ser cancelada acima do permitido, conforme parametrização do município emissor da NFS-e.",
+        "o município emissor limita o valor da NFS-e que pode ser cancelada pelo emitente; acima dele, peça a "
+        "análise fiscal (evento 101103).",
+    ),
+    # Anexo II v1.02, linha 35.
+    "E0824": (
+        "NFS-e sem indentificação do tomador do serviço e emitida pelo prestador de serviço não pode ser cancelada, "
+        "conforme parametrização do município emissor da NFS-e.",
+        "o município emissor não permite cancelar NFS-e do prestador sem tomador identificado; peça a análise "
+        "fiscal (evento 101103) ou consulte a prefeitura.",
+    ),
+    # Anexo II v1.02, linha 36.
+    "E0827": (
+        "Não é permitido realizar um Evento de Cancelamento para NFS-e que possua Evento de Tributos Recolhidos "
+        "vinculado, conforme parametrização do município de incidência do ISSQN da NFS-e.",
+        "o município de incidência registrou tributo recolhido para esta NFS-e; o cancelamento depende da "
+        "prefeitura.",
+    ),
+    # Anexo II v1.02, linha 40.
+    "E0840": (
+        "O Sistema Nacional NFS-e não pode recepecionar o EVENTO DE CANCELAMENTO DE NFS-e pois, o evento de "
+        "<nome_evento_vinculado_a_NFS-e> já está vinculado à NFS-e indicada no evento enviado, impedindo sua "
+        "recepção.",
+        "outro evento já vinculado à NFS-e impede o cancelamento (aba RN EVENTOSxEVENTOS do Anexo II): "
+        "cancelamento, substituição, análise fiscal, confirmação ou cancelamento por ofício. Consulte os eventos "
+        "da nota antes de pedir de novo.",
+    ),
 }
 
 ORIENTACAO_POR_CODIGO.update({codigo: dica for codigo, (_, dica) in REGRAS_REMOTAS.items()})
