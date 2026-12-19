@@ -372,7 +372,7 @@
 
 ### `CTeSimplificadoV2In` — `POST /v2/cte-simplificado/documentos`
 
-**Obsoleto.** Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -583,7 +583,7 @@
 
 ### `CTeV2In` — `POST /v2/cte/documentos`
 
-**Obsoleto.** Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -756,7 +756,7 @@
 
 ### `CTeOSV2In` — `POST /v2/cteos/documentos`
 
-**Obsoleto.** Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -904,7 +904,7 @@
 
 ### `MDFeV2In` — `POST /v2/mdfe/documentos`
 
-**Obsoleto.** Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|

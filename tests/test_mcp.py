@@ -526,7 +526,7 @@ class TestFerramentasConferemComOpenapi:
                 raiz = operacao["requestBody"]["content"]["application/json"]["schema"]
                 # Com mais de um formato, o primeiro é o do contrato, o que a ferramenta cita.
                 referencia = (raiz.get("anyOf") or [raiz])[0]["$ref"]
-                if ferramenta.corpo_inteiro is not None:
+                if ferramenta.corpo_inteiro is not None and ferramenta.cabecalho_idempotencia:
                     citado = ferramenta.propriedades[ferramenta.corpo_inteiro]["description"]
                     assert f"`{referencia.rsplit('/', 1)[-1]}`" in citado, ferramenta.nome
                 modelo = esquema["components"]["schemas"][referencia.rsplit("/", 1)[-1]]

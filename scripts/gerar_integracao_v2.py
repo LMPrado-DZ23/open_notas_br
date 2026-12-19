@@ -97,12 +97,12 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
 
 
 def _corpo(spec: dict[str, Any], nome: str, rota: str) -> list[str]:
-    """Um formato de corpo: os campos, o exemplo publicado no OpenAPI e, se for o caso, o aviso de obsoleto."""
+    """Um formato de corpo: os campos, o exemplo publicado no OpenAPI e, se for obsoleto, a descrição que o diz."""
     schema = spec["components"]["schemas"][nome]
     obrigatorios = set(schema.get("required", []))
     linhas = ["", f"### `{nome}` — `{rota}`", ""]
     if schema.get("deprecated"):
-        linhas += [f"**Obsoleto.** {schema['description']}.", ""]
+        linhas += [f"{schema['description']}.", ""]
     linhas += ["| Campo | Tipo | Obrigatório |", "|---|---|---|"]
     for campo, propriedade in schema.get("properties", {}).items():
         obrigatorio = "sim" if campo in obrigatorios else "não"

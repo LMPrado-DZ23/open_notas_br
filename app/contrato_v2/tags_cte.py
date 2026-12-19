@@ -27,7 +27,6 @@ from app.rtc.grupos import (
     TribCompraGovIn,
     TribRegularIn,
 )
-from notasbr.chave import codigo_uf
 
 Cpf = Annotated[str, Field(pattern=r"^[0-9]{11}$")]
 CodigoMunicipio = Annotated[str, Field(pattern=r"^[0-9]{7}$")]
@@ -672,7 +671,7 @@ class PedidoCteFamilia(PedidoEmTags):
         ide = self.documento.ide
         endereco = v1.emitente.endereco
         return (
-            ("documento.ide.cUF", codigo_uf(endereco.uf), ide.cUF),
+            *super().divergencias(v1),
             ("documento.ide.cMunEnv", endereco.municipio_ibge, ide.cMunEnv),
             ("documento.ide.xMunEnv", endereco.municipio, ide.xMunEnv),
             ("documento.ide.UFEnv", endereco.uf, ide.UFEnv),

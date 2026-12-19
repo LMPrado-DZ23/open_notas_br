@@ -24,6 +24,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfse import localidades
 from app.rtc import grupos as rtc
+from notasbr.chave import codigo_uf
 
 Local = tuple[str | int, ...]
 
@@ -319,7 +320,7 @@ class PedidoEmTags(Estrito):
 
     def divergencias(self, v1: Any) -> Iterable[tuple[str, object, object]]:
         """(campo, esperado, recebido) das tags que o motor escreve por conta própria."""
-        raise NotImplementedError
+        return (("documento.ide.cUF", codigo_uf(v1.emitente.uf), self.documento.ide.cUF),)
 
     def totais(self, v1: Any, erros: _Coletor) -> None:
         """Totais informados contra os que o motor soma; documento sem total de itens não confere nada."""

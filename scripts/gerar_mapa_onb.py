@@ -52,9 +52,18 @@ ESTADOS: dict[str, tuple[str, str]] = {
         PARCIAL,
         "`/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501",
     ),
-    "010": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não"),
-    "011": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não"),
-    "012": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não"),
+    "010": (
+        ATENDIDO,
+        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
+    ),
+    "011": (
+        ATENDIDO,
+        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
+    ),
+    "012": (
+        ATENDIDO,
+        "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
+    ),
     "013": (ATENDIDO, "NF-e e NFC-e"),
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
     "015": (ATENDIDO, "NF-e e NFC-e"),

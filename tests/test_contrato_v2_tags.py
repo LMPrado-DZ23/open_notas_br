@@ -412,3 +412,18 @@ def test_marca_conferida_fixa_no_tipo_nao_aceita_outro_valor() -> None:
     )
     with pytest.raises(ValidationError):
         DOC["cte"].em_tags.model_validate(com(exemplos.CTE, "documento.ide.mod", "67"))
+
+
+def test_unidade_errada_dentro_de_lista_cita_a_posicao() -> None:
+    corpo = com(exemplos.CTE, "documento.vPrest.Comp.0.vComp_cents", "100.00")
+    with pytest.raises(ValidationError, match=r"documento\.vPrest\.Comp\[1\]\.vComp_cents"):
+        DOC["cte"].em_tags.model_validate(corpo)
+
+
+@pytest.mark.parametrize(
+    ("centavos", "reais"), [(10000, "100"), (1000, "10"), (100, "1"), (10050, "100.5"), (1, "0.01")]
+)
+def test_valor_redondo_sai_sem_notacao_cientifica(centavos, reais) -> None:
+    """O valor aparece em mensagem de recusa do gerador: `100`, não `1E+2`."""
+    v1 = converter("cte", com(exemplos.CTE, "documento.vPrest.vTPrest_cents", centavos))
+    assert str(v1.valor_total) == reais

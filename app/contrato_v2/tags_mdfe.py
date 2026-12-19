@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -28,7 +27,7 @@ from app.contrato_v2.tags_cte import (
 )
 from app.contrato_v2.tipos import Centavos, Codigo, Estrito, Texto
 from app.core.identificadores import ChaveDeAcesso, Cnpj
-from notasbr.chave import codigo_uf
+from app.cte.pedido_comum import UF as SiglaUf
 
 Inteiro = Annotated[int, Field(ge=0)]
 
@@ -43,7 +42,8 @@ class EnderEmitMdfeTag(Estrito):
     cMun: Annotated[CodigoMunicipio, V1("municipio_ibge", nome_municipio="municipio")]
     xMun: Annotated[Codigo | None, V1("municipio")] = None
     CEP: Annotated[str | None, V1("cep")] = None
-    UF: Annotated[Uf, V1("uf")]
+    #: A UF do emitente compõe a chave antes de o XSD conferir o documento.
+    UF: Annotated[SiglaUf, V1("uf")]
     fone: Annotated[str | None, V1("fone")] = None
     email: Annotated[Codigo | None, V1("email")] = None
 
@@ -337,9 +337,6 @@ class MDFeTagsV2In(PedidoEmTags):
 
     emitente: EmitenteMdfeTag
     documento: DocumentoMdfeTag
-
-    def divergencias(self, v1: Any) -> Iterable[tuple[str, object, object]]:
-        return (("documento.ide.cUF", codigo_uf(v1.emitente.uf), self.documento.ide.cUF),)
 
     def totais(self, v1: Any, erros: _Coletor) -> None:
         """MOC MDF-e 3.00b, Anexo I, F51 (667): os totais contam os documentos relacionados."""

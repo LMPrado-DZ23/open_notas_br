@@ -478,6 +478,13 @@ async def test_onb_170_unidade_fora_do_xsd_ou_ausente_e_422(cliente, tenant_pron
     assert sem.status_code == 422 and "cUnid" in sem.text
 
 
+async def test_onb_170_uf_do_emitente_que_nao_existe_e_422(cliente, tenant_pronto, sefaz) -> None:
+    """A UF entra na chave antes do XSD: inexistente, é recusada na entrada, e não vira erro interno."""
+    corpo = com(novo("mdfe"), "emitente.enderEmit.UF", "XX")
+    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    assert resposta.status_code == 422 and resposta.json()["errors"][0]["loc"][-1] == "UF"
+
+
 async def test_onb_170_corpo_obsoleto_sem_unidade_continua_em_quilo(
     cliente, tenant_pronto, sefaz
 ) -> None:
