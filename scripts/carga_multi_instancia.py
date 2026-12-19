@@ -59,6 +59,7 @@ import uuid
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,8 @@ VARIAVEL_RECEPTOR = "CARGA_RECEPTOR_URL"
 VARIAVEL_LATENCIA = "CARGA_LATENCIA_MS"
 VARIAVEL_QUEDA = "CARGA_QUEDA_A_CADA"
 COTA_DA_CARGA = 1_000_000
+#: Repetições de um 409 `retryable` antes de contar o erro: servidor que o devolve sempre não pendura a carga.
+TENTATIVAS_409 = 50
 URL_NFE = "https://homologacao.sefaz.invalida/nfe/ws"
 
 #: Conferência em SQL puro, independente do código do projeto. Toda consulta devolve uma linha por problema.
@@ -377,6 +380,19 @@ class Medicao:
     erros: Counter[str] = field(default_factory=Counter)
 
 
+async def repetir_se_ocupada(resposta: Any, duracao: float, repetir: Any) -> tuple[Any, float]:
+    """Repete o pedido enquanto a resposta for 409 `retryable`, no máximo `TENTATIVAS_409` vezes.
+
+    Esgotadas, devolve o 409: o chamador o conta como erro em vez de esperar para sempre.
+    """
+    for _ in range(TENTATIVAS_409):
+        if not (resposta.status_code == 409 and resposta.json().get("retryable")):
+            break
+        await asyncio.sleep(0.2)
+        resposta, duracao = await repetir()
+    return resposta, duracao
+
+
 async def _disparar(
     parametros: Parametros, urls: list[str], empresas: list[dict[str, str]], medicao: Medicao
 ) -> None:
@@ -427,9 +443,9 @@ async def _disparar(
             simultaneos.append(emitir_nfe(cliente, outra, empresa, chave))
         caiu = False
         for resposta, duracao in await asyncio.gather(*simultaneos):
-            while resposta.status_code == 409 and resposta.json().get("retryable"):
-                await asyncio.sleep(0.2)
-                resposta, duracao = await emitir_nfe(cliente, url, empresa, chave)
+            resposta, duracao = await repetir_se_ocupada(
+                resposta, duracao, partial(emitir_nfe, cliente, url, empresa, chave)
+            )
             if resposta.status_code == 504 and parametros.queda_a_cada:
                 caiu = True
                 continue
@@ -458,10 +474,10 @@ async def _disparar(
                         emitir(cliente, urls[(indice + numero + 1) % len(urls)], empresa, chave)
                     )
                 for resposta, duracao in await asyncio.gather(*pedidos):
-                    while resposta.status_code == 409 and resposta.json().get("retryable"):
-                        # Trava ocupada pela repetição na outra instância: o cliente repete, como manda o contrato.
-                        await asyncio.sleep(0.2)
-                        resposta, duracao = await emitir(cliente, url, empresa, chave)
+                    # Trava ocupada pela repetição na outra instância: o cliente repete, como manda o contrato.
+                    resposta, duracao = await repetir_se_ocupada(
+                        resposta, duracao, partial(emitir, cliente, url, empresa, chave)
+                    )
                     if resposta.status_code not in (200, 201):
                         medicao.erros[f"emissao {resposta.status_code}"] += 1
                         continue
@@ -502,11 +518,12 @@ class EventoDaCarga:
 
 def numero_do_evento(requisicao: dict[str, Any] | None) -> int | None:
     """Número da DPS de um evento: `numero_dps` (rota nacional) ou o número do RPS (rota municipal). Sem ele, `None`."""
-    if not requisicao:
+    if not isinstance(requisicao, dict):
         return None
     bruto: Any = requisicao.get("numero_dps")
     if bruto is None:
-        bruto = (requisicao.get("rps") or {}).get("numero")
+        rps = requisicao.get("rps")
+        bruto = rps.get("numero") if isinstance(rps, dict) else None
     try:
         return int(bruto)
     except (TypeError, ValueError):
@@ -520,7 +537,8 @@ def conferir_numeracao(
 
     Autorizada é a fatura em `authorized` **com** prova de autorização gravada; XML assinado sozinho não conta. O resto
     aparece em `nao_autorizados` com a situação real. Lacuna é número sem autorizada; só tem explicação se um documento
-    ou um evento **daquele número** a dá. Evento sem número (ou de outro) não explica nada.
+    ou um evento **daquele número** a dá. Evento sem número (ou de outro) não explica nada, e `authorized` sem prova
+    também não: a lacuna dele fica sem explicação.
     """
     contagem = Counter(d.numero for d in documentos)
     autorizadas = {d.numero for d in documentos if d.situacao == "authorized" and d.prova}
@@ -529,7 +547,12 @@ def conferir_numeracao(
         for d in sorted(documentos, key=lambda d: d.numero)
         if not (d.situacao == "authorized" and d.prova)
     ]
-    por_documento = {d.numero: f"documento {d.situacao}" for d in documentos}
+    # `authorized` sem prova não é autorização: não explica a lacuna, fica à vista como sem explicação.
+    por_documento = {
+        d.numero: f"documento {d.situacao}"
+        for d in documentos
+        if not (d.situacao == "authorized" and not d.prova)
+    }
     por_evento: dict[int, str] = {}
     for evento in eventos:
         if evento.numero is not None:
