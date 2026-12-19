@@ -164,6 +164,51 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nf3e/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNF3e)
+- `POST /v2/cte/documentos`: Emite CT-e: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cte/documentos/{referencia}`: Estado do CT-e com prova, sem ir à autoridade
+- `POST /v2/cte/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteProc); em contingência, o assinado
+- `GET /v2/cte/documentos/{referencia}/pdf`: Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cte/documentos/{referencia}/eventos`: Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+- `GET /v2/cte/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/cteos/documentos`: Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cteos/documentos/{referencia}`: Estado do CT-e OS com prova, sem ir à autoridade
+- `POST /v2/cteos/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cteos/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteOSProc); em contingência, o assinado
+- `GET /v2/cteos/documentos/{referencia}/pdf`: Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cteos/documentos/{referencia}/eventos`: Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv
+- `GET /v2/cteos/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/cte-simplificado/documentos`: Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/cte-simplificado/documentos/{referencia}`: Estado do CT-e Simplificado com prova, sem ir à autoridade
+- `POST /v2/cte-simplificado/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte-simplificado/documentos/{referencia}/xml`: XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado
+- `GET /v2/cte-simplificado/documentos/{referencia}/pdf`: Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal
+- `POST /v2/cte-simplificado/documentos/{referencia}/eventos`: Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+- `GET /v2/cte-simplificado/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoCTe)
+- `POST /v2/mdfe/documentos`: Emite MDF-e: numera, monta, assina, valida no XSD e transmite
+- `GET /v2/mdfe/documentos/{referencia}`: Estado do MDF-e com prova, sem ir à autoridade
+- `POST /v2/mdfe/documentos/{referencia}/reconsultar`: Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)
+- `GET /v2/mdfe/documentos/{referencia}/xml`: XML autorizado com o protocolo (mdfeProc); em contingência, o assinado
+- `GET /v2/mdfe/documentos/{referencia}/pdf`: Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal
+- `POST /v2/mdfe/documentos/{referencia}/eventos`: Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento
+- `GET /v2/mdfe/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoMDFe)
+- `POST /v2/nfse-nacional/documentos`: Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+- `GET /v2/nfse-nacional/documentos/{referencia}`: Estado da NFS-e com prova, sem ir à autoridade
+- `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`: Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-nacional/documentos/{referencia}/xml`: XML da NFS-e autorizada
+- `GET /v2/nfse-nacional/documentos/{referencia}/pdf`: DANFSe gerado do XML autorizado
+- `POST /v2/nfse-nacional/documentos/{referencia}/eventos`: Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador
+- `GET /v2/nfse-nacional/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento da NFS-e como a SEFIN o devolveu
 - `GET /v2/nfcom/status-servico`: Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade

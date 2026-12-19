@@ -139,6 +139,12 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
     # responde 409 (ONB-106).
     "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
+    # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional no v2: a mesma recusa na emissão; nos eventos, a trava do
+    # serviço da v1 que eles chamam (`evento_registro`, `mdfe.evento_servico`, `cancelamento`, `eventos`).
+    "v2.transportes.emitir": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "v2.transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "nfse.emitir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "nfse.pedir_evento_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
     **{
         rota: (slug, AQUI)
@@ -220,6 +226,15 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
+    "v2.transportes.reconsultar": "v2 de transporte: consulta a chave do documento gravado; nunca reenvia",
+    "v2.transportes.reconsultar_evento": "v2 de transporte: lê a prova do evento na consulta da chave; nunca reenvia",
+    "nfse.reconsultar_nfse_v2": "v2 da NFS-e: consulta a DPS gravada; nunca reenvia",
+    "nfse.reconsultar_evento_nfse_v2": "v2 da NFS-e: consulta o evento na SEFIN; nunca reenvia",
+    "nfse.consultar_nfse_v2": "leitura local",
+    "nfse.xml_nfse_v2": "leitura local",
+    "nfse.pdf_nfse_v2": "representação local",
+    "nfse.listar_eventos_nfse_v2": "leitura local",
+    "nfse.xml_evento_nfse_v2": "leitura local",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
     **{
         rota: motivo
@@ -396,6 +411,27 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     assert _chama(servico._retomar, "exigir_producao_habilitada")
 
 
+def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
+    """Emissão: `_exigir_ambiente` e, dentro do fluxo da v1, `exigir_producao_habilitada`. Evento: a trava do serviço."""
+    from app.api.v1 import transportes_transmissao
+    from app.api.v2 import nfse, transportes
+    from app.cte import evento_registro
+    from app.mdfe import evento_servico
+    from app.nfse import cancelamento, eventos
+
+    assert _chama(transportes._emitir, "exigir_ambiente")
+    assert _chama(transportes_transmissao._fluxo, "exigir_producao_habilitada")
+    assert _chama(transportes._pedir_evento, "registrar_evento")
+    assert _chama(evento_registro.registrar, "exigir_producao_habilitada")
+    assert _chama(evento_servico.registrar, "exigir_producao_habilitada")
+    assert _chama(nfse.emitir_nfse_v2, "exigir_ambiente")
+    assert _chama(nfse.emitir_nfse_v2, "emitir_nfse")
+    assert _chama(nfse.pedir_evento_nfse_v2, "cancelar_emissao")
+    assert _chama(nfse.pedir_evento_nfse_v2, "registrar_evento")
+    assert _chama(cancelamento.cancelar, "exigir_producao_habilitada")
+    assert _chama(eventos.registrar, "exigir_producao_habilitada")
+
+
 def test_nucleo_dfe_v2_chega_as_travas() -> None:
     """NFCom, NFAg e NFGás no /v2: a emissão passa por `exigir_ambiente` (→ `_exigir_producao`) e o evento chama
     `exigir_producao_habilitada`, para o dia em que o /v2 emitir em produção."""
@@ -452,7 +488,7 @@ def test_todo_modelo_com_motor_pode_ser_habilitado() -> None:
     """Documento novo com motor (NFCom, NF3e, BP-e...) entra na lista única, ou não haveria como ligar a produção."""
     from app.contrato_v2.modelos import MODELOS
 
-    com_motor = {str(m.slug) for m in MODELOS.values() if m.motor_v1 or m.motor_v2}
+    com_motor = {m.modelo_de_producao for m in MODELOS.values() if m.motor_v1 or m.motor_v2}
     assert com_motor <= set(MODELOS_HABILITAVEIS), com_motor - set(MODELOS_HABILITAVEIS)
 
 

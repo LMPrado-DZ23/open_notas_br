@@ -1144,7 +1144,8 @@ class TestTrocaAConfirmar:
         assert reconciliada.json()["substituicao"]["situacao"] == "substituida"
         evento = (await _eventos(sessao_db, original))[-1]
         assert evento.resposta == {
-            "confirmado_por": "subst/chSubstda da substituta (reconciliação)"
+            "xml_recebido": "<evento",
+            "confirmado_por": "subst/chSubstda da substituta (reconciliação)",
         }
         assert evento.xml_evento is None
 

@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 from app.api.v1 import transportes_transmissao as tt
+from app.core.cota_emissao import EmissaoCota
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
@@ -116,6 +117,7 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
                 interpretar=interpretar,
                 montar_proc=lambda _r, _a: b"<cteProc/>",
                 validar_proc=lambda *a, **k: None,
+                cota=EmissaoCota.padrao(),
             )
             return "ok"
         except Exception as exc:

@@ -169,8 +169,8 @@ para impedir que simulação seja lida como autorização.
 
 | Método | Rota | Quando usar |
 |---|---|---|
-| `gerarCte(pedido)` | `POST /v1/transportes/cte` | DACTE em PDF, sem transmitir |
-| `gerarMdfe(pedido)` | `POST /v1/transportes/mdfe` | DAMDFE em PDF, sem transmitir |
+| `gerarCte(pedido, idempotencyKey?)` | `POST /v1/transportes/cte` | XML do CT-e assinado, sem transmitir |
+| `gerarMdfe(pedido, idempotencyKey?)` | `POST /v1/transportes/mdfe` | XML do MDF-e assinado, sem transmitir |
 | `emitirCte(pedido)` | `POST /v1/transportes/cte/emitir` | transmitir o CT-e (`CTeTransmissaoIn`) |
 | `emitirMdfe(pedido)` | `POST /v1/transportes/mdfe/emitir` | transmitir o MDF-e (`MDFeTransmissaoIn`) |
 | `gerarCteOs(pedido)` | `POST /v1/transportes/cte-os` | XML do CT-e OS (modelo 67) assinado, sem transmitir (`CTeOSIn`) |

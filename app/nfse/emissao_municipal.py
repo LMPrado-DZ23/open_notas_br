@@ -858,7 +858,7 @@ async def cancelar_substituida(
             sequencia=1,
             status="registrado",
             mensagem=f"NFS-e {substitui['numero_nfse']} substituída pela fatura {nova.id}"[:500],
-            xml_evento=None if xml is None else xml.decode("utf-8", errors="replace")[:20000],
+            xml_evento=None if xml is None else xml.decode("utf-8", errors="replace"),
             requisicao={
                 "rota": ROTA_ABRASF,
                 "chave": documento.chave,
@@ -1106,7 +1106,7 @@ async def cancelar(
     resultado, nota = None, None
     try:
         resultado, nota = await _cancelar_no_municipio(
-            driver, preparado, referencia, consultar_antes=em_voo.consultar_antes
+            driver, preparado, referencia, numero=numero, consultar_antes=em_voo.consultar_antes
         )
     except FALHAS_DO_A1 as exc:
         local = exc
@@ -1149,7 +1149,9 @@ async def cancelar(
             )
         else:
             erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
-        await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+        # Em dúvida, o retorno recebido (ilegível, ou de outra nota) fica na trilha para diagnóstico.
+        recebido = resultado.xml_retorno if resultado is not None and erro.transitorio else None
+        await _registrar_falha_de_cancelamento(sessao, invoice, erro, xml_recebido=recebido)
         raise erro
     invoice.status = StatusFatura.CANCELADA
     invoice.erro = None
@@ -1163,7 +1165,7 @@ async def cancelar(
             sequencia=1,
             status="registrado",
             mensagem=f"CodigoCancelamento {c_motivo}: {x_motivo}"[:500],
-            xml_evento=xml.decode("utf-8", errors="replace")[:20000] or None,
+            xml_evento=xml.decode("utf-8", errors="replace") or None,
             requisicao=requisicao,
             resposta={"data_processamento": data, "confirmado_por": confirmacao},
         )
@@ -1180,6 +1182,7 @@ async def _cancelar_no_municipio(
     preparado: PedidoPreparado,
     referencia: _Referencia,
     *,
+    numero: str,
     consultar_antes: bool,
 ) -> tuple[ResultadoDriver | None, NfseRetornada | None]:
     """Toda a rede do cancelamento, sem trava nenhuma: `(resultado do envio, a nota como o município a mostra)`.
@@ -1187,14 +1190,24 @@ async def _cancelar_no_municipio(
     Com pedido anterior sem desfecho, a nota é consultada antes: cancelada, é a prova; ativa, o pedido sai de novo; sem
     nota na resposta, nada é enviado (`resultado` é `None`). Depois do envio, desfecho ambíguo é consultado, e a recusa
     também quando havia dúvida anterior. `FALHAS_DO_A1` sobem: nenhuma conexão foi feita.
+
+    A identidade é provada dos dois lados: no retorno do pedido, o driver exige número, CNPJ e município da nota pedida;
+    na consulta, RPS e prestador (e o `NfseCancelamento` da própria nota), e aqui o número que o município deu a ela.
     """
 
     async def consultar() -> NfseRetornada | None:
-        return _nota_do_rps(
+        nota = _nota_do_rps(
             await chamar_sem_excecao(
                 driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
             )
         )
+        if nota is not None and int(nota.numero) != int(numero):
+            logger.warning(
+                "cancelamento_municipal_outra_nota",
+                extra={"esperada": numero, "devolvida": nota.numero},
+            )
+            return None
+        return nota
 
     if consultar_antes:
         nota = await consultar()

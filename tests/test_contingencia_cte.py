@@ -812,3 +812,19 @@ async def test_quadro_com_xjust_maximo_nao_some_nem_empurra_os_quadros_seguintes
     assert texto.index(titulo_contingencia_cte("2")) < texto.index(seguinte), (
         "o quadro seguinte continua"
     )
+
+
+@pytest.mark.parametrize(
+    ("rota", "corpo"),
+    [
+        ("/v1/transportes/cte/emitir", pedido_offline()),
+        ("/v1/transportes/cte-os/emitir", pedido_offline_os()),
+    ],
+)
+async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
+    rota, corpo, cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
+) -> None:
+    from tests.test_transportes_idempotencia import conferir_idempotencia_offline
+
+    await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, rota, corpo)
+    assert roteador.enviados == []

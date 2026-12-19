@@ -73,7 +73,7 @@ from app.nfse.executor import em_thread
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
-from app.nfse.roteamento import decidir_rota
+from app.nfse.roteamento import DecisaoRota, decidir_rota
 from app.nfse.schemas import GruposNt009In
 from app.nfse.signer import ErroAssinatura, assinar_dps
 from app.tax import indicadores_operacao
@@ -181,6 +181,18 @@ async def _config_do_tenant(
         )
 
     return configs[0]
+
+
+def rota_da_configuracao(config: TenantFiscalConfig, competencia: str | None) -> DecisaoRota:
+    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração e competência."""
+    return decidir_rota(
+        aderente_emissor_nacional=config.aderente_emissor_nacional,
+        aderente_confirmado=config.aderente_confirmado_em is not None,
+        simples_nacional=config.simples_nacional,
+        optante_mei=config.optante_mei,
+        competencia=competencia,
+        ambiente=str(config.ambiente),
+    )
 
 
 async def _notificar_autorizacao(
@@ -478,14 +490,7 @@ async def emitir(
     # Antes disto o sistema sempre tentava o Emissor Nacional: para município cujo parâmetro oficial
     # diz "não aderente", o erro só aparecia como rejeição E0312 depois de gerar, assinar e enviar.
     # Bloquear aqui evita transmissão fadada e diz qual pré-requisito falta.
-    decisao = decidir_rota(
-        aderente_emissor_nacional=config.aderente_emissor_nacional,
-        aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=config.simples_nacional,
-        optante_mei=config.optante_mei,
-        competencia=invoice.competencia,
-        ambiente=str(config.ambiente),
-    )
+    decisao = rota_da_configuracao(config, invoice.competencia)
     # 1a) Produção é flag desligada por padrão, por tenant e documento (E9): a recusa vem antes de resolver o
     # município, abrir o certificado, reservar número ou transmitir. Homologação não passa por aqui.
     exigir_producao_habilitada(

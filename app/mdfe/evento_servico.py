@@ -55,6 +55,7 @@ retomada antes do envio; se nesse intervalo outra requisição resolveu a mesma 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -63,6 +64,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -381,6 +383,7 @@ async def enviar_e_ler(
     chave: str,
     tipo: str,
     sequencia: int,
+    simulado: bool = False,
 ) -> tuple[ResultadoEventoMDFe, bytes | None]:
     """Envia o evento e devolve o desfecho com a prova (`procEventoMDFe` no XSD) só se o retorno bater."""
 
@@ -392,7 +395,7 @@ async def enviar_e_ler(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, "mdfe-evento"),
+            "simulador:mdfe-evento" if simulado else chave_sefaz(uf, "mdfe-evento"),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
@@ -459,8 +462,14 @@ async def registrar(
     transporte: TransporteSOAP,
     chave: str,
     pedido: Pedido,
+    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    simulado: bool = False,
 ) -> EventoRegistrado:
-    """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoMDFe`)."""
+    """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoMDFe`).
+
+    `ao_reservar` recebe a linha da intenção na transação que a confirma, antes da rede. `simulado` (ambiente
+    `simulacao` do v2) troca o endereço e o circuito, e mais nada.
+    """
     tipo = construtor.TIPO_DO_PEDIDO[type(pedido)]
     unico = tipo in SEQUENCIA_UNICA
     tenant_id = tenant.id
@@ -557,7 +566,7 @@ async def registrar(
 
     # A chave começa pelo cUF (código IBGE); a tabela de endpoints é por sigla. Converter, não adivinhar.
     uf = sigla_de(chave[:2])
-    url = await url_evento(db, uf=uf, ambiente=ambiente)
+    url = URL_SIMULADOR if simulado else await url_evento(db, uf=uf, ambiente=ambiente)
 
     # Intenção antes do envio. Linha pendente que já existe não é tocada: o XML dela é o da tentativa que
     # pode estar no autorizador, e só um desfecho conhecido a substitui.
@@ -577,6 +586,9 @@ async def registrar(
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_reservar is not None:
+        await db.flush()
+        ao_reservar(registro)
     await db.commit()
 
     # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.
@@ -590,6 +602,7 @@ async def registrar(
             chave=chave,
             tipo=tipo,
             sequencia=sequencia,
+            simulado=simulado,
         )
 
     resultado, proc = await transmitir(

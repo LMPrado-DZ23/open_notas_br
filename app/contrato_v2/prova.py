@@ -13,6 +13,7 @@ from datetime import datetime
 
 from lxml import etree
 
+from app.nfse.leiaute import perfil, versao_do_xml
 from notasbr import chave as notasbr_chave
 from notasbr.chave import forma_chave, modelo_da_chave
 
@@ -28,6 +29,11 @@ CSTAT_PROCESSANDO = frozenset({"103", "105"})
 PARSER_SEGURO = etree.XMLParser(
     resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
 )
+
+#: `infNFSe/cStat` da NFS-e nacional. O XSD enumera as situações possíveis, e todas são de nota gerada: 100 "NFS-e
+#: Gerada", 102 "NFS-e de Decisão Judicial", 103 "NFS-e Avulsa" e 107 "NFS-e MEI" (`TStat`, `tiposSimples_v1.01.xsd` e
+#: `tiposSimples_v1.02.xsd`, em `src/notasbr/schemas/nfse-1.0x/`).
+CSTAT_NFSE_GERADA = frozenset({"100", "102", "103", "107"})
 
 CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digVal")
 
@@ -66,6 +72,59 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
         texto = (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
         prova[campo] = texto or None
     return prova
+
+
+def extrair_prova_de_transporte(xml_autorizado: str | None) -> dict[str, str | None]:
+    """O mesmo `infProt` no `cteProc`, `cteOSProc`, `cteSimpProc` e `mdfeProc` (chave em `chCTe` ou `chMDFe`)."""
+    prova = prova_vazia()
+    if not xml_autorizado:
+        return prova
+    inf = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO).find(".//{*}infProt")
+    if inf is None:
+        return prova
+    for campo in CAMPOS_PROVA:
+        tags = ("chCTe", "chMDFe") if campo == "chave" else (campo,)
+        textos = ((inf.findtext(f"{{*}}{tag}") or "").strip() for tag in tags)
+        prova[campo] = next((texto for texto in textos if texto), None)
+    return prova
+
+
+def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
+    """A prova da NFS-e nacional (ONB-031), lida do `infNFSe`: chave, número, `dhProc`, `cStat` e o `tpAmb` da DPS."""
+    prova: dict[str, str | None] = {**prova_vazia(), "nNFSe": None, "dhProc": None}
+    if not xml_autorizado:
+        return prova
+    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    inf = next(raiz.iter("{*}infNFSe"), None)
+    if inf is None:
+        return prova
+
+    def texto(caminho: str) -> str | None:
+        return (inf.findtext(caminho) or "").strip() or None
+
+    identificador = inf.get("Id") or ""
+    prova["chave"] = identificador[3:] if identificador.startswith("NFS") else None
+    prova["cStat"] = texto("{*}cStat")
+    prova["nNFSe"] = texto("{*}nNFSe")
+    prova["dhProc"] = texto("{*}dhProc")
+    prova["tpAmb"] = texto("{*}DPS/{*}infDPS/{*}tpAmb")
+    return prova
+
+
+def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb: str) -> bool:
+    """Chave no padrão `TSChaveNFSe` da versão do XML, situação de nota gerada, número, `dhProc` e o ambiente pedido."""
+    try:
+        chave_valida_no_leiaute = perfil(versao_do_xml(xml)).chave_valida(prova["chave"] or "")
+    except ValueError:
+        # Versão de leiaute que o motor não conhece: não há padrão com que conferir a chave.
+        return False
+    return (
+        chave_valida_no_leiaute
+        and prova["cStat"] in CSTAT_NFSE_GERADA
+        and (prova["nNFSe"] or "").isdigit()
+        and instante(prova["dhProc"]) is not None
+        and prova["tpAmb"] == tp_amb
+    )
 
 
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
@@ -107,7 +166,10 @@ __all__ = [
     "chave_valida",
     "estado_do_desfecho",
     "extrair_prova",
+    "extrair_prova_de_transporte",
+    "extrair_prova_nfse",
     "instante",
     "prova_completa",
+    "prova_nfse_completa",
     "prova_vazia",
 ]

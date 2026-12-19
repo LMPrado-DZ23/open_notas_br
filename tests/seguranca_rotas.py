@@ -27,13 +27,14 @@ from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
     StatusConsultaReciboNfce,
+    StatusFatura,
     StatusRegularizacao,
     StatusWebhook,
     TipoDocumento,
 )
 from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.integra_contador import OperacaoIntegraContador
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
@@ -45,6 +46,7 @@ from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
+from sqlalchemy import select
 
 from notasbr.chave import montar_chave
 from tests import dce_comum
@@ -100,6 +102,10 @@ _EVENTO_V2 = {
     "idempotencia": "bola-evento-0001",
     "dados": {"justificativa": _JUSTIFICATIVA},
 }
+
+_EVENTO_NFSE = {**_EVENTO_V2, "dados": {"c_motivo": "1", "x_motivo": _JUSTIFICATIVA}}
+#: Modelos do v2 com rotas literais que nasceram juntas (`app/api/v2/transportes.py` e `nfse.py`).
+MODELOS_V2_LITERAIS = ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
 
 CASOS: dict[str, Caso] = {
     # NFS-e (emissões)
@@ -345,6 +351,35 @@ CASOS.update(
         "GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nf3e", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
+        # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional: motor próprio com rotas literais, como a NF3e.
+        **{
+            f"{rota.replace('{modelo}', modelo)}": Caso(
+                f"referencia_{modelo}",
+                fixos=fixos,
+                json=None
+                if corpo is None
+                else (_EVENTO_NFSE if modelo == "nfse-nacional" else corpo),
+            )
+            for modelo in MODELOS_V2_LITERAIS
+            for rota, fixos, corpo in (
+                ("GET /v2/{modelo}/documentos/{referencia}", {}, None),
+                ("POST /v2/{modelo}/documentos/{referencia}/reconsultar", {}, None),
+                ("GET /v2/{modelo}/documentos/{referencia}/xml", {}, None),
+                ("GET /v2/{modelo}/documentos/{referencia}/pdf", {}, None),
+                ("POST /v2/{modelo}/documentos/{referencia}/eventos", {}, _EVENTO_V2),
+                ("GET /v2/{modelo}/documentos/{referencia}/eventos", {}, None),
+                (
+                    "POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+                    {"idempotencia": "evento-de-a-0001"},
+                    None,
+                ),
+                (
+                    "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+                    {"tipo": "cancelamento", "sequencia": "1"},
+                    None,
+                ),
+            )
+        },
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
@@ -876,9 +911,9 @@ async def cenario(cliente, app_teste, sessao_db):
         [
             nfe,
             nfce,
-            _documento(tenant_a, TipoDocumento.CTE, chave_cte),
-            _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
-            _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
+            cte := _documento(tenant_a, TipoDocumento.CTE, chave_cte),
+            mdfe := _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
+            cteos := _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
             bpe := _documento_bpe(tenant_a, "bpe", chave_bpe),
             bpe_tm := _documento_bpe(tenant_a, "bpe_tm", chave_bpe_tm),
             bpe_ta := _documento_bpe(tenant_a, "bpe_ta", chave_bpe_ta),
@@ -1038,6 +1073,47 @@ async def cenario(cliente, app_teste, sessao_db):
         calculo={},
         sequencia_aviso=0,
     )
+    # CT-e, CT-e OS, Simplificado, MDF-e e NFS-e no v2. A da NFS-e acha a nota pela fatura da referência.
+    referencias = {modelo: uuid.uuid4().hex for modelo in MODELOS_V2_LITERAIS}
+    nota = (
+        await sessao_db.scalars(
+            select(FiscalDocument).where(FiscalDocument.invoice_id == uuid.UUID(invoice_id))
+        )
+    ).one()
+    fatura_v2 = Invoice(
+        tenant_id=tenant_a,
+        idempotency_key=f"v2:nfse-nacional:{referencias['nfse-nacional']}",
+        status=StatusFatura.AUTORIZADA,
+        valor_servico="10.00",
+        descricao_servico="Servico de teste",
+        competencia=COMPETENCIA,
+    )
+    sessao_db.add(fatura_v2)
+    await sessao_db.flush()
+    nfse = _documento(tenant_a, TipoDocumento.NFSE, "5200258" + "3" * 43)
+    nfse.invoice_id, nfse.xml_autorizado = fatura_v2.id, nota.xml_autorizado
+    sessao_db.add(nfse)
+    await sessao_db.flush()
+    literais_v2 = [
+        DocumentoV2(
+            tenant_id=tenant_a,
+            modelo=modelo,
+            referencia=referencias[modelo],
+            hash_pedido="0" * 64,
+            ambiente="homologacao",
+            estado="autorizado",
+            fiscal_document_id=documento.id,
+            calculo={},
+            sequencia_aviso=0,
+        )
+        for modelo, documento in (
+            ("cte", cte),
+            ("cteos", cteos),
+            ("cte-simplificado", cte),
+            ("mdfe", mdfe),
+            ("nfse-nacional", nfse),
+        )
+    ]
     referencia_dce = uuid.uuid4().hex
     dce_v2 = DocumentoV2(
         tenant_id=tenant_a,
@@ -1185,6 +1261,7 @@ async def cenario(cliente, app_teste, sessao_db):
             exportacao_a,
             operacao_a,
             nf3e_v2,
+            *literais_v2,
             produtor_a,
         ]
     )
@@ -1240,6 +1317,10 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_nfgas": (referencia_nfgas, uuid.uuid4().hex),
             "nf3e": (chave_nf3e, _chave("66", 98)),
             "referencia_nf3e": (referencia_nf3e, uuid.uuid4().hex),
+            **{
+                f"referencia_{modelo}": (referencia, uuid.uuid4().hex)
+                for modelo, referencia in referencias.items()
+            },
             "dce": (chave_dce, _chave("99", 98)),
             "referencia_dce": (referencia_dce, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),

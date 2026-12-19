@@ -22,8 +22,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from typing import TypedDict
 
+from lxml import etree
+
+from app.core.schemas import raiz_schemas
+from app.core.xml_seguro import parser_endurecido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from notasbr.cadastros import forma_cnpj
@@ -304,6 +309,36 @@ def _escapar(valor: str) -> str:
         .replace(">", "&gt;")
         .replace('"', "&quot;")
     )
+
+
+@cache
+def _schema_do_pedido(versao: VersaoLeiaute) -> etree.XMLSchema:
+    regra = perfil(versao)
+    caminho = raiz_schemas() / regra.pasta_schemas / regra.xsd("pedRegEvento")
+    return etree.XMLSchema(etree.parse(str(caminho), parser_endurecido()))
+
+
+def conferir_no_xsd(pedido_xml: bytes, versao: VersaoLeiaute) -> None:
+    """O `pedRegEvento` no XSD da versão, antes de assinar, gravar ou enviar.
+
+    Pega o que as regras de campo não veem: o `TSString` só aceita de `!` a `ÿ`, sem espaço nas pontas. A mensagem diz o
+    campo, sem o valor, que pode trazer nome de pessoa.
+    """
+    try:
+        raiz = etree.fromstring(
+            pedido_xml, etree.XMLParser(resolve_entities=False, no_network=True)
+        )
+    except etree.XMLSyntaxError:
+        raise ErroDeEventoCatalogo(
+            "o pedido de evento tem caractere que o XML não aceita"
+        ) from None
+    schema = _schema_do_pedido(versao)
+    if not schema.validate(raiz):
+        campos = re.findall(r"Element '\{[^}]*\}(\w+)'", str(schema.error_log))
+        raise ErroDeEventoCatalogo(
+            f"campo {campos[0] if campos else 'do pedido'} fora do leiaute {versao.value}: só os caracteres de "
+            "`TSString` (latinos, de ! a ÿ), sem espaço no começo ou no fim"
+        )
 
 
 def construir_evento(

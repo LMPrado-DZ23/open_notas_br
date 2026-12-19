@@ -4653,8 +4653,8 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "logado; hashCSRT = base64(SHA-1(CSRT+chave)) na NF-e/NFC-e, conferido no exemplo do §2.4 da NT "
             "2018.005 v1.52. CT-e e MDF-e levam só CNPJ, contato, e-mail e telefone e não abrem o cofre: o XSD "
             'deles diz do hashCSRT "(Implementação em futura NT)" (tests/test_responsavel_tecnico_transportes.py '
-            "trava o trecho). Contrato v2 de CT-e e MDF-e sem motor (501). Dados reais do dono: D23 (contato), D24 "
-            "(CSRT do PR), D25/D26 (SC/PA)",
+            "trava o trecho). O v2 de CT-e, CT-e OS, CT-e Simplificado e MDF-e passa pelo mesmo fluxo. Dados reais do "
+            "dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA)",
         ),
     }
     celulas.extend(
@@ -5493,6 +5493,54 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
     }.items()
 )
 
+#: O contrato v2 (ONB-003) sobre os motores acima: rota própria por modelo, o mesmo envelope.
+_NOTA_V2_TRANSPORTE = (
+    "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente "
+    "com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada "
+    "reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, "
+    "reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes "
+    "da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. "
+    "Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+)
+_CELULAS_CONTRATO_V2 = (
+    *(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia="tests/test_contrato_v2_transportes.py",
+            nota=_NOTA_V2_TRANSPORTE,
+            escopo=Escopo(operacao=operacao),
+        )
+        for documento, operacao in (
+            ("CT-e (57)", "contrato v2: CT-e"),
+            ("CT-e (57)", "contrato v2: CT-e Simplificado (tpCTe 5/6)"),
+            ("CT-e OS (67)", "contrato v2: CT-e OS"),
+            ("MDF-e (58)", "contrato v2: MDF-e"),
+        )
+    ),
+    _c(
+        "NFS-e nacional",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contrato_v2_nfse.py",
+        nota=(
+            "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: "
+            "referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), "
+            "rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, "
+            "DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
+            "serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota "
+            "municipal ABRASF só na v1"
+        ),
+        escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
+    ),
+)
+
+
 #: DC-e (modelo 99), E17.6: rota real `/v1/dce` e `/v2/dce/documentos`, PostgreSQL real e transporte falso (ADR 0030).
 _EVIDENCIA_DCE = "tests/test_dce_rotas_v1.py"
 _EVIDENCIA_DCE_V2 = "tests/test_dce_v2.py"
@@ -5698,6 +5746,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CTE_TIPOS_E_MODAIS,
     *_CELULAS_EVENTOS_CTE,
     *_CELULAS_CTE_OS,
+    *_CELULAS_CONTRATO_V2,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
     *_CELULAS_BPE,

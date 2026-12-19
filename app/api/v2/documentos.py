@@ -48,7 +48,17 @@ from app.certificates import service as certificados
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta
-from app.contrato_v2.modelos import MODELOS, Modelo, ModeloV2
+from app.contrato_v2.modelos import (
+    CONTEUDO_CTE,
+    CONTEUDO_MDFE,
+    CONTEUDO_NFSE,
+    LEIAUTE_CTE,
+    LEIAUTE_MDFE,
+    LEIAUTE_NFSE,
+    MODELOS,
+    Modelo,
+    ModeloV2,
+)
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
@@ -99,14 +109,17 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 #: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
 LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
 #: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
-#: `cancelamento_pendente` e `encerrado` são da ONB-030 mas nenhum caminho do motor os grava ainda.
+#: `cancelamento_pendente` e `encerrado` só aparecem no transporte (`app.api.v2.transportes`).
 ESTADOS_DOCUMENTO = (
     "recebido",
     "processando",
     "autorizado",
     "rejeitado",
     "denegado",
+    "em_contingencia",
+    "cancelamento_pendente",
     "cancelado",
+    "encerrado",
     "situacao_incerta",
     "erro_envio",
 )
@@ -222,6 +235,16 @@ MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.NF3E: MotorProprio(
         leiaute=nf3e.LEIAUTE, conteudo_fiscal=CAPACIDADES_NF3E.model_dump(mode="json")
     ),
+    **{
+        slug: MotorProprio(leiaute=leiaute, conteudo_fiscal=conteudo.model_dump(mode="json"))
+        for slug, leiaute, conteudo in (
+            (ModeloV2.NFSE_NACIONAL, LEIAUTE_NFSE, CONTEUDO_NFSE),
+            (ModeloV2.CTE, LEIAUTE_CTE, CONTEUDO_CTE),
+            (ModeloV2.CTEOS, LEIAUTE_CTE, CONTEUDO_CTE),
+            (ModeloV2.CTE_SIMPLIFICADO, LEIAUTE_CTE, CONTEUDO_CTE),
+            (ModeloV2.MDFE, LEIAUTE_MDFE, CONTEUDO_MDFE),
+        )
+    },
     ModeloV2.DCE: MotorProprio(leiaute=dce.LEIAUTE, conteudo_fiscal=dce.CAPACIDADES),
 }
 
@@ -265,10 +288,11 @@ def _exigir_producao(tenant: Tenant, modelo: ModeloV2) -> None:
     Com as duas, a resposta ainda é `409 CAPACIDADE_INDISPONIVEL`: o v2 só transmite produção depois da
     homologação real com protocolo (ONB-106), que depende de credenciamento na SEFAZ.
     """
-    if str(modelo) not in (tenant.producao_modelos or []):
+    habilitado = MODELOS[modelo].modelo_de_producao
+    if habilitado not in (tenant.producao_modelos or []):
         raise ErroDeCliente(
             CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
-            detalhe=f"produção do modelo {modelo} não está habilitada para este tenant",
+            detalhe=f"produção do modelo {habilitado} não está habilitada para este tenant",
         )
     if "producao" not in (tenant.api_key_escopos or []):
         raise ErroDeCliente(
@@ -467,7 +491,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v2": cfg.motor_v2,
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
-                "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
+                "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": _leiaute(cfg),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. A NFCom não
@@ -885,7 +909,10 @@ async def reconsultar_documento(
         # terminou sem nota e pode ser substituída. Com a emissão ainda em andamento o 217 não prova nada
         # (o lote pode estar a caminho), e o estado fica como está.
         registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        # 539 (número de outra nota) segue marcado depois do 217: a marca prende o número para sempre.
+        registro.rejeicao = numeracao_v2.manter_marca_do_numero(
+            registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        )
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
     await auditoria.registrar(
@@ -1230,6 +1257,10 @@ async def pedir_evento(
     # `registrar` faz commit próprio; o evento v2 já fica gravado como incerto antes do envio.
     await db.commit()
 
+    def ligar(linha: NfeEvento) -> None:
+        """Na transação da intenção do serviço: a queda depois do desfecho deixa o evento ligado ao pedido certo."""
+        evento.nfe_evento_id = linha.id
+
     try:
         resultado = await executar(
             registro_padrao,
@@ -1248,6 +1279,7 @@ async def pedir_evento(
                 tipo_documento=documento.tipo_documento,
                 chave_substituta=chave_substituta,
                 url_consulta=url_consulta,
+                ao_reservar=ligar,
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -1382,6 +1414,21 @@ async def _conferir_substituicao(
     return chave_substituta
 
 
+async def _registro_deste_pedido(
+    db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
+) -> NfeEvento | None:
+    """O `NfeEvento` ligado na intenção (`ao_reservar`); sem ligação (pedido de antes dela), o órfão de mesmo texto.
+
+    A linha ligada que o serviço apagou (pedido recusado) zera a ligação pela FK: aí não há registro deste pedido.
+    """
+    if evento.nfe_evento_id is not None:
+        ligado: NfeEvento | None = await db.get(
+            NfeEvento, evento.nfe_evento_id, populate_existing=True
+        )
+        return ligado
+    return await _registro_local_orfao(db, evento, documento_id, codigo)
+
+
 async def _registro_local_orfao(
     db: AsyncSession, evento: EventoV2, documento_id: Any, codigo: str
 ) -> NfeEvento | None:
@@ -1487,7 +1534,7 @@ async def reconsultar_evento(
 
     # Queda entre o commit do `NfeEvento` (feito por `evento_servico.registrar`) e o do vínculo: o registro
     # local existe, com o mesmo tipo e o mesmo texto deste pedido, mas sem `EventoV2` apontando para ele.
-    orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
+    orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
     cstat_consulta: str | None = None
     if orfao is not None and _com_prova_local(orfao):
         await marcar_registrado(orfao)
@@ -1502,7 +1549,7 @@ async def reconsultar_evento(
         if evento.estado != "situacao_incerta":
             await db.commit()
             return await _saida_evento(db, evento, ja_existia=True)
-        orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
+        orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
                 await db.scalars(

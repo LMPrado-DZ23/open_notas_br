@@ -6,6 +6,7 @@ são sintéticas no leiaute oficial (`retConsSitNFe` 4.00 com `procEventoNFe`), 
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -536,15 +537,39 @@ async def _evento_com_queda_depois_do_registro(
 
     async def autoridade(*, url, corpo, timeout_s):
         codigo = "110111" if tipo == "cancelamento" else "110110"
-        return retorno_evento(chave=chave, tipo=codigo, cstat=cstat, protocolo="135260000000055")
+        # A sequência é a do pedido, como o autorizador a devolve no `retEvento`.
+        sequencia = re.search(rb"<nSeqEvento>(\d+)</nSeqEvento>", corpo)
+        return retorno_evento(
+            chave=chave,
+            tipo=codigo,
+            cstat=cstat,
+            protocolo="135260000000055",
+            sequencia=int(sequencia[1]) if sequencia else 1,
+        )
 
     transporte_falso["impl"] = autoridade
     monkeypatch.setattr(documentos.evento_servico, "registrar", registra_e_cai)
     corpo = {"tipo": tipo, "idempotencia": referencia(), "dados": dados}
-    with pytest.raises(_Queda):
-        await cliente.post(
-            f"/v2/nfe/documentos/{ref}/eventos", json=corpo, headers=tenant_pronto["cabecalho"]
-        )
+    # A queda chega ao teste como exceção (às vezes embrulhada pelo grupo de tarefas do servidor) ou já como o 500 que
+    # o processo de pé responderia.
+    caiu = False
+
+    async def chamar() -> None:
+        nonlocal caiu
+        try:
+            resposta = await cliente.post(
+                f"/v2/nfe/documentos/{ref}/eventos", json=corpo, headers=tenant_pronto["cabecalho"]
+            )
+        except* _Queda:
+            caiu = True
+        else:
+            caiu = resposta.status_code == 500
+
+    try:
+        await chamar()
+    except _Queda:
+        caiu = True
+    assert caiu
     monkeypatch.setattr(documentos.evento_servico, "registrar", real)
     return corpo
 
@@ -607,6 +632,98 @@ async def test_carta_ja_registrada_localmente_nao_e_transmitida_de_novo(
         f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab
     )
     assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+
+
+async def test_queda_depois_do_registro_cada_pedido_fica_com_o_proprio_evento(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """Duas cartas de mesmo texto caem entre o registro e o vínculo. A repetição não envia, e cada `idempotencia` fica
+    com a sequência que ela própria registrou, em qualquer ordem de reconsulta."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    pedidos = [
+        await _evento_com_queda_depois_do_registro(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            monkeypatch,
+            ref,
+            chave,
+            tipo="carta_correcao",
+            dados=carta,
+        )
+        for _ in range(2)
+    ]
+    transporte_falso["impl"] = _proibido()
+    cab = tenant_pronto["cabecalho"]
+    for pedido_evento in pedidos:
+        repetido = await cliente.post(
+            f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab
+        )
+        assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+        await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    sequencias = {}
+    for pedido_evento in reversed(pedidos):
+        feito = await cliente.post(
+            f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+            headers=cab,
+        )
+        assert feito.json()["estado"] == "registrado", feito.text
+        sequencias[pedido_evento["idempotencia"]] = feito.json()["sequencia"]
+    assert [sequencias[p["idempotencia"]] for p in pedidos] == [1, 2]
+    gravados = (
+        await sessao_db.scalars(select(NfeEvento).where(NfeEvento.tipo_evento == "110110"))
+    ).all()
+    assert len(gravados) == 2
+
+
+async def test_pedido_de_antes_do_vinculo_na_intencao_acha_o_registro_pelo_texto(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """`EventoV2` gravado antes de o serviço ligar a intenção (sem `nfe_evento_id`): a reconsulta acha o registro
+    local de mesmo texto e não reenvia."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    # Antes, uma carta de outro texto, também sem ligação: a busca pelo texto passa por ela.
+    outra = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="carta_correcao",
+        dados={"correcao": "Corrigir o numero do endereco para 300"},
+    )
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="carta_correcao",
+        dados=carta,
+    )
+    await sessao_db.execute(
+        update(EventoV2)
+        .where(EventoV2.idempotencia.in_([outra["idempotencia"], pedido_evento["idempotencia"]]))
+        .values(nfe_evento_id=None)
+    )
+    await sessao_db.commit()
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+
+    feito = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
 
 
 async def test_registro_local_orfao_sem_prova_nunca_vira_nao_registrado(

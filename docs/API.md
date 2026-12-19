@@ -1366,6 +1366,586 @@ XML do evento com o protocolo (procEventoNF3e)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v2/cte/documentos`
+
+Emite CT-e: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cte/documentos/{referencia}`
+
+Estado do CT-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cte/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos`
+
+Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeOSV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cteos/documentos/{referencia}`
+
+Estado do CT-e OS com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteOSProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cteos/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos`
+
+Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: CTeSimplificadoV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/cte-simplificado/documentos/{referencia}`
+
+Estado do CT-e Simplificado com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/pdf`
+
+Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/eventos`
+
+Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoCTe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos`
+
+Emite MDF-e: numera, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: MDFeV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido ou fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/mdfe/documentos/{referencia}`
+
+Estado do MDF-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (mdfeProc); em contingência, o assinado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/pdf`
+
+Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/eventos`
+
+Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/mdfe/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoMDFe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos`
+
+Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NfseNacionalV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido, configuração fiscal ou certificado ausente
+- `504`: SEFIN sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfse-nacional/documentos/{referencia}`
+
+Estado da NFS-e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`
+
+Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/xml`
+
+XML da NFS-e autorizada
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/pdf`
+
+DANFSe gerado do XML autorizado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Sem XML autorizado
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/eventos`
+
+Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento da NFS-e como a SEFIN o devolveu
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfcom/status-servico`
 
 Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
@@ -4358,6 +4938,10 @@ Exporta os dados do tenant (portabilidade)
 
 Gera e assina um CT-e (não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeIn
 
 - `200`: XML do CT-e assinado e validado
@@ -4366,6 +4950,10 @@ Corpo: `application/json`: CTeIn
 ### `POST /v1/transportes/mdfe`
 
 Gera e assina um MDF-e (não transmite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeIn
 
@@ -4558,6 +5146,10 @@ Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeTransmissaoIn
 
 - `200`: Successful Response
@@ -4566,6 +5158,10 @@ Corpo: `application/json`: CTeTransmissaoIn
 ### `POST /v1/transportes/mdfe/emitir`
 
 Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeTransmissaoIn
 
@@ -4576,6 +5172,10 @@ Corpo: `application/json`: MDFeTransmissaoIn
 
 Gera e assina um CT-e OS (modelo 67; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeOSIn
 
 - `200`: XML do CT-e OS assinado e validado
@@ -4584,6 +5184,10 @@ Corpo: `application/json`: CTeOSIn
 ### `POST /v1/transportes/cte-os/emitir`
 
 Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeOSTransmissaoIn
 
@@ -4657,6 +5261,10 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 
 Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeSimplificadoIn
 
 - `200`: XML do CTeSimp assinado e validado
@@ -4665,6 +5273,10 @@ Corpo: `application/json`: CTeSimplificadoIn
 ### `POST /v1/transportes/cte-simplificado/emitir`
 
 Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeSimplificadoTransmissaoIn
 

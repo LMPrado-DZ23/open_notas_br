@@ -387,6 +387,7 @@ async def registrar(
     tipo_documento: str = "nfe",
     chave_substituta: str | None = None,
     url_consulta: str | None = None,
+    ao_reservar: Callable[[NfeEvento], None] | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
@@ -397,6 +398,8 @@ async def registrar(
     O 573 de um cancelamento (110111 ou 110112) não traz prova própria: a consulta de situação em `url_consulta`
     busca o evento registrado (o da carta de correção, só se o texto for o deste pedido). Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica
     gravado e o resultado diz `cancelamento_a_confirmar`.
+
+    `ao_reservar` recebe a linha da intenção (com `id`) antes do commit que a grava, como no CT-e e no MDF-e.
     """
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO, TP_CANCELAMENTO_SUBSTITUICAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
@@ -509,6 +512,11 @@ async def registrar(
             setattr(registro, campo, None)
         registro.xml_evento = assinado.decode("utf-8")
     dono = retorno_de_evento.reservar(registro)
+    if ao_reservar is not None:
+        # Na transação que grava a intenção: quem chamou liga o pedido dele a esta linha antes da rede, e uma queda
+        # depois do desfecho não deixa o evento sem dono.
+        await sessao.flush()
+        ao_reservar(registro)
     await sessao.commit()
     tentativa = _Tentativa(
         sessao=sessao,

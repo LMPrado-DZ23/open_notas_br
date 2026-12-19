@@ -11,12 +11,11 @@ import pytest
 from app.db.models.enums import StatusFatura
 from app.nfe.evento import fala_do_evento
 from app.nfse.adapter import RespostaEvento
-from app.nfse.evento import prova_do_evento
 from lxml import etree
 
+from tests.apoio_evento_nfse import evento_xml
 from tests.contrato_v2_comum import NS, evento_enviado, prot_nfe, ret_evento, situacao
 from tests.nfe_comum import retorno_evento
-from tests.nfse_evento_comum import NS_NFSE, evento_registrado
 from tests.test_contrato_v2_reconsulta import (
     _consulta_cadastrada,
     _digest,
@@ -235,19 +234,6 @@ def test_elemento_ausente_ou_sequencia_ilegivel_nao_fala_do_evento() -> None:
 # ------------------------------------------------------------------ NFS-e nacional
 
 
-def test_prova_do_evento_da_nfse() -> None:
-    campos = {"chave": "1" * 50, "tipo": "101101", "ambiente": "2"}
-    assert prova_do_evento(evento_registrado("1" * 50), **campos) is True
-    for xml in (
-        evento_registrado("2" * 50),
-        evento_registrado("1" * 50, tipo="105102"),
-        evento_registrado("1" * 50, ambiente="1"),
-        f'<evento xmlns="{NS_NFSE}"><chNFSe>{"1" * 50}</chNFSe></evento>'.encode(),
-        b"<evento",
-    ):
-        assert prova_do_evento(xml, **campos) is False, xml
-
-
 @pytest.mark.parametrize("consulta", ["acha", "nao_existe", "de_outra"])
 async def test_cancelamento_da_nfse_com_evento_de_outra_nota(
     consulta, cliente, pronto, sefin, monkeypatch
@@ -258,13 +244,13 @@ async def test_cancelamento_da_nfse_com_evento_de_outra_nota(
 
     def de_outra(chave: str, pedido: bytes) -> RespostaEvento:
         registrar(chave, pedido)
-        return RespostaEvento(evento_xml=evento_registrado("1" * 50))
+        return RespostaEvento(evento_xml=evento_xml("1" * 50))
 
     sefin.processa = consulta != "nao_existe"
     monkeypatch.setattr(sefin, "registrar", de_outra)
     if consulta == "de_outra":
         monkeypatch.setattr(
-            sefin, "consultar", lambda chave: (consultar(chave), evento_registrado("1" * 50))[1]
+            sefin, "consultar", lambda chave: (consultar(chave), evento_xml("1" * 50))[1]
         )
     resposta = await _cancelar_nfse(cliente, pronto)
     assert sefin.consultas == 1

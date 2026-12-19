@@ -42,8 +42,6 @@ from datetime import datetime
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from notasbr.cadastros import forma_cnpj
-from notasbr.erros import XmlInvalido
-from notasbr.xml_util import parse_seguro, texto_em
 
 #: Código do evento de cancelamento no leiaute 1.01.
 TIPO_CANCELAMENTO = "101101"
@@ -95,21 +93,6 @@ def id_evento_registrado(
     if not 1 <= sequencia <= 999:
         raise ErroDeEvento(f"sequência do evento deve ficar entre 1 e 999; recebeu {sequencia}")
     return f"EVT{chave}{tipo}{sequencia:03d}"
-
-
-def prova_do_evento(xml: bytes, *, chave: str, tipo: str, ambiente: str) -> bool:
-    """O `evento` devolvido pela SEFIN é o deste pedido: o `infPedReg` dele traz esta chave, este ambiente e o grupo deste
-    tipo. XML ilegível ou de outra nota não prova nada."""
-    try:
-        pedido = next(parse_seguro(xml).iter(f"{{{NS_NFSE}}}infPedReg"), None)
-    except XmlInvalido:
-        return False
-    return (
-        pedido is not None
-        and texto_em(pedido, "chNFSe") == chave
-        and texto_em(pedido, "tpAmb") == ambiente
-        and pedido.find(f"{{{NS_NFSE}}}e{tipo}") is not None
-    )
 
 
 def _validar_chave_e_tipo(chave: str, tipo: str, versao: VersaoLeiaute) -> None:

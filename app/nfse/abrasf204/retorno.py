@@ -83,6 +83,8 @@ class NfseRetornada:
     #: CNPJ ou CPF do tomador e do intermediário da declaração, quando identificados.
     tomador: str | None = None
     intermediario: str | None = None
+    #: `(número, CPF/CNPJ)` da nota que o `NfseCancelamento` deste `CompNfse` diz cancelada.
+    cancelamento_de: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,17 +154,27 @@ def _mensagens(raiz: etree._Element, *caminho: str) -> tuple[Mensagem, ...]:
     )
 
 
+#: `tcCancelamentoNfse` do XSD 2.04: a confirmação e, dentro dela, a nota que o pedido identifica.
+CONFIRMACAO = ("NfseCancelamento", "Confirmacao")
+NOTA_CANCELADA = ("Pedido", "InfPedidoCancelamento", "IdentificacaoNfse")
+
+
 def _nfse(comp: etree._Element) -> NfseRetornada:
     inf = comp.find(_q("Nfse", "InfNfse"))
     # O XSD exige `Nfse/InfNfse` em `tcCompNfse`; a validação anterior garante a presença.
     declaracao = ("DeclaracaoPrestacaoServico", "InfDeclaracaoPrestacaoServico")
+    cancelada = comp.find(_q(*CONFIRMACAO, *NOTA_CANCELADA))
     return NfseRetornada(
         numero=_texto(inf, "Numero") or "",
         codigo_verificacao=_texto(inf, "CodigoVerificacao") or "",
         data_emissao=_texto(inf, "DataEmissao") or "",
         xml=etree.tostring(comp, encoding="UTF-8"),
         rps=_ident_rps(inf, *declaracao, "Rps", "IdentificacaoRps"),
-        cancelada=comp.find(_q("NfseCancelamento")) is not None,
+        # `NfseCancelamento` é opcional no `CompNfse`, mas a identificação da nota é obrigatória dentro dele.
+        cancelada=cancelada is not None,
+        cancelamento_de=None
+        if cancelada is None
+        else (_texto(cancelada, "Numero") or "", _cpf_cnpj(cancelada)),
         prestador=_cpf_cnpj(inf, *declaracao, "Prestador"),
         tomador=_documento_opcional(inf, *declaracao, "TomadorServico", "IdentificacaoTomador"),
         intermediario=_documento_opcional(
@@ -198,8 +210,8 @@ def interpretar(operacao: Operacao, xml: bytes) -> RetornoAbrasf:
         *raiz.iterfind(_q(*substituicao, "NfseSubstituidora", "CompNfse")),
     ]
     substituida = raiz.find(_q(*substituicao, "NfseSubstituida", "CompNfse"))
-    cancelamento = ("RetCancelamento", "NfseCancelamento", "Confirmacao")
-    pedido = (*cancelamento, "Pedido", "InfPedidoCancelamento", "IdentificacaoNfse")
+    cancelamento = ("RetCancelamento", *CONFIRMACAO)
+    pedido = (*cancelamento, *NOTA_CANCELADA)
     identificacao = raiz.find(_q(*pedido))
     parcial = RetornoAbrasf(
         operacao=operacao,

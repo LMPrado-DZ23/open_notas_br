@@ -49,22 +49,26 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1 import transportes_idempotencia as idempotencia
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import (
     com_responsavel_tecnico,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
+from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contingencia.transmissao import prova_da_chave
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -82,7 +86,7 @@ from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
-from app.db.models.enums import AmbienteFiscal
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -334,8 +338,14 @@ async def _fluxo(
     interpretar: Callable[[Any], Any],
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
+    cota: EmissaoCota,
     tp_emis: str = "1",
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
 ) -> DocumentoEmitidoOut:
+    """O fluxo comum. `simulado` (ambiente `simulacao` do v2) troca só o destino: o endereço do simulador em vez da
+    tabela oficial, e um circuito próprio, para a simulação não abrir nem fechar o do autorizador real.
+    """
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
@@ -373,6 +383,11 @@ async def _fluxo(
             )
         linha_existente = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
         if not _gerado_sem_envio(existente, linha_existente):
+            if idem is not None:
+                # A chave recebida responde por este documento a partir de agora: gravada antes de responder, a
+                # mesma chave com outro corpo é 409, e não uma emissão nova. Nada vai à rede neste caminho.
+                idem.vincular(existente)
+                await db.commit()
             return await _resposta_do_gravado(
                 db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=existente
             )
@@ -380,6 +395,9 @@ async def _fluxo(
     else:
         gerado = None
 
+    # Cota depois da repetição (devolver o gravado, ou recusar outro corpo, não gasta cota nem leva 429) e antes da
+    # produção, do certificado e da rede.
+    await exigir_cota(cota, str(tenant_id))
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede. O modelo é o
     # do perfil da rota (57 CT-e e CT-e Simplificado, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
     exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
@@ -423,9 +441,12 @@ async def _fluxo(
             tp_emis=tp_emis,
             assinado=assinado,
             gerado=gerado,
+            idem=idem,
         )
 
-    if svc is None:
+    if simulado:
+        url = URL_SIMULADOR
+    elif svc is None:
         url = await _url_do_servico(db, perfil=perfil, uf=uf, ambiente=ambiente)
     else:
         url = await contingencia_cte.url_da_svc(
@@ -451,6 +472,8 @@ async def _fluxo(
     # A emissão é a do XML que sai (`dhEmi`), não a hora do registro: é por ela que a exportação filtra o período.
     reserva.emitido_em = _emissao(assinado)
     db.add(reserva)
+    if idem is not None:
+        idem.vincular(reserva)
     await db.flush()
     documento_id = reserva.id
     await db.commit()
@@ -497,7 +520,7 @@ async def _fluxo(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(svc or uf.upper(), perfil.tipo),
+            f"simulador:{perfil.tipo}" if simulado else chave_sefaz(svc or uf.upper(), perfil.tipo),
             lambda: transmitir(assinado, url),
             erros_transitorios=(ErroTransporte,),
         )
@@ -680,6 +703,7 @@ async def _gravar_em_contingencia(
     tp_emis: str,
     assinado: bytes,
     gerado: FiscalDocument | None,
+    idem: Idempotencia | None = None,
 ) -> DocumentoEmitidoOut:
     """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
 
@@ -700,6 +724,9 @@ async def _gravar_em_contingencia(
     documento.emitido_em = emissao
     documento.mensagem_status = f"emitido em contingência (tpEmis {tp_emis}), sem autorização"
     db.add(documento)
+    if idem is not None:
+        # Antes do commit: a chave fica presa ao documento, e outro corpo com ela é conflito.
+        idem.vincular(documento)
     await db.flush()
     linha = contingencia.registrar(
         db,
@@ -749,7 +776,33 @@ async def emitir_cte(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte/emitir",
+        corpo=pedido,
+    )
+    return await transmitir_cte(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cte(
+    pedido: CTeTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     # Um só valor para o `tpAmb` do XML e do QR Code, o endpoint e o ambiente gravado.
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
@@ -772,6 +825,9 @@ async def emitir_cte(
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
         validar_proc=cte_autorizacao.validar_proc,
+        cota=cota,
+        idem=idem,
+        simulado=simulado,
     )
 
 
@@ -785,7 +841,33 @@ async def emitir_mdfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.MDFE,
+        rota="POST /v1/transportes/mdfe/emitir",
+        corpo=pedido,
+    )
+    return await transmitir_mdfe(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_mdfe(
+    pedido: MDFeTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o MDF-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -808,6 +890,9 @@ async def emitir_mdfe(
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=mdfe_autorizacao.validar_proc,
+        cota=cota,
+        idem=idem,
+        simulado=simulado,
     )
 
 

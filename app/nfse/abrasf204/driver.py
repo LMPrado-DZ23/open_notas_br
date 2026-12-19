@@ -188,6 +188,11 @@ class _Esperado:
             if self.prestador is not None and nfse.prestador != self.prestador:
                 return f"NFS-e {nfse.numero} de outro prestador ({nfse.prestador})"
         for nfse in retorno.nfses:
+            if nfse.cancelamento_de is not None:
+                numero, documento = nfse.cancelamento_de
+                if (int(numero), documento) != (int(nfse.numero), nfse.prestador):
+                    return f"NFS-e {nfse.numero} com o cancelamento da NFS-e {numero} ({documento})"
+        for nfse in retorno.nfses:
             if self.consulente is not None and self.consulente not in (
                 nfse.tomador,
                 nfse.intermediario,

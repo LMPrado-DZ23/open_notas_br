@@ -252,17 +252,14 @@ class TestNfceGerar:
         assert _grupo(resposta.json()["xml"], NS_NFE) is None
 
 
-@pytest.mark.parametrize("modelo", ["cte", "cteos", "mdfe"])
-async def test_contrato_v2_dos_transportes_continua_sem_motor(
-    cliente, tenant_pronto, modelo
-) -> None:
-    """O v2 não emite CT-e, CT-e OS nem MDF-e (catálogo `app.contrato_v2.modelos`): não há onde o grupo ir."""
-    from tests.contrato_v2_comum import cabecalho, pedido
+@pytest.mark.parametrize("modelo", ["cte", "cteos", "cte-simplificado", "mdfe"])
+async def test_contrato_v2_dos_transportes_leva_o_grupo(cliente, tenant_pronto, modelo) -> None:
+    """O v2 emite pelo mesmo fluxo da v1: o `infRespTec` do tenant vai no documento autorizado."""
+    from tests.contrato_v2_transportes_comum import autorizado
 
     cab = tenant_pronto["cabecalho"]
     await _configurar(cliente, cab)
-    corpo = pedido()
-    resposta = await cliente.post(
-        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(cab, corpo)
-    )
-    assert resposta.status_code == 501 and resposta.json()["codigo"] == "MODELO_SEM_MOTOR"
+    doc = await autorizado(cliente, tenant_pronto, modelo, ambiente="simulacao")
+    xml = await cliente.get(f"/v2/{modelo}/documentos/{doc['referencia']}/xml", headers=cab)
+    grupo = next(etree.fromstring(xml.content).iter("{*}infRespTec"), None)
+    assert grupo is not None and grupo.findtext("{*}CNPJ") == DADOS["cnpj"]

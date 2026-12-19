@@ -42,7 +42,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1 import transportes_idempotencia as idempotencia
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
@@ -57,6 +58,7 @@ from app.api.v1.transportes_eventos import (
     GTVIn,
     registrar_prestacao,
 )
+from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -68,10 +70,10 @@ from app.api.v1.transportes_transmissao import (
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
-from app.cte import evento_prestacao
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -150,7 +152,20 @@ async def gerar_cteos_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE_OS,
+        rota="POST /v1/transportes/cte-os",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
@@ -171,18 +186,19 @@ async def gerar_cteos_assinado(
         # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.CTE_OS,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.CTE_OS,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # Só gera localmente: sem transmissão não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(
@@ -202,7 +218,33 @@ async def emitir_cteos(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE_OS,
+        rota="POST /v1/transportes/cte-os/emitir",
+        corpo=pedido,
+    )
+    return await transmitir_cteos(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cteos(
+    pedido: CTeOSTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e OS com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -224,6 +266,9 @@ async def emitir_cteos(
         interpretar=cteos_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=cteos_autorizacao.validar_proc,
+        cota=cota,
+        idem=idem,
+        simulado=simulado,
     )
 
 
@@ -288,7 +333,7 @@ async def cancelar_cteos(
 ) -> EventoCTeOSOut:
     return await _registrar_evento(
         chave=chave,
-        pedido=evento_servico.Cancelamento(justificativa=pedido.justificativa),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
         tenant=tenant,
         db=db,
@@ -310,14 +355,7 @@ async def carta_correcao_cteos(
 ) -> EventoCTeOSOut:
     return await _registrar_evento(
         chave=chave,
-        pedido=evento_servico.CartaCorrecao(
-            correcoes=tuple(
-                evento_cte.Correcao(
-                    grupo=item.grupo, campo=item.campo, valor=item.valor, item=item.item
-                )
-                for item in pedido.correcoes
-            )
-        ),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
         tenant=tenant,
         db=db,
@@ -343,7 +381,7 @@ async def gtv_cteos(
         tenant=tenant,
         transporte=transporte,
         chave=chave,
-        pedido=evento_prestacao.gtv(tuple(item.dominio() for item in pedido.guias)),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
     )
     return EventoCTeOSOut(**asdict(resultado))

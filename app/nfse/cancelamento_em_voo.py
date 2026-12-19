@@ -1,72 +1,29 @@
-"""Cancelamento de NFS-e "em voo": o pedido vai ao banco antes da rede (nacional e municipal ABRASF).
+"""Cancelamento de NFS-e "em voo" (nacional e municipal ABRASF): a série `cancelamento` de `app/nfse/evento_em_voo.py`.
 
-O mesmo desenho da emissão (`app/nfse/tentativa.py`), sem coluna nova:
-
-- **antes da rede**, com a fatura travada, o evento `cancelamento_iniciado` guarda o pedido assinado; o commit confirma e
-  solta as travas. Se o processo cair depois de o autorizador aceitar, sobra o registro de que havia um pedido fora;
-- **enquanto ele vale** (`RESERVA`), outro pedido recebe `IDEMPOTENCIA_EM_ANDAMENTO`, e nada é enviado;
-- **sem desfecho conhecido** (vencido, ou encerrado em dúvida), o pedido seguinte pergunta ao autorizador antes de
-  enviar, e só manda de novo se ele mostrar que a nota não está cancelada;
-- **depois da rede**, a fatura é relida com trava. O `id` do evento é a identidade do dono: só ele grava falha. A prova do
-  cancelamento é gravada sempre, menos quando a fatura já consta cancelada.
+O pedido vai ao banco antes da rede; o segundo espera; o que ficou sem desfecho é consultado antes de qualquer reenvio. A
+prova do cancelamento é gravada sempre, menos quando a fatura já consta cancelada.
 """
 
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import Invoice, InvoiceEvent
+from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
-from app.nfse.errors import TipoErroFiscal
-from app.nfse.tentativa import RESERVA
+from app.nfse import evento_em_voo
+from app.nfse.adapter import RespostaEvento
+from app.nfse.evento_em_voo import EmVoo, Passos
 
 INICIADO = "cancelamento_iniciado"
 FALHOU = "cancelamento_falhou"
 REGISTRADO = "cancelamento"
-
-
-@dataclass(frozen=True, slots=True)
-class EmVoo:
-    """O pedido gravado por esta requisição."""
-
-    evento_id: uuid.UUID
-    #: Houve um pedido anterior sem desfecho conhecido: a nota já pode estar cancelada lá fora.
-    consultar_antes: bool
-
-
-async def _ultimo(sessao: AsyncSession, invoice_id: uuid.UUID) -> tuple[InvoiceEvent, bool] | None:
-    """O último passo do cancelamento da fatura e se ele está dentro da reserva, pelo relógio do banco."""
-    linha = (
-        await sessao.execute(
-            select(InvoiceEvent, InvoiceEvent.created_at > func.now() - RESERVA)
-            .where(
-                InvoiceEvent.invoice_id == invoice_id,
-                InvoiceEvent.tipo.in_((INICIADO, FALHOU, REGISTRADO)),
-            )
-            .order_by(InvoiceEvent.created_at.desc(), InvoiceEvent.id)
-            .limit(1)
-        )
-    ).first()
-    return None if linha is None else (linha[0], bool(linha[1]))
-
-
-async def _travar(sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID) -> Invoice:
-    fatura: Invoice = (
-        await sessao.scalars(
-            select(Invoice)
-            .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).one()
-    return fatura
+PASSOS = Passos(INICIADO, FALHOU, REGISTRADO, "o cancelamento", cancela=True)
 
 
 async def iniciar(
@@ -78,66 +35,58 @@ async def iniciar(
     xml: bytes,
 ) -> EmVoo | None:
     """Grava o pedido em voo e **confirma**. `None`: outra requisição cancelou a nota enquanto esta se preparava."""
-    invoice = await _travar(sessao, tenant, invoice.id)
-    if invoice.status is StatusFatura.CANCELADA:
-        return None
-    ultimo = await _ultimo(sessao, invoice.id)
-    consultar_antes = False
-    if ultimo is not None:
-        anterior, recente = ultimo
-        if anterior.tipo == INICIADO and recente:
-            raise ErroDeCliente(
-                CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-                detalhe=(
-                    "o cancelamento desta nota já foi enviado por outra requisição e a resposta ainda não chegou; nada "
-                    "foi reenviado. Repita o pedido em alguns minutos para ver o desfecho"
-                ),
-            )
-        consultar_antes = anterior.tipo == INICIADO or (
-            anterior.tipo == FALHOU
-            and (anterior.resposta or {}).get("tipo") == TipoErroFiscal.AMBIGUO.value
-        )
-    evento = InvoiceEvent(
-        tenant_id=tenant.id,
-        invoice_id=invoice.id,
-        tipo=INICIADO,
-        sequencia=1,
-        status="enviando",
-        mensagem="pedido de cancelamento gravado antes do envio",
-        requisicao=requisicao,
-        xml_evento=xml.decode("utf-8"),
-        created_at=func.clock_timestamp(),
+    return await evento_em_voo.iniciar(
+        sessao, tenant, invoice, passos=PASSOS, requisicao=requisicao, xml=xml
     )
-    sessao.add(evento)
-    await sessao.commit()
-    return EmVoo(evento_id=evento.id, consultar_antes=consultar_antes)
 
 
 async def depois_da_rede(
     sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID, em_voo: EmVoo
 ) -> tuple[Invoice, bool]:
     """A fatura relida com trava e se o pedido desta requisição ainda é o último."""
-    invoice = await _travar(sessao, tenant, invoice_id)
-    ultimo = await _ultimo(sessao, invoice_id)
-    return invoice, ultimo is not None and ultimo[0].id == em_voo.evento_id
+    return await evento_em_voo.depois_da_rede(sessao, tenant, invoice_id, em_voo, passos=PASSOS)
 
 
 def concluido_por_outra() -> ErroDeCliente:
-    return ErroDeCliente(
-        CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-        detalhe=(
-            "outra requisição retomou o cancelamento desta nota enquanto esta aguardava o autorizador; repita o pedido "
-            "para ver o desfecho"
-        ),
+    return evento_em_voo.concluido_por_outra(PASSOS)
+
+
+def gravar_cancelamento(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    documento: FiscalDocument,
+    *,
+    requisicao: dict[str, Any],
+    resposta: RespostaEvento,
+) -> InvoiceEvent:
+    """A nota nacional cancelada, com a prova na trilha. Com a fatura travada; quem chama confirma a transação."""
+    invoice.status = StatusFatura.CANCELADA
+    invoice.erro = None
+    documento.cancelado_em = datetime.now(UTC)
+    linha = InvoiceEvent(
+        tenant_id=invoice.tenant_id,
+        invoice_id=invoice.id,
+        fiscal_document_id=documento.id,
+        tipo=REGISTRADO,
+        sequencia=1,
+        status="registrado",
+        mensagem=f"cMotivo {requisicao.get('c_motivo')}: {requisicao.get('x_motivo')}"[:500],
+        xml_evento=evento_em_voo.texto_do_xml(resposta.evento_xml),
+        requisicao=requisicao,
+        resposta={"data_processamento": resposta.data_processamento},
     )
+    sessao.add(linha)
+    return linha
 
 
 __all__ = [
     "FALHOU",
     "INICIADO",
+    "PASSOS",
     "REGISTRADO",
     "EmVoo",
     "concluido_por_outra",
     "depois_da_rede",
+    "gravar_cancelamento",
     "iniciar",
 ]
