@@ -35,6 +35,7 @@ from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.vendas import CORPO_DO_MODELO, MODELO_DA_ACAO, VendaIn, decidir
 from app.core import auditoria
+from app.core.auditoria_cadeia import resumo_do_chamador
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -253,7 +254,7 @@ async def _auditar(db: AsyncSession, tenant: Tenant, registro: Venda, acao: str)
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=registro.estado,
     )
 
@@ -300,7 +301,7 @@ async def _disparar(
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=f"{modelo}:{gatilho}:r{posicao}",
         detalhe={"modelo": modelo},
     )
