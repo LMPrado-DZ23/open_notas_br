@@ -392,6 +392,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
+| `TRILHA_INDISPONIVEL` | 503 | não deu para registrar o uso do certificado; nada foi assinado nem enviado — `retryable: true` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra implementada (teto, sublimite excedido na 6ª faixa, 6ª faixa e ISS acima do teto a partir de 2027, fator R, sublimite estadual, ST, monofásico); `motivo` e `fonte_faltante` no corpo. Até 2026 o ISS acima de 5% e a 6ª faixa com sublimite não excedido (`sublimite_excedido: false`) são calculados (Resolução CGSN 140/2018, art. 21, III) |
 | `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |

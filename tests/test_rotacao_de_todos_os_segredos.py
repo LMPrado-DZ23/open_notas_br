@@ -248,6 +248,31 @@ async def test_verificacao_le_o_banco_e_nao_a_memoria(sessao_db) -> None:
         await rotacao.verificar(sessao_db, nova=NOVA)
 
 
+async def test_quem_travou_a_linha_para_gravar_termina_antes_sem_impasse(sessao_db) -> None:
+    """`SELECT ... FOR UPDATE` e depois `UPDATE`, como a gravação do CSC e a renovação do frete."""
+    tenant_id = (await _tenant(sessao_db)).id
+    linha_id = (await _gravar_csc(sessao_db, tenant_id, ANTIGA)).id
+    await sessao_db.commit()
+    renovado = Cofre(ANTIGA).selar(b"CSC-RENOVADO-0123", aad=csc.aad(tenant_id, "GO", "2"))
+    fabrica = obter_sessionmaker()
+    async with fabrica() as api, fabrica() as da_rotacao:
+        linha = (
+            await api.scalars(
+                select(CredencialNfce).where(CredencialNfce.id == linha_id).with_for_update()
+            )
+        ).one()
+        tarefa = asyncio.create_task(_rotacionar(da_rotacao))
+        await _esperar_trava(sessao_db)
+        linha.csc_selado = renovado
+        async with asyncio.timeout(20):
+            await api.commit()
+            resultado = await tarefa
+    assert resultado.por_tabela["credenciais_nfce"] == 1
+    gravada = await sessao_db.get(CredencialNfce, linha_id, populate_existing=True)
+    aberto = Cofre(NOVA).abrir(gravada.csc_selado, aad=csc.aad(tenant_id, "GO", "2"))
+    assert aberto == b"CSC-RENOVADO-0123"
+
+
 async def test_leitura_nao_espera_a_rotacao(sessao_db) -> None:
     tenant = await _tenant(sessao_db)
     await _gravar_csc(sessao_db, tenant.id, ANTIGA)

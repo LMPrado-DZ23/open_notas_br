@@ -42,6 +42,7 @@ from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
     FALHAS_DO_A1,
+    RPS_SEM_USO,
     _ambiente,
     _ambiguo,
     _nota_do_rps,
@@ -254,7 +255,13 @@ async def substituir(
         # bloquearia outra substituição da mesma nota.
         nova = await _reler(sessao, nova)
         if nova.status is StatusFatura.PROCESSANDO:
-            await _registrar_evento(sessao, nova, "erro_local", mensagem=str(exc))
+            await _registrar_evento(
+                sessao,
+                nova,
+                "erro_local",
+                mensagem=f"{exc}; {RPS_SEM_USO}",
+                requisicao=referencia.como_dict(),
+            )
             nova.status = StatusFatura.ERRO
             nova.erro = str(exc)
         await sessao.commit()

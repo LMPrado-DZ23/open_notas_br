@@ -1805,3 +1805,47 @@ pessoal deles usa a eliminação da ADR 0041.
 que a reserva vence e a consulta responde 217, o mesmo pedido transmite o **XML gravado**, com a mesma chave: se o primeiro
 envio tiver chegado, o autorizador recusa a duplicidade e a consulta traz a prova. Um 217 recebido com a reserva em vigor
 não libera nada.
+
+## 2026-12-19 — Trilha à parte com pool próprio, proxy por URL e número de RPS sem uso
+
+**A trilha à parte tem um pool só dela** (`app/db/trilha.py`, `DB_TRILHA_POOL_SIZE`, 5). Toda transmissão grava o uso do
+A1 em transação própria com a da requisição aberta. No mesmo pool, com todas as conexões na mão de quem esperava pela
+segunda, ninguém andava até os 30 s do `pool_timeout`.
+
+- **Não troca um limite por outro**: a espera tem um sentido só. A requisição espera pela trilha, e a trilha não pede
+  conexão às requisições; cada gravação segura a dela por um `INSERT` e o `COMMIT`, então a fila anda. O que ela pode
+  esperar de uma requisição é a cabeça da cadeia de auditoria, com teto de 5 s (`lock_timeout`), igual ao do pool.
+- **O teto que existe está à vista**: 35 conexões por processo no padrão, contra 30 antes. Uma conexão avulsa por
+  gravação (`NullPool`) não teria fila, mas somaria até 30 ao processo e o limite viraria o `max_connections`.
+- **Sem conseguir gravar**: `503 TRILHA_INDISPONIVEL`, `retryable`, antes de entregar o certificado: nada é transmitido sem
+  registro. Quando o que se registra é uma falha de abertura, o erro original segue e o log
+  `certificado_uso_nao_registrado` fica no lugar da linha.
+
+**Proxy de saída decidido por URL.** A fixação do endereço (webhook e LCR) só cai quando o `httpx` mandaria aquela URL por
+proxy. A conta usa as funções internas dele (`get_environment_proxies`, `URLPattern`): uma cópia da regra envelheceria. Um
+teste compara com o cliente instalado. O `httpx` também lê o registro do Windows, pela mesma `getproxies`.
+
+**Rotação da chave-mestra em `EXCLUSIVE`.** `SHARE ROW EXCLUSIVE` deixava passar o `SELECT ... FOR UPDATE`: quem travava a
+linha para gravar depois entrava em impasse com a re-selagem. A leitura comum continua.
+
+**Número de RPS de envio que não saiu fica sem uso.** Vale para a emissão unitária, a substituição e o lote. O manual ABRASF
+2.04 (seção 4, p. 7) pede numeração "sequencial crescente"; a tabela oficial de erros recusa o RPS repetido (E10) e não
+tem erro para o que falta. Devolver o número só daria certo sem outra reserva no meio, e deixaria o mesmo número em dois RPS
+assinados e gravados. O evento `erro_local` traz o RPS e diz que o número não será reutilizado: é onde está a justificativa
+da lacuna, se o município a pedir.
+
+**`chave_fora_da_ordem`** na conferência da trilha: o elo confere com uma das chaves informadas, mas depois de outra mais
+nova. Continua reprovando, porque pode ser ordem errada ou assinatura com a chave velha. Elo adulterado sai com o motivo da
+adulteração, mesmo com a ordem errada.
+
+## 2026-12-19 — Teto no `signxml`: a 5.5.1 não assina com SHA-1
+
+- **O que aconteceu.** A 5.5.1 saiu em 2026-12-19, entre a primeira e a última etapa do CI do main (run 50517483984). As
+  oito partes da suíte instalaram a 5.5.0 e passaram; o job final instalou a 5.5.1 e falhou ao coletar os testes.
+- **Causa.** A 5.5.1 recusa SHA-1 ao assinar (`_check_signing_algorithms`), sem a liberação por subclasse que a
+  `check_deprecated_methods` dava. RSA-SHA1 é o algoritmo fixado no leiaute de NF-e, NFC-e, CT-e, MDF-e e ABRASF 2.04: não
+  é escolha do motor. A faixa era `>=3.2`, e uma instalação nova deixaria de assinar qualquer um deles.
+- **Decisão.** Faixa `>=3.2,<5.5.1` nos extras `app` e `assinatura`, com teste (`tests/test_dependencia_da_assinatura.py`).
+- **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
+  política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
+  uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.

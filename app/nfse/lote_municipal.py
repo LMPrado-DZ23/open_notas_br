@@ -59,6 +59,7 @@ from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
     FALHAS_DO_A1,
+    RPS_SEM_USO,
     _nota_do_rps,
     _persistir,
     _Referencia,
@@ -292,9 +293,15 @@ async def _encerrar_sem_envio(sessao: AsyncSession, lote: NfseLoteMunicipal, men
     if lote.status is StatusLoteMunicipal.ENVIANDO:
         lote.status = StatusLoteMunicipal.REJEITADO
         lote.mensagem = f"nada foi enviado ao município: {mensagem}"
-        for fatura in await _faturas(sessao, lote):
+        for item, fatura in zip(lote.itens, await _faturas(sessao, lote), strict=True):
             if fatura.status is StatusFatura.PROCESSANDO:
-                await _registrar_evento(sessao, fatura, "erro_local", mensagem=mensagem)
+                await _registrar_evento(
+                    sessao,
+                    fatura,
+                    "erro_local",
+                    mensagem=f"{mensagem}; {RPS_SEM_USO}",
+                    requisicao=_referencia(lote, item).como_dict(),
+                )
                 fatura.status = StatusFatura.ERRO
                 fatura.erro = mensagem
     await sessao.commit()

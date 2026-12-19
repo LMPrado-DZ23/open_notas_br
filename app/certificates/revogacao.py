@@ -105,7 +105,7 @@ async def _baixar(pedido: Pedido, transporte_httpx: httpx.AsyncBaseTransport | N
         httpx.AsyncClient(
             timeout=pedido.timeout_s,
             follow_redirects=False,
-            transport=transporte_httpx or destino.transporte_de_saida(),
+            transport=transporte_httpx or destino.transporte_de_saida(pedido.url),
         ) as cliente,
         cliente.stream("GET", pedido.url) as resposta,
     ):
