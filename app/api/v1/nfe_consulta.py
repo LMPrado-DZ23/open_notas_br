@@ -38,7 +38,7 @@ from app.db.session import get_session
 from app.nfe import reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
-from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from notasbr.chave import modelo_da_chave
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -193,6 +193,14 @@ async def _protegido(*, uf_circuito: str, chamada, transporte: TransporteSOAP) -
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. Só o código do Fault sai:
+        # o texto dele pode repetir o pedido (a chave consultada carrega o CPF do emitente pessoa física).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou a consulta com SOAP Fault; nada foi gravado",
+            motivo=f"SOAP Fault {exc.codigo or 'sem código'}",
         ) from exc
     except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(

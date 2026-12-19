@@ -25,7 +25,15 @@ class ErroTransporte(Exception):
 
 
 class ErroSefazDefinitivo(Exception):
-    """A SEFAZ respondeu e recusou (Fault ou cStat de rejeição). **Não retentar**."""
+    """A SEFAZ respondeu e recusou (Fault ou cStat de rejeição). **Não retentar**.
+
+    `codigo` é o código do SOAP Fault (`soap:Sender`, `soap:Receiver`...), sem o texto: quem não pode devolver o
+    texto do autorizador (ele pode repetir o que foi enviado, CPF da chave inclusive) devolve só o código.
+    """
+
+    def __init__(self, mensagem: str, *, codigo: str = "") -> None:
+        super().__init__(mensagem)
+        self.codigo = codigo
 
 
 class TransporteSOAP(Protocol):
@@ -179,7 +187,8 @@ class ClienteSefaz:
         falha = extrair_falha(bruto)
         if falha is not None:
             raise ErroSefazDefinitivo(
-                f"SOAP Fault {falha.get('code', '')}: {falha.get('reason', '')}".strip()
+                f"SOAP Fault {falha.get('code', '')}: {falha.get('reason', '')}".strip(),
+                codigo=falha.get("code", "") or "",
             )
 
         try:

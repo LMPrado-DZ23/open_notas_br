@@ -1506,6 +1506,22 @@ consultava o recibo em laço, coisa que o motor não faz. Teste que só prova m�
   cota (a emissão é síncrona e o recibo é consultado pela rota, um pedido por vez); "elemento não é retorno da SEFAZ" e
   `ler` preservando o XML (o leitor em uso recebe a `RespostaSefaz` já desenvelopada, com o bruto em `xml`); a
   `Situacao` `lote_processado`/`indefinida`, que só existia no módulo apagado.
-- **Achado, não corrigido aqui**: `POST /v1/nfe/recibos/{recibo}` não trata `ErroSefazDefinitivo` (SOAP Fault). O
-  `autorizacao.py` apagado o convertia em erro; a rota em uso deixa a exceção subir. Fica para o lote de NF-e.
+- **Achado, corrigido no mesmo lote** (seção abaixo): `POST /v1/nfe/recibos/{recibo}` não tratava o SOAP Fault.
 - `docs/auditoria_inicial.md` continua citando os dois arquivos: é registro histórico de 26/11 e não muda.
+
+## 2026-12-18 — SOAP Fault na consulta de recibo e de situação da NF-e é recusa do autorizador
+
+`POST /v1/nfe/recibos/{recibo}` e `GET /v1/nfe/{chave}/situacao` passam pela mesma chamada protegida
+(`_protegido`, em `app/api/v1/nfe_consulta.py`), que tratava circuito aberto e falha de transporte mas não o
+`ErroSefazDefinitivo`: o SOAP Fault da SEFAZ subia como exceção e a rota respondia 500.
+
+- Fault vira `502 AUTORIZADOR_RECUSOU` (`retryable=false`), como no status da SVC, na consulta dos transportes e na
+  emissão. Não é repetido (uma chamada só) e nada é gravado no documento: a exceção sai antes da leitura do retorno.
+- A resposta leva só o código do Fault (`motivo` "SOAP Fault soap:Sender"); o texto do autorizador fica de fora,
+  porque pode repetir o pedido, e a chave consultada carrega o CPF do emitente pessoa física (série 910-969).
+  `ErroSefazDefinitivo` ganhou o atributo `codigo` para isso; a mensagem da exceção não mudou.
+- Falha transitória (HTTP 5xx, tempo esgotado, conexão) continua `504 AUTORIZADOR_INACESSIVEL`, com
+  `retryable=true`.
+- Testes pela rota em `tests/test_nfe_recibo.py` (Fault com CPF no texto e 5xx) e `tests/test_nfe_consulta.py`
+  (Fault na situação); cinco mutantes do tratamento, cinco mortos.
+
