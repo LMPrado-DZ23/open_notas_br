@@ -33,7 +33,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 DESTINO = RAIZ / "docs" / "ONB-TESTES.md"
 ID = re.compile(r"\bONB-(\d{3})\b")
-NOME = re.compile(r"(?i)(?:^|_)onb_(\d{3})(?:_|$)")
+NOME = re.compile(r"(?i)(?<![a-z0-9])onb_(\d{3})(?![0-9])")
 
 ATENDIDO = "atendido"
 PARCIAL = "parcial"
@@ -52,24 +52,12 @@ ESTADOS: dict[str, tuple[str, str]] = {
         PARCIAL,
         "`/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501",
     ),
-    "010": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam); era atendido: NF-e e NFC-e",
-    ),
-    "011": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam); era atendido: NF-e e NFC-e",
-    ),
-    "012": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam); era atendido: NF-e e NFC-e",
-    ),
+    "010": (ATENDIDO, "NF-e e NFC-e"),
+    "011": (ATENDIDO, "NF-e e NFC-e"),
+    "012": (ATENDIDO, "NF-e e NFC-e"),
     "013": (ATENDIDO, "NF-e e NFC-e"),
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
-    "015": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam); era atendido: NF-e e NFC-e",
-    ),
+    "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
     "021": (ATENDIDO, "NF-e e NFC-e"),
     "022": (ATENDIDO, "NF-e e NFC-e"),
@@ -90,7 +78,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "071": (ATENDIDO, ""),
     "072": (
         PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
+        "o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe",
     ),
     "073": (PARCIAL, "o CSC nunca é usado; não há RNTRC no cofre"),
     "074": (ATENDIDO, ""),
@@ -108,10 +96,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "105": (FALTA, "CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado"),
     "106": (EXTERNO, "D2"),
     "110": (PARCIAL, ""),
-    "111": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
-    ),
+    "111": (ATENDIDO, "NFC-e"),
     "112": (FALTA, "contingência da NFC-e pelo `/v2`"),
     "113": (FALTA, "emitente CPF"),
     "114": (FALTA, "data da NT na Capability API"),
@@ -136,27 +121,18 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "191": (PARCIAL, "eventos do Fisco 2401xx"),
     "200": (EM_CONSTRUCAO, "NFAg"),
     "201": (EM_CONSTRUCAO, "NFGás"),
-    "210": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
-    ),
+    "210": (ATENDIDO, "só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm"),
     "220": (
         PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam); era atendido: sem a NFS-e tomada",
+        "`modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao`",
     ),
-    "221": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
-    ),
+    "221": (ATENDIDO, "NF-e"),
     "222": (
         PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
+        "o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro",
     ),
     "223": (PARCIAL, "sem a NFS-e tomada pelo ADN"),
-    "224": (
-        PARCIAL,
-        "sem teste coletável que cite o id no código (só docstring ou comentário citavam)",
-    ),
+    "224": (ATENDIDO, "NF-e"),
 }
 
 

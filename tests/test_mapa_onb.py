@@ -38,6 +38,15 @@ def _citacoes_de(tmp_path, monkeypatch, fonte: str) -> dict[str, list[str]]:
     return onb.citacoes(pasta)
 
 
+def test_varios_ids_no_nome_do_teste(tmp_path, monkeypatch) -> None:
+    fonte = "def test_onb_010_onb_011_onb_012_x():\n    assert 1\n\n\ndef test_algo_conhecimento_013():\n    assert 1\n"
+    assert _citacoes_de(tmp_path, monkeypatch, fonte) == {
+        "010": ["tests/test_a.py::test_onb_010_onb_011_onb_012_x"],
+        "011": ["tests/test_a.py::test_onb_010_onb_011_onb_012_x"],
+        "012": ["tests/test_a.py::test_onb_010_onb_011_onb_012_x"],
+    }
+
+
 def test_conta_o_id_no_nome_e_no_literal_do_teste(tmp_path, monkeypatch) -> None:
     fonte = (
         "class TestX:\n    def test_onb_002_um(self):\n        assert 1\n\n\n"
