@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from app.nfse import regime
 from app.nfse.regime import Regime
+from app.tenants import schemas
+from pydantic import ValidationError
 
 HOJE = date(2026, 12, 19)
 MEI = {"inicio": "2024-03-01", "fim": "2025-06-30", "simples_nacional": False, "optante_mei": True}
@@ -75,3 +77,62 @@ def test_mei_anterior_e_optante_do_simples_mesmo_sem_a_marca() -> None:
     """O MEI é do Simples: o período que só marca `optante_mei` compara igual ao `opSimpNac` 2 do pedido."""
     achado = regime.conhecido(config(regimes_anteriores=[MEI]), date(2025, 1, 1), HOJE)
     assert achado == Regime.de_op_simp_nac("2")
+
+
+def _periodo(inicio: str, fim: str) -> dict[str, Any]:
+    return {"inicio": inicio, "fim": fim, "simples_nacional": False}
+
+
+@pytest.mark.parametrize(
+    ("campos", "motivo"),
+    [
+        ({"regime_inicio": "2026-12-19"}, None),
+        ({"regime_inicio": "2026-12-20"}, "data futura"),
+        ({"regimes_anteriores": [_periodo("2025-01-01", "2025-01-01")]}, None),
+        ({"regimes_anteriores": [_periodo("2025-01-02", "2025-01-01")]}, "antes do início"),
+        (
+            {
+                "regimes_anteriores": [
+                    _periodo("2025-07-01", "2025-12-31"),
+                    _periodo("2025-01-01", "2025-06-30"),
+                ]
+            },
+            None,
+        ),
+        (
+            {
+                "regimes_anteriores": [
+                    _periodo("2025-06-30", "2025-12-31"),
+                    _periodo("2025-01-01", "2025-06-30"),
+                ]
+            },
+            "sobrepostos",
+        ),
+        (
+            {
+                "regime_inicio": "2026-01-01",
+                "regimes_anteriores": [_periodo("2025-01-01", "2025-12-31")],
+            },
+            None,
+        ),
+        (
+            {
+                "regime_inicio": "2026-01-01",
+                "regimes_anteriores": [_periodo("2025-01-01", "2026-01-01")],
+            },
+            "antes do regime atual",
+        ),
+        ({"regimes_anteriores": [_periodo("2025-01-01", "2026-12-18")]}, None),
+        ({"regimes_anteriores": [_periodo("2025-01-01", "2026-12-19")]}, "antes do regime atual"),
+    ],
+)
+def test_vigencias_declaradas_no_cadastro(
+    monkeypatch: pytest.MonkeyPatch, campos: dict[str, Any], motivo: str | None
+) -> None:
+    monkeypatch.setattr(schemas, "hoje_em_brasilia", lambda: HOJE)
+    corpo = {"municipio_ibge": "3550308", "uf": "SP", "simples_nacional": True, **campos}
+    if motivo is None:
+        assert schemas.TenantFiscalConfigIn.model_validate(corpo).simples_nacional is True
+    else:
+        with pytest.raises(ValidationError, match=motivo):
+            schemas.TenantFiscalConfigIn.model_validate(corpo)

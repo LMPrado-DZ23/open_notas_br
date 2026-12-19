@@ -12,6 +12,8 @@ Duas famílias:
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,9 +165,17 @@ async def definir_config_fiscal(
         if campo not in dados.model_fields_set:
             del payload[campo]
     config = await service.definir_config_fiscal(db, tenant.id, payload)
-    await db.commit()
     await db.refresh(config)
-    return TenantFiscalConfigOut.model_validate(config)
+    try:
+        # As vigências omitidas são as gravadas: só aqui se vê se combinam com as do pedido.
+        saida = TenantFiscalConfigOut.model_validate(config)
+    except ValidationError as exc:
+        await db.rollback()
+        raise RequestValidationError(
+            [{**e, "loc": ("body", *e["loc"])} for e in exc.errors()]
+        ) from exc
+    await db.commit()
+    return saida
 
 
 @router.get(

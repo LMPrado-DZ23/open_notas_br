@@ -49,7 +49,10 @@ def test_migration_0079_preserva_o_cadastro_e_recusa_perder_vigencia_declarada()
         timeout=120,
     )
     assert preparar.returncode == 0, preparar.stderr
-    assert (subida := _alembic("upgrade", _anterior())).returncode == 0, subida.stderr
+    # O banco pode vir vazio ou já no topo: sobe e volta à anterior, em que o dado existente é gravado.
+    assert (subida := _alembic("upgrade", "head")).returncode == 0, subida.stderr
+    _rodar(_consultar("delete from tenants"))
+    assert (descida := _alembic("downgrade", _anterior())).returncode == 0, descida.stderr
     assert not NOVAS & _colunas()
     tenant, config = uuid.uuid4(), uuid.uuid4()
     _rodar(
@@ -84,3 +87,4 @@ def test_migration_0079_preserva_o_cadastro_e_recusa_perder_vigencia_declarada()
     (linha,) = _rodar(_consultar("select * from tenant_fiscal_configs where id = $1", config))
     assert linha["proximo_numero_dps"] == 42
     assert (de_novo := _alembic("upgrade", "head")).returncode == 0, de_novo.stderr
+    _rodar(_consultar("delete from tenants"))
