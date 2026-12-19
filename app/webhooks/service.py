@@ -4,8 +4,9 @@ Regras que o código garante:
 
 - **A entrega é um registro persistido**, não um `POST` no meio da requisição. Se
   o processo morrer, a entrega continua pendente e é retomada.
-- **Backoff exponencial** com teto: 10 s, 30 s, 2 min, 10 min, 30 min. Retentar
-  agressivo em endpoint fora do ar queima cota e vira ruído.
+- **Espera crescente por até 72 h** (ONB-060) em 5xx, 408, 429 e falha de rede: 30 s, 2 min, 10 min, 30 min, 1 h,
+  2 h, 4 h, 8 h, 12 h, 18 h e o que falta para 72 h da primeira tentativa. A espera está no registro
+  (`proxima_tentativa`), nunca no worker, e um destino fora do ar custa no máximo um timeout por rodada.
 - **Limite de tentativas.** Depois do limite a entrega fica `FALHOU` com o último
   erro — não desaparece, para o operador poder reprocessar.
 - **2xx é sucesso**; qualquer outro status é falha, inclusive 3xx (o cliente HTTP
@@ -27,7 +28,7 @@ import logging
 import re
 import socket
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
@@ -52,10 +53,25 @@ from app.webhooks.segredo import Titular
 
 logger = logging.getLogger(__name__)
 
-#: Intervalos de retentativa, em segundos. Índice = tentativa já feita.
-BACKOFF_SEGUNDOS: tuple[int, ...] = (10, 30, 120, 600, 1800)
+#: Intervalos de retentativa, em segundos. Índice = tentativa já feita. Da primeira tentativa (índice 1) à última são
+#: 72 h exatas (ONB-060).
+BACKOFF_SEGUNDOS: tuple[int, ...] = (
+    10,
+    30,
+    120,
+    600,
+    1800,
+    3600,
+    7200,
+    14400,
+    28800,
+    43200,
+    64800,
+    94650,
+)
 MAX_TENTATIVAS = len(BACKOFF_SEGUNDOS)
 TIMEOUT_ENTREGA_SEGUNDOS = 10.0
+FALHA_DE_REDE = "falha de rede"
 #: Quanto tempo um aviso em mãos fica fora da fila. Bem maior que uma entrega: só vence se o worker caiu no meio.
 RESERVA_DE_ENTREGA = timedelta(minutes=5)
 
@@ -707,8 +723,8 @@ async def entregar(
             entrega.proxima_tentativa = None
         else:
             if _recusa_permanente(resposta.status_code):
-                # 4xx (exceto 408/429) recusa o **pedido**, não está fora do ar: repetir cinco vezes
-                # com backoff de até 30 min não muda a resposta e só atrasa a DLQ (§86).
+                # 4xx (exceto 408/429) recusa o **pedido**, não está fora do ar: repetir por 72 h não muda a
+                # resposta e só atrasa a DLQ (§86).
                 _marcar_falha_definitiva(
                     entrega, f"HTTP {resposta.status_code} (recusa permanente, não retentada)"
                 )
@@ -718,7 +734,7 @@ async def entregar(
         # Passou na validação e o cliente HTTP não a aceita (porta que não é número, por exemplo): repetir não muda.
         _marcar_falha_definitiva(entrega, "URL de webhook malformada")
     except httpx.HTTPError as exc:
-        _registrar_falha(entrega, f"falha de rede: {type(exc).__name__}")
+        _registrar_falha(entrega, f"{FALHA_DE_REDE}: {type(exc).__name__}")
     finally:
         if proprio:
             await http.aclose()
@@ -832,9 +848,15 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
 
 
 async def pendentes_para_entrega(
-    sessao: AsyncSession, *, limite: int = 50, agora: datetime | None = None
+    sessao: AsyncSession,
+    *,
+    limite: int = 50,
+    agora: datetime | None = None,
+    exceto: Collection[str] = (),
 ) -> list[WebhookDelivery]:
-    """Entregas vencidas, prontas para nova tentativa, travadas (`SKIP LOCKED`) até o commit de quem chamou."""
+    """Entregas vencidas, prontas para nova tentativa, travadas (`SKIP LOCKED`) até o commit de quem chamou.
+
+    `exceto`: destinos que já não responderam nesta rodada."""
     momento = agora or _agora()
     resultado = await sessao.execute(
         select(WebhookDelivery)
@@ -842,6 +864,7 @@ async def pendentes_para_entrega(
             WebhookDelivery.status == StatusWebhook.PENDENTE,
             WebhookDelivery.proxima_tentativa.is_not(None),
             WebhookDelivery.proxima_tentativa <= momento,
+            WebhookDelivery.url_destino.not_in(exceto),
         )
         .order_by(WebhookDelivery.proxima_tentativa)
         .limit(limite)
@@ -858,10 +881,14 @@ async def processar_pendentes(
     Com mais de um worker, o cron de cada um lia as mesmas linhas enquanto o outro ainda as entregava, e o integrador
     recebia o mesmo aviso duas vezes. Cada aviso é reservado antes da rede: `proxima_tentativa` vai para depois de
     `RESERVA_DE_ENTREGA` e o commit solta a trava. Se o worker cair no meio, o aviso volta à fila sozinho.
+
+    Destino que não respondeu (falha de rede) sai desta rodada: os outros avisos dele ficam para a próxima, e a fila de
+    um endpoint fora do ar não segura a dos outros.
     """
     contagem = {"entregues": 0, "pendentes": 0, "falhas": 0}
+    sem_resposta: set[str] = set()
     for _ in range(limite):
-        vencidas = await pendentes_para_entrega(sessao, limite=1)
+        vencidas = await pendentes_para_entrega(sessao, limite=1, exceto=sem_resposta)
         if not vencidas:
             break
         entrega = vencidas[0]
@@ -882,4 +909,6 @@ async def processar_pendentes(
             contagem["falhas"] += 1
         else:
             contagem["pendentes"] += 1
+        if (entrega.ultimo_erro or "").startswith(FALHA_DE_REDE):
+            sem_resposta.add(entrega.url_destino)
     return contagem
