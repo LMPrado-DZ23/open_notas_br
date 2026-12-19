@@ -100,7 +100,7 @@ _SCRIPT_REFERENCIA = (
 def _parametros_de_cabecalho(
     operacao: dict[str, Any], openapi: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Os `parameters` `in: header` da operação (e do caminho), com `$ref` resolvido."""
+    """Os `parameters` `in: header` da operação, com `$ref` resolvido (os do caminho já vêm mesclados em `construir`)."""
     componentes = (openapi.get("components") or {}).get("parameters") or {}
     achados: list[dict[str, Any]] = []
     for parametro in operacao.get("parameters") or []:
@@ -109,6 +109,24 @@ def _parametros_de_cabecalho(
         if parametro.get("in") == "header":
             achados.append(parametro)
     return achados
+
+
+def _com_parametros_do_caminho(
+    operacao: dict[str, Any], do_caminho: list[dict[str, Any]], openapi: dict[str, Any]
+) -> dict[str, Any]:
+    """A operação com os `parameters` do caminho: cada par (`name`, `in`) vale uma vez, e o da operação prevalece."""
+    componentes = (openapi.get("components") or {}).get("parameters") or {}
+
+    def resolvido(parametro: dict[str, Any]) -> dict[str, Any]:
+        if "$ref" in parametro:
+            return componentes.get(parametro["$ref"].rsplit("/", 1)[-1], {})
+        return parametro
+
+    mesclados: dict[tuple[Any, Any], dict[str, Any]] = {}
+    for parametro in [*do_caminho, *(operacao.get("parameters") or [])]:
+        concreto = resolvido(parametro)
+        mesclados[(concreto.get("name"), concreto.get("in"))] = concreto
+    return {**operacao, "parameters": list(mesclados.values())}
 
 
 def _limites(schema: dict[str, Any]) -> tuple[int, int | None]:
@@ -258,7 +276,15 @@ def construir(openapi: dict[str, Any]) -> dict[str, Any]:
             etiquetas = operacao.get("tags") or ["outros"]
             pasta = etiquetas[0]
             pastas.setdefault(pasta, []).append(
-                _requisicao(metodo, caminho, operacao, openapi, variaveis_extras)
+                _requisicao(
+                    metodo,
+                    caminho,
+                    _com_parametros_do_caminho(
+                        operacao, operacoes.get("parameters") or [], openapi
+                    ),
+                    openapi,
+                    variaveis_extras,
+                )
             )
 
     return {
