@@ -30,7 +30,8 @@ _worker_sessionmaker: async_sessionmaker[AsyncSession] | None = None
 #: Engine da trilha à parte (`app/db/trilha.py`), com pool próprio: quem grava nela já segura uma conexão do outro.
 _trilha_engine: AsyncEngine | None = None
 _trilha_sessionmaker: async_sessionmaker[AsyncSession] | None = None
-#: Tetos da trilha, em ms: cada gravação é um `INSERT`; a espera pela cabeça da cadeia e pelo pool não passa disto.
+#: Tetos da trilha, em ms: cada gravação é um `INSERT`; a espera pela cabeça da cadeia, pelo pool e por conexão nova não passa
+#: disto.
 ESPERA_DA_TRILHA_MS = 5_000
 
 
@@ -131,11 +132,13 @@ def obter_sessionmaker_trilha() -> async_sessionmaker[AsyncSession]:
             hide_parameters=True,
             pool_recycle=conf.db_pool_recycle_s,
             connect_args={
+                # Abrir conexão nova também tem teto: o padrão do asyncpg é 60 s, e o do pool só conta a fila.
+                "timeout": ESPERA_DA_TRILHA_MS / 1000,
                 "server_settings": {
                     "statement_timeout": str(2 * ESPERA_DA_TRILHA_MS),
                     "lock_timeout": str(ESPERA_DA_TRILHA_MS),
                     "idle_in_transaction_session_timeout": str(conf.db_idle_tx_timeout_ms),
-                }
+                },
             },
         )
         rastreamento.instrumentar_banco(_trilha_engine)

@@ -6,7 +6,7 @@ Aqui a espera tem um sentido só: requisição espera pela trilha, e a trilha nu
 gravação segura a conexão por um `INSERT` e o `COMMIT`, então a fila deste pool sempre anda.
 
 A única coisa que uma gravação daqui pode esperar de uma requisição é a cabeça da cadeia de auditoria (`encadear`). Essa
-espera tem teto (`lock_timeout`), e a do pool também: no pior caso a gravação falha em segundos, não trava.
+espera tem teto (`lock_timeout`), e a do pool e a de abrir conexão também: no pior caso a gravação falha em segundos, não trava.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-import asyncpg
+import asyncpg  # type: ignore[import-untyped]
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 

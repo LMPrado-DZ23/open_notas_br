@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import socket
 import time
 from collections.abc import AsyncIterator
 
@@ -40,11 +41,28 @@ async def _contar(modelo) -> int:
         return int(await outra.scalar(select(func.count()).select_from(modelo)) or 0)
 
 
+async def _abrir_as_conexoes() -> None:
+    """Os dois pools já conectados: o teste mede a fila, não o tempo de abrir conexão numa máquina carregada."""
+    for fabrica, quantas in (
+        (banco.obter_sessionmaker(), POOL),
+        (banco.obter_sessionmaker_trilha(), Settings().db_trilha_pool_size),
+    ):
+        juntas = asyncio.Barrier(quantas)
+
+        async def abrir(fabrica=fabrica, juntas=juntas) -> None:
+            async with fabrica() as sessao:
+                await sessao.execute(text("SELECT 1"))
+                await juntas.wait()
+
+        await asyncio.gather(*(abrir() for _ in range(quantas)))
+
+
 @pytest.mark.parametrize("caso", ["transmissao", "falha", "auditoria"])
 async def test_pool_cheio_de_requisicoes_que_gravam_a_parte(sessao_db, pool_pequeno, caso) -> None:
     async with banco.obter_sessionmaker()() as preparo:
         envelope = b"envelope-invalido" if caso == "falha" else None
         registro = await _registro(preparo, pfx_selado=envelope)
+    await _abrir_as_conexoes()
     juntas = asyncio.Barrier(POOL)
 
     async def requisicao() -> None:
@@ -103,6 +121,16 @@ async def test_quem_segura_a_cadeia_nao_trava_com_a_fila_da_trilha(sessao_db, mo
 
 
 @pytest.fixture
+def conferencia_boa(monkeypatch) -> None:
+    """A conferência da revogação não tem o que auditar: só o uso vai à trilha."""
+
+    async def nada(*_: object, **__: object) -> None:
+        return None
+
+    monkeypatch.setattr(certificados, "_registrar_conferencia", nada)
+
+
+@pytest.fixture
 async def trilha_fora(sessao_db) -> AsyncIterator[None]:
     """Só o banco da trilha fora do ar."""
     motor = banco.criar_engine(
@@ -114,9 +142,12 @@ async def trilha_fora(sessao_db) -> AsyncIterator[None]:
     await banco.dispose_engine()
 
 
+@pytest.mark.parametrize("boa", [True, False], ids=["uso", "revogacao"])
 async def test_sem_trilha_o_certificado_nao_sai_para_a_transmissao(
-    sessao_db, trilha_fora, caplog
+    sessao_db, trilha_fora, caplog, request, boa: bool
 ) -> None:
+    if boa:
+        request.getfixturevalue("conferencia_boa")
     registro = await _registro(sessao_db)
     with caplog.at_level(logging.ERROR), pytest.raises(ErroDeCliente) as erro:
         await certificado_para_conexao(sessao_db, registro.tenant_id)
@@ -135,15 +166,27 @@ async def test_sem_trilha_a_falha_de_abertura_continua_sendo_o_erro(
     assert log.certificado_id == str(registro.id)
 
 
+async def test_banco_que_nao_responde_a_conexao_tem_teto(
+    sessao_db, conferencia_boa, monkeypatch
+) -> None:
+    """O servidor aceita o TCP e cala: sem teto próprio, o `asyncpg` esperaria 60 s."""
+    registro = await _registro(sessao_db)
+    calado = socket.create_server(("127.0.0.1", 0))
+    porta = calado.getsockname()[1]
+    conf = Settings(database_url=f"postgresql+asyncpg://x:x@127.0.0.1:{porta}/nada")
+    monkeypatch.setattr(banco, "ESPERA_DA_TRILHA_MS", 500)
+    monkeypatch.setattr(banco, "get_settings", lambda: conf)
+    banco._trilha_engine = banco._trilha_sessionmaker = None
+    with calado, pytest.raises(ErroDeCliente) as erro:
+        async with asyncio.timeout(LIMITE_S):
+            await certificado_para_conexao(sessao_db, registro.tenant_id)
+    assert erro.value.codigo is CodigoErro.TRILHA_INDISPONIVEL
+
+
 async def test_assinatura_nao_depende_da_trilha_fora_da_conferencia(
-    sessao_db, trilha_fora, monkeypatch
+    sessao_db, trilha_fora, conferencia_boa
 ) -> None:
     """O uso com sucesso na assinatura vai na transação da operação, sem segunda conexão."""
-
-    async def nada(*_: object, **__: object) -> None:
-        return None
-
-    monkeypatch.setattr(certificados, "_registrar_conferencia", nada)
     registro = await _registro(sessao_db)
     await certificados.abrir_para_uso(sessao_db, registro, operacao="assinatura")
     await sessao_db.commit()
