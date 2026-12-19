@@ -471,6 +471,30 @@ class TestRecusaLocal:
         assert resposta.status_code == 422
         assert resposta.json()["codigo"] == "NFSE_CINDOP_INVALIDO"
 
+    async def test_ptottribsn_fora_do_xsd_recusa_antes_do_certificado(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        """A substituta da ME/EPP confere `p_tot_trib_sn` (`TSDec2V2`) como a emissão: antes do certificado."""
+        await configurar(cliente, tenant, simples_nacional=True)
+        original = await _original(cliente, tenant)
+        await sessao_db.execute(
+            update(TenantFiscalConfig)
+            .where(TenantFiscalConfig.tenant_id == uuid.UUID(tenant["id"]))
+            .values(extra={"p_tot_trib_sn": "150"})
+        )
+        await sessao_db.commit()
+
+        async def sem_certificado(*_a, **_k):
+            raise AssertionError("o percentual é conferido antes de abrir o certificado")
+
+        monkeypatch.setattr(substituicao.certificados, "ativo", sem_certificado)
+
+        resposta = await _substituir(cliente, tenant, original)
+
+        assert resposta.status_code == 422
+        assert "p_tot_trib_sn" in resposta.text
+        assert "150" not in resposta.text
+
     async def test_procuracao_ausente(self, cliente, sessao_db, tenant, sefin) -> None:
         original = await _original(cliente, tenant)
         await sessao_db.execute(

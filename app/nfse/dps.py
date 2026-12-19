@@ -1068,8 +1068,13 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
         _sub(municipal, "pAliq", aliquota)
 
     total = _sub(grupo, "totTrib")
-    if entrada.prestador.op_simp_nac == "1":
-        # Não optante do Simples: pTotTribSN e indTotTrib são proibidos.
+    op_simp_nac = entrada.prestador.op_simp_nac
+    if op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
+        _sub(total, "pTotTribSN", formatar_decimal(_decimal(trib.p_tot_trib_sn)))
+    elif op_simp_nac in ("1", "3"):
+        # Não optante: E0713 (aba "RN DPS_NFS-e 1.02", linha 603) proíbe indTotTrib e pTotTribSN. ME/EPP sem
+        # pTotTribSN: E0712 (linha 602) diz que "indTotTrib nunca poderá ser informado" — sobram vTotTrib e pTotTrib
+        # (`TCTribTotal` é xs:choice obrigatório). Os dois seguem o mesmo grupo de percentuais por esfera.
         percentuais = _sub(total, "pTotTrib")
         _sub(
             percentuais,
@@ -1086,10 +1091,8 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
             "pTotTribMun",
             formatar_decimal(_decimal(trib.p_tot_trib_mun) or Decimal(0)) or "0.00",
         )
-    elif entrada.prestador.op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
-        _sub(total, "pTotTribSN", formatar_decimal(_decimal(trib.p_tot_trib_sn)))
     else:
-        # MEI não pode informar pTotTribSN; ME/EPP sem percentual usa indTotTrib.
+        # Só o MEI chega aqui: ele não pode informar pTotTribSN (E0710) e pode optar por não informar valor.
         _sub(total, "indTotTrib", "0")
 
 

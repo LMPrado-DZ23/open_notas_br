@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -127,6 +127,19 @@ class IndicadorOperacaoRecusado(ErroDeEmissao):
         self.situacao = situacao
         self.c_ind_op = c_ind_op
         self.data = data
+
+
+class RegraDpsRecusada(ErroDeEmissao):
+    """A configuração fiscal levaria a DPS a uma recusa certa; nada foi aberto, numerado nem enviado.
+
+    Carrega `regra` (o código do Anexo I ou o tipo do XSD violado) e `campo` (a chave da configuração a corrigir),
+    nunca o valor recusado.
+    """
+
+    def __init__(self, motivo: str, *, regra: str, campo: str) -> None:
+        super().__init__(motivo)
+        self.regra = regra
+        self.campo = campo
 
 
 class RepresentacaoNaoAutorizada(ErroDeEmissao):
@@ -356,6 +369,39 @@ def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> No
     raise IndicadorOperacaoRecusado(motivo, situacao=situacao.value, c_ind_op=c_ind_op, data=quando)
 
 
+#: Teto exclusivo de `pTotTribSN` (`TSDec2V2`: até 2 dígitos inteiros e 2 casas, ou seja, de 0 a 99,99).
+_TETO_P_TOT_TRIB_SN = Decimal(100)
+
+
+def _p_tot_trib_sn(config: TenantFiscalConfig) -> Decimal | None:
+    """`pTotTribSN` de `extra["p_tot_trib_sn"]` (ME/EPP), `None` sem a chave; valor fora do `TSDec2V2` é recusado.
+
+    O percentual é o da alíquota nominal da faixa do Simples (FAQ NFS-e v1.5, assunto 20.5). Sem ele a ME/EPP sai com
+    `pTotTrib` (E0712: `indTotTrib` nunca); com valor que o XSD recusaria, a recusa é local e não ecoa o valor.
+    """
+    bruto = (config.extra or {}).get("p_tot_trib_sn")
+    if bruto in (None, ""):
+        return None
+    try:
+        valor = Decimal(str(bruto))
+    except InvalidOperation:
+        valor = None
+    if valor is None or not valor.is_finite() or not 0 <= valor < _TETO_P_TOT_TRIB_SN:
+        raise RegraDpsRecusada(
+            "o percentual aproximado da alíquota do Simples Nacional (pTotTribSN, `TSDec2V2` do XSD) vai de 0 a "
+            "99,99; corrija `p_tot_trib_sn` em tenant_fiscal_configs.extra",
+            regra="TSDec2V2",
+            campo="p_tot_trib_sn",
+        )
+    return valor
+
+
+def _conferir_tot_trib(config: TenantFiscalConfig) -> None:
+    """Confere `p_tot_trib_sn` da ME/EPP antes do certificado e do número: valor fora do XSD não vira DPS."""
+    if config.simples_nacional and not config.optante_mei:
+        _p_tot_trib_sn(config)
+
+
 def _montar_entrada(
     *,
     invoice: Invoice,
@@ -435,6 +481,8 @@ def _montar_entrada(
             # pode informar alíquota — quem calcula é o município. Informar a
             # alíquota nesse caso é recusa certa.
             p_aliq=(None if op_simp_nac == "1" else _aliquota_em_percentual(config.aliquota_iss)),
+            # E0712/E0710/E0713: só a ME/EPP leva pTotTribSN; o gerador escolhe o grupo de `totTrib` pelo regime.
+            p_tot_trib_sn=_p_tot_trib_sn(config) if op_simp_nac == "3" else None,
         ),
         ibscbs=ibscbs,
         ver_aplic=VER_APLIC_PADRAO,
@@ -545,6 +593,8 @@ async def emitir(
                 extra={"invoice_id": str(invoice.id), "situacao": exc.situacao},
             )
             raise
+        # `p_tot_trib_sn` fora do XSD seria rejeição certa: recusa antes do certificado e do número.
+        _conferir_tot_trib(config)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:

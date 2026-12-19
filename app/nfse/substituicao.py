@@ -73,6 +73,7 @@ from app.nfse.servico import (
     RepresentacaoNaoAutorizada,
     RotaNaoPermitida,
     _conferir_indicador_operacao,
+    _conferir_tot_trib,
     _config_do_tenant,
     _data_da_emissao,
     _decidir_procuracao,
@@ -437,6 +438,8 @@ async def substituir(
             "aceita (TSChaveNFSe)"
         )
     _conferir_indicador_operacao(config, agora.date())
+    # `p_tot_trib_sn` da ME/EPP conferido antes do certificado, como na emissão.
+    _conferir_tot_trib(config)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
