@@ -105,6 +105,15 @@ Cobre certificados A1 (`pfx_selado` + `senha_selada`), segredo de webhook do ten
 municipais (usuário/senha/token) e tokens do Melhor Envio. Se qualquer envelope não abrir com a
 chave antiga informada, **nada é gravado** — significa que a chave não é a que selou aquele dado.
 
+A trilha de auditoria não é reassinada: os elos antigos continuam com a chave anterior. Rode
+`python -m scripts.verificar_auditoria` antes da rotação e guarde o `ultimo_hash`; depois dela, confira com as chaves que
+já valeram, da mais antiga à mais recente, só naquela execução (nunca no ambiente do serviço):
+
+```bash
+MASTER_ENCRYPTION_KEY=<atual> MASTER_ENCRYPTION_KEYS_ANTERIORES=<antiga>[,<seguinte>] \
+python -m scripts.verificar_auditoria
+```
+
 **Antes de 2026-11-26 não havia re-selagem**: quem já operava com a versão anterior precisava
 reenviar A1 e regravar segredos à mão. Esse caminho continua válido como último recurso.
 - Em produção, `master_key()` **recusa subir** sem a variável; em teste/desenvolvimento usa chave

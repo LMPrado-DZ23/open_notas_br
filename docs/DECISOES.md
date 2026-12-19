@@ -1569,3 +1569,32 @@ repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
 - Testes: `tests/test_fault_sem_texto.py` (o texto só é lido em `app/nfe/soap.py`; todo `except ErroSefazDefinitivo`
   usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
   NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.
+
+## 2026-12-19 — Achados médios do motor comum: o que mudou e o que ficou como está
+
+**Trilha do certificado (M156, M483).** A falha ao abrir o A1 (envelope ilegível, vencido, cadeia recusada) é gravada em
+`certificado_usos` em transação própria: na da requisição, o rollback da resposta de erro a desfazia. O uso com sucesso
+na assinatura continua na transação da operação. `registrar_a_parte` confere se a transação de quem chama já segura a
+cabeça da cadeia (pela trava de tabela em `pg_locks`); se segura, o evento entra nela, porque a segunda conexão esperaria
+por quem espera por ela, e o PostgreSQL não vê esse impasse. Nesse caso o evento cai junto se a operação desfizer; o
+aviso `certificado_revogacao_indeterminada` no log fica de todo modo.
+
+**Rotação da chave-mestra e a trilha (M176).** O cálculo do HMAC não mudou. `auditoria_cadeia.verificar` aceita as chaves
+anteriores, da mais antiga à mais recente, e cada uma só vale até o primeiro elo da seguinte. Quem as informa é o script
+`verificar_auditoria`, por `MASTER_ENCRYPTION_KEYS_ANTERIORES`. A rota `GET /v1/admin/auditoria/integridade` conhece só a
+chave atual e, depois de uma rotação, continua respondendo `chave_diferente`: pôr a chave aposentada no ambiente do
+serviço desfaria a rotação.
+
+**DNS rebinding (M170).** Webhook e LCR conectam no endereço que acabaram de validar (`transporte_de_saida`), com o nome
+do destino no `Host` e no SNI. Com proxy de saída no ambiente, quem resolve e conecta é o proxy, e o endereço não é
+fixado.
+
+**Decidido não corrigir:**
+
+- **M175, tipos que a forma canônica não distingue** (`"1"` e `1` no `detalhe`). `auditoria.registrar` grava todo valor do
+  `detalhe` como texto, e a colisão só existe entre um texto e o valor cujo JSON é esse mesmo texto: a troca não muda o
+  que a trilha diz. Corrigir pede uma versão 2 da forma canônica e manter as duas para sempre.
+- **M068, `CHECK` em `integra_contador_operacoes.situacao` e `ambiente`.** Só o serviço escreve as colunas, com valores
+  fixos no código, e `ambiente` é `Literal` no contrato. A migration seria só para isso.
+- **M083, `consulta_municipal` importa `_ambiente` e `_cpf_cnpj` de `emissao_municipal`.** Sem efeito em execução, e é o
+  que os módulos de `app/nfse` fazem entre si; renomear mexeria em arquivos de três lotes abertos.
