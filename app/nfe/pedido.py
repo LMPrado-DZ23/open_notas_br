@@ -101,7 +101,7 @@ class DestinatarioIn(_Endereco):
     )
 
 
-class PisCofinsIn(Estrito):
+class PisCofinsDoItemIn(Estrito):
     """PIS ou COFINS do item (grupos Q e S): nada é presumido."""
 
     cst: str = Field(pattern=r"^(01|02|0[4-9]|49|[5-9][0-9])$", description="CST (menos 03)")
@@ -109,7 +109,7 @@ class PisCofinsIn(Estrito):
     valor: Annotated[Decimal, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
-    def _conforme_o_grupo(self) -> PisCofinsIn:
+    def _conforme_o_grupo(self) -> PisCofinsDoItemIn:
         tributado = self.cst not in CST_NAO_TRIBUTADO
         if (self.aliquota is not None, self.valor is not None) != (tributado, tributado):
             raise ValueError(
@@ -136,8 +136,8 @@ class ItemIn(Estrito):
     )
     aliquota_icms: Annotated[Decimal, Field(ge=0, le=100), Antes(Decimal("0"))]
     valor_icms: Annotated[Decimal, Field(ge=0), Antes(Decimal("0"))]
-    pis: Annotated[PisCofinsIn, Antes()]
-    cofins: Annotated[PisCofinsIn, Antes()]
+    pis: Annotated[PisCofinsDoItemIn, Antes()]
+    cofins: Annotated[PisCofinsDoItemIn, Antes()]
 
     @field_validator("desconto")
     @classmethod

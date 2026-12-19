@@ -903,7 +903,7 @@ async def pedir_evento_nfse_v2(
         await db.flush()
         await _gravar_estado(db, tenant, registro)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
-    elif evento.estado == "situacao_incerta":
+    else:
         await _gravar_estado(db, tenant, registro)
     await _auditar(
         db,

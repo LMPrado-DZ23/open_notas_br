@@ -101,6 +101,7 @@ def test_desconto_maior_que_o_produto():
     corpo["total"]["vNF_cents"] = (
         0  # o esquema não aceita total negativo; o desconto é o que se testa
     )
+    corpo["pag"]["detPag"][0]["vPag_cents"] = 0
     erro = _recusa(corpo)
     assert erro.codigo == CodigoErro.REGRA_LEIAUTE
     assert erro.extras["detalhes"][0]["tag"] == "vDesc"

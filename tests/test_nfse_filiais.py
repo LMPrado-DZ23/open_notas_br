@@ -9,9 +9,13 @@ import uuid
 from typing import Any
 
 import pytest
+from app.contrato_v2.prova import prestador_da_dps
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse.adapter import _chave_simulada
+from app.nfse.constants import VersaoLeiaute
+from app.nfse.leiaute import perfil
 from app.nfse.servico import ConfiguracaoFiscalAmbigua, _config_do_tenant
 from lxml import etree
 from sqlalchemy import select, update
@@ -215,3 +219,49 @@ async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
     assert str(config.id) == da_matriz["id"]
     with pytest.raises(ConfiguracaoFiscalAmbigua, match="mais de um prestador"):
         await _config_do_tenant(sessao_db, tenant_id, homologacao, preferir_cnpj=DE_FORA)
+
+
+@pytest.mark.parametrize(
+    ("dps", "esperado"),
+    [
+        (None, ""),
+        ("<DPS/>", ""),
+        (f"<DPS><infDPS><prest><CNPJ>{FILIAL}</CNPJ></prest></infDPS></DPS>", FILIAL),
+        ("<DPS><infDPS><prest><CPF>11144477735</CPF></prest></infDPS></DPS>", "11144477735"),
+        ("<DPS><infDPS><prest/></infDPS></DPS>", ""),
+    ],
+)
+def test_onb_031_prestador_lido_da_dps(dps, esperado) -> None:
+    assert prestador_da_dps(dps) == esperado
+
+
+def test_chave_do_duble_leva_o_prestador_e_respeita_o_xsd() -> None:
+    padrao = perfil(VersaoLeiaute.V1_01)
+    for inscricao, na_chave in ((FILIAL, True), ("12ABC34501DE35", False)):
+        chave = _chave_simulada(f"DPS52087072{inscricao}00001{1:015d}")
+        assert padrao.chave_valida(chave)
+        assert (chave[9:23] == inscricao) is na_chave
+    assert padrao.chave_valida(_chave_simulada(None))
+
+
+@pytest.mark.parametrize("versao", ["v1", "v2"])
+async def test_tomador_com_documento_e_sem_nome_e_recusado(
+    versao,
+    cliente,
+    pronto,  # noqa: F811 - fixture
+    sefin,  # noqa: F811 - fixture
+) -> None:
+    """O nome do tomador era preenchido com "Consumidor não identificado" sem que o emissor o declarasse."""
+    tomador = {"tomador_documento": "11144477735"}
+    if versao == "v2":
+        corpo = nfse_v2.pedido(**tomador)
+        del corpo["tomador_nome"]
+        resposta = await nfse_v2.emitir(cliente, pronto, corpo)
+    else:
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={"valor": "10.00", "descricao": "Corte", **tomador},
+            headers={**nfse_v2.cabecalho(pronto), "Idempotency-Key": uuid.uuid4().hex},
+        )
+    assert resposta.status_code == 422 and "sem nome" in resposta.text, resposta.text
+    assert sefin.chamadas["emitir"] == 0

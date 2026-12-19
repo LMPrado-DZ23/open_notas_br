@@ -535,3 +535,26 @@ class TestMunicipio:
             cliente, cab, modelo="nfse", ambiente="simulacao", municipio=GOIANIA
         )
         assert _situacao(simulacao, "ambiente") == "falta" and simulacao["pronto"] is False
+
+
+async def test_onb_071_preflight_da_nfse_usa_a_configuracao_da_filial(cliente, sessao_db) -> None:
+    """Duas filiais no município: a série é a do CNPJ conferido; sem uma dele, a que não diz o prestador."""
+    dados = await tenant_com_escopo(cliente)
+    cab = dados["cabecalho"]
+    await _empresa(sessao_db, dados["tenant"]["id"])
+    filial, terceira = "11222333000262", "11222333000343"
+    for prestador, proximo in ((None, 7), (CNPJ, 20), (filial, 30)):
+        sessao_db.add(
+            TenantFiscalConfig(
+                tenant_id=uuid.UUID(dados["tenant"]["id"]),
+                municipio_ibge=GOIANIA,
+                cnpj_prestador=prestador,
+                proximo_numero_dps=proximo,
+            )
+        )
+        await sessao_db.commit()
+    for cnpj, proximo in ((CNPJ, 20), (filial, 30), (terceira, 7)):
+        saida = await _preflight(
+            cliente, cab, modelo="nfse", ambiente="homologacao", municipio=GOIANIA, cnpj=cnpj
+        )
+        assert f"próximo número {proximo}" in _itens(saida)["serie"]["detalhe"]

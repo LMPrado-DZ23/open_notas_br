@@ -33,7 +33,7 @@ from scripts import backup_restore as br
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tests import suporte
-from tests.operacao_comum import cancelar_nfe, emitir_nfe
+from tests.operacao_comum import CNPJ_SINTETICO, cancelar_nfe, emitir_nfe
 
 
 def _url_do_banco(nome: str) -> str:
@@ -151,7 +151,10 @@ class TestIdaEVoltaComDadosDoMotor:
             sessoes = async_sessionmaker(engine_restaurado, expire_on_commit=False)
             async with sessoes() as sessao, sessao.begin():
                 tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
-                assert await reservar(sessao, tenant_id, serie=1, modelo=55) == 5
+                proximo = await reservar(
+                    sessao, tenant_id, emitente=CNPJ_SINTETICO, ambiente="2", serie=1, modelo=55
+                )
+                assert proximo == 5
         finally:
             await dispose_engine()
             reset_engine()

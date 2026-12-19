@@ -1063,9 +1063,12 @@ async def _falha_do_evento(
     referencia: str,
 ) -> ErroDeCliente:
     """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
-    if falha.codigo in (CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO):
-        # SOAP Fault (não recebido) ou sequência ocupada por evento de outra origem: este pedido não foi registrado, e
-        # a mesma `idempotencia` pode ir de novo.
+    if (
+        falha.codigo in (CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO)
+        or falha.extras.get("pode_ter_sido_processada") is False
+    ):
+        # SOAP Fault (não recebido), circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este
+        # pedido não foi registrado, e a mesma `idempotencia` pode ir de novo.
         evento = await evento_gravado(db, registro_id, pedido.idempotencia)
         if evento is not None and evento.estado == "situacao_incerta":
             await db.delete(evento)

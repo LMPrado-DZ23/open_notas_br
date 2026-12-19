@@ -14,13 +14,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from app.api.v2.documentos import decidir_cancelamentos
 from app.bpe.simulador import SefazSimuladaBPe
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.core import resiliencia
-from app.db.models.contrato_v2 import EventoV2
-from app.db.models.invoice import NfeEvento
+from app.core.circuit import CircuitoAberto
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
+from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.dce.simulador import SefazSimuladaDCe
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
@@ -221,6 +224,44 @@ async def test_onb_030_o_documento_ja_esta_pendente_com_o_pedido_na_rede(
         rede.espera.set()
     assert (await envio).json()["estado"] == "registrado"
     assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_circuito_aberto_nao_deixa_pedido_nem_pendencia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Nada saiu: o documento segue autorizado, e a mesma `idempotencia` pode ir de novo."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def circuito_aberto() -> None:
+        raise CircuitoAberto(30.0)
+
+    rede.durante = circuito_aberto
+    barrado = await documento.pedir()
+    assert barrado.status_code == 504, barrado.text
+    assert barrado.json()["pode_ter_sido_processada"] is False
+    rede.durante = None
+    assert await documento.estado() == "autorizado"
+    assert (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json() == []
+    assert (await documento.pedir()).json()["estado"] == "registrado"
+
+
+async def test_onb_030_cancelado_sem_a_prova_do_evento_nao_registra_o_pedido(
+    cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O estado do documento, sozinho, não é prova do evento: sem o `procEvento`, o pedido continua sem desfecho."""
+    documento = _Documento(cliente, tenant_pronto, "nfcom")
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    registro = await sessao_db.scalar(select(DocumentoV2))
+    fiscal = await sessao_db.get(FiscalDocument, registro.fiscal_document_id)
+    tenant = await sessao_db.get(Tenant, registro.tenant_id)
+    registro.estado = "cancelado"
+    await decidir_cancelamentos(sessao_db, tenant, registro, fiscal, ausente=False)
+    assert registro.estado == "cancelado"
+    assert (await sessao_db.scalar(select(EventoV2.estado))) == "situacao_incerta"
 
 
 @pytest.mark.parametrize("falha", ["queda", "fault"])

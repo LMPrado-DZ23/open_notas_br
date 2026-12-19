@@ -405,6 +405,7 @@ async def enviar_e_ler(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(

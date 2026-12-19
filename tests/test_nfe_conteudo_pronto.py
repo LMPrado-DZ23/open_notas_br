@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal as D
 
@@ -214,3 +215,10 @@ def test_dados_do_destinatario_estrangeiro_e_sem_endereco():
     so_cpf = Destinatario("11144477735", "", "", "", "", "", "", "", "", ind_ie_dest="9")
     assert "enderDest" not in dados_destinatario(so_cpf)
     assert dados_destinatario(so_cpf)["indIEDest"] == "9"
+
+
+def test_conteudo_com_numero_de_itens_diferente_da_nota_e_recusado():
+    conteudo = _conteudo()
+    dobrado = replace(conteudo, det=[*conteudo.det, *conteudo.det])
+    with pytest.raises(ErroDeNFe, match=r"2 item\(ns\) para 1 itens"):
+        gerar_nfe(_nota(dobrado))
