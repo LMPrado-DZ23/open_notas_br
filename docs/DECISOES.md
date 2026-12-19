@@ -1701,13 +1701,8 @@ citadas são as da planilha.
   o emitente da DPS for MEI (opSimpNac = 2) na data de competência da NFS-e; ou 2) [...] ME/EPP [...] a partir de
   01/11/2026". A FAQ v1.5, assunto 5.7, confirma. `app/nfse/roteamento.py` agora manda o MEI para o nacional, com o
   parâmetro municipal confirmado ou não. A regra não traz data de corte para o MEI.
-- **Limite**: a E0039 olha o regime "na data de competência", e o cadastro do tenant só guarda o regime atual
-  (`optante_mei`, `simples_nacional`), sem histórico. Em nota retroativa a uma troca de regime, a rota e o `opSimpNac`
-  saem pelo regime de hoje; quem confere é a SEFIN (E0160).
-- **Pendência nomeada `REGIME-NA-COMPETENCIA`** (matriz, "NFS-e nacional x geração", e dívida técnica de
-  `docs/ROADMAP.md`): resolve-se com o regime por vigência no cadastro (início e fim de MEI, ME/EPP e não optante),
-  lido pela competência da nota. A competência pedida já vai ao `dCompet` (seção "A nota sai com a competência pedida"); o
-  que falta é o regime daquela data.
+- **Regime na competência**: a E0039 olha o regime "na data de competência". A pendência `REGIME-NA-COMPETENCIA` foi
+  fechada com o regime por vigência no cadastro (seção "NFS-e do `/v2` com o conteúdo fiscal no pedido").
 - **O que não mudou**: E0037, E0038 e E0016 (linhas 176, 177 e 165) conferem o **convênio** e só dispensam MEI e ME/EPP
   nos códigos 99.02.01, 99.03.01 a 99.03.05, 99.04.01 e 99.05.01 — não é dispensa geral do MEI. Convênio é cadastro do
   Sistema Nacional: a recusa vem da SEFIN, com mensagem oficial e orientação em `app/nfse/errors.py`. A frase da FAQ
@@ -1730,7 +1725,7 @@ citadas são as da planilha.
 | E0390 | 418 | item 12 e subitem 17.10 sem `atvEvento` |
 | E0304 | 371 | `cPaisPrestacao = BR`: o XSD aceita, a regra não; sem a recusa, contava como exportação |
 | E0529 | 525 | exportação (`tribISSQN = 3`) pelo prestador com prestação no Brasil, quando o ISSQN do serviço é devido no local da prestação, ou no do tomador com endereço no Brasil (cenários 6, 10, 34, 38, 66 e 80) |
-| E0590 | 532 | a mesma exportação nos outros seis cenários (2, 30, 58, 62, 72 e 76): exige `cPaisResult`, que a biblioteca não monta |
+| E0590 | 532 | a mesma exportação nos outros seis cenários (2, 30, 58, 62, 72 e 76) sem `cPaisResult` |
 | E0532 | 528 | serviço 99.XX.XX sem `tribISSQN = 4` |
 | E0850 | 606 | grupo IBS/CBS com competência anterior a 01/01/2026 |
 
@@ -1820,7 +1815,7 @@ prestação do serviço". ABRASF 2.04 (`nfse-v2-04-errata.xsd`): `Competencia` �
 | rota do MEI e da ME/EPP | competência (mês) | E0039, linha 178: "na data de competência"; o corte é 01/11/2026, primeiro dia do mês |
 | `cIndOp` (Anexo VII) | competência (era a emissão) | linhas 610 e 611: a calculadora é consultada com a "data de competência" |
 | grupo IBS/CBS | competência | E0850, linha 606; E0855, linha 608 |
-| alíquota do ISSQN, `opSimpNac` | cadastro atual | sem vigência no cadastro: `REGIME-NA-COMPETENCIA`; a SEFIN confere (E0160) |
+| alíquota do ISSQN, `opSimpNac` | competência | regime por vigência no cadastro; a SEFIN confere (E0160) |
 | versão do leiaute e endpoint | emissão | ADR 0017: depende de quando o serviço passou a receber o 1.02 |
 | tabela NBS e grupos da NT 009 | sem data | a NBS 2.0 versionada não tem vigência; a conferência prévia usa a mesma competência da DPS |
 | procuração | emissão | a DPS é assinada hoje: pela competência, uma procuração vencida "voltaria a valer" |
@@ -1971,3 +1966,69 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-19 — NFS-e do `/v2` com o conteúdo fiscal no pedido (ONB-010, 014, 120, 122, 123 e 124)
+
+Fontes: XSD `tiposComplexos_v1.02.xsd` e Anexo I v1.02 (aba "RN DPS_NFS-e 1.02"; as linhas citadas são as dela).
+
+**O corpo é o `infDPS`.** `emitente` é o grupo `prest` e `documento`, os outros filhos, com as tags do leiaute e
+`_cents`/`_ppm` (`app/contrato_v2/nfse.py`). Série, número, `verAplic`, `tpAmb` e `finNFSe` são do emissor. As alíquotas da
+DPS têm 2 casas: `_ppm` que não é múltiplo de 100 é recusado, nunca arredondado.
+
+**O que o pedido não traz não é completado.** Campo obrigatório do leiaute que falta é 422, com o nome dele. Campo opcional
+que falta não vai na DPS, mesmo que a configuração fiscal do tenant o tenha (alíquota, IBS/CBS, NBS, código municipal,
+inscrição municipal, regime especial). Da configuração saem a série, o número, o ambiente, a adesão do município e o CNPJ
+do prestador, que tem de ser o do pedido. Recusar quando a configuração tem um campo a mais foi descartado: o cliente que
+omite `pAliq` de propósito (ME/EPP sem retenção) não pode depender de apagar a alíquota usada na apuração.
+
+**Dois corpos, sem mistura.** O anterior, com os campos da v1 e os tributos da configuração, continua aceito, com o mesmo
+hash de idempotência, e está marcado `deprecated` no OpenAPI. Campo de um formato no outro é 422.
+
+**`emitente.xNome` e `emitente.end`** são aceitos e não vão na DPS: o leiaute os veda quando o emitente é o prestador
+(E0121, linha 225, e E0128, linha 229). Não são dado fiscal nem mudam a nota.
+
+**`totTrib`.** `pTotTribSN_ppm`, `pTotTrib`, `vTotTrib` e `indTotTrib` vêm do pedido. `indTotTrib` de ME/EPP e de não optante é
+recusado (E0712 e E0713), e não trocado. Sem `totTrib`, vale o comportamento já documentado (percentuais 0,00; MEI com
+`indTotTrib`): recusar é decisão do dono, ainda pendente.
+
+**Regras do conteúdo** (`app/nfse/regras_conteudo.py`, cada uma com a linha). Valem para toda DPS do prestador, inclusive a
+da v1, porque são recusa certa da SEFIN. Duas fontes em conflito, e a leitura usada:
+
+- E0724 (linha 591) exige `vRetCSLL` em todo `tpRetPisCofins` diferente de 0 e 2, mas o domínio do XSD descreve 4, 5 e 6 como
+  "CSLL não retido", e a E0701 não aceita `vRetCSLL` zero. Aqui só se exige em 3, 7, 8 e 9, onde as duas concordam; 1, 4, 5
+  e 6 sem `vRetCSLL` ficam com a SEFIN.
+- E0241 (linha 284) exige o tomador com documento e endereço nacional no serviço de incidência no tomador, sem ressalvar a
+  exportação, que a aba "EXPORTACAO_EMISSÃO_NFS-e" aceita com o tomador no exterior (cenários 58, 62 e 72). Aplicada só na
+  operação tributável.
+
+E0621/E0628 e E0625/E0631 (linhas 572 a 575) são pares com o convênio ativo e inativo e dizem o mesmo: são decididas aqui
+quando não há benefício municipal. Ficam com a SEFIN as que dependem do convênio (E0617, E0619, E0635 e E0640), da
+parametrização do município (retenção, tipo do benefício, regime especial admitido), da calculadora do IBS/CBS (E0239, E0243, E0859, E0860
+e E0919), dos cadastros e do valor que ela calcula (E0425 e a parte do ISSQN retido na E0428), e ainda CEP, códigos IBGE e
+moeda. E0433, E0434 e E0443 (99.03, produto pelo percentual de copropriedade) não dizem o arredondamento: também ficam.
+
+**Três defeitos da DPS montada pela configuração**, todos recusa certa, corrigidos junto:
+
+- `pAliq` ia para o MEI (E0600) e para ME/EPP que apura pelo Simples sem retenção (E0625/E0631). Agora só vai a quem apura
+  o ISSQN fora do Simples (`reg_ap_trib_sn` 2 ou 3).
+- `indDest` saía 1 ("outro destinatário") com o tomador identificado e sem `dest` (E0910, linha 304). Agora é 0, o próprio
+  tomador, como o XSD define.
+- `tp_oper` sem compra governamental fora de 17.12 e 10.05 é recusado (E0904).
+
+**Regime na competência.** `tenant_fiscal_configs` ganhou `regime_inicio` (desde quando vale o regime atual) e
+`regimes_anteriores` (período, Simples e MEI). Sem `regime_inicio`, o atual só é conhecido no **mês corrente**: a mensagem da
+E0160 fala "no mês de competência", e o passado é do tenant dizer. Data sem regime conhecido é 422 com a orientação, na
+emissão, no lote do CSV, nos parceiros e na substituição. Quando o regime muda num `PUT` sem `regime_inicio`, a data antiga é
+apagada: mantê-la faria o regime novo valer no passado. No corpo do `/v2`, o cliente declara `opSimpNac` da competência e a
+nota sai com ele; se o cadastro sabe outro regime para aquela data, é 422 (E0160). Na rota municipal, o RPS declara o
+Simples pela configuração: competência com regime diferente do atual é recusada até ele ler a vigência.
+
+**`apurado_pela_autoridade`** é lido de `infNFSe/valores` e `infNFSe/IBSCBS`, nunca da DPS. Valor fora do tipo do leiaute some
+do grupo, sem erro e sem mudar o estado.
+
+**Substituição.** `POST /v2/nfse-nacional/documentos/{referencia}/substituicao` cria outro documento, com referência própria,
+pelo serviço da v1: competência da substituída, E0059 a E0064, prazo, confirmação do prestador e substituta sem desfecho são
+os mesmos. Não é um evento porque quem registra o 105102 é a SEFIN; o XML dele, quando vem, sai pela rota de eventos da
+antiga. `substitui_referencia` continua sendo outra coisa: a tentativa nova depois de uma que terminou sem nota.
+
+**Versão do leiaute.** `leiaute.versao` é a da DPS enviada, gravada com a tentativa, inclusive na nota recusada ou incerta.

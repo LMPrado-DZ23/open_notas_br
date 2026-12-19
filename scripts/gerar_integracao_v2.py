@@ -87,22 +87,25 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
             corpo = (operacoes.get(metodo) or {}).get("requestBody")
             if not corpo:
                 continue
-            nome = _tipo(spec, corpo["content"]["application/json"]["schema"])
-            if nome in vistos:
-                continue
-            vistos.add(nome)
-            schema = esquemas[nome]
-            obrigatorios = set(schema.get("required", []))
-            linhas += [
-                "",
-                f"### `{nome}` — `{metodo.upper()} {caminho}`",
-                "",
-                "| Campo | Tipo | Obrigatório |",
-                "|---|---|---|",
-            ]
-            for campo, propriedade in schema.get("properties", {}).items():
-                obrigatorio = "sim" if campo in obrigatorios else "não"
-                linhas.append(f"| `{campo}` | {_tipo(spec, propriedade)} | {obrigatorio} |")
+            declarado = corpo["content"]["application/json"]["schema"]
+            for alternativa in declarado.get("oneOf", [declarado]):
+                nome = _tipo(spec, alternativa)
+                if nome in vistos:
+                    continue
+                vistos.add(nome)
+                schema = esquemas[nome]
+                obrigatorios = set(schema.get("required", []))
+                obsoleto = " (obsoleto)" if schema.get("deprecated") else ""
+                linhas += [
+                    "",
+                    f"### `{nome}`{obsoleto} — `{metodo.upper()} {caminho}`",
+                    "",
+                    "| Campo | Tipo | Obrigatório |",
+                    "|---|---|---|",
+                ]
+                for campo, propriedade in schema.get("properties", {}).items():
+                    obrigatorio = "sim" if campo in obrigatorios else "não"
+                    linhas.append(f"| `{campo}` | {_tipo(spec, propriedade)} | {obrigatorio} |")
     return linhas
 
 

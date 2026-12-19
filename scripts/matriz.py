@@ -371,10 +371,9 @@ _CELULAS_NFSE_NACIONAL = (
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência "
-            "REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o "
-            "regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com "
-            "regime por vigência no cadastro"
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Rota, "
+            "opSimpNac e alíquota pelo regime da data de competência, declarado com vigência no cadastro; data sem regime "
+            "conhecido é recusada (tests/test_contrato_v2_nfse_conteudo.py)"
         ),
     ),
     _c(
@@ -5584,8 +5583,10 @@ _CELULAS_CONTRATO_V2 = (
             "referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), "
             "rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, "
             "DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
-            "serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota "
-            "municipal ABRASF só na v1"
+            "serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do "
+            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade "
+            "(tests/test_contrato_v2_nfse_conteudo.py). Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
+            "municipal ABRASF"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),
     ),

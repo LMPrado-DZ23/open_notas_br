@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """449 rotas públicas do contrato, uma por método."""
+    """450 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -5880,6 +5880,23 @@ class Rotas:
         return self._chamar(
             "POST",
             f"/v2/nfse-nacional/documentos/{_p(referencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_nacional_documentos_por_referencia_substituicao(
+        self,
+        referencia: str | int,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-nacional/documentos/{referencia}/substituicao` — Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-nacional/documentos/{_p(referencia)}/substituicao",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
             cabecalhos=cabecalhos,
         )
 

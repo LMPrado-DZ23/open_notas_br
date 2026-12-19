@@ -3851,7 +3851,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 449 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 450 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5961,6 +5961,11 @@ export class Rotas {
   /** `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar` — Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) */
   postV2NfseNacionalDocumentosPorReferenciaReconsultar(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `POST /v2/nfse-nacional/documentos/{referencia}/substituicao` — Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) */
+  postV2NfseNacionalDocumentosPorReferenciaSubstituicao(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/nfse-nacional/documentos/${encodeURIComponent(referencia)}/substituicao`, opcoes);
   }
 
   /** `GET /v2/nfse-nacional/documentos/{referencia}/xml` — XML da NFS-e autorizada */

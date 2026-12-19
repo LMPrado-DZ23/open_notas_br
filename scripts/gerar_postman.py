@@ -79,7 +79,11 @@ def _esqueleto(schema: dict[str, Any], *, profundidade: int = 0) -> Any:
 
 
 def _resolver(schema: dict[str, Any], componentes: dict[str, Any]) -> dict[str, Any]:
-    """Resolve `$ref` de primeiro nível (os schemas deste projeto não são cíclicos)."""
+    """Resolve `$ref` de primeiro nível (os schemas deste projeto não são cíclicos).
+
+    Corpo com alternativas (`oneOf`): o exemplo é o da primeira, a do contrato atual.
+    """
+    schema = schema.get("oneOf", [schema])[0]
     if "$ref" not in schema:
         return schema
     nome = schema["$ref"].rsplit("/", 1)[-1]
