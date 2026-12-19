@@ -58,12 +58,30 @@ CADEIA_PLATAFORMA = uuid.UUID(int=0)
 GENESE = "0" * 64
 _EPOCA = datetime(1970, 1, 1, tzinfo=UTC)
 _ROTULO_CHAVE = b"open_notas_br:auditoria:cadeia:v1"
+#: Chave própria do resumo de texto do chamador: a da cadeia só assina elos.
+_ROTULO_RESUMO = b"open_notas_br:auditoria:resumo:v1"
 
 
 def chave_hmac(conf: Settings | None = None) -> bytes:
     """Chave do HMAC, derivada da chave-mestra: nunca é a chave-mestra, nunca está no banco."""
+    return _derivada(_ROTULO_CHAVE, conf)
+
+
+def _derivada(rotulo: bytes, conf: Settings | None = None) -> bytes:
     mestra = (conf or get_settings()).master_key()
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_ROTULO_CHAVE).derive(mestra)
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=rotulo).derive(mestra)
+
+
+def resumo_do_chamador(tenant_id: uuid.UUID, texto: str) -> str:
+    """Resumo de tamanho fixo (67 caracteres) de um texto livre do chamador, para a trilha nunca guardar o texto.
+
+    HMAC com chave derivada da chave-mestra, e não SHA-256: o texto pode ser um CPF, e os cerca de um bilhão de CPFs
+    válidos se testam em segundos contra um hash sem segredo. O sal do evento (`compromisso`) não serve: fica na
+    mesma linha e muda a cada evento, e aqui duas chamadas com o mesmo texto têm de se correlacionar. O tenant entra
+    na mensagem: o mesmo texto em dois tenants dá resumos sem relação.
+    """
+    mensagem_ = tenant_id.bytes + texto.encode("utf-8", "surrogatepass")
+    return "h1:" + hmac.new(_derivada(_ROTULO_RESUMO), mensagem_, hashlib.sha256).hexdigest()
 
 
 def id_da_chave(chave: bytes) -> str:

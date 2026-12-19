@@ -17,6 +17,7 @@ from typing import Any
 import httpx
 
 from app.certificates.cofre import CertificadoA1
+from app.core.rede_real import exigir_rede_real
 from app.nfse.constants import host_permitido
 from app.nfse.errors import ErroSefin, TipoErroFiscal, extrair_mensagens
 from app.versao import APP_VERSION
@@ -86,7 +87,10 @@ def criar_cliente(
     }
     if transport is not None:
         kwargs["transport"] = transport
-    elif certificado is not None:
+    else:
+        # Sem transporte injetado o cliente sai para a SEFIN ou o ADN de verdade.
+        exigir_rede_real("SEFIN Nacional/ADN")
+    if transport is None and certificado is not None:
         kwargs["verify"] = certificado.ssl_context()
     return httpx.Client(**kwargs)
 

@@ -6972,6 +6972,34 @@
           }
         },
         {
+          "name": "O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/pendentes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "pendentes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas",
           "request": {
             "method": "GET",
@@ -9994,7 +10022,7 @@
       "name": "mcp",
       "item": [
         {
-          "name": "Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita",
+          "name": "Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial",
           "request": {
             "method": "POST",
             "header": [
@@ -10017,7 +10045,7 @@
                 "mcp"
               ]
             },
-            "description": ""
+            "description": "JSON-RPC 2.0, uma mensagem por requisição (`initialize`, `ping`, `tools/list`, `tools/call`).\n\nCada ferramenta chama uma rota desta API com a mesma `X-API-Key`; `tools/list` mostra só as que os escopos da\ncredencial alcançam. Escrita (emissão, evento, inutilização, reconsulta, recebidos) tem duas etapas: a primeira\nchamada devolve um token de confirmação, a segunda executa; toda chamada de escrita entra na trilha de\nauditoria do tenant. Emissão, evento e inutilização são idempotentes pela chave da rota. O contrato\n(ferramentas, escopos, `inputSchema` e formato de resposta) está versionado em `docs/MCP-CONTRATO.json`."
           }
         }
       ]

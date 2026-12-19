@@ -58,6 +58,15 @@ def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument | Non
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
 
+def status_efetivo(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
+    """A situação da linha como ela está de fato: autorizada se o documento já tem a autorização gravada por outro
+    caminho (consulta, reconciliação), senão a gravada. Sem banco e sem gravar: `sincronizar` decide por ela antes de
+    gravar, e a lista de pendentes, que é só leitura, mostra o que ela devolve."""
+    if linha.status == STATUS_AUTORIZADA or tem_autorizacao(documento):
+        return STATUS_AUTORIZADA
+    return linha.status
+
+
 async def sincronizar(
     db: AsyncSession,
     *,
@@ -73,7 +82,7 @@ async def sincronizar(
     """
     if linha.status == STATUS_AUTORIZADA:
         return True
-    if not tem_autorizacao(documento):
+    if status_efetivo(linha, documento) != STATUS_AUTORIZADA:
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
     linha.proxima_tentativa = None
@@ -155,4 +164,4 @@ async def gravar_retorno(
     return proxima_acao
 
 
-__all__ = ["como_consultar", "gravar_retorno", "sincronizar"]
+__all__ = ["como_consultar", "gravar_retorno", "sincronizar", "status_efetivo"]

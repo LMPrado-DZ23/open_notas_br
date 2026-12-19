@@ -22,6 +22,9 @@ from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
+#: O adaptador real configurado: só nos testes que conferem a montagem do cliente real, com a rede trocada.
+CLIENTE_REAL = Settings(environment="test", nfse_adapter="sefin")
+
 CNPJ_PROCURADOR = "64339333000122"
 
 
@@ -183,7 +186,7 @@ async def test_serie_divergente_fica_registrada(sessao_db, producao) -> None:
 
 
 async def test_timeout_grava_a_versao_e_a_reconciliacao_usa(
-    sessao_db, producao, monkeypatch
+    sessao_db, producao, monkeypatch, cliente_real_com_rede_trocada
 ) -> None:
     fatura = _fatura(producao, "leiaute-timeout")
     sessao_db.add(fatura)
@@ -200,7 +203,8 @@ async def test_timeout_grava_a_versao_e_a_reconciliacao_usa(
     timeout = next(e for e in await _eventos(sessao_db, fatura) if e.tipo == "timeout_ambiguo")
     assert timeout.requisicao["versao_leiaute"] == "1.02"
 
-    # Sem adapter injetado, a reconciliação monta o cliente real na versão gravada (sem rede: consulta trocada).
+    # Sem adapter injetado e com o adaptador real configurado, a reconciliação monta o cliente real na versão
+    # gravada (sem rede: consulta trocada).
     versoes: list[VersaoLeiaute] = []
 
     def consultar_dps(cliente, id_dps):
@@ -209,7 +213,9 @@ async def test_timeout_grava_a_versao_e_a_reconciliacao_usa(
         return None
 
     monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient.consultar_dps", consultar_dps)
-    await servico.reconciliar_emissao(sessao_db, tenant=producao, invoice_id=fatura.id)
+    await servico.reconciliar_emissao(
+        sessao_db, tenant=producao, invoice_id=fatura.id, settings=CLIENTE_REAL
+    )
     assert versoes == [VersaoLeiaute.V1_02]
 
     # Tentativa gravada antes do 1.02 (sem a chave) é 1.01.
@@ -219,7 +225,9 @@ async def test_timeout_grava_a_versao_e_a_reconciliacao_usa(
         "app.nfse.adapter.SefinNacionalClient.consultar_dps",
         lambda cliente, id_dps: versoes.append(cliente.versao_leiaute),
     )
-    await servico.reconciliar_emissao(sessao_db, tenant=producao, invoice_id=fatura.id)
+    await servico.reconciliar_emissao(
+        sessao_db, tenant=producao, invoice_id=fatura.id, settings=CLIENTE_REAL
+    )
     assert versoes[-1] is VersaoLeiaute.V1_01
 
 
@@ -279,7 +287,9 @@ async def test_versao_gravada_desconhecida_nao_consulta_e_registra(
     assert len(trilha) == 1 and "9.9" in trilha[0].mensagem
 
 
-async def test_configuracao_101_vai_de_ponta_a_ponta(sessao_db, producao, monkeypatch) -> None:
+async def test_configuracao_101_vai_de_ponta_a_ponta(
+    sessao_db, producao, monkeypatch, cliente_real_com_rede_trocada
+) -> None:
     """Item 1: com 1.01 configurado, DPS, cliente real (endpoint antigo) e evento saem todos no 1.01."""
     from app.nfse.adapter import SefinNacionalClient
 

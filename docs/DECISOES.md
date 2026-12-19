@@ -1570,6 +1570,77 @@ repetir valores do pedido (a chave com CPF, o destinatário, o passageiro).
   usa só a mensagem ou `codigo`; a exceção nasce só com o código, SOAP 1.1 e 1.2), consulta do BP-e e emissão da
   NF-e em SVC pela rota (Fault com CPF fora da resposta e do banco) e o Fault do ABRASF.
 
+## 2026-12-19 — Incidente: teste montou o cliente real da SEFIN; duas travas contra rede real nos testes
+
+**O que aconteceu.** Em 2026-12-18, entre 17h e 21h (horário de Brasília), durante a correção de `GET /v2/pendentes`,
+um teste em escrita (`tests/test_v2_pendentes_efetivo.py::test_nfse_incerta_reconciliada_pela_v1_sai_da_lista_e_do_total`)
+chamou `app.nfse.servico.reconciliar_pendentes(sessao_db, idade_min=-1)` **sem adaptador**, duas vezes. Sem adaptador o
+varredor montava `SefinNacionalClient` direto (`_cliente_da_reconciliacao`), ignorando `NFSE_ADAPTER=mock`, e tentou
+**consultar uma DPS** na SEFIN Nacional de homologação com o **certificado sintético** da suíte (AC de teste). Não era
+emissão: só a consulta da DPS de uma nota incerta. A tentativa terminou em `ErroSefin` (`reconciliacao_inconclusiva`).
+**Não se sabe se a requisição saiu da máquina**: o erro não guarda se a falha foi de DNS, de conexão ou de TLS, e não
+havia bloqueio de rede na suíte. O worker não tem o defeito: ele passa `montar_adapter(settings)`, que entrega o dublê.
+
+**Causa.** O cinto de `tests/conftest.py` (`NFSE_ADAPTER=mock`) só valia para quem passava pela fábrica de adaptadores.
+Cinco pontos montavam o cliente real direto (`adapter or SefinNacionalClient(...)`): a emissão e a reconciliação
+(`app/nfse/servico.py`), a substituição (`app/nfse/substituicao.py`), o cancelamento (`app/nfse/cancelamento.py`) e os
+eventos (`app/nfse/eventos.py`). E nada impedia um teste de abrir conexão para fora.
+
+**Decisão: duas travas que se cobrem.**
+1. **No código** (`app/core/rede_real.py`): com `ENVIRONMENT=test` ou `NFSE_ADAPTER=mock`, nenhum cliente real de
+   autorizador é montado — erro `RedeRealBloqueada` com as chamadas do `app` que pediram o cliente. A recusa fica no
+   ponto comum de cada borda: `app.nfse.transport.criar_cliente` (SEFIN Nacional e ADN), `app.nfe.transporte.TransporteHTTP.enviar`
+   sem cliente injetado e fora do loopback (SEFAZ, Ambiente Nacional e o webservice municipal ABRASF, que usa o mesmo
+   transporte; o mTLS medido contra um servidor em `127.0.0.1` passa) e
+   `app.integra_contador.servico.transporte_real` (Serpro). Os cinco pontos da NFS-e passam por
+   `app.nfse.factory.cliente_sefin`: o adaptador que veio, o dublê com `mock`, o real só fora disso. Produção não
+   muda: `ENVIRONMENT=production` com o adaptador real monta o cliente real.
+2. **Na suíte** (`tests/conftest.py::sem_rede_externa`, autouse, sem plugin): socket (`connect`, `connect_ex`,
+   `create_connection`), a conexão do laço do asyncio (`create_connection` e `sock_connect`, porque no Windows o laço
+   conecta por `ConnectEx`) e o DNS (`getaddrinfo`) só para loopback e os hosts de `TEST_DATABASE_URL`, `DATABASE_URL`
+   e `REDIS_URL`. A tentativa ergue `SaidaDeRedeBloqueada` com o destino, e o teste falha no fim mesmo que o código
+   engula a exceção.
+
+Provas em `tests/test_rede_bloqueada.py`; o varredor sem adaptador agora usa o dublê configurado.
+
+**Exceções declaradas à trava do código** (fixture `cliente_real_com_rede_trocada`, que libera só a trava do código; a
+de rede continua ativa): os testes que conferem a **montagem** do cliente real com os métodos de rede trocados —
+`tests/test_nfse_leiaute_102_servico.py::test_timeout_grava_a_versao_e_a_reconciliacao_usa` e
+`::test_configuracao_101_vai_de_ponta_a_ponta`, `tests/test_nfse_rede_livre.py::TestRetomada::test_cliente_real_abre_uma_vez_e_e_fechado`,
+`tests/test_nfe_transporte_http.py::TestMutualTLS::test_ssl_context_vai_para_verify` e
+`tests/test_integra_contador_rotas.py::test_transporte_real_exige_o_e_cnpj_do_contratante`,
+`tests/test_cofre_geradores_ramos.py::TestTransporteDaSefin::test_cliente_usa_o_contexto_tls_do_certificado` e
+`tests/test_ramos_plataforma.py::TestClienteHttp` (os dois, com `httpx.Client` trocado). Os dois de
+`tests/test_nfse_substituicao_nacional.py` que trocavam `SefinNacionalClient` passam a trocá-lo na fábrica.
+
+## 2026-12-19 — A trilha do MCP guarda um resumo da chave de idempotência, nunca o texto
+
+**O defeito.** O servidor MCP grava a trilha antes de a rota validar o pedido e gravava a chave de idempotência como
+veio, em `recurso_id` e em `detalhe.idempotency_key`. Duas consequências: uma `pedido.referencia` como "Maria Silva
+123.456.789-09" ficava na trilha, que é append-only; e a chave de `emitir_nfse_municipal`, que a rota aceita com até 128
+caracteres, estourava `recurso_id` (80) a partir de 81, e a primeira etapa falhava sem devolver o token (provado no
+PostgreSQL: `value too long for type character varying(80)`). O `modelo` fora do catálogo entrava do mesmo jeito.
+
+**Decisão.** `recurso_id` leva `h1:` e o HMAC-SHA256 em hexadecimal (67 caracteres, para qualquer entrada) de tenant e
+chave (`app.core.auditoria_cadeia.resumo_do_chamador`), em todos os desfechos. `detalhe` deixa de repetir a chave, e o
+`modelo` só entra se for um dos que a ferramenta aceita. Sem migration.
+
+- **Por que HMAC e não hash simples.** Há cerca de um bilhão de CPFs válidos: contra um SHA-256 sem segredo, testar todos
+  leva segundos, e o resumo valeria pelo CPF. A chave do HMAC deriva da chave-mestra (HKDF, rótulo próprio), que não
+  está no banco: só com a cópia do banco não há força bruta.
+- **Por que não o sal que a trilha já tem (ADR 0041).** O sal do compromisso fica na mesma linha, ao lado do resumo, e muda
+  a cada evento: não segura força bruta de quem tem o banco e impede a correlação.
+- **Correlação.** A mesma chave dá o mesmo resumo no tenant; em outro tenant, um resumo sem relação.
+
+**Limites.** Quem tem a chave-mestra ainda consegue testar CPFs, então o resumo é pseudônimo, não dado anônimo, e a
+eliminação de dado pessoal da ADR 0041 continua valendo para `recurso_id`. Trocar a chave-mestra interrompe a correlação
+com os eventos anteriores. Em desenvolvimento e teste sem chave definida, a chave-mestra é fixa e pública. Quem lê a
+própria trilha pode repetir uma chave suspeita e comparar o resumo, mas só dentro do próprio tenant e uma chamada por vez.
+
+**Continua aberto.** As rotas do `/v2` têm trilha própria e gravam a chave crua em `detalhe.idempotency_key`: a referência
+da emissão (32 letras e dígitos) e a `idempotencia` do evento, que é texto livre de 8 a 64 caracteres e aceita nome e CPF.
+O mesmo resumo serve para elas; fica para um lote próprio, porque muda a trilha de todas as rotas.
+
 ## 2026-12-19 — NFS-e nacional: rejeições do Anexo I e II v1.02 conferidas na fonte
 
 Origem: conferência de leitura que usou como lista as rejeições citadas por um emissor de terceiro. Cada item foi

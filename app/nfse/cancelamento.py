@@ -247,18 +247,9 @@ async def cancelar(
         "ambiente": pedido.ambiente,
         "versao_leiaute": versao.value,
     }
-    cliente = adapter
-    if cliente is None:
-        from app.nfse.adapter import SefinNacionalClient
+    from app.nfse.factory import cliente_sefin
 
-        cliente = SefinNacionalClient(
-            documento.ambiente,
-            certificado,
-            base_url=conf.sefin_base_url or None,
-            adn_base_url=None,
-            permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
-            versao_leiaute=versao,
-        )
+    cliente = cliente_sefin(adapter, conf, documento.ambiente, certificado, versao)
 
     try:
         em_voo = await cancelamento_em_voo.iniciar(

@@ -4633,10 +4633,17 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "/llms.txt e GET /api.md (tests/test_documentacao.py). POST /mcp (JSON-RPC 2.0 sobre HTTP, "
             "protocolo 2025-06-18 e 2025-03-26): cada ferramenta é uma requisição interna à API com a "
             "credencial do chamador, então escopo, isolamento entre consumidores, cota e limite de taxa são os "
-            "da rota; as duas de escrita (sincronizar_recebidos, manifestar_recebido) têm duas etapas: a "
-            "primeira devolve um token de uso único, com validade de 5 minutos e amarrado à credencial e aos "
-            "argumentos (Redis), e só a segunda, com o token, executa. Sem SSE, sessão nem lote; ferramentas "
-            "de emissão ficam de fora por desenho",
+            "da rota. 30 ferramentas: consulta (capacidades, rejeições, recebidos, andamento e eventos do "
+            "documento v2, o que o motor não fechou em GET /v2/pendentes, contingência, lotes), PDF em base64 "
+            "com o media type, prévia de tributos e, como escrita, emissão de NF-e, NFC-e, NFS-e nacional, "
+            "NFS-e por POST /v1/emissoes (municipal), CT-e, CT-e OS, CT-e Simplificado e MDF-e, reconsulta, "
+            "cancelamento, carta de correção, os demais eventos que a rota v2 de cada modelo transmite "
+            "(registrar_evento), inutilização e recebidos. tools/list mostra só o que "
+            "os escopos da credencial alcançam e tools/call fora do escopo para no MCP. A escrita tem duas "
+            "etapas (token de uso único, 5 minutos, amarrado à credencial e aos argumentos no Redis), é "
+            "idempotente pela chave da rota e entra na trilha de auditoria encadeada com tenant e consumidor; "
+            "isolamento entre tenants provado em tests/test_mcp_operacional.py. Contrato versionado em "
+            "docs/MCP-CONTRATO.json (gerar_contrato_mcp --check no gate). Sem SSE, sessão nem lote",
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,

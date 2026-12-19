@@ -2759,6 +2759,19 @@ Corpo: `application/json`: ManifestacaoRecebidoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/pendentes`
+
+O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | ModeloV2 | filtra pelo modelo; na contingência, pelo código dele na chave (CT-e e CT-e Simplificado: 57) |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## credenciais
 
 ### `GET /v1/credenciais-municipais`
@@ -3541,7 +3554,7 @@ Lista as entregas de webhook do tenant
 
 ### `POST /mcp`
 
-Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita
+Servidor MCP: consultar, emitir, corrigir, cancelar, inutilizar e imprimir pelas rotas da API, conforme o escopo da credencial
 
 - `200`: Successful Response
 - `202`: Notificação aceita, sem corpo

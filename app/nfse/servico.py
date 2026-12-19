@@ -55,7 +55,7 @@ from app.nfse import grupos_nt009, tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
-from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
+from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
     VER_APLIC_PADRAO,
@@ -71,6 +71,7 @@ from app.nfse.dps import (
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
+from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
@@ -722,14 +723,7 @@ async def emitir(
         "versao_leiaute": versao.value,
     }
     # O cliente vem antes do commit: configuração recusada (host, par ambiente e versão) é local e não grava nada.
-    cliente = adapter or SefinNacionalClient(
-        config.ambiente,
-        certificado,
-        base_url=conf.sefin_base_url or None,
-        adn_base_url=None,
-        permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
-        versao_leiaute=versao,
-    )
+    cliente = cliente_sefin(adapter, conf, config.ambiente, certificado, versao)
     try:
         evento_id = await tentativa.iniciar(
             sessao,
@@ -1424,15 +1418,7 @@ async def _cliente_da_reconciliacao(
     )
     # O uso do certificado é um fato e fica gravado já: a pergunta à SEFIN vem a seguir, e nada fica travado nela.
     await sessao.commit()
-    cliente = SefinNacionalClient(
-        ambiente,
-        certificado,
-        base_url=conf.sefin_base_url or None,
-        adn_base_url=None,
-        permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
-        versao_leiaute=versao,
-    )
-    return cliente, True
+    return cliente_sefin(None, conf, ambiente, certificado, versao), True
 
 
 async def _reler(sessao: AsyncSession, tenant: Tenant, invoice_id: Any) -> Invoice:

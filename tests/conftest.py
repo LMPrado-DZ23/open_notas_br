@@ -73,6 +73,137 @@ def xml_cte() -> bytes:
 # ---------------------------------------------------------------------------
 # Fixtures da aplicação
 # ---------------------------------------------------------------------------
+class SaidaDeRedeBloqueada(RuntimeError):
+    """Um teste tentou sair da máquina (ou do banco e do Redis de teste)."""
+
+
+def _hosts_locais() -> frozenset[str]:
+    """Loopback e os hosts do banco e do Redis de teste, das próprias URLs da suíte."""
+    from urllib.parse import urlsplit
+
+    hosts = {"127.0.0.1", "::1", "localhost"}
+    for variavel in ("TEST_DATABASE_URL", "DATABASE_URL", "REDIS_URL"):
+        url = os.environ.get(variavel, "")
+        if url and (host := urlsplit(url.replace("+asyncpg", "")).hostname):
+            hosts.add(host)
+    return frozenset(hosts)
+
+
+def _local(host: object, permitidos: frozenset[str]) -> bool:
+    import ipaddress
+
+    if host is None or host in permitidos:
+        return True
+    texto = host.decode() if isinstance(host, bytes) else str(host)
+    try:
+        return ipaddress.ip_address(texto.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+@pytest.fixture(autouse=True)
+def sem_rede_externa(monkeypatch):
+    """Nenhum teste sai da máquina: socket, `create_connection` e DNS só para loopback e o banco e o Redis de teste.
+
+    A tentativa ergue `SaidaDeRedeBloqueada` com o destino e, mesmo que o código engula a exceção (o transporte que
+    traduz falha de conexão em erro de domínio), o teste falha no fim, com a lista do que tentou. Quem precisa de DNS
+    falso (webhook) troca o resolvedor por cima desta trava.
+    """
+    import socket
+
+    permitidos = _hosts_locais()
+    tentativas: list[str] = []
+
+    def recusar(destino: str) -> None:
+        tentativas.append(destino)
+        raise SaidaDeRedeBloqueada(f"teste tentou sair para a rede: {destino}")
+
+    def conferir(endereco: object) -> None:
+        if isinstance(endereco, tuple) and not _local(endereco[0], permitidos):
+            recusar(f"{endereco[0]}:{endereco[1]}")
+
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+    create_connection, getaddrinfo = socket.create_connection, socket.getaddrinfo
+
+    def _connect(self, endereco):
+        conferir(endereco)
+        return connect(self, endereco)
+
+    def _connect_ex(self, endereco):
+        conferir(endereco)
+        return connect_ex(self, endereco)
+
+    def _create_connection(endereco, *args, **kwargs):
+        conferir(endereco)
+        return create_connection(endereco, *args, **kwargs)
+
+    def _getaddrinfo(host, porta, *args, **kwargs):
+        if not _local(host, permitidos):
+            try:
+                # Rótulo fora da regra do DNS (mais de 63 octetos) o próprio Python recusa, sem consultar ninguém.
+                str(host).encode("idna")
+            except UnicodeError:
+                return getaddrinfo(host, porta, *args, **kwargs)
+            try:
+                import ipaddress
+
+                ipaddress.ip_address(
+                    str(host)
+                )  # IP literal não consulta DNS; a conexão é que é barrada
+            except ValueError:
+                recusar(f"DNS {host}:{porta}")
+        return getaddrinfo(host, porta, *args, **kwargs)
+
+    # No Windows o laço do asyncio (proactor) conecta por `ConnectEx`, sem passar por `socket.connect`: a conexão
+    # assíncrona é conferida na entrada do laço.
+    import asyncio.base_events
+    import asyncio.proactor_events
+    import asyncio.selector_events
+
+    criar = asyncio.base_events.BaseEventLoop.create_connection
+
+    async def _create_connection_do_laco(self, protocolo, host=None, port=None, *args, **kwargs):
+        if host is not None and kwargs.get("sock") is None:
+            conferir((host, port))
+        return await criar(self, protocolo, host, port, *args, **kwargs)
+
+    monkeypatch.setattr(
+        asyncio.base_events.BaseEventLoop, "create_connection", _create_connection_do_laco
+    )
+    for laco in (
+        asyncio.proactor_events.BaseProactorEventLoop,
+        asyncio.selector_events.BaseSelectorEventLoop,
+    ):
+        original = laco.sock_connect
+
+        async def _sock_connect(self, sock, endereco, _original=original):
+            conferir(endereco)
+            return await _original(self, sock, endereco)
+
+        monkeypatch.setattr(laco, "sock_connect", _sock_connect)
+    monkeypatch.setattr(socket.socket, "connect", _connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", _connect_ex)
+    monkeypatch.setattr(socket, "create_connection", _create_connection)
+    monkeypatch.setattr(socket, "getaddrinfo", _getaddrinfo)
+    yield tentativas
+    if tentativas:
+        pytest.fail(f"teste tentou sair para a rede: {', '.join(tentativas)}", pytrace=False)
+
+
+@pytest.fixture
+def cliente_real_com_rede_trocada(monkeypatch):
+    """Libera **só a trava do código** (`app.core.rede_real`) para o teste que confere a montagem do cliente real.
+
+    Para o teste que troca os métodos de rede do cliente real (`emitir`, `consultar_dps`, o `httpx` do transporte) e
+    confere o que foi montado: endpoint, versão, certificado, fechamento. A trava de rede da suíte
+    (`sem_rede_externa`) continua: se a troca falhar, a conexão é recusada e o teste reprova. Cada uso é uma exceção
+    declarada; a lista está em `docs/DECISOES.md` (2026-12-19).
+    """
+    from app.core import rede_real
+
+    monkeypatch.setattr(rede_real, "bloqueada", lambda conf: False)
+
+
 @pytest.fixture(autouse=True)
 def dns_sem_rede(monkeypatch):
     """Nenhum teste consulta DNS de verdade ao validar destino de webhook.
