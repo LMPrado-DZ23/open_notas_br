@@ -347,7 +347,7 @@ def chave_em_blocos(chave: str) -> str:
     return " ".join(chave[i : i + 4] for i in range(0, len(chave), 4))
 
 
-_DATA_HORA = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})")
+_DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})")
 
 
 def data_hora_completa(valor: str) -> str:
@@ -371,6 +371,8 @@ def protocolo_com_data(protocolo: str, data_autorizacao: str) -> str:
 # --- Código de barras da chave (NT Conjunta DF-e 2025.001, §6) ------------------------------------------------
 #: Valores dos símbolos do CODE-128 usados pela NT (§6, exemplo da página 11): início C, troca para A e para C.
 _START_C = 105
+#: O que o código de barras da chave codifica: só ASCII (`isdigit()` e `isupper()` aceitam outros alfabetos).
+_DIGITOS_E_MAIUSCULAS = re.compile("[0-9A-Z]+")
 _CODE_A = 101  # no conjunto C, muda para o A
 _CODE_C = 99  # no conjunto A, muda para o C
 _STOP = 106
@@ -392,14 +394,14 @@ def simbolos_code128_chave(chave: str) -> list[int]:
 
     Chave só com dígitos fica como sempre foi: START C e 22 pares.
     """
-    if not chave or any(not (c.isascii() and (c.isdigit() or c.isupper())) for c in chave):
+    if not chave or not _DIGITOS_E_MAIUSCULAS.fullmatch(chave):
         raise ValueError("o código de barras da chave só codifica dígitos e letras maiúsculas")
     simbolos = [_START_C]
     conjunto = "C"
     i = 0
     while i < len(chave):
         fim = i
-        while fim < len(chave) and chave[fim].isdigit():
+        while fim < len(chave) and chave[fim].isascii() and chave[fim].isdigit():
             fim += 1
         corrida = fim - i
         if corrida == 0:  # letra

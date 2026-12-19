@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.consumidores import contexto as contexto_consumidor
+from app.core.erro_seguro import formatar_excecao
 from app.core.trace import FiltroTrace
 
 CAMPOS_SENSIVEIS = frozenset(
@@ -91,7 +92,25 @@ class FiltroContexto(logging.Filter):
         return True
 
 
-class FormatadorJSON(logging.Formatter):
+class _SemTextoDeBiblioteca(logging.Formatter):
+    """Exceção no log só com a pilha e o tipo; a mensagem fica para a do próprio `app` (`formatar_excecao`).
+
+    Vale para `logger.exception`, `exc_info=True` e para o log de qualquer biblioteca que passe por este destino
+    (uvicorn, arq, signxml...). O `str(exc)` de biblioteca pode levar dado de quem chamou (parâmetro de SQL, trecho de
+    XML, CPF).
+    """
+
+    def formatException(self, ei: Any) -> str:
+        return "" if ei[1] is None else formatar_excecao(ei[1])
+
+    def format(self, record: logging.LogRecord) -> str:
+        record.exc_text = (
+            None  # o texto guardado por outro destino pode ter sido feito com `traceback`
+        )
+        return super().format(record)
+
+
+class FormatadorJSON(_SemTextoDeBiblioteca):
     """Formata cada registro como uma linha JSON."""
 
     def format(self, record: logging.LogRecord) -> str:
@@ -112,7 +131,7 @@ class FormatadorJSON(logging.Formatter):
         return json.dumps(carga, ensure_ascii=False, default=str)
 
 
-class FormatadorTexto(logging.Formatter):
+class FormatadorTexto(_SemTextoDeBiblioteca):
     """Formato curto para desenvolvimento no terminal."""
 
     def __init__(self) -> None:
@@ -136,6 +155,12 @@ def configurar_logging(nivel: str = "INFO", *, json_output: bool = True) -> None
     # `trace_id`/`request_id` em todo log de dentro da requisição, não só no log do middleware.
     destino.addFilter(FiltroTrace())
     raiz.addHandler(destino)
+    # uvicorn e arq põem destino e formato próprios (com `traceback` inteiro): a exceção que a API deixa subir e a do
+    # job do worker sairiam por eles, sem passar pelo formatador acima. Passam a subir para o destino único.
+    for proprio in ("uvicorn", "uvicorn.error", "arq", "arq.worker", "arq.jobs"):
+        registro = logging.getLogger(proprio)
+        registro.handlers.clear()
+        registro.propagate = True
 
     # Bibliotecas que falam demais em DEBUG.
     for ruidoso in ("asyncpg",):

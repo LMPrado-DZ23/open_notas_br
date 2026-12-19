@@ -66,7 +66,7 @@ def total() -> int:
 
 
 def normalizar(codigo: str | None) -> str:
-    return "".join(ch for ch in (codigo or "") if ch.isdigit())
+    return "".join(ch for ch in (codigo or "") if (ch.isascii() and ch.isdigit()))
 
 
 def buscar(codigo: str | None) -> ItemNbs | None:

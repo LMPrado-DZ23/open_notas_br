@@ -19,7 +19,7 @@ Centavos = Annotated[int, Field(ge=0, le=10**15)]
 Ppm = Annotated[int, Field(ge=0, le=MILHAO)]
 #: MVA pode passar de 100 % (ONB-013, item 1: até 10 000 000 ppm).
 PpmMva = Annotated[int, Field(ge=0, le=10 * MILHAO)]
-Decimal_ = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,10})?$")]
+Decimal_ = Annotated[str, Field(pattern=r"^[0-9]{1,15}(\.[0-9]{1,10})?$")]
 Codigo = Annotated[str, Field(min_length=1, max_length=60)]
 Texto = Annotated[str, Field(min_length=1, max_length=2000)]
 

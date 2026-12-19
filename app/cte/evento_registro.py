@@ -509,8 +509,9 @@ async def enviar_evento(
         # mesmo pedido daria a mesma recusa.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado",
-        ) from exc
+            detalhe="o autorizador recusou o pedido de evento (SOAP Fault); nada foi registrado",
+            motivo=str(exc),
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

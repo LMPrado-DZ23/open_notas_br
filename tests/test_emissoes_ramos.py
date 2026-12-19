@@ -1480,6 +1480,15 @@ def servico_dublado(monkeypatch):
     return monkeypatch
 
 
+def _numeros_dos_eventos(sessao: SessaoFalsa, tipo: str) -> list[Any]:
+    """`numero_dps` gravado na requisição de cada evento do tipo: é o que explica a lacuna na série."""
+    return [
+        (evento.requisicao or {}).get("numero_dps")
+        for evento in sessao.adicionados
+        if isinstance(evento, InvoiceEvent) and evento.tipo == tipo
+    ]
+
+
 def sessao_do_servico(*configs: Any, numero_dps: int = 41) -> SessaoFalsa:
     """Ordem das consultas em `servico.emitir`: documento, configuração, contador de DPS."""
     sessao = SessaoFalsa(None, list(configs), numero_dps)
@@ -1576,6 +1585,9 @@ class TestServicoEmitir:
         assert invoice.erro == "campo obrigatório ausente"
         tipos = [evento.tipo for evento in sessao.adicionados if isinstance(evento, InvoiceEvent)]
         assert "erro_local" in tipos
+        assert _numeros_dos_eventos(sessao, "erro_local") == [40], (
+            "o evento diz qual número gastou (o reservado, 40)"
+        )
 
     async def test_timeout_ambiguo_recupera_nota_ja_gerada(self, servico_dublado) -> None:
         """Reenviar sem consultar duplicaria documento: o serviço consulta antes de acusar falha."""
@@ -1632,20 +1644,22 @@ class TestServicoEmitir:
         tipos = [evento.tipo for evento in sessao.adicionados if isinstance(evento, InvoiceEvent)]
         assert "erro_sefin" not in tipos, "falha ambígua não é rejeição definitiva"
         assert "timeout_ambiguo" in tipos, "a tentativa inconclusiva precisa ficar registrada"
+        assert _numeros_dos_eventos(sessao, "timeout_ambiguo") == [40]
 
     async def test_rejeicao_marca_rejeitada(self, servico_dublado) -> None:
         invoice = fatura()
         adapter = AdapterFalso(erro=ErroSefin(TipoErroFiscal.REJEICAO, "E0429 aliquota"))
+        sessao = sessao_do_servico(config_servico())
 
         with pytest.raises(ErroSefin):
             await emissao_service.emitir(
-                sessao_do_servico(config_servico()),
-                tenant_falso(invoice.tenant_id),
-                invoice,
-                adapter=adapter,
+                sessao, tenant_falso(invoice.tenant_id), invoice, adapter=adapter
             )
 
         assert invoice.status is StatusFatura.REJEITADA
+        assert _numeros_dos_eventos(sessao, "rejeitada") == [40], (
+            "a rejeição explica o número gasto"
+        )
 
     async def test_cliente_proprio_e_fechado(self, servico_dublado, monkeypatch) -> None:
         """Sem adapter do chamador, o serviço constrói o cliente mTLS — e precisa fechá-lo."""

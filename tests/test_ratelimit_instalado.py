@@ -77,6 +77,24 @@ class TestComportamentoNoAppReal:
         # O 429 atravessou o middleware de requisição: tem request id.
         assert terceira.headers.get("X-Request-ID")
 
+    @pytest.mark.parametrize("rota", ["/v1/municipios/1234567", "/v1/cep/123"])
+    async def test_chave_falsa_nao_fura_a_cota_da_rota_publica(self, app_limitado, rota) -> None:
+        """Com qualquer cabeçalho de credencial, o middleware deixa a recusa para a autenticação, que aqui não há."""
+        from app.core.redis import obter_redis
+
+        from tests.test_consumidores_cota import CHAVE_IP_LOCAL
+
+        await obter_redis().delete(CHAVE_IP_LOCAL)
+        async with AsyncClient(
+            transport=ASGITransport(app=app_limitado), base_url="http://t"
+        ) as cliente:
+            codigos = [
+                (await cliente.get(rota, headers={"X-API-Key": f"falsa-{n}"})).status_code
+                for n in range(4)
+            ]
+        await obter_redis().delete(CHAVE_IP_LOCAL)
+        assert 429 not in codigos[:2] and codigos[2:] == [429, 429], codigos
+
     async def test_health_nunca_e_barrado(self, app_limitado) -> None:
         async with AsyncClient(
             transport=ASGITransport(app=app_limitado), base_url="http://t"

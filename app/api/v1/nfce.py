@@ -140,7 +140,7 @@ class RegularizacaoOut(BaseModel):
 
 
 class RegularizacaoSimuladaIn(BaseModel):
-    cstat: str = Field(pattern=r"^\d{3}$")
+    cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
 
@@ -195,12 +195,12 @@ class CancelamentoNfceOut(BaseModel):
 
 
 class CancelamentoNfceSimuladaIn(BaseModel):
-    cstat: str = Field(pattern=r"^\d{3}$")
+    cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
 
 class ConsultaReciboNfceIn(BaseModel):
-    recibo: str = Field(min_length=1, max_length=15, pattern=r"^\d+$")
+    recibo: str = Field(min_length=1, max_length=15, pattern=r"^[0-9]+$")
 
 
 class ConsultaReciboNfceOut(BaseModel):
@@ -218,7 +218,7 @@ class ConsultaReciboNfceOut(BaseModel):
 
 
 class ConsultaReciboNfceSimuladaIn(BaseModel):
-    cstat: str = Field(pattern=r"^\d{3}$")
+    cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
 

@@ -9,8 +9,10 @@ Não prova: que o build funciona (isso é o job do CI).
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -162,6 +164,102 @@ class TestEfeitos:
             servidor.shutdown()
             servidor.server_close()
         assert smoke._http(f"http://127.0.0.1:{porta}/x") == (0, {}, "")
+
+    @staticmethod
+    def _servidor(respostas):
+        """Servidor local que, a cada GET, executa a próxima entrada de `respostas`: (atraso em s, status, corpo)."""
+        import http.server
+        import threading
+
+        fila = list(respostas)
+
+        class Manipulador(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                atraso, codigo, corpo = fila.pop(0) if len(fila) > 1 else fila[0]
+                time.sleep(atraso)
+                try:
+                    self.send_response(codigo)
+                    self.end_headers()
+                    self.wfile.write(corpo.encode())
+                except OSError:
+                    pass  # o cliente desistiu (tempo esgotado)
+
+            def log_message(self, *_args) -> None:
+                pass
+
+        servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Manipulador)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        return servidor, f"http://127.0.0.1:{servidor.server_address[1]}/metrics"
+
+    def test_metrics_lento_na_primeira_chamada_passa_na_segunda(self) -> None:
+        """#238: a arm64 sob QEMU estourou o teto da primeira chamada; a nova tentativa dentro do prazo resolve."""
+        series = "opennotas_http_requisicoes_total 1\nopennotas_worker_batimento 1\n"
+        servidor, url = self._servidor([(1.5, 200, series), (0, 200, series)])
+        try:
+            resposta, erros = smoke.aguardar_resposta(
+                url, smoke.conferir_metricas, limite_s=20, timeout_s=0.5, intervalo_s=0.05
+            )
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        assert erros == []
+        assert resposta.status == 200
+
+    def test_metrics_sem_a_serie_falha_dizendo_qual_falta(self) -> None:
+        servidor, url = self._servidor([(0, 200, "opennotas_http_requisicoes_total 1\n")])
+        try:
+            _, erros = smoke.aguardar_resposta(
+                url, smoke.conferir_metricas, limite_s=0.3, timeout_s=2, intervalo_s=0.05
+            )
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        assert erros == ["/metrics sem a série opennotas_worker_batimento"]
+
+    def test_falha_diz_tempo_esgotado_ou_status_http_e_nao_zero(self) -> None:
+        servidor, url = self._servidor([(1.0, 200, "")])
+        try:
+            _, erros = smoke.aguardar_resposta(
+                url, smoke.conferir_metricas, limite_s=0.2, timeout_s=0.3, intervalo_s=0.05
+            )
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        assert erros == ["/metrics tempo esgotado (0.3s por chamada)"]
+        servidor, url = self._servidor([(0, 503, "")])
+        try:
+            _, erros = smoke.aguardar_resposta(
+                url, smoke.conferir_metricas, limite_s=0.2, timeout_s=2, intervalo_s=0.05
+            )
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        assert erros == ["/metrics respondeu HTTP 503"]
+        import socket
+
+        with socket.socket() as livre:  # porta que acabou de ficar livre: ninguém escuta nela
+            livre.bind(("127.0.0.1", 0))
+            porta = livre.getsockname()[1]
+        assert smoke._pedir(f"http://127.0.0.1:{porta}/metrics", timeout_s=5).falha.startswith(
+            "sem resposta ("
+        )
+
+    def test_health_e_version_dizem_o_motivo(self) -> None:
+        R = smoke.RespostaHttp
+        assert smoke.conferir_health(R(0, {}, "", "tempo esgotado (30s por chamada)")) == [
+            "/health tempo esgotado (30s por chamada)"
+        ]
+        assert smoke.conferir_health(R(502, {}, "<html>")) == ["/health respondeu 502 sem JSON"]
+        assert smoke.conferir_health(R(200, {}, "[]")) == ["/health respondeu 200 sem JSON"]
+        ok = {"status": "ok", "verificacoes": {"database": {"ok": True}, "redis": {"ok": True}}}
+        assert smoke.conferir_health(R(200, {}, json.dumps(ok))) == smoke.erros_do_health(200, ok)
+        assert smoke.conferir_versao(R(200, {}, '{"versao": "1.2.3"}')) == []
+        assert smoke.conferir_versao(R(200, {}, "{}")) == ["/version sem o campo versao"]
+        assert smoke.conferir_versao(R(200, {}, "[]")) == ["/version sem JSON"]
+        assert smoke.conferir_versao(R(200, {}, "x")) == ["/version sem JSON"]
+        assert smoke.conferir_versao(R(0, {}, "", "sem resposta (ConnectionRefusedError)")) == [
+            "/version sem resposta (ConnectionRefusedError)"
+        ]
 
     def test_passo_registra_e_a_cli_converte_falha_em_codigo_1(self, monkeypatch, capsys) -> None:
         relatorio: list[dict[str, str]] = []

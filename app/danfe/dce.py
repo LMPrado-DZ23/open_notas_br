@@ -130,7 +130,11 @@ def mascarar_documento(no) -> str:
 
 def numero_com_mascara(numero: str) -> str:
     """`Nº 999.999.999` do modelo (§2.5.1)."""
-    return f"{int(numero):011,d}".replace(",", ".") if numero.isdigit() else numero
+    return (
+        f"{int(numero):011,d}".replace(",", ".")
+        if numero.isascii() and numero.isdigit()
+        else numero
+    )
 
 
 def _endereco(no) -> tuple[str, str]:

@@ -109,7 +109,11 @@ def _vigencia(etapa: Etapa) -> str:
 
 def ndpi_valido(ndpi: str) -> bool:
     """I07-20: DV do nDPI (AAAANNNNNNNNNND) em módulo 11, o mesmo da chave de acesso (MOC, seção 2.2.6.2)."""
-    return len(ndpi) == 15 and ndpi.isdigit() and digito_verificador(ndpi[:14]) == ndpi[14]
+    return (
+        len(ndpi) == 15
+        and (ndpi.isascii() and ndpi.isdigit())
+        and digito_verificador(ndpi[:14]) == ndpi[14]
+    )
 
 
 def _datas_da_perda(ctx: ContextoRtc, n: int, perda: str, registrar: Registrar) -> None:

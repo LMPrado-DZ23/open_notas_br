@@ -289,9 +289,9 @@ async def _registrar(
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except DocumentoJaCancelado as exc:
         # A nota já está cancelada (pedido repetido ou concorrente): nada sai de novo. A repetição do mesmo evento
         # devolve o registro gravado; cancelada por outro evento (110112), não há o que cancelar.

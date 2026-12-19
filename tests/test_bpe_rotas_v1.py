@@ -581,6 +581,49 @@ class TestContingencia:
 
 
 class TestConsultaEStatus:
+    async def test_fault_na_consulta_nao_devolve_nem_grava_o_texto_do_autorizador(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """O Fault pode repetir o pedido (aqui, um CPF): a resposta e o documento levam só o código do Fault."""
+        from app.api.v1 import bpe as rota_bpe
+        from app.core.catalogo_erros import ErroDeCliente
+
+        from tests.test_fault_sem_texto import CPF, FAULT_COM_CPF, sem_o_cpf_na_cadeia
+
+        original = rota_bpe.consultar_documento
+        levantados: list[ErroDeCliente] = []
+
+        async def espia(*args, **kwargs):
+            try:
+                return await original(*args, **kwargs)
+            except ErroDeCliente as erro:
+                levantados.append(erro)
+                raise
+
+        await _emitir(cliente, tenant)
+        documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+        transporte_falso["resposta"] = FAULT_COM_CPF
+        rota_bpe.consultar_documento = espia
+        try:
+            recusada = await cliente.post(
+                f"/v1/bpe/{documento.chave}/consultar", headers=tenant["cabecalho"]
+            )
+        finally:
+            rota_bpe.consultar_documento = original
+
+        (erro,) = levantados
+        sem_o_cpf_na_cadeia(erro)
+
+        assert recusada.status_code == 502, recusada.text
+        assert recusada.json()["motivo"] == "SOAP Fault soap:Sender"
+        assert CPF not in recusada.text and "sem cadastro" not in recusada.text
+        await sessao_db.refresh(documento)
+        gravado = " ".join(
+            str(v)
+            for v in (documento.codigo_status, documento.mensagem_status, documento.xml_autorizado)
+        )
+        assert CPF not in gravado and "sem cadastro" not in gravado
+
     async def test_consulta_completa_a_prova_e_marca_cancelamento(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:

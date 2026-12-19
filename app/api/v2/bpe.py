@@ -221,6 +221,16 @@ def _saida(
     )
 
 
+def dados_do_envelope(dados: dict[str, str]) -> dict[str, Any]:
+    """`dados` do envelope v2 (texto) para o registro de eventos: `*_cents` só com dígitos `0-9` vira inteiro."""
+    return {
+        chave: int(valor)
+        if chave.endswith("_cents") and valor.isascii() and valor.isdigit()
+        else valor
+        for chave, valor in dados.items()
+    }
+
+
 def _simulacao(registro: DocumentoV2) -> bool:
     return registro.ambiente == "simulacao"
 
@@ -434,9 +444,9 @@ def montar_router(
             await db.commit()
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o envelope do BP-e ({exc}); o BP-e não foi recebido",
+                detalhe="o autorizador recusou o envelope do BP-e (SOAP Fault); o BP-e não foi recebido",
                 motivo=str(exc),
-            ) from exc
+            ) from None
         except ErroTransporte as exc:
             await _retomar(db, tenant, registro)
             registro.estado = _estado(documento, registro)
@@ -517,10 +527,10 @@ def montar_router(
             # SOAP Fault: o autorizador respondeu e recusou a consulta; o estado não muda.
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+                detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
                 motivo=str(exc),
                 referencia=referencia,
-            ) from exc
+            ) from None
         except ErroTransporte as exc:
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -710,13 +720,6 @@ def montar_router(
             rejeicao=item.rejeicao,
         )
 
-    def _dados(dados: dict[str, str]) -> dict[str, Any]:
-        """`dados` do envelope v2 (texto) para o registro de eventos: `*_cents` só com dígitos vira inteiro."""
-        return {
-            chave: int(valor) if chave.endswith("_cents") and valor.isdigit() else valor
-            for chave, valor in dados.items()
-        }
-
     @router.post(
         "/documentos/{referencia}/eventos",
         response_model=EventoV2Out,
@@ -741,7 +744,7 @@ def montar_router(
                 detalhe=f"o {nome} não tem o evento {pedido.tipo!r} do emitente (MOC BP-e 1.00b §3.6)",
             )
         definicao = servico.tipo_disponivel(pedido.tipo, variante)
-        dados = _dados(pedido.dados)
+        dados = dados_do_envelope(pedido.dados)
         assert definicao.campos is not None  # `tipo_disponivel` só devolve tipo com montador
         try:
             # Os campos do `detEvento` conferidos antes de gravar o pedido: recusa de leiaute não deixa evento pendente.
@@ -835,9 +838,9 @@ def montar_router(
                 await db.commit()
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o envelope do evento ({exc}); nada foi registrado",
+                detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
                 motivo=str(exc),
-            ) from exc
+            ) from None
         except ErroTransporte as exc:
             raise ErroDeCliente(
                 CodigoErro.AUTORIZADOR_TIMEOUT,

@@ -322,6 +322,27 @@ async def test_svc_soap_fault_registra_a_recusa(
     assert linha.status == "rejeitada" and linha.ultimo_motivo.startswith("SOAP Fault")
 
 
+async def test_svc_fault_com_cpf_nao_vai_a_resposta_nem_a_anotacao(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db
+) -> None:
+    """O Fault pode repetir o pedido (destinatário pessoa física): a resposta e a anotação levam só o código."""
+    from tests.test_fault_sem_texto import CPF, FAULT_COM_CPF
+
+    roteador.respostas[URL_SVC_STATUS] = _status()
+    roteador.respostas[URL_SVC] = FAULT_COM_CPF
+    resposta = await cliente.post(
+        "/v1/nfe/emitir", json=_pedido("7"), headers=_cab(tenant_pronto, "svc-cpf")
+    )
+
+    assert resposta.status_code == 502
+    assert resposta.json()["motivo"] == "SOAP Fault soap:Sender"
+    assert CPF not in resposta.text and "sem cadastro" not in resposta.text
+    linha = await sessao_db.scalar(select(DocumentoContingencia))
+    assert (linha.status, linha.ultimo_motivo) == ("rejeitada", "SOAP Fault soap:Sender")
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    assert CPF not in f"{documento.codigo_status} {documento.mensagem_status}"
+
+
 async def test_svc_rejeicao_e_documento_sem_impresso(
     cliente, tenant_pronto, endpoints, roteador
 ) -> None:

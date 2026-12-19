@@ -82,7 +82,7 @@ def total() -> int:
 
 def normalizar(codigo: str | None) -> str:
     """Devolve só os dígitos. `0101.21.00`, `01012100` e ` 01012100 ` viram o mesmo código."""
-    return "".join(ch for ch in (codigo or "") if ch.isdigit())
+    return "".join(ch for ch in (codigo or "") if (ch.isascii() and ch.isdigit()))
 
 
 def buscar(codigo: str | None) -> Ncm | None:

@@ -22,6 +22,7 @@ from typing import Final
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
@@ -76,22 +77,26 @@ def montar_inutilizacao(
 ) -> Inutilizacao:
     """Valida os limites da MOC/XSD e devolve o pedido pronto para virar XML."""
     cuf_txt = str(cuf)
-    if len(cuf_txt) != 2 or not cuf_txt.isdigit() or not 11 <= int(cuf_txt) <= 53:
+    if (
+        len(cuf_txt) != 2
+        or not (cuf_txt.isascii() and cuf_txt.isdigit())
+        or not 11 <= int(cuf_txt) <= 53
+    ):
         raise ErroValidacaoNFe(f"cUF inválida: {cuf!r} (esperado código IBGE de 2 dígitos)")
 
     ano_txt = str(ano)
-    if len(ano_txt) not in {2, 4} or not ano_txt.isdigit():
+    if len(ano_txt) not in {2, 4} or not (ano_txt.isascii() and ano_txt.isdigit()):
         raise ErroValidacaoNFe(f"ano inválido: {ano!r} (dois dígitos, ex.: 26)")
 
     # `leiauteInutNFe_v4.00.xsd`: Id `ID[0-9]{4}[0-9A-Z]{12}[0-9]{25}` e `TCnpj` alfanumérico.
     if not forma_cnpj(cnpj):
-        raise ErroValidacaoNFe(f"CNPJ inválido ({MENSAGEM_CNPJ_INVALIDO}): {cnpj!r}")
+        raise ErroValidacaoNFe(f"CNPJ inválido ({MENSAGEM_CNPJ_INVALIDO}) {cnpj_recebido(cnpj)}")
 
     if modelo not in MODELOS:
         raise ErroValidacaoNFe(f"modelo inválido: {modelo!r} (55 ou 65)")
 
     serie_txt = str(serie)
-    if not serie_txt.isdigit() or not 0 <= int(serie_txt) <= 999:
+    if not (serie_txt.isascii() and serie_txt.isdigit()) or not 0 <= int(serie_txt) <= 999:
         raise ErroValidacaoNFe(f"série fora de 0..999: {serie!r}")
 
     inicial = int(numero_inicial)

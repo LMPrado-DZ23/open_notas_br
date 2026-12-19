@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
+from app.core import rastreamento
 from app.core.servicos_soap import ServicoSoap
 from app.nfe.soap import ErroSOAP, desenvelopar, envelopar, extrair_falha
 
@@ -24,7 +25,16 @@ class ErroTransporte(Exception):
 
 
 class ErroSefazDefinitivo(Exception):
-    """A SEFAZ respondeu e recusou (Fault ou cStat de rejeição). **Não retentar**."""
+    """A SEFAZ respondeu e recusou (Fault ou cStat de rejeição). **Não retentar**.
+
+    A mensagem é só `SOAP Fault <código>` e `codigo` guarda o código (`soap:Sender`, `soap:Receiver`...). O texto do
+    Fault não entra na exceção: ele pode repetir o que foi enviado (a chave com CPF, o destinatário, o passageiro), e
+    o que sai daqui vai à resposta (`motivo`), ao banco (`xMotivo`, anotação da tentativa) e ao log.
+    """
+
+    def __init__(self, mensagem: str, *, codigo: str = "") -> None:
+        super().__init__(mensagem)
+        self.codigo = codigo
 
 
 class TransporteSOAP(Protocol):
@@ -155,6 +165,19 @@ class ClienteSefaz:
             self._transporte, soap_action=servico.acao, soap_versao=servico.soap_versao
         )
 
+        with rastreamento.autorizador(servico.nome, url=url) as span:
+            resposta = await self._enviar(transporte, url, envelope, servico, timeout_s)
+            rastreamento.anotar_cstat(span, resposta.elemento)
+            return resposta
+
+    async def _enviar(
+        self,
+        transporte: TransporteSOAP,
+        url: str,
+        envelope: bytes,
+        servico: ServicoSoap,
+        timeout_s: float | None,
+    ) -> RespostaSefaz:
         try:
             bruto = await transporte.enviar(
                 url=url, corpo=envelope, timeout_s=timeout_s or self._timeout
@@ -164,9 +187,11 @@ class ClienteSefaz:
 
         falha = extrair_falha(bruto)
         if falha is not None:
-            raise ErroSefazDefinitivo(
-                f"SOAP Fault {falha.get('code', '')}: {falha.get('reason', '')}".strip()
-            )
+            # Só o código: o texto do Fault pode repetir o pedido (chave com CPF, destinatário, passageiro) e não
+            # vai à resposta, ao banco nem ao log. Levantada fora de qualquer `except`, a exceção nasce sem
+            # `__cause__` nem `__context__` (`tests/test_fault_sem_texto.py` confere).
+            codigo = falha.get("code", "") or ""
+            raise ErroSefazDefinitivo(f"SOAP Fault {codigo or 'sem código'}", codigo=codigo)
 
         try:
             elemento = desenvelopar(bruto, servico)

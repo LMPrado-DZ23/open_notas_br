@@ -73,7 +73,7 @@ def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._E
 
 
 def _protocolo(valor: str, rotulo: str) -> str:
-    if len(valor) != 15 or not valor.isdigit():
+    if len(valor) != 15 or not (valor.isascii() and valor.isdigit()):
         raise ErroEventoCTe(f"{rotulo} precisa ter 15 dígitos: {valor!r}")
     return valor
 

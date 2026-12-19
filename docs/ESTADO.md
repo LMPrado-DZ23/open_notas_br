@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `4b54541` (4b54541322bf2a6790e70c17bd20e0ca83823a1d) |
-| Data da medição | 2026-12-18 |
-| Testes coletados | 18274 |
+| Commit | `90d9e17` (90d9e1731eda9a6cae61610fc807fe4cd933ec95) |
+| Data da medição | 2026-12-19 |
+| Testes coletados | 19696 |
 | Rotas na API | 411 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
-| Escopo fiscal universal V7 | 88.75%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 347/391, 90 N/A oficiais |
+| Escopo fiscal universal V7 | 89.51%; 481 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 350/391, 90 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -64,7 +64,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
 | **Capacidades de backend (V7 §10)** | 10 | 9 | 1 | 0 | 0 |
 | **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
-| **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
+| **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -96,7 +96,7 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **NFS-e nacional** | **PASS** — `tests/test_leiaute_nt009_guard.py` |
 | **NFS-e municipal** | **BLOCKED** — sem leiaute municipal com fonte oficial |
 | **NFC-e** | **PARTIAL** — `tests/test_nfce_gerador.py` |
-| **CT-e** | **BLOCKED** — sem PL de CT-e com fonte oficial em sources/ |
+| **CT-e** | **PASS** — `tests/test_cte_conteudo.py` |
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
@@ -127,4 +127,4 @@ oficiais na data de emissão (`app/rtc/nfe.py`, `tests/test_rtc_documentos.py`).
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |
+| Contingência (NF-e SVC/EPEC, NFC-e, CT-e, CT-e OS e MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar |

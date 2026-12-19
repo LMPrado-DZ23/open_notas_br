@@ -20,6 +20,7 @@ from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
 from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
+from app.nfse.errors import ErroSefin, TipoErroFiscal
 
 
 class ResultadoFalso:
@@ -249,7 +250,7 @@ class TestProcessarLinha:
         sessao = SessaoFalsa()
 
         async def explode(*a, **k):
-            raise RuntimeError("SEFIN recusou")
+            raise ErroSefin(TipoErroFiscal.REJEICAO, "SEFIN recusou")
 
         monkeypatch.setattr(service, "_processar_linha", explode)
         job = _job()
@@ -257,7 +258,23 @@ class TestProcessarLinha:
         processado = await service.processar(sessao, job, _lote(_linha(1)), TENANT)
 
         assert processado.relatorio[0]["status"] == "falhou"
-        assert "SEFIN recusou" in processado.relatorio[0]["erro"]
+        assert "SEFIN recusou" in processado.relatorio[0]["erro"], "erro do app: a mensagem é nossa"
+        # Recusa do autorizador: o documento saiu, e a fatura com o desfecho fica gravada (nada é desfeito).
+        assert sessao.rollbacks == 0
+        assert processado.status is StatusLote.PARCIAL
+
+    async def test_erro_de_biblioteca_entra_no_relatorio_so_pelo_tipo(self, monkeypatch) -> None:
+        """`str(exc)` de biblioteca pode levar dado da linha (SQL com parâmetro, trecho de XML): vai só o tipo."""
+        sessao = SessaoFalsa()
+
+        async def explode(*a, **k):
+            raise RuntimeError("cpf 123.456.789-09 no texto da biblioteca")
+
+        monkeypatch.setattr(service, "_processar_linha", explode)
+
+        processado = await service.processar(sessao, _job(), _lote(_linha(1)), TENANT)
+
+        assert processado.relatorio[0]["erro"] == "RuntimeError"
         assert sessao.rollbacks == 1, "a transação da linha deve ser desfeita"
         assert processado.status is StatusLote.PARCIAL
 

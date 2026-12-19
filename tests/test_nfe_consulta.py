@@ -442,6 +442,46 @@ class TestRota:
         assert resposta.status_code == 504
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
 
+    async def test_soap_fault_na_consulta_e_recusa_sem_o_texto_do_autorizador(
+        self, cliente, tenant_pronto, app_teste, sessao_db
+    ) -> None:
+        """Mesma correção da rota de recibo (`_protegido` é comum às duas): 502 não retentável, só o código do Fault."""
+        from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+        from tests.test_nfe_transporte import TransporteFalso
+
+        sessao_db.add(
+            WebserviceSefaz(
+                uf="GO",
+                ambiente="2",
+                servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+                url="https://homologacao.sefaz.invalida/nfe/consulta",
+                versao_soap="1.2",
+                versao_layout="4.00",
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            )
+        )
+        await sessao_db.commit()
+        transporte = TransporteFalso(
+            b'<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">'
+            b"<soap12:Body><soap12:Fault><soap12:Code><soap12:Value>soap:Receiver"
+            b"</soap12:Value></soap12:Code><soap12:Reason><soap12:Text>chave "
+            + CHAVE.encode()
+            + b"</soap12:Text></soap12:Reason></soap12:Fault></soap12:Body></soap12:Envelope>"
+        )
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: transporte
+        try:
+            resposta = await cliente.get(
+                f"/v1/nfe/{CHAVE}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
+            )
+        finally:
+            app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
+
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.json()["motivo"] == "SOAP Fault soap:Receiver"
+        assert len(transporte.chamadas) == 1
+
     async def test_circuito_aberto_na_consulta_devolve_504(
         self, cliente, tenant_pronto, app_teste, sessao_db
     ) -> None:

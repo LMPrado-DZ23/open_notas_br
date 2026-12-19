@@ -41,7 +41,7 @@ def ranquear(codigo: str, descricao: str, termo: str) -> int | None:
     if not termo:
         return None
 
-    alvo_codigo = "".join(ch for ch in codigo if ch.isdigit())
+    alvo_codigo = "".join(ch for ch in codigo if (ch.isascii() and ch.isdigit()))
     alvo_texto = sem_acento(descricao)
 
     if alvo_codigo == termo:

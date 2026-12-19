@@ -125,7 +125,7 @@ def cancelamento(
             f"justificativa do cancelamento precisa ter {MIN_JUSTIFICATIVA} a "
             f"{MAX_JUSTIFICATIVA} caracteres (MOC §4.9.1); recebido {len(texto)}"
         )
-    if not protocolo.isdigit() or not 1 <= len(protocolo) <= 15:
+    if not (protocolo.isascii() and protocolo.isdigit()) or not 1 <= len(protocolo) <= 15:
         raise ErroValidacaoNFe(f"protocolo da NF-e inválido: {protocolo!r}")
 
     return Evento(
@@ -261,7 +261,7 @@ def montar_env_evento(eventos: list[bytes], *, id_lote: str) -> bytes:
         raise ErroValidacaoNFe("lote de eventos vazio")
     if len(eventos) > 20:
         raise ErroValidacaoNFe(f"lote com {len(eventos)} eventos; o schema aceita no máximo 20")
-    if not id_lote.isdigit() or not 1 <= len(id_lote) <= 15:
+    if not (id_lote.isascii() and id_lote.isdigit()) or not 1 <= len(id_lote) <= 15:
         raise ErroValidacaoNFe(f"idLote inválido: {id_lote!r}")
 
     raiz = etree.Element(f"{{{NS}}}envEvento", nsmap={None: NS}, versao=VERSAO_ENV)

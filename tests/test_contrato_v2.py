@@ -118,6 +118,7 @@ async def test_modelo_desconhecido_e_recusado_pelo_esquema(cliente, tenant_pront
 
 
 async def test_emissao_em_simulacao_autoriza_com_prova_completa(cliente, tenant_pronto):
+    # ONB-032: bloco `prova` separado do `estado`, com autoridade e ambiente.
     corpo, doc = await _emitido(cliente, tenant_pronto)
     assert doc["estado"] == "autorizado"
     assert doc["autoridade"] == "simulador" and doc["ambiente"] == "simulacao"
@@ -388,6 +389,7 @@ async def test_sem_certificado(cliente, transporte_falso):
 
 
 async def test_cnpj_base_do_certificado_diferente_do_emitente(cliente, tenant_pronto):
+    # ONB-072: certificado escolhido pelo CNPJ-base; divergente é 422 antes de transmitir.
     emitente = {**pedido()["emitente"], "cnpj": "99888777000100"}
     resposta = await _emitir(cliente, tenant_pronto, pedido(emitente=emitente))
     assert resposta.status_code == 422
@@ -832,6 +834,7 @@ async def test_carta_de_correcao_nao_muda_o_estado(cliente, tenant_pronto):
 
 
 async def test_cancelamento_de_nfce(cliente, tenant_pronto):
+    # ONB-111: cancelamento da NFC-e transmitido pelo `/v2`.
     corpo = pedido_nfce()
     assert (await _emitir(cliente, tenant_pronto, corpo, modelo="nfce")).status_code == 201
     resposta, _ = await _evento(cliente, tenant_pronto, corpo["referencia"], modelo="nfce")

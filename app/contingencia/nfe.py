@@ -329,10 +329,10 @@ async def registrar_epec_da_nfe(
         await soltar()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"{autoridade} recusou o EPEC ({exc}); nada foi registrado",
+            detalhe=f"{autoridade} recusou o EPEC (SOAP Fault); nada foi registrado",
             motivo=str(exc),
             proxima_acao=f"corrija a causa e repita {repetir}",
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         await soltar()
         raise ErroDeCliente(

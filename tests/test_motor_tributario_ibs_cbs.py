@@ -160,6 +160,7 @@ async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
     assert "347" in cbs["fundamento"]
     assert corpo["grupos_nfe"] is None
     assert "art. 344" in _linhas(corpo)["IBS"]["fundamento"]
+    assert Decimal(_linhas(corpo)["IBS"]["aliquota"]) == Decimal("0.10")  # 0,05% + 0,05%
 
     pedido["ibs_cbs"]["aliquota_cbs"] = "8.8"
     corpo = await _calcular(cliente, tenant_pronto, pedido)

@@ -1328,9 +1328,9 @@ async def pedir_evento(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
-        ) from exc
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -1464,7 +1464,7 @@ async def _registro_local_orfao(
 def _com_prova_local(gravado: NfeEvento) -> bool:
     """Registrado (135/136/155; no cancelamento, 135/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
     return gravado.cstat in reconsulta.cstat_registrado(gravado.tipo_evento) and bool(
-        re.fullmatch(r"\d{15}", gravado.protocolo_evento or "")
+        re.fullmatch(r"[0-9]{15}", gravado.protocolo_evento or "")
     )
 
 

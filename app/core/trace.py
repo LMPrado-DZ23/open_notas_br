@@ -5,9 +5,9 @@ marca **todo** registro de log emitido durante a requisição com `trace_id`, `s
 registro de onde vier (`app.nfse`, `app.webhooks`, biblioteca). Com isso, o trace do parceiro e o log do motor
 se correlacionam pelo mesmo `trace_id`.
 
-O que **não** existe (ADR 0003, gatilho ainda não atingido): spans por chamada externa, exportação OTLP e a
-propagação do contexto até o worker (a fila é uma tabela; carregar o contexto exigiria coluna nova).
-Instalar `opentelemetry-*` sem coletor seria o falso positivo que o ADR proíbe.
+Spans e exportação OTLP são opcionais e moram em `app.core.rastreamento` (ADR 0003); ligados, o contexto daqui leva os
+ids do span da requisição (`com_span`). O que **não** existe é a propagação do contexto até o worker: a fila é uma
+tabela, e carregar o contexto exigiria coluna nova.
 
 O `traceparent` de entrada é **dado não confiável**: só vale se casar `00-<32 hex>-<16 hex>-<2 hex>` com ids
 não nulos; qualquer outra coisa é descartada e a API começa um trace novo. Nada do cabeçalho é copiado
@@ -20,7 +20,7 @@ import logging
 import re
 import secrets
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 _TRACEPARENT = re.compile(
     r"^00-(?P<trace>[0-9a-f]{32})-(?P<span>[0-9a-f]{16})-(?P<flags>[0-9a-f]{2})$"
@@ -63,6 +63,18 @@ def iniciar(traceparent: str | None, *, request_id: str | None = None) -> Contex
         )
     return ContextoTrace(
         trace_id=secrets.token_hex(16), span_id=_novo_span(), request_id=request_id
+    )
+
+
+def com_span(
+    contexto: ContextoTrace, *, trace_id: int, span_id: int, amostrado: bool
+) -> ContextoTrace:
+    """O mesmo contexto com os ids do span exportado: log, `traceparent` da resposta e coletor falam do mesmo trace."""
+    return replace(
+        contexto,
+        trace_id=f"{trace_id:032x}",
+        span_id=f"{span_id:016x}",
+        flags="01" if amostrado else "00",
     )
 
 
