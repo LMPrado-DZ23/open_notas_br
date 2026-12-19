@@ -33,7 +33,7 @@ from app.certificates.cofre import CertificadoA1
 from app.core.config import Settings
 from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
-from app.nfse import constants
+from app.nfse import constants, dps
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient, _chave_simulada
 from app.nfse.constants import FUSO_BR, LeiauteIndisponivel, VersaoLeiaute, enderecos
 from app.nfse.documento_autorizado import DocumentoAutorizado
@@ -668,6 +668,13 @@ def _completa(versao: VersaoLeiaute, **extra: object) -> DpsInput:
     return _entrada(**base)
 
 
+@pytest.fixture
+def so_estrutura(monkeypatch) -> None:
+    """Combinações que as regras do Anexo I não deixam juntas numa nota só: aqui se prova a estrutura contra o XSD."""
+    monkeypatch.setattr(dps, "_validar_conteudo", lambda _entrada: None)
+
+
+@pytest.mark.usefixtures("so_estrutura")
 class TestGruposDaNt009:
     @pytest.mark.parametrize("versao", list(VersaoLeiaute))
     def test_dps_completa_valida_no_xsd_da_versao(self, schemas_dps, versao) -> None:

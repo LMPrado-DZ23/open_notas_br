@@ -121,7 +121,7 @@ class Endereco:
     numero: str
     bairro: str
     codigo_municipio: str  # IBGE, 7 dígitos
-    uf: str  # 2 letras
+    uf: str | None  # 2 letras; não vai na DPS, só é conferida quando informada
     cep: str
     complemento: str | None = None
 
@@ -161,6 +161,12 @@ class Tomador:
     documento: str | None = None  # CNPJ/CPF; ausente em não identificado
     email: str | None = None
     endereco: Endereco | EnderecoExterior | None = None
+    nif: str | None = None
+    #: Motivo de não ter NIF (`TSCodNaoNIF`: 0, 1 ou 2).
+    c_nao_nif: str | None = None
+    caepf: str | None = None
+    inscricao_municipal: str | None = None
+    telefone: str | None = None
 
 
 @dataclass(slots=True)
@@ -382,13 +388,61 @@ class Substituicao:
 
 
 @dataclass(slots=True)
+class ExigibilidadeSuspensa:
+    """`tribMun/exigSusp` (`TCExigSuspensa`)."""
+
+    tp_susp: str
+    n_processo: str
+
+
+@dataclass(slots=True)
+class BeneficioMunicipal:
+    """`tribMun/BM` (`TCBeneficioMunicipal`): redução por valor **ou** por percentual, ou nenhuma das duas."""
+
+    n_bm: str
+    v_red_bc: Decimal | None = None
+    p_red_bc: Decimal | None = None
+
+
+@dataclass(slots=True)
+class PisCofins:
+    """`tribFed/piscofins` (`TCTribOutrosPisCofins`)."""
+
+    cst: str
+    v_bc: Decimal | None = None
+    p_aliq_pis: Decimal | None = None
+    p_aliq_cofins: Decimal | None = None
+    v_pis: Decimal | None = None
+    v_cofins: Decimal | None = None
+    tp_ret: str | None = None
+
+
+@dataclass(slots=True)
+class TributosFederais:
+    """`trib/tribFed` (`TCTribFederal`): PIS/COFINS próprios e retenções de CP, IRRF e CSLL."""
+
+    piscofins: PisCofins | None = None
+    v_ret_cp: Decimal | None = None
+    v_ret_irrf: Decimal | None = None
+    v_ret_csll: Decimal | None = None
+
+
+@dataclass(slots=True)
 class Tributacao:
     """Grupo `valores/trib`."""
 
     trib_issqn: str = "1"
     tp_ret_issqn: str = "1"
     p_aliq: Decimal | None = None
-    cst_pis_cofins: str | None = None
+    c_pais_result: str | None = None
+    tp_imunidade: str | None = None
+    exig_susp: ExigibilidadeSuspensa | None = None
+    bm: BeneficioMunicipal | None = None
+    federais: TributosFederais | None = None
+    #: `indTotTrib` pedido pelo emitente. Sem nenhum total aproximado, o gerador escolhe o grupo pelo regime.
+    ind_tot_trib: str | None = None
+    #: `vTotTrib`: federal, estadual e municipal.
+    v_tot_trib: tuple[Decimal, Decimal, Decimal] | None = None
     p_tot_trib_fed: Decimal | None = None
     p_tot_trib_est: Decimal | None = None
     p_tot_trib_mun: Decimal | None = None
@@ -402,16 +456,38 @@ class Ibscbs:
     Só a classificação viaja na DPS. Alíquota e valor são calculados pela SEFIN.
     """
 
-    c_ind_op: str  # indicador da operação, 6 dígitos
+    #: Indicador da operação, 6 dígitos. `None` só sem tributação do IBS/CBS (E0859 e E0860, que a SEFIN confere).
+    c_ind_op: str | None
     c_class_trib: str  # classificação tributária, 6 dígitos
     c_nbs: str  # código NBS do serviço, 9 dígitos
-    ind_dest: str = "1"  # 1 = tomador é o destinatário
+    #: `indDest`: 0 = o destinatário é o próprio tomador, 1 = é outro (`destinatario`). `None` = pelo `destinatario`.
+    ind_dest: str | None = None
     ind_final: str | None = None  # 0 = não, 1 = sim (consumidor final)
     tp_oper: str | None = None
     destinatario: Tomador | None = None
+    #: `CST`; `None` = os 3 primeiros dígitos do `cClassTrib`.
+    cst: str | None = None
+    tp_ente_gov: str | None = None
+    ref_nfse: list[str] = field(default_factory=list)
+    c_cred_pres: str | None = None
+    #: `gTribRegular`: `CSTReg` e `cClassTribReg`.
+    trib_regular: tuple[str, str] | None = None
+    #: `gDif`: `pDifUF`, `pDifMun` e `pDifCBS`.
+    diferimento: tuple[Decimal, Decimal, Decimal] | None = None
     imovel: Imovel | None = None
     bens_moveis: list[BemMovel] = field(default_factory=list)
     condominios: Condominios | None = None
+
+
+@dataclass(slots=True)
+class InfoComplementares:
+    """Grupo `serv/infoCompl` (`TCInfoCompl`)."""
+
+    id_doc_tec: str | None = None
+    doc_ref: str | None = None
+    x_ped: str | None = None
+    itens_ped: list[str] = field(default_factory=list)
+    x_inf_comp: str | None = None
 
 
 @dataclass(slots=True)
@@ -430,6 +506,10 @@ class DpsInput:
     tributacao: Tributacao = field(default_factory=Tributacao)
     tomador: Tomador | None = None
     c_trib_mun: str | None = None
+    #: `cNBS` da DPS sem o grupo IBS/CBS; com ele, vale o do grupo.
+    c_nbs: str | None = None
+    c_int_contrib: str | None = None
+    info_compl: InfoComplementares | None = None
     c_loc_prestacao: str | None = None
     v_desc_incond: Decimal | None = None
     v_desc_cond: Decimal | None = None
@@ -549,7 +629,10 @@ def _validar(entrada: DpsInput) -> None:
     if prest.reg_esp_trib not in REG_ESP_TRIB:
         raise ErroDps(f"regEspTrib inválido: {prest.reg_esp_trib!r}")
     if prest.op_simp_nac == "3" and not prest.reg_ap_trib_sn:
-        raise ErroDps("ME/EPP do Simples (opSimpNac=3) exige regApTribSN")
+        # Linha 251.
+        raise ErroRegraDps(
+            "E0166", "regApTribSN", "ME/EPP do Simples (opSimpNac=3) exige regApTribSN"
+        )
 
     trib = entrada.tributacao
     if trib.trib_issqn not in TRIB_ISSQN:
@@ -613,7 +696,7 @@ def _validar(entrada: DpsInput) -> None:
 
     for papel, pessoa in (("tomador", entrada.tomador), ("intermediário", entrada.intermediario)):
         if pessoa is not None:
-            if not (pessoa.nome or "").strip():
+            if not (pessoa.nome or "").strip() and not pessoa.c_nao_nif:
                 raise ErroDps(f"nome do {papel} é obrigatório quando informado")
             if pessoa.documento:
                 doc = normalizar_cnpj(pessoa.documento)
@@ -627,13 +710,13 @@ def _validar(entrada: DpsInput) -> None:
 
     if entrada.ibscbs is not None:
         ibs = entrada.ibscbs
-        if not _RE_CINDOP.match(ibs.c_ind_op or ""):
+        if ibs.c_ind_op is not None and not _RE_CINDOP.match(ibs.c_ind_op):
             raise ErroDps(f"cIndOp do IBS/CBS inválido: {ibs.c_ind_op!r} (6 dígitos)")
         if not _RE_CCLASSTRIB.match(ibs.c_class_trib or ""):
             raise ErroDps(f"cClassTrib do IBS/CBS inválido: {ibs.c_class_trib!r} (6 dígitos)")
         if not _RE_NBS.match(ibs.c_nbs or ""):
             raise ErroDps("com IBS/CBS o código NBS do serviço é obrigatório (9 dígitos)")
-        if ibs.ind_dest not in {"0", "1"}:
+        if ibs.ind_dest not in {None, "0", "1"}:
             raise ErroDps(f"indDest inválido: {ibs.ind_dest!r} (0 ou 1)")
         if ibs.destinatario is not None:
             if not (ibs.destinatario.nome or "").strip():
@@ -795,7 +878,7 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
         )
 
     # E0247, linha 301: "Email deve ser informado conforme estrutura (conter @, ponto etc.)."
-    if tomador is not None and tomador.email and not _RE_EMAIL_ESTRUTURA.fullmatch(tomador.email):
+    if tomador is not None and tomador.email and not email_valido(tomador.email):
         raise ErroRegraDps(
             "E0247",
             "tomador.email",
@@ -813,7 +896,7 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
                 "enviada à Sefin Nacional o país do tomador no exterior tem de existir",
             )
 
-    c_nbs = entrada.ibscbs.c_nbs if entrada.ibscbs is not None else None
+    c_nbs = _nbs(entrada)
     # E0316, linha 379: o NBS informado tem de existir na tabela do Anexo B (NBS 2.0), versionada no pacote.
     if c_nbs is not None and not tabela_nbs.valido_para_dps(c_nbs):
         raise ErroRegraDps(
@@ -822,12 +905,12 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
             "código NBS inexistente na tabela NBS do Anexo B (NBS 2.0) do Sistema Nacional",
         )
     # E0318, linha 380: emitente prestador com tomador ou intermediário no exterior, ou com cPaisPrestacao, "então é
-    # obrigatório informar na DPS um item da NBS". O NBS desta biblioteca vem do grupo IBS/CBS.
+    # obrigatório informar na DPS um item da NBS".
     if entrada.tp_emit == "1" and exportacao and c_nbs is None:
         raise ErroRegraDps(
             "E0318",
             "ibscbs.c_nbs",
-            "exportação de serviço exige um item da NBS na DPS (informe o grupo IBS/CBS com o NBS)",
+            "exportação de serviço exige um item da NBS na DPS",
         )
 
     c_trib_nac = entrada.c_trib_nac
@@ -851,12 +934,19 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
                 "tomador no Brasil, a operação é tributável e não exportação (tribISSQN = 3)",
             )
         # E0590, linha 532: cenários 2, 30, 58, 62, 72 e 76.
+        if trib.c_pais_result is None:
+            raise ErroRegraDps(
+                "E0590",
+                "tributacao.trib_issqn",
+                "exportação (tribISSQN = 3) com o local da prestação no Brasil exige o país do resultado do serviço "
+                "(cPaisResult); serviço com incidência no local da prestação seria recusado pela E0529",
+            )
+    elif trib.c_pais_result is not None:
+        # E0591, linha 533: cPaisResult só nos seis cenários da E0590.
         raise ErroRegraDps(
-            "E0590",
-            "tributacao.trib_issqn",
-            "exportação (tribISSQN = 3) com o local da prestação no Brasil exige o país do resultado do serviço "
-            "(cPaisResult), que esta biblioteca não informa; serviço com incidência no local da prestação seria "
-            "recusado pela E0529",
+            "E0591",
+            "cPaisResult",
+            "cPaisResult só é informado na exportação (tribISSQN = 3) com o local da prestação no Brasil",
         )
 
     # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
@@ -876,6 +966,26 @@ def _validar_regras_anexo_i(entrada: DpsInput) -> None:
             "atv_evento",
             "o item 12 e o subitem 17.10 exigem o grupo de informações de atividade/evento (serv/atvEvento)",
         )
+
+
+def _validar_conteudo(entrada: DpsInput) -> None:
+    """As regras do conteúdo fiscal (`app/nfse/regras_conteudo.py`), com o prestador emitindo."""
+    from app.nfse.regras_conteudo import regras
+
+    if entrada.tp_emit != "1":
+        return
+    for violada, regra, campo, motivo in regras(entrada):
+        if violada:
+            raise ErroRegraDps(regra, campo, motivo)
+
+
+def _nbs(entrada: DpsInput) -> str | None:
+    return entrada.ibscbs.c_nbs if entrada.ibscbs is not None else entrada.c_nbs
+
+
+def email_valido(email: str) -> bool:
+    """Estrutura que as regras de e-mail exigem (E0247, E0300 e E0930: "conter @, ponto etc.")."""
+    return _RE_EMAIL_ESTRUTURA.fullmatch(email) is not None
 
 
 def _validar_substituicao(subst: Substituicao, versao: VersaoLeiaute) -> None:
@@ -1117,7 +1227,7 @@ def _validar_endereco(endereco: Endereco | EnderecoExterior | None, papel: str) 
         return
     if not _RE_MUNICIPIO.match(endereco.codigo_municipio or ""):
         raise ErroDps(f"código do município do {papel} inválido: {endereco.codigo_municipio!r}")
-    if not re.fullmatch(r"[A-Z]{2}", endereco.uf or ""):
+    if endereco.uf is not None and not re.fullmatch(r"[A-Z]{2}", endereco.uf):
         raise ErroDps(f"UF do {papel} inválida: {endereco.uf!r}")
     if not apenas_digitos(endereco.cep) or len(apenas_digitos(endereco.cep)) != 8:
         raise ErroDps(f"CEP do {papel} inválido: {endereco.cep!r}")
@@ -1129,7 +1239,7 @@ def _validar_endereco(endereco: Endereco | EnderecoExterior | None, papel: str) 
 def _pessoa(pai: ET.Element, tag: str, pessoa: Tomador, *, max_nome: int = 300) -> None:
     """Bloco de pessoa (tomador/destinatário/intermediário/fornecedor).
 
-    Ordem do XSD (`TCInfoPessoa` e `TCRTCInfoDest`): documento, `xNome`, `end`, `fone`, `email`. O `email` vinha
+    Ordem do XSD (`TCInfoPessoa` e `TCRTCInfoDest`): documento, `CAEPF`, `IM`, `xNome`, `end`, `fone`, `email`. O `email` vinha
     antes de `end` e o XSD recusava a DPS que tivesse os dois — a validação de endereço do tomador e do
     destinatário (NT 009 v1.02 item 2.10) depende de o endereço ir na posição certa. `xNome` do destinatário tem
     até 150 caracteres (`TSDesc150`); o das demais pessoas, 300.
@@ -1140,8 +1250,14 @@ def _pessoa(pai: ET.Element, tag: str, pessoa: Tomador, *, max_nome: int = 300) 
         _sub(elemento, "CNPJ", doc)
     elif doc and len(doc) == 11:
         _sub(elemento, "CPF", doc)
+    else:
+        _opt(elemento, "NIF", pessoa.nif)
+        _opt(elemento, "cNaoNIF", pessoa.c_nao_nif)
+    _opt(elemento, "CAEPF", pessoa.caepf)
+    _opt(elemento, "IM", pessoa.inscricao_municipal)
     _opt(elemento, "xNome", pessoa.nome.strip()[:max_nome])
     _endereco(elemento, pessoa.endereco)
+    _opt(elemento, "fone", pessoa.telefone)
     _opt(elemento, "email", pessoa.email)
 
 
@@ -1331,16 +1447,35 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
     grupo = _sub(pai, "trib")
     municipal = _sub(grupo, "tribMun")
     _sub(municipal, "tribISSQN", trib.trib_issqn)
+    _opt(municipal, "cPaisResult", trib.c_pais_result)
+    _opt(municipal, "tpImunidade", trib.tp_imunidade)
+    if trib.exig_susp is not None:
+        suspensao = _sub(municipal, "exigSusp")
+        _sub(suspensao, "tpSusp", trib.exig_susp.tp_susp)
+        _sub(suspensao, "nProcesso", trib.exig_susp.n_processo)
+    if trib.bm is not None:
+        beneficio = _sub(municipal, "BM")
+        _sub(beneficio, "nBM", trib.bm.n_bm)
+        _opt(beneficio, "vRedBCBM", formatar_decimal(trib.bm.v_red_bc))
+        _opt(beneficio, "pRedBCBM", formatar_decimal(trib.bm.p_red_bc))
     _sub(municipal, "tpRetISSQN", trib.tp_ret_issqn)
     aliquota = formatar_decimal(_decimal(trib.p_aliq))
     if aliquota is not None:
         _sub(municipal, "pAliq", aliquota)
+    if trib.federais is not None:
+        _tributos_federais(grupo, trib.federais)
 
     total = _sub(grupo, "totTrib")
     op_simp_nac = entrada.prestador.op_simp_nac
-    if op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
+    if trib.v_tot_trib is not None:
+        monetario = _sub(total, "vTotTrib")
+        for tag, valor in zip(
+            ("vTotTribFed", "vTotTribEst", "vTotTribMun"), trib.v_tot_trib, strict=True
+        ):
+            _sub(monetario, tag, formatar_decimal(valor))
+    elif op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
         _sub(total, "pTotTribSN", formatar_decimal(_decimal(trib.p_tot_trib_sn)))
-    elif op_simp_nac in ("1", "3"):
+    elif op_simp_nac in ("1", "3") or trib.p_tot_trib_fed is not None:
         # Não optante: E0713 (aba "RN DPS_NFS-e 1.02", linha 603) proíbe indTotTrib e pTotTribSN. ME/EPP sem
         # pTotTribSN: E0712 (linha 602) diz que "indTotTrib nunca poderá ser informado" — sobram vTotTrib e pTotTrib
         # (`TCTribTotal` é xs:choice obrigatório). Os dois seguem o mesmo grupo de percentuais por esfera.
@@ -1361,8 +1496,39 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
             formatar_decimal(_decimal(trib.p_tot_trib_mun) or Decimal(0)) or "0.00",
         )
     else:
-        # Só o MEI chega aqui: ele não pode informar pTotTribSN (E0710) e pode optar por não informar valor.
+        # Só o MEI sem percentual chega aqui: ele não pode informar pTotTribSN (E0710) e pode não informar valor.
         _sub(total, "indTotTrib", "0")
+
+
+def _tributos_federais(pai: ET.Element, federais: TributosFederais) -> None:
+    """`tribFed`, na ordem de `TCTribFederal`."""
+    grupo = _sub(pai, "tribFed")
+    pis = federais.piscofins
+    if pis is not None:
+        elemento = _sub(grupo, "piscofins")
+        _sub(elemento, "CST", pis.cst)
+        _opt(elemento, "vBCPisCofins", formatar_decimal(pis.v_bc))
+        _opt(elemento, "pAliqPis", formatar_decimal(pis.p_aliq_pis))
+        _opt(elemento, "pAliqCofins", formatar_decimal(pis.p_aliq_cofins))
+        _opt(elemento, "vPis", formatar_decimal(pis.v_pis))
+        _opt(elemento, "vCofins", formatar_decimal(pis.v_cofins))
+        _opt(elemento, "tpRetPisCofins", pis.tp_ret)
+    _opt(grupo, "vRetCP", formatar_decimal(federais.v_ret_cp))
+    _opt(grupo, "vRetIRRF", formatar_decimal(federais.v_ret_irrf))
+    _opt(grupo, "vRetCSLL", formatar_decimal(federais.v_ret_csll))
+
+
+def _info_compl(pai: ET.Element, info: InfoComplementares) -> None:
+    """`serv/infoCompl`, na ordem de `TCInfoCompl`."""
+    grupo = _sub(pai, "infoCompl")
+    _opt(grupo, "idDocTec", info.id_doc_tec)
+    _opt(grupo, "docRef", info.doc_ref)
+    _opt(grupo, "xPed", info.x_ped)
+    if info.itens_ped:
+        itens = _sub(grupo, "gItemPed")
+        for item in info.itens_ped:
+            _sub(itens, "xItemPed", item)
+    _opt(grupo, "xInfComp", info.x_inf_comp)
 
 
 def _comercio_exterior(pai: ET.Element, dados: ComercioExterior) -> None:
@@ -1391,8 +1557,13 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiau
         # Na NT 009 `finNFSe` sai daqui e vai para `infDPS`.
         _sub(grupo, "finNFSe", "0")
     _opt(grupo, "indFinal", ibs.ind_final)
-    _sub(grupo, "cIndOp", ibs.c_ind_op)
+    _opt(grupo, "cIndOp", ibs.c_ind_op)
     _opt(grupo, "tpOper", ibs.tp_oper)
+    if ibs.ref_nfse:
+        referencias = _sub(grupo, "gRefNFSe")
+        for chave in ibs.ref_nfse:
+            _sub(referencias, "refNFSe", chave)
+    _opt(grupo, "tpEnteGov", ibs.tp_ente_gov)
     # Ordem de `TCRTCInfoIBSCBS`: ..., tpOper, gRefNFSe, tpEnteGov, imovel, bensMoveis, condominios, valores.
     if ibs.imovel is not None:
         _imovel(grupo, ibs.imovel)
@@ -1406,8 +1577,20 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiau
     valores = _sub(grupo, "valores")
     trib = _sub(valores, "trib")
     alvo = trib if nt009 else _sub(trib, "gIBSCBS")
-    _sub(alvo, "CST", ibs.c_class_trib[:3])
+    _sub(alvo, "CST", ibs.cst or ibs.c_class_trib[:3])
     _sub(alvo, "cClassTrib", ibs.c_class_trib)
+    if not (ibs.c_cred_pres or ibs.trib_regular or ibs.diferimento):
+        return
+    detalhe = _sub(alvo, "gIBSCBS") if nt009 else alvo
+    _opt(detalhe, "cCredPres", ibs.c_cred_pres)
+    if ibs.trib_regular is not None:
+        regular = _sub(detalhe, "gTribRegular")
+        _sub(regular, "CSTReg", ibs.trib_regular[0])
+        _sub(regular, "cClassTribReg", ibs.trib_regular[1])
+    if ibs.diferimento is not None:
+        diferimento = _sub(detalhe, "gDif")
+        for tag, percentual in zip(("pDifUF", "pDifMun", "pDifCBS"), ibs.diferimento, strict=True):
+            _sub(diferimento, tag, formatar_decimal(percentual))
 
 
 # ---------------------------------------------------------------------------
@@ -1424,6 +1607,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _validar_grupos_nt009(entrada, versao, nt009)
     if entrada.substituicao is not None:
         _validar_substituicao(entrada.substituicao, versao)
+    _validar_conteudo(entrada)
 
     raiz = ET.Element(f"{{{NS_NFSE}}}DPS")
     raiz.set("versao", versao.value)
@@ -1482,16 +1666,19 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _opt(c_serv, "cTribMun", entrada.c_trib_mun)
     if nt009:
         # Na NT 009 o NBS vem antes da descrição.
-        _opt(c_serv, "cNBS", entrada.ibscbs.c_nbs if entrada.ibscbs else None)
+        _opt(c_serv, "cNBS", _nbs(entrada))
+        _opt(c_serv, "cIntContrib", entrada.c_int_contrib)
         _sub(c_serv, "xDescServ", entrada.x_desc_serv.strip())
     else:
         _sub(c_serv, "xDescServ", entrada.x_desc_serv.strip())
-        _opt(c_serv, "cNBS", entrada.ibscbs.c_nbs if entrada.ibscbs else None)
+        _opt(c_serv, "cNBS", _nbs(entrada))
 
     if entrada.comercio_exterior is not None:
         _comercio_exterior(servico, entrada.comercio_exterior)
     if entrada.atv_evento is not None:
         _atv_evento(servico, entrada.atv_evento)
+    if entrada.info_compl is not None:
+        _info_compl(servico, entrada.info_compl)
 
     valores = _sub(inf, "valores")
     prestacao = _sub(valores, "vServPrest")
