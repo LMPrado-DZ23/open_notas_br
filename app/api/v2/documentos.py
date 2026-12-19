@@ -420,6 +420,8 @@ async def fechar_cancelamento(
     await db.refresh(registro, with_for_update=True)
     await refletir_cancelamento(db, registro)
     if registro.estado != antes:
+        # O serviço do evento pode ter desfeito a transação no meio do envio, e o rollback expira a sessão inteira.
+        await db.refresh(tenant)
         await avisar(db, tenant, registro)
 
 

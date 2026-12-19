@@ -705,4 +705,4 @@ async def test_v2_cancelamento_155_sem_prova_fica_incerto(
     )
     assert resposta.json()["estado"] == "situacao_incerta", resposta.text
     estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
-    assert estado.json()["estado"] == "autorizado"
+    assert estado.json()["estado"] == "cancelamento_pendente"

@@ -9,7 +9,9 @@ import asyncio
 import uuid
 
 import pytest
+from app.contrato_v2 import numeracao as numeracao_v2
 from app.core.resiliencia import registro_padrao
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
@@ -212,3 +214,35 @@ def test_codigo_numerico_da_chave_foge_dos_recusados_pela_b03_10() -> None:
     assert sortear_cnf(77, sortear=lambda _: next(sorteios)) == "00004321"
     assert len(CNF_PROIBIDOS) == 20 and all(len(c) == 8 for c in CNF_PROIBIDOS)
     assert len({sortear_cnf(1) for _ in range(50)}) > 45
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "tp_amb", "numero"),
+    [
+        ("homologacao", "2", 7),
+        ("simulacao", "2", 7),
+        ("homologacao", "1", None),
+        ("producao", "2", None),
+    ],
+)
+async def test_onb_022_023_numero_rejeitado_so_volta_no_mesmo_ambiente(
+    sessao_db, ambiente, tp_amb, numero
+) -> None:
+    """A produção do `/v2` ainda não transmite: a regra é provada na função que decide o reaproveitamento."""
+    anterior = DocumentoV2(
+        tenant_id=uuid.uuid4(), modelo="nfe", referencia="r" * 32, ambiente=ambiente
+    )
+    documento = FiscalDocument(
+        numero="7", serie="1", chave=f"522612{MATRIZ}55001000000007100000007" + "0"
+    )
+    assert (
+        await numeracao_v2.numero_reaproveitavel(
+            sessao_db,
+            anterior=anterior,
+            documento_anterior=documento,
+            emitente=MATRIZ,
+            tp_amb=tp_amb,
+            serie=1,
+        )
+        == numero
+    )

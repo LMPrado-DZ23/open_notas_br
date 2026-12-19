@@ -19,8 +19,8 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ambiente import ambiente_fiscal
 from app.core.idempotencia import travar
-from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.dfe_servicos import numeracao as _nucleo
@@ -117,8 +117,7 @@ def documento_da_identidade(*, emitente: str, ambiente: str) -> ColumnElement[bo
     """Filtro de `fiscal_documents`: o emitente está na chave de acesso (posições 7 a 20)."""
     return and_(
         func.substr(FiscalDocument.chave, 7, 14) == emitente,
-        FiscalDocument.ambiente
-        == (AmbienteFiscal.PRODUCAO if ambiente == "1" else AmbienteFiscal.HOMOLOGACAO),
+        FiscalDocument.ambiente == ambiente_fiscal(ambiente),
     )
 
 

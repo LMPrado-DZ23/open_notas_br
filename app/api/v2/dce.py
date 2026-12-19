@@ -771,6 +771,9 @@ async def pedir_evento(
         # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou. Numa repetição, a tentativa
         # anterior pode ter registrado: o evento continua sem desfecho.
         if primeira:
+            # O serviço pode ter desfeito a transação, e o rollback expira os objetos da sessão.
+            for objeto in (tenant, documento):
+                await db.refresh(objeto)
             await _fechado(db, registro, documento)
             await db.refresh(item, with_for_update=True)
             item.estado = "rejeitado"
@@ -784,6 +787,7 @@ async def pedir_evento(
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
+        await db.refresh(documento)
         await _fechado(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()

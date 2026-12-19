@@ -163,7 +163,7 @@ async def substituir(
         tenant.id,
         documento.ambiente,
         antiga.codigo_ibge,
-        certificado_cnpj=titular.cnpj if titular is not None else None,
+        preferir_cnpj=titular.cnpj if titular is not None else None,
     )
     # Substituir cancela uma nota e gera outra: a mesma trava de produção da emissão e do cancelamento.
     exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_MUNICIPAL, ambiente=documento.ambiente)

@@ -414,6 +414,8 @@ async def test_onb_074_106_producao_travada(cliente, pronto, sefin, sessao_db) -
         ('versao="1.0', 'versao="9.0', "", ""),
         # ONB-031: a inscrição na chave (posições 10 a 23) é a de outro CNPJ.
         ("211222333000181", "211444777000161", "", ""),
+        # E a de outra filial da mesma empresa.
+        ("211222333000181", "211222333000262", "", ""),
         ("<cStat>100</cStat>", "<cStat>101</cStat>", "", ""),
         ("<cStat>100</cStat>", "", "", ""),
     ],

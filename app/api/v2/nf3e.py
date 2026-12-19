@@ -762,6 +762,9 @@ async def pedir_evento_nf3e(
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
         await db.delete(evento)
+        await db.refresh(
+            documento
+        )  # o serviço pode ter desfeito a transação, e o rollback expira os objetos
         await _travar_documento_e_registro(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
@@ -772,6 +775,7 @@ async def pedir_evento_nf3e(
             referencia=referencia,
         ) from None
     except ErroTransporte as exc:
+        await db.refresh(documento)
         await _travar_documento_e_registro(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()

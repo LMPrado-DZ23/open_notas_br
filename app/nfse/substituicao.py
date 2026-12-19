@@ -414,7 +414,7 @@ async def substituir(
     competencia = _competencia(nota, dados.competencia)
 
     config = await _config_do_tenant(
-        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, prestador_cnpj=nota.prestador
+        sessao, tenant.id, documento.ambiente, nota.c_loc_emi, preferir_cnpj=nota.prestador
     )
     decisao = decidir_rota(
         aderente_emissor_nacional=config.aderente_emissor_nacional,

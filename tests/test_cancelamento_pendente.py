@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -18,7 +19,9 @@ from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.core import resiliencia
 from app.db.models.contrato_v2 import EventoV2
+from app.db.models.invoice import NfeEvento
 from app.db.models.ops import WebhookDelivery
+from app.db.session import obter_sessionmaker
 from app.dce.simulador import SefazSimuladaDCe
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
 from app.nf3e.simulador import AutorizadorSimulado
@@ -34,6 +37,7 @@ from tests import (
     test_nfgas_v2,
 )
 from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
+from tests.test_contingencia_nfe import FAULT
 
 JUSTIFICATIVA = {"justificativa": "Cancelado a pedido do tomador, sem circulacao"}
 PEDIDOS = {
@@ -73,6 +77,11 @@ class Rede:
         self.espera: asyncio.Event | None = None
         self.parado = asyncio.Event()
         self.protocolo = b""
+        #: Desligada, a consulta volta ao 217 do simulador.
+        self.memoria = True
+        #: Corre com o pedido na rede, antes da resposta.
+        self.durante: Callable[[], Awaitable[None]] | None = None
+        self.fault = False
 
     def com_memoria(self, resposta: bytes) -> bytes:
         """O simulador não guarda estado e a consulta dele é sempre 217; aqui ela devolve o protocolo da autorização."""
@@ -94,10 +103,14 @@ def rede(monkeypatch) -> Rede:
             if estado.espera is not None:
                 estado.parado.set()
                 await estado.espera.wait()
+            if estado.durante is not None:
+                await estado.durante()
+            if estado.fault:
+                return FAULT
             if estado.cai:
                 raise TimeoutError("sem resposta")
             resposta: bytes = await _original(self, **pedido)
-            return estado.com_memoria(resposta)
+            return estado.com_memoria(resposta) if estado.memoria else resposta
 
         monkeypatch.setattr(classe, "enviar", enviar)
     return estado
@@ -179,6 +192,20 @@ async def test_onb_030_040_cancelamento_sem_resposta_deixa_pendente_ate_a_consul
 
 
 @pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_030_consulta_que_nao_conhece_o_documento_nao_decide(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """217 sobre documento autorizado não diz que o cancelamento não existe, por mais que o tempo passe."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    rede.cai, rede.memoria = False, False
+    await _envelhecer(sessao_db)
+    assert await documento.reconsultar() == "cancelamento_pendente"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
 async def test_onb_030_o_documento_ja_esta_pendente_com_o_pedido_na_rede(
     modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
 ) -> None:
@@ -194,6 +221,30 @@ async def test_onb_030_o_documento_ja_esta_pendente_com_o_pedido_na_rede(
         rede.espera.set()
     assert (await envio).json()["estado"] == "registrado"
     assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("falha", ["queda", "fault"])
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_reserva_tomada_por_outra_tentativa_no_meio_do_envio_nao_vira_500(
+    modelo, falha, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Sem a reserva, o registro do evento desfaz a transação, e o rollback expira tudo o que a rota tinha lido."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def perder_a_reserva() -> None:
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=9))
+            )
+            await sessao.commit()
+
+    rede.durante, rede.cai, rede.fault = perder_a_reserva, falha == "queda", falha == "fault"
+    resposta = await documento.pedir()
+    assert resposta.status_code in (502, 504), resposta.text
+    rede.durante, rede.cai, rede.fault = None, False, False
+    # Queda: pode ter chegado. Fault: o autorizador não recebeu, mas a outra tentativa continua com o pedido.
+    assert await documento.estado() in ("cancelamento_pendente", "autorizado")
 
 
 @pytest.mark.parametrize(

@@ -57,7 +57,7 @@ async def preparar(
         tenant.id,
         ambiente,
         municipio_ibge,
-        certificado_cnpj=titular.cnpj if titular is not None else None,
+        preferir_cnpj=titular.cnpj if titular is not None else None,
     )
     emissor = await emissor_do_registro(
         sessao,

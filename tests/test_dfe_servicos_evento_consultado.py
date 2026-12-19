@@ -203,7 +203,7 @@ async def test_v2_evento_listado_sem_prova_continua_incerto_e_nao_e_reenviado(
     repetido = await pedir()
 
     assert primeiro.json()["estado"] == "situacao_incerta", primeiro.text
-    assert reconsulta.json()["estado"] == "autorizado", reconsulta.text
+    assert reconsulta.json()["estado"] == "cancelamento_pendente", reconsulta.text
     assert repetido.json()["estado"] == "situacao_incerta", repetido.text
     assert enviados == ["evento", "consulta", "consulta", "consulta"], "nunca reenvia"
     _sefaz(transporte_falso, doc, chave, enviados, cstat="101", eventos=proc)

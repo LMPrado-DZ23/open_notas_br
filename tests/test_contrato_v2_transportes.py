@@ -867,7 +867,7 @@ async def test_onb_040_evento_incerto_e_provado_pela_consulta(
     caiu = await pedir(cliente, tenant_pronto, modelo, ref, "cancelamento", CANCELAR)
     assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_TIMEOUT", caiu.text
     rota = f"/v2/{modelo}/documentos/{ref}"
-    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "autorizado"
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "cancelamento_pendente"
     reconsulta = f"{rota}/eventos/evento-0001/reconsultar"
     feito = await ler(cliente, tenant_pronto, reconsulta, "post")
     assert feito.status_code == 200 and feito.json()["estado"] == "registrado", feito.text
@@ -1141,7 +1141,7 @@ async def test_onb_040_duas_reconsultas_do_evento_ao_mesmo_tempo(
     sefaz.durante = durante
     fora = await ler(cliente, tenant_pronto, reconsulta, "post")
     assert (fora.json()["estado"], fora.json()["ja_existia"]) == ("registrado", True)
-    assert (await ler(cliente, tenant_pronto, rota)).json()["sequencia_aviso"] == 3
+    assert (await ler(cliente, tenant_pronto, rota)).json()["sequencia_aviso"] == 4
 
 
 async def test_onb_040_consulta_prova_antes_da_resposta_do_envio(
@@ -1237,6 +1237,8 @@ async def test_onb_003_041_capacidades_dizem_o_que_o_motor_faz(cliente, tenant_p
             "series": False,
             "status_servico": False,
             "contingencia_transmitida": False,
+            "inutilizacao_encerrada": {},
+            "inutilizacao_fonte": None,
         }
         assert item["conteudo_fiscal"]["tributos"] == "pedido"
         assert item["leiaute"]["versao"] in ("4.00", "3.00")

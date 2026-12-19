@@ -9,12 +9,15 @@ import uuid
 from typing import Any
 
 import pytest
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse.servico import ConfiguracaoFiscalAmbigua, _config_do_tenant
 from lxml import etree
 from sqlalchemy import select, update
 
 from tests import test_contrato_v2_nfse as nfse_v2
+from tests import test_nfse_substituicao_nacional as substituicao
 from tests.test_contrato_v2_nfse import pronto, sefin, tenant  # noqa: F401 - fixtures
 
 MATRIZ = "11222333000181"
@@ -178,3 +181,37 @@ async def test_exportacao_traz_todas_as_configuracoes(
     pacote = (await cliente.get("/v1/me/exportacao", headers=nfse_v2.cabecalho(pronto))).json()
     assert pacote["configuracao_fiscal"]["cnpj_prestador"] == MATRIZ
     assert [c["cnpj_prestador"] for c in pacote["configuracoes_fiscais"]] == [MATRIZ, FILIAL]
+
+
+async def test_onb_071_a_substituta_sai_pela_filial_da_nota(
+    cliente,
+    pronto,  # noqa: F811 - fixture
+    sefin,  # noqa: F811 - fixture
+    sessao_db,
+) -> None:
+    await _config(cliente, pronto, cnpj_prestador=MATRIZ, inscricao_municipal="111")
+    await _config(cliente, pronto, cnpj_prestador=FILIAL, inscricao_municipal="222")
+    original = await _emitir(cliente, pronto, "v1", FILIAL)
+    assert original.status_code == 201, original.text
+    trocada = await cliente.post(
+        f"/v1/emissoes/{original.json()['invoice_id']}/substituicao",
+        json={**substituicao.CORPO, "valor": "150.50"},
+        headers={**nfse_v2.cabecalho(pronto), "Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert trocada.status_code == 201, trocada.text
+    assert await _dps(sessao_db) == [(FILIAL, "222", "1"), (FILIAL, "222", "2")]
+
+
+async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
+    cliente,
+    pronto,  # noqa: F811 - fixture
+    sessao_db,
+) -> None:
+    """O padrão ABRASF não tem procurador: com duas filiais, a configuração é a do titular do A1; sem ela, é ambíguo."""
+    da_matriz = await _config(cliente, pronto, cnpj_prestador=MATRIZ)
+    await _config(cliente, pronto, cnpj_prestador=FILIAL)
+    tenant_id, homologacao = uuid.UUID(pronto["id"]), AmbienteFiscal.HOMOLOGACAO
+    config = await _config_do_tenant(sessao_db, tenant_id, homologacao, preferir_cnpj=MATRIZ)
+    assert str(config.id) == da_matriz["id"]
+    with pytest.raises(ConfiguracaoFiscalAmbigua, match="mais de um prestador"):
+        await _config_do_tenant(sessao_db, tenant_id, homologacao, preferir_cnpj=DE_FORA)

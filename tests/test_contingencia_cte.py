@@ -909,7 +909,8 @@ async def test_documento_que_nunca_saiu_tem_saida_depois_do_217(
     assert recepcao not in roteador.urls()
 
     await _consultar_v1(cliente, tenant_pronto, chave_doc)
-    emitido = await _emitir(cliente, tenant_pronto, corpo)
+    # O que sai é o gravado, não o que este pedido montaria: é dele que a consulta traria a prova.
+    emitido = await _emitir(cliente, tenant_pronto, {**corpo, "cfop": "6352"})
     assert emitido.status_code == 200, emitido.text
     assert emitido.json()["autorizado"] is True
     documentos = list(

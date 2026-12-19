@@ -374,7 +374,7 @@ async def enviar(
         tenant.id,
         dados.ambiente,
         dados.municipio_ibge,
-        certificado_cnpj=titular.cnpj if titular is not None else None,
+        preferir_cnpj=titular.cnpj if titular is not None else None,
     )
     faturas = [_fatura(tenant, dados, i, lote_id) for i in range(len(dados.itens))]
 

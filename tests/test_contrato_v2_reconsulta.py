@@ -209,7 +209,7 @@ async def test_evento_listado_sem_protocolo_nao_vira_registrado(
 
     assert resposta["estado"] == "situacao_incerta" and resposta["prova_evento"]["nProt"] is None
     assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
-        "autorizado"
+        "cancelamento_pendente"
     )
 
 

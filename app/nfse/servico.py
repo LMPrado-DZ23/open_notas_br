@@ -151,16 +151,17 @@ async def _config_do_tenant(
     municipio_ibge: str | None = None,
     *,
     prestador_cnpj: str | None = None,
-    certificado_cnpj: str | None = None,
+    preferir_cnpj: str | None = None,
 ) -> TenantFiscalConfig:
     """Configuração fiscal a usar na emissão.
 
     Um tenant pode ter configuração por prestador, município e ambiente (duas filiais no mesmo município, ONB-071).
     `prestador_cnpj` é o do pedido: vale a configuração dele, ou a que não diz CNPJ (o do certificado, que quem emite
-    confere). `certificado_cnpj` só desempata, na rota municipal, em que o prestador é sempre o titular do A1. Quando existe **mais de uma** para o mesmo ambiente e o
-    chamador não diz qual, escolher uma em silêncio é o pior resultado possível:
-    a nota sai com o município errado, com chave e tudo, e o erro só aparece na
-    apuração. Por isso aqui levanta erro pedindo o município.
+    confere). `preferir_cnpj` só desempata: o titular do A1 na rota municipal e o prestador da nota na substituição.
+
+    Quando existe **mais de uma** para o mesmo ambiente e o chamador não diz qual, escolher uma em silêncio é o pior
+    resultado possível: a nota sai com o município ou a filial errada, com chave e tudo, e o erro só aparece na
+    apuração. Por isso aqui levanta erro pedindo o que falta.
     """
     consulta = select(TenantFiscalConfig).where(
         TenantFiscalConfig.tenant_id == tenant_id,
@@ -175,8 +176,8 @@ async def _config_do_tenant(
         configs = [c for c in configs if c.cnpj_prestador == prestador_cnpj] or [
             c for c in configs if not c.cnpj_prestador
         ]
-    elif certificado_cnpj and len({c.municipio_ibge for c in configs}) == 1 < len(configs):
-        configs = [c for c in configs if c.cnpj_prestador == certificado_cnpj] or configs
+    elif preferir_cnpj and len({c.municipio_ibge for c in configs}) == 1 < len(configs):
+        configs = [c for c in configs if c.cnpj_prestador == preferir_cnpj] or configs
 
     if not configs:
         alvo = f" no município {municipio_ibge}" if municipio_ibge else ""
