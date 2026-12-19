@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
+from app.core.rede_real import exigir_rede_real
 from app.core.servicos_soap import ServicoSoap
 from app.nfe.soap import ErroSOAP, desenvelopar, envelopar, extrair_falha
 
@@ -250,6 +251,12 @@ class TransporteHTTP:
             if self._cliente is not None:
                 resposta = await self._cliente.post(url, content=corpo, headers=cabecalhos)
             else:
+                # Sem cliente injetado o pedido sai para a SEFAZ, o AN ou o webservice municipal de verdade: recusado
+                # em teste e com o dublê, salvo para um servidor no loopback (o mTLS medido contra 127.0.0.1).
+                exigir_rede_real(
+                    "SEFAZ/Ambiente Nacional/webservice municipal por SOAP",
+                    destino=url,
+                )
                 # Com `ssl_context` pronto, o próprio contexto já carrega o certificado de cliente
                 # (mTLS) e as raízes de confiança: `verify` recebe o contexto, não o default.
                 verificar = self._ssl_context if self._ssl_context is not None else True

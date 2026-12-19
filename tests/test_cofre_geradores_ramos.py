@@ -722,7 +722,9 @@ class TestContratoDeEmissao:
 
 
 class TestTransporteDaSefin:
-    def test_cliente_usa_o_contexto_tls_do_certificado(self, monkeypatch) -> None:
+    def test_cliente_usa_o_contexto_tls_do_certificado(
+        self, monkeypatch, cliente_real_com_rede_trocada
+    ) -> None:
         visto: dict = {}
 
         class ClienteFalso:

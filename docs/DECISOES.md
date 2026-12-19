@@ -1326,3 +1326,46 @@ opera, ou mudaria a ordem da emissão. Nada é transmitido nesse ponto.
 - **Mesma declaração refeita em contingência:** `contingencia_offline` fica fora da impressão da `Idempotency-Key`, e a
   repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
   SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.
+
+## 2026-12-19 — Incidente: teste montou o cliente real da SEFIN; duas travas contra rede real nos testes
+
+**O que aconteceu.** Em 2026-12-18, entre 17h e 21h (horário de Brasília), durante a correção de `GET /v2/pendentes`,
+um teste em escrita (`tests/test_v2_pendentes_efetivo.py::test_nfse_incerta_reconciliada_pela_v1_sai_da_lista_e_do_total`)
+chamou `app.nfse.servico.reconciliar_pendentes(sessao_db, idade_min=-1)` **sem adaptador**, duas vezes. Sem adaptador o
+varredor montava `SefinNacionalClient` direto (`_cliente_da_reconciliacao`), ignorando `NFSE_ADAPTER=mock`, e tentou
+**consultar uma DPS** na SEFIN Nacional de homologação com o **certificado sintético** da suíte (AC de teste). Não era
+emissão: só a consulta da DPS de uma nota incerta. A tentativa terminou em `ErroSefin` (`reconciliacao_inconclusiva`).
+**Não se sabe se a requisição saiu da máquina**: o erro não guarda se a falha foi de DNS, de conexão ou de TLS, e não
+havia bloqueio de rede na suíte. O worker não tem o defeito: ele passa `montar_adapter(settings)`, que entrega o dublê.
+
+**Causa.** O cinto de `tests/conftest.py` (`NFSE_ADAPTER=mock`) só valia para quem passava pela fábrica de adaptadores.
+Cinco pontos montavam o cliente real direto (`adapter or SefinNacionalClient(...)`): a emissão e a reconciliação
+(`app/nfse/servico.py`), a substituição (`app/nfse/substituicao.py`), o cancelamento (`app/nfse/cancelamento.py`) e os
+eventos (`app/nfse/eventos.py`). E nada impedia um teste de abrir conexão para fora.
+
+**Decisão: duas travas que se cobrem.**
+1. **No código** (`app/core/rede_real.py`): com `ENVIRONMENT=test` ou `NFSE_ADAPTER=mock`, nenhum cliente real de
+   autorizador é montado — erro `RedeRealBloqueada` com as chamadas do `app` que pediram o cliente. A recusa fica no
+   ponto comum de cada borda: `app.nfse.transport.criar_cliente` (SEFIN Nacional e ADN), `app.nfe.transporte.TransporteHTTP.enviar`
+   sem cliente injetado e fora do loopback (SEFAZ, Ambiente Nacional e o webservice municipal ABRASF, que usa o mesmo
+   transporte; o mTLS medido contra um servidor em `127.0.0.1` passa) e
+   `app.integra_contador.servico.transporte_real` (Serpro). Os cinco pontos da NFS-e passam por
+   `app.nfse.factory.cliente_sefin`: o adaptador que veio, o dublê com `mock`, o real só fora disso. Produção não
+   muda: `ENVIRONMENT=production` com o adaptador real monta o cliente real.
+2. **Na suíte** (`tests/conftest.py::sem_rede_externa`, autouse, sem plugin): socket (`connect`, `connect_ex`,
+   `create_connection`), a conexão do laço do asyncio (`create_connection` e `sock_connect`, porque no Windows o laço
+   conecta por `ConnectEx`) e o DNS (`getaddrinfo`) só para loopback e os hosts de `TEST_DATABASE_URL`, `DATABASE_URL`
+   e `REDIS_URL`. A tentativa ergue `SaidaDeRedeBloqueada` com o destino, e o teste falha no fim mesmo que o código
+   engula a exceção.
+
+Provas em `tests/test_rede_bloqueada.py`; o varredor sem adaptador agora usa o dublê configurado.
+
+**Exceções declaradas à trava do código** (fixture `cliente_real_com_rede_trocada`, que libera só a trava do código; a
+de rede continua ativa): os testes que conferem a **montagem** do cliente real com os métodos de rede trocados —
+`tests/test_nfse_leiaute_102_servico.py::test_timeout_grava_a_versao_e_a_reconciliacao_usa` e
+`::test_configuracao_101_vai_de_ponta_a_ponta`, `tests/test_nfse_rede_livre.py::TestRetomada::test_cliente_real_abre_uma_vez_e_e_fechado`,
+`tests/test_nfe_transporte_http.py::TestMutualTLS::test_ssl_context_vai_para_verify` e
+`tests/test_integra_contador_rotas.py::test_transporte_real_exige_o_e_cnpj_do_contratante`,
+`tests/test_cofre_geradores_ramos.py::TestTransporteDaSefin::test_cliente_usa_o_contexto_tls_do_certificado` e
+`tests/test_ramos_plataforma.py::TestClienteHttp` (os dois, com `httpx.Client` trocado). Os dois de
+`tests/test_nfse_substituicao_nacional.py` que trocavam `SefinNacionalClient` passam a trocá-lo na fábrica.

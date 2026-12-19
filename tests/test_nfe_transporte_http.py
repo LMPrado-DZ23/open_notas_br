@@ -72,7 +72,9 @@ class TestStatus:
 
 
 class TestMutualTLS:
-    async def test_ssl_context_vai_para_verify(self, monkeypatch) -> None:
+    async def test_ssl_context_vai_para_verify(
+        self, monkeypatch, cliente_real_com_rede_trocada
+    ) -> None:
         """Com contexto mTLS pronto, o `httpx` recebe `verify=<contexto>`, não PEM por caminho.
 
         Regressão real (auditoria §41): a rota de status lia `certificado.cert_pem`, atributo

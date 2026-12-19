@@ -26,7 +26,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import obter_sessionmaker
-from app.nfse import substituicao
+from app.nfse import factory, substituicao
 from app.nfse.adapter import RespostaEmissao, SefinMockAdapter
 from app.nfse.constants import FUSO_BR, NS_NFSE, VersaoLeiaute
 from app.nfse.emissao_municipal import ROTA_ABRASF
@@ -583,7 +583,7 @@ class TestClienteReal:
             def fechar(self) -> None:
                 abertos.append(("fechado",))
 
-        monkeypatch.setattr(substituicao, "SefinNacionalClient", ClienteSefin)
+        monkeypatch.setattr(factory, "SefinNacionalClient", ClienteSefin)
         app_teste.dependency_overrides[get_settings] = lambda: Settings(
             environment="test", nfse_adapter="sefin"
         )
@@ -1280,7 +1280,7 @@ class TestTrocaAConfirmar:
             def fechar(self) -> None:
                 abertos.append("fechado")
 
-        monkeypatch.setattr("app.nfse.servico.SefinNacionalClient", ClienteSefin)
+        monkeypatch.setattr(factory, "SefinNacionalClient", ClienteSefin)
         app_teste.dependency_overrides[get_settings] = lambda: Settings(
             environment="test", nfse_adapter="sefin"
         )

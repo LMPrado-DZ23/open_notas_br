@@ -9,6 +9,11 @@ no parâmetro `ambiente`, que espera `AmbienteFiscal`. Como `sefin_url()` decidi
 O cliente real precisa de duas coisas que só o serviço de emissão conhece: o `AmbienteFiscal` do
 tenant (`TenantFiscalConfig.ambiente`) e o certificado A1 dele. Por isso esta fábrica devolve
 `None` no caminho real — `None` significa "o serviço monta o cliente", com os dados do tenant.
+
+`cliente_sefin` é esse "o serviço monta o cliente", num lugar só: com o adaptador que veio, ele; com
+`NFSE_ADAPTER=mock`, o dublê; só fora disso o cliente real. Antes cada serviço fazia `adapter or
+SefinNacionalClient(...)`, e quem chamava sem adaptador (um teste, o varredor) ganhava o cliente real
+mesmo com o dublê configurado.
 """
 
 from __future__ import annotations
@@ -16,9 +21,12 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.certificates.cofre import CertificadoA1
 from app.core.config import Settings
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import Invoice, InvoiceEvent
-from app.nfse.adapter import SefinAdapter, SefinMockAdapter
+from app.nfse.adapter import SefinAdapter, SefinMockAdapter, SefinNacionalClient
+from app.nfse.constants import VersaoLeiaute
 
 
 def montar_adapter(settings: Settings) -> SefinAdapter | None:
@@ -30,6 +38,28 @@ def montar_adapter(settings: Settings) -> SefinAdapter | None:
     if settings.nfse_adapter == "mock":
         return SefinMockAdapter()
     return None
+
+
+def cliente_sefin(
+    adapter: SefinAdapter | None,
+    conf: Settings,
+    ambiente: AmbienteFiscal,
+    certificado: CertificadoA1,
+    versao: VersaoLeiaute,
+) -> SefinAdapter:
+    """O cliente da SEFIN para este pedido: o adaptador que veio, o dublê configurado ou o cliente real."""
+    if adapter is not None:
+        return adapter
+    if conf.nfse_adapter == "mock":
+        return SefinMockAdapter(ambiente)
+    return SefinNacionalClient(
+        ambiente,
+        certificado,
+        base_url=conf.sefin_base_url or None,
+        adn_base_url=None,
+        permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+        versao_leiaute=versao,
+    )
 
 
 async def duble_da_nota(sessao: AsyncSession, invoice: Invoice) -> SefinMockAdapter:
