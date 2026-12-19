@@ -37,9 +37,9 @@ from tests.apoio_emissao_municipal import (
 from tests.contrato_v2_comum import pedido as pedido_nfe
 from tests.contrato_v2_comum import pedido_nfce, referencia
 from tests.contrato_v2_transportes_comum import JUSTIFICATIVA
-from tests.contrato_v2_transportes_comum import pedido as pedido_transporte
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_contrato_v2_nfse import pedido as pedido_nfse
+from tests.test_contrato_v2_tags import DOC
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 CONDUTOR = {"nome": "JOAO DA SILVA", "cpf": "52998224725"}
@@ -62,7 +62,8 @@ def _pedido(modelo: str) -> dict[str, Any]:
         return pedido_nfce()
     if modelo == "nfse-nacional":
         return pedido_nfse(ambiente="simulacao")
-    return pedido_transporte(modelo, ambiente="simulacao")
+    # O corpo que a ferramenta cita: o do contrato, pelo exemplo publicado.
+    return {**DOC[modelo].em_tags.model_json_schema()["example"], "referencia": referencia()}
 
 
 @pytest.fixture(autouse=True)
