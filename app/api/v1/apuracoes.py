@@ -27,7 +27,6 @@ from app.assessment.schemas import (
 from app.assessment.service import (
     ApuracaoComGuia,
     ApuracaoPendente,
-    CompetenciaInvalida,
     ErroDeApuracao,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -112,9 +111,6 @@ async def consolidar(
     except ApuracaoComGuia as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except CompetenciaInvalida as exc:
-        await db.rollback()
-        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     await db.refresh(apuracao)
     return _saida(apuracao, mostrar_guia=mostrar_guia)
