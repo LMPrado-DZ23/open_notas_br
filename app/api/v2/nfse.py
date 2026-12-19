@@ -118,8 +118,12 @@ class DocumentoNfseV2Out(DocumentoV2Out):
 # ---------------------------------------------------------------------------- estado e saída
 
 
+#: A `Idempotency-Key` da fatura que a referência abre: prefixo + referência.
+PREFIXO_DA_FATURA = f"v2:{MODELO}:"
+
+
 def _chave_da_fatura(referencia: str) -> str:
-    return f"v2:{MODELO}:{referencia}"
+    return f"{PREFIXO_DA_FATURA}{referencia}"
 
 
 async def _fatura(
@@ -174,6 +178,12 @@ async def _estado(
         em_voo = ultima is not None and ultima.em_voo and ultima.recente
         return "processando" if em_voo else "situacao_incerta"
     return "erro_envio"
+
+
+async def estado_efetivo(db: AsyncSession, registro: DocumentoV2) -> str:
+    """O estado que `GET /v2/nfse-nacional/documentos/{referencia}` mostra: a mesma `_estado`, pela fatura de agora."""
+    fatura, documento = await _fatura(db, registro)
+    return await _estado(db, registro, fatura, documento)
 
 
 async def _saida(
@@ -943,4 +953,4 @@ async def xml_evento_nfse_v2(
     return com_sha(linha.xml_evento.encode("utf-8"), "application/xml")
 
 
-__all__ = ["router"]
+__all__ = ["PREFIXO_DA_FATURA", "estado_efetivo", "router"]

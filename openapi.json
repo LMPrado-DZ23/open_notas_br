@@ -73624,7 +73624,7 @@
           "estado": {
             "type": "string",
             "title": "Estado",
-            "description": "estado do v2 ou situação da contingência, como gravados"
+            "description": "documento v2: o estado efetivo, o mesmo que a leitura do documento mostra; contingência: a situação gravada da linha"
           },
           "ambiente": {
             "type": "string",

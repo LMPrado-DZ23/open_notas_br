@@ -367,6 +367,11 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
     return "situacao_incerta"
 
 
+async def estado_efetivo(db: AsyncSession, registro: DocumentoV2) -> str:
+    """O estado que `GET /v2/{modelo}/documentos/{referencia}` mostra: a mesma `_estado`, com o documento gravado."""
+    return await _estado(db, registro, await _documento(db, registro))
+
+
 def _resposta_gravada(documento: FiscalDocument) -> dict[str, Any] | None:
     """`cStat` e `xMotivo` literais da autoridade; `SEM_CONF` é rótulo interno e não sai (ONB-033)."""
     cstat = documento.codigo_status or ""
@@ -1384,6 +1389,7 @@ __all__ = [
     "com_sha",
     "conferir_dados",
     "conferir_hash",
+    "estado_efetivo",
     "evento_gravado",
     "evento_implementado",
     "evento_obrigatorio",
