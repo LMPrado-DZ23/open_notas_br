@@ -1089,3 +1089,28 @@ async def test_fatura_e_referencia_gravadas_no_formato_antigo_continuam_validas(
     assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True
     assert repetida.json()["leiaute"]["versao"] == "1.02"
     assert await contar(FiscalDocument) == 1
+
+
+async def test_vigencia_do_pedido_que_nao_combina_com_a_gravada_e_recusada_sem_gravar(
+    cliente, pronto
+) -> None:
+    """O PUT traz só uma das duas vigências: a recusa é da soma com a gravada, e o cadastro fica como estava."""
+    anteriores = [
+        {
+            "inicio": "2020-01-01",
+            "fim": "2023-12-31",
+            "simples_nacional": False,
+            "optante_mei": False,
+        }
+    ]
+    gravado = {"regime_inicio": "2024-01-01", "regimes_anteriores": anteriores}
+    assert (await _regime(cliente, pronto, simples_nacional=True, **gravado)).status_code == 200
+    for campos in (
+        {"regime_inicio": "2023-12-31"},
+        {"regimes_anteriores": [{**anteriores[0], "fim": "2024-01-01"}]},
+    ):
+        resposta = await _regime(cliente, pronto, simples_nacional=True, **campos)
+        assert resposta.status_code == 422, resposta.text
+        assert "terminar antes do regime atual" in resposta.text
+        (config,) = (await cliente.get("/v1/me/config-fiscal", headers=cabecalho(pronto))).json()
+        assert {campo: config[campo] for campo in gravado} == gravado

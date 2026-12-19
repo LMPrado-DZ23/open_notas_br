@@ -2003,9 +2003,12 @@ da v1, porque são recusa certa da SEFIN. Duas fontes em conflito, e a leitura u
 
 E0621/E0628 e E0625/E0631 (linhas 572 a 575) são pares com o convênio ativo e inativo e dizem o mesmo: são decididas aqui
 quando não há benefício municipal. Ficam com a SEFIN as que dependem do convênio (E0617, E0619, E0635 e E0640), da
-parametrização do município (retenção, tipo do benefício, regime especial admitido), da calculadora do IBS/CBS (E0239, E0243, E0859, E0860
-e E0919), dos cadastros e do valor que ela calcula (E0425 e a parte do ISSQN retido na E0428), e ainda CEP, códigos IBGE e
-moeda. E0433, E0434 e E0443 (99.03, produto pelo percentual de copropriedade) não dizem o arredondamento: também ficam.
+parametrização do município (retenção, tipo do benefício, regime especial admitido), da calculadora do IBS/CBS (E0239,
+E0243, E0859, E0860 e E0919), dos cadastros e do valor que ela calcula (E0425 e a parte do ISSQN retido na E0428), e ainda
+CEP, códigos IBGE e moeda. E0433, E0434 e E0443 (99.03, produto pelo percentual de copropriedade) não dizem o
+arredondamento: também ficam. As citadas aqui pelo código estão em `REGRAS_REMOTAS`, com a mensagem oficial e a orientação,
+menos a E0428, que é decidida aqui na parte que não depende do cálculo. A E0653 ficou fora: o Anexo I usa o mesmo código para
+o CEP do tomador (linha 290) e para a retenção do ISSQN (linha 562), e a orientação poderia ser a errada.
 
 **Três defeitos da DPS montada pela configuração**, todos recusa certa, corrigidos junto:
 
@@ -2019,7 +2022,7 @@ moeda. E0433, E0434 e E0443 (99.03, produto pelo percentual de copropriedade) n�
 `regimes_anteriores` (período, Simples e MEI). Sem `regime_inicio`, o atual só é conhecido no **mês corrente**: a mensagem da
 E0160 fala "no mês de competência", e o passado é do tenant dizer. Data sem regime conhecido é 422 com a orientação, na
 emissão, no lote do CSV, nos parceiros e na substituição. Quando o regime muda num `PUT` sem `regime_inicio`, a data antiga é
-apagada: mantê-la faria o regime novo valer no passado. No corpo do `/v2`, o cliente declara `opSimpNac` da competência e a
+apagada: mantê-la faria o regime novo valer no passado. Vigência que não combina com a já gravada é 422, sem gravar. No corpo do `/v2`, o cliente declara `opSimpNac` da competência e a
 nota sai com ele; se o cadastro sabe outro regime para aquela data, é 422 (E0160). Na rota municipal, o RPS declara o
 Simples pela configuração: competência com regime diferente do atual é recusada até ele ler a vigência.
 

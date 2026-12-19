@@ -130,9 +130,8 @@ class NfseNacionalV2In(EmissaoIn):
 
 def _formato(corpo: Any) -> str:
     """`dps` para o corpo do contrato, `obsoleto` para o anterior."""
-    if isinstance(corpo, dict):
-        return "dps" if {"emitente", "documento"} & corpo.keys() else "obsoleto"
-    return "dps" if isinstance(corpo, PedidoNfseV2In) else "obsoleto"
+    do_contrato = isinstance(corpo, dict) and {"emitente", "documento"} & corpo.keys()
+    return "dps" if do_contrato else "obsoleto"
 
 
 CorpoDaEmissao = Annotated[
@@ -382,7 +381,7 @@ async def _gravar_estado(
 
 
 async def _acompanhar_substituida(db: AsyncSession, tenant: Tenant, fatura: Invoice | None) -> None:
-    """A nota que esta substituta cancelou, se também é do v2, muda de estado com aviso."""
+    """A nota que esta substituta cancelou muda de estado, com aviso."""
     original_id = (fatura.payload or {}).get("substitui_invoice_id") if fatura else None
     if original_id is None:
         return
@@ -394,8 +393,8 @@ async def _acompanhar_substituida(db: AsyncSession, tenant: Tenant, fatura: Invo
     registro = await buscar_registro(
         db, tenant, MODELO, str(chave).removeprefix(_chave_da_fatura(""))
     )
-    if registro is not None:
-        await _gravar_estado(db, tenant, registro)
+    assert registro is not None  # a substituição pelo v2 parte da referência da substituída
+    await _gravar_estado(db, tenant, registro)
 
 
 def _recusa(detalhe: Any) -> dict[str, Any] | None:

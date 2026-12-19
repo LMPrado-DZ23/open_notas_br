@@ -1,0 +1,189 @@
+"""Tradução e conferência do pedido v2 da NFS-e (`app/nfse/pedido_v2.py`) e leitura do apurado, sem banco nem rede."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from app.contrato_v2.nfse import PedidoNfseV2In
+from app.contrato_v2.prova import apurado_pela_autoridade_nfse
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.enums import AmbienteFiscal
+from app.nfse import pedido_v2
+from app.nfse.constants import FUSO_BR, VersaoLeiaute
+
+from tests.contrato_v2_nfse_comum import MUNICIPIO, corpo
+
+AGORA = datetime(2026, 12, 19, 12, 0, tzinfo=FUSO_BR)
+PIS = {
+    "CST": "01",
+    "vBCPisCofins_cents": 10050,
+    "pAliqPis_ppm": 6500,
+    "pAliqCofins_ppm": 30000,
+    "vPis_cents": 65,
+    "vCofins_cents": 302,
+}
+
+
+def _config(**campos: Any) -> Any:
+    base = {
+        "ambiente": AmbienteFiscal.HOMOLOGACAO,
+        "municipio_ibge": MUNICIPIO,
+        "serie_dps": "7",
+        "simples_nacional": False,
+        "optante_mei": False,
+        "regime_inicio": date(2020, 1, 1),
+        "regimes_anteriores": None,
+    }
+    return SimpleNamespace(**{**base, **campos})
+
+
+def _pedido(**trocas: Any) -> PedidoNfseV2In:
+    base = {"documento__dCompet": "2026-12-19", **trocas}
+    return PedidoNfseV2In.model_validate(corpo(**base))
+
+
+def _conferir(config: Any = None, **trocas: Any) -> None:
+    pedido_v2.conferir(
+        _pedido(**trocas), config or _config(), agora=AGORA, versao=VersaoLeiaute.V1_02
+    )
+
+
+def test_onb_011_centavos_e_ppm_viram_reais_e_percentual_exatos() -> None:
+    pedido = _pedido(
+        documento__valores__vServPrest__vServ_cents=10**15 - 1,
+        documento__valores__trib__tribMun={"tribISSQN": "1", "tpRetISSQN": "1", "pAliq_ppm": 29300},
+    )
+    entrada = pedido_v2.montar(
+        pedido, _config(), numero_dps=42, dh_emi=AGORA, versao_leiaute=VersaoLeiaute.V1_02
+    )
+    assert entrada.valor == Decimal("9999999999999.99")
+    assert entrada.tributacao.p_aliq == Decimal("2.93")
+    assert entrada.tributacao.p_tot_trib_fed == Decimal("13.45")
+    assert (entrada.serie, entrada.n_dps, entrada.dh_emi) == (7, 42, AGORA)
+
+
+def test_campos_da_fatura_sao_os_do_pedido() -> None:
+    campos = pedido_v2.campos_da_fatura(
+        _pedido(documento__toma={"CPF": "11144477735", "xNome": "N" * 250})
+    )
+    assert campos["tomador_nome"] == "N" * 200 and campos["tomador_documento"] == "11144477735"
+    sem_tomador = pedido_v2.campos_da_fatura(_pedido(documento__toma=None))
+    assert (sem_tomador["tomador_nome"], sem_tomador["tomador_documento"]) == (None, None)
+    assert pedido_v2.do_payload(None) is None and pedido_v2.do_payload({"valor": "1"}) is None
+
+
+def test_emissao_no_horario_de_brasilia() -> None:
+    em_utc = _pedido(dhEmi="2026-12-19T01:30:00Z")
+    assert pedido_v2.emissao_em(em_utc, AGORA).isoformat() == "2026-12-18T22:30:00-03:00"
+    assert pedido_v2.emissao_em(_pedido(), AGORA) == AGORA
+
+
+def test_e0008_so_no_futuro() -> None:
+    _conferir(dhEmi=AGORA.isoformat())
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(dhEmi=(AGORA + timedelta(seconds=1)).isoformat())
+    assert recusa.value.extras["detalhes"][0]["regra"] == "E0008"
+
+
+def test_onb_013_pis_e_cofins_pela_nbr_5891() -> None:
+    """100,50 x 0,65% = 0,65325 e 100,50 x 3% = 3,015: o empate vai para o par (3,02 -> 302)."""
+    _conferir(documento__valores__trib__tribFed={"piscofins": PIS})
+    sem_aliquota = {"CST": "01", "vPis_cents": 1, "vCofins_cents": 1}
+    _conferir(documento__valores__trib__tribFed={"piscofins": sem_aliquota})
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento__valores__trib__tribFed={"piscofins": {**PIS, "vCofins_cents": 301}})
+    assert recusa.value.extras["detalhes"] == [
+        {"regra": "E0696", "tag": "vCofins", "esperado": 302, "recebido": 301}
+    ]
+    sem_base = {campo: valor for campo, valor in PIS.items() if campo != "vBCPisCofins_cents"}
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento__valores__trib__tribFed={"piscofins": sem_base})
+    assert [d["esperado"] for d in recusa.value.extras["detalhes"]] == [0, 0]
+
+
+@pytest.mark.parametrize(
+    ("pessoa", "campos", "regra"),
+    [
+        ("toma", {"CNPJ": "00000000000192"}, "E0188"),
+        ("toma", {"CPF": "11144477736"}, "E0206"),
+        ("interm", {"CNPJ": "00000000000192"}, "E0248"),
+        ("interm", {"CPF": "11144477736"}, "E0266"),
+        ("dest", {"CNPJ": "00000000000192"}, "E0911"),
+        ("dest", {"CPF": "11144477736"}, "E0913"),
+    ],
+)
+def test_digito_verificador_de_cada_pessoa(pessoa: str, campos: dict[str, str], regra: str) -> None:
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(**{f"documento__{pessoa}": {**campos, "xNome": "X"}})
+    (detalhe,) = recusa.value.extras["detalhes"]
+    assert detalhe == {"regra": regra, "tag": f"{pessoa}.{next(iter(campos))}"}
+
+
+def test_regime_do_pedido_contra_o_do_cadastro() -> None:
+    simples = {"opSimpNac": "3", "regApTribSN": "1", "regEspTrib": "0"}
+    _conferir(_config(simples_nacional=True), emitente__regTrib=simples)
+    with pytest.raises(ErroDeCliente, match="opSimpNac 3 e o cadastro do tenant diz 1"):
+        _conferir(emitente__regTrib=simples)
+    # Data que o cadastro não cobre: vale o que o cliente declara.
+    _conferir(
+        _config(regime_inicio=None), emitente__regTrib=simples, documento__dCompet="2026-11-30"
+    )
+
+
+def test_substituta_de_outro_municipio_e_recusada() -> None:
+    with pytest.raises(ErroDeCliente, match="município emissor"):
+        _conferir(_config(municipio_ibge="5208707"))
+
+
+def _nfse(conteudo: str) -> str:
+    return f'<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe>{conteudo}</infNFSe></NFSe>'
+
+
+@pytest.mark.parametrize(
+    ("xml", "esperado"),
+    [
+        (None, None),
+        ("<outra/>", None),
+        (_nfse("<nNFSe>1</nNFSe>"), None),
+        (_nfse("<cLocIncid> </cLocIncid>"), None),
+        (_nfse("<cLocIncid>3550308</cLocIncid>"), {"cLocIncid": "3550308"}),
+        (
+            _nfse(
+                "<valores><vBC>1</vBC><vISSQN>0.29</vISSQN><pAliqAplic>2.93</pAliqAplic><vLiq>1,5</vLiq></valores>"
+            ),
+            {"vBC_cents": 100, "vISSQN_cents": 29, "pAliqAplic_ppm": 29300},
+        ),
+        (
+            _nfse(
+                "<IBSCBS><xLocalidadeIncid>São Paulo</xLocalidadeIncid><totCIBS><vTotNF>10.10</vTotNF></totCIBS></IBSCBS>"
+            ),
+            {"IBSCBS": {"xLocalidadeIncid": "São Paulo", "totCIBS": {"vTotNF_cents": 1010}}},
+        ),
+        # O que o emissor declarou na DPS não é apuração da autoridade.
+        (
+            _nfse("<DPS><infDPS><valores><vServ>9.00</vServ></valores></infDPS></DPS>"),
+            None,
+        ),
+    ],
+)
+def test_onb_014_123_leitura_do_que_a_sefin_apurou(
+    xml: str | None, esperado: dict[str, Any] | None
+) -> None:
+    assert apurado_pela_autoridade_nfse(xml) == esperado
+
+
+def test_digito_verificador_do_emitente() -> None:
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(emitente__CNPJ="00000000000192")
+    assert recusa.value.extras["detalhes"] == [{"regra": "E0080", "tag": "emitente.CNPJ"}]
+
+
+def test_grupo_de_obra_e_capacidade_que_falta() -> None:
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento__serv__obra={"cObra": "1"})
+    assert recusa.value.codigo is CodigoErro.CAPACIDADE_INDISPONIVEL
+    assert recusa.value.extras["capacidade"] == "obra"
