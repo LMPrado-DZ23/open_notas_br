@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -87,7 +88,7 @@ async def obter_transporte(
     return TransporteDoTenant(db, tenant.id, operacao="consulta_dfe")
 
 
-class ConsultaIn(BaseModel):
+class ConsultaIn(Estrito):
     ult_nsu: str | None = Field(
         default=None, description="distNSU: a partir do último NSU recebido"
     )

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
 from app.contingencia import svc
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -67,7 +68,7 @@ MODELO_NFE = "55"
 MODELO_NFCE = "65"
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     justificativa: str = Field(
         min_length=15,
         max_length=255,
@@ -75,7 +76,7 @@ class CancelamentoIn(BaseModel):
     )
 
 
-class CartaCorrecaoIn(BaseModel):
+class CartaCorrecaoIn(Estrito):
     correcao: str = Field(
         min_length=15,
         max_length=1000,

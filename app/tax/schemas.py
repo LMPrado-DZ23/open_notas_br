@@ -10,8 +10,10 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.contrato_v2.tipos import Estrito
 
-class SimulacaoIn(BaseModel):
+
+class SimulacaoIn(Estrito):
     """Entrada explícita do cálculo. Nada é inferido."""
 
     valor_servico: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)

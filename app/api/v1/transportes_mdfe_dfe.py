@@ -29,6 +29,7 @@ from app.api.v1.transportes_mdfe_nao_encerrados import (
     interessado_do_certificado,
     url_do_servico,
 )
+from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import Cnpj
@@ -63,7 +64,7 @@ def agora() -> datetime:
     return datetime.now(UTC)
 
 
-class ConsultaDistribuicaoIn(BaseModel):
+class ConsultaDistribuicaoIn(Estrito):
     uf: str = Field(min_length=2, max_length=2, description="UF do interessado (catálogo)")
     ambiente: Literal["1", "2"] = Field(default="2", description="1 produção, 2 homologação")
     cnpj: Cnpj | None = Field(

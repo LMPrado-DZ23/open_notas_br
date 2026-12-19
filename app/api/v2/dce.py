@@ -627,6 +627,12 @@ async def _saida_evento(db: AsyncSession, item: EventoV2, *, ja_existia: bool) -
 
 
 def _justificativa(dados: dict[str, str]) -> str:
+    sobra = sorted(set(dados) - {"justificativa"})
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do cancelamento não aceita {sobra}; aceita ['justificativa']",
+        )
     texto = (dados.get("justificativa") or "").strip()
     if not evento.MIN_JUSTIFICATIVA <= len(texto) <= evento.MAX_JUSTIFICATIVA:
         raise ErroDeCliente(

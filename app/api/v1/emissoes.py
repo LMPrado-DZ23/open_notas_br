@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
+from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -707,7 +708,7 @@ async def baixar_representacao(
     )
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     """Pedido de cancelamento da NFS-e."""
 
     c_motivo: str = Field(
@@ -855,7 +856,7 @@ async def tipos_de_evento() -> list[dict[str, object]]:
     ]
 
 
-class EventoIn(BaseModel):
+class EventoIn(Estrito):
     """Registro de evento do catálogo do leiaute."""
 
     codigo: str = Field(

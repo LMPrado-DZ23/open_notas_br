@@ -34,6 +34,7 @@ from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -94,7 +95,7 @@ class NF3eEmissaoIn(NF3eIn):
         return self
 
 
-class CancelamentoNF3eIn(BaseModel):
+class CancelamentoNF3eIn(Estrito):
     #: `TJust` do `evCancNF3e`: 15 a 255 caracteres.
     justificativa: str = Field(min_length=15, max_length=255)
 

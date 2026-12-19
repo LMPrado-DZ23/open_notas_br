@@ -1110,6 +1110,13 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 
 def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     """Texto do evento conferido com os limites do leiaute antes de gravar qualquer registro."""
+    aceitos = {nome for nome, _ in _CAMPOS_DO_PEDIDO[tipo]}
+    sobra = sorted(set(dados) - aceitos)
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {tipo} não aceita {sobra}; aceita {sorted(aceitos)}",
+        )
     if tipo in EVENTOS_DE_CANCELAMENTO:
         campo, minimo, maximo, regra = (
             "justificativa",

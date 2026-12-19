@@ -37,6 +37,7 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regularizacao_nfce
 from app.contingencia import servico as contingencia
+from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, idempotencia_corpo, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -139,7 +140,7 @@ class RegularizacaoOut(BaseModel):
     protocolo: str | None = None
 
 
-class RegularizacaoSimuladaIn(BaseModel):
+class RegularizacaoSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
@@ -194,12 +195,12 @@ class CancelamentoNfceOut(BaseModel):
     )
 
 
-class CancelamentoNfceSimuladaIn(BaseModel):
+class CancelamentoNfceSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 
 
-class ConsultaReciboNfceIn(BaseModel):
+class ConsultaReciboNfceIn(Estrito):
     recibo: str = Field(min_length=1, max_length=15, pattern=r"^[0-9]+$")
 
 
@@ -217,7 +218,7 @@ class ConsultaReciboNfceOut(BaseModel):
     protocolo: str | None = None
 
 
-class ConsultaReciboNfceSimuladaIn(BaseModel):
+class ConsultaReciboNfceSimuladaIn(Estrito):
     cstat: str = Field(pattern=r"^[0-9]{3}$")
     motivo: str | None = Field(default=None, max_length=500)
 

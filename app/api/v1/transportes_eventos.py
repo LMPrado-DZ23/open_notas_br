@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
@@ -64,7 +65,7 @@ def _ambiente() -> str | None:
     )
 
 
-class CancelamentoIn(BaseModel):
+class CancelamentoIn(Estrito):
     justificativa: str = Field(
         min_length=construtor.JUSTIFICATIVA_MIN,
         max_length=construtor.JUSTIFICATIVA_MAX,
@@ -76,14 +77,14 @@ class CancelamentoIn(BaseModel):
         return Cancelamento(justificativa=self.justificativa)
 
 
-class CorrecaoIn(BaseModel):
+class CorrecaoIn(Estrito):
     grupo: str = Field(min_length=1, max_length=construtor.GRUPO_MAX)
     campo: str = Field(min_length=1, max_length=construtor.CAMPO_MAX)
     valor: str = Field(min_length=1, max_length=construtor.VALOR_MAX)
     item: int | None = Field(default=None, ge=1)
 
 
-class CartaCorrecaoIn(BaseModel):
+class CartaCorrecaoIn(Estrito):
     correcoes: list[CorrecaoIn] = Field(min_length=1, max_length=20)
     ambiente: str | None = _ambiente()
 
@@ -193,7 +194,7 @@ ProtocoloEvento = Annotated[str, Field(pattern=r"^[0-9]{15}$")]
 ChaveNFe = ChaveDeAcesso
 
 
-class PosicaoIn(BaseModel):
+class PosicaoIn(Estrito):
     latitude: Decimal = Field(ge=-90, le=90, description="até 6 casas decimais")
     longitude: Decimal = Field(ge=-180, le=180, description="até 6 casas decimais")
 
@@ -211,7 +212,7 @@ def _imagem(valor: str) -> bytes:
         raise ValueError("imagem_base64 não é Base64 válido") from exc
 
 
-class RegistroMultimodalIn(BaseModel):
+class RegistroMultimodalIn(Estrito):
     registro: str = Field(
         min_length=15,
         max_length=1000,
@@ -228,7 +229,7 @@ class RegistroMultimodalIn(BaseModel):
         return prestacao.registro_multimodal(self.registro, self.documento)
 
 
-class ComprovanteEntregaIn(BaseModel):
+class ComprovanteEntregaIn(Estrito):
     data_hora: AwareDatetime = Field(description="data e hora da entrega, com fuso")
     documento_recebedor: str = Field(min_length=2, max_length=20)
     nome_recebedor: str = Field(min_length=2, max_length=60)
@@ -270,7 +271,7 @@ class ComprovanteEntregaIn(BaseModel):
         return prestacao.comprovante_entrega(self.dados())
 
 
-class CancelamentoComprovanteIn(BaseModel):
+class CancelamentoComprovanteIn(Estrito):
     protocolo_comprovante: ProtocoloEvento = Field(
         description=(
             "protocolo do comprovante de entrega a cancelar, como devolvido por "
@@ -283,7 +284,7 @@ class CancelamentoComprovanteIn(BaseModel):
         return prestacao.cancelamento_comprovante(self.protocolo_comprovante)
 
 
-class InsucessoEntregaIn(BaseModel):
+class InsucessoEntregaIn(Estrito):
     data_hora_tentativa: AwareDatetime = Field(description="data e hora da tentativa, com fuso")
     motivo: Literal["1", "2", "3", "4"] = Field(
         description=(
@@ -322,7 +323,7 @@ class InsucessoEntregaIn(BaseModel):
         return prestacao.insucesso_entrega(self.dados())
 
 
-class CancelamentoInsucessoIn(BaseModel):
+class CancelamentoInsucessoIn(Estrito):
     protocolo_insucesso: ProtocoloEvento = Field(
         description=(
             "protocolo do insucesso de entrega a cancelar, como devolvido por "
@@ -335,14 +336,14 @@ class CancelamentoInsucessoIn(BaseModel):
         return prestacao.cancelamento_insucesso(self.protocolo_insucesso)
 
 
-class EspecieGTVIn(BaseModel):
+class EspecieGTVIn(Estrito):
     tipo: Literal["1", "2", "3", "4"] = Field(
         description="1 numerário, 2 cheque, 3 moeda, 4 outros"
     )
     valor: Decimal | None = Field(default=None, ge=0)
 
 
-class ParteGTVIn(BaseModel):
+class ParteGTVIn(Estrito):
     nome: str = Field(min_length=2, max_length=60)
     uf: str = Field(pattern=r"^[A-Z]{2}$")
     cnpj: Cnpj | None = None
@@ -354,7 +355,7 @@ class ParteGTVIn(BaseModel):
         return ev.ParteGTV(nome=self.nome, uf=self.uf, cnpj=self.cnpj, cpf=self.cpf, ie=self.ie)
 
 
-class GuiaGTVIn(BaseModel):
+class GuiaGTVIn(Estrito):
     numero: str = Field(min_length=1, max_length=20)
     identificador: str = Field(min_length=1, max_length=20)
     data_emissao: date
@@ -387,7 +388,7 @@ class GuiaGTVIn(BaseModel):
         )
 
 
-class GTVIn(BaseModel):
+class GTVIn(Estrito):
     guias: list[GuiaGTVIn] = Field(min_length=1, max_length=99)
     ambiente: str | None = _ambiente()
 
