@@ -188,7 +188,8 @@ class ClienteSefaz:
         falha = extrair_falha(bruto)
         if falha is not None:
             # Só o código: o texto do Fault pode repetir o pedido (chave com CPF, destinatário, passageiro) e não
-            # vai à resposta, ao banco nem ao log. A resposta bruta, para auditoria, é a que o transporte guardar.
+            # vai à resposta, ao banco nem ao log. Levantada fora de qualquer `except`, a exceção nasce sem
+            # `__cause__` nem `__context__` (`tests/test_fault_sem_texto.py` confere).
             codigo = falha.get("code", "") or ""
             raise ErroSefazDefinitivo(f"SOAP Fault {codigo or 'sem código'}", codigo=codigo)
 

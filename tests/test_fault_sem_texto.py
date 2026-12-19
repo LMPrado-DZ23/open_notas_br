@@ -33,6 +33,26 @@ FAULT_COM_CPF = (
 )
 
 
+def elos(erro: BaseException) -> list[BaseException]:
+    """A exceção e todas as da cadeia (`__cause__` e `__context__`, recursivo, sem repetir)."""
+    vistos: list[BaseException] = []
+    pendentes = [erro]
+    while pendentes:
+        atual = pendentes.pop()
+        if any(atual is v for v in vistos):
+            continue
+        vistos.append(atual)
+        pendentes += [e for e in (atual.__cause__, atual.__context__) if e is not None]
+    return vistos
+
+
+def sem_o_cpf_na_cadeia(erro: BaseException) -> None:
+    """Nenhum elo da cadeia leva o CPF ou o texto do Fault: mensagem, argumentos e atributos."""
+    for elo in elos(erro):
+        texto = f"{elo!s} {elo.args!r} {vars(elo)!r}"
+        assert CPF not in texto and "sem cadastro" not in texto, type(elo).__name__
+
+
 def _arvores() -> list[tuple[str, ast.Module]]:
     return [
         (arquivo.relative_to(RAIZ).as_posix(), ast.parse(arquivo.read_text(encoding="utf-8")))
@@ -99,6 +119,9 @@ async def test_a_excecao_nasce_so_com_o_codigo(versao: str) -> None:
             servico=servicos_soap.NFE_RET_AUTORIZACAO,
         )
     codigo = "soap:Sender" if versao == "1.2" else "s:Client"
+    # Levantada fora de qualquer `except`: nada na cadeia, nem a resposta bruta nem uma exceção de leitura.
+    assert erro.value.__cause__ is None and erro.value.__context__ is None
+    sem_o_cpf_na_cadeia(erro.value)
     assert (str(erro.value), erro.value.codigo, erro.value.args) == (
         f"SOAP Fault {codigo}",
         codigo,
@@ -133,6 +156,7 @@ async def test_erro_da_consulta_de_recibo_nao_carrega_o_texto_na_cadeia() -> Non
     assert erro.__suppress_context__ is True
     assert CPF not in str(erro.__context__) and "sem cadastro" not in str(erro.__context__)
     assert CPF not in str(erro)
+    sem_o_cpf_na_cadeia(erro)
     assert erro.extras["motivo"] == "SOAP Fault soap:Sender"
 
 
