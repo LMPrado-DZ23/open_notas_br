@@ -488,7 +488,7 @@ class TestLegado:
     ) -> None:
         """Quem insere linha "antiga" depois do marco e acerta a contagem não passa: o instante a entrega."""
         await self._legado(sessao_db, 1)
-        sessao_db.add(AuditoriaMarco(id=1, legado_total=2, criado_em=datetime.now(UTC)))
+        sessao_db.add(AuditoriaMarco(id=1, legado_total=2))
         await sessao_db.commit()
         await self._legado(sessao_db, 1)
         relatorio = await auditoria_cadeia.verificar(sessao_db)
