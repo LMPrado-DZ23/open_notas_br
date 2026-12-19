@@ -34,6 +34,7 @@ from typing import Any
 import pytest
 from app.api.v1 import emissoes
 from app.core.config import Settings, get_settings
+from app.danfse import service as danfse_service
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfse import servico as emissao_service
@@ -956,15 +957,20 @@ class TestDanfseHandler:
     async def test_pdf_gerado(self, monkeypatch) -> None:
         invoice = fatura(status=StatusFatura.AUTORIZADA)
         doc = documento_da(invoice)
-        monkeypatch.setattr(emissoes, "gerar_pdf_do_documento", lambda _doc: b"%PDF-1.4 fake")
+        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", lambda _doc: b"%PDF-1.4 fake")
 
         resposta = await emissoes.baixar_danfse(
-            invoice.id, tenant=tenant_falso(invoice.tenant_id), db=SessaoFalsa(invoice, doc)
+            invoice.id,
+            tenant=tenant_falso(invoice.tenant_id),
+            db=SessaoFalsa(invoice, doc),
+            settings=settings_mock(),
         )
 
         assert resposta.media_type == "application/pdf"
         assert resposta.body == b"%PDF-1.4 fake"
         assert CHAVE_MOCK in resposta.headers["content-disposition"]
+        # O dublê do ADN da rota nasce sem a nota: sai a geração própria, e o cabeçalho diz isso.
+        assert resposta.headers["x-danfse-origem"] == "propria"
 
     async def test_emissao_inexistente_da_404(self) -> None:
         with pytest.raises(emissoes.HTTPException) as erro:
@@ -991,11 +997,14 @@ class TestDanfseHandler:
         def falhar(_doc):
             raise ErroDanfse("documento sem XML autorizado")
 
-        monkeypatch.setattr(emissoes, "gerar_pdf_do_documento", falhar)
+        monkeypatch.setattr(danfse_service, "gerar_pdf_do_documento", falhar)
 
         with pytest.raises(emissoes.HTTPException) as erro:
             await emissoes.baixar_danfse(
-                invoice.id, tenant=tenant_falso(invoice.tenant_id), db=SessaoFalsa(invoice, doc)
+                invoice.id,
+                tenant=tenant_falso(invoice.tenant_id),
+                db=SessaoFalsa(invoice, doc),
+                settings=settings_mock(),
             )
 
         assert erro.value.status_code == 422

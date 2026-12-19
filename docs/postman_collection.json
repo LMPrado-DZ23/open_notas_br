@@ -8313,7 +8313,7 @@
           }
         },
         {
-          "name": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+          "name": "DANFSe (PDF): o oficial do ADN, com a geração própria como reserva",
           "request": {
             "method": "GET",
             "header": [

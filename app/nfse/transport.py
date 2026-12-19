@@ -63,6 +63,8 @@ class ResultadoHTTP:
     json: Any
     texto: str
     duracao_ms: float
+    #: Corpo bruto: o PDF do DANFSe do ADN não é texto, e `texto` decodificado o corromperia.
+    conteudo: bytes = b""
 
 
 def criar_cliente(
@@ -179,7 +181,7 @@ def executar(
             "duracao_ms": round(duracao, 2),
         },
     )
-    return ResultadoHTTP(resposta.status_code, corpo, texto, duracao)
+    return ResultadoHTTP(resposta.status_code, corpo, texto, duracao, resposta.content)
 
 
 def _parece_html(texto: str) -> bool:

@@ -410,6 +410,29 @@ class SefinNacionalClient:
         resultado = self._chamar("GET", url, "adn_eventos")
         return self._lote_adn(resultado, "adn_eventos")
 
+    def danfse(self, chave: str) -> bytes | None:
+        """ADN ``GET /danfse/{chaveAcesso}``: o PDF oficial do DANFSe, ou ``None`` se o ADN não tem a NFS-e.
+
+        Fonte: manual "Guia para utilização das APIs do ADN" v2.1 (`sources/oficiais/adn-distribuicao-2026-12-13/
+        prod-res-manual-municipios-apis-adn-snnfse-v2-1-20261123.pdf`), seção 1.5.2, item a: a API "retorna o PDF da
+        NFS-e correspondente à chave de acesso informada". O manual dá a rota relativa e não a base: a raiz do ADN
+        (`adn_base_url`, sem o prefixo dos contribuintes) é inferência, como `PENDENCIA_ROTA_DANFSE` registra.
+        """
+        url = f"{self.adn_base_url}/danfse/{chave}"
+        resultado = self._chamar("GET", url, "adn_danfse", timeout=TIMEOUT_CONSULTA)
+        if resultado.status_code == 404:
+            return None
+        if resultado.status_code != 200:
+            raise erro_http(resultado, "o ADN recusou o DANFSe", ambiente=self.ambiente_tpamb)
+        if not resultado.conteudo.startswith(b"%PDF"):
+            raise ErroSefin(
+                TipoErroFiscal.RESPOSTA_INVALIDA,
+                "o ADN respondeu ao DANFSe sem um PDF",
+                corpo=resultado.texto[:200],
+                ambiente=self.ambiente_tpamb,
+            )
+        return resultado.conteudo
+
     def _lote_adn(self, resultado: ResultadoHTTP, operacao: str) -> LoteDistribuicao:
         """Interpreta `LoteDistribuicaoNSUResponse`.
 
@@ -665,6 +688,13 @@ class SefinMockAdapter:
         status = "DOCUMENTOS_LOCALIZADOS" if documentos else "NENHUM_DOCUMENTO_LOCALIZADO"
         return LoteDistribuicao(status=status, documentos=documentos)
 
+    def danfse(self, chave: str) -> bytes | None:
+        """O dublê do ADN ``GET /danfse/{chave}``: um PDF marcado como do dublê, só para a nota que ele emitiu."""
+        self.chamadas.append(("danfse", chave))
+        if chave not in self._emitidas:
+            return None
+        return PDF_DANFSE_DO_DUBLE + chave.encode("ascii") + b"\n%%EOF\n"
+
     def eventos_nfse(self, chave: str) -> LoteDistribuicao:
         self.chamadas.append(("eventos_nfse", chave))
         documentos = [
@@ -699,6 +729,11 @@ def _substituicao_da_dps(dps: bytes) -> tuple[str, str, str | None] | None:
 
 
 DH_EVENTO_DO_DUBLE = "2026-11-25T12:01:00-03:00"
+#: Início do "PDF" que o dublê devolve em `danfse`: identifica no teste que a página veio do ADN dublado.
+PDF_DANFSE_DO_DUBLE = b"%PDF-1.4\n% DANFSe do duble do ADN para "
+#: A base da rota `/danfse/{chaveAcesso}` (manual do ADN v2.1, seção 1.5.2) não está no manual: o cliente usa a raiz
+#: do ADN, inferida das outras APIs do mesmo host. Pendência nomeada, não fato.
+PENDENCIA_ROTA_DANFSE = "base da rota /danfse/{chaveAcesso} inferida (raiz do ADN): o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa"
 
 
 def _evento_registrado(

@@ -39,16 +39,16 @@ from app.core.metrics import registro
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
-from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
+from app.danfse.service import ErroDanfse, obter_danfse
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
+from app.nfse import danfse_adn, tentativa
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
 from app.nfse import substituicao as substituicao_service
-from app.nfse import tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
@@ -56,6 +56,7 @@ from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
 from app.nfse.eventos_tipos import TIPOS_DO_CONTRIBUINTE, TIPOS_EVENTO, ErroDeEventoCatalogo
+from app.nfse.executor import em_thread
 from app.nfse.factory import duble_da_nota
 from app.nfse.injecao import (
     OPERACAO_CANCELAMENTO,
@@ -614,10 +615,17 @@ async def listar_emissoes(
 
 @router.get(
     "/emissoes/{invoice_id}/danfse",
-    summary="Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+    summary="DANFSe (PDF): o oficial do ADN, com a geração própria como reserva",
     response_class=Response,
     responses={
-        200: {"content": {"application/pdf": {}}, "description": "PDF do DANFSe"},
+        200: {
+            "content": {"application/pdf": {}},
+            "description": (
+                "PDF do DANFSe. `X-DANFSe-Origem` diz qual saiu: `adn` (o oficial, `GET /danfse/{chaveAcesso}` do "
+                "manual do ADN v2.1, seção 1.5) ou `propria` (gerado aqui do XML autorizado); na reserva, "
+                "`X-DANFSe-Reserva` diz por quê."
+            ),
+        },
         404: {"description": "Emissão não encontrada"},
         422: {"description": "Emissão sem XML autorizado"},
     },
@@ -626,6 +634,7 @@ async def baixar_danfse(
     invoice_id: uuid.UUID,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> Response:
     resultado = await db.execute(
         select(Invoice).where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
@@ -639,17 +648,23 @@ async def baixar_danfse(
         raise HTTPException(status_code=HTTP_422, detail="emissão sem documento fiscal")
 
     _recusar_representacao_municipal(documento)
+    fonte = await danfse_adn.fonte_do_adn(db, tenant, documento, settings)
     try:
-        pdf = gerar_pdf_do_documento(documento)
+        obtido = await em_thread(obter_danfse, documento, fonte)
     except ErroDanfse as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    finally:
+        if fonte is not None:
+            fonte.fechar()
 
     nome = f"danfse-{documento.chave or invoice.id}.pdf"
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{nome}"'},
-    )
+    cabecalhos = {
+        "Content-Disposition": f'inline; filename="{nome}"',
+        "X-DANFSe-Origem": obtido.origem,
+    }
+    if obtido.motivo_reserva is not None:
+        cabecalhos["X-DANFSe-Reserva"] = obtido.motivo_reserva
+    return Response(content=obtido.pdf, media_type="application/pdf", headers=cabecalhos)
 
 
 @router.get(
