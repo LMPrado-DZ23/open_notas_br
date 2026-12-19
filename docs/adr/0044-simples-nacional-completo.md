@@ -201,5 +201,13 @@ Na junção:
   exemplo 8 do manual (6ª faixa do Anexo III, `test_simples_exemplos_oficiais.py`) só fecha com os percentuais da nota
   (*), que são a proporção da 5ª faixa, de onde veio o ISS: ficou a regra deste lote, e os dois testes do main (Anexos
   III e V na 6ª faixa) passaram aos valores dela, com a conta no docstring;
-- **alíquota efetiva** da prévia continua a da faixa (art. 18, §1º-A); quando a partilha deixa de ser a da tabela, o
-  passo 4 da memória mostra a soma dos percentuais efetivos que multiplica a receita.
+- **alíquota efetiva × alíquota aplicada (mudança de significado em relação ao main, a declarar no PR):** no main,
+  depois do lote do teto do ISS e da 6ª faixa, `aliquota_efetiva`/`aliquota_efetiva_exata` da prévia eram a soma dos
+  percentuais efetivos dos tributos (13,6093625% no Anexo I, 6ª faixa, RBT12 4.000.000). Aqui voltam a ser a alíquota
+  efetiva do art. 18, §1º-A (9,55% no mesmo caso), que é o nome da lei. A taxa que multiplica a receita passa a ter
+  campo próprio, aditivo: `aliquota_aplicada` (4 casas) e `aliquota_aplicada_exata` na prévia, e os mesmos campos (6
+  casas) em cada parcela da apuração. Na prévia, `valor_devido = arredondar(receita_mes x aliquota_aplicada_exata /
+  100)`, e o passo 4 da memória mostra a taxa, a fração e a conta. Na apuração, `valor` soma cada tributo arredondado
+  ao centavo (decisão 1) e fica a no máximo meio centavo por tributo e trecho de `receita x aplicada / 100`; no
+  exemplo 6 do manual a diferença aparece (9.935,02 contra 9.935,00). Quem lia `aliquota_efetiva` como a taxa da conta
+  no main deve ler `aliquota_aplicada`; pela tabela as duas são iguais.

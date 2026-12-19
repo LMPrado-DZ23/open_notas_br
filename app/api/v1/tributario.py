@@ -249,9 +249,23 @@ class PreviaSimplesOut(BaseModel):
     rbt12: Decimal
     receita_mes: Decimal
     faixa: FaixaSimplesOut
-    aliquota_efetiva: Decimal = Field(description="percentual exibido com 4 casas")
+    aliquota_efetiva: Decimal = Field(
+        description=(
+            "alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A), exibida com 4 casas; pode diferir da "
+            "aplicada (6ª faixa, teto do ISS, excesso de sublimite ou limite, ST, monofásica)"
+        )
+    )
     aliquota_efetiva_exata: Decimal = Field(
-        description="percentual sem arredondamento, usado na conta"
+        description="alíquota efetiva da faixa (art. 18, §1º-A) sem arredondamento"
+    )
+    aliquota_aplicada: Decimal = Field(
+        description=(
+            "soma dos percentuais efetivos dos tributos que entram no DAS, a que multiplica a receita; exibida com "
+            "4 casas. Igual à efetiva quando a partilha é a da tabela"
+        )
+    )
+    aliquota_aplicada_exata: Decimal = Field(
+        description="aliquota_aplicada sem arredondamento: valor_devido = receita_mes x ela / 100, ao centavo"
     )
     valor_devido: Decimal
     partilha: list[ParteTributoOut]
@@ -638,6 +652,8 @@ async def previa_simples(
         ),
         aliquota_efetiva=previa.aliquota_efetiva,
         aliquota_efetiva_exata=previa.aliquota_efetiva_exata,
+        aliquota_aplicada=previa.aliquota_aplicada,
+        aliquota_aplicada_exata=previa.aliquota_aplicada_exata,
         valor_devido=previa.valor_devido,
         partilha=[
             ParteTributoOut(

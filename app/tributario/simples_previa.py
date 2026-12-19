@@ -217,6 +217,10 @@ class PreviaSimples:
     faixa: Faixa
     aliquota_efetiva: Decimal
     aliquota_efetiva_exata: Decimal
+    #: Soma dos percentuais efetivos dos tributos no DAS: a que multiplica a receita (difere da efetiva na 6ª faixa,
+    #: no teto do ISS, no excesso de sublimite ou limite, na ST e na monofásica).
+    aliquota_aplicada: Decimal
+    aliquota_aplicada_exata: Decimal
     valor_devido: Decimal
     partilha: tuple[ParteTributo, ...]
     passos: tuple[str, ...]
@@ -763,8 +767,9 @@ def _maior_resto(
 
 def _por_percentual_efetivo(
     mensal: Decimal, trechos: Sequence[tuple[Fraction, Percentuais]], fora: frozenset[str]
-) -> tuple[Fraction, tuple[ParteTributo, ...]]:
-    """Valor exato e partilha quando o percentual não é o da tabela: redistribuição, ST, monofásica ou excesso."""
+) -> tuple[Fraction, Fraction, tuple[ParteTributo, ...]]:
+    """Taxa aplicada, valor exato e partilha quando o percentual não é o da tabela: redistribuição, ST, monofásica
+    ou excesso. A taxa é a soma dos percentuais efetivos dos tributos no DAS, ponderada pela razão de cada trecho."""
     exatos: dict[str, Fraction] = {}
     for razao, percentuais in trechos:
         for nome, percentual in percentuais.tributos.items():
@@ -777,7 +782,7 @@ def _por_percentual_efetivo(
         (nome, arredondar(parte / taxa * 100, 4), decimal_da_fracao(Fraction(valor) * parte / taxa))
         for nome, parte in exatos.items()
     ]
-    return sem_arredondar, _maior_resto(valor, partes)
+    return taxa, sem_arredondar, _maior_resto(valor, partes)
 
 
 def _texto(valor: Decimal) -> str:
@@ -875,15 +880,16 @@ def calcular_previa(
         and faixa is not janela.faixas[identificador][-1]
     )
     if pela_tabela:
-        sem_arredondar = Fraction(mensal) * fracao / 100
+        aplicada = fracao
+        sem_arredondar = Fraction(mensal) * aplicada / 100
         # A partilha reparte o valor já arredondado: `valor x percentual / 100` é exato em `Decimal` (2 + 2 casas).
         partes = repartir(
             arredondar_centavo(sem_arredondar),
             percentuais_da_faixa(identificador, faixa.numero, janela.partilhas[identificador]),
         )
-        conta = f"{_texto(mensal)} x {_texto(efetiva)} / 100"
+        origem = "alíquota efetiva (passo 3)"
     else:
-        sem_arredondar, partes = _por_percentual_efetivo(mensal, trechos, fora)
+        aplicada, sem_arredondar, partes = _por_percentual_efetivo(mensal, trechos, fora)
         for razao, percentuais in trechos:
             notas.append(
                 f"receita {_texto(arredondar_centavo(Fraction(mensal) * razao))}: "
@@ -895,8 +901,11 @@ def calcular_previa(
             notas.append(
                 "sublimite excedido em mais de 20%: ICMS, ISS e IBS recolhidos direto ao ente"
             )
-        conta = f"{_texto(mensal)} x soma dos percentuais efetivos"
+        origem = "soma dos percentuais efetivos dos tributos no DAS" + (
+            ", ponderada pela razão de cada trecho" if len(trechos) > 1 else ""
+        )
     valor = arredondar_centavo(sem_arredondar)
+    aplicada_exata = decimal_da_fracao(aplicada)
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
     fim = "sem fim" if janela.fim_exclusivo is None else f"{janela.fim_exclusivo:%Y-%m}"
@@ -910,7 +919,8 @@ def calcular_previa(
         f"{_texto(faixa.valor_a_deduzir)}) / {_texto(receita)} x 100 = {_texto(efetiva)}% "
         f"(exibida com 4 casas: {_texto(exibida)}%)",
         *(f"3.{indice}. {nota}" for indice, nota in enumerate(notas, start=1)),
-        f"4. valor devido = {conta} = "
+        f"4. alíquota aplicada = {origem} = {_texto(aplicada_exata)}% (fração exata {aplicada.numerator}/"
+        f"{aplicada.denominator}); valor devido = {_texto(mensal)} x {_texto(aplicada_exata)} / 100 = "
         f"{_texto(decimal_da_fracao(sem_arredondar))} (fração exata {sem_arredondar.numerator}/"
         f"{sem_arredondar.denominator}) -> {_texto(valor)} (ROUND_HALF_UP no centavo, sobre a fração)",
         *(
@@ -930,6 +940,8 @@ def calcular_previa(
         faixa=faixa,
         aliquota_efetiva=exibida,
         aliquota_efetiva_exata=efetiva,
+        aliquota_aplicada=efetiva_exibida(aplicada),
+        aliquota_aplicada_exata=aplicada_exata,
         valor_devido=valor,
         partilha=partes,
         passos=passos,

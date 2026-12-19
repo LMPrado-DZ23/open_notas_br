@@ -29,6 +29,7 @@ from app.tributario.simples import (
     SimplesInvalido,
     arredondar,
     arredondar_centavo,
+    decimal_da_fracao,
 )
 from app.tributario.simples_previa import Fonte, TabelaSimples, competencia_de, tabela_vigente
 from app.tributario.simples_receita import (
@@ -186,6 +187,10 @@ class ParcelaApurada:
     anexo: str | None = None
     faixa: int | None = None
     aliquota_efetiva: Decimal | None = None
+    #: Soma dos percentuais efetivos dos tributos no DAS (com os suspensos), ponderada pelos trechos: a que multiplica a
+    #: receita. `valor` é a soma de cada tributo arredondado ao centavo, e por isso pode diferir de receita x aplicada.
+    aliquota_aplicada: Decimal | None = None
+    aliquota_aplicada_exata: Decimal | None = None
     valor: Decimal | None = None
     tributos: tuple[TributoDaParcela, ...] = ()
 
@@ -797,6 +802,15 @@ def _apurar_parcela(
             )
         )
     do_primeiro = trechos[0][2]
+    aplicada = sum(exatos.values(), Fraction(0))
+    total = sum(valores.values(), ZERO)
+    passos.append(
+        f"alíquota aplicada = soma dos percentuais efetivos de {', '.join(exigidos) or 'nenhum tributo'}"
+        + (", ponderada pelos trechos" if len(trechos) > 1 else "")
+        + f" = {texto_pct(aplicada)}; {parcela.receita} x {texto_pct(aplicada)} = "
+        f"{decimal_da_fracao(Fraction(parcela.receita) * aplicada / 100)}; valor = soma de cada tributo arredondado "
+        f"ao centavo = {total}"
+    )
     return ParcelaApurada(
         estabelecimento=estabelecimento.identificador,
         uf=estabelecimento.uf,
@@ -808,7 +822,9 @@ def _apurar_parcela(
         anexo=anexo,
         faixa=do_primeiro.faixa.numero,
         aliquota_efetiva=arredondar(do_primeiro.aliquota_efetiva, 6),
-        valor=sum(valores.values(), ZERO),
+        aliquota_aplicada=arredondar(aplicada, 6),
+        aliquota_aplicada_exata=decimal_da_fracao(aplicada),
+        valor=total,
         tributos=tuple(linhas),
     )
 

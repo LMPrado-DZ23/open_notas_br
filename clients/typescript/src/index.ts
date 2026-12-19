@@ -211,8 +211,12 @@ export interface PreviaSimples {
     valor_a_deduzir: string;
     texto_original: string[];
   };
+  /** Alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A); pode diferir da aplicada. */
   aliquota_efetiva: string;
   aliquota_efetiva_exata: string;
+  /** Soma dos percentuais efetivos dos tributos no DAS: a que multiplica a receita. */
+  aliquota_aplicada: string;
+  aliquota_aplicada_exata: string;
   valor_devido: string;
   partilha: Array<{
     tributo: string;

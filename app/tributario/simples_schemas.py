@@ -200,7 +200,26 @@ class ParcelaApuradaOut(_Saida):
     contratante_publico: bool
     anexo: str | None = Field(description="null enquanto o Fator R estiver pendente")
     faixa: int | None
-    aliquota_efetiva: Decimal | None
+    aliquota_efetiva: Decimal | None = Field(
+        description=(
+            "alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A), 6 casas; pode diferir da aplicada (6ª faixa, "
+            "teto do ISS, excesso de sublimite ou limite, ST, monofásica, tributo fora do DAS)"
+        )
+    )
+    aliquota_aplicada: Decimal | None = Field(
+        default=None,
+        description=(
+            "soma dos percentuais efetivos dos tributos que entram no DAS (com os suspensos), ponderada pelos "
+            "trechos: a que multiplica a receita; 6 casas"
+        ),
+    )
+    aliquota_aplicada_exata: Decimal | None = Field(
+        default=None,
+        description=(
+            "aliquota_aplicada sem arredondar. `valor` soma cada tributo arredondado ao centavo, e por isso pode "
+            "diferir de receita x aplicada / 100 em até meio centavo por tributo e trecho"
+        ),
+    )
     valor: Decimal | None = Field(description="soma dos tributos calculados, com os suspensos")
     tributos: list[TributoDaParcelaOut]
     passos: list[str]

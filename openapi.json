@@ -72444,7 +72444,32 @@
                 "type": "null"
               }
             ],
-            "title": "Aliquota Efetiva"
+            "title": "Aliquota Efetiva",
+            "description": "alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A), 6 casas; pode diferir da aplicada (6ª faixa, teto do ISS, excesso de sublimite ou limite, ST, monofásica, tributo fora do DAS)"
+          },
+          "aliquota_aplicada": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Aplicada",
+            "description": "soma dos percentuais efetivos dos tributos que entram no DAS (com os suspensos), ponderada pelos trechos: a que multiplica a receita; 6 casas"
+          },
+          "aliquota_aplicada_exata": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Aplicada Exata",
+            "description": "aliquota_aplicada sem arredondar. `valor` soma cada tributo arredondado ao centavo, e por isso pode diferir de receita x aplicada / 100 em até meio centavo por tributo e trecho"
           },
           "valor": {
             "anyOf": [
@@ -75384,12 +75409,22 @@
           "aliquota_efetiva": {
             "type": "string",
             "title": "Aliquota Efetiva",
-            "description": "percentual exibido com 4 casas"
+            "description": "alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A), exibida com 4 casas; pode diferir da aplicada (6ª faixa, teto do ISS, excesso de sublimite ou limite, ST, monofásica)"
           },
           "aliquota_efetiva_exata": {
             "type": "string",
             "title": "Aliquota Efetiva Exata",
-            "description": "percentual sem arredondamento, usado na conta"
+            "description": "alíquota efetiva da faixa (art. 18, §1º-A) sem arredondamento"
+          },
+          "aliquota_aplicada": {
+            "type": "string",
+            "title": "Aliquota Aplicada",
+            "description": "soma dos percentuais efetivos dos tributos que entram no DAS, a que multiplica a receita; exibida com 4 casas. Igual à efetiva quando a partilha é a da tabela"
+          },
+          "aliquota_aplicada_exata": {
+            "type": "string",
+            "title": "Aliquota Aplicada Exata",
+            "description": "aliquota_aplicada sem arredondamento: valor_devido = receita_mes x ela / 100, ao centavo"
           },
           "valor_devido": {
             "type": "string",
@@ -75458,6 +75493,8 @@
           "faixa",
           "aliquota_efetiva",
           "aliquota_efetiva_exata",
+          "aliquota_aplicada",
+          "aliquota_aplicada_exata",
           "valor_devido",
           "partilha",
           "passos",
