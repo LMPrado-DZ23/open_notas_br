@@ -334,7 +334,7 @@ async def test_producao_habilitada_usa_a_fabrica_e_transmissao_fica_desligada(
 
 
 async def test_transporte_real_exige_o_e_cnpj_do_contratante(
-    cliente, configuracao, sessao_db
+    cliente, configuracao, sessao_db, cliente_real_com_rede_trocada
 ) -> None:
     tenant = await _tenant(cliente)
     linha = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))

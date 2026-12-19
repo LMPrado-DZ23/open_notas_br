@@ -20,6 +20,7 @@ pedido); a substituição da NFS-e (105102) e a rota municipal ABRASF seguem só
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -148,13 +149,18 @@ async def _fatura(
     return fatura, documento
 
 
-async def _estado(
-    db: AsyncSession,
+def estado_de(
     registro: DocumentoV2,
     fatura: Invoice | None,
     documento: FiscalDocument | None,
+    *,
+    tentativa_em_voo: bool,
 ) -> str:
-    """O estado que a fatura prova agora (a v1 e o varredor também a concluem)."""
+    """O estado que a fatura prova agora (a v1 e o varredor também a concluem).
+
+    A regra, sem banco: `tentativa_em_voo` diz se a última tentativa da fatura ainda está em voo e recente
+    (`tentativa.ultimas`). A leitura de um documento e a lista de pendentes buscam os fatos e chamam esta função.
+    """
     if fatura is None:
         return registro.estado
     if fatura.status is StatusFatura.CANCELADA:
@@ -170,10 +176,54 @@ async def _estado(
     if fatura.status is StatusFatura.REJEITADA:
         return "rejeitado"
     if fatura.status is StatusFatura.PROCESSANDO:
-        ultima = await tentativa.ultima(db, fatura.id)
-        em_voo = ultima is not None and ultima.em_voo and ultima.recente
-        return "processando" if em_voo else "situacao_incerta"
+        return "processando" if tentativa_em_voo else "situacao_incerta"
     return "erro_envio"
+
+
+def em_voo(ultima: tentativa.Tentativa | None) -> bool:
+    return ultima is not None and ultima.em_voo and ultima.recente
+
+
+async def _estado(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    fatura: Invoice | None,
+    documento: FiscalDocument | None,
+) -> str:
+    """`estado_de` com a tentativa desta fatura, buscada só quando ela está em `PROCESSANDO`."""
+    voando = False
+    if fatura is not None and fatura.status is StatusFatura.PROCESSANDO:
+        voando = em_voo(await tentativa.ultima(db, fatura.id))
+    return estado_de(registro, fatura, documento, tentativa_em_voo=voando)
+
+
+async def faturas(
+    db: AsyncSession, tenant_id: uuid.UUID, referencias: Collection[str]
+) -> dict[str, tuple[Invoice, FiscalDocument | None]]:
+    """A fatura de cada referência e o documento dela, em duas consultas (a de `_fatura`, para muitas)."""
+    if not referencias:
+        return {}
+    por_chave = {_chave_da_fatura(referencia): referencia for referencia in referencias}
+    lista = list(
+        await db.scalars(
+            select(Invoice).where(
+                Invoice.tenant_id == tenant_id, Invoice.idempotency_key.in_(por_chave)
+            )
+        )
+    )
+    documentos = {
+        documento.invoice_id: documento
+        for documento in await db.scalars(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == tenant_id,
+                FiscalDocument.invoice_id.in_([fatura.id for fatura in lista]),
+            )
+        )
+    }
+    return {
+        por_chave[str(fatura.idempotency_key)]: (fatura, documentos.get(fatura.id))
+        for fatura in lista
+    }
 
 
 def numero_da_nfse(texto: str | None) -> int | None:
@@ -949,4 +999,4 @@ async def xml_evento_nfse_v2(
     return com_sha(linha.xml_evento.encode("utf-8"), "application/xml")
 
 
-__all__ = ["router"]
+__all__ = ["em_voo", "estado_de", "faturas", "router"]

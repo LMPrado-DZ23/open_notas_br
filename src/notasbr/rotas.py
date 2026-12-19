@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """448 rotas públicas do contrato, uma por método."""
+    """449 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -5893,6 +5893,20 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/nfse-nacional/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_pendentes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/pendentes` — O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência"""
+        return self._chamar(
+            "GET",
+            "/v2/pendentes",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

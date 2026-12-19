@@ -843,6 +843,7 @@ _OPERACOES = [
     "GET /v2/{modelo}/contingencia",
     "POST /v2/recebidos/sincronizar",
     "GET /v2/recebidos",
+    "GET /v2/pendentes",
     "GET /v2/recebidos/controle",
     "GET /v2/recebidos/{chave}",
     "GET /v2/recebidos/{chave}/xml",

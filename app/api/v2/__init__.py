@@ -13,6 +13,7 @@ from app.api.v2 import (
     nfgas,
     nfse,
     operacoes,
+    pendentes,
     preflight,
     recebidos,
     representacao,
@@ -38,5 +39,6 @@ router.include_router(credenciais.router)
 router.include_router(recebidos.router)
 router.include_router(vendas.router)
 router.include_router(preflight.router)
+router.include_router(pendentes.router)
 
 __all__ = ["router"]

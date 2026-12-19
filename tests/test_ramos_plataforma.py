@@ -111,7 +111,9 @@ class TestListagemDlq:
 
 
 class TestClienteHttp:
-    def test_sem_certificado_nao_injeta_verify(self, monkeypatch) -> None:
+    def test_sem_certificado_nao_injeta_verify(
+        self, monkeypatch, cliente_real_com_rede_trocada
+    ) -> None:
         """Sem certificado e sem transport, o cliente sai com a verificação padrão do httpx:
         `verify` não é passado para o construtor."""
         capturado: dict[str, object] = {}
@@ -127,7 +129,9 @@ class TestClienteHttp:
         assert "verify" not in capturado
         assert capturado["follow_redirects"] is False
 
-    def test_com_certificado_injeta_o_contexto_tls(self, monkeypatch) -> None:
+    def test_com_certificado_injeta_o_contexto_tls(
+        self, monkeypatch, cliente_real_com_rede_trocada
+    ) -> None:
         """Controle: com certificado, o contexto TLS dele é o `verify` do cliente."""
 
         class ClienteFalso:
