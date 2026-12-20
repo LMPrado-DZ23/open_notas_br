@@ -321,6 +321,21 @@ class TestRecusaAntesDeEnviar:
         de_novo = await emitir(cliente, tenant, "sem-registro-1")
         assert de_novo.status_code == 201, de_novo.text
 
+    async def test_recusa_do_xsd_nao_cita_o_nome_do_tomador(
+        self, cliente, prestador, transporte
+    ) -> None:
+        nome = "Maria Ficticia " * 12  # `tsRazaoSocial` vai até 150
+        resposta = await emitir(
+            cliente,
+            prestador,
+            "municipal-xsd-0001",
+            tomador_documento="12345678909",
+            tomador_nome=nome.strip(),
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "RazaoSocial" in resposta.text and "Maria" not in resposta.text
+        assert transporte.envios == []
+
     async def test_producao_exige_municipio_homologado(
         self, cliente, sessao_db, sem_nacional, transporte
     ) -> None:
