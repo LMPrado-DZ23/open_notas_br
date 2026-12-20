@@ -50,6 +50,7 @@ ABERTOS = {
             "comb", "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado", "vProdLiq_cents",
         )
     },
+    "app.contrato_v2.nfse_municipal.ServMunicipalIn.obra": "não montado: a emissão recusa o grupo preenchido",
     "/v1/integracoes/dz23/vendas": "payload do parceiro, guardado inteiro em `origem_payload`",
     "/v1/integracoes/brizu/atendimentos": "payload do parceiro, guardado inteiro em `origem_payload`",
 }  # fmt: skip

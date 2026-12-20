@@ -146,6 +146,15 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "v2.transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.emitir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.pedir_evento_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    **{
+        rota: ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas")
+        for rota in (
+            "v2.nfse_municipal.emitir_nfse_municipal_v2",
+            "v2.nfse_municipal.pedir_evento_nfse_municipal_v2",
+            "v2.nfse_municipal.substituir_nfse_municipal_v2",
+            "nfse_municipal_lotes.enviar_lote_nfse_v2",
+        )
+    },
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
     **{
         rota: (slug, AQUI)
@@ -197,6 +206,15 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfse_lotes_rps.consultar_lote": (
         "ConsultarLoteRps/ConsultarNfsePorRps do lote já enviado (que passou pela trava): grava as notas que o "
         "município já gerou; não reenvia RPS, não cancela nem numera"
+    ),
+    "v2.nfse_municipal.reconsultar_nfse_municipal_v2": (
+        "pergunta ao município pelo RPS, pelo lote ou pela nota antiga e grava o veredito; nunca reenvia"
+    ),
+    "v2.nfse_municipal.reconsultar_evento_nfse_municipal_v2": (
+        "pergunta ao município se a nota está cancelada e grava o veredito; nunca reenvia"
+    ),
+    "nfse_municipal_lotes.reconsultar_lote_nfse_v2": (
+        "ConsultarLoteRps/ConsultarNfsePorRps do lote já enviado: grava o veredito; nunca reenvia"
     ),
     "nfse_municipal.consultar_prestadas": (
         "ConsultarNfseServicoPrestado: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
@@ -388,7 +406,8 @@ def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
     assert _chama(nfse_municipal.substituir_municipal, "substituir")
     assert _chama(substituicao.substituir, "exigir_producao_habilitada")
     assert _chama(substituicao_municipal.substituir, "exigir_producao_habilitada")
-    assert _chama(nfse_lotes_rps.enviar_lote, "enviar")
+    assert _chama(nfse_lotes_rps.enviar_lote, "transmitir")
+    assert _chama(nfse_lotes_rps.transmitir, "enviar")
     assert _chama(lote_municipal.enviar, "exigir_producao_habilitada")
     assert _chama(nfse_municipal._consultar, "preparar")
     assert _chama(consulta_municipal.preparar, "exigir_escopo_de_consulta")
@@ -417,8 +436,8 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
 
 def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
     """Emissão: `_exigir_ambiente` e, dentro do fluxo da v1, `exigir_producao_habilitada`. Evento: a trava do serviço."""
-    from app.api.v1 import transportes_transmissao
-    from app.api.v2 import nfse, transportes
+    from app.api.v1 import nfse_lotes_rps, transportes_transmissao
+    from app.api.v2 import nfse, nfse_municipal, nfse_municipal_lotes, transportes
     from app.cte import evento_registro
     from app.mdfe import evento_servico
     from app.nfse import cancelamento, eventos
@@ -428,10 +447,21 @@ def test_v2_de_transporte_e_nfse_chega_as_travas() -> None:
     assert _chama(transportes._pedir_evento, "registrar_evento")
     assert _chama(evento_registro.registrar, "exigir_producao_habilitada")
     assert _chama(evento_servico.registrar, "exigir_producao_habilitada")
-    assert _chama(nfse.emitir_nfse_v2, "exigir_ambiente")
-    assert _chama(nfse.emitir_nfse_v2, "emitir_nfse")
-    assert _chama(nfse.pedir_evento_nfse_v2, "cancelar_emissao")
-    assert _chama(nfse.pedir_evento_nfse_v2, "registrar_evento")
+    assert _chama(nfse.aceitar, "exigir_ambiente")
+    for emitir, servico in (
+        (nfse.emitir_nfse_v2, "emitir_nfse"),
+        (nfse_municipal.emitir_nfse_municipal_v2, "emitir_nfse"),
+        (nfse_municipal.substituir_nfse_municipal_v2, "substituir_municipal"),
+    ):
+        assert _chama(emitir, "aceitar")
+        assert _chama(emitir, servico)
+    assert _chama(nfse_municipal_lotes.enviar_lote_nfse_v2, "exigir_ambiente")
+    assert _chama(nfse_municipal_lotes.enviar_lote_nfse_v2, "transmitir")
+    assert _chama(nfse_lotes_rps.transmitir, "enviar")
+    for pedir in (nfse.pedir_evento_nfse_v2, nfse_municipal.pedir_evento_nfse_municipal_v2):
+        assert _chama(pedir, "pedir_evento")
+    assert _chama(nfse.pedir_evento, "cancelar_emissao")
+    assert _chama(nfse.pedir_evento, "registrar_evento")
     assert _chama(cancelamento.cancelar, "exigir_producao_habilitada")
     assert _chama(eventos.registrar, "exigir_producao_habilitada")
 

@@ -366,9 +366,9 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
     )
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
-    assert resposta.status_code == 409, resposta.text
-    assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
-    assert "/v1/emissoes" in resposta.text and await contar(Invoice) == 0
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+    assert "/v2/nfse-municipal/documentos" in resposta.text and await contar(Invoice) == 0
 
 
 async def test_cota_depois_da_repeticao(cliente, pronto, sefin, app_teste) -> None:
@@ -985,5 +985,8 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
         "confirmacao_prestador",
         "rejeicao_prestador",
     }
-    assert modelos["nfse-municipal"]["motor_v2"] is False
-    assert modelos["nfse-municipal"]["motor_v1"] is True
+    municipal = modelos["nfse-municipal"]
+    assert municipal["motor_v2"] and municipal["conteudo_fiscal"]["tributos"] == "pedido"
+    assert municipal["leiaute"]["versao"] == "2.04"
+    assert municipal["servicos"]["series"] and not municipal["servicos"]["status_servico"]
+    assert [e["tipo"] for e in municipal["eventos"] if e["implementado"]] == ["cancelamento"]

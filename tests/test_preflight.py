@@ -421,7 +421,7 @@ class TestMunicipio:
 
         sem_registro = await cadastro()
         assert (
-            sem_registro["situacao"] == "falta" and "registro homologado" in sem_registro["detalhe"]
+            sem_registro["situacao"] == "falta" and sem_registro["codigo"] == "MUNICIPIO_SEM_DRIVER"
         )
         sessao_db.add(
             MunicipioNFSe(

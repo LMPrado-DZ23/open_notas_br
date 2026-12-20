@@ -448,10 +448,7 @@ class TestRotasGenericas:
         self, cliente, tenant
     ) -> None:
         # O status do serviço agora existe na NFCom, como na NFAg e na NFGás (test_dfe_servicos_fisco).
-        for rota in (
-            "/v2/nfcom/series/1",
-            "/v2/nfcom/contingencia?uf=RS",
-        ):
+        for rota in ("/v2/nfcom/contingencia?uf=RS",):
             resposta = await cliente.get(rota, headers=tenant["cabecalho"])
             assert resposta.status_code == 409, resposta.text
             assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"

@@ -97,13 +97,11 @@ _RESOLVIVEIS_PELA_RESPOSTA = (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.
 _RESOLVIVEIS_PELA_AMBIGUA = (StatusLoteMunicipal.ENVIANDO,)
 
 
-def _fatura(
-    tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID, hoje: date
-) -> Invoice:
+def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, chave: str, hoje: date) -> Invoice:
     item = dados.itens[indice]
     return Invoice(
         tenant_id=tenant.id,
-        idempotency_key=f"lote-{lote_id}-{indice}",
+        idempotency_key=chave,
         status=StatusFatura.PENDENTE,
         tipo_documento=TipoDocumento.NFSE,
         ambiente=dados.ambiente,
@@ -371,16 +369,19 @@ async def enviar(
     chave: str,
     settings: Settings,
     transporte: TransporteSoapAbrasf,
+    chaves: Sequence[str] | None = None,
 ) -> NfseLoteMunicipal:
     """`RecepcionarLoteRps` do lote inteiro: prepara, numera, assina, valida, envia e persiste.
 
     Levanta `ErroDeEmissao` (e as exceções do preflight de `servico.emitir`) para o que impede o envio; o
-    chamador desfaz a transação inteira, então nada fica gravado nem numerado.
+    chamador desfaz a transação inteira, então nada fica gravado nem numerado. `chaves` são as das faturas, na ordem
+    dos itens (as do contrato v2); sem elas, a do lote com a posição.
     """
     lote_id = uuid.uuid4()
     config = await _config_do_tenant(sessao, tenant.id, dados.ambiente, dados.municipio_ibge)
     agora = datetime.now(FUSO_BR)
-    faturas = [_fatura(tenant, dados, i, lote_id, agora.date()) for i in range(len(dados.itens))]
+    chaves = chaves or [f"lote-{lote_id}-{i}" for i in range(len(dados.itens))]
+    faturas = [_fatura(tenant, dados, i, c, agora.date()) for i, c in enumerate(chaves)]
     competencias = []
     for numero, fatura in enumerate(faturas, start=1):
         try:

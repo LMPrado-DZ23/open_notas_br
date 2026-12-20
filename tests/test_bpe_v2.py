@@ -712,11 +712,7 @@ class TestRotasGenericas:
     async def test_onb_003_rotas_sem_motor_do_bpe_recusam_e_capacidades_listam(
         self, cliente, tenant
     ) -> None:
-        for rota in (
-            "/v2/bpe/status-servico?uf=RS",
-            "/v2/bpe/series/1",
-            "/v2/bpe/contingencia?uf=RS",
-        ):
+        for rota in ("/v2/bpe/contingencia?uf=RS",):
             resposta = await cliente.get(rota, headers=tenant["cabecalho"])
             assert resposta.status_code == 409, resposta.text
             assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"

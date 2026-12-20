@@ -1232,8 +1232,8 @@ async def test_onb_003_041_capacidades_dizem_o_que_o_motor_faz(cliente, tenant_p
         assert item["motor_v2"] and item["ambientes"] == ["simulacao", "homologacao"]
         assert item["servicos"] == {
             "inutilizacao": False,
-            "series": False,
-            "status_servico": False,
+            "series": True,
+            "status_servico": True,
             "contingencia_transmitida": False,
         }
         assert item["conteudo_fiscal"]["tributos"] == "pedido"
@@ -1254,7 +1254,19 @@ async def test_onb_003_041_capacidades_dizem_o_que_o_motor_faz(cliente, tenant_p
 @pytest.mark.parametrize("modelo", MODELOS)
 async def test_onb_042_operacao_que_o_modelo_nao_tem_e_409(modelo, cliente, tenant_pronto) -> None:
     """ONB-042: CT-e e MDF-e não têm inutilização; a rota genérica recusa, sem fingir."""
-    resposta = await ler(cliente, tenant_pronto, f"/v2/{modelo}/series/1")
+    resposta = await cliente.post(
+        f"/v2/{modelo}/inutilizacoes",
+        json={
+            "referencia": "a" * 32,
+            "ambiente": "homologacao",
+            "uf": "GO",
+            "serie": 1,
+            "numero_inicial": 1,
+            "numero_final": 1,
+            "justificativa": "Numero pulado por falha do sistema",
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
     assert resposta.status_code == 409 and resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
 
 

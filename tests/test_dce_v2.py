@@ -442,11 +442,7 @@ class TestRotasGenericas:
     async def test_onb_003_rotas_sem_motor_da_dce_recusam_e_capacidades_listam(
         self, cliente, tenant
     ) -> None:
-        for rota in (
-            "/v2/dce/status-servico?uf=PR",
-            "/v2/dce/series/1",
-            "/v2/dce/contingencia?uf=PR",
-        ):
+        for rota in ("/v2/dce/contingencia?uf=PR",):
             resposta = await cliente.get(rota, headers=tenant["cabecalho"])
             assert resposta.status_code == 409, resposta.text
             assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"

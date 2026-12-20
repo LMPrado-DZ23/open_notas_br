@@ -106,6 +106,7 @@ def _fatura_falsa(**campos) -> SimpleNamespace:
         "valor_desconto": Decimal("0"),
         "descricao_servico": "Servico",
         "competencia": "2026-10",
+        "payload": None,
     }
     valores.update(campos)
     return SimpleNamespace(**valores)

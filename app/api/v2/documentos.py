@@ -31,11 +31,11 @@ import hashlib
 import os
 import re
 import uuid
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -44,7 +44,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
+from app.api.v1.capacidades import servicos_da_uf
 from app.certificates import service as certificados
+from app.contrato_v2 import capacidades as recorte
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta
@@ -52,9 +54,11 @@ from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
     CONTEUDO_NFSE,
+    CONTEUDO_NFSE_MUNICIPAL,
     LEIAUTE_CTE,
     LEIAUTE_MDFE,
     LEIAUTE_NFSE,
+    LEIAUTE_NFSE_MUNICIPAL,
     MODELOS,
     Modelo,
     ModeloV2,
@@ -68,11 +72,12 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import FUSO_BRASILIA, hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.ufs import siglas
 from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
@@ -96,6 +101,7 @@ from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemov
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
+from app.nfse.atendimento import Atendimento
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -239,6 +245,7 @@ MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
         slug: MotorProprio(leiaute=leiaute, conteudo_fiscal=conteudo.model_dump(mode="json"))
         for slug, leiaute, conteudo in (
             (ModeloV2.NFSE_NACIONAL, LEIAUTE_NFSE, CONTEUDO_NFSE),
+            (ModeloV2.NFSE_MUNICIPAL, LEIAUTE_NFSE_MUNICIPAL, CONTEUDO_NFSE_MUNICIPAL),
             (ModeloV2.CTE, LEIAUTE_CTE, CONTEUDO_CTE),
             (ModeloV2.CTEOS, LEIAUTE_CTE, CONTEUDO_CTE),
             (ModeloV2.CTE_SIMPLIFICADO, LEIAUTE_CTE, CONTEUDO_CTE),
@@ -482,11 +489,52 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
     return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
-@router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
-async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
-    return {
-        "contrato": 2,
-        "modelos": [
+@router.get(
+    "/capacidades",
+    summary="O que cada modelo faz no contrato v2, por UF, município, ambiente e data",
+    responses={422: {"description": "UF, município ou data inválidos"}},
+)
+async def capacidades(
+    uf: str | None = Query(default=None, pattern=r"^[A-Za-z]{2}$", description="sigla da UF"),
+    municipio: str | None = Query(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description="código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`)",
+    ),
+    ambiente: Literal["simulacao", "homologacao", "producao"] = Query(default="homologacao"),
+    data: date | None = Query(
+        default=None, description="AAAA-MM-DD: a data de emissão pretendida; sem ela, hoje"
+    ),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    hoje = hoje_em_brasilia()
+    quando = data or hoje
+    if uf is not None and uf.upper() not in siglas():
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=f"UF desconhecida: {uf.upper()}")
+    nfse: Atendimento | None = None
+    if municipio is not None:
+        nfse = await recorte.nfse_no_municipio(
+            db, tenant.id, municipio=municipio, ambiente=ambiente, quando=quando
+        )
+        if nfse is None:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=f"o município {municipio} não está na tabela do IBGE",
+            )
+        if uf is not None and uf.upper() != nfse.uf:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=f"a UF {uf.upper()} não é a do município {municipio} ({nfse.uf})",
+            )
+        uf = nfse.uf
+    sigla = uf.upper() if uf is not None else None
+    tp = ambiente_do_contrato_v2(ambiente)
+    modelos = []
+    for cfg in MODELOS.values():
+        leiaute = _leiaute(cfg)
+        motor = MOTORES_PROPRIOS.get(cfg.slug)
+        modelos.append(
             {
                 "modelo": str(cfg.slug),
                 "codigo": cfg.codigo,
@@ -494,22 +542,32 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
-                "leiaute": _leiaute(cfg),
+                "leiaute": leiaute
+                and recorte.leiaute_na_data(
+                    cfg.slug, leiaute, quando=quando, hoje=hoje, ambiente=ambiente
+                ),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. A NFCom não
                 # tem inutilização (MOC NFCom 1.00a §3.1: recepção, consulta, status e eventos).
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
-                    "series": _motor_nfe(cfg),
-                    "status_servico": _motor_nfe(cfg)
-                    or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
+                    "series": cfg.motor_v2,
+                    "status_servico": cfg.motor_v2 and cfg.codigo is not None,
                     "contingencia_transmitida": False,
                 },
+                # Serviços do autorizador da UF no catálogo, como em GET /v1/capacidades; nulo sem `uf` e em modelo
+                # sem autorizador por UF (DC-e e NFS-e).
+                "servicos_registrados": await servicos_da_uf(db, str(cfg.codigo), sigla, tp),
                 "conteudo_fiscal": (
-                    MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
-                    if cfg.slug in MOTORES_PROPRIOS
+                    motor.conteudo_fiscal
+                    if motor is not None
                     else CAPACIDADES
                     if cfg.motor_v2
+                    else None
+                ),
+                "atende_o_municipio": (
+                    recorte.atende(cfg.slug, nfse)
+                    if cfg.slug in (ModeloV2.NFSE_NACIONAL, ModeloV2.NFSE_MUNICIPAL)
                     else None
                 ),
                 "eventos": [
@@ -521,12 +579,22 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                             int(evento.prazo.total_seconds() // 3600) if evento.prazo else None
                         ),
                         "fonte_prazo": evento.fonte_prazo,
+                        **recorte.vigencia_do_evento(evento, quando=quando, ambiente=ambiente),
                     }
                     for evento in cfg.eventos
                 ],
             }
-            for cfg in MODELOS.values()
-        ],
+        )
+    return {
+        "contrato": 2,
+        "filtros": {
+            "uf": sigla,
+            "municipio": municipio,
+            "ambiente": ambiente,
+            "data": quando.isoformat(),
+        },
+        "nfse_no_municipio": asdict(nfse) if nfse is not None else None,
+        "modelos": modelos,
     }
 
 

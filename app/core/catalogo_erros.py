@@ -46,6 +46,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
+    #: O município emite por sistema próprio e o motor não tem driver para ele (contrato v2).
+    MUNICIPIO_SEM_DRIVER = "MUNICIPIO_SEM_DRIVER"
+    #: O município exige credencial de webservice e o tenant não tem uma ativa e completa (contrato v2).
+    CREDENCIAL_MUNICIPAL_AUSENTE = "CREDENCIAL_MUNICIPAL_AUSENTE"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
     #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
@@ -293,8 +297,29 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o município do emitente não está no padrão nacional da NFS-e",
         proxima_acao=(
             "confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional só "
-            "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`"
+            "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`: no contrato v2, "
+            "POST /v2/nfse-municipal/documentos (GET /v2/capacidades?municipio= diz se há driver)"
         ),
+    ),
+    CodigoErro.MUNICIPIO_SEM_DRIVER: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município sem emissão automática",
+        mensagem=(
+            "o município emite a NFS-e por sistema próprio e o motor não tem driver utilizável para ele; nada foi "
+            "enviado"
+        ),
+        proxima_acao=(
+            "não repita o pedido: emita no portal da prefeitura até o município ter driver, o que exige o manual, o "
+            "XSD e a URL oficiais dele (leia `pendencia`)"
+        ),
+    ),
+    CodigoErro.CREDENCIAL_MUNICIPAL_AUSENTE: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Credencial municipal ausente",
+        mensagem="o município exige credencial de webservice e o tenant não tem uma ativa e completa",
+        proxima_acao="cadastre a credencial do tenant no município em POST /v1/credenciais-municipais",
     ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
         origem=OrigemErro.INTERNO,

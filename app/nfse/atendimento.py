@@ -1,0 +1,257 @@
+"""Por onde a NFS-e de um município é emitida (ONB-133), e com base em quê.
+
+Responde uma de quatro situações, para `GET /v2/capacidades`, para o preflight e para as recusas da emissão:
+
+- `nacional`: Emissor Nacional;
+- `municipal_com_driver`: webservice do município, com registro utilizável em `municipios_nfse`;
+- `municipal_sem_driver`: o município não usa o Emissor Nacional e o motor não tem por onde emitir;
+- `indefinida`: a fonte não diz.
+
+A base é, nesta ordem: a decisão da emissão (`rota_da_configuracao`), quando a configuração fiscal do tenant a torna
+certa (obrigação do Simples, MEI ou parâmetro confirmado); senão, a planilha de adesão versionada
+(`app.cadastro.municipios`), a partir do início de vigência que ela traz. Nada é inferido: município sem par na
+planilha, ou data anterior à vigência, fica `indefinida`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Final, Literal
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.cadastro import municipios
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import hoje_em_brasilia
+from app.danfse import localidades
+from app.db.models.enums import AmbienteFiscal
+from app.db.models.municipio import MunicipioNFSe
+from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import competencia, emissao_municipal
+from app.nfse.abrasf204.roteamento import (
+    CodigoRotaMunicipal,
+    ErroRotaMunicipal,
+    conferir_mecanismo_de_credencial,
+    configuracao_do_registro,
+)
+from app.nfse.servico import rota_da_configuracao
+
+Emissao = Literal["nacional", "municipal_com_driver", "municipal_sem_driver", "indefinida"]
+FONTE_ADESAO: Final = (
+    "data/municipios-nfse.json (planilha gov.br de municípios aderentes, 24/11/2026)"
+)
+#: Nome do contrato v2 (ONB-080) para os códigos da rota municipal que ele define; os outros seguem com o seu.
+_NO_CONTRATO: Final = {
+    CodigoRotaMunicipal.MUNICIPIO_SEM_REGISTRO: CodigoErro.MUNICIPIO_SEM_DRIVER,
+    CodigoRotaMunicipal.PROVEDOR_SEM_DRIVER: CodigoErro.MUNICIPIO_SEM_DRIVER,
+    CodigoRotaMunicipal.CREDENCIAL_AUSENTE: CodigoErro.CREDENCIAL_MUNICIPAL_AUSENTE,
+}
+
+
+def codigo_do_contrato(codigo: CodigoRotaMunicipal) -> CodigoErro:
+    return _NO_CONTRATO.get(codigo) or CodigoErro(codigo.value)
+
+
+def recusa_do_contrato(exc: ErroRotaMunicipal) -> ErroDeCliente:
+    """A recusa da rota municipal como o v2 a devolve: código do contrato, motivo e pendência."""
+    return ErroDeCliente(
+        codigo_do_contrato(exc.codigo), detalhe=exc.motivo, pendencia=exc.pendencia
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Atendimento:
+    codigo_ibge: str
+    nome: str
+    uf: str
+    emissao: Emissao
+    base: str
+    fonte: str | None
+    #: O que falta para emitir ou para saber. `None` só quando nada falta.
+    pendencia: str | None = None
+    #: Código com que a emissão recusa hoje, pela mesma causa.
+    codigo: CodigoErro | None = None
+
+
+def _nao_aderente(config: TenantFiscalConfig) -> bool:
+    """A planilha de adesão diz que o município está fora do Emissor Nacional.
+
+    Só decide quando a configuração não tem o parâmetro confirmado: fora de produção, `decidir_rota` o deixa seguir
+    pelo nacional, e a SEFIN recusaria com E0312.
+    """
+    adesao = municipios.por_ibge(config.municipio_ibge)
+    return (
+        adesao is not None
+        and not adesao.atende_padrao_nacional
+        and hoje_em_brasilia() >= _inicio_da_vigencia(adesao)
+    )
+
+
+def _inicio_da_vigencia(adesao: municipios.Municipio) -> date:
+    return datetime.strptime(adesao.inicio_vigencia, "%d/%m/%Y").date()
+
+
+def exigir_rota(config: TenantFiscalConfig, mes: str, *, municipal: bool) -> None:
+    """O modelo do contrato v2 (`nfse-municipal` ou `nfse-nacional`) é o da rota desta configuração?
+
+    Regra única da emissão e do preflight; recusa antes do certificado, do número e da rede. `mes` é a competência.
+    """
+    decisao = rota_da_configuracao(config, mes)
+    codigo = config.municipio_ibge
+    if municipal:
+        if decisao.rota == "municipal":
+            return
+        if decisao.confirmado:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=(
+                    f"a NFS-e do município {codigo} sai pelo Emissor Nacional: use POST "
+                    f"/v2/nfse-nacional/documentos ({decisao.motivo})"
+                ),
+            )
+    elif decisao.rota == "municipal" or (not decisao.confirmado and _nao_aderente(config)):
+        raise ErroDeCliente(
+            CodigoErro.MUNICIPIO_NAO_ADERENTE,
+            detalhe=(
+                f"o município {codigo} não usa o Emissor Nacional "
+                f"({decisao.motivo if decisao.confirmado else FONTE_ADESAO}): use POST /v2/nfse-municipal/documentos"
+            ),
+        )
+    elif decisao.permitido:
+        return
+    raise ErroDeCliente(
+        CodigoErro.NFSE_ROTA_INDEFINIDA, detalhe=decisao.motivo, pendencia=decisao.pendencia
+    )
+
+
+async def registro_utilizavel(
+    sessao: AsyncSession, codigo: str, ambiente: AmbienteFiscal
+) -> MunicipioNFSe:
+    """O registro do município que a emissão aceita neste ambiente, ou a mesma recusa dela (`ErroRotaMunicipal`)."""
+    registro = await sessao.get(MunicipioNFSe, codigo, populate_existing=True)
+    if registro is None:
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.MUNICIPIO_SEM_REGISTRO,
+            f"município {codigo} sem registro de driver municipal em municipios_nfse",
+            pendencia="CONTRATO_MUNICIPAL: manual, XSD e URL por ambiente da prefeitura, com fonte oficial",
+        )
+    configuracao_do_registro(registro, ambiente=emissao_municipal._ambiente(ambiente.value))
+    conferir_mecanismo_de_credencial(
+        registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+    )
+    return registro
+
+
+async def _municipal(
+    sessao: AsyncSession, codigo: str, ambiente: AmbienteFiscal
+) -> tuple[Emissao, str, str | None, str | None, CodigoErro | None]:
+    """`(emissao, base, fonte, pendencia, codigo)` pelo registro do município."""
+    try:
+        registro = await registro_utilizavel(sessao, codigo, ambiente)
+    except ErroRotaMunicipal as exc:
+        return (
+            "municipal_sem_driver",
+            exc.motivo,
+            None,
+            exc.pendencia,
+            codigo_do_contrato(exc.codigo),
+        )
+    return (
+        "municipal_com_driver",
+        "registro do município em municipios_nfse, driver ABRASF 2.04",
+        registro.fonte_url,
+        None,
+        None,
+    )
+
+
+async def atendimento(
+    sessao: AsyncSession,
+    *,
+    codigo_ibge: str,
+    ambiente: AmbienteFiscal,
+    quando: date,
+    config: TenantFiscalConfig | None,
+) -> Atendimento | None:
+    """`None` quando o código não existe na tabela do IBGE."""
+    localidade = localidades.municipio(codigo_ibge)
+    if localidade is None:
+        return None
+    nome, uf = localidade
+
+    def saida(
+        emissao: Emissao,
+        base: str,
+        fonte: str | None = None,
+        pendencia: str | None = None,
+        codigo: CodigoErro | None = None,
+    ) -> Atendimento:
+        return Atendimento(codigo_ibge, nome, uf, emissao, base, fonte, pendencia, codigo)
+
+    if config is not None:
+        decisao = rota_da_configuracao(config, competencia.mes(quando))
+        if decisao.confirmado and decisao.rota == "nacional":
+            return saida("nacional", decisao.motivo, config.aderente_fonte)
+        if decisao.confirmado:
+            emissao, base, fonte, pendencia, codigo = await _municipal(
+                sessao, codigo_ibge, ambiente
+            )
+            return saida(
+                emissao,
+                f"{decisao.motivo}; {base}",
+                fonte or config.aderente_fonte,
+                pendencia,
+                codigo,
+            )
+
+    adesao = municipios.por_ibge(codigo_ibge)
+    if adesao is None:
+        return saida(
+            "indefinida",
+            "a grafia do município na planilha de adesão não casa com a do IBGE",
+            FONTE_ADESAO,
+            "ADESAO_MUNICIPAL: confirme no portal da NFS-e se o município usa o Emissor Nacional",
+            CodigoErro.NFSE_ROTA_INDEFINIDA,
+        )
+    inicio = _inicio_da_vigencia(adesao)
+    if quando < inicio:
+        return saida(
+            "indefinida",
+            f"a planilha de adesão só descreve o município a partir de {inicio.isoformat()}",
+            FONTE_ADESAO,
+            f"ADESAO_MUNICIPAL: confirme no município por onde a NFS-e saía em {quando.isoformat()}",
+            CodigoErro.NFSE_ROTA_INDEFINIDA,
+        )
+    confirmar = (
+        "PARAMETRO_MUNICIPAL: a configuração fiscal do tenant ainda não tem o `aderenteEmissorNacional` confirmado "
+        "(`aderente_confirmado_em` e `aderente_fonte`)"
+    )
+    if adesao.atende_padrao_nacional:
+        return saida(
+            "nacional",
+            "município aderente ao Emissor Nacional na planilha de adesão",
+            FONTE_ADESAO,
+            confirmar if ambiente is AmbienteFiscal.PRODUCAO else None,
+            CodigoErro.NFSE_ROTA_INDEFINIDA if ambiente is AmbienteFiscal.PRODUCAO else None,
+        )
+    emissao, base, fonte, pendencia, codigo = await _municipal(sessao, codigo_ibge, ambiente)
+    return saida(
+        emissao,
+        f"município sem Emissor Nacional na planilha de adesão ({adesao.status_convenio}); {base}",
+        fonte or FONTE_ADESAO,
+        pendencia or confirmar,
+        codigo or CodigoErro.NFSE_ROTA_INDEFINIDA,
+    )
+
+
+__all__ = [
+    "FONTE_ADESAO",
+    "Atendimento",
+    "Emissao",
+    "atendimento",
+    "codigo_do_contrato",
+    "exigir_rota",
+    "recusa_do_contrato",
+    "registro_utilizavel",
+]

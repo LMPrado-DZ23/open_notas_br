@@ -43,6 +43,9 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfse/adapter.py", "isdigit() sobre CNPJ/chave: c.isdigit()"): (
         "chave simulada do dublê da NFS-e: tira dígitos de um SHA-256, não lê CNPJ nem chave de 44 posições"
     ),
+    ("app/contrato_v2/nfse.py", "'^[0-9]{14}$'"): (
+        "CAEPF e número do benefício municipal da DPS (`TSCAEPF` e `TSNumBeneficioMunicipal`): 14 dígitos que não são CNPJ"
+    ),
 }
 
 _EXPRESSAO = re.compile(r"(\\d|\])\{(14|43|44)\}|\[0-9A-Z\]\{12\}|\[A-Z0-9\]\{12\}|\[\^0-9A-Z\]")

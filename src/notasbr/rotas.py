@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """449 rotas públicas do contrato, uma por método."""
+    """464 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -4564,12 +4564,14 @@ class Rotas:
     def get_v2_capacidades(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/capacidades` — O que cada modelo faz no contrato v2"""
+        """`GET /v2/capacidades` — O que cada modelo faz no contrato v2, por UF, município, ambiente e data"""
         return self._chamar(
             "GET",
             "/v2/capacidades",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -5771,6 +5773,205 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_nfse_municipal_documentos(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/documentos` — Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite"""
+        return self._chamar(
+            "POST",
+            "/v2/nfse-municipal/documentos",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_documentos_por_referencia(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/documentos/{referencia}` — Estado da NFS-e municipal com prova, sem ir à prefeitura"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_documentos_por_referencia_eventos(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/eventos",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_documentos_por_referencia_eventos(
+        self,
+        referencia: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/documentos/{referencia}/eventos` — Cancela a NFS-e municipal (CancelarNfse), com prova"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/eventos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_documentos_por_referencia_eventos_por_idempotencia_reconsultar(
+        self,
+        referencia: str | int,
+        idempotencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/eventos/{_p(idempotencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_documentos_por_referencia_eventos_por_tipo_por_sequencia_xml(
+        self,
+        referencia: str | int,
+        tipo: str | int,
+        sequencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do retorno do cancelamento, como o município o devolveu"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/eventos/{_p(tipo)}/{_p(sequencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_documentos_por_referencia_pdf(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/documentos/{referencia}/pdf` — Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/pdf",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_documentos_por_referencia_reconsultar(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/documentos/{referencia}/reconsultar` — Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_documentos_por_referencia_substituicao(
+        self,
+        referencia: str | int,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/documentos/{referencia}/substituicao` — Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/substituicao",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_documentos_por_referencia_xml(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/documentos/{referencia}/xml` — XML da NFS-e municipal autorizada (CompNfse)"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_lotes(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/lotes` — Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele"""
+        return self._chamar(
+            "POST",
+            "/v2/nfse-municipal/lotes",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_lotes_por_referencia(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/lotes/{referencia}` — Situação do lote e de cada documento, sem ir à prefeitura"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/lotes/{_p(referencia)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_nfse_municipal_lotes_por_referencia_reconsultar(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/nfse-municipal/lotes/{referencia}/reconsultar` — Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento"""
+        return self._chamar(
+            "POST",
+            f"/v2/nfse-municipal/lotes/{_p(referencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_municipal_series_por_serie(
+        self,
+        serie: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-municipal/series/{serie}` — Próximo número, último autorizado e lacunas da série do RPS"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-municipal/series/{_p(serie)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_nfse_nacional_documentos(
         self,
         *,
@@ -5893,6 +6094,21 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/nfse-nacional/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfse_nacional_series_por_serie(
+        self,
+        serie: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfse-nacional/series/{serie}` — Próximo número, último autorizado e lacunas da série da DPS"""
+        return self._chamar(
+            "GET",
+            f"/v2/nfse-nacional/series/{_p(serie)}",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -6266,12 +6482,14 @@ class Rotas:
         modelo: str | int,
         serie: str | int,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série"""
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/series/{_p(serie)}",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

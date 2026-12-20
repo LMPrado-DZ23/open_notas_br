@@ -9,8 +9,9 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
   o serviço do v1 já trata como o mesmo fato registrado;
 - `GET /v2/{modelo}/series/{serie}` lê o contador de `app/nfe/numeracao.py` e os documentos e inutilizações da
   série: próximo número, último autorizado, denegados (número consumido no autorizador, MOC 7.0 §5.1.6) e as
-  **lacunas** — números reservados que o autorizador não guardou (rejeitados) nem foram inutilizados;
-- `GET /v2/{modelo}/status-servico` monta o `consStatServ` do v1 (`app.nfe.lote.montar_consStatServ`) no
+  **lacunas** — números reservados que o autorizador não guardou (rejeitados) nem foram inutilizados. Nos modelos com
+  motor próprio, a sequência é a de `app.contrato_v2.series`; a da NFS-e responde no router dela;
+- `GET /v2/{modelo}/status-servico` monta o `consStatServ*` do modelo (`app.contrato_v2.status_servico`) no
   endpoint do modelo e da UF;
 - `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
   modelo, o autorizador de contingência da UF e se o motor transmite cada uma (emissão pelas rotas v1 e
@@ -22,7 +23,7 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Response
 from lxml import etree
@@ -33,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
+    MOTORES_PROPRIOS,
     _circuito,
     _modelo_com_motor,
     _url,
@@ -41,16 +43,20 @@ from app.api.v2.documentos import (
 from app.certificates import service as certificados
 from app.contingencia import regras
 from app.contrato_v2 import prova as provas
+from app.contrato_v2 import series as series_v2
+from app.contrato_v2 import series_nfse
+from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.simulador import SefazSimulada
-from app.core import auditoria, servicos_soap
+from app.core import auditoria
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
@@ -61,15 +67,17 @@ from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
+from app.dce import servicos as servicos_dce
 from app.nfe import contingencia, numeracao
 from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
-from app.nfe.lote import montar_consStatServ
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(tags=["contrato-v2"])
+#: Antes do `router`, cuja rota genérica de série só aceita número.
+router_nfse = APIRouter(tags=["contrato-v2"])
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Inutilização com o fato registrado no autorizador: 102 homologada, 256 já inutilizada.
@@ -82,6 +90,12 @@ STATUS_EM_ABERTO = frozenset({"SEM_CONF", "103", "105", *provas.CSTAT_INCERTA})
 
 def _tipo(modelo: str) -> TipoDocumento:
     return TipoDocumento.NFCE if modelo == "65" else TipoDocumento.NFE
+
+
+def _com_motor(modelo: ModeloV2) -> None:
+    """Modelo sem motor é 501 também nas rotas de série e de status, que valem para todos os outros."""
+    if not MODELOS[modelo].motor_v2:
+        _modelo_com_motor(modelo)
 
 
 def _transporte(ambiente: str, real: TransporteSOAP) -> TransporteSOAP:
@@ -380,6 +394,10 @@ class FaixaOut(BaseModel):
 class SerieOut(BaseModel):
     modelo: str
     serie: int
+    emitente: str | None = Field(
+        default=None, description="dono da sequência, quando a numeração do modelo é por emitente"
+    )
+    tp_amb: str | None = Field(default=None, description="1 produção, 2 homologação e simulação")
     proximo_numero: int = Field(description="o número que a próxima emissão normal vai reservar")
     ultimo_autorizado: int | None
     denegados: list[int] = Field(description="consumidos no autorizador (uso denegado)")
@@ -420,25 +438,54 @@ def _lacunas(ate: int, ocupadas: list[tuple[int, int]]) -> list[tuple[int, int]]
     "/{modelo}/series/{serie}",
     response_model=SerieOut,
     summary="Próximo número, último autorizado e lacunas conhecidas da série",
+    description=(
+        "Vale para todo modelo com motor. Só NF-e e NFC-e têm inutilização: nos outros, o número em `lacunas` fica sem "
+        "uso."
+    ),
+    responses={
+        422: {"description": "A série tem mais de uma sequência: faltam `cnpj` e `ambiente`"}
+    },
 )
 async def serie_do_modelo(
     modelo: ModeloV2,
     serie: int = Path(ge=0, le=999),
+    cnpj: Cnpj | None = Query(
+        default=None, description="emitente; dispensável quando só um usa a série"
+    ),
+    ambiente: Literal["simulacao", "homologacao", "producao"] | None = Query(
+        default=None, description="dispensável quando a série só tem uso num deles"
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieOut:
-    cfg = _modelo_com_motor(modelo)
-    codigo = str(cfg.codigo)
-    proximo = await numeracao.proximo(db, tenant.id, serie=serie, modelo=int(codigo))
+    _com_motor(modelo)
+    codigo = str(MODELOS[modelo].codigo)
+    if modelo in MOTORES_PROPRIOS:
+        sequencia = await series_v2.sequencia(
+            db,
+            tenant.id,
+            codigo=codigo,
+            serie=serie,
+            cnpj=cnpj,
+            tp_amb=tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None,
+        )
+    else:
+        sequencia = series_v2.Sequencia(
+            await numeracao.proximo(db, tenant.id, serie=serie, modelo=int(codigo)),
+            None,
+            None,
+            (FiscalDocument.tipo_documento == _tipo(codigo),),
+        )
+    proximo = sequencia.proximo
     linhas = (
         await db.execute(
             select(
                 FiscalDocument.numero, FiscalDocument.protocolo, FiscalDocument.codigo_status
             ).where(
                 FiscalDocument.tenant_id == tenant.id,
-                FiscalDocument.tipo_documento == _tipo(codigo),
                 FiscalDocument.serie == str(serie),
                 FiscalDocument.numero.is_not(None),
+                *sequencia.filtro,
             )
         )
     ).all()
@@ -466,6 +513,8 @@ async def serie_do_modelo(
     return SerieOut(
         modelo=str(modelo),
         serie=serie,
+        emitente=sequencia.emitente,
+        tp_amb=sequencia.tp_amb,
         proximo_numero=proximo,
         ultimo_autorizado=max(autorizados, default=None),
         denegados=sorted(denegados),
@@ -473,6 +522,85 @@ async def serie_do_modelo(
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(inutilizadas)],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(proximo - 1, ocupadas)],
     )
+
+
+class SerieNfseOut(BaseModel):
+    modelo: str
+    serie: str
+    municipio: str
+    ambiente: str
+    proximo_numero: int = Field(description="o número que a próxima DPS ou RPS vai reservar")
+    ultimo_autorizado: int | None
+    em_aberto: list[int] = Field(description="sem veredito ainda: reconsulte antes de decidir")
+    lacunas: list[FaixaOut] = Field(
+        description="números que não viraram NFS-e; ficam sem uso: o documento não tem inutilização"
+    )
+
+
+SerieDaNfse = Annotated[
+    str, Path(pattern=r"^[0-9A-Za-z]{1,5}$", description="a da configuração fiscal")
+]
+MunicipioDaSerie = Annotated[
+    str | None,
+    Query(
+        pattern=r"^[0-9]{7}$",
+        description="código IBGE; dispensável quando só um município usa a série",
+    ),
+]
+
+
+async def _serie_da_nfse(
+    db: AsyncSession,
+    tenant: Tenant,
+    modelo: ModeloV2,
+    serie: str,
+    municipio: str | None,
+    ambiente: str,
+) -> SerieNfseOut:
+    lida = await series_nfse.ler(db, tenant.id, serie=serie, municipio=municipio, ambiente=ambiente)
+    ocupadas = _faixas([*lida.autorizados, *lida.em_aberto])
+    return SerieNfseOut(
+        modelo=str(modelo),
+        serie=serie,
+        municipio=lida.municipio,
+        ambiente=ambiente,
+        proximo_numero=lida.proximo,
+        ultimo_autorizado=max(lida.autorizados, default=None),
+        em_aberto=sorted(lida.em_aberto),
+        lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(lida.proximo - 1, ocupadas)],
+    )
+
+
+@router_nfse.get(
+    "/nfse-nacional/series/{serie}",
+    response_model=SerieNfseOut,
+    summary="Próximo número, último autorizado e lacunas da série da DPS",
+    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+)
+async def serie_da_dps(
+    serie: SerieDaNfse,
+    municipio: MunicipioDaSerie = None,
+    ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> SerieNfseOut:
+    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_NACIONAL, serie, municipio, ambiente)
+
+
+@router_nfse.get(
+    "/nfse-municipal/series/{serie}",
+    response_model=SerieNfseOut,
+    summary="Próximo número, último autorizado e lacunas da série do RPS",
+    responses={422: {"description": "Série sem configuração fiscal, ou de mais de um município"}},
+)
+async def serie_do_rps(
+    serie: SerieDaNfse,
+    municipio: MunicipioDaSerie = None,
+    ambiente: Literal["simulacao", "homologacao", "producao"] = "homologacao",
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> SerieNfseOut:
+    return await _serie_da_nfse(db, tenant, ModeloV2.NFSE_MUNICIPAL, serie, municipio, ambiente)
 
 
 # ---------------------------------------------------------------------------- status do serviço
@@ -503,26 +631,41 @@ async def status_servico(
     settings: Settings = Depends(get_settings),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> StatusServicoOut:
-    cfg = _modelo_com_motor(modelo)
+    _com_motor(modelo)
+    consulta = status_por_modelo.CONSULTAS.get(modelo)
+    if consulta is None:
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=(
+                f"não há serviço de status para o modelo {modelo}: nem as APIs versionadas do Sistema Nacional da "
+                "NFS-e nem o WSDL ABRASF 2.04 o trazem"
+            ),
+            capacidade="status_servico",
+        )
     exigir_ambiente(ambiente, settings, tenant, modelo)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    url = await _url(
-        db, ambiente=ambiente, modelo=str(cfg.codigo), uf=uf, servico=ServicoSefaz.NFE_STATUS
+    tp = tp_amb_do_contrato_v2(ambiente)
+    codigo = str(MODELOS[modelo].codigo)
+    if consulta.no_catalogo is None:
+        url = servicos_dce.url(servicos_dce.STATUS, tp_amb=tp)
+    else:
+        servico, codigo = consulta.no_catalogo
+        url = await _url(db, ambiente=ambiente, modelo=codigo, uf=uf, servico=servico)
+    circuito = _circuito(ambiente, uf, "status", codigo)
+    transporte = (
+        status_por_modelo.AutorizadorSimulado(consulta.servico)
+        if ambiente == "simulacao"
+        else transporte_real
     )
-    circuito = _circuito(ambiente, uf, "status", str(cfg.codigo))
-    consulta = montar_consStatServ(uf=uf.upper(), ambiente=tp_amb_do_contrato_v2(ambiente))
-    transporte = _transporte(ambiente, transporte_real)
     try:
         resposta = await executar(
             registro_padrao,
             circuito,
             lambda: ClienteSefaz(transporte).chamar(
-                url=url,
-                xml_fiscal=consulta,
-                servico=servicos_soap.NFE_STATUS,
+                url=url, xml_fiscal=consulta.montar(uf.upper(), tp), servico=consulta.servico
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -695,4 +838,4 @@ def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
     )
 
 
-__all__ = ["router"]
+__all__ = ["router", "router_nfse"]
