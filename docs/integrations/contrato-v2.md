@@ -31,7 +31,7 @@
 | `GET` | `/v2/bpe/documentos/{referencia}/pdf` | DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/bpe/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/xml` | XML autorizado com o protocolo (bpeProc) | `referencia` (path, obrigatório) |
-| `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2, por UF, município, ambiente e data | `uf` (query), `municipio` (query), `ambiente` (query), `data` (query) |
 | `POST` | `/v2/cte-simplificado/documentos` | Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}` | Estado do CT-e Simplificado com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cte-simplificado/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -118,6 +118,20 @@
 | `POST` | `/v2/nfgas/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfgasProc) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/status-servico` | Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
+| `POST` | `/v2/nfse-municipal/documentos` | Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfse-municipal/documentos/{referencia}` | Estado da NFS-e municipal com prova, sem ir à prefeitura | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-municipal/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/documentos/{referencia}/eventos` | Cancela a NFS-e municipal (CancelarNfse), com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do retorno do cancelamento, como o município o devolveu | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-municipal/documentos/{referencia}/pdf` | Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/documentos/{referencia}/reconsultar` | Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/documentos/{referencia}/substituicao` | Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova | `referencia` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfse-municipal/documentos/{referencia}/xml` | XML da NFS-e municipal autorizada (CompNfse) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/lotes` | Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfse-municipal/lotes/{referencia}` | Situação do lote e de cada documento, sem ir à prefeitura | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-municipal/lotes/{referencia}/reconsultar` | Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-municipal/series/{serie}` | Próximo número, último autorizado e lacunas da série do RPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
 | `POST` | `/v2/nfse-nacional/documentos` | Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}` | Estado da NFS-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -127,6 +141,7 @@
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/pdf` | DANFSe gerado do XML autorizado | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
@@ -152,7 +167,7 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
 
 ## Corpos de entrada
@@ -491,6 +506,38 @@
 | `documento` | DocumentoNFGasIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
+### `PedidoNfseMunicipalV2In` — `POST /v2/nfse-municipal/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `emitente` | EmitenteNfseIn | sim |
+| `documento` | InfRpsIn | sim |
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+
+### `SubstituicaoV2In` — `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `emitente` | EmitenteNfseIn | sim |
+| `documento` | InfRpsIn | sim |
+| `referencia` | string | sim |
+| `codigo_cancelamento` | `1` \| `2` \| `3` \| `4` \| `5` | sim |
+
+### `LoteNfseV2In` — `POST /v2/nfse-municipal/lotes`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `sincrono` | boolean | não |
+| `documentos` | lista de ItemDoLoteV2In | sim |
+
 ### `NfseNacionalV2In` — `POST /v2/nfse-nacional/documentos`
 
 | Campo | Tipo | Obrigatório |
@@ -608,7 +655,7 @@
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.reconsultar`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `documento.toma`, `evento.reconsultar`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
@@ -624,6 +671,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | não | cadastre a credencial do tenant no município em POST /v1/credenciais-municipais |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
@@ -641,6 +689,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
+| `NFSE_ROTA_INDEFINIDA` | 422 | não | confirme o parâmetro `aderenteEmissorNacional` do município em fonte oficial e registre `aderente_confirmado_em` na configuração fiscal |
 | `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
 | `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |
 | `RECEBIDO_SEM_XML_COMPLETO` | 409 | não | manifeste ciência em POST /v2/recebidos/{chave}/manifestacao e sincronize de novo em POST /v2/recebidos/sincronizar depois da espera; o Ambiente Nacional só entrega a NF-e inteira ao destinatário depois da manifestação |

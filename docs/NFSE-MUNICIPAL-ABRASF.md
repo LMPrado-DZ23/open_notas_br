@@ -23,6 +23,22 @@ A decisão é a de `app/nfse/roteamento.py` (`decidir_rota`), feita com a config
 Só no caso 4 a emissão consulta o registro `municipios_nfse`. Município aderente continua nacional mesmo
 com registro ABRASF.
 
+## Pelo contrato v2
+
+`/v2/nfse-municipal` emite, consulta, reconsulta, cancela, substitui e envia lote sobre os mesmos serviços. O corpo é o da
+NFS-e do contrato, com os tributos no pedido; o que o RPS não comporta é recusado pelo nome do campo. Da configuração fiscal
+saem só a série, o número e o `incentivo_fiscal`.
+
+- `POST /v2/nfse-municipal/documentos` e `GET`, `/reconsultar`, `/xml`, `/eventos` (cancelamento);
+- `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`;
+- `POST /v2/nfse-municipal/lotes`, `GET` e `/reconsultar`;
+- `GET /v2/capacidades?municipio=<IBGE>` e `GET /v2/preflight?modelo=nfse-municipal` dizem antes se há caminho.
+
+Sem registro do município, a recusa é `MUNICIPIO_SEM_DRIVER` (também em `simulacao`). Escolhas da tradução em `docs/DECISOES.md`.
+
+**Outros padrões** (GINFES, ISSNet, Betha, próprios) não têm driver. Cada um depende da escolha do dono (D4) e do manual, do
+XSD e das URLs oficiais da prefeitura (ONB-131).
+
 ## O que configurar
 
 | Onde | Campo | Para quê |

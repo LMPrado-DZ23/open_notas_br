@@ -26513,6 +26513,880 @@
         }
       }
     },
+    "/v2/nfse-municipal/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite",
+        "operationId": "emitir_nfse_municipal_v2_v2_nfse_municipal_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfseMunicipalV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Campo que o RPS não comporta, MUNICIPIO_SEM_DRIVER, configuração fiscal ou certificado ausente"
+          },
+          "504": {
+            "description": "Município sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NFS-e municipal com prova, sem ir à prefeitura",
+        "operationId": "consultar_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)",
+        "description": "Item de lote é perguntado pelo lote: o RPS que o município ainda não converteu não é \"não existe\".\n\nNa substituta autorizada com a troca a confirmar, a pergunta é pela NFS-e antiga.",
+        "operationId": "reconsultar_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML da NFS-e municipal autorizada (CompNfse)",
+        "operationId": "xml_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e",
+        "operationId": "pdf_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "Sem XML autorizado, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Cancela a NFS-e municipal (CancelarNfse), com prova",
+        "operationId": "pedir_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos Nfse Municipal V2 V2 Nfse Municipal Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do retorno do cancelamento, como o município o devolveu",
+        "operationId": "xml_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/substituicao": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova",
+        "description": "A nota antiga só vira `cancelado` quando o município confirma a troca.",
+        "operationId": "substituir_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__substituicao_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: a mesma substituta, sem retransmitir"
+          },
+          "409": {
+            "description": "Nota não autorizada, já substituída ou com troca a confirmar"
+          },
+          "504": {
+            "description": "Município sem resposta: reconsulte a substituta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele",
+        "operationId": "enviar_lote_nfse_v2_v2_nfse_municipal_lotes_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoteNfseV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo lote, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência do lote com outro corpo, ou item com referência já usada"
+          },
+          "422": {
+            "description": "Item que não pode sair: o lote inteiro é recusado, sem enviar nada"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Situação do lote e de cada documento, sem ir à prefeitura",
+        "operationId": "consultar_lote_nfse_v2_v2_nfse_municipal_lotes__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento",
+        "operationId": "reconsultar_lote_nfse_v2_v2_nfse_municipal_lotes__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/status-servico": {
       "get": {
         "tags": [
@@ -29289,9 +30163,81 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "O que cada modelo faz no contrato v2",
+        "summary": "O que cada modelo faz no contrato v2, por UF, município, ambiente e data",
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "sigla da UF",
+              "title": "Uf"
+            },
+            "description": "sigla da UF"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`)",
+              "title": "Municipio"
+            },
+            "description": "código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "AAAA-MM-DD: a data de emissão pretendida; sem ela, hoje",
+              "title": "Data"
+            },
+            "description": "AAAA-MM-DD: a data de emissão pretendida; sem ela, hoje"
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -29325,14 +30271,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "UF, município ou data inválidos"
           }
         }
       }
@@ -29942,6 +30881,186 @@
         }
       }
     },
+    "/v2/nfse-nacional/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas da série da DPS",
+        "operationId": "serie_da_dps_v2_nfse_nacional_series__serie__get",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{1,5}$",
+              "description": "a da configuração fiscal",
+              "title": "Serie"
+            },
+            "description": "a da configuração fiscal"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE; dispensável quando só um município usa a série",
+              "title": "Municipio"
+            },
+            "description": "código IBGE; dispensável quando só um município usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieNfseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Série sem configuração fiscal, ou de mais de um município"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas da série do RPS",
+        "operationId": "serie_do_rps_v2_nfse_municipal_series__serie__get",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{1,5}$",
+              "description": "a da configuração fiscal",
+              "title": "Serie"
+            },
+            "description": "a da configuração fiscal"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE; dispensável quando só um município usa a série",
+              "title": "Municipio"
+            },
+            "description": "código IBGE; dispensável quando só um município usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieNfseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Série sem configuração fiscal, ou de mais de um município"
+          }
+        }
+      }
+    },
     "/v2/{modelo}/inutilizacoes": {
       "post": {
         "tags": [
@@ -30026,6 +31145,7 @@
           "contrato-v2"
         ],
         "summary": "Próximo número, último autorizado e lacunas conhecidas da série",
+        "description": "Vale para todo modelo com motor. Só NF-e e NFC-e têm inutilização: nos outros, o número em `lacunas` fica sem uso.",
         "operationId": "serie_do_modelo_v2__modelo__series__serie__get",
         "parameters": [
           {
@@ -30046,6 +31166,49 @@
               "minimum": 0,
               "title": "Serie"
             }
+          },
+          {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emitente; dispensável quando só um usa a série",
+              "title": "Cnpj"
+            },
+            "description": "emitente; dispensável quando só um usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "simulacao",
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dispensável quando a série só tem uso num deles",
+              "title": "Ambiente"
+            },
+            "description": "dispensável quando a série só tem uso num deles"
           },
           {
             "name": "X-API-Key",
@@ -30078,14 +31241,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "A série tem mais de uma sequência: faltam `cnpj` e `ambiente`"
           }
         }
       }
@@ -31657,11 +32813,15 @@
               "enum": [
                 "nfe",
                 "nfce",
-                "nfse"
+                "nfse",
+                "nfse-nacional",
+                "nfse-municipal"
               ],
               "type": "string",
+              "description": "`nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota",
               "title": "Modelo"
-            }
+            },
+            "description": "`nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota"
           },
           {
             "name": "ambiente",
@@ -32432,6 +33592,47 @@
           "vCBS_cents"
         ],
         "title": "AjusteCompetIn"
+      },
+      "AjusteLocImoveisIn": {
+        "properties": {
+          "tpAjusteBCLocImoveis": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "99"
+            ],
+            "title": "Tpajustebclocimoveis"
+          },
+          "xTpAjusteBCLocImoveis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtpajustebclocimoveis"
+          },
+          "vAjusteBCLocImoveis_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vajustebclocimoveis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpAjusteBCLocImoveis",
+          "vAjusteBCLocImoveis_cents"
+        ],
+        "title": "AjusteLocImoveisIn"
       },
       "AjusteLocacaoImovelIn": {
         "properties": {
@@ -33617,6 +34818,71 @@
         "title": "AtualizarBeneficioMei",
         "description": "`ATUBENEFICIO23`: registra benefício na apuração do PGMEI. O caminho é `/Emitir`, mas muda a apuração: é\nato com efeito fiscal e vai pela transmissão, com confirmação."
       },
+      "AtvEventoIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xnome"
+          },
+          "dtIni": {
+            "type": "string",
+            "format": "date",
+            "title": "Dtini"
+          },
+          "dtFim": {
+            "type": "string",
+            "format": "date",
+            "title": "Dtfim"
+          },
+          "cMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$",
+                "description": "código IBGE, 7 dígitos"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmun"
+          },
+          "idAtvEvt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idatvevt"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "dtIni",
+          "dtFim"
+        ],
+        "title": "AtvEventoIn",
+        "description": "`atvEvento` (`TCAtvEvento`)."
+      },
       "AutXmlBpeIn": {
         "properties": {
           "CNPJ": {
@@ -33985,6 +35251,35 @@
         "title": "BemMovelIn",
         "description": "Uma ocorrência de `IBSCBS/bensMoveis` (item 2.7, fato gerador 99.04)."
       },
+      "BemMovelNfseIn": {
+        "properties": {
+          "cNCMBemMovel": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cncmbemmovel"
+          },
+          "xNCMBemMovel": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Xncmbemmovel"
+          },
+          "qtdNCMBemMovel": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Qtdncmbemmovel"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cNCMBemMovel",
+          "xNCMBemMovel",
+          "qtdNCMBemMovel"
+        ],
+        "title": "BemMovelNfseIn"
+      },
       "Beneficio": {
         "properties": {
           "periodoApuracao": {
@@ -34004,6 +35299,49 @@
           "indicadorBeneficio"
         ],
         "title": "Beneficio"
+      },
+      "BmIn": {
+        "properties": {
+          "nBM": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Nbm"
+          },
+          "vRedBCBM_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vredbcbm Cents"
+          },
+          "pRedBCBM_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbcbm Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nBM"
+        ],
+        "title": "BmIn",
+        "description": "`BM`: benefício municipal parametrizado pelo município de incidência."
       },
       "Body_criar_lote_v1_lotes_post": {
         "properties": {
@@ -34065,6 +35403,67 @@
           "arquivo"
         ],
         "title": "Body_gerar_representacao_v1_representacoes_post"
+      },
+      "CServMunicipalIn": {
+        "properties": {
+          "cTribNac": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Ctribnac"
+          },
+          "cTribMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ctribmun",
+            "description": "`CodigoTributacaoMunicipio`: o código do serviço no município (`tsCodigoTributacao`)"
+          },
+          "cNBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnbs",
+            "description": "opcional no leiaute; obrigatório com o grupo IBSCBS (E0322) e na exportação (E0318)"
+          },
+          "cIntContrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cintcontrib"
+          },
+          "xDescServ": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xdescserv"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cTribNac",
+          "xDescServ"
+        ],
+        "title": "CServMunicipalIn"
       },
       "CTeIn": {
         "properties": {
@@ -38910,7 +40309,7 @@
           "pis_cofins": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PisCofinsIn"
+                "$ref": "#/components/schemas/app__api__v1__tributario__PisCofinsIn"
               },
               {
                 "type": "null"
@@ -40428,6 +41827,56 @@
         ],
         "title": "CobrancaCondominioIn"
       },
+      "CobrancaIn": {
+        "properties": {
+          "tpCobranca": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "99"
+            ],
+            "title": "Tpcobranca"
+          },
+          "xTpCobranca": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtpcobranca"
+          },
+          "vCobranca_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcobranca Cents"
+          },
+          "gDetCobranca": {
+            "items": {
+              "$ref": "#/components/schemas/DetCobrancaIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gdetcobranca"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpCobranca",
+          "vCobranca_cents"
+        ],
+        "title": "CobrancaIn"
+      },
       "CodigosOut": {
         "properties": {
           "tag": {
@@ -40807,6 +42256,121 @@
           "vCOFINS_cents"
         ],
         "title": "CofinsStIn"
+      },
+      "ComExtIn": {
+        "properties": {
+          "mdPrestacao": {
+            "type": "string",
+            "pattern": "^[0-5]$",
+            "title": "Mdprestacao"
+          },
+          "vincPrest": {
+            "type": "string",
+            "pattern": "^[0-69]$",
+            "title": "Vincprest"
+          },
+          "tpMoeda": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Tpmoeda"
+          },
+          "nFatura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfatura"
+          },
+          "vFatura_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfatura Cents"
+          },
+          "mecAFComexP": {
+            "type": "string",
+            "pattern": "^0[0-8]$",
+            "title": "Mecafcomexp"
+          },
+          "mecAFComexT": {
+            "type": "string",
+            "pattern": "^(0[0-9]|1[0-3])$",
+            "title": "Mecafcomext"
+          },
+          "movTempBens": {
+            "type": "string",
+            "pattern": "^[0-3]$",
+            "title": "Movtempbens"
+          },
+          "nDUIMP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nduimp"
+          },
+          "nDUE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndue"
+          },
+          "mdic": {
+            "type": "string",
+            "pattern": "^[01]$",
+            "title": "Mdic"
+          },
+          "nContCambio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontcambio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mdPrestacao",
+          "vincPrest",
+          "tpMoeda",
+          "mecAFComexP",
+          "mecAFComexT",
+          "movTempBens",
+          "mdic"
+        ],
+        "title": "ComExtIn",
+        "description": "`comExt` (`TCComExterior`)."
       },
       "ComercialExportadora": {
         "properties": {
@@ -41360,6 +42924,39 @@
         ],
         "title": "CondominiosIn",
         "description": "`IBSCBS/condominios` (item 2.15, subitem 99.05): `valor` da emissão = soma das cobranças; exige `imovel`."
+      },
+      "CondominiosNfseIn": {
+        "properties": {
+          "dVencOrig": {
+            "type": "string",
+            "format": "date",
+            "title": "Dvencorig"
+          },
+          "gCobranca": {
+            "items": {
+              "$ref": "#/components/schemas/CobrancaIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Gcobranca"
+          },
+          "gDesconto": {
+            "items": {
+              "$ref": "#/components/schemas/DescontoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Gdesconto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dVencOrig",
+          "gCobranca"
+        ],
+        "title": "CondominiosNfseIn"
       },
       "CondutorIn": {
         "properties": {
@@ -45404,6 +47001,71 @@
         ],
         "title": "DescontoCondominioIn"
       },
+      "DescontoIn": {
+        "properties": {
+          "tpDesconto": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpdesconto"
+          },
+          "xTpDesconto": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Xtpdesconto"
+          },
+          "vDesconto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesconto Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpDesconto",
+          "xTpDesconto",
+          "vDesconto_cents"
+        ],
+        "title": "DescontoIn"
+      },
+      "DescontosIn": {
+        "properties": {
+          "vDescIncond_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdescincond Cents"
+          },
+          "vDescCond_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesccond Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DescontosIn"
+      },
       "DesoneracaoIn": {
         "properties": {
           "valor": {
@@ -45860,6 +47522,108 @@
         "title": "DestinatarioNF3eIn",
         "description": "Exatamente um de `CNPJ`, `CPF` e `idOutros` (escolha do `dest` no XSD)."
       },
+      "DestinatarioNfseIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "NIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nif"
+          },
+          "cNaoNIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-2]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnaonif"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Xnome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome"
+        ],
+        "title": "DestinatarioNfseIn",
+        "description": "`dest` (`TCRTCInfoDest`): quem recebe o serviço, quando não é o tomador."
+      },
       "DestinatarioV2In": {
         "properties": {
           "documento": {
@@ -46134,6 +47898,41 @@
         ],
         "title": "DetAgregadoraNFGasIn",
         "description": "Item do faturamento agregador (`det/gAgregadora`, tpFat 3): a NFGás agregada (`chNFGasAnt`, G49) e o valor dela."
+      },
+      "DetCobrancaIn": {
+        "properties": {
+          "tpDetCobranca": {
+            "type": "string",
+            "pattern": "^(0(0[1-9]|[12][0-9]|3[0-6])|999)$",
+            "title": "Tpdetcobranca"
+          },
+          "xTpDetCobranca": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtpdetcobranca"
+          },
+          "vDetCobranca_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdetcobranca Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpDetCobranca",
+          "vDetCobranca_cents"
+        ],
+        "title": "DetCobrancaIn"
       },
       "DetDCeIn": {
         "properties": {
@@ -46843,6 +48642,46 @@
         "title": "DfeNacionalIn",
         "description": "`dFeNacional`: documento do repositório nacional (1 NFS-e, 2 NF-e, 3 CT-e, 9 outro)."
       },
+      "DfeNacionalNfseIn": {
+        "properties": {
+          "tipoChaveDFe": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "9"
+            ],
+            "title": "Tipochavedfe"
+          },
+          "xTipoChaveDFe": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtipochavedfe"
+          },
+          "chaveDFe": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Chavedfe"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipoChaveDFe",
+          "chaveDFe"
+        ],
+        "title": "DfeNacionalNfseIn"
+      },
       "DiIn": {
         "properties": {
           "nDI": {
@@ -46986,6 +48825,39 @@
           "vDif_cents"
         ],
         "title": "DifIn"
+      },
+      "DifNfseIn": {
+        "properties": {
+          "pDifUF_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pdifuf Ppm"
+          },
+          "pDifMun_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pdifmun Ppm"
+          },
+          "pDifCBS_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pdifcbs Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pDifUF_ppm",
+          "pDifMun_ppm",
+          "pDifCBS_ppm"
+        ],
+        "title": "DifNfseIn"
       },
       "DifalIn": {
         "properties": {
@@ -47198,6 +49070,127 @@
         ],
         "title": "Doacao"
       },
+      "DocAjusteBCIn": {
+        "properties": {
+          "tpAjusteBC": {
+            "type": "string",
+            "enum": [
+              "2",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "99",
+              "101",
+              "102",
+              "103",
+              "104",
+              "105",
+              "199"
+            ],
+            "title": "Tpajustebc"
+          },
+          "xTpAjusteBC": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xtpajustebc"
+          },
+          "vTotDoc_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtotdoc Cents"
+          },
+          "vAjusteAplic_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vajusteaplic Cents"
+          },
+          "dtEmiDoc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dtemidoc"
+          },
+          "dtCompDoc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dtcompdoc"
+          },
+          "dFeNacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DfeNacionalNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "docFiscalOutro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocFiscalOutroNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "docOutro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocOutroNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fornec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpAjusteBC",
+          "vTotDoc_cents",
+          "vAjusteAplic_cents"
+        ],
+        "title": "DocAjusteBCIn",
+        "description": "`docAjusteBC`: um entre `dFeNacional`, `docFiscalOutro` e `docOutro`."
+      },
       "DocFiscalOutroIn": {
         "properties": {
           "c_mun": {
@@ -47228,6 +49221,36 @@
         "title": "DocFiscalOutroIn",
         "description": "`docFiscalOutro`: documento fiscal fora do repositório nacional."
       },
+      "DocFiscalOutroNfseIn": {
+        "properties": {
+          "cMunDocFiscal": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmundocfiscal",
+            "description": "código IBGE, 7 dígitos"
+          },
+          "nDocFiscal": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Ndocfiscal"
+          },
+          "xDocFiscal": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xdocfiscal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cMunDocFiscal",
+          "nDocFiscal",
+          "xDocFiscal"
+        ],
+        "title": "DocFiscalOutroNfseIn"
+      },
       "DocOutroIn": {
         "properties": {
           "numero": {
@@ -47251,6 +49274,29 @@
         ],
         "title": "DocOutroIn",
         "description": "`docOutro`: documento não fiscal."
+      },
+      "DocOutroNfseIn": {
+        "properties": {
+          "nDoc": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Ndoc"
+          },
+          "xDoc": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xdoc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nDoc",
+          "xDoc"
+        ],
+        "title": "DocOutroNfseIn"
       },
       "DocumentoAjusteBCIn": {
         "properties": {
@@ -48297,6 +50343,149 @@
         ],
         "title": "DocumentoNFeIn"
       },
+      "DocumentoNfseMunicipalV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "prefeitura",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaNfseMunicipalOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          },
+          "rps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VinculoNfseV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "DocumentoNfseMunicipalV2Out"
+      },
       "DocumentoNfseV2Out": {
         "properties": {
           "modelo": {
@@ -48814,6 +51003,25 @@
           "sequencia_aviso"
         ],
         "title": "DocumentoV2Out"
+      },
+      "DocumentosAjusteIn": {
+        "properties": {
+          "docAjusteBC": {
+            "items": {
+              "$ref": "#/components/schemas/DocAjusteBCIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Docajustebc"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "docAjusteBC"
+        ],
+        "title": "DocumentosAjusteIn"
       },
       "DutoviarioIn": {
         "properties": {
@@ -49942,6 +52150,91 @@
         "title": "EmitenteNFGasIn",
         "description": "Grupo `emit` (IE obrigatória, G13). CNPJ com letras aceito: o MOC traz o DV do CNPJ e da chave alfanuméricos (Visão\nGeral, \"Cálculo do dígito verificador do CNPJ Alfanumérico\" e da chave de acesso)."
       },
+      "EmitenteNfseIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpj",
+            "description": "CNPJ (14 posições; letras aceitas)"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im",
+            "description": "só do pedido: a inscrição da configuração fiscal não a completa"
+          },
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome",
+            "description": "aceito e fora da DPS: o leiaute veda o nome do prestador que é o emitente (E0121)"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "aceito e fora da DPS: o leiaute veda o endereço do prestador que é o emitente (E0128)"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "regTrib": {
+            "$ref": "#/components/schemas/RegTribIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "regTrib"
+        ],
+        "title": "EmitenteNfseIn",
+        "description": "`prest`: o prestador, que é o emitente da DPS (`tpEmit` 1)."
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -50636,6 +52929,215 @@
         ],
         "title": "EncerrarApuracaoMit",
         "description": "`ENCAPURACAO314`: encerra a apuração do período (com efeito fiscal: vira declaração na DCTFWeb).\n\nO envio à DCTFWeb é posterior (assíncrono): o aceite é a mensagem `MSG_0024` e o acompanhamento, o\n`SITUACAOENC315` com o `protocoloEncerramento`. Apuração em edição do mesmo período é sobrescrita (aviso da\npágina). Regras de obrigatoriedade da tabela conferidas antes de gastar: movimento e `TransmissaoImediata`,\nqualificação x grupo de débito, `RegimePisCofins`, sequência de `IdEvento` e `IdDebito`, débito após evento,\nmunicípio do ouro, suspensões e suas referências. **Não conferidas** (dependem da tabela de códigos de débito\ndo MIT, que as páginas não trazem; a Receita valida, `MSG_0003` e `MSG_0013`): periodicidade e sufixo do código\n(`PaDebito`, `AnoPostergado`, `TrimPostergado`, `AnoDebito`), `CnpjEstabelecimento`, `CnpjIncorporacao`,\n`CnpjScp`, `BalancoLucroReal`, a data do evento contra o fim do mês e `MSG_0030`."
+      },
+      "EndEventoIn": {
+        "properties": {
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "endExt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndExtSimplesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xLgr": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 156,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xbairro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro"
+        ],
+        "title": "EndEventoIn"
+      },
+      "EndExtIn": {
+        "properties": {
+          "cPais": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Cpais",
+            "description": "ISO 3166-1 alfa-2"
+          },
+          "cEndPost": {
+            "type": "string",
+            "maxLength": 11,
+            "minLength": 1,
+            "title": "Cendpost"
+          },
+          "xCidade": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xcidade"
+          },
+          "xEstProvReg": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xestprovreg"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cPais",
+          "cEndPost",
+          "xCidade",
+          "xEstProvReg"
+        ],
+        "title": "EndExtIn"
+      },
+      "EndExtSimplesIn": {
+        "properties": {
+          "cEndPost": {
+            "type": "string",
+            "maxLength": 11,
+            "minLength": 1,
+            "title": "Cendpost"
+          },
+          "xCidade": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xcidade"
+          },
+          "xEstProvReg": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xestprovreg"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cEndPost",
+          "xCidade",
+          "xEstProvReg"
+        ],
+        "title": "EndExtSimplesIn"
+      },
+      "EndImovelIn": {
+        "properties": {
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "xLgr": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 156,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xbairro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CEP",
+          "xLgr",
+          "nro"
+        ],
+        "title": "EndImovelIn"
+      },
+      "EndNacIn": {
+        "properties": {
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun",
+            "description": "código IBGE, 7 dígitos"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cMun",
+          "CEP"
+        ],
+        "title": "EndNacIn"
       },
       "EnderEmitIn": {
         "properties": {
@@ -51675,6 +54177,70 @@
         ],
         "title": "EnderecoNFComIn",
         "description": "`TEndeEmi`/`TEndeDest`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."
+      },
+      "EnderecoNfseIn": {
+        "properties": {
+          "endNac": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndNacIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endExt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndExtIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xLgr": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 156,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xbairro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro"
+        ],
+        "title": "EnderecoNfseIn",
+        "description": "`TCEndereco`: `endNac` **ou** `endExt`."
       },
       "EnderecoOut": {
         "properties": {
@@ -54214,6 +56780,30 @@
         ],
         "title": "EventoV2Out"
       },
+      "ExigSuspIn": {
+        "properties": {
+          "tpSusp": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpsusp"
+          },
+          "nProcesso": {
+            "type": "string",
+            "pattern": "^[0-9]{30}$",
+            "title": "Nprocesso"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpSusp",
+          "nProcesso"
+        ],
+        "title": "ExigSuspIn"
+      },
       "ExigibilidadeSuspensa": {
         "properties": {
           "codTributo": {
@@ -55497,6 +58087,45 @@
           "gCBS"
         ],
         "title": "GIbsCbsIn"
+      },
+      "GIbsCbsNfseIn": {
+        "properties": {
+          "cCredPres": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccredpres"
+          },
+          "gTribRegular": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribRegularNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GIbsCbsNfseIn"
       },
       "GTVIn": {
         "properties": {
@@ -57096,6 +59725,120 @@
         ],
         "title": "IbsCbsNFComIn",
         "description": "Grupo `IBSCBS` do item (NT NFCom 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."
+      },
+      "IbsCbsNfseIn": {
+        "properties": {
+          "indFinal": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indfinal"
+          },
+          "cIndOp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cindop"
+          },
+          "tpOper": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpoper"
+          },
+          "gRefNFSe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpEnteGov": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpentegov"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bensMoveis": {
+            "items": {
+              "$ref": "#/components/schemas/BemMovelNfseIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Bensmoveis"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valores": {
+            "$ref": "#/components/schemas/app__contrato_v2__nfse__ValoresIbsCbsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valores"
+        ],
+        "title": "IbsCbsNfseIn",
+        "description": "`IBSCBS`: a DPS leva a classificação; alíquota e valor do IBS e da CBS são calculados pela SEFIN."
       },
       "IbsCbsTotDfeIn": {
         "properties": {
@@ -61394,6 +64137,40 @@
         "title": "ImovelIn",
         "description": "`IBSCBS/imovel` (item 2.6, fato gerador 99.03)."
       },
+      "ImovelNfseIn": {
+        "properties": {
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun",
+            "description": "código IBGE, 7 dígitos"
+          },
+          "gLocacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocacaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gUnidImob": {
+            "items": {
+              "$ref": "#/components/schemas/UnidImobIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "title": "Gunidimob"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cMun"
+        ],
+        "title": "ImovelNfseIn"
+      },
       "ImpBPeIn": {
         "properties": {
           "ICMS00": {
@@ -62248,6 +65025,171 @@
           "idCadIntTran"
         ],
         "title": "InfIntermedIn"
+      },
+      "InfRpsIn": {
+        "properties": {
+          "cLocEmi": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Clocemi",
+            "description": "município emissor: escolhe a configuração fiscal do tenant"
+          },
+          "dCompet": {
+            "type": "string",
+            "format": "date",
+            "title": "Dcompet",
+            "description": "data da prestação do serviço (AAAA-MM-DD)"
+          },
+          "tpEmit": {
+            "type": "string",
+            "const": "1",
+            "title": "Tpemit",
+            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "default": "1"
+          },
+          "toma": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indDest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddest",
+            "description": "0 o destinatário é o tomador, 1 é outro (`dest`). Sem valor, sai do que foi informado em `dest`"
+          },
+          "dest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinatarioNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serv": {
+            "$ref": "#/components/schemas/ServMunicipalIn"
+          },
+          "valores": {
+            "$ref": "#/components/schemas/ValoresNfseIn"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sem ele, a DPS sai sem o grupo, mesmo que a configuração o tenha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cLocEmi",
+          "dCompet",
+          "serv",
+          "valores"
+        ],
+        "title": "InfRpsIn",
+        "description": "O `infDPS` da nacional; o que o RPS ABRASF 2.04 não comporta é recusado."
+      },
+      "InfoComplIn": {
+        "properties": {
+          "idDocTec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iddoctec"
+          },
+          "docRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docref"
+          },
+          "xPed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xped"
+          },
+          "gItemPed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemPedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xInfComp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xinfcomp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfoComplIn"
       },
       "InformacaoOpcional": {
         "properties": {
@@ -64781,6 +67723,46 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemDoLoteV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia"
+        ],
+        "title": "ItemDoLoteV2In"
+      },
       "ItemIn": {
         "properties": {
           "codigo": {
@@ -65184,6 +68166,29 @@
               }
             ],
             "title": "Fonte"
+          },
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo",
+            "description": "o código do catálogo com que a emissão recusaria hoje"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
           }
         },
         "type": "object",
@@ -65194,6 +68199,27 @@
           "detalhe"
         ],
         "title": "ItemOut"
+      },
+      "ItemPedIn": {
+        "properties": {
+          "xItemPed": {
+            "items": {
+              "type": "string",
+              "maxLength": 60,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Xitemped"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xItemPed"
+        ],
+        "title": "ItemPedIn"
       },
       "ItemRpsIn": {
         "properties": {
@@ -66382,6 +69408,40 @@
         "title": "ListarMensagens",
         "description": "`MSGCONTRIBUINTE61`: página de até 50 mensagens da Caixa Postal.\n\nA tabela dá `statusLeitura`, `indicadorPagina` e `indicadorFavorito` como `Number` (os exemplos mandam texto): vão\ncomo número. O `cnpjReferencia` e o ponteiro mantêm os zeros como texto. Página não-inicial exige o ponteiro\n(regra da tabela)."
       },
+      "LocPrestIn": {
+        "properties": {
+          "cLocPrestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$",
+                "description": "código IBGE, 7 dígitos"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clocprestacao",
+            "description": "`0000000` é Águas Marítimas"
+          },
+          "cPaisPrestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$",
+                "description": "ISO 3166-1 alfa-2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpaisprestacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LocPrestIn"
+      },
       "LocacaoImovelIn": {
         "properties": {
           "p_copropriedade": {
@@ -66460,6 +69520,68 @@
         ],
         "title": "LocacaoImovelIn",
         "description": "`imovel/gLocacao` (item 2.6)."
+      },
+      "LocacaoIn": {
+        "properties": {
+          "pCopropriedade_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcopropriedade Ppm"
+          },
+          "vTotOper_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtotoper Cents"
+          },
+          "vDescIncondTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdescincondtot Cents"
+          },
+          "vDescCondTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesccondtot Cents"
+          },
+          "dVencOrig": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dvencorig"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pCopropriedade_ppm",
+          "vTotOper_cents"
+        ],
+        "title": "LocacaoIn"
       },
       "LocalIn": {
         "properties": {
@@ -66663,6 +69785,134 @@
           "falhas"
         ],
         "title": "LoteDetalheOut"
+      },
+      "LoteNfseV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "a chave de idempotência do lote"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "sincrono": {
+            "type": "boolean",
+            "title": "Sincrono",
+            "description": "`RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. Sem ele, o município devolve um protocolo e as notas saem em `reconsultar`",
+            "default": false
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDoLoteV2In"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Documentos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "documentos"
+        ],
+        "title": "LoteNfseV2In"
+      },
+      "LoteNfseV2Out": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "processando",
+              "processado",
+              "rejeitado",
+              "situacao_incerta"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "municipio": {
+            "type": "string",
+            "title": "Municipio"
+          },
+          "numero_lote": {
+            "type": "integer",
+            "title": "Numero Lote"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "situacao_municipio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao Municipio",
+            "description": "`tsSituacaoLoteRps`: 1 não recebido, 2 não processado, 3 com erro, 4 com sucesso"
+          },
+          "mensagem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "referencia",
+          "estado",
+          "ambiente",
+          "municipio",
+          "numero_lote",
+          "documentos"
+        ],
+        "title": "LoteNfseV2Out"
       },
       "LoteOut": {
         "properties": {
@@ -71260,6 +74510,39 @@
         ],
         "title": "OutroDocumentoIn"
       },
+      "PTotTribIn": {
+        "properties": {
+          "pTotTribFed_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ptottribfed Ppm"
+          },
+          "pTotTribEst_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ptottribest Ppm"
+          },
+          "pTotTribMun_ppm": {
+            "type": "integer",
+            "multipleOf": 100.0,
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ptottribmun Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pTotTribFed_ppm",
+          "pTotTribEst_ppm",
+          "pTotTribMun_ppm"
+        ],
+        "title": "PTotTribIn"
+      },
       "PaaIn": {
         "properties": {
           "CNPJPAA": {
@@ -73370,6 +76653,71 @@
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
+      "PedidoNfseMunicipalV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "referência da tentativa anterior que terminou SEM nota. Não é a substituição fiscal de uma NFS-e autorizada, que tem rota própria"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia",
+          "ambiente"
+        ],
+        "title": "PedidoNfseMunicipalV2In",
+        "description": "Pedido de emissão da NFS-e municipal (ABRASF 2.04), no mesmo corpo da nacional."
+      },
       "PedidoV2NumeradoIn": {
         "properties": {
           "referencia": {
@@ -74091,6 +77439,138 @@
         "title": "PessoaIn",
         "description": "Remetente, expedidor, recebedor, destinatário ou tomador `toma4`."
       },
+      "PessoaNfseIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "NIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nif"
+          },
+          "cNaoNIF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-2]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnaonif"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "CAEPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caepf"
+          },
+          "IM": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Im"
+          },
+          "xNome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xnome",
+            "description": "obrigatório no tomador com CNPJ, CPF ou NIF (E0233) e no intermediário com NIF (E0292)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PessoaNfseIn",
+        "description": "`toma` e `interm` (`TCInfoPessoa`): um entre `CNPJ`, `CPF`, `NIF` e `cNaoNIF`."
+      },
       "PgtoVincIn": {
         "properties": {
           "pgto": {
@@ -74110,57 +77590,6 @@
         ],
         "title": "PgtoVincIn",
         "description": "`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."
-      },
-      "PisCofinsIn": {
-        "properties": {
-          "aliquota_pis": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Pis"
-          },
-          "aliquota_cofins": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aliquota Cofins"
-          },
-          "excluir_icms": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Excluir Icms",
-            "description": "excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "PisCofinsIn"
       },
       "PisEfetNF3eIn": {
         "properties": {
@@ -76076,6 +79505,46 @@
         "type": "object",
         "title": "ProvaInutilizacaoOut"
       },
+      "ProvaNfseMunicipalOut": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "codigo_verificacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Verificacao"
+          },
+          "data_emissao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Emissao"
+          }
+        },
+        "type": "object",
+        "title": "ProvaNfseMunicipalOut",
+        "description": "A prova da NFS-e municipal (ONB-031): ela não tem chave, protocolo de autorização nem `tpAmb`."
+      },
       "ProvaNfseOut": {
         "properties": {
           "cStat": {
@@ -77631,6 +81100,78 @@
         ],
         "title": "RefNfpIn"
       },
+      "RefNfseIn": {
+        "properties": {
+          "refNFSe": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9A-Z]{50}$"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Refnfse"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "refNFSe"
+        ],
+        "title": "RefNfseIn"
+      },
+      "RegTribIn": {
+        "properties": {
+          "opSimpNac": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Opsimpnac",
+            "description": "1 não optante, 2 MEI, 3 ME/EPP. Conferido com o regime do cadastro naquela data, quando ele é conhecido"
+          },
+          "regApTribSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regaptribsn",
+            "description": "obrigatório com opSimpNac 3 (E0166) e vedado nos outros (E0162)"
+          },
+          "regEspTrib": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6"
+            ],
+            "title": "Regesptrib"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "opSimpNac",
+          "regEspTrib"
+        ],
+        "title": "RegTribIn",
+        "description": "`regTrib`: o regime do prestador **na data de competência**."
+      },
       "Regime": {
         "type": "string",
         "enum": [
@@ -78537,6 +82078,29 @@
         ],
         "title": "RoteiroOut"
       },
+      "RpsOut": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "tipo": {
+            "type": "integer",
+            "title": "Tipo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "serie",
+          "tipo"
+        ],
+        "title": "RpsOut"
+      },
       "SaudeCertificadoOut": {
         "properties": {
           "existe": {
@@ -78819,6 +82383,70 @@
         ],
         "title": "SeguroMultimodalIn"
       },
+      "SerieNfseOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "municipio": {
+            "type": "string",
+            "title": "Municipio"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "proximo_numero": {
+            "type": "integer",
+            "title": "Proximo Numero",
+            "description": "o número que a próxima DPS ou RPS vai reservar"
+          },
+          "ultimo_autorizado": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Autorizado"
+          },
+          "em_aberto": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Em Aberto",
+            "description": "sem veredito ainda: reconsulte antes de decidir"
+          },
+          "lacunas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "números que não viraram NFS-e; ficam sem uso: o documento não tem inutilização"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "serie",
+          "municipio",
+          "ambiente",
+          "proximo_numero",
+          "ultimo_autorizado",
+          "em_aberto",
+          "lacunas"
+        ],
+        "title": "SerieNfseOut"
+      },
       "SerieOut": {
         "properties": {
           "modelo": {
@@ -78828,6 +82456,30 @@
           "serie": {
             "type": "integer",
             "title": "Serie"
+          },
+          "emitente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente",
+            "description": "dono da sequência, quando a numeração do modelo é por emitente"
+          },
+          "tp_amb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Amb",
+            "description": "1 produção, 2 homologação e simulação"
           },
           "proximo_numero": {
             "type": "integer",
@@ -78889,6 +82541,63 @@
           "lacunas"
         ],
         "title": "SerieOut"
+      },
+      "ServMunicipalIn": {
+        "properties": {
+          "locPrest": {
+            "$ref": "#/components/schemas/LocPrestIn"
+          },
+          "cServ": {
+            "$ref": "#/components/schemas/CServMunicipalIn"
+          },
+          "comExt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComExtIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "obra": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obra",
+            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+          },
+          "atvEvento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtvEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infoCompl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfoComplIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "locPrest",
+          "cServ"
+        ],
+        "title": "ServMunicipalIn"
       },
       "ServicoEpecOut": {
         "properties": {
@@ -80358,6 +84067,61 @@
         "title": "SubstituicaoNFGasIn",
         "description": "`gSub`: a NFGás (`chNFGas`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."
       },
+      "SubstituicaoV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "a referência da NFS-e nova"
+          },
+          "codigo_cancelamento": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "title": "Codigo Cancelamento",
+            "description": "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 3 erro de assinatura, 4 duplicidade, 5 erro de processamento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia",
+          "codigo_cancelamento"
+        ],
+        "title": "SubstituicaoV2In",
+        "description": "A NFS-e nova e o motivo da troca; o ambiente e o município são os da nota substituída."
+      },
       "SuspensaoMit": {
         "properties": {
           "TipoSuspensao": {
@@ -81693,6 +85457,61 @@
           "vCBSSN_cents"
         ],
         "title": "TotSnIn"
+      },
+      "TotTribIn": {
+        "properties": {
+          "vTotTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VTotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pTotTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PTotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indTotTrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "0"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indtottrib"
+          },
+          "pTotTribSN_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "exclusiveMaximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ptottribsn Ppm",
+            "description": "só ME/EPP: alíquota nominal da faixa do Simples (FAQ NFS-e v1.5, 20.5), até 99,99 %"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TotTribIn",
+        "description": "`totTrib`: exatamente um. ME/EPP e não optante não podem usar `indTotTrib` (E0712 e E0713)."
       },
       "TotalDCeIn": {
         "properties": {
@@ -83294,6 +87113,217 @@
         ],
         "title": "TribCompraGovIn"
       },
+      "TribFedIn": {
+        "properties": {
+          "piscofins": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contrato_v2__nfse__PisCofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vRetCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcp Cents"
+          },
+          "vRetIRRF_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretirrf Cents"
+          },
+          "vRetCSLL_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vretcsll Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TribFedIn"
+      },
+      "TribIbsCbsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GIbsCbsNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "TribIbsCbsIn"
+      },
+      "TribMunIn": {
+        "properties": {
+          "tribISSQN": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tribissqn"
+          },
+          "cPaisResult": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$",
+                "description": "ISO 3166-1 alfa-2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpaisresult"
+          },
+          "tpImunidade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-5]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpimunidade"
+          },
+          "exigSusp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExigSuspIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "BM": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BmIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpRetISSQN": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tpretissqn"
+          },
+          "pAliq_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliq Ppm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tribISSQN",
+          "tpRetISSQN"
+        ],
+        "title": "TribMunIn",
+        "description": "`tribMun`: o ISSQN. O leiaute leva a alíquota só nos casos das regras E0600 a E0641; a base e o valor são da SEFIN."
+      },
+      "TribNfseIn": {
+        "properties": {
+          "tribMun": {
+            "$ref": "#/components/schemas/TribMunIn"
+          },
+          "tribFed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribFedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tribMun"
+        ],
+        "title": "TribNfseIn"
+      },
       "TribRegularIn": {
         "properties": {
           "CSTReg": {
@@ -83356,6 +87386,27 @@
           "vTribRegCBS_cents"
         ],
         "title": "TribRegularIn"
+      },
+      "TribRegularNfseIn": {
+        "properties": {
+          "CSTReg": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cstreg"
+          },
+          "cClassTribReg": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstribreg"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CSTReg",
+          "cClassTribReg"
+        ],
+        "title": "TribRegularNfseIn"
       },
       "TribSnDFeIn": {
         "properties": {
@@ -83738,6 +87789,57 @@
         ],
         "title": "UfResumoOut"
       },
+      "UnidImobIn": {
+        "properties": {
+          "inscImobFisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscimobfisc"
+          },
+          "cCIB": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ccib"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gAjusteBCLocImoveis": {
+            "items": {
+              "$ref": "#/components/schemas/AjusteLocImoveisIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Gajustebclocimoveis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UnidImobIn"
+      },
       "UnidadeImobiliariaIn": {
         "properties": {
           "c_cib": {
@@ -83908,6 +88010,111 @@
           "total"
         ],
         "title": "UsoItemOut"
+      },
+      "VAjusteBCIn": {
+        "properties": {
+          "pAjusteBCISSQN_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pajustebcissqn Ppm"
+          },
+          "vAjusteBCISSQN_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vajustebcissqn Cents"
+          },
+          "documentos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentosAjusteIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vAjusteBCIBSCBSComExt_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": -1000000000000000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vajustebcibscbscomext Cents",
+            "description": "aceita negativo (item 2.13)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VAjusteBCIn",
+        "description": "`vAjusteBC` (NT 009 v1.02, itens 2.3 e 2.13)."
+      },
+      "VServPrestIn": {
+        "properties": {
+          "vServ_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Vserv Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vServ_cents"
+        ],
+        "title": "VServPrestIn"
+      },
+      "VTotTribIn": {
+        "properties": {
+          "vTotTribFed_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtottribfed Cents"
+          },
+          "vTotTribEst_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtottribest Cents"
+          },
+          "vTotTribMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtottribmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vTotTribFed_cents",
+          "vTotTribEst_cents",
+          "vTotTribMun_cents"
+        ],
+        "title": "VTotTribIn"
       },
       "ValePedagioIn": {
         "properties": {
@@ -84310,6 +88517,43 @@
           "Comp"
         ],
         "title": "ValorTAIn"
+      },
+      "ValoresNfseIn": {
+        "properties": {
+          "vServPrest": {
+            "$ref": "#/components/schemas/VServPrestIn"
+          },
+          "vDescCondIncond": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescontosIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vAjusteBC": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VAjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trib": {
+            "$ref": "#/components/schemas/TribNfseIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vServPrest",
+          "trib"
+        ],
+        "title": "ValoresNfseIn"
       },
       "VeiculoTracaoIn": {
         "properties": {
@@ -85139,6 +89383,49 @@
         ],
         "title": "VinculoIn",
         "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.\n\nCom `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os\ndocumentos, direções e período da delegação. `exportacao` exige `delegacao`. `expira_em` vale para qualquer\nvínculo: vencido, a credencial deixa de autenticar."
+      },
+      "VinculoNfseV2Out": {
+        "properties": {
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "referência da NFS-e que esta substituiu"
+          },
+          "substituida_por_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Referencia",
+            "description": "referência da NFS-e que substituiu esta"
+          },
+          "situacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao",
+            "description": "`substituida`, `a_confirmar` (a substituta existe e o cancelamento desta não foi provado: reconsulte a substituta) ou `aguardando_autorizador`"
+          }
+        },
+        "type": "object",
+        "title": "VinculoNfseV2Out",
+        "description": "As duas pontas de uma substituição, vistas de qualquer uma delas."
       },
       "VinculoOut": {
         "properties": {
@@ -86005,6 +90292,57 @@
         "type": "object",
         "title": "IbsCbsIn"
       },
+      "app__api__v1__tributario__PisCofinsIn": {
+        "properties": {
+          "aliquota_pis": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Pis"
+          },
+          "aliquota_cofins": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cofins"
+          },
+          "excluir_icms": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluir Icms",
+            "description": "excluir o ICMS da operação da base (lei no Lucro Real; informado no Presumido)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PisCofinsIn"
+      },
       "app__api__v1__tributario__RegraIn": {
         "properties": {
           "tributo": {
@@ -86554,6 +90892,113 @@
           "placa"
         ],
         "title": "VeiculoIn"
+      },
+      "app__contrato_v2__nfse__PisCofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBCPisCofins_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcpiscofins Cents"
+          },
+          "pAliqPis_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqpis Ppm"
+          },
+          "pAliqCofins_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqcofins Ppm"
+          },
+          "vPis_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpis Cents"
+          },
+          "vCofins_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcofins Cents"
+          },
+          "tpRetPisCofins": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpretpiscofins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "PisCofinsIn"
+      },
+      "app__contrato_v2__nfse__ValoresIbsCbsIn": {
+        "properties": {
+          "trib": {
+            "$ref": "#/components/schemas/TribIbsCbsIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trib"
+        ],
+        "title": "ValoresIbsCbsIn"
       },
       "app__contrato_v2__pedido__CalculoIn": {
         "properties": {

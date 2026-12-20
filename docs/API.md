@@ -1947,6 +1947,174 @@ XML do evento da NFS-e como a SEFIN o devolveu
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v2/nfse-municipal/documentos`
+
+Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNfseMunicipalV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Campo que o RPS não comporta, MUNICIPIO_SEM_DRIVER, configuração fiscal ou certificado ausente
+- `504`: Município sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfse-municipal/documentos/{referencia}`
+
+Estado da NFS-e municipal com prova, sem ir à prefeitura
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/reconsultar`
+
+Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/xml`
+
+XML da NFS-e municipal autorizada (CompNfse)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/pdf`
+
+Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem XML autorizado, ou REPRESENTACAO_BLOQUEADA
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/eventos`
+
+Cancela a NFS-e municipal (CancelarNfse), com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoTransporteV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, ou estado que não permite evento
+- `422`: Evento inexistente no modelo ou `dados` inválido
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do retorno do cancelamento, como o município o devolveu
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`
+
+Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: a mesma substituta, sem retransmitir
+- `409`: Nota não autorizada, já substituída ou com troca a confirmar
+- `504`: Município sem resposta: reconsulte a substituta
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/lotes`
+
+Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: LoteNfseV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo lote, sem retransmitir
+- `409`: Referência do lote com outro corpo, ou item com referência já usada
+- `422`: Item que não pode sair: o lote inteiro é recusado, sem enviar nada
+
+### `GET /v2/nfse-municipal/lotes/{referencia}`
+
+Situação do lote e de cada documento, sem ir à prefeitura
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfse-municipal/lotes/{referencia}/reconsultar`
+
+Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfcom/status-servico`
 
 Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
@@ -2444,10 +2612,17 @@ Versão da API e do contrato
 
 ### `GET /v2/capacidades`
 
-O que cada modelo faz no contrato v2
+O que cada modelo faz no contrato v2, por UF, município, ambiente e data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | não | string | sigla da UF |
+| `municipio` | query | não | string | código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`) |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+| `data` | query | não | string | AAAA-MM-DD: a data de emissão pretendida; sem ela, hoje |
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `422`: UF, município ou data inválidos
 
 ### `POST /v2/{modelo}/documentos`
 
@@ -2558,6 +2733,32 @@ XML do evento com o protocolo (procEventoNFe)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfse-nacional/series/{serie}`
+
+Próximo número, último autorizado e lacunas da série da DPS
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | string | a da configuração fiscal |
+| `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Série sem configuração fiscal, ou de mais de um município
+
+### `GET /v2/nfse-municipal/series/{serie}`
+
+Próximo número, último autorizado e lacunas da série do RPS
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | string | a da configuração fiscal |
+| `municipio` | query | não | string | código IBGE; dispensável quando só um município usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Série sem configuração fiscal, ou de mais de um município
+
 ### `POST /v2/{modelo}/inutilizacoes`
 
 Inutiliza uma faixa de numeração, idempotente por referência, com prova
@@ -2582,9 +2783,11 @@ Próximo número, último autorizado e lacunas conhecidas da série
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `serie` | path | sim | integer |  |
+| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles |
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `422`: A série tem mais de uma sequência: faltam `cnpj` e `ambiente`
 
 ### `GET /v2/{modelo}/status-servico`
 
@@ -4667,7 +4870,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | sim | nfe\|nfce\|nfse |  |
+| `modelo` | query | sim | nfe\|nfce\|nfse\|nfse-nacional\|nfse-municipal | `nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota |
 | `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
 | `cnpj` | query | sim | string | CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); tem de ser do tenant |
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |

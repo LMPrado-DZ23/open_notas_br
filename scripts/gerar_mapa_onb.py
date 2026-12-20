@@ -49,8 +49,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "002": (ATENDIDO, ""),
     "003": (
-        PARCIAL,
-        "`/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501",
+        ATENDIDO,
+        "a NFS-e não tem serviço de status na fonte (409), e a municipal não tem leiaute oficial de impressão (409)",
     ),
     "010": (ATENDIDO, "NF-e e NFC-e"),
     "011": (ATENDIDO, "NF-e e NFC-e"),
@@ -84,9 +84,12 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`",
+        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA` e `RNTRC_AUSENTE`",
     ),
-    "090": (PARCIAL, "não há `?data=`"),
+    "090": (
+        PARCIAL,
+        "`?data=` em `/v2/capacidades`: a versão por data só existe na DPS nacional; nos outros a vigência sai como desconhecida, e falta `LEIAUTE_INDISPONIVEL_NA_DATA`",
+    ),
     "091": (PARCIAL, "o pacote declarado é `PL_010h`"),
     "100": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "101": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
@@ -101,7 +104,20 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "113": (FALTA, "emitente CPF"),
     "114": (FALTA, "data da NT na Capability API"),
     **{f"{n}": (FALTA, "sem motor no `/v2`") for n in range(120, 127)},
-    **{f"{n}": (FALTA, "") for n in range(130, 134)},
+    "130": (
+        EXTERNO,
+        "`/v2/nfse-municipal` sobre o driver ABRASF 2.04; faltam manual, XSD e URL oficiais de cada prefeitura",
+    ),
+    "131": (
+        EXTERNO,
+        "a ordem é escolha do dono (D4) e pede a documentação oficial de cada prefeitura; a fila sai de "
+        "`/v1/cadastro/nfse/municipios`",
+    ),
+    "132": (
+        ATENDIDO,
+        "o que o RPS ABRASF 2.04 não comporta é recusado pelo nome do campo; nenhum município real exercitado",
+    ),
+    "133": (ATENDIDO, ""),
     "140": (PARCIAL, "só no `/v1`, com ICMS fixo no gerador do CT-e"),
     "141": (PARCIAL, "só no `/v1`"),
     "142": (FALTA, "comprovante de entrega 110180/181 e multimodal 110160"),

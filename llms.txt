@@ -209,6 +209,19 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfse-nacional/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento da NFS-e como a SEFIN o devolveu
+- `POST /v2/nfse-municipal/documentos`: Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite
+- `GET /v2/nfse-municipal/documentos/{referencia}`: Estado da NFS-e municipal com prova, sem ir à prefeitura
+- `POST /v2/nfse-municipal/documentos/{referencia}/reconsultar`: Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nfse-municipal/documentos/{referencia}/xml`: XML da NFS-e municipal autorizada (CompNfse)
+- `GET /v2/nfse-municipal/documentos/{referencia}/pdf`: Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e
+- `POST /v2/nfse-municipal/documentos/{referencia}/eventos`: Cancela a NFS-e municipal (CancelarNfse), com prova
+- `GET /v2/nfse-municipal/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)
+- `GET /v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do retorno do cancelamento, como o município o devolveu
+- `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`: Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova
+- `POST /v2/nfse-municipal/lotes`: Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele
+- `GET /v2/nfse-municipal/lotes/{referencia}`: Situação do lote e de cada documento, sem ir à prefeitura
+- `POST /v2/nfse-municipal/lotes/{referencia}/reconsultar`: Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento
 - `GET /v2/nfcom/status-servico`: Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
@@ -249,7 +262,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoDCe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
-- `GET /v2/capacidades`: O que cada modelo faz no contrato v2
+- `GET /v2/capacidades`: O que cada modelo faz no contrato v2, por UF, município, ambiente e data
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
 - `GET /v2/{modelo}/documentos/{referencia}`: Estado do documento com prova, sem ir à autoridade
 - `POST /v2/{modelo}/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
@@ -258,6 +271,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/{modelo}/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe)
+- `GET /v2/nfse-nacional/series/{serie}`: Próximo número, último autorizado e lacunas da série da DPS
+- `GET /v2/nfse-municipal/series/{serie}`: Próximo número, último autorizado e lacunas da série do RPS
 - `POST /v2/{modelo}/inutilizacoes`: Inutiliza uma faixa de numeração, idempotente por referência, com prova
 - `GET /v2/{modelo}/series/{serie}`: Próximo número, último autorizado e lacunas conhecidas da série
 - `GET /v2/{modelo}/status-servico`: Status do autorizador da UF (consStatServ); nunca emite

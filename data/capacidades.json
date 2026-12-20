@@ -3338,7 +3338,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "GerarNfse, na v1 e em POST /v2/nfse-municipal/documentos, com os tributos no pedido (tests/test_nfse_municipal_v2.py); desfecho ambíguo consultado por RPS antes de concluir; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "autorização assíncrona",
@@ -3348,7 +3348,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "POST /v1/nfse/lotes-rps e POST /v2/nfse-municipal/lotes: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta de recibo",
@@ -3378,7 +3378,7 @@
           "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+          "nota": "CancelarNfse com os códigos 1 a 5 do XSD 2.04, na v1 e em /v2/nfse-municipal; ambíguo confirmado por ConsultarNfsePorRps; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "carta de correção",
