@@ -4936,6 +4936,54 @@ fontes:
     limitacao: >
       Pacote parcial, como os anteriores: traz só os arquivos alterados. Consulta de situação, inutilização,
       status e recibo seguem do 010d v1.03. Link direto não registrado (baixado pelo dono, commit bca5b6f).
+  - id: F-XSD-NFE-PL-010I-V1-03
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Schemas XML NF-e/NFC-e - Pacote de Liberação 010i v1.03 (publicado em 21/12/2026)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    arquivo: sources/oficiais/nfe-2027-2026-12-22/pl-010i-v1.03.zip
+    bytes: 74518
+    sha256: dcc86a2234395c6bb8ef8d45ca78adadc41bc384893c96dbf6100bafa134ce61
+    data_acesso: "2026-12-22"
+    versao_declarada: "PL_010i_v1.03 (pasta raiz do ZIP)"
+    conteudo: >
+      Mesmos arquivos da v1.02. Diferem três: leiauteNFe_v4.00.xsd (cIdentProd até 500), DFeTiposBasicos_v1.00.xsd
+      (IBSCBSTot/vBCIBSCBS opcional) e e110001_v1.00.xsd (evento 110300 na enumeração).
+    status_coleta: coletado
+    uso: >
+      Bytes copiados sem normalização para src/notasbr/schemas/nfe-4.00/ e nfe-eventos-rtc-1.00/; hash por arquivo em
+      data/xsd_manifest.json. Substitui a v1.02, que fica como histórico.
+    limitacao: "Link direto não registrado. Pacote parcial, como os anteriores."
+  - id: F-NFE-NT-2026-008-V1-02
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (Encat)"
+    titulo: "Nota Técnica 2026.008 v1.02 (publicada em 02/12/2026): vItem com IBS, CBS e IS desde 2027"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=rOcNQUi7Alw="
+    arquivo: sources/oficiais/nfe-2027-2026-12-22/NT-2026.008-v1.02.pdf
+    bytes: 463695
+    sha256: 49d4da8503c3e2bb6eee29c010dd9ad2d19baa1d416656687a3e3010e363d12e
+    data_acesso: "2026-12-22"
+    versao_declarada: "1.02"
+    status_coleta: coletado
+    uso: >
+      VB01-10: o vItem soma vIBS, vCBS, vIS, vTotIBSMonoItem e vTotCBSMonoItem, exceto em 2025 e 2026 (exceção 1); não
+      se aplica à importação (exceção 2). Remove a UB16-10 (app/nfe/vigencias.py, app/nfe/totais.py).
+  - id: F-SENADO-RSF-61-2026
+    requisito: [REQ-2]
+    orgao: "Senado Federal"
+    titulo: "Resolução do Senado Federal 61/2026: alíquota de referência da CBS em 2027"
+    url_pagina: "https://legis.senado.gov.br/sdleg-getter/documento/download/7f4d3873-8d5d-4886-9fa6-c94f650ae982"
+    url_arquivo: "https://legis.senado.gov.br/sdleg-getter/documento/download/7f4d3873-8d5d-4886-9fa6-c94f650ae982"
+    arquivo: sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf
+    bytes: 108460
+    sha256: 5e097cd805addcc17842e45c402cfd98af0d8a16c61f6d767b988204a891d4e6
+    data_acesso: "2026-12-22"
+    status_coleta: coletado
+    uso: >
+      CBS de referência de 10,5 % em 2027; com a redução de 0,1 ponto da LC 214/2025, art. 347, 10,4 %
+      (app/tributario/reforma.py, cbs_fixada_por_ato).
+    limitacao: "Só fixa 2027. De 2028 em diante não há ato publicado, e o motor não confere a CBS."
   - id: F-MT3-CONFAZ-CV153-2015
     requisito: [REQ-2]
     orgao: "Ministerio da Fazenda - CONFAZ"

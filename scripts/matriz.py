@@ -1008,7 +1008,7 @@ _CELULAS_NFE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
-            "010i v1.02, NT 2025.002 v1.60) carregados pelo "
+            "010i v1.03, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
             "(tests/test_nfe_rotas_v1_leiaute.py)"
         ),

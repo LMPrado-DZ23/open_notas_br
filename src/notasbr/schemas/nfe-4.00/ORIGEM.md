@@ -5,12 +5,19 @@ Nacional da NF-e trazem **só os arquivos alterados**; por isso esta pasta junta
 
 | Arquivos | Pacote | Fonte no manifesto |
 |---|---|---|
-| `leiauteNFe_v4.00.xsd`, `DFeTiposBasicos_v1.00.xsd` | **PL 010i v1.02** (NT 2025.002 v1.60 e NT 2026.011), baixado em 2026-12-14 | `F-XSD-NFE-PL-010I-V1-02` |
-| `nfe_v4.00.xsd`, `tiposBasico_v4.00.xsd`, `xmldsig-core-schema_v1.01.xsd` | byte-idênticos no PL 010i v1.02 e no PL 010h v1.03 | `F-XSD-NFE-PL-010I-V1-02` |
+| `leiauteNFe_v4.00.xsd`, `DFeTiposBasicos_v1.00.xsd` | **PL 010i v1.03** (publicado em 21/12/2026), baixado em 2026-12-22 | `F-XSD-NFE-PL-010I-V1-03` |
+| `nfe_v4.00.xsd`, `tiposBasico_v4.00.xsd`, `xmldsig-core-schema_v1.01.xsd` | byte-idênticos no PL 010i v1.03, no v1.02 e no PL 010h v1.03 | `F-XSD-NFE-PL-010I-V1-03` |
 | consulta de situação, status, inutilização, recibo e lote | PL 010d v1.03 | `F-XSD-NFE-PL-010D` |
 
 Integridade: SHA-256 por arquivo em `data/xsd_manifest.json`. Os bytes são os do ZIP, sem normalização de fim
 de linha (`.gitattributes` marca `*.xsd -text`).
+
+## O que mudou do PL 010i v1.02 para a v1.03 (lido do diff)
+
+- `IBSCBSTot/vBCIBSCBS` passa a opcional (o motor continua a escrevê-lo);
+- `comb/identProd/cIdentProd` aceita até 500 ocorrências.
+
+Todo XML válido na v1.02 continua válido na v1.03. O ZIP da v1.02 fica em `sources/` como histórico.
 
 ## O que mudou do PL 010h para o PL 010i (lido do diff, não da NT)
 
