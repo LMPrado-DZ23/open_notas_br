@@ -67,7 +67,9 @@ def avisos_do_pedido(pedido: PedidoV2In) -> list[AvisoV2Out]:
         # Na data da etapa 3 a falta já é recusada (VB01-05): o pedido aceito que chega aqui é anterior a ela.
         if item.IBSCBS is not None and item.IBSCBS.gIBSCBS is not None and item.vItem_cents is None:
             avisos.append(_da_etapa_3("VITEM_NAO_INFORMADO", "vItem", "VB01-05 (1137)", n))
-    if any(i.IBSCBS is not None for i in pedido.itens) and pedido.total.vNFTot_cents is None:
+    # Com um `vItem`, o motor soma e escreve o `vNFTot`; sem nenhum, a nota sai sem ele (mesmo informado com zero).
+    tem_v_item = any(i.vItem_cents is not None for i in pedido.itens)
+    if any(i.IBSCBS is not None for i in pedido.itens) and not tem_v_item:
         avisos.append(_da_etapa_3("VNFTOT_NAO_INFORMADO", "total/vNFTot", "W60-05 (1004)", None))
     return avisos
 

@@ -386,7 +386,9 @@ def test_total_errado_e_recusado(campo, valor, esperado) -> None:
     corpo = _pedido([_item(E1)])
     corpo["total"][campo] = valor
     detalhes = _recusa(corpo, T)
-    assert [(d["esperado"], d["recebido"]) for d in detalhes] == [(esperado, valor)]
+    assert [(d["esperado"], d["recebido"], d["diferenca_cents"]) for d in detalhes] == [
+        (esperado, valor, valor - esperado)
+    ]
 
 
 def test_ONB_R27_02_d_nfce_paga_pelo_vnf_e_recusada() -> None:
@@ -445,8 +447,18 @@ def test_ONB_R27_02_h_sem_vitem_e_vnftot_aceita_com_aviso(modelo) -> None:
         assert aviso.obrigatorio_desde == date(2027, 4, 26)
         assert aviso.obrigatorio_desde_homologacao == date(2027, 3, 29)
         assert "26/04/2027" in aviso.mensagem and "29/03/2027" in aviso.mensagem
+    corpo["dhEmi"] = "2027-01-01T00:00:00-03:00"
+    assert avisos_do_pedido(PedidoV2In.model_validate(corpo)) == avisos
     corpo["dhEmi"] = VIRADA_VESPERA
     assert avisos_do_pedido(PedidoV2In.model_validate(corpo)) == []
+
+
+def test_vnftot_zero_sem_vitem_tambem_avisa() -> None:
+    corpo = _simples(cAtivSN="01")
+    corpo["total"]["vNFTot_cents"] = 0
+    _aceito(corpo)
+    avisos = avisos_do_pedido(PedidoV2In.model_validate(corpo))
+    assert [a.codigo for a in avisos] == ["VNFTOT_NAO_INFORMADO"]
 
 
 def test_ONB_R27_02_i_em_26_04_2027_a_falta_e_recusada() -> None:
@@ -686,6 +698,11 @@ def test_ONB_R27_07_b_dois_centavos_a_mais_na_cbs() -> None:
         ("IBSCBS/gIBSCBS/gCBS/vCBS", 392, 394)
     ]
     assert "1069" in detalhes[0]["regra"]
+
+
+def test_sem_reducao_a_conta_usa_a_base_inteira() -> None:
+    """37,75 x 10,4 % = 392,6 -> 393: 394 está na tolerância. Um centavo a menos na base daria 392, e recusaria."""
+    _aceito(_pedido([_item((4604, 829, 3775, 394, 2, 2, 5002))]))
 
 
 def test_ONB_R27_07_c_meio_centavo_de_ibs_enviado_como_um() -> None:
