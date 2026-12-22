@@ -279,7 +279,7 @@ async def test_rota_v2_recusa_antes_do_certificado_do_numero_e_da_rede(
 
 
 async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenant_pronto) -> None:
-    """A mesma nota, com o IBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
+    """A mesma nota, com o IBS e a CBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
     cab = tenant_pronto["cabecalho"]
     resposta = await _emitir_v2(cliente, cab, "nfe", _nfe_v2("nfe", ambiente="simulacao"))
     assert resposta.status_code == 201, resposta.text
@@ -290,6 +290,7 @@ async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenan
     assert {d["tag"] for d in resposta.json()["detalhes"]} == {
         "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
         "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+        "IBSCBS/gIBSCBS/gCBS/pCBS",
     }
 
 
