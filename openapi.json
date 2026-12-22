@@ -29399,7 +29399,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentoV2Out"
+                  "$ref": "#/components/schemas/EmissaoV2Out"
                 }
               }
             }
@@ -33740,6 +33740,74 @@
           "escopos"
         ],
         "title": "AutorizacaoOut"
+      },
+      "AvisoV2Out": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "identificador estável do aviso"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item",
+            "description": "item da nota; `null` quando é do documento"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "description": "campo do leiaute de que o aviso fala"
+          },
+          "regra": {
+            "type": "string",
+            "title": "Regra",
+            "description": "norma que pede o campo"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "obrigatorio_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde",
+            "description": "data em que a produção passa a recusar a falta; `null` sem data publicada"
+          },
+          "obrigatorio_desde_homologacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obrigatorio Desde Homologacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "tag",
+          "regra",
+          "mensagem"
+        ],
+        "title": "AvisoV2Out"
       },
       "BPeEmitirIn": {
         "properties": {
@@ -49328,6 +49396,138 @@
         ],
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
+      },
+      "EmissaoV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefaz",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          },
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoV2Out"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "EmissaoV2Out",
+        "description": "Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."
       },
       "EmissorDCeIn": {
         "properties": {
@@ -65443,6 +65643,25 @@
             "title": "Indbemmovelusado",
             "description": "1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)"
           },
+          "cAtivSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "90"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cativsn",
+            "description": "código de atividade do Simples (NT 2026.005 v1.01, I17d): 01 revenda ou venda de industrializado próprio (Anexo I), 02 outros bens sem ICMS (Anexo I), 03 e 04 os mesmos com industrialização incentivada na ZFM (Anexo II), 90 operação não tributável. Só CRT 1 ou 2, ou CRT 3 com tpRegimeIBSCBS 2, 3 ou 4"
+          },
           "indEscala": {
             "anyOf": [
               {
@@ -65870,7 +66089,7 @@
               }
             ],
             "title": "Vitem Cents",
-            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+            "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde 2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
           "vProdLiq_cents": {
             "anyOf": [
@@ -87228,6 +87447,24 @@
             ],
             "title": "Inscricao Suframa",
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs",
+            "description": "C21a (NT 2026.005 v1.01, 2.1): 1 = Simples (CRT 1 ou 2) com opção pelo regime regular do IBS e da CBS; 2, 3 e 4 = regime normal (CRT 3) com opção pelo Simples pendente. Fora disso, não informar"
           }
         },
         "additionalProperties": false,

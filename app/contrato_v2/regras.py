@@ -16,11 +16,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
+from app.nfe.vigencias import PIS_COFINS_DISPENSADOS
 from notasbr.cadastros import cnpj_valido, cpf_valido
 from notasbr.chave import cnpj_da_chave
 
@@ -65,8 +67,11 @@ class Contexto:
     pag: Arvore | None
     inf_intermed: bool
     #: Total que os pagamentos têm de fechar: `vNFTot` quando ele vai no XML, senão `vNF` (YA03 e YA09, NT 2025.002-RTC
-    #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`).
-    total_a_pagar: Decimal
+    #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`). `None`: o total da nota já
+    #: foi recusado (`vItem` ou `vNFTot` errado), e comparar o pagamento com ele só esconderia a causa.
+    total_a_pagar: Decimal | None
+    #: Data da emissão em Brasília (`app.nfe.vigencias`).
+    data_emissao: date
 
 
 Registrar = Callable[..., None]
@@ -516,7 +521,8 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
         ("PIS", "Q01 (745): NF-e sem grupo do PIS"),
         ("COFINS", "S01 (748): NF-e sem grupo da COFINS"),
     ):
-        if caminho(imposto, tag) is None:
+        dispensado = PIS_COFINS_DISPENSADOS.vale_em(ctx.data_emissao)
+        if caminho(imposto, tag) is None and not dispensado:
             _regra(
                 registrar, f"{MOC}, {regra}", item=n, tag=tag, recebido=None, esperado="informado"
             )
@@ -856,6 +862,8 @@ def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
                 tag=f"{onde}/CNPJPag",
                 recebido=cnpj_pag,
             )
+    if ctx.total_a_pagar is None:
+        return
     # YA03-10, exceção 2: sem pagamento (90) ou pagamento posterior (91).
     posterior = any(p.get("tPag") == "91" for p in pagamentos)
     dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento or posterior

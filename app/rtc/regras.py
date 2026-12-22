@@ -108,6 +108,9 @@ class Contexto:
     #: Documento, como no indicador por documento da tabela de cClassTrib ("nfag", "nfgas", "nfcom", "nfe", "cte",
     #: ...): decide a rejeição 388 (G71 da NFGás, G78 da NFAg). `None`: não confere o indicador.
     modelo: str | None = None
+    #: CBS do ano que não está em número na lei, mas em ato que a norma do documento manda aplicar (ppm). `None`: sem
+    #: número na lei, a alíquota não é conferida.
+    cbs_do_ato_ppm: int | None = None
 
 
 def _ppm(percentual: Decimal) -> int:
@@ -124,7 +127,7 @@ def mesma_area_incentivada(a: str, b: str) -> bool:
     return (a in ZFM and b in ZFM) or any(a in area and b in area for area in ALC)
 
 
-def _parcelas(g: Any) -> tuple[tuple[str, Any, int, int], ...]:
+def parcelas(g: Any) -> tuple[tuple[str, Any, int, int], ...]:
     """(ente, grupo, alíquota, valor) das três parcelas do `gIBSCBS`."""
     return (
         ("UF", g.gIBSUF, g.gIBSUF.pIBSUF_ppm, g.gIBSUF.vIBSUF_cents),
@@ -310,7 +313,7 @@ def conferir_aliquotas(
         cbs_zero = cbs_zero_cclass is not False and mesma_area_incentivada(
             contexto.cmun_fg, contexto.cmun_emit
         )
-    for ente, _grupo, aliquota, _valor in _parcelas(g):
+    for ente, _grupo, aliquota, _valor in parcelas(g):
         if ente in fora:
             continue
         if ente in zerados:
@@ -333,6 +336,8 @@ def conferir_aliquotas(
             aceitas = _aceitas_no_ano(
                 ente, ano, homologacao=contexto.homologacao, compra_gov=compra, rotulos=rotulos
             )
+        if ente == "CBS" and aceitas is None and contexto.cbs_do_ato_ppm is not None:
+            aceitas = frozenset({contexto.cbs_do_ato_ppm})
         if ente == "CBS" and not regular:
             if alczfm and ano >= 2027:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
@@ -363,7 +368,7 @@ def _conferir_reducao_exigida(
     r = rotulos.regra
     compra = contexto.compra_gov
     reducao_do_cst = cst is not None and cst.reducao_aliquota
-    for ente, grupo, aliquota, _valor in _parcelas(g):
+    for ente, grupo, aliquota, _valor in parcelas(g):
         nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}.gRed"
         if rotulos.reducao_vedada_sem_aliquota and aliquota == 0 and grupo.gRed is not None:
             _registrar(
@@ -433,7 +438,7 @@ def _conferir_contas(
 ) -> None:
     r = rotulos.regra
     redutor = contexto.compra_gov.pRedutor_ppm if contexto.compra_gov is not None else 0
-    for ente, grupo, aliquota, valor in _parcelas(g):
+    for ente, grupo, aliquota, valor in parcelas(g):
         _conferir_parcela(
             registrar,
             item,
@@ -608,7 +613,7 @@ def conferir_indicadores(
     if cst is not None and g is not None and not cst.exige_gibscbs:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gIBSCBS", r["cst_veda_gibscbs"])
     if cst is not None and g is not None:
-        for ente, grupo, _aliquota, _valor in _parcelas(g):
+        for ente, grupo, _aliquota, _valor in parcelas(g):
             nome = f"g{'IBS' if ente != 'CBS' else ''}{ente}"
             if grupo.gRed is not None and not cst.reducao_aliquota and contexto.compra_gov is None:
                 _registrar(

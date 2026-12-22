@@ -69,8 +69,11 @@ from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
 from app.nfe.gerador import dados_destinatario
 from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, PedidoNfeProntoIn
-from app.nfe.totais import calcular, valor_item
+from app.nfe.totais import ZERO, calcular, valor_item
+from app.nfe.totais import caminho as valor_em
+from app.nfe.vigencias import ITEM_SOMA_IBS_CBS_IS
 from app.rtc import nfe as rtc_nfe
+from app.rtc.simples_nfe import conferir_item_pelo_regime, conferir_regime_do_emitente
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
 FORMATO_DEC = re.compile(r"[0-9]{1,15}(\.[0-9]{1,10})?")
@@ -137,6 +140,7 @@ CAPACIDADES = {
         "com xDecPag) e IBSCBSTot, com CST, cClassTrib e alíquota conferidos nas tabelas oficiais",
         "vItem por item e vNFTot (NT 2025.002-RTC v1.61: obrigatórios com IBS/CBS a partir de 26/04/2027)",
         "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.61)",
+        "tpRegimeIBSCBS no emitente e cAtivSN no produto (NT 2026.005 v1.01, Simples Nacional)",
         "impostoDevol",
         "vFrete, vSeg, vDesc, vOutro por item",
         "transp (transporta, retTransp, veicTransp, reboque, vagao, balsa, vol)",
@@ -212,6 +216,14 @@ class ItemV2In(Estrito):
         pattern=r"^[123]$",
         description="1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)",
     )
+    cAtivSN: Literal["01", "02", "03", "04", "90"] | None = Field(
+        default=None,
+        description=(
+            "código de atividade do Simples (NT 2026.005 v1.01, I17d): 01 revenda ou venda de industrializado próprio "
+            "(Anexo I), 02 outros bens sem ICMS (Anexo I), 03 e 04 os mesmos com industrialização incentivada na ZFM "
+            "(Anexo II), 90 operação não tributável. Só CRT 1 ou 2, ou CRT 3 com tpRegimeIBSCBS 2, 3 ou 4"
+        ),
+    )
     indEscala: str | None = Field(default=None, pattern=r"^[SN]$")
     CNPJFab: Cnpj | None = None
     cBenef: str | None = Field(default=None, min_length=8, max_length=10)
@@ -255,8 +267,9 @@ class ItemV2In(Estrito):
     vItem_cents: Centavos | None = Field(
         default=None,
         description=(
-            "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item "
-            "com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+            "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10, que soma IBS, CBS e "
+            "IS na nota emitida desde 01/01/2027 (NT 2026.008 v1.02); não conferido na importação (CFOP 3xxx) desde "
+            "2027; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
         ),
     )
     vProdLiq_cents: Any | None = Field(default=None, description="não montado: 409")
@@ -563,7 +576,7 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         "indTot": item.indTot,
     }
     campos = ("CEST", "indEscala", "CNPJFab", "cBenef", "EXTIPI", "nDPI", "xPed", "nItemPed")
-    for campo in (*campos, "indBemMovelUsado"):
+    for campo in (*campos, "indBemMovelUsado", "cAtivSN"):
         valor = getattr(item, campo)
         if valor is not None:
             prod[campo] = valor
@@ -765,7 +778,8 @@ def _conferir_totais(
             recebido, Decimal | type(None)
         ):
             continue  # campo que não é soma (`dCompet`, `cRegTrib`)
-        if esperado == recebido or (recebido is None and esperado == 0):
+        if esperado == recebido or (recebido or ZERO) == (esperado or ZERO) == 0:
+            # Zero e ausência dizem o mesmo. O XML leva o total calculado: a tag que nenhum item gera não é escrita.
             continue
         quantidade = tag.startswith("q")
         detalhe: dict[str, object] = {
@@ -773,17 +787,28 @@ def _conferir_totais(
             "esperado": _unidade(esperado, quantidade=quantidade),
             "recebido": _unidade(recebido, quantidade=quantidade),
         }
-        if esperado is not None and recebido is not None and not quantidade:
-            detalhe["diferenca_cents"] = int((recebido - esperado) * 100)
+        if recebido is not None and not quantidade:
+            detalhe["diferenca_cents"] = int((recebido - (esperado or ZERO)) * 100)
         erros.add(CodigoErro.TOTAL_DIVERGENTE, **detalhe)
 
 
-def _conferir_v_item(det: Mapping[str, object], n: int, erros: _Coletor) -> None:
+def _v_item_devido(det: Mapping[str, object], emissao: date) -> Decimal:
+    """`vItem` pela fórmula da data; na importação, o informado: a VB01-10 não se aplica a ela (NT 2026.008 v1.02,
+    exceção 2). O motor segue a exceção desde a virada, para não mudar a conferência da nota de 2026."""
+    com_ibs_cbs = ITEM_SOMA_IBS_CBS_IS.vale_em(emissao)
+    informado = det["vItem"]
+    if com_ibs_cbs and str(valor_em(det, "prod", "CFOP")).startswith("3"):
+        assert isinstance(informado, Decimal)
+        return informado
+    return valor_item(det, com_ibs_cbs=com_ibs_cbs)
+
+
+def _conferir_v_item(det: Mapping[str, object], n: int, emissao: date, erros: _Coletor) -> None:
     """VB01-10 (NT 2025.002-RTC v1.61): `vItem` informado é a soma dos valores que compõem o item."""
     recebido = det.get("vItem")
     if not isinstance(recebido, Decimal):
         return
-    esperado = valor_item(det)
+    esperado = _v_item_devido(det, emissao)
     if recebido != esperado:
         erros.add(
             CodigoErro.TOTAL_DIVERGENTE,
@@ -796,7 +821,7 @@ def _conferir_v_item(det: Mapping[str, object], n: int, erros: _Coletor) -> None
         )
 
 
-def _data_emissao(pedido: PedidoV2In) -> date:
+def data_emissao(pedido: PedidoV2In) -> date:
     """Data da emissão para as regras com vigência, **em Brasília**: a do `dhEmi` convertido, ou hoje.
 
     As datas do cronograma da NT são datas de Brasília: `2027-04-26T02:00:00+00:00` é 25/04 às 23h em Brasília.
@@ -921,6 +946,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     if CodigoErro.PEDIDO_INVALIDO in erros.itens:
         # Valor sem unidade ou de tipo errado não pode chegar à soma (que recusaria com TypeError, 500).
         erros.levantar()
+    emissao = data_emissao(pedido)
     totais = calcular(det, issqn=issqn_extra)
     icms_tot = totais.grupo["ICMSTot"]
     assert isinstance(icms_tot, dict)
@@ -930,12 +956,18 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     total_a_pagar = icms_tot["vNF"]
     if "vNFTot" in totais.grupo:
         # Pela fórmula, não pelo `vItem` informado: se ele divergir, o erro é o da VB01-10, e não mais um no pagamento.
-        total_a_pagar = sum((valor_item(d) for d in det if "vItem" in d), Decimal(0))
-    assert isinstance(total_a_pagar, Decimal)
+        total_a_pagar = sum((_v_item_devido(d, emissao) for d in det if "vItem" in d), ZERO)
+        if ITEM_SOMA_IBS_CBS_IS.vale_em(emissao) and not (
+            total_a_pagar == totais.grupo["vNFTot"] == informado.get("vNFTot")
+        ):
+            # `vItem` ou `vNFTot` errado: a recusa é a dele (TOTAL_DIVERGENTE). O pagamento não tem com que fechar, e a
+            # falta de troco (866), que é de um código anterior, esconderia a causa.
+            total_a_pagar = None
+    assert isinstance(total_a_pagar, Decimal | None)
     calculado = {k: v for k, v in totais.grupo.items() if k != "ICMSTot"}
     _conferir_totais({**calculado, **icms_tot}, informado, erros)
     for n, item_det in enumerate(det, start=1):
-        _conferir_v_item(item_det, n, erros)
+        _conferir_v_item(item_det, n, emissao, erros)
     _divergencias(leiaute.conferir(leiaute.elemento("total"), totais.grupo, onde="total"), erros)
     ide_efetivo = {**ide, "idDest": _id_dest_efetivo(pedido)}
     regras.conferir(
@@ -952,10 +984,10 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             pag=pag,
             inf_intermed=intermed is not None,
             total_a_pagar=total_a_pagar,
+            data_emissao=emissao,
         ),
         erros.add,
     )
-    emissao = _data_emissao(pedido)
     regras_rtc.conferir(
         regras_rtc.ContextoRtc(
             modelo=modelo_codigo,
@@ -964,7 +996,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             det=det,
             data_emissao=emissao,
             ambiente=pedido.ambiente,
-            vnftot_informado=pedido.total.vNFTot_cents is not None,
+            vnftot_informado=bool(pedido.total.vNFTot_cents) or "vNFTot" in totais.grupo,
         ),
         erros.add,
     )
@@ -980,9 +1012,14 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         chaves_referenciadas=tuple(
             chave for r in pedido.NFref or [] if (chave := r.refNFe or r.refNFeSig)
         ),
+        tp_regime=pedido.emitente.tpRegimeIBSCBS,
     )
+    conferir_regime_do_emitente(erros.add, pedido.emitente.crt, pedido.emitente.tpRegimeIBSCBS)
     rtc_nfe.conferir_suframa_do_emitente(erros.add, contexto_rtc.isuf_emit, contexto_rtc.cmun_emit)
     for n, item in enumerate(pedido.itens, start=1):
+        conferir_item_pelo_regime(
+            erros.add, n, contexto_rtc, ibscbs=item.IBSCBS, c_ativ_sn=item.cAtivSN
+        )
         if item.IBSCBS is not None:
             rtc_nfe.conferir_item(
                 erros.add,

@@ -596,10 +596,10 @@ def test_total_aplicavel_nao_informado_diverge_sem_virar_zero():
 
 def test_total_informado_sem_item_correspondente_diverge():
     corpo = c.venda_interna()
-    corpo["total"]["ISTot"] = {"vIS_cents": 0}
+    corpo["total"]["ISTot"] = {"vIS_cents": 3}
     corpo["total"]["vII_cents"] = 5
     detalhes = _recusa(corpo, "55").extras["detalhes"]
-    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 0} in detalhes
+    assert {"tag": "ISTot/vIS", "esperado": None, "recebido": 3, "diferenca_cents": 3} in detalhes
     assert {"tag": "vII", "esperado": 0, "recebido": 5, "diferenca_cents": 5} in detalhes
 
 

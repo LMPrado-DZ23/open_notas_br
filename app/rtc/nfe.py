@@ -2,8 +2,9 @@
 
 Norma: NT 2025.002-RTC v1.61, seção 7 (`sources/oficiais/nfe-rtc-v161-2026-12-14/`); as regras daqui já estavam na
 v1.53 (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/`), com a implantação em produção até 14/12/2026. Só o
-que sai da tabela (`app.rtc.tabelas`) e do calendário: as contas da NT (tolerância de R$ 0,01) e as regras por etapa
-estão, quando conferidas, no contrato v2 (`app.contrato_v2.regras` e `regras_rtc`).
+que sai da tabela (`app.rtc.tabelas`) e do calendário, e a conta de cada tributo com a tolerância de R$ 0,01 da NT (notas de 2027
+em diante, `app.nfe.vigencias`). As regras por etapa estão no contrato v2 (`app.contrato_v2.regras_rtc`) e as do Simples
+em `app.rtc.simples_nfe`.
 
 | Assunto | Regra (rejeição) |
 |---|---|
@@ -13,6 +14,7 @@ estão, quando conferidas, no contrato v2 (`app.contrato_v2.regras` e `regras_rt
 | diferimento | UB22-10/20 (1029, 1030), UB40-10/20 (1044, 1083), UB59-10/20 (1061, 1090) |
 | redução de alíquota | UB26-10/20 (1032, 1033), UB27-10 (1034), UB45-10/20 (1007, 1074), UB46-10 (1046), UB64-10/20 (1028, 1079), UB65-10 (1063) |
 | alíquota do ano e do ambiente | UB18-10 (1026), UB37-10 (1036), UB56-10/20 (1037) |
+| valor do IBS e da CBS (desde 2027) | UB35-10 (1041), UB54-10 (1052), UB54a-10 (1150), UB67-10 (1069) |
 | tributação regular | UB68-10/11 (1065, 1114), UB69-10 (1066), UB70-10 (1067) |
 | compra governamental | UB82a-30 (1144) |
 | CBS zero em ZFM/ALC (`gALCZFMCBS`) | UB66a-10/20 (1190, 1191), UB66c-10 (1192), UB66e-10 (1218) |
@@ -27,12 +29,14 @@ estão, quando conferidas, no contrato v2 (`app.contrato_v2.regras` e `regras_rt
 Fica com o autorizador, por falta de fonte ou de dado:
 
 - UB13-40 (1116, `gIBSCBSMono` exigido pelo CST): "Implementação futura" nos dois ambientes;
-- UB13-30 para CRT 1 sem `tpRegimeIBSCBS` é exceção da norma, e para CRT 2 e 4 a NT remete a orientação futura
-  ("serão publicadas em NT futura"): só o CRT 3 é conferido;
-- CBS em homologação em 2026 (UB56-10, exceção 6 aceita também a alíquota de 2027, não publicada) e a CBS de 2027 em
-  diante, salvo os casos de alíquota zero: a lei não dá o número;
-- UB56-10/20 com CRT 2 (exceção 4: o pedido não tem `tpRegimeIBSCBS`) e na NFC-e de emitente em ZFM/ALC sem
-  destinatário identificado (a condição 02 da exceção 3 compara os dois municípios);
+- UB13-30: conferida no CRT 3 e no CRT 1 ou 2 com `tpRegimeIBSCBS`. CRT 1 sem ele é exceção da norma, o CRT 4 não informa
+  o grupo (`app.rtc.simples_nfe`) e o CRT 2 sem ele fica com o autorizador;
+- CBS em homologação em 2026 (UB56-10, exceção 6 aceita também a alíquota de 2027) e a CBS de 2028 em diante: não há
+  resolução do Senado publicada. A de 2027 é 10,4% (`app.tributario.reforma.cbs_fixada_por_ato`);
+- UB56-10/20 com CRT 2 sem `tpRegimeIBSCBS` (exceção 4) e, em 2026, na NFC-e de emitente em ZFM/ALC sem destinatário
+  identificado (a condição 02 da exceção 3 da UB56-10 compara os dois municípios);
+- UB54a-10 com `gCredPresOper`: a dedução do crédito presumido depende do `indDeduzCredPres`, que a tabela versionada não
+  tem;
 - `indDoacao`: a NT da NF-e não tem regra que o compare com o `tpDoacao` do cClassTrib (a 1056 e a 1057 são do CT-e e
   dos documentos da SVRS); a compatibilidade entre `CSTReg` e `cClassTribReg` também não é regra da NT;
 - compra governamental (`gCompraGov`): o pedido não a monta (409), então UB18-20, UB37-20, UB82a-10 e UB82a-20 não se
@@ -49,7 +53,9 @@ from typing import Any
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, Etapa
 from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
+from app.nfe.vigencias import CONTA_DO_IBS_E_DA_CBS, VIRADA
 from app.rtc import regras, tabelas
+from app.tributario.reforma import cbs_fixada_por_ato
 
 NT = "NT 2025.002-RTC v1.61"
 #: Coluna da tabela de cClassTrib de cada modelo (`indNFe` e `indNFCe`).
@@ -113,6 +119,13 @@ SO_DEBITO_OU_CREDITO = frozenset(
     {"410030", "800001", "800002", "810001", "811001", "811002", "811003"}
 )
 
+
+#: Regra do valor de cada parcela, com tolerância de R$ 0,01.
+CONTA_DO_ENTE = {
+    "UF": ("UB35-10", "1041"),
+    "Mun": ("UB54-10", "1052"),
+    "CBS": ("UB67-10", "1069"),
+}
 
 #: UB120-20, exceção 2.
 CREDITOS_DE_AREA_INCENTIVADA = frozenset({"07", "10", "11", "13"})
@@ -205,6 +218,14 @@ class ContextoNfe:
     isuf_emit: str | None = None
     #: `NFref/refNFe` e `refNFeSig`.
     chaves_referenciadas: tuple[str, ...] = ()
+    #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01).
+    tp_regime: str | None = None
+
+    @property
+    def exige_gibscbs(self) -> bool:
+        """UB13-30 (1022): fora da devolução (exceção 1), o regime normal e o Simples que optou pelo regime regular."""
+        regular = self.crt == "3" or (self.crt in {"1", "2"} and self.tp_regime is not None)
+        return regular and self.fin_nfe != "4"
 
     @property
     def de_nota_anterior_a_2027(self) -> bool:
@@ -261,9 +282,9 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
     if ctx.fin_nfe in {"2", "4"}:
         # Exceção 2 da UB18-10, da UB37-10 e da UB56-20; a UB56-10 (CBS de 2026) não a tem.
         fora |= {"UF", "Mun"} | ({"CBS"} if ano >= 2027 else set())
-    if ctx.crt == "2" or (ano == 2026 and ctx.homologacao):
+    if (ctx.crt == "2" and ctx.tp_regime is None) or (ano == 2026 and ctx.homologacao):
         fora.add("CBS")
-    if ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
+    if ano < 2027 and ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
     return frozenset(fora)
 
@@ -356,6 +377,8 @@ class _Conferencia:
         g = self._ibscbs.gIBSCBS
         if nfe and g is not None and g.gTribCompraGov is not None:
             self._vedado("gIBSCBS/gTribCompraGov", ("UB82a-30", "1144"))
+        if g is not None and CONTA_DO_IBS_E_DA_CBS.vale_em(self._ctx.emissao):
+            self._contas(g)
         if g is not None and g.gCBS.gALCZFMCBS is not None:
             self._area_incentivada(g.vBC_cents, g.gCBS.gALCZFMCBS)
         if self._cst is not None:
@@ -368,6 +391,7 @@ class _Conferencia:
         ctx, ibscbs = self._ctx, self._ibscbs
         g = ibscbs.gIBSCBS
         cbs = g.gCBS if g is not None else None
+        do_ato = cbs_fixada_por_ato(ctx.emissao)
         contexto = regras.Contexto(
             emissao=ctx.emissao,
             homologacao=ctx.homologacao,
@@ -377,6 +401,7 @@ class _Conferencia:
             cnpj_emit="",
             cnpj_dest=None,
             modelo=DOCUMENTO[ctx.modelo],
+            cbs_do_ato_ppm=int(do_ato.valor * 10_000) if do_ato is not None else None,
         )
         regras.conferir_pelas_tabelas(
             self._das_comuns,
@@ -384,16 +409,48 @@ class _Conferencia:
             ibscbs,
             contexto,
             ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE,
-            exige_gibscbs=ctx.crt == "3" and ctx.fin_nfe != "4",
+            exige_gibscbs=ctx.exige_gibscbs,
             alczfm=cbs is not None and cbs.gALCZFMCBS is not None,
-            # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC).
+            # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC). A UB56-20, de
+            # 2027 em diante, só tem a do indTransicao408: na área incentivada, a CBS zero pede o gALCZFMCBS.
             cbs_zero=(cbs is not None and cbs.indTransicao408 is not None)
             or (
-                ncm_permite_cbs_zero(self._ncm)
+                ctx.emissao < VIRADA
+                and ncm_permite_cbs_zero(self._ncm)
                 and regras.mesma_area_incentivada(contexto.cmun_fg, ctx.cmun_emit)
             ),
             fora=_entes_fora(ctx),
         )
+
+    def _contas(self, g: Any) -> None:
+        """Valor de cada tributo = (vBC - vRedBC) x alíquota (a efetiva, com `gRed`) - vDif - vDevTrib, com R$ 0,01 de
+        tolerância (observação 1 de cada regra). A soma `vIBS` é exata."""
+        reducao = getattr(g, "gRedBC", None)
+        for ente, grupo, aliquota, valor in regras.parcelas(g):
+            tributo = "CBS" if ente == "CBS" else "IBS"
+            menos = getattr(reducao, f"vRedBC{tributo}_cents", None) or 0
+            efetiva = grupo.gRed.pAliqEfet_ppm if grupo.gRed is not None else aliquota
+            devido = regras.valor_da_conta(g.vBC_cents - menos, efetiva)
+            devido -= grupo.gDif.vDif_cents if grupo.gDif is not None else 0
+            devido -= grupo.gDevTrib.vDevTrib_cents if grupo.gDevTrib is not None else 0
+            if abs(valor - devido) > 1:
+                nome = "gCBS" if ente == "CBS" else f"gIBS{ente}"
+                self._regra(
+                    f"gIBSCBS/{nome}/v{nome[1:]}",
+                    CONTA_DO_ENTE[ente],
+                    esperado=devido,
+                    recebido=valor,
+                    codigo=CodigoErro.TRIBUTO_INCONSISTENTE,
+                )
+        soma = g.gIBSUF.vIBSUF_cents + g.gIBSMun.vIBSMun_cents
+        if g.vIBS_cents != soma and self._ibscbs.gCredPresOper is None:
+            self._regra(
+                "gIBSCBS/vIBS",
+                ("UB54a-10", "1150"),
+                esperado=soma,
+                recebido=g.vIBS_cents,
+                codigo=CodigoErro.TRIBUTO_INCONSISTENTE,
+            )
 
     def _area_incentivada(self, base_cents: int, alc: Any) -> None:
         ctx = self._ctx

@@ -75,7 +75,7 @@ class ContextoRtc:
     data_emissao: date
     #: `homologacao`, `producao` ou `simulacao` (como o pedido v2).
     ambiente: str
-    #: `vNFTot` informado no total.
+    #: `vNFTot` no XML (o zero informado sem nenhum `vItem` não vira tag, e a nota segue sem ele).
     vnftot_informado: bool
 
 

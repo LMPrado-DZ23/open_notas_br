@@ -99,13 +99,13 @@ def test_planilha_alterada_sem_a_aba_ou_divergente_da_pagina_aborta() -> None:
 
 
 def _g(uf: int = 1000, mun: int = 0, cbs: int = 9000, **extra: Any) -> dict[str, Any]:
-    """`gIBSCBS` sobre R$ 100,00; os valores não entram nestas regras."""
+    """`gIBSCBS` sobre R$ 100,00, com o valor da alíquota (100 ppm = R$ 0,01)."""
     return {
         "vBC_cents": 10000,
-        "gIBSUF": {"pIBSUF_ppm": uf, "vIBSUF_cents": 0},
-        "gIBSMun": {"pIBSMun_ppm": mun, "vIBSMun_cents": 0},
-        "vIBS_cents": 0,
-        "gCBS": {"pCBS_ppm": cbs, "vCBS_cents": 0},
+        "gIBSUF": {"pIBSUF_ppm": uf, "vIBSUF_cents": uf // 100},
+        "gIBSMun": {"pIBSMun_ppm": mun, "vIBSMun_cents": mun // 100},
+        "vIBS_cents": uf // 100 + mun // 100,
+        "gCBS": {"pCBS_ppm": cbs, "vCBS_cents": cbs // 100},
         **extra,
     }
 
@@ -213,7 +213,7 @@ EM_2027 = {"emissao": DIA_2027}
         pytest.param(_item("200002", _com(_g(), **_red(1000000))), {}, id="aliquota-zero"),
         pytest.param(_item(VENDA), {"fin_nfe": "4"}, id="devolucao-sem-gibscbs"),
         pytest.param(_item(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
-        pytest.param(_item(VENDA, _g(uf=500, mun=500)), EM_2027, id="ibs-de-2027"),
+        pytest.param(_item(VENDA, _g(uf=500, mun=500, cbs=104000)), EM_2027, id="aliquotas-2027"),
         pytest.param(_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, id="homolog"),
         pytest.param(
             _item(VENDA, _g(uf=7, mun=7, cbs=7)), {"emissao": date(2029, 1, 2)}, id="2029"
@@ -276,7 +276,8 @@ CBS = "UB56-10/UB56-20/1037"
         (_item("550001", _g(gTribRegular=REGULAR)), {}, ["UB18-10/1026", CBS]),
         (_item("550001", _g(uf=0, cbs=1, gTribRegular=REGULAR)), EM_2027, [CBS]),
         (_item(VENDA, _g(uf=500, mun=500)), {}, ["UB18-10/1026", "UB37-10/1036"]),
-        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036"]),
+        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036", CBS]),
+        (_item(VENDA, _g(uf=500, mun=500)), EM_2027, [CBS]),
         (_item(VENDA, _g(cbs=8800)), {}, [CBS]),
         # a UB56-10 (CBS de 2026) não excetua a devolução, ao contrário da UB56-20
         (_item(VENDA, _g(cbs=0)), {"fin_nfe": "4"}, [CBS]),
@@ -336,6 +337,14 @@ def test_cbs_zero_de_2026_em_area_incentivada(ncm, emit, dest, aceita) -> None:
     """UB56-10, exceção 3: NCM fora da lista **e** emitente e destinatário na mesma ZFM ou ALC."""
     achadas = _nfe(_item(VENDA, _g(cbs=0)), ncm=ncm, cmun_emit=emit, cmun_dest=dest)
     assert achadas == ([] if aceita else [CBS])
+
+
+def test_cbs_zero_de_2027_em_area_incentivada_pede_o_galczfmcbs() -> None:
+    """A UB56-20 (CBS de 2027 em diante) não repete a exceção da área: zero, só com o `gALCZFMCBS` (exceção 3)."""
+    area = {"ncm": "39241000", "cmun_emit": MANAUS, "cmun_dest": MANAUS}
+    assert _nfe(_item(VENDA, _g(uf=500, mun=500, cbs=0)), **area, **EM_2027) == [CBS]
+    sem_destinatario = {**area, "cmun_dest": None, "modelo": "65"}
+    assert _nfe(_item(VENDA, _g(uf=500, mun=500, cbs=0)), **sem_destinatario, **EM_2027) == [CBS]
 
 
 def _alc(cbs: int = 0, **extra: Any) -> dict[str, Any]:
@@ -483,7 +492,7 @@ def test_credito_presumido_da_operacao(classe, oper, usado, ctx, esperadas) -> N
 def test_declaracao_de_pagamento_pela_etapa(dia, homologacao, codigo, declara, esperadas) -> None:
     tributos = OS_DOIS if codigo == "04" else ("CBS",)
     oper = _oper(codigo, *tributos, **({"xDecPag": "x"} if declara else {}))
-    item = _item(REGIME_AUTOMOTIVO, _g(uf=500, mun=500), gCredPresOper=oper)
+    item = _item(REGIME_AUTOMOTIVO, _g(uf=500, mun=500, cbs=104000), gCredPresOper=oper)
     assert _nfe(item, emissao=dia, homologacao=homologacao) == esperadas
 
 
@@ -603,6 +612,12 @@ def test_gerador_confere_o_item_com_reforma_antes_do_xml() -> None:
     em_2027.dh_emissao = datetime(2027, 1, 4, 12, 0)
     with pytest.raises(ReformaInvalida, match="UB18-10"):
         gerar_nfe(em_2027)
+
+
+def test_gerador_escreve_o_regime_do_simples_depois_do_crt() -> None:
+    n = _nota()
+    n = replace(n, emitente=replace(n.emitente, crt="1", tp_regime_ibscbs="1"))
+    assert b"<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>" in gerar_nfe(n)
 
 
 def test_gerador_confere_a_nfce_sem_destinatario_pelo_modelo_65() -> None:

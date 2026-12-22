@@ -1779,3 +1779,38 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## ADR-024 — NF-e e NFC-e de 2027: `vItem` com IBS e CBS, Simples Nacional e CBS de 10,4% (2026-12-22)
+
+Status: aceita. Código: `app/nfe/vigencias.py`, `app/nfe/totais.py`, `app/contrato_v2/pedido.py`,
+`app/contrato_v2/avisos.py`, `app/rtc/nfe.py`, `app/rtc/simples_nfe.py`, `app/tributario/reforma.py`. Testes:
+`tests/test_nfe_nfce_2027.py` (um por caso, ONB-R27-01 a 07, 11, 13, 14 e 16). Fontes: NT 2025.002-RTC v1.61, NT
+2026.005 v1.01, NT 2026.008 v1.02, Resolução do Senado 61/2026 e PL 010i v1.03.
+
+### Contexto
+
+A nota do regime regular emitida em 2027 com o total certo era recusada (o motor não somava IBS e CBS no `vItem`, e pedia
+troco do que faltava), e a errada era aceita. O PIS e a COFINS, que deixam de existir em 2027, continuavam exigidos na
+NF-e. `tpRegimeIBSCBS` e `cAtivSN` eram campos desconhecidos.
+
+### Decisão
+
+1. **Uma tabela de vigência** (`app.nfe.vigencias`), pela data de emissão em Brasília. Nada muda na nota de 2026.
+2. `vItem` soma `vIBS`, `vCBS`, `vIS` e os monofásicos desde 01/01/2027, exceto na importação, que deixa de ser conferida.
+   Com `vItem` ou `vNFTot` errado, a recusa é a do total: o pagamento não é comparado com um total já recusado.
+3. PIS e COFINS dispensados na NF-e de 2027: ausentes são aceitos, informados também.
+4. `emitente.tpRegimeIBSCBS` e `itens[].cAtivSN` são opcionais. O valor vedado para o CRT é recusado em qualquer data.
+5. Grupos do `IBSCBS` pela tabela do item 2.3 da NT 2026.005, só para o que ela **veda** e só na nota normal de 2027: a
+   NT não traz número de rejeição, e a recusa cita o item. A devolução espelha a original (2.4) e não é conferida.
+6. Valor do IBS e da CBS com R$ 0,01 de tolerância (UB35-10, UB54-10, UB67-10). As somas continuam exatas.
+7. CBS de 2027: 10,4% (10,5% da resolução menos 0,1 ponto, LC 214/2025, art. 347), conferida **só** na NF-e e na NFC-e.
+   `aliquota_cbs(2027)` continua recusando: os outros documentos não mudam nesta decisão.
+8. Total zero informado sem grupo nos itens é igual a ausente. O XML leva o total calculado.
+9. A resposta do `POST` ganha `avisos`: o que a norma pede e ainda não é recusado. É função do pedido, sem guardar nada.
+
+### Consequências
+
+- Contrato `/v2`: só acréscimos. A nota de 2027 que antes passava com CBS de 0,9% ou de 9% passa a ser recusada (1037).
+- O motor não calcula a alíquota efetiva do `gTribSN`: a NT 2026.005 não publica o algoritmo por item.
+- Não confirmado: se a SEFAZ aplica a UB16-10 até 22/03/2027 (a NT 2026.008 a remove; o motor não a tem).
+- A YA03-10 (865) na NF-e é "implementação futura" na NT; o motor já a conferia e continua conferindo.

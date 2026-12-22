@@ -48,6 +48,7 @@ from app.certificates import service as certificados
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta
+from app.contrato_v2.avisos import AvisoV2Out, avisos_do_pedido
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
@@ -168,6 +169,17 @@ class DocumentoV2Out(BaseModel):
     calculo: dict[str, Any]
     substitui_referencia: str | None = None
     sequencia_aviso: int
+
+
+class EmissaoV2Out(DocumentoV2Out):
+    """Resposta do `POST` da emissão: o documento e os avisos do pedido, que as consultas não repetem."""
+
+    avisos: list[AvisoV2Out] = Field(
+        default_factory=list,
+        description=(
+            "o que a norma pede e a nota não trouxe, sem ter sido recusada por isso; só na resposta da emissão"
+        ),
+    )
 
 
 class EventoV2In(BaseModel):
@@ -434,6 +446,10 @@ def _saida(
     )
 
 
+def _emitido(pedido: PedidoV2NumeradoIn, saida: DocumentoV2Out) -> EmissaoV2Out:
+    return EmissaoV2Out(**saida.model_dump(), avisos=avisos_do_pedido(pedido))
+
+
 async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
     """A1 ativo do tenant, aberto para assinar; quem chama confere o titular com o emitente."""
     registro = await certificados.ativo(db, tenant.id)
@@ -535,7 +551,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
 
 @router.post(
     "/{modelo}/documentos",
-    response_model=DocumentoV2Out,
+    response_model=EmissaoV2Out,
     status_code=HTTP_201,
     summary="Emite o documento: valida, monta, assina, valida no XSD e transmite",
     responses={
@@ -556,7 +572,7 @@ async def emitir_documento(
     settings: Settings = Depends(get_settings),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
     cota: EmissaoCota = Depends(nfe_emissao.obter_cota),
-) -> DocumentoV2Out:
+) -> EmissaoV2Out:
     cfg = _modelo_com_motor(modelo)
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
@@ -576,7 +592,7 @@ async def emitir_documento(
                 hash_recebido=hash_pedido,
             )
         response.status_code = HTTP_200
-        return _saida(existente, await _documento(db, existente), ja_existia=True)
+        return _emitido(pedido, _saida(existente, await _documento(db, existente), ja_existia=True))
 
     numeracao_v2.conferir_numero_explicito(pedido)
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
@@ -809,7 +825,7 @@ async def emitir_documento(
         await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
-    return _saida(registro, await _documento(db, registro))
+    return _emitido(pedido, _saida(registro, await _documento(db, registro)))
 
 
 # ---------------------------------------------------------------------------- consulta

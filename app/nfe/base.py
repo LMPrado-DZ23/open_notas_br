@@ -75,6 +75,8 @@ class Emitente:
     cpf: str | None = None
     #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
     inscricao_suframa: str | None = None
+    #: `tpRegimeIBSCBS` (C21a, NT 2026.005 v1.01): opção do Simples pelo regime regular do IBS e da CBS.
+    tp_regime_ibscbs: str | None = None
 
     @property
     def identificador_chave(self) -> str:
