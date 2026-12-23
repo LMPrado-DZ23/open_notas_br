@@ -348,7 +348,8 @@ def _valores(entrada: DpsInput) -> list[Regra]:
     percentual = ajuste.p_ajuste_issqn
     return [
         (
-            percentual is not None and not 0 < percentual <= 100,
+            # Acima de 100 a montagem já recusa (`_validar_ajuste_bc`): aqui fica a outra ponta da regra.
+            percentual is not None and percentual <= 0,
             "E0453",  # linha 471
             "pAjusteBCISSQN",
             "o percentual de ajuste da base do ISSQN tem de ser maior que 0 e no máximo 100",
