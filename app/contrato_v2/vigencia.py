@@ -1,9 +1,12 @@
-"""Vigência do leiaute por modelo, ambiente e data de emissão (ONB-013 item 5, ONB-090).
+"""Vigência do leiaute por modelo, ambiente e dia de transmissão (ONB-013 item 5, ONB-090).
 
-Na NF-e e na NFC-e, `dhEmi` sem leiaute vigente é `CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA` (`app.nfe.validacao.validar_xsd`).
+As datas são as de **implantação do schema no autorizador**, que é como as notas técnicas as publicam: vale o pacote que o
+serviço valida no dia em que recebe o documento, qualquer que seja o `dhEmi` (`docs/DECISOES.md`, 2026-12-23). Na NF-e e
+na NFC-e, dia de transmissão sem pacote instalado é `CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA`
+(`app.nfe.validacao.validar_xsd`).
 
-Só entra data que a fonte oficial em `sources/` publica; `tests/test_leiaute_vigencia.py` relê cada uma na página
-citada. Início sem data publicada fica `None`, com a pendência nomeada, e **não** serve para recusar documento.
+Só entra data que a fonte oficial em `sources/` publica; `tests/test_leiaute_vigencia.py` relê cada uma no trecho
+citado. Início sem data publicada fica `None`, com a pendência nomeada, e **não** serve para recusar documento.
 
 A tabela tem os pacotes que o motor valida. Pacote anterior ao primeiro não está instalado: data antes do início dele
 não tem leiaute aqui.
@@ -33,6 +36,9 @@ class Fonte:
     arquivo: str
     #: Documento e lugar da data, para quem lê a resposta.
     onde: str
+    #: O texto da fonte que traz a data, na coluna do ambiente; o teste o procura.
+    trecho: str
+    #: Página do PDF; `None` em página HTML.
     pagina: int | None = None
 
 
@@ -49,6 +55,9 @@ class Vigencia:
     def leiaute(self) -> dict[str, str]:
         return {"versao": self.versao, "pacote": self.pacote}
 
+
+#: Homologação e produção, nesta ordem, no cronograma das NTs do SVRS.
+_IMPLANTADA_E_14_DEZ: Final = "Implantada 14/12/2026"
 
 PorAmbiente = dict[AmbienteFiscal, tuple[Vigencia, ...]]
 
@@ -67,6 +76,8 @@ def _desde_14_dez(versao: str, pacote: str, fonte: Fonte, nota: str) -> PorAmbie
     }
 
 
+#: Teste e produção, nesta ordem.
+_LINHA_V1_60 = "Até 07/12/2026 14/12/2026"
 _NT_NFE = "sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf"
 #: Na NT, o schema da v1.60 entra em homologação "Até 07/12/2026" (a UF pode antecipar): vale o prazo final.
 _NFE: Final[PorAmbiente] = {
@@ -75,7 +86,7 @@ _NFE: Final[PorAmbiente] = {
             "4.00",
             "PL_010i",
             _14_DEZ_2026,
-            Fonte(_NT_NFE, "NT 2025.002-RTC v1.61, cronograma da v1.60, página 6", 6),
+            Fonte(_NT_NFE, "NT 2025.002-RTC v1.61, cronograma da v1.60, página 6", _LINHA_V1_60, 6),
         ),
     ),
     _HOMOLOGACAO: (
@@ -83,7 +94,12 @@ _NFE: Final[PorAmbiente] = {
             "4.00",
             "PL_010i",
             date(2026, 12, 7),
-            Fonte(_NT_NFE, "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6", 6),
+            Fonte(
+                _NT_NFE,
+                "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6",
+                _LINHA_V1_60,
+                6,
+            ),
         ),
     ),
 }
@@ -93,6 +109,7 @@ _CTE: Final = _desde_14_dez(
     Fonte(
         "sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf",
         "NT CT-e 2026.005 SN v1.01, cronograma, página 3",
+        _IMPLANTADA_E_14_DEZ,
         3,
     ),
     "NT CT-e 2026.005 SN v1.01",
@@ -103,6 +120,7 @@ _BPE: Final = _desde_14_dez(
     Fonte(
         f"{_INSUMOS}/bpe/notas-tecnicas/BPe-Nota-Tecnica-2026-005-SN-v1.01.pdf",
         "NT BP-e 2026.005 SN v1.01, cronograma, página 3",
+        _IMPLANTADA_E_14_DEZ,
         3,
     ),
     "NT BP-e 2026.005 SN v1.01",
@@ -115,6 +133,7 @@ _MDFE: Final = Vigencia("3.00", "PL_MDFe_300b NT 2025.001 1.04", None, pendencia
 _NT_DCE: Final = Fonte(
     f"{_INSUMOS}/dce/notas-tecnicas/NT2024.001-v1.40-Alterao-de-Leiaute-e-Correes.pdf",
     "NT DC-e 2024.001 v1.40, cronograma da v1.00, página 4",
+    "1.00 Alteração de Leiaute e Correções 30/10/2024 -",
     4,
 )
 _DCE_LEIAUTE: Final = ("1.00", "PL_DCe_v1.00a NT2024.001 v1.00")
@@ -129,8 +148,9 @@ _NFSE_1_02: Final = Vigencia(
     "esquemas XSD 1.02 da NFS-e nacional (NT 009)",
     INICIO_V2_PRODUCAO.date(),
     Fonte(
-        "sources/oficiais/adn-distribuicao-2026-12-13/apis-prod-restrita-e-producao.html",
-        "página de endereços das APIs da NFS-e, atualizada em 08/12/2026 (ADR 0017)",
+        "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html",
+        "cronograma oficial das releases da NT 009, Release 1, entrada em produção (ADR 0017)",
+        "Release Entrada em Produção Restrita Entrada em Produção Release 1 20/10/2026 Implantado 07/12/2026",
     ),
 )
 
@@ -159,6 +179,7 @@ TABELA: Final[dict[str, PorAmbiente]] = {
         Fonte(
             "sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf",
             "NT NFCom 2026.005 v1.01, cronograma, página 3",
+            _IMPLANTADA_E_14_DEZ,
             3,
         ),
         "NT NFCom 2026.005 v1.01",
@@ -169,6 +190,7 @@ TABELA: Final[dict[str, PorAmbiente]] = {
         Fonte(
             f"{_INSUMOS}/nfgas/notas-tecnicas/NT-2026.004-v1.02.pdf",
             "NT NFGas 2026.004 v1.02, cronograma, página 3",
+            _IMPLANTADA_E_14_DEZ,
             3,
         ),
         "NT NFGas 2026.004 v1.02",
@@ -179,6 +201,7 @@ TABELA: Final[dict[str, PorAmbiente]] = {
         Fonte(
             f"{_INSUMOS}/nf3e/notas-tecnicas/NT-2026.004-v1.02.pdf",
             "NT NF3e 2026.004 v1.02, cronograma, página 3",
+            _IMPLANTADA_E_14_DEZ,
             3,
         ),
         "NT NF3e 2026.004 v1.02",
@@ -189,6 +212,7 @@ TABELA: Final[dict[str, PorAmbiente]] = {
         Fonte(
             f"{_INSUMOS}/nfag/notas-tecnicas/NT-2026.004-v1.02.pdf",
             "NT NFAg 2026.004 v1.02, cronograma, página 3",
+            _IMPLANTADA_E_14_DEZ,
             3,
         ),
         "NT NFAg 2026.004 v1.02",
@@ -200,7 +224,7 @@ TABELA: Final[dict[str, PorAmbiente]] = {
 
 
 def vigente(modelo: str, ambiente: AmbienteFiscal, quando: date) -> Vigencia | None:
-    """O leiaute que o motor usa em documento do `modelo` emitido em `quando`; `None` se não há um vigente.
+    """O leiaute que o motor usa em documento do `modelo` transmitido em `quando`; `None` se não há um vigente.
 
     Na NFS-e quem decide é `versao_para_emissao`, a mesma regra da emissão: a instalação pode escolher o 1.01 em
     produção durante a transição (ADR 0017).

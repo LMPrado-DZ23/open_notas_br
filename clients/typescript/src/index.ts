@@ -618,7 +618,8 @@ export interface DocumentoV2 {
   prova: Record<string, string | null>;
   /** `cStat` e `xMotivo` literais da autoridade. */
   rejeicao: Record<string, unknown> | null;
-  leiaute: Record<string, string>;
+  /** `null` só na NFS-e, sem XML gravado ou com versão que o serviço não reconhece. */
+  leiaute: Record<string, string> | null;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
   sequencia_aviso: number;

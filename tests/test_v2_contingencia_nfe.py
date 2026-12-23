@@ -735,13 +735,36 @@ async def test_onb_104_epec_registrado_prende_a_venda_ao_tpemis_4_e_a_chave(
     normal = pedido(ambiente="homologacao", substitui_referencia=ref)
     recusada = await emitir(cliente, tenant_pronto, "nfe", normal)
     assert recusada.status_code == 409 and "EPEC registrado" in recusada.text
-    outro_mes = {"dhEmi": (datetime.now(UTC) + timedelta(days=31)).isoformat(timespec="seconds")}
+    outro_mes = {"dhEmi": "2026-02-02T08:00:00-03:00"}
     for troca in ({"serie": 2}, outro_mes):
         nova = corpo_em_contingencia("nfe", "4", substitui_referencia=ref, **troca)
         resposta = await emitir(cliente, tenant_pronto, "nfe", nova)
         assert resposta.status_code == 422, resposta.text
         assert "chave do EPEC" in resposta.text
     assert (await _linha(sessao_db)).chave == doc["chave"]
+
+
+@pytest.mark.parametrize(("modelo", "tp_emis"), [("nfe", "4"), ("nfe", "5"), ("nfce", "9")])
+async def test_onb_104_onb_013_nota_rejeitada_e_refeita_com_a_data_de_emissao_original(
+    cliente, tenant_pronto, sefaz, modelo, tp_emis
+) -> None:
+    """MOC 7.0, Anexo III, §2.3.2 (p. 20): mesma numeração e série, sem alterar a data de emissão. Esta é anterior à
+    implantação do leiaute instalado, que é o que o autorizador valida hoje."""
+    emissao = {"dhEmi": "2026-12-05T10:00:00-03:00"}
+    doc = await _em_contingencia(cliente, tenant_pronto, modelo, tp_emis, **emissao)
+    autoriza, sefaz.envio = sefaz.envio, recusa("610")
+    final = await rota(cliente, tenant_pronto, modelo, doc["referencia"], "/regularizar")
+    assert final.json()["estado"] == "rejeitado", final.text
+
+    refeita = await _em_contingencia(
+        cliente, tenant_pronto, modelo, tp_emis, substitui_referencia=doc["referencia"], **emissao
+    )
+    assert (refeita["numero"], refeita["serie"]) == (doc["numero"], doc["serie"])
+    sefaz.envio = autoriza
+    final = await rota(cliente, tenant_pronto, modelo, refeita["referencia"], "/regularizar")
+    assert final.json()["estado"] == "autorizado", final.text
+    xml = await rota(cliente, tenant_pronto, modelo, refeita["referencia"], "/xml")
+    assert b"<dhEmi>2026-12-05T10:00:00-03:00</dhEmi>" in xml.content
 
 
 async def test_onb_104_epec_com_destinatario_estrangeiro(cliente, tenant_pronto, sefaz) -> None:

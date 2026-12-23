@@ -94,7 +94,11 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
     prova: dict[str, str | None] = {**prova_vazia(), "nNFSe": None, "dhProc": None}
     if not xml_autorizado:
         return prova
-    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # Nota gravada que não se lê não prova nada: fica `situacao_incerta`, reconsultável.
+        return prova
     inf = next(raiz.iter("{*}infNFSe"), None)
     if inf is None:
         return prova

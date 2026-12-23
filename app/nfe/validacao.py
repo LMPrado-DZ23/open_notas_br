@@ -11,7 +11,6 @@ schema produz erro explícito — nunca "passou porque não achei".
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 from typing import Final
 
@@ -23,7 +22,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.erro_seguro import falha_do_xsd
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import hoje_em_brasilia
 from app.core.schemas import raiz_schemas
 
 # Limite defensivo para XML fiscal recebido de transporte/armazenamento. O limite é deliberadamente
@@ -99,29 +98,29 @@ def validar_xml(
 
 
 def _conferir_vigencia(raiz: etree._Element) -> None:
-    """O pacote instalado vale no `dhEmi` e no `tpAmb` da nota, ou `LEIAUTE_INDISPONIVEL_NA_DATA` (ONB-013, item 5).
+    """Há pacote instalado para o que o autorizador valida hoje no `tpAmb` da nota, ou `LEIAUTE_INDISPONIVEL_NA_DATA`.
 
-    A NF-e e a NFC-e têm a mesma vigência. `dhEmi` ou `tpAmb` ausente ou ilegível fica para o XSD, que os exige.
+    O dia é o da transmissão, em Brasília, e não o do `dhEmi`: a data da NT é a de implantação do schema no serviço, e a
+    nota de contingência rejeitada é refeita com a data de emissão original (MOC 7.0, Anexo III, §2.3.2). A NF-e e a NFC-e
+    têm a mesma vigência. `tpAmb` ausente ou ilegível fica para o XSD, que o exige.
     """
     try:
-        dh_emi = datetime.fromisoformat(raiz.findtext("{*}infNFe/{*}ide/{*}dhEmi") or "")
         ambiente = ambiente_fiscal(raiz.findtext("{*}infNFe/{*}ide/{*}tpAmb") or "")
     except ValueError:
         return
-    emissao = dh_emi.astimezone(FUSO_BRASILIA).date()
-    if vigencia.vigente("nfe", ambiente, emissao) is not None:
+    hoje = hoje_em_brasilia()
+    if vigencia.vigente("nfe", ambiente, hoje) is not None:
         return
     primeira = vigencia.TABELA["nfe"][ambiente][0]
     raise ErroDeCliente(
         CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA,
         detalhe=(
-            f"dhEmi em {emissao:%d/%m/%Y}: o leiaute {primeira.versao} {primeira.pacote} vale em {ambiente.value} a "
+            f"transmissão em {hoje:%d/%m/%Y}: o leiaute {primeira.versao} {primeira.pacote} vale em {ambiente.value} a "
             f"partir de {primeira.inicio:%d/%m/%Y}, e o anterior não está instalado"
         ),
         detalhes=[
             {
-                "tag": "dhEmi",
-                "recebido": dh_emi.isoformat(),
+                "data_transmissao": hoje.isoformat(),
                 "ambiente": ambiente.value,
                 "vigente_desde": str(primeira.inicio),
                 "fonte": primeira.fonte.onde if primeira.fonte else None,
@@ -131,9 +130,9 @@ def _conferir_vigencia(raiz: etree._Element) -> None:
 
 
 def validar_xsd(xml: bytes, *, schemas_dir: Path | None = None) -> None:
-    """Valida a NF-e assinada no XSD 4.00 vigente na data de emissão dela.
+    """Valida a NF-e assinada no XSD 4.00 vigente hoje no ambiente dela.
 
-    Levanta `ErroValidacaoNFe` com o erro do schema e `ErroDeCliente` quando não há leiaute vigente na data.
+    Levanta `ErroValidacaoNFe` com o erro do schema e `ErroDeCliente` quando não há leiaute instalado para hoje.
     """
     caminho = _caminho_schema("4.00", schemas_dir)
     if not caminho.exists():

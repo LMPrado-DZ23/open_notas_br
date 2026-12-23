@@ -29376,7 +29376,7 @@
           "contrato-v2"
         ],
         "summary": "O que cada modelo faz no contrato v2",
-        "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a\nhomologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data.",
+        "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso.",
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
           {
@@ -29393,10 +29393,10 @@
                   "type": "null"
                 }
               ],
-              "description": "data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
+              "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
               "title": "Data"
             },
-            "description": "data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+            "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
           },
           {
             "name": "X-API-Key",
@@ -51500,11 +51500,19 @@
             "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
           },
           "leiaute": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Leiaute"
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leiaute",
+            "description": "lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
           },
           "calculo": {
             "additionalProperties": true,

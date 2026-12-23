@@ -2448,7 +2448,7 @@ O que cada modelo faz no contrato v2
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `data` | query | não | string | data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090) |
+| `data` | query | não | string | data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090) |
 
 - `200`: Successful Response
 - `422`: Validation Error

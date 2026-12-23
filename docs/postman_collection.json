@@ -3633,7 +3633,7 @@
                 "capacidades"
               ]
             },
-            "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a\nhomologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data."
+            "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."
           }
         },
         {

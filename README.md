@@ -438,7 +438,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `IDEMPOTENCIA_CONFLITO` | 409 | contrato v2 (`/v2`): a mesma referência já existe com corpo diferente; nada foi alterado |
 | `NUMERO_EM_USO` | 409 | contrato v2 (`/v2`): o número explícito (regularização/migração) já tem documento na série ou está numa faixa inutilizada |
 | `MODELO_SEM_MOTOR` | 501 | contrato v2 (`/v2`): este modelo ainda não é emitido pelo contrato v2 |
-| `LEIAUTE_INDISPONIVEL_NA_DATA` | 422 | NF-e e NFC-e: o `dhEmi` é anterior ao primeiro dia do leiaute instalado no ambiente (PL 010i: 07/12/2026 em homologação e simulação, 14/12/2026 em produção); nada é numerado nem enviado, e `detalhes` traz `vigente_desde` e a fonte |
+| `LEIAUTE_INDISPONIVEL_NA_DATA` | 422 | NF-e e NFC-e: não há leiaute instalado para o dia da transmissão no ambiente (o `dhEmi` não conta); nada é numerado nem enviado, e `detalhes` traz `vigente_desde` e a fonte |
 | `REGRA_LEIAUTE` | 422 | contrato v2 (`/v2`): o pedido viola uma regra do leiaute que dá para conferir sem a autoridade; também nas rotas v1 de NF-e/NFC-e, CT-e, CT-e OS e MDF-e (geração e emissão) quando o XSD do documento ou do modal recusa o XML montado (nos eventos do CT-e OS, o XSD do evento), ou quando uma regra do MOC do MDF-e conferível localmente é violada (modal rodoviário, tipo de emitente × CT-e/NF-e, tipo de transportador, seguro, produto predominante, contratante e CIOT — MOC 3.00b Anexo I e NT 2024.001, 2025.001 e 2026.001) — `detalhes[].regra` diz qual; nada é gravado nem transmitido e o número reservado não é consumido |
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
@@ -696,7 +696,7 @@ por **homologação** (`ambiente: "homologacao"`).
   Restrita houve **uma** autorização real em 25/11/2026 (`docs/REFERENCIAS.md` §15); fora dela, o
   contrato está implementado e não homologado.
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
-  à NT 009 em 01/12/2026; desde 08/12/2026 emite o leiaute **1.02** nos endpoints v2
+  à NT 009 em 01/12/2026; desde 07/12/2026 emite o leiaute **1.02** nos endpoints v2
   (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` volta aos antigos enquanto o portal os mantiver).
   A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0017).
   A Release 4 (Simples Nacional, 24/12/2026) depende do XSD que ainda não foi publicado.

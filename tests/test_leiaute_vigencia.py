@@ -1,12 +1,14 @@
-"""Vigência do leiaute por data de emissão e ambiente (ONB-002, ONB-013 item 5 e ONB-090).
+"""Vigência do leiaute por dia de transmissão e ambiente (ONB-002, ONB-013 item 5 e ONB-090).
 
-- tabela: cada data está na página citada da fonte versionada, e o último pacote é o que o motor declara e valida;
+- tabela: cada data está no trecho citado da fonte versionada, e o último pacote é o que o motor declara e valida;
 - `/v2/capacidades?data=`: o leiaute de cada ambiente na data, com a fonte ou a pendência;
-- NF-e e NFC-e: `dhEmi` antes do pacote instalado é `LEIAUTE_INDISPONIVEL_NA_DATA`, sem número gasto nem envio.
+- NF-e e NFC-e: dia de transmissão sem pacote instalado é `LEIAUTE_INDISPONIVEL_NA_DATA`, sem número gasto nem envio; o
+  `dhEmi` antigo não é motivo de recusa (a nota de contingência refeita está em `tests/test_v2_contingencia_nfe.py`).
 """
 
 from __future__ import annotations
 
+import html
 import re
 from datetime import date
 from pathlib import Path
@@ -58,10 +60,11 @@ def test_onb_090_data_de_vigencia_esta_na_fonte_ou_e_pendencia(modelo, ambiente,
         return
     arquivo = RAIZ / linha.fonte.arquivo
     if linha.fonte.pagina is None:
-        texto = arquivo.read_text(encoding="utf-8")
+        texto = html.unescape(re.sub(r"<[^>]+>", " ", arquivo.read_text(encoding="utf-8")))
     else:
         texto = PdfReader(arquivo).pages[linha.fonte.pagina - 1].extract_text()
-    assert f"{linha.inicio:%d/%m/%Y}" in re.sub(r"\s", "", texto)
+    assert f"{linha.inicio:%d/%m/%Y}" in linha.fonte.trecho
+    assert linha.fonte.trecho in " ".join(texto.split())
 
 
 @pytest.mark.parametrize("modelo", [m for m in COM_MOTOR if m != "nfse-nacional"])
@@ -81,8 +84,8 @@ def test_onb_090_ultimo_pacote_da_tabela_e_o_que_o_motor_declara(modelo) -> None
         ("cte", PRODUCAO, date(2026, 12, 13), None),
         ("cte", HOMOLOGACAO, date(2020, 1, 1), "4.00"),
         ("dce", HOMOLOGACAO, date(2024, 10, 29), None),
-        ("nfse-nacional", PRODUCAO, date(2026, 12, 7), "1.01"),
-        ("nfse-nacional", PRODUCAO, date(2026, 12, 8), "1.02"),
+        ("nfse-nacional", PRODUCAO, date(2026, 12, 6), "1.01"),
+        ("nfse-nacional", PRODUCAO, date(2026, 12, 7), "1.02"),
         ("nfse-nacional", HOMOLOGACAO, date(2026, 12, 8), "1.01"),
         ("gtve", PRODUCAO, date(2026, 12, 14), None),
     ],
@@ -155,9 +158,10 @@ async def test_onb_090_capacidades_sem_data_valem_hoje_em_brasilia(
     assert nfe["leiaute_na_data"]["producao"]["vigente_desde"] == "2026-12-14"
 
 
-async def test_onb_090_data_ilegivel_nas_capacidades_e_422(cliente, tenant_pronto) -> None:
+@pytest.mark.parametrize("data", ["14/12/2026", "0", "2026-12-14T00:00:00", "2026-02-30", ""])
+async def test_onb_090_data_das_capacidades_e_so_aaaa_mm_dd(cliente, tenant_pronto, data) -> None:
     resposta = await cliente.get(
-        "/v2/capacidades?data=14/12/2026", headers=tenant_pronto["cabecalho"]
+        "/v2/capacidades", params={"data": data}, headers=tenant_pronto["cabecalho"]
     )
     assert resposta.status_code == 422, resposta.text
 
@@ -198,7 +202,7 @@ async def _emitir(cliente, tenant, corpo, modelo):
     )
 
 
-@pytest.mark.parametrize(
+MODALIDADES = pytest.mark.parametrize(
     ("modelo", "montar", "ambiente"),
     [
         ("nfe", pedido, "homologacao"),
@@ -206,11 +210,30 @@ async def _emitir(cliente, tenant, corpo, modelo):
         ("nfce", pedido_nfce, "simulacao"),
     ],
 )
-async def test_onb_013_dhemi_antes_do_leiaute_instalado_e_recusado_sem_gastar_numero(
-    cliente, tenant_pronto, enviados, sessao_db, modelo, montar, ambiente
+
+
+@MODALIDADES
+async def test_onb_013_dhemi_anterior_ao_leiaute_sai_no_pacote_do_dia_da_transmissao(
+    cliente, tenant_pronto, enviados, modelo, montar, ambiente
 ) -> None:
-    # 02h UTC do dia 7 ainda é dia 6 em Brasília.
-    corpo = montar(ambiente=ambiente, dhEmi="2026-12-07T02:00:00+00:00")
+    """A SEFAZ aceita NF-e com até 30 dias (MOC 7.0, Anexo I, rejeição 228) e a valida no schema implantado."""
+    corpo = montar(ambiente=ambiente, dhEmi="2026-12-05T10:00:00-03:00")
+    resposta = await _emitir(cliente, tenant_pronto, corpo, modelo)
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["estado"] == "autorizado"
+    xml = await cliente.get(
+        f"/v2/{modelo}/documentos/{corpo['referencia']}/xml", headers=tenant_pronto["cabecalho"]
+    )
+    assert b"<dhEmi>2026-12-05T10:00:00-03:00</dhEmi>" in xml.content
+    assert len(enviados) == (ambiente == "homologacao")
+
+
+@MODALIDADES
+async def test_onb_013_dia_de_transmissao_sem_leiaute_e_recusado_sem_gastar_numero(
+    cliente, tenant_pronto, enviados, sessao_db, monkeypatch, modelo, montar, ambiente
+) -> None:
+    monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2026, 12, 6))
+    corpo = montar(ambiente=ambiente)
     recusada = await _emitir(cliente, tenant_pronto, corpo, modelo)
 
     assert recusada.status_code == 422, recusada.text
@@ -218,8 +241,7 @@ async def test_onb_013_dhemi_antes_do_leiaute_instalado_e_recusado_sem_gastar_nu
     assert (erro["codigo"], erro["retryable"]) == ("LEIAUTE_INDISPONIVEL_NA_DATA", False)
     assert erro["detalhes"] == [
         {
-            "tag": "dhEmi",
-            "recebido": "2026-12-06T23:00:00-03:00",
+            "data_transmissao": "2026-12-06",
             "ambiente": "homologacao",
             "vigente_desde": "2026-12-07",
             "fonte": "NT 2025.002-RTC v1.61, cronograma da v1.60 (até), página 6",
@@ -228,34 +250,34 @@ async def test_onb_013_dhemi_antes_do_leiaute_instalado_e_recusado_sem_gastar_nu
     assert enviados == []
     assert await sessao_db.scalar(select(func.count()).select_from(DocumentoV2)) == 0
 
-    # A mesma referência, com data coberta, é aceita, e o número é o primeiro.
-    corpo["dhEmi"] = "2026-12-07T03:00:00+00:00"
+    # O mesmo pedido, no dia da implantação, é aceito, e o número é o primeiro.
+    monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2026, 12, 7))
     aceita = await _emitir(cliente, tenant_pronto, corpo, modelo)
     assert aceita.status_code == 201, aceita.text
     assert aceita.json()["numero"] == 1
 
 
-def _nota(dh_emi: str, tp_amb: str) -> bytes:
+def _nota(tp_amb: str) -> bytes:
     return (
-        f'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe><ide><dhEmi>{dh_emi}</dhEmi>'
-        f"<tpAmb>{tp_amb}</tpAmb></ide></infNFe></NFe>"
+        '<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe><ide>'
+        f"<dhEmi>2026-12-10T14:30:00-03:00</dhEmi><tpAmb>{tp_amb}</tpAmb></ide></infNFe></NFe>"
     ).encode()
 
 
-@pytest.mark.parametrize("dh_emi", ["2026-12-13T23:59:59-03:00", "2026-12-14T02:59:59+00:00"])
-def test_onb_013_em_producao_vale_a_data_de_producao_em_brasilia(dh_emi) -> None:
+def test_onb_013_em_producao_vale_a_implantacao_em_producao(monkeypatch) -> None:
+    monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2026, 12, 13))
     with pytest.raises(ErroDeCliente) as erro:
-        validacao.validar_xsd(_nota(dh_emi, "1"))
+        validacao.validar_xsd(_nota("1"))
     assert erro.value.codigo == "LEIAUTE_INDISPONIVEL_NA_DATA"
     assert "14/12/2026" in str(erro.value.detalhe) and "producao" in str(erro.value.detalhe)
-    # No dia da vigência o XML segue para o XSD, que recusa esta nota incompleta.
+    # No dia da implantação o XML segue para o XSD, que recusa esta nota incompleta, mesmo com `dhEmi` anterior.
+    monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2026, 12, 14))
     with pytest.raises(validacao.ErroValidacaoNFe):
-        validacao.validar_xsd(_nota("2026-12-13T23:00:00-04:00", "1"))
+        validacao.validar_xsd(_nota("1"))
 
 
-@pytest.mark.parametrize(
-    "xml", [_nota("ontem", "1"), _nota("2020-01-01T00:00:00-03:00", "9"), b"<NFe/>"]
-)
-def test_onb_013_sem_data_ou_ambiente_legivel_quem_recusa_e_o_xsd(xml) -> None:
+@pytest.mark.parametrize("xml", [_nota("9"), b"<NFe/>"])
+def test_onb_013_sem_ambiente_legivel_quem_recusa_e_o_xsd(monkeypatch, xml) -> None:
+    monkeypatch.setattr(validacao, "hoje_em_brasilia", lambda: date(2020, 1, 1))
     with pytest.raises(validacao.ErroValidacaoNFe):
         validacao.validar_xsd(xml)

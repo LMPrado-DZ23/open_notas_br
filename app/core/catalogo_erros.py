@@ -635,9 +635,9 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
-        titulo="Leiaute indisponível na data de emissão",
-        mensagem="não há leiaute vigente neste serviço para o `dhEmi` e o ambiente pedidos",
-        proxima_acao="use um `dhEmi` a partir de `vigente_desde`, em `detalhes`; GET /v2/capacidades?data= diz o leiaute de cada data",
+        titulo="Leiaute indisponível na data de transmissão",
+        mensagem="este serviço não tem instalado o leiaute que o autorizador valida hoje no ambiente pedido",
+        proxima_acao="transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia",
     ),
     CodigoErro.MODELO_SEM_MOTOR: Definicao(
         origem=OrigemErro.INTERNO,

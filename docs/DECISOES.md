@@ -2058,25 +2058,32 @@ adulteração, mesmo com a ordem errada.
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
 
-## 2026-12-23 — Vigência do leiaute por data de emissão (ONB-013, item 5, e ONB-090) e pacote do MDF-e (ONB-091)
+## 2026-12-23 — Vigência do leiaute por dia de transmissão (ONB-013, item 5, e ONB-090) e pacote do MDF-e (ONB-091)
 
 - **Tabela única** em `app/contrato_v2/vigencia.py`: modelo, ambiente, pacote e primeiro dia, com arquivo e página da fonte.
-  O teste relê cada data na página. Data que a fonte não dá não entra: a linha fica com `pendencia` e não recusa nada.
+  O teste relê cada data no trecho citado. Data que a fonte não dá não entra: a linha fica com `pendencia` e não recusa nada.
 - **Datas.** Produção em 14/12/2026 para o PL 010i (NT 2025.002-RTC v1.61, p. 6) e para CT-e, BP-e, NFCom, NF3e, NFAg e
   NFGás (cronograma da NT de cada pacote, p. 3). O PL 010i em homologação é "Até 07/12/2026", com variação por UF: vale o
   prazo final, único dia em que todas o têm. Na NF3e o "Jan/2027" do cronograma é da linha da v1.00; a v1.02 traz 14/12/2026.
 - **Pendências nomeadas.** Homologação dos modelos do SVRS ("Implantada", sem dia); MDF-e 1.04 (`procEmi` 4 do PAA: falta a
   NT MDF-e 2022.002 v1.02, publicada em 25/04/2026); DC-e em produção (a NT traz "-"); início da NFS-e 1.01.
-- **NF-e e NFC-e com `dhEmi` anterior ao pacote são recusadas**, com `422 LEIAUTE_INDISPONIVEL_NA_DATA`, em `validar_xsd`: só o
-  PL 010i está instalado. Antes o motor validava a data antiga no pacote novo. O dia é o de Brasília. Nada é numerado nem
-  enviado, e a mesma referência aceita outro `dhEmi`. Em produção isso alcança a emissão com data retroativa a antes de
-  14/12/2026. O 010h não resolveria: em produção as NTs dele (2026.005, 2026.006 e 2026.008) começaram no
-  mesmo dia do 010i. O 010f v1.04, anterior, está completo em `sources/`, mas as NTs que ele acompanha dão mais de um dia de
-  produção (2025.002 v1.50 e 2026.007 v1.11): instalá-lo fica como pendência, até alguém fixar o início dele.
-- **Documento recebido e consulta** não passam por essa conferência: ela é só da nota que o motor monta, inclusive a refeita na
-  regularização da contingência.
+- **Divergência entre o requisito e a fonte, para o dono ver.** A ONB-013, item 5, lida ao pé da letra, pede o XSD vigente na data
+  do `dhEmi`. As fontes dizem outra coisa:
+  - o cronograma da NT 2025.002-RTC v1.61 (p. 4 a 7) dá a data de **implantação do schema** em cada ambiente, sem ligá-la ao
+    `dhEmi`: o serviço valida o que recebe no schema que está no ar;
+  - o MOC 7.0, Anexo I (p. 75, rejeição 228) aceita NF-e normal com até 30 dias de emitida, ou outro limite da SEFAZ;
+  - o MOC 7.0, Anexo III, §2.3.2 (p. 20) manda refazer a NF-e de contingência rejeitada com a mesma numeração e série, sem alterar a
+    data de emissão. Para a NFC-e, o Anexo IV (p. 11) fala só em manter numeração e série.
+- **Leitura adotada** (coordenador): o pacote é o do **dia da transmissão**, em Brasília. `LEIAUTE_INDISPONIVEL_NA_DATA` (422, em
+  `validar_xsd`) fica para o dia sem pacote instalado; nada é numerado nem enviado. O motivo é não prender nota legítima: pelo
+  `dhEmi`, a nota de contingência anterior ao pacote não podia ser refeita, e o EPEC sem a nota bloqueia o emitente. O que o PL 010i
+  recusa e o 010h aceitava é só `gTransfCred` sem `competApur` (ADR-020), e a SEFAZ também o recusa hoje.
+- **O que segue pelo `dhEmi`**: as regras de validação com vigência própria (`app/contrato_v2/regras_rtc.py`, ADR-020, item 3).
+- **Nota off-line** é conferida no XSD do dia em que é gerada e transmitida como foi assinada.
 - **`GET /v2/capacidades?data=`** ganha `data` e, por modelo, `leiaute_na_data` com os dois ambientes (`null` sem vigente).
   Não há parâmetro de ambiente: a resposta traz os dois. `leiaute` continua sendo o pacote instalado.
-- **NFS-e no `/v2`**: o `leiaute` do documento sai do atributo `versao` do XML (nota ou DPS enviada). Dizia 1.02 sempre,
-  inclusive em homologação, que emite 1.01.
+- **NFS-e no `/v2`**: o `leiaute` do documento sai do atributo `versao` do XML (nota ou, sem ela, DPS enviada). Dizia 1.02 sempre,
+  inclusive em homologação, que emite 1.01. Sem XML, ilegível ou de versão desconhecida é `null`: não se declara o que não se leu.
+- **NFS-e 1.02 em produção começa em 07/12/2026**, pelo cronograma oficial das releases da NT 009. O motor usava 08/12/2026, que é
+  só o "Atualizado em" da página de endereços.
 - **XSD de CT-e e MDF-e** passam a ser os bytes do ZIP, sem troca de fim de linha, e o MDF-e sobe para o pacote 1.04.

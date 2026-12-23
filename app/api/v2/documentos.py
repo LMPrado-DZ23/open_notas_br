@@ -35,11 +35,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -573,6 +573,13 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
     return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
+def _so_o_dia(valor: Any) -> Any:
+    """Só AAAA-MM-DD: sem isto o Pydantic lê número (`0`) como instante e aceita data com hora."""
+    if isinstance(valor, str) and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", valor):
+        raise ValueError("use AAAA-MM-DD")
+    return valor
+
+
 def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any] | None]:
     """O leiaute de cada ambiente em `quando` (ONB-090), com a fonte da data ou a pendência; `None` sem vigente."""
     saida: dict[str, dict[str, Any] | None] = {}
@@ -593,14 +600,18 @@ def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any]
 
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
 async def capacidades(
-    data: date | None = Query(
-        default=None,
-        description="data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
-    ),
+    data: Annotated[
+        date | None,
+        BeforeValidator(_so_o_dia),
+        Query(
+            description="data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+        ),
+    ] = None,
     tenant: Tenant = Depends(tenant_atual),
 ) -> dict[str, Any]:
-    """`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a
-    homologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data."""
+    """`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,
+    qualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no
+    ambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."""
     quando = data or hoje_em_brasilia()
     return {
         "contrato": 2,

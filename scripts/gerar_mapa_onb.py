@@ -64,7 +64,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
         ATENDIDO,
         "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não",
     ),
-    "013": (ATENDIDO, "NF-e e NFC-e"),
+    "013": (
+        ATENDIDO,
+        "NF-e e NFC-e; o XSD é o do dia da transmissão, e não o do `dhEmi` (DECISOES, 2026-12-23)",
+    ),
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
@@ -104,7 +107,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "090": (
         PARCIAL,
-        "só NF-e e NFC-e recusam `dhEmi` sem leiaute vigente; início sem data em `sources/`: MDF-e 1.04, NFS-e 1.01, "
+        "só NF-e e NFC-e recusam a transmissão em dia sem leiaute instalado; início sem data em `sources/`: MDF-e 1.04, NFS-e 1.01, "
         "DC-e em produção e os pacotes de 2026 do SVRS em homologação (`app/contrato_v2/vigencia.py`)",
     ),
     "091": (ATENDIDO, ""),

@@ -989,25 +989,37 @@ async def test_capacidades_da_nfse(cliente, pronto) -> None:
     assert modelos["nfse-municipal"]["motor_v1"] is True
 
 
-async def test_onb_090_leiaute_da_resposta_e_o_do_documento(cliente, pronto, sefin) -> None:
-    """Homologação emite 1.01 (ADR 0017): a resposta diz a versão do XML, na emissão, na leitura e na nota já gravada."""
+@pytest.mark.parametrize(
+    ("troca", "esperado"),
+    [
+        (('versao="1.01"', 'versao="1.02"'), "1.02"),
+        (('versao="1.01"', 'versao="1.03"'), None),
+        (("<", ""), None),
+    ],
+)
+async def test_onb_090_leiaute_da_resposta_e_o_do_documento(
+    cliente, pronto, sefin, troca, esperado
+) -> None:
+    """Homologação emite 1.01 (ADR 0017): a resposta diz a versão do XML; a que o motor não reconhece não é declarada."""
     doc = await autorizada(cliente, pronto)
     assert doc["leiaute"] == {"versao": "1.01", "pacote": "esquemas XSD 1.01 da NFS-e nacional"}
 
     async with obter_sessionmaker()() as sessao:
         documento = await sessao.scalar(select(FiscalDocument))
         assert 'versao="1.01"' in documento.xml_autorizado
-        documento.xml_autorizado = documento.xml_autorizado.replace(
-            'versao="1.01"', 'versao="1.02"'
-        )
+        documento.xml_autorizado = documento.xml_autorizado.replace(*troca)
         await sessao.commit()
-    lido = (await ler(cliente, pronto, doc["referencia"])).json()
-    assert lido["leiaute"]["versao"] == "1.02"
+    lido = await ler(cliente, pronto, doc["referencia"])
+    assert lido.status_code == 200, lido.text
+    assert esperado or lido.json()["estado"] == "situacao_incerta"
+    assert (lido.json()["leiaute"] or {}).get("versao") == esperado
 
 
-@pytest.mark.parametrize(("gravado", "versao"), [("dps", "1.02"), ("ilegivel", "1.01")])
+@pytest.mark.parametrize(
+    ("troca", "esperado"), [(('versao="1.01"', 'versao="1.02"'), "1.02"), (("<", ""), None)]
+)
 async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
-    cliente, pronto, sefin, gravado, versao
+    cliente, pronto, sefin, troca, esperado
 ) -> None:
     sefin.erro, sefin.processa = _ambiguo(), False
     corpo = pedido()
@@ -1019,16 +1031,13 @@ async def test_onb_090_sem_nota_o_leiaute_e_o_da_dps_enviada(
         envio = await sessao.scalar(
             select(InvoiceEvent).where(InvoiceEvent.xml_evento.is_not(None))
         )
-        envio.xml_evento = (
-            envio.xml_evento.replace('versao="1.01"', 'versao="1.02"') if gravado == "dps" else "<"
-        )
+        envio.xml_evento = envio.xml_evento.replace(*troca)
         await sessao.commit()
-    assert (await ler(cliente, pronto, corpo["referencia"])).json()["leiaute"]["versao"] == versao
+    lido = (await ler(cliente, pronto, corpo["referencia"])).json()
+    assert (lido["leiaute"] or {}).get("versao") == esperado
 
 
-async def test_onb_090_sem_xml_nenhum_o_leiaute_e_o_que_a_emissao_escolhe(
-    cliente, pronto, sefin
-) -> None:
+async def test_onb_090_sem_xml_nenhum_o_leiaute_nao_e_declarado(cliente, pronto, sefin) -> None:
     corpo = pedido()
     await emitir(cliente, pronto, corpo)
     async with obter_sessionmaker()() as sessao:
@@ -1036,4 +1045,4 @@ async def test_onb_090_sem_xml_nenhum_o_leiaute_e_o_que_a_emissao_escolhe(
         await sessao.commit()
     lido = await ler(cliente, pronto, corpo["referencia"])
     assert lido.status_code == 200, lido.text
-    assert lido.json()["leiaute"]["versao"] == "1.01"
+    assert lido.json()["leiaute"] is None
