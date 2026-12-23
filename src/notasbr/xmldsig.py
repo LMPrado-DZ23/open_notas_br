@@ -49,7 +49,7 @@ def algoritmo_fora_do_leiaute(assinatura: Any) -> str | None:
     return None
 
 
-def instante_do_documento(recebimento: str | None, emissao: str | None) -> datetime | None:
+def instante_do_documento(recebimento: str | None, emissao: str | None = None) -> datetime | None:
     """Quando o certificado tinha de estar vigente: o recebimento pelo autorizador ou, sem protocolo, a emissão.
 
     Certificado A1 vale um ano e o documento é guardado por mais tempo: comparar com hoje recusaria nota autêntica.

@@ -172,10 +172,8 @@ def verificar_nfeproc(
                 digest_algorithms=frozenset({DigestAlgorithm.SHA1}),
                 # A `Signature` conferida acima, filha direta de `NFe`; nenhuma outra.
                 location="./",
-                verification_time=instante_do_documento(
-                    inf_prot.findtext(f"{{{NS_NFE}}}dhRecbto"),
-                    inf.findtext(f"{{{NS_NFE}}}ide/{{{NS_NFE}}}dhEmi"),
-                ),
+                # Obrigatório no XSD do protocolo.
+                verification_time=instante_do_documento(inf_prot.findtext(f"{{{NS_NFE}}}dhRecbto")),
             ),
         )
     except InvalidCertificate as exc:

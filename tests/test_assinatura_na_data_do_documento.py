@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import copy
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
+import signxml
 from app.certificates.cofre import CertificadoA1
 from app.core import xmldsig_sha1
 from app.db.models.invoice import FiscalDocument
@@ -26,7 +28,7 @@ from tests.construir import cte, nfe
 from tests.icp_sintetica import PADRAO
 from tests.nfe_comum import NS
 from tests.test_nfe_consulta import TransporteResposta
-from tests.test_seguranca_xml_hostil import _procnfe_assinado
+from tests.test_seguranca_xml_hostil import _procnfe_assinado, _SchemaAceito
 
 DSIG = "{http://www.w3.org/2000/09/xmldsig#}"
 RECEBIDO = "2026-12-02T10:00:01-03:00"
@@ -82,13 +84,16 @@ class TestAuditoria:
             assert severidade is Severidade.ERRO, nome
             assert mensagem.startswith("certificado fora da validade na data do documento"), nome
 
-    def test_recebimento_vale_mais_que_a_emissao(self) -> None:
+    @pytest.mark.parametrize("modelo", ["nfe", "cte"])
+    def test_recebimento_vale_mais_que_a_emissao(self, modelo: str) -> None:
         """A1 renovado entre a emissão e o envio: quem autorizou conferiu o certificado no recebimento."""
-        documento = nfe(dh_emi="2025-01-10T10:30:00-03:00")
-        material = certificado(
-            datetime(2025, 1, 14, tzinfo=UTC), datetime.now(UTC) + timedelta(days=9)
-        )
-        assert assin_004(assinado(documento, material))[0] is Severidade.INFO
+        gerar, corpo = {"nfe": (nfe, "NFe"), "cte": (cte, "CTe")}[modelo]
+        raiz = etree.fromstring(gerar())
+        recebido = datetime.fromisoformat(raiz.findtext(".//{*}dhRecbto"))
+        raiz.find(".//{*}dhEmi").text = (recebido - timedelta(days=5)).isoformat()
+        material = certificado(recebido - timedelta(days=1), datetime.now(UTC) + timedelta(days=9))
+        xml = assinado(etree.tostring(raiz), material, corpo)
+        assert assin_004(xml)[0] is Severidade.INFO
 
     def test_adulterado_continua_sendo_assinatura_que_nao_confere(self) -> None:
         xml = assinado(nfe(), em_volta_de("2025-01-15T10:30:00-03:00")["vencido_hoje"])
@@ -112,6 +117,17 @@ class TestAuditoria:
         severidade, mensagem = assin_004(etree.tostring(raiz))
         assert severidade is Severidade.ERRO
         assert mensagem == "a assinatura confere, mas não cobre o corpo do documento"
+
+    def test_corpo_sem_id_nunca_e_o_assinado(self, monkeypatch) -> None:
+        """Assinado sem `Id` (referência por `ID` ou ao documento todo) e corpo sem `Id` não são o mesmo elemento."""
+        xml = assinado(nfe(), em_volta_de("2025-01-15T10:30:00-03:00")["vencido_hoje"])
+        raiz = etree.fromstring(xml)
+        del raiz.find(f".//{{{NS}}}infNFe").attrib["Id"]
+        resultado = SimpleNamespace(
+            signature_xml=raiz.find(f".//{DSIG}Signature"), signed_xml=etree.Element("outro")
+        )
+        monkeypatch.setattr(signxml.XMLVerifier, "verify", lambda *_a, **_k: resultado)
+        assert assin_004(etree.tostring(raiz))[0] is Severidade.ERRO
 
     def test_c14n_exclusiva_que_o_xsd_nao_permite(self, monkeypatch) -> None:
         exclusiva = "http://www.w3.org/2001/10/xml-exc-c14n#"
@@ -137,6 +153,26 @@ class TestReconciliacao:
             with pytest.raises(NfeProcInvalido) as erro:
                 verificar_nfeproc(proc, chave_esperada=chave, tp_amb_esperado="2")
             assert erro.value.motivo == "certificado", nome
+
+    def test_so_vale_a_signature_filha_de_nfe(self, monkeypatch) -> None:
+        """Uma nota legítima do mesmo emitente, escondida na forjada, não empresta a assinatura dela."""
+        # XSD fora do caminho, como na bateria de XSW: ele já recusaria `Signature` dentro de `infNFe`.
+        monkeypatch.setitem(
+            verificar_nfeproc.__globals__, "_schema_proc", lambda _caminho: _SchemaAceito()
+        )
+        proc, chave = _procnfe_assinado(em_volta_de(RECEBIDO)["vencido_hoje"], recebido=RECEBIDO)
+        raiz = etree.fromstring(proc)
+        inf, assinatura = raiz.find(f".//{{{NS}}}infNFe"), raiz.find(f".//{DSIG}Signature")
+        legitima = [copy.deepcopy(inf), copy.deepcopy(assinatura)]
+        forjada = chave[:-1] + ("0" if chave[-1] != "0" else "1")
+        inf.set("Id", f"NFe{forjada}")
+        inf.extend(legitima)
+        assinatura.find(f".//{DSIG}Reference").set("URI", f"#NFe{forjada}")
+        raiz.find(f".//{{{NS}}}infProt/{{{NS}}}chNFe").text = forjada
+
+        with pytest.raises(NfeProcInvalido) as erro:
+            verificar_nfeproc(etree.tostring(raiz), chave_esperada=forjada, tp_amb_esperado="2")
+        assert erro.value.motivo in {"assinatura", "estrutura"}
 
     async def test_nota_autorizada_e_gravada_mesmo_com_o_a1_ja_vencido(
         self, sessao_db, tenant_id
