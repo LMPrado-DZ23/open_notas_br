@@ -839,6 +839,49 @@ async def test_onb_122_queda_sem_resposta_fica_incerta_e_a_reconsulta_fecha_a_tr
     assert len(dps_enviadas(sefin)) == 2
 
 
+async def test_onb_122_substituicao_que_nao_chegou_se_repete_pela_substituicao(
+    cliente, normal, sefin, monkeypatch
+) -> None:
+    """A SEFIN não recebeu a substituta: a resposta manda repetir a substituição, e a nota comum no lugar dela é recusada.
+
+    Uma nota comum com `substitui_referencia` deixaria a original autorizada: duas notas do mesmo serviço.
+    """
+    antiga = corpo()
+    await emitir(cliente, normal, antiga)
+    ref, perdida = antiga["referencia"], substituta()
+
+    def fora_do_ar(_dps: bytes) -> RespostaEmissao:
+        raise ErroSefin(TipoErroFiscal.INDISPONIVEL, "fora do ar antes do envio")
+
+    monkeypatch.setattr(sefin, "emitir", fora_do_ar)
+    caiu = await substituir(cliente, normal, ref, perdida)
+    assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_INACESSIVEL", caiu.text
+    assert f"repita POST {BASE}/{ref}/substituicao com nova referência" in caiu.text
+    assert "substitui_referencia" not in caiu.json()["detail"]
+    assert (await ler(cliente, normal, perdida["referencia"])).json()["estado"] == "erro_envio"
+
+    monkeypatch.undo()
+    monkeypatch.setattr("app.api.v2.nfse.SefinMockAdapter", lambda *_a, **_k: sefin)
+    monkeypatch.setattr("app.api.v1.emissoes.SefinMockAdapter", lambda *_a, **_k: sefin)
+    monkeypatch.setattr(
+        "app.api.v1.emissoes_substituicao.SefinMockAdapter", lambda *_a, **_k: sefin
+    )
+    comum = corpo(substitui_referencia=perdida["referencia"])
+    recusada = await emitir(cliente, normal, comum)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert "era uma substituição" in recusada.text
+    assert len(dps_enviadas(sefin)) == 1
+
+    repetida = await substituir(cliente, normal, ref, substituta())
+    assert repetida.status_code == 201, repetida.text
+    assert repetida.json()["substituicao"]["situacao"] == "substituida"
+    assert (await ler(cliente, normal, ref)).json()["estado"] == "cancelado"
+    async with obter_sessionmaker()() as sessao:
+        estados = sorted((await sessao.scalars(select(DocumentoV2.estado))).all())
+    assert estados == ["autorizado", "cancelado", "erro_envio"]
+
+
 async def test_onb_122_troca_sem_prova_e_confirmada_pela_reconsulta(
     cliente, normal, sefin, monkeypatch
 ) -> None:

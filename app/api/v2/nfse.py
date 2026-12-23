@@ -105,6 +105,7 @@ from app.nfse.leiaute import versao_para_emissao
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
+BASE = "/v2/nfse-nacional/documentos"
 
 MODELO = ModeloV2.NFSE_NACIONAL
 CONFIG = MODELOS[MODELO]
@@ -504,7 +505,17 @@ async def _conferir_anterior(db: AsyncSession, tenant: Tenant, substitui: str) -
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
         )
-    estado = await _estado(db, anterior, *await _fatura(db, anterior))
+    fatura, documento = await _fatura(db, anterior)
+    if fatura is not None and (fatura.payload or {}).get("substitui_invoice_id") is not None:
+        # A nota comum emitida no lugar de uma substituição deixaria a original autorizada: duas notas do mesmo serviço.
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=(
+                f"a referência {substitui} era uma substituição: repita POST {BASE}/{{original}}/substituicao com "
+                "nova referência"
+            ),
+        )
+    estado = await _estado(db, anterior, fatura, documento)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -619,9 +630,17 @@ def _conteudo(pedido: ConteudoNfseV2In) -> ConteudoNfseV2In:
 
 
 async def _enviar(
-    db: AsyncSession, tenant: Tenant, referencia: str, acao: str, envio: Awaitable[object]
+    db: AsyncSession,
+    tenant: Tenant,
+    referencia: str,
+    acao: str,
+    envio: Awaitable[object],
+    repetir: str = "emita com nova referência e `substitui_referencia`",
 ) -> DocumentoNfseV2Out:
-    """Espera o envio pelo serviço da v1 e responde pelo que ficou gravado do `DocumentoV2` desta referência."""
+    """Espera o envio pelo serviço da v1 e responde pelo que ficou gravado do `DocumentoV2` desta referência.
+
+    `repetir` é o que o cliente faz quando a SEFIN não recebeu a DPS.
+    """
     falha: Exception | None = None
     recusa: dict[str, Any] | None = None
     try:
@@ -673,7 +692,7 @@ async def _enviar(
     if falha is not None and registro.estado == "erro_envio":
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="a SEFIN não recebeu a DPS; emita com nova referência e `substitui_referencia`",
+            detalhe=f"a SEFIN não recebeu a DPS; {repetir}",
             pode_ter_sido_processada=False,
             referencia=referencia,
         ) from falha
@@ -765,6 +784,7 @@ async def substituir_nfse_v2(
             settings=_settings(settings, ambiente),
             transporte_municipal=emissoes.obter_transporte_municipal(tenant, db),
         ),
+        repetir=f"repita POST {BASE}/{referencia}/substituicao com nova referência",
     )
 
 
