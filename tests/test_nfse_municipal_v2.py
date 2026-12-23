@@ -863,6 +863,9 @@ async def test_onb_132_substitui_com_o_vinculo_nas_duas_pontas(
     assert conflito.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
     outra = await emitir(cliente, prestador, substituta(), rota)
     assert outra.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    # O mesmo corpo para outra nota é outro pedido, nunca a substituta da primeira.
+    alheia = await emitir(cliente, prestador, pedido, f"{BASE}/{pedido['referencia']}/substituicao")
+    assert alheia.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
     assert transporte.operacoes() == ["GerarNfse", "SubstituirNfse"]
 
 
@@ -1037,6 +1040,14 @@ async def test_onb_132_lote_recusado_inteiro_sem_enviar(
     sem = await emitir(cliente, prestador, lote(), LOTES)
     assert sem.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
     assert transporte.operacoes() == ["GerarNfse"] and await contar(Invoice) == 1
+
+
+async def test_cada_rps_do_lote_conta_na_cota(cliente, prestador, transporte, app_teste) -> None:
+    cota = EmissaoCota.padrao(limite=2)
+    app_teste.dependency_overrides[nfe_emissao.obter_cota] = lambda: cota
+    cheio = await emitir(cliente, prestador, lote(corpo(), corpo(), corpo()), LOTES)
+    assert cheio.json()["codigo"] == "COTA_EXCEDIDA"
+    assert transporte.envios == [] and await contar(DocumentoV2) == 0
 
 
 async def test_onb_072_lote_com_a1_que_nao_abre(cliente, prestador, transporte) -> None:

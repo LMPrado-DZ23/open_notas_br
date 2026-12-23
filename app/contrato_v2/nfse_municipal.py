@@ -164,9 +164,7 @@ def _folhas(valor: Any, caminho: str = "") -> Iterator[str]:
 
 def recusas(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
     """`(campo, motivo)` de tudo o que o RPS ABRASF 2.04 não leva."""
-    dados = pedido.model_dump(
-        include={"emitente", "documento"}, exclude_none=True, exclude_unset=True
-    )
+    dados = pedido.model_dump(include={"emitente", "documento"}, exclude_none=True)
     documento = pedido.documento
     achadas = [
         (campo, "o RPS ABRASF 2.04 não tem este campo, ou a tradução dele não tem fonte")
