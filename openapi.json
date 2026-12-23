@@ -31256,7 +31256,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
+        "summary": "XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
         "operationId": "xml_recebido_v2_recebidos__chave__xml_get",
         "parameters": [
           {
@@ -31614,6 +31614,466 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+        "operationId": "pedir_evento_v2_recebidos__chave__eventos_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoRecebidoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoRecebidoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, prazo vencido ou estado que não permite"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte o evento antes de repetir"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+        "operationId": "listar_eventos_v2_recebidos__chave__eventos_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoDoRecebidoOut"
+                  },
+                  "title": "Response Listar Eventos V2 Recebidos  Chave  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_recebidos__chave__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoRecebidoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256",
+        "operationId": "xml_evento_v2_recebidos__chave__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio em mais de um ambiente",
+              "title": "Ambiente"
+            },
+            "description": "obrigatório só se a chave veio em mais de um ambiente"
+          },
+          {
+            "name": "interessado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                  "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)",
+              "title": "Interessado"
+            },
+            "description": "obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "o evento assinado e o registro",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Não há esse evento registrado com prova"
           },
           "422": {
             "description": "Validation Error",
@@ -57144,6 +57604,45 @@
         ],
         "title": "EventoDCeOut"
       },
+      "EventoDoRecebidoOut": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento",
+            "description": "`tpEvento` do leiaute"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta"
+            ],
+            "title": "Estado"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "tipo_evento",
+          "sequencia",
+          "estado",
+          "prova_evento"
+        ],
+        "title": "EventoDoRecebidoOut",
+        "description": "Evento que o tenant registrou, ou tentou registrar, sobre o documento recebido."
+      },
       "EventoEspecialMit": {
         "properties": {
           "IdEvento": {
@@ -58128,6 +58627,97 @@
           "registrado"
         ],
         "title": "EventoRecebidoOut"
+      },
+      "EventoRecebidoV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo",
+            "description": "`desacordo` ou `cancelamento_desacordo`"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotencia"
+          },
+          "dados": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dados",
+            "description": "desacordo: `observacao` (15 a 255 caracteres); cancelamento_desacordo: `protocolo_desacordo`, o protocolo do desacordo registrado"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoRecebidoV2In"
+      },
+      "EventoRecebidoV2Out": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "title": "Idempotencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta",
+              "nao_registrado"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia",
+          "estado",
+          "prova_evento"
+        ],
+        "title": "EventoRecebidoV2Out"
       },
       "EventoRegistradoOut": {
         "properties": {
@@ -75540,7 +76130,7 @@
               "210240"
             ],
             "title": "Tipo",
-            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa)"
           },
           "justificativa": {
             "anyOf": [
@@ -75553,7 +76143,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória em 210220 e 210240"
+            "description": "obrigatória em 210240, opcional em 210220"
           },
           "ambiente": {
             "type": "string",
@@ -75657,7 +76247,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras"
+            "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento e proibida nas outras"
           }
         },
         "additionalProperties": false,
@@ -75724,11 +76314,24 @@
           "registrada_em": {
             "type": "string",
             "format": "date-time",
-            "title": "Registrada Em"
+            "title": "Registrada Em",
+            "description": "`dhRegEvento` da autoridade, quando há prova"
           },
           "ja_estava_registrada": {
             "type": "boolean",
             "title": "Ja Estava Registrada"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "situacao_incerta"
+            ],
+            "title": "Estado",
+            "description": "situacao_incerta: o autorizador respondeu 573 (já há evento nesta sequência) sem o protocolo dele; repetir o pedido envia a sequência seguinte"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
           },
           "documento": {
             "$ref": "#/components/schemas/RecebidoOut"
@@ -75746,6 +76349,8 @@
           "protocolo",
           "registrada_em",
           "ja_estava_registrada",
+          "estado",
+          "prova_evento",
           "documento"
         ],
         "title": "ManifestacaoRecebidoOut"
@@ -85174,6 +85779,101 @@
         "type": "object",
         "title": "ProvaEventoOut"
       },
+      "ProvaEventoRecebidoOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhRegEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhregevento"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tpAmb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpamb"
+          }
+        },
+        "type": "object",
+        "title": "ProvaEventoRecebidoOut",
+        "description": "Prova do registro do evento (ONB-031), do `retEvento` da autoridade. Sem prova, todos os campos são nulos."
+      },
       "ProvaEventoTransporteOut": {
         "properties": {
           "cStat": {
@@ -86199,7 +86899,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -86235,7 +86935,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e, do CT-e Simplificado e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [
@@ -86368,7 +87068,7 @@
               "completo"
             ],
             "title": "Tipo",
-            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
+            "description": "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc)"
           },
           "situacao": {
             "type": "string",
@@ -86404,7 +87104,7 @@
               }
             ],
             "title": "Valor Cents",
-            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e e do CT-e OS"
+            "description": "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total da prestação) do CT-e, do CT-e Simplificado e do CT-e OS"
           },
           "protocolo": {
             "anyOf": [

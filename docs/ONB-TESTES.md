@@ -3,8 +3,8 @@
 > Gerado por `python -m scripts.gerar_mapa_onb`. Não editar à mão: o `--check` reprova id atendido sem teste,
 > citação de id inexistente e esta página desatualizada.
 
-81 requisitos: 27 atendidos, 33 parciais, 18 faltando, 2 em construção e 1 externos.
-44 ids citados por algum teste.
+81 requisitos: 29 atendidos, 33 parciais, 16 faltando, 2 em construção e 1 externos.
+47 ids citados por algum teste.
 
 ## Mapa
 
@@ -68,11 +68,11 @@
 | ONB-133 | falta | — | — |
 | ONB-140 | atendido | `tests/test_contrato_v2_tags_rotas.py::test_onb_140_150_160_170_combinacoes_do_leiaute_passam_pelas_regras_e_pelo_xsd` | corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00; o RNTRC vem no pedido (ONB-073) |
 | ONB-141 | parcial | — | só no `/v1` |
-| ONB-142 | falta | `tests/test_contrato_v2_tags_rotas.py::test_onb_142_offline_do_corpo_do_contrato_pelas_tags_tpemis_dhcont_xjust`<br>`tests/test_contrato_v2_transportes.py::test_onb_142_eventos_da_prestacao_do_cte` | comprovante de entrega 110180/181 e multimodal 110160 |
-| ONB-143 | parcial | — | só no `/v1` |
+| ONB-142 | parcial | `tests/test_contrato_v2_tags_rotas.py::test_onb_142_offline_do_corpo_do_contrato_pelas_tags_tpemis_dhcont_xjust`<br>`tests/test_contrato_v2_transportes.py::test_onb_142_eventos_da_prestacao_do_cte`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_ausente_na_consulta_vira_nao_registrado_e_a_mesma_idempotencia_vai_de_novo`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_capacidades_declaram_os_eventos_de_quem_recebe`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_desacordo_do_cte_simplificado_recebido`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_duas_reconsultas_ao_mesmo_tempo_gravam_um_desfecho_so`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_duplicidade_da_propria_tentativa_nao_e_prova`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_isolamento_e_mais_de_um_interessado`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_onb_151_desacordo_e_cancelamento_com_prova_xml_e_lista`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_queda_fica_incerta_e_a_reconsulta_acha_a_prova_sem_reenviar`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_reconsulta_com_resposta_de_outra_chave_nao_decide`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_recusa_do_autorizador_e_do_pedido`<br>`tests/test_onb_desacordo_pela_rota.py::test_onb_142_recusas_locais_nao_enviam_nem_gravam` | eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; falta provar na rota do `/v2` o multimodal 110160 e a SVC. O EPEC 110113 deixou de existir (NT CT-e 2026.004 v1.02 §6) |
+| ONB-143 | atendido | `tests/test_recebidos_cte_rotas.py::test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna` | CT-e, CT-e Simplificado e CT-e OS |
 | ONB-144 | falta | — | — |
 | ONB-150 | parcial | `tests/test_contrato_v2_tags_rotas.py::test_onb_150_icms_de_partilha_no_cteos_vai_ao_xml_na_ordem_do_xsd`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_fora_da_prestacao_interestadual_a_nao_contribuinte_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_sem_inicio_e_fim_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_pgtovinc_e_capacidade_indisponivel` | corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3 |
-| ONB-151 | falta | — | GTV 110170 |
+| ONB-151 | parcial | `tests/test_onb_desacordo_pela_rota.py::test_onb_142_onb_151_desacordo_e_cancelamento_com_prova_xml_e_lista` | desacordo do tomador em `/v2/recebidos`; falta provar na rota do `/v2` a GTV 110170 |
 | ONB-160 | parcial | `tests/test_contrato_v2_tags.py::test_onb_160_ibscbstot_informado_e_conferido_campo_a_campo`<br>`tests/test_contrato_v2_tags.py::test_onb_160_totais_do_simplificado_sao_a_soma_das_entregas` | corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`) |
 | ONB-170 | atendido | `tests/test_contrato_v2_tags.py::test_onb_170_cuf_do_mdfe_e_conferida_com_o_emitente`<br>`tests/test_contrato_v2_tags.py::test_onb_170_totais_do_mdfe_contam_os_documentos`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_carregamento_posterior_e_capacidade_indisponivel`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_corpo_obsoleto_sem_unidade_continua_em_quilo`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_uf_do_emitente_que_nao_existe_e_422`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_da_carga_vem_do_pedido`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_fora_do_xsd_ou_ausente_e_422` | corpo em tags, unidade da carga no pedido; `indCarregaPosterior` é 409, fora da lista do requisito |
 | ONB-171 | parcial | `tests/test_contrato_v2_transportes.py::test_onb_171_encerramento_incerto_provado_pela_consulta` | falta o 110116 |
@@ -88,8 +88,8 @@
 | ONB-210 | atendido | `tests/test_onb_requisitos_pela_rota.py::test_onb_210_modelos_futuros_aparecem_em_capacidades_e_nenhuma_rota_finge_funcionar` | só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm |
 | ONB-220 | parcial | — | `modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao` |
 | ONB-221 | atendido | `tests/test_onb_recebidos_pela_rota.py::test_onb_221_com_documentos_ainda_por_buscar_nao_ha_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_consumo_indevido_656_barra_os_dois_modos_ate_passar_a_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_sem_documento_a_proxima_consulta_espera_uma_hora_sem_tocar_o_an` | NF-e |
-| ONB-222 | parcial | `tests/test_onb_recebidos_pela_rota.py::test_onb_222_nao_realizada_exige_justificativa_de_15_a_255` | o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro |
-| ONB-223 | parcial | — | sem a NFS-e tomada pelo ADN |
+| ONB-222 | atendido | `tests/test_onb_manifestacao_pela_rota.py::test_onb_222_136_e_registro_e_573_nao_e_prova`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_ciencia_repetida_depois_da_conclusiva_nao_muda_a_que_vale`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_confirma_desconhece_confirma_e_a_terceira_do_mesmo_tipo_e_recusada`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_desconhecimento_com_e_sem_justificativa`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_duas_iguais_ao_mesmo_tempo_gastam_uma_sequencia_so`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_prova_do_evento_e_xml_por_rota`<br>`tests/test_onb_manifestacao_pela_rota.py::test_onb_222_queda_entre_o_aceite_e_a_linha_e_reparada_na_repeticao`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_222_nao_realizada_exige_justificativa_de_15_a_255` | NF-e; o limite é de 2 eventos de cada tipo (Ajuste SINIEF 07/05, 15-C, §2º), e não 2 no total como diz o requisito |
+| ONB-223 | parcial | `tests/test_recebidos_cte_rotas.py::test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna` | CT-e, CT-e Simplificado e CT-e OS; a NFS-e tomada pelo ADN espera a D31 (corpo de `GET /contribuintes/DFe/{NSU}`) |
 | ONB-224 | atendido | `tests/test_onb_recebidos_pela_rota.py::test_onb_224_xml_completo_so_depois_da_ciencia_e_com_o_hash_do_proprio_corpo` | NF-e |
 
 ## Não atendidos
@@ -132,11 +132,10 @@
 - ONB-132 (falta)
 - ONB-133 (falta)
 - ONB-141 (parcial): só no `/v1`
-- ONB-142 (falta): comprovante de entrega 110180/181 e multimodal 110160
-- ONB-143 (parcial): só no `/v1`
+- ONB-142 (parcial): eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; falta provar na rota do `/v2` o multimodal 110160 e a SVC. O EPEC 110113 deixou de existir (NT CT-e 2026.004 v1.02 §6)
 - ONB-144 (falta)
 - ONB-150 (parcial): corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3
-- ONB-151 (falta): GTV 110170
+- ONB-151 (parcial): desacordo do tomador em `/v2/recebidos`; falta provar na rota do `/v2` a GTV 110170
 - ONB-160 (parcial): corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)
 - ONB-171 (parcial): falta o 110116
 - ONB-172 (parcial): só no `/v1`
@@ -146,5 +145,4 @@
 - ONB-190 (parcial): NFCom não integrada
 - ONB-200 (em_construcao): NFAg
 - ONB-220 (parcial): `modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao`
-- ONB-222 (parcial): o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro
-- ONB-223 (parcial): sem a NFS-e tomada pelo ADN
+- ONB-223 (parcial): CT-e, CT-e Simplificado e CT-e OS; a NFS-e tomada pelo ADN espera a D31 (corpo de `GET /contribuintes/DFe/{NSU}`)

@@ -1399,7 +1399,7 @@ O **próprio XSD oficial** documenta o mapeamento em `leiauteConfRecebto_v1.00.x
 |---|---|---|
 | **210200** | `Confirmacao da Operacao` | não |
 | **210210** | `Ciencia da Operacao` | não |
-| **210220** | `Desconhecimento da Operacao` | sim |
+| **210220** | `Desconhecimento da Operacao` | opcional (`minOccurs="0"`) |
 | **210240** | `Operacao nao Realizada` | sim |
 
 **Ciência da Operação é 210210**, e não 210200 como boa parte das referências de terceiro repete. Trocar os dois

@@ -123,14 +123,21 @@ ESTADOS: dict[str, tuple[str, str]] = {
         "corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00; o RNTRC vem no pedido (ONB-073)",
     ),
     "141": (PARCIAL, "só no `/v1`"),
-    "142": (FALTA, "comprovante de entrega 110180/181 e multimodal 110160"),
-    "143": (PARCIAL, "só no `/v1`"),
+    "142": (
+        PARCIAL,
+        "eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; falta provar na rota do `/v2` o multimodal "
+        "110160 e a SVC. O EPEC 110113 deixou de existir (NT CT-e 2026.004 v1.02 §6)",
+    ),
+    "143": (ATENDIDO, "CT-e, CT-e Simplificado e CT-e OS"),
     "144": (FALTA, ""),
     "150": (
         PARCIAL,
         "corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3",
     ),
-    "151": (FALTA, "GTV 110170"),
+    "151": (
+        PARCIAL,
+        "desacordo do tomador em `/v2/recebidos`; falta provar na rota do `/v2` a GTV 110170",
+    ),
     "160": (PARCIAL, "corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)"),
     "170": (
         ATENDIDO,
@@ -153,10 +160,13 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "221": (ATENDIDO, "NF-e"),
     "222": (
-        PARCIAL,
-        "o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro",
+        ATENDIDO,
+        "NF-e; o limite é de 2 eventos de cada tipo (Ajuste SINIEF 07/05, 15-C, §2º), e não 2 no total como diz o requisito",
     ),
-    "223": (PARCIAL, "sem a NFS-e tomada pelo ADN"),
+    "223": (
+        PARCIAL,
+        "CT-e, CT-e Simplificado e CT-e OS; a NFS-e tomada pelo ADN espera a D31 (corpo de `GET /contribuintes/DFe/{NSU}`)",
+    ),
     "224": (ATENDIDO, "NF-e"),
 }
 
