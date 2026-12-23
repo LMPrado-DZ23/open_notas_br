@@ -68,6 +68,7 @@ from app.api.v2.documentos import (
     verificar_cota,
     xml_servido,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
@@ -783,6 +784,16 @@ async def pedir_evento(
             circuito=_circuito_evento(registro),
             ao_registrar_intencao=ligar,
         )
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        for objeto in (tenant, registro, item, documento):
+            await db.refresh(objeto)
+        if primeira:
+            await desfazer_pedido(db, item, anterior)
+        await _fechado(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
+        raise
     except CircuitoAberto as exc:
         if primeira:
             await desfazer_pedido(db, item, anterior)

@@ -60,6 +60,7 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     fechar_cancelamento,
+    nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
@@ -71,6 +72,7 @@ from app.bpe.consulta import CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
 from app.bpe.variante import COMUM, TA, TM, Variante
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
@@ -847,6 +849,17 @@ def montar_router(
                     url=url,
                     ao_registrar_intencao=ligar,
                 )
+        except (ErroCertificado, ErroDeCliente) as exc:
+            if not nada_saiu(exc):
+                raise
+            # O A1 não abriu a conexão mTLS, ou o serviço recusou antes da rede (sem certificado ativo, por exemplo):
+            # nada saiu, como no circuito aberto.
+            await _retomar_evento(db, tenant, registro, item)
+            if primeira:
+                await desfazer_pedido(db, item, anterior)
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
+            await db.commit()
+            raise
         except CircuitoAberto as exc:
             await _retomar_evento(db, tenant, registro, item)
             if primeira:

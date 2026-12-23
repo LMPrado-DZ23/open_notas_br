@@ -76,6 +76,7 @@ from app.api.v2.documentos import (
     registro_obrigatorio,
     rotas_de_contingencia,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contingencia.regras import AUTORIZADOR_NORMAL
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
@@ -1083,6 +1084,12 @@ async def _pedir_evento(
         )
     except evento_cte.ErroLeiauteEventoCTe as exc:
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        await db.rollback()
+        if enviado:
+            await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        raise
     except ErroDeCliente as exc:
         await db.rollback()
         if enviado:
@@ -1142,10 +1149,7 @@ async def _falha_do_evento(
     ):
         # SOAP Fault (não recebido), circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este
         # pedido não foi registrado, e a mesma `idempotencia` pode ir de novo.
-        evento = await evento_gravado(db, registro_id, pedido.idempotencia)
-        if evento is not None and evento.estado == "situacao_incerta":
-            await desfazer_pedido(db, evento, anterior)
-            await _acompanhar(db, tenant, registro_id)
+        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
         return falha
     await _acompanhar(db, tenant, registro_id)
     if falha.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1156,6 +1160,20 @@ async def _falha_do_evento(
         pode_ter_sido_processada=True,
         referencia=referencia,
     )
+
+
+async def _pedido_nao_saiu(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro_id: uuid.UUID,
+    pedido: EventoTransporteV2In,
+    anterior: PedidoAnterior | None,
+) -> None:
+    """O pedido não chegou ao autorizador: volta ao que era antes desta requisição (ou some, se ela o criou)."""
+    evento = await evento_gravado(db, registro_id, pedido.idempotencia)
+    if evento is not None and evento.estado == "situacao_incerta":
+        await desfazer_pedido(db, evento, anterior)
+        await _acompanhar(db, tenant, registro_id)
 
 
 async def _acompanhar(db: AsyncSession, tenant: Tenant, registro_id: uuid.UUID) -> None:

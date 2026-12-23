@@ -1993,8 +1993,15 @@ migration 0077 aplica a regra aos pedidos que já estavam sem desfecho.
 
 **Pedido de evento repetido.** O pedido que a consulta provou não registrado (`nao_registrado`) pode ir de novo, e passa pela
 mesma conferência do primeiro: com o documento já cancelado por outro caminho, é 409 e nada sai. Se a repetição não chega a
-sair (circuito aberto, SOAP Fault, recusa local), o pedido volta ao que era, com a ligação ao evento anterior; só some o
-pedido criado na própria requisição.
+sair (circuito aberto, A1 que não abre a conexão mTLS, recusa local), o pedido volta ao que era, com a ligação ao evento
+anterior; só some o pedido criado na própria requisição. Recusa local é a que o serviço faz antes da rede: sem certificado
+ativo, trava de produção, estado, leiaute ou texto diferente do pedido sem desfecho (`RECUSAS_ANTES_DA_REDE`); em nenhum
+modelo ela deixa o documento `cancelamento_pendente`. O SOAP Fault na repetição volta a `nao_registrado` na NF-e, na NF3e
+e no transporte; na NFCom, NFAg, NFGás, BP-e e DC-e grava `rejeitado`, como no primeiro pedido.
+
+Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
+antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
+texto do primeiro.
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
 gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em

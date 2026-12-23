@@ -55,6 +55,7 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
@@ -62,6 +63,7 @@ from app.api.v2.documentos import (
     verificar_cota,
     xml_servido,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
@@ -941,6 +943,18 @@ async def pedir_evento(
                 )
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
             duplicado = desfecho.duplicado
+    except (ErroCertificado, ErroDeCliente) as exc:
+        if not nada_saiu(exc):
+            raise
+        # O A1 não abriu a conexão mTLS, ou o serviço recusou antes da rede (sem certificado ativo, por exemplo): nada
+        # saiu, como no circuito aberto. O serviço pode ter desfeito a transação, e o rollback expira os objetos.
+        for objeto in (tenant, registro, item, documento):
+            await db.refresh(objeto)
+        if primeira:
+            await desfazer_pedido(db, item, anterior)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
+        raise
     except CircuitoAberto as exc:
         if primeira:
             # Nada saiu nesta nem em outra tentativa: o documento segue como estava.

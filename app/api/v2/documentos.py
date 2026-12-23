@@ -40,13 +40,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Header, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
+from app.certificates.cofre import ErroCertificado
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras, svc
 from app.contingencia import servico as contingencia
@@ -495,7 +496,55 @@ async def decidir_cancelamentos(
                 )
         elif ausente and datetime.now(UTC) - pedido.created_at >= EVENTO_ATIVO_MAXIMO:
             pedido.estado = "nao_registrado"
+            # A intenção que o serviço gravou antes da rede (sem `cstat`) não chegou lá: sai, como na reconsulta do
+            # evento da NF-e. Ficando, prendia o próximo cancelamento ao texto deste (409 "outra justificativa").
+            intencao = await db.scalar(
+                select(NfeEvento)
+                .where(
+                    NfeEvento.fiscal_document_id == documento.id,
+                    NfeEvento.tipo_evento == CODIGO_CANCELAMENTO,
+                    NfeEvento.cstat.is_(None),
+                    NfeEvento.proc_evento.is_(None),
+                    or_(
+                        NfeEvento.reservado_ate.is_(None),
+                        NfeEvento.reservado_ate < datetime.now(UTC),
+                    ),
+                )
+                .with_for_update()
+            )
+            if intencao is not None:
+                for ligado in await db.scalars(
+                    select(EventoV2).where(EventoV2.nfe_evento_id == intencao.id)
+                ):
+                    ligado.nfe_evento_id = None
+                await db.flush()
+                await db.delete(intencao)
     await refletir_cancelamento(db, registro)
+
+
+#: Recusas que o serviço do evento faz antes de qualquer envio: certificado, trava de produção, estado do documento,
+#: leiaute, CNPJ que o leiaute não aceita e texto diferente do pedido sem desfecho. Nada saiu na tentativa.
+RECUSAS_ANTES_DA_REDE = frozenset(
+    {
+        CodigoErro.CERTIFICADO_AUSENTE,
+        CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+        CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+        CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+        CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+        CodigoErro.IDEMPOTENCIA_CONFLITO,
+        CodigoErro.REGRA_LEIAUTE,
+        CodigoErro.CAPACIDADE_INDISPONIVEL,
+        CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+    }
+)
+
+
+def nada_saiu(exc: BaseException) -> bool:
+    """A falha do envio do evento garante que nada chegou ao autorizador nesta tentativa: o A1 não abriu a conexão
+    mTLS (`ErroCertificado`) ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Como o circuito aberto."""
+    if isinstance(exc, ErroCertificado):
+        return True
+    return isinstance(exc, ErroDeCliente) and exc.codigo in RECUSAS_ANTES_DA_REDE
 
 
 @dataclass(frozen=True, slots=True)
@@ -2111,6 +2160,12 @@ async def pedir_evento(
             detalhe=str(exc),
             detalhes=[{"regra": "leiaute do evento", "recebido": str(exc)[:500]}],
         ) from exc
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        await desfazer_pedido(db, evento, anterior)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
+        raise
     except CircuitoAberto as exc:
         # Nada saiu: a mesma `idempotencia` pode ser repetida depois.
         await desfazer_pedido(db, evento, anterior)

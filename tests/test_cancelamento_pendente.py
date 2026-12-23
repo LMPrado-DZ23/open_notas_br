@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from app.api.v2.documentos import decidir_cancelamentos
 from app.bpe.simulador import SefazSimuladaBPe
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.core import resiliencia
@@ -23,7 +24,7 @@ from app.core.circuit import CircuitoAberto
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.session import obter_sessionmaker
 from app.dce.simulador import SefazSimuladaDCe
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
@@ -245,6 +246,86 @@ async def test_onb_040_circuito_aberto_nao_deixa_pedido_nem_pendencia(
     assert await documento.estado() == "autorizado"
     assert (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json() == []
     assert (await documento.pedir()).json()["estado"] == "registrado"
+
+
+async def _a1_nao_abre() -> None:
+    raise ErroCertificado("o A1 não abriu a conexão mTLS")
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_a1_que_nao_abre_o_mtls_nao_deixa_pedido_nem_pendencia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """`ErroCertificado` no envio: nada saiu, como no circuito aberto."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.durante = _a1_nao_abre
+    barrado = await documento.pedir()
+    assert barrado.status_code == 422, barrado.text
+    rede.durante = None
+    assert await documento.estado() == "autorizado"
+    assert (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json() == []
+    assert (await documento.pedir()).json()["estado"] == "registrado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_a1_que_nao_abre_o_mtls_na_repeticao_guarda_o_pedido_que_ja_existia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    antes = _campos(await _nao_registrado(documento, rede, sessao_db))
+    rede.durante = _a1_nao_abre
+    barrado = await documento.pedir()
+    assert barrado.status_code == 422, barrado.text
+    depois = _campos(await _evento(sessao_db))
+    assert depois[1] == "nao_registrado" and (depois[0], depois[3:]) == (antes[0], antes[3:])
+    assert await documento.estado() == "autorizado"
+    rede.durante = None
+    assert (await documento.pedir()).json()["estado"] == "registrado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_sem_certificado_ativo_o_cancelamento_nao_deixa_pendencia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Recusa local antes da rede (o serviço não acha o A1): nada saiu, em todo modelo. Na repetição de um pedido
+    que a consulta provou não registrado, ele volta a `nao_registrado`."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+    await sessao_db.commit()
+    barrado = await documento.pedir()
+    assert (barrado.status_code, barrado.json()["codigo"]) == (422, "CERTIFICADO_AUSENTE")
+    assert await documento.estado() == "autorizado"
+    assert (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json() == []
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_sem_certificado_ativo_a_repeticao_volta_a_nao_registrado(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    antes = _campos(await _nao_registrado(documento, rede, sessao_db))
+    await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+    await sessao_db.commit()
+    barrado = await documento.pedir()
+    assert (barrado.status_code, barrado.json()["codigo"]) == (422, "CERTIFICADO_AUSENTE")
+    depois = _campos(await _evento(sessao_db))
+    assert depois[1] == "nao_registrado" and (depois[0], depois[3:]) == (antes[0], antes[3:])
+    assert await documento.estado() == "autorizado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_cancelamento_provado_inexistente_nao_prende_o_proximo_ao_mesmo_texto(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Depois de `nao_registrado`, outro cancelamento com outra justificativa sai e é registrado em todo modelo."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await _nao_registrado(documento, rede, sessao_db)
+    outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
+    resposta = await documento.pedir(idempotencia="cancela-0002", dados=outra)
+    assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado"), resposta.text
+    assert await documento.estado() == "cancelado"
 
 
 async def _nao_registrado(documento: _Documento, rede: Rede, sessao_db) -> EventoV2:

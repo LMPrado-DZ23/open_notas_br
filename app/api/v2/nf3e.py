@@ -60,7 +60,7 @@ from app.api.v2.documentos import (
     registro_obrigatorio,
     verificar_cota,
 )
-from app.certificates.cofre import CertificadoA1
+from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
@@ -751,6 +751,14 @@ async def pedir_evento_nf3e(
             )
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        await desfazer_pedido(db, evento, antes_do_pedido)
+        await db.refresh(documento)
+        await _travar_documento_e_registro(db, registro, documento)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
+        raise
     except CircuitoAberto as exc:
         await desfazer_pedido(db, evento, antes_do_pedido)
         await _travar_documento_e_registro(db, registro, documento)
