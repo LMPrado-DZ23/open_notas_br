@@ -111,6 +111,13 @@ def test_onb_013_pis_e_cofins_conferidos_sem_inventar_o_arredondamento() -> None
         {"regra": "E0694", "tag": "vPis", "esperado": 65, "recebido": 66},
         {"regra": "E0696", "tag": "vCofins", "esperado": 302, "recebido": 303},
     ]
+    # Empate (3,015) com o valor ausente: recusa, sem quebrar a conta.
+    sem_cofins = {campo: valor for campo, valor in PIS.items() if campo != "vCofins_cents"}
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento__valores__trib__tribFed={"piscofins": sem_cofins})
+    assert recusa.value.extras["detalhes"] == [
+        {"regra": "E0696", "tag": "vCofins", "esperado": 302, "recebido": None}
+    ]
     sem_base = {campo: valor for campo, valor in PIS.items() if campo != "vBCPisCofins_cents"}
     with pytest.raises(ErroDeCliente) as recusa:
         _conferir(documento__valores__trib__tribFed={"piscofins": sem_base})

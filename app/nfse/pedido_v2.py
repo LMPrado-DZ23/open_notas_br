@@ -266,9 +266,9 @@ def _conferir_piscofins(trib: TribNfseIn) -> None:
             continue
         produto = Decimal((pis.vBCPisCofins_cents or 0) * aliquota) / MILHAO
         esperado = arredonda_par(produto)
-        if valor != esperado and not (
-            produto % 1 == Decimal("0.5") and abs(valor - produto) == Decimal("0.5")
-        ):
+        empate = produto % 1 == Decimal("0.5")
+        vizinho = valor is not None and abs(valor - produto) == Decimal("0.5")
+        if valor != esperado and not (empate and vizinho):
             detalhes.append({"regra": regra_, "tag": tag, "esperado": esperado, "recebido": valor})
     if detalhes:
         raise ErroDeCliente(

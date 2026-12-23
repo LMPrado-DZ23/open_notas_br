@@ -153,7 +153,7 @@ def iss_apurado(xml_autorizado: str | None) -> Decimal | None:
     return Decimal("0.00") if tributacao not in (None, "1") else None
 
 
-async def _xml_das_notas(sessao: AsyncSession, faturas: list[Invoice]) -> dict[Any, str]:
+async def _xml_das_notas(sessao: AsyncSession, faturas: list[Invoice]) -> dict[Any, str | None]:
     """O XML autorizado de cada fatura (o documento que tem a prova)."""
     linhas = await sessao.execute(
         select(FiscalDocument.invoice_id, FiscalDocument.xml_autorizado).where(
