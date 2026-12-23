@@ -10,7 +10,7 @@ integrador procurar quais são; a lista diz exatamente o que pedir com `consNSU`
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -36,6 +36,8 @@ from app.nfe.dfe_repositorio import (
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.recebidos import distribuicao, distribuicao_nfe
+from app.recebidos.repositorio import Escopo
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -176,8 +178,6 @@ async def consultar_dfe(
 
     controle = await controle_do_tenant(db, tenant.id, persistir=False)
     if controle.updated_at is not None:
-        from datetime import UTC, datetime
-
         desde = datetime.now(UTC) - controle.updated_at
         if desde.total_seconds() < INTERVALO_MINIMO_SEGUNDOS:
             raise ErroDeCliente(
@@ -189,6 +189,23 @@ async def consultar_dfe(
             )
 
     url = await _url_distribuicao(db, ambiente=pedido.ambiente)
+    if alvo.ult_nsu is None:
+        # O limite da NT é um só para `consNSU` e `consChNFe`, e o contador é o de `/v2/recebidos`.
+        momento = datetime.now(UTC)
+        try:
+            await distribuicao.reservar_consulta_pontual(
+                db,
+                Escopo(
+                    tenant_id=tenant.id,
+                    cnpj=cnpj,
+                    ambiente=pedido.ambiente,
+                    modelo=distribuicao_nfe.DOCUMENTO,
+                ),
+                limite=distribuicao_nfe.CONSULTAS_PONTUAIS_POR_HORA,
+                agora=momento,
+            )
+        except distribuicao.EmEspera as exc:
+            raise distribuicao.recusa_da_espera(exc, agora=momento) from exc
     # Guardado antes: o rollback do lote recusado expira o objeto do tenant.
     tenant_id = tenant.id
 

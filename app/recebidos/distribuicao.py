@@ -43,12 +43,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import ceil
 from typing import Protocol
 
 from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.erro_seguro import falha_do_xsd
 from app.core.idempotencia import travar
 from app.core.servicos_soap import ServicoSoap
@@ -76,6 +78,9 @@ CSTAT_COM_DOCUMENTO = "138"
 ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
 SEM_DOCUMENTOS = "sem_documentos"
 CONSUMO_INDEVIDO = "consumo_indevido"
+LIMITE_CONSULTAS = "limite_consultas"
+#: Janela do limite de consultas por NSU ou chave (NT NF-e 2014.002 §3.11.4.2: "em 1h").
+JANELA_DAS_CONSULTAS = timedelta(hours=1)
 
 Conteudo = NotaRecebida | EventoRecebido
 
@@ -132,6 +137,8 @@ class Motor:
     espera_consumo_indevido: timedelta
     #: Nome do leiaute quando o `TCnpj` do pedido ainda é só numérico (`None`: CNPJ alfanumérico aceito).
     leiaute_cnpj_numerico: str | None = None
+    #: Consultas por NSU ou chave que a NT do documento admite por hora (`None`: a NT não fixa).
+    consultas_pontuais_por_hora: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +209,45 @@ async def _controle_ou_novo(sessao: AsyncSession, escopo: Escopo) -> Distribuica
     sessao.add(novo)
     await sessao.flush()
     return novo
+
+
+async def reservar_consulta_pontual(
+    sessao: AsyncSession, escopo: Escopo, *, limite: int, agora: datetime
+) -> None:
+    """Conta uma consulta por NSU ou chave do interessado no ambiente, ou `EmEspera` sem contar.
+
+    Confirma a contagem antes de a consulta sair: o AN conta o que recebeu, e uma falha depois não devolve a vaga.
+    """
+    await travar(sessao, escopo.tenant_id, f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}")
+    estado = await _controle_ou_novo(sessao, escopo)
+    espera = estado.proxima_consulta_em
+    if espera is not None and agora < espera and estado.motivo_espera == CONSUMO_INDEVIDO:
+        raise EmEspera(espera, CONSUMO_INDEVIDO)
+    desde = agora - JANELA_DAS_CONSULTAS
+    recentes = [q for q in estado.consultas_pontuais if datetime.fromisoformat(q) > desde]
+    if len(recentes) >= limite:
+        primeira = min(datetime.fromisoformat(q) for q in recentes)
+        raise EmEspera(primeira + JANELA_DAS_CONSULTAS, LIMITE_CONSULTAS)
+    estado.consultas_pontuais = [*recentes, agora.isoformat()]
+    await sessao.commit()
+    # Outra requisição pode gravar o controle a partir daqui: a próxima leitura vem do banco.
+    sessao.expire(estado)
+
+
+def recusa_da_espera(espera: EmEspera, *, agora: datetime) -> ErroDeCliente:
+    """429 `DISTRIBUICAO_EM_ESPERA` com `Retry-After`, para o `/v1` e o `/v2`."""
+    causa = (
+        "limite de consultas por NSU ou chave em uma hora (NT 2014.002 §3.11.4.2)"
+        if espera.motivo == LIMITE_CONSULTAS
+        else f"o Ambiente Nacional mandou esperar ({espera.motivo})"
+    )
+    return ErroDeCliente(
+        CodigoErro.DISTRIBUICAO_EM_ESPERA,
+        detalhe=f"{causa}: espere até {espera.ate.isoformat()}",
+        retry_after=ceil((espera.ate - agora).total_seconds()),
+        proxima_consulta_em=espera.ate.isoformat(),
+        motivo_espera=espera.motivo,
+    )
 
 
 def _conferir_lote(
@@ -337,6 +383,10 @@ async def sincronizar(
     nsu: str | None = None,
 ) -> ResumoSincronizacao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou."""
+    if nsu is not None and motor.consultas_pontuais_por_hora is not None:
+        await reservar_consulta_pontual(
+            sessao, escopo, limite=motor.consultas_pontuais_por_hora, agora=agora
+        )
     # Sem o tipo na chave: 11 ou 14 posições já separam CPF de CNPJ, e worker da versão anterior trava na mesma.
     await travar(
         sessao,
@@ -419,6 +469,8 @@ __all__ = [
     "CSTAT_COM_DOCUMENTO",
     "CSTAT_SEM_DOCUMENTO",
     "ESPERA_SEM_DOCUMENTOS",
+    "JANELA_DAS_CONSULTAS",
+    "LIMITE_CONSULTAS",
     "SEM_DOCUMENTOS",
     "Conteudo",
     "EmEspera",
@@ -429,6 +481,8 @@ __all__ = [
     "RetornoForaDoLeiaute",
     "ler_controle",
     "projetar",
+    "recusa_da_espera",
+    "reservar_consulta_pontual",
     "sincronizar",
     "validar_retorno",
 ]

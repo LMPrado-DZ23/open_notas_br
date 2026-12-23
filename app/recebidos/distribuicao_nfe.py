@@ -23,6 +23,8 @@ from app.recebidos.distribuicao import Motor
 DOCUMENTO = "nfe"
 #: NT 2014.002 v1.40 §3.11.4.1 e §3.11.4.2: "o CNPJ é bloqueado por 1 hora".
 ESPERA_CONSUMO_INDEVIDO = timedelta(hours=1)
+#: NT 2014.002 v1.40 §3.11.4.2: "ultrapassou o limite de 20 consultas por hora" (`consNSU` e `consChNFe`).
+CONSULTAS_PONTUAIS_POR_HORA = 20
 
 MOTOR = Motor(
     documento=DOCUMENTO,
@@ -34,6 +36,7 @@ MOTOR = Motor(
     ler=leitura_nfe.ler,
     cstat_consumo_indevido=dfe.CSTAT_CONSUMO_INDEVIDO,
     espera_consumo_indevido=ESPERA_CONSUMO_INDEVIDO,
+    consultas_pontuais_por_hora=CONSULTAS_PONTUAIS_POR_HORA,
 )
 
-__all__ = ["DOCUMENTO", "ESPERA_CONSUMO_INDEVIDO", "MOTOR"]
+__all__ = ["CONSULTAS_PONTUAIS_POR_HORA", "DOCUMENTO", "ESPERA_CONSUMO_INDEVIDO", "MOTOR"]

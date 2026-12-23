@@ -641,12 +641,7 @@ async def sincronizar(
             nsu=pedido.nsu,
         )
     except distribuicao.EmEspera as exc:
-        raise ErroDeCliente(
-            CodigoErro.DISTRIBUICAO_EM_ESPERA,
-            detalhe=f"o Ambiente Nacional mandou esperar ({exc.motivo}) até {exc.ate.isoformat()}",
-            proxima_consulta_em=exc.ate.isoformat(),
-            motivo_espera=exc.motivo,
-        ) from exc
+        raise distribuicao.recusa_da_espera(exc, agora=relogio) from exc
     except ErroSefazDefinitivo as exc:
         raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
