@@ -65,6 +65,7 @@ from app.nfse.dps import (
     VER_APLIC_PADRAO,
     DpsInput,
     ErroDps,
+    ErroRegraDps,
     Ibscbs,
     Prestador,
     Tomador,
@@ -497,7 +498,7 @@ def entrada_da_dps(
             "/v1/me/config-fiscal ou corrija o pedido"
         )
     return pedido_v2.montar(
-        conteudo, config, numero_dps=numero_dps, dh_emi=agora, versao_leiaute=versao_leiaute
+        conteudo, config, numero_dps=numero_dps, enviada_em=agora, versao_leiaute=versao_leiaute
     )
 
 
@@ -544,6 +545,10 @@ def _montar_entrada(
 
     op_simp_nac = (regime or regimes.atual(config)).op_simp_nac
     reg_ap_trib_sn = str((config.extra or {}).get("reg_ap_trib_sn") or "1")
+    mei = op_simp_nac == "2"
+    # A configuração é a de hoje e a competência pode ser da época de MEI: o MEI não tem regime especial (E0174, linha
+    # 253) nem código de tributação municipal (E0313, linha 376).
+    reg_esp_trib = "0" if mei else str((config.extra or {}).get("reg_esp_trib") or "0")
     sem_incidencia = config.codigo_tributacao_nacional.startswith("99")
 
     return DpsInput(
@@ -557,13 +562,13 @@ def _montar_entrada(
         prestador=Prestador(
             documento=documento_prestador,
             op_simp_nac=op_simp_nac,
-            reg_esp_trib=str((config.extra or {}).get("reg_esp_trib") or "0"),
+            reg_esp_trib=reg_esp_trib,
             reg_ap_trib_sn=reg_ap_trib_sn if op_simp_nac == "3" else None,
             inscricao_municipal=config.inscricao_municipal,
         ),
         tomador=tomador,
         c_trib_nac=config.codigo_tributacao_nacional,
-        c_trib_mun=str((config.extra or {}).get("c_trib_mun") or "") or None,
+        c_trib_mun=None if mei else str((config.extra or {}).get("c_trib_mun") or "") or None,
         c_loc_prestacao=config.municipio_ibge,
         x_desc_serv=invoice.descricao_servico,
         valor=valor,
@@ -577,10 +582,13 @@ def _montar_entrada(
             # pode informar alíquota — quem calcula é o município. Informar a
             # alíquota nesse caso é recusa certa. E0602 (linha 567): sem incidência, alíquota nunca. E0600 (linha
             # 566): o MEI nunca. E0625 e E0631 (linhas 573 e 575): ME/EPP que apura pelo Simples só com retenção, e
-            # daqui a nota sai sem ela. Sobra quem apura o ISSQN fora do Simples.
+            # daqui a nota sai sem ela. Sobra quem apura o ISSQN fora do Simples, sem regime especial (E0604, linha 568).
             p_aliq=(
                 _aliquota_em_percentual(config.aliquota_iss)
-                if op_simp_nac == "3" and reg_ap_trib_sn != "1" and not sem_incidencia
+                if op_simp_nac == "3"
+                and reg_ap_trib_sn != "1"
+                and reg_esp_trib == "0"
+                and not sem_incidencia
                 else None
             ),
             # E0712/E0710/E0713: só a ME/EPP leva pTotTribSN; o gerador escolhe o grupo de `totTrib` pelo regime.
@@ -636,11 +644,10 @@ async def emitir(
 
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente, municipio_ibge)
 
-    # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS.
+    # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS. O
+    # `dhEmi` do pedido v2 vai só no campo: versão, endpoint e estrutura são do instante real do envio.
     agora = datetime.now(FUSO_BR)
     conteudo = pedido_v2.do_payload(invoice.payload)
-    if conteudo is not None:
-        agora = pedido_v2.emissao_em(conteudo, agora)
     d_compet = data_da_competencia(invoice, agora.date())
     regime = (
         pedido_v2.regime(conteudo)
@@ -775,6 +782,21 @@ async def emitir(
         # Grupos da NT 009 conferidos na montagem ANTES da reserva: recusa local não gasta número de DPS.
         await _conferir_grupos(
             sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao, d_compet, regime
+        )
+    elif emissor is None and conteudo is None:
+        # As regras do conteúdo também antes da reserva: a DPS da configuração recusada não gasta número nem a chave.
+        _conferir_previa(
+            _montar_entrada(
+                invoice=invoice,
+                config=config,
+                numero_dps=1,
+                certificado_cnpj=prestador_cnpj,
+                settings=conf,
+                agora=agora,
+                versao_leiaute=versao,
+                d_compet=d_compet,
+                regime=regime,
+            )
         )
 
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
@@ -1104,6 +1126,14 @@ async def _retomar(
     )
     await registrar_sem_desfecho(sessao, invoice, erro, requisicao)
     raise erro
+
+
+def _conferir_previa(previa: DpsInput) -> None:
+    """A DPS da configuração com número provisório: regra do Anexo I violada é recusa certa, antes da reserva."""
+    try:
+        construir_dps(previa)
+    except ErroRegraDps as exc:
+        raise RegraDpsRecusada(str(exc), regra=exc.regra, campo=exc.campo) from exc
 
 
 async def _conferir_grupos(

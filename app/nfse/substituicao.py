@@ -424,10 +424,9 @@ async def substituir(
     chave_original = documento.chave
     validar_motivo(dados)
     nota = ler_original(documento)
+    # Prazo, versão e estrutura pelo instante real; o `dhEmi` do pedido v2 só vai no campo.
     agora = _agora()
     conteudo = dados.dps if isinstance(dados, pedido_v2.SubstituicaoDoPedidoIn) else None
-    if conteudo is not None:
-        agora = pedido_v2.emissao_em(conteudo, agora)
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
     competencia = _competencia(nota, dados)
 

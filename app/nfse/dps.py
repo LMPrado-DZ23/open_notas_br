@@ -529,6 +529,9 @@ class DpsInput:
     #: `dCompet`: a data da prestação do serviço. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
     #: E0064 do Anexo I: a data de competência não muda na substituição).
     d_compet: date | None = None
+    #: Instante real do envio, quando `dh_emi` é o do cliente (`/v2`): é ele, e não `dh_emi`, que diz qual estrutura o
+    #: leiaute do ambiente aceita hoje. `None` = `dh_emi`.
+    enviada_em: datetime | None = None
 
 
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
@@ -1604,7 +1607,8 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     versao = versao_da_dps(entrada)
     # O 1.02 nasceu do XSD 1.01 da NT 009: a estrutura é a da NT 009 em qualquer data.
     nt009 = (
-        versao is VersaoLeiaute.V1_02 or leiaute(entrada.ambiente, entrada.dh_emi) == LEIAUTE_NT009
+        versao is VersaoLeiaute.V1_02
+        or leiaute(entrada.ambiente, entrada.enviada_em or entrada.dh_emi) == LEIAUTE_NT009
     )
     _validar_grupos_nt009(entrada, versao, nt009)
     if entrada.substituicao is not None:

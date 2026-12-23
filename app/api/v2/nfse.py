@@ -489,9 +489,7 @@ async def _conferir_conteudo(
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     agora = datetime.now(FUSO_BR)
     versao = versao_para_emissao(
-        config.ambiente,
-        pedido_v2.emissao_em(conteudo, agora),
-        preferencia_producao=settings.nfse_versao_leiaute_producao,
+        config.ambiente, agora, preferencia_producao=settings.nfse_versao_leiaute_producao
     )
     pedido_v2.conferir(conteudo, config, agora=agora, versao=versao)
     return config

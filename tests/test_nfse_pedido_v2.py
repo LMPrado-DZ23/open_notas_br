@@ -14,6 +14,9 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import AmbienteFiscal
 from app.nfse import pedido_v2
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
+from app.nfse.dps import dps_para_bytes
+from app.nfse.leiaute import versao_para_emissao
+from lxml import etree
 
 from tests.contrato_v2_nfse_comum import MUNICIPIO, corpo
 
@@ -58,7 +61,7 @@ def test_onb_011_centavos_e_ppm_viram_reais_e_percentual_exatos() -> None:
         documento__valores__trib__tribMun={"tribISSQN": "1", "tpRetISSQN": "1", "pAliq_ppm": 29300},
     )
     entrada = pedido_v2.montar(
-        pedido, _config(), numero_dps=42, dh_emi=AGORA, versao_leiaute=VersaoLeiaute.V1_02
+        pedido, _config(), numero_dps=42, enviada_em=AGORA, versao_leiaute=VersaoLeiaute.V1_02
     )
     assert entrada.valor == Decimal("9999999999999.99")
     assert entrada.tributacao.p_aliq == Decimal("2.93")
@@ -214,7 +217,7 @@ def test_reg_esp_trib_9_outros_e_regime_especial() -> None:
         _pedido(emitente__regTrib=outros),
         _config(),
         numero_dps=1,
-        dh_emi=AGORA,
+        enviada_em=AGORA,
         versao_leiaute=VersaoLeiaute.V1_02,
     )
     assert entrada.prestador.reg_esp_trib == "9"
@@ -229,3 +232,59 @@ def test_reg_esp_trib_9_outros_e_regime_especial() -> None:
             },
         )
     assert recusa.value.extras["detalhes"][0]["regra"] == "E0604"
+
+
+@pytest.mark.parametrize(
+    ("trocas", "tag"),
+    [
+        ({"documento__valores__trib__tribFed": {"piscofins": {**PIS, "CST": "10"}}}, "CST"),
+        ({"documento__serv__infoCompl": {"xInfComp": "Fulano de Tal"}}, None),
+        ({"documento__serv__infoCompl": {"xInfComp": "Fulano de Tal "}}, "xInfComp"),
+        ({"documento__serv__infoCompl": {"xInfComp": " "}}, "xInfComp"),
+    ],
+)
+def test_m5_dps_do_pedido_validada_no_xsd_antes_do_numero(
+    trocas: dict[str, Any], tag: str | None
+) -> None:
+    """O que o XSD recusa não vira DPS numerada; a recusa diz a tag, nunca o valor."""
+    if tag is None:
+        _conferir(**trocas)
+        return
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(**trocas)
+    assert recusa.value.codigo is CodigoErro.REGRA_LEIAUTE
+    detalhes = recusa.value.extras["detalhes"]
+    assert {(d["regra"], d["tag"]) for d in detalhes} == {("XSD", tag)}
+    assert "Fulano" not in str(detalhes)
+
+
+def test_m6_dh_emi_antigo_nao_escolhe_leiaute_do_passado() -> None:
+    """Produção em 23/12 com `dhEmi` de 30/11 (antes da NT 009): a estrutura é a de hoje, e nada do pedido some."""
+    enviada = datetime(2026, 12, 23, 10, 0, tzinfo=FUSO_BR)
+    versao = versao_para_emissao(
+        AmbienteFiscal.PRODUCAO, enviada, preferencia_producao=VersaoLeiaute.V1_01
+    )
+    pedido = _pedido(
+        dhEmi="2026-11-30T10:00:00-03:00",
+        documento__dCompet="2026-11-30",
+        documento__serv__cServ={
+            "cTribNac": "010701",
+            "cNBS": "101011100",
+            "cIntContrib": "ABC123",
+            "xDescServ": "Suporte",
+        },
+    )
+    entrada = pedido_v2.montar(
+        pedido,
+        _config(ambiente=AmbienteFiscal.PRODUCAO),
+        numero_dps=1,
+        enviada_em=enviada,
+        versao_leiaute=versao,
+    )
+    folhas = {
+        etree.QName(no).localname: no.text
+        for no in etree.fromstring(dps_para_bytes(entrada)).iter()
+    }
+    assert folhas["dhEmi"].startswith("2026-11-30T10:00:00")
+    assert folhas["cIntContrib"] == "ABC123"
+    assert "finNFSe" in folhas

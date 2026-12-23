@@ -990,6 +990,66 @@ async def test_regime_na_competencia_retroativa_segue_o_periodo_declarado(
     assert atual["prest/regTrib/opSimpNac"] == "3"
 
 
+async def test_regime_da_competencia_decide_o_que_a_configuracao_de_hoje_manda(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """Hoje ME/EPP com código municipal, regime especial e alíquota; MEI até o mês passado.
+
+    A nota do mês passado sai como MEI, sem `cTribMun` (E0313) nem regime especial (E0174); a de hoje, com o regime
+    especial e sem `pAliq` (E0604).
+    """
+    passado = _mes_passado()
+    await _regime(
+        cliente,
+        pronto,
+        simples_nacional=True,
+        regime_inicio=hoje_em_brasilia().replace(day=1).isoformat(),
+        regimes_anteriores=[
+            {"inicio": "2024-01-01", "fim": passado, "simples_nacional": True, "optante_mei": True}
+        ],
+    )
+    await sessao_db.execute(
+        update(TenantFiscalConfig).values(
+            extra={"c_trib_mun": "777", "reg_esp_trib": "5", "reg_ap_trib_sn": "2"}
+        )
+    )
+    await sessao_db.commit()
+    for pedido in (corpo_obsoleto(data_competencia=passado), corpo_obsoleto()):
+        resposta = await emitir(cliente, pronto, pedido)
+        assert resposta.status_code == 201, resposta.text
+    retroativa, atual = map(tags, dps_enviadas(sefin))
+    assert retroativa["prest/regTrib/opSimpNac"] == "2"
+    assert retroativa["prest/regTrib/regEspTrib"] == "0"
+    assert "serv/cServ/cTribMun" not in retroativa
+    assert (atual["prest/regTrib/regEspTrib"], atual["serv/cServ/cTribMun"]) == ("5", "777")
+    assert "valores/trib/tribMun/pAliq" not in atual
+
+
+async def test_regra_do_conteudo_recusa_a_v1_antes_do_numero(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """E0315 (linha 378) pela configuração: recusa antes da reserva, sem gastar o número da DPS."""
+    await sessao_db.execute(update(TenantFiscalConfig).values(extra={"c_trib_mun": "000"}))
+    await sessao_db.commit()
+
+    async def emitir_v1():
+        return await cliente.post(
+            "/v1/emissoes",
+            json={"valor": "100.00", "descricao": "Servico"},
+            headers={**cabecalho(pronto), "Idempotency-Key": f"v1-{referencia()}"},
+        )
+
+    recusada = await emitir_v1()
+    assert recusada.status_code == 422 and "E0315" in recusada.text, recusada.text
+    sessao_db.expire_all()
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == 1
+    assert dps_enviadas(sefin) == []
+    await sessao_db.execute(update(TenantFiscalConfig).values(extra={}))
+    await sessao_db.commit()
+    assert (await emitir_v1()).status_code == 201
+    assert tags(dps_enviadas(sefin)[0])["nDPS"] == "1"
+
+
 async def test_regime_na_competencia_desconhecido_recusa_com_orientacao(
     cliente, pronto, sefin, sessao_db
 ) -> None:

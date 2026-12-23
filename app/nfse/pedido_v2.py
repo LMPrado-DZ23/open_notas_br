@@ -9,9 +9,13 @@ O pedido fica em `Invoice.payload["dps"]`: é dele que a emissão e a substitui�
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
+from functools import cache
 from typing import Any
+
+from lxml import etree
 
 from app.contrato_v2.nfse import (
     AtvEventoIn,
@@ -29,6 +33,8 @@ from app.contrato_v2.nfse import (
 )
 from app.contrato_v2.tipos import MILHAO, arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.schemas import raiz_schemas
+from app.core.xml_seguro import parser_endurecido
 from app.db.models.tenant import TenantFiscalConfig
 from app.nfse import regime as regimes
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
@@ -67,8 +73,9 @@ from app.nfse.dps import (
     Tributacao,
     TributosFederais,
     UnidadeImobiliaria,
-    construir_dps,
+    dps_para_bytes,
 )
+from app.nfse.leiaute import perfil
 from app.nfse.schemas import EmissaoIn, SubstituicaoIn
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
@@ -168,11 +175,45 @@ def conferir(
     _conferir_digitos(conteudo)
     _conferir_piscofins(conteudo.documento.valores.trib)
     try:
-        construir_dps(montar(conteudo, config, numero_dps=1, dh_emi=emissao, versao_leiaute=versao))
+        dps = dps_para_bytes(
+            montar(conteudo, config, numero_dps=1, enviada_em=agora, versao_leiaute=versao)
+        )
     except ErroRegraDps as exc:
         raise _regra(exc.regra, exc.campo, str(exc)) from exc
     except ErroDps as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+
+    _conferir_no_xsd(dps, versao)
+
+
+@cache
+def _schema_da_dps(versao: VersaoLeiaute) -> etree.XMLSchema:
+    regra = perfil(versao)
+    caminho = raiz_schemas() / regra.pasta_schemas / regra.xsd("DPS")
+    return etree.XMLSchema(etree.parse(str(caminho), parser_endurecido()))
+
+
+def _conferir_no_xsd(dps: bytes, versao: VersaoLeiaute) -> None:
+    """A DPS montada no XSD da versão, antes do número: domínio, padrão e faixa que o modelo do pedido não confere.
+
+    A recusa diz a tag e a faceta, sem o valor, que pode ser nome de pessoa.
+    """
+    schema = _schema_da_dps(versao)
+    if schema.validate(etree.fromstring(dps, parser_endurecido())):
+        return
+    detalhes = []
+    for erro in schema.error_log:
+        achado = re.search(r"Element '\{[^}]*\}(\w+)'(?:: \[facet '(\w+)'\])?", erro.message)
+        tag, faceta = (achado.group(1), achado.group(2)) if achado else ("DPS", None)
+        motivo = f"{tag} fora do tipo do leiaute {versao.value}" + (
+            f" ({faceta})" if faceta else ""
+        )
+        detalhes.append({"regra": "XSD", "tag": tag, "motivo": motivo})
+    raise ErroDeCliente(
+        CodigoErro.REGRA_LEIAUTE,
+        detalhe="a DPS montada do pedido não valida no XSD da versão; veja `detalhes`",
+        detalhes=detalhes,
+    )
 
 
 def _regra(codigo: str, tag: str, motivo: str) -> ErroDeCliente:
@@ -247,10 +288,13 @@ def montar(
     config: TenantFiscalConfig,
     *,
     numero_dps: int,
-    dh_emi: datetime,
+    enviada_em: datetime,
     versao_leiaute: VersaoLeiaute | None,
 ) -> DpsInput:
-    """A DPS do pedido, com o ambiente, a série e o número que são do emissor."""
+    """A DPS do pedido, com o ambiente, a série e o número que são do emissor.
+
+    `enviada_em` é o instante real do envio, que decide a estrutura; `dhEmi` vem do pedido (`emissao_em`).
+    """
     emitente, documento = conteudo.emitente, conteudo.documento
     servico, valores = documento.serv, documento.valores
     descontos = valores.vDescCondIncond
@@ -260,7 +304,8 @@ def montar(
         c_mun_emissor=documento.cLocEmi,
         serie=int(config.serie_dps or 1),
         n_dps=numero_dps,
-        dh_emi=dh_emi,
+        dh_emi=emissao_em(conteudo, enviada_em),
+        enviada_em=enviada_em,
         d_compet=documento.dCompet,
         tp_emit=documento.tpEmit,
         prestador=Prestador(

@@ -162,7 +162,7 @@ async def _xml_das_notas(sessao: AsyncSession, faturas: list[Invoice]) -> dict[A
             FiscalDocument.xml_autorizado.is_not(None),
         )
     )
-    return dict(linhas.all())
+    return {fatura_id: xml for fatura_id, xml in linhas.all()}
 
 
 async def consolidar(
