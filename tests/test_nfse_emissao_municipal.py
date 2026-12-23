@@ -387,6 +387,54 @@ class TestRecusaAntesDeEnviar:
         assert "item_lista_servico" in resposta.json()["detail"]
         assert transporte.envios == []
 
+    @pytest.mark.parametrize("exigibilidade", [1, 6, 7])
+    async def test_incidencia_e_declarada_com_iss_exigivel_ou_suspenso(
+        self, cliente, sessao_db, prestador, transporte, exigibilidade
+    ) -> None:
+        """E311 da tabela de erros ABRASF 2.04: sem `municipio_incidencia`, nada é presumido nem enviado."""
+        config = await _config(sessao_db, prestador)
+        extra = {**EXTRA_MUNICIPAL, "exigibilidade_iss": exigibilidade, "numero_processo": "1"}
+        del extra["municipio_incidencia"]
+        config.extra = extra
+        await sessao_db.commit()
+        resposta = await emitir(cliente, prestador, f"sem-incidencia-{exigibilidade}")
+        assert resposta.status_code == 422, resposta.text
+        assert "`municipio_incidencia`" in resposta.json()["detail"]
+        assert transporte.envios == []
+
+    @pytest.mark.parametrize(("exigibilidade", "incidencia"), [(1, "5208707"), (4, None)])
+    async def test_incidencia_vai_ao_rps_so_como_declarada(
+        self, cliente, sessao_db, prestador, transporte, exigibilidade, incidencia
+    ) -> None:
+        """Com o ISSQN exigível vai a declarada, não o local da prestação; fora do E311 não é pedida."""
+        config = await _config(sessao_db, prestador)
+        extra = {**EXTRA_MUNICIPAL, "exigibilidade_iss": exigibilidade}
+        if incidencia is None:
+            del extra["municipio_incidencia"]
+        config.extra = extra
+        await sessao_db.commit()
+        resposta = await emitir(cliente, prestador, f"incidencia-{exigibilidade}")
+        assert resposta.status_code == 201, resposta.text
+        servico = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE).find(
+            f".//{N}Servico"
+        )
+        assert servico.findtext(f"{N}MunicipioIncidencia") == incidencia
+        assert servico.findtext(f"{N}CodigoMunicipio") == IBGE_FICTICIO
+
+    async def test_pedido_gravado_antes_da_regra_repete_sem_reenviar(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """A repetição devolve o que foi gravado, sem montar o RPS de novo: a regra nova não quebra o pedido antigo."""
+        primeira = await emitir(cliente, prestador, "gravado-antes-0001")
+        assert primeira.status_code == 201, primeira.text
+        config = await _config(sessao_db, prestador)
+        config.extra = {k: v for k, v in EXTRA_MUNICIPAL.items() if k != "municipio_incidencia"}
+        await sessao_db.commit()
+        repetida = await emitir(cliente, prestador, "gravado-antes-0001")
+        assert (repetida.status_code, repetida.json()["ja_existia"]) == (200, True), repetida.text
+        assert repetida.json()["chave"] == primeira.json()["chave"]
+        assert transporte.operacoes() == ["GerarNfse"]
+
     async def test_tomador_so_com_nome_vai_sem_identificacao(
         self, cliente, prestador, transporte
     ) -> None:
@@ -962,3 +1010,16 @@ class TestReconciliacaoSemTrava:
             .all()
         )
         assert len(documentos) == 1
+
+
+@pytest.mark.parametrize("exigibilidade", ["x", None, 4])
+def test_exigibilidade_invalida_ou_sem_incidencia_nao_pede_o_municipio(exigibilidade) -> None:
+    """Exigibilidade inválida é recusada pelo nome dela, não pela incidência; a 4 não está no E311."""
+    from app.nfse.emissao_municipal import declaracoes_faltando
+
+    extra = {**EXTRA_MUNICIPAL, "exigibilidade_iss": exigibilidade}
+    del extra["municipio_incidencia"]
+    faltando = declaracoes_faltando(extra, do_pedido=False)
+    assert "municipio_incidencia" not in faltando
+    assert ("exigibilidade_iss" in faltando) is (exigibilidade is None)
+    assert declaracoes_faltando({}, do_pedido=True) == ["incentivo_fiscal"]

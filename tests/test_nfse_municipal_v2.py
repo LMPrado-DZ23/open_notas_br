@@ -15,7 +15,9 @@ from typing import Any
 import pytest
 from app.api.v1 import emissoes, nfe_emissao
 from app.certificates.cofre import ErroCertificado
+from app.contrato_v2 import nfse_municipal
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import hoje_em_brasilia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
@@ -65,6 +67,8 @@ FORTALEZA = "2304400"
 N = f"{{{NS_NFSE}}}"
 CANCELAR = {"c_motivo": "2", "x_motivo": "Servico nao foi prestado ao tomador"}
 VALORES = "documento__valores"
+#: Município de incidência do ISSQN do corpo padrão (Goiânia, na tabela do IBGE).
+INCIDENCIA = "5208707"
 
 
 @pytest.fixture(autouse=True)
@@ -111,6 +115,8 @@ def corpo(**trocas: Any) -> dict[str, Any]:
         "documento__cLocEmi": IBGE_FICTICIO,
         "documento__serv__locPrest__cLocPrestacao": IBGE_FICTICIO,
         f"{VALORES}__trib__totTrib": None,
+        # Incidência em outro município que o da prestação: o pedido a declara, nada a presume (E311).
+        f"{VALORES}__trib__tribMun__cLocIncid": INCIDENCIA,
     }
     return corpo_nacional(**{**base, **trocas})
 
@@ -247,12 +253,17 @@ async def test_onb_132_o_rps_sai_do_pedido_e_nao_da_configuracao(
             "cNBS": "115021000",
             "xDescServ": "Suporte técnico",
         },
-        documento__serv__infoCompl={"xInfComp": "Contrato 12"},
+        documento__serv__infoCompl={"xInfComp": '{"contrato": "12"}'},
         documento__valores={
             "vServPrest": {"vServ_cents": 150000},
             "vDescCondIncond": {"vDescIncond_cents": 1000, "vDescCond_cents": 250},
             "trib": {
-                "tribMun": {"tribISSQN": "1", "tpRetISSQN": "2", "pAliq_ppm": 25000},
+                "tribMun": {
+                    "tribISSQN": "1",
+                    "tpRetISSQN": "2",
+                    "pAliq_ppm": 25000,
+                    "cLocIncid": INCIDENCIA,
+                },
                 "tribFed": {"vRetCP_cents": 1100, "vRetIRRF_cents": 225, "vRetCSLL_cents": 150},
                 "totTrib": {
                     "vTotTrib": {
@@ -279,6 +290,10 @@ async def test_onb_132_o_rps_sai_do_pedido_e_nao_da_configuracao(
     assert texto("Servico/CodigoCnae") is None
     assert texto("Servico/Discriminacao") == "Suporte técnico"
     assert texto("Servico/ExigibilidadeISS") == "1"
+    assert texto("Servico/MunicipioIncidencia") == INCIDENCIA
+    assert (
+        texto("Servico/CodigoMunicipio") == IBGE_FICTICIO
+    )  # a incidência não é o local da prestação
     assert {
         campo: texto(f"Servico/Valores/{campo}")
         for campo in (
@@ -315,7 +330,7 @@ async def test_onb_132_o_rps_sai_do_pedido_e_nao_da_configuracao(
     assert texto("TomadorServico/Contato/Email") == "cliente@example.com"
     assert texto("RegimeEspecialTributacao") == "3"  # sociedade de profissionais
     assert (texto("OptanteSimplesNacional"), texto("IncentivoFiscal")) == ("2", "1")
-    assert texto("InformacoesComplementares") == "Contrato 12"
+    assert texto("InformacoesComplementares") == '{"contrato": "12"}'
 
 
 @pytest.mark.parametrize(
@@ -331,10 +346,13 @@ async def test_onb_132_o_rps_sai_do_pedido_e_nao_da_configuracao(
 async def test_onb_132_exigibilidade_do_iss(
     cliente, prestador, transporte, municipal, exigibilidade, processo
 ) -> None:
-    trocas = {f"{VALORES}__trib__tribMun": {**municipal, "tpRetISSQN": "1"}}
+    trocas = {
+        f"{VALORES}__trib__tribMun": {**municipal, "tpRetISSQN": "1", "cLocIncid": INCIDENCIA}
+    }
     await autorizada(cliente, prestador, documento__toma=None, **trocas)
     servico = rps_enviado(transporte).find(f"{N}Servico")
     assert servico.findtext(f"{N}ExigibilidadeISS") == exigibilidade
+    assert servico.findtext(f"{N}MunicipioIncidencia") == INCIDENCIA
     assert servico.findtext(f"{N}NumeroProcesso") == processo
     assert servico.findtext(f"{N}IssRetido") == "2"
 
@@ -409,6 +427,89 @@ NAO_COMPORTA: list[tuple[dict[str, Any], str]] = [
         "documento.toma.end.endNac.cMun",
     ),
 ]
+_MUN = f"{VALORES}__trib__tribMun"
+#: Recusas certas da tabela oficial de erros da ABRASF 2.04, conferidas antes do número (`_conferencias_da_tabela`).
+DA_TABELA: list[tuple[dict[str, Any], str]] = [
+    ({f"{_MUN}__cLocIncid": None}, "documento.valores.trib.tribMun.cLocIncid"),  # E311
+    (
+        {f"{_MUN}__exigSusp": {"tpSusp": "2", "nProcesso": "2" * 30}, f"{_MUN}__cLocIncid": None},
+        "documento.valores.trib.tribMun.cLocIncid",
+    ),
+    ({f"{_MUN}__cLocIncid": "9999999"}, "documento.valores.trib.tribMun.cLocIncid"),
+    ({"emitente__regTrib": {"opSimpNac": "3", "regEspTrib": "6"}}, "emitente.regTrib.regEspTrib"),
+    ({"emitente__regTrib": {"opSimpNac": "2", "regEspTrib": "3"}}, "emitente.regTrib.regEspTrib"),
+    (
+        {"documento__serv__infoCompl": {"xInfComp": "Contrato 12"}},
+        "documento.serv.infoCompl.xInfComp",
+    ),
+    ({"dhEmi": "2099-06-01T10:00:00-03:00"}, "dhEmi"),  # E16
+    ({"documento__dCompet": "2099-08-01"}, "documento.dCompet"),  # E2
+    (
+        {f"{VALORES}__vDescCondIncond": {"vDescIncond_cents": 15000, "vDescCond_cents": 51}},
+        "documento.valores.vDescCondIncond",
+    ),  # E176
+    (
+        {
+            f"{_MUN}": {"tribISSQN": "4", "tpRetISSQN": "2"},
+            "documento__toma": {"CNPJ": "11444777000161", "xNome": "Cliente Ltda"},
+        },
+        "documento.valores.trib.tribMun.tpRetISSQN",
+    ),  # E329
+    (
+        {
+            f"{_MUN}__exigSusp": {"tpSusp": "1", "nProcesso": "1" * 30},
+            f"{_MUN}__tpRetISSQN": "2",
+            "documento__toma": {"CNPJ": "11444777000161", "xNome": "Cliente Ltda"},
+        },
+        "documento.valores.trib.tribMun.tpRetISSQN",
+    ),
+    (
+        {"documento__toma": {"CPF": "11144477735", "xNome": "Maria"}, f"{_MUN}__tpRetISSQN": "2"},
+        "documento.valores.trib.tribMun.tpRetISSQN",
+    ),  # E177
+    (
+        {
+            "documento__toma": {"CPF": "11144477735", "xNome": "Maria"},
+            f"{VALORES}__trib__tribFed": {"vRetIRRF_cents": 150},
+        },
+        "documento.valores.trib.tribFed",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("trocas", "campo"), DA_TABELA, ids=[str(i) for i in range(len(DA_TABELA))]
+)
+async def test_onb_132_recusa_da_tabela_de_erros_antes_do_numero(
+    cliente, prestador, transporte, sessao_db, trocas, campo
+) -> None:
+    recusa = await emitir(cliente, prestador, corpo(**trocas))
+    assert (recusa.status_code, recusa.json()["codigo"]) == (422, "PEDIDO_INVALIDO"), recusa.text
+    assert [d["campo"] for d in recusa.json()["detalhes"]] == [campo]
+    assert transporte.envios == [] and await contar(Invoice) == 0 == await contar(DocumentoV2)
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == 1
+
+
+async def test_onb_132_no_limite_da_tabela_de_erros_o_rps_sai(
+    cliente, prestador, transporte
+) -> None:
+    """Desconto igual ao serviço, competência no dia da emissão, retenção pelo tomador PJ e JSON em `xInfComp`."""
+    hoje = hoje_em_brasilia()
+    await autorizada(
+        cliente,
+        prestador,
+        dhEmi=f"{hoje.isoformat()}T00:00:00-03:00",
+        documento__dCompet=hoje.isoformat(),
+        documento__serv__infoCompl={"xInfComp": "[1, 2]"},
+        **{
+            f"{VALORES}__vServPrest__vServ_cents": 15050,
+            f"{VALORES}__vDescCondIncond": {"vDescIncond_cents": 15000, "vDescCond_cents": 50},
+            f"{_MUN}__tribISSQN": "2",
+            f"{_MUN}__cLocIncid": None,
+        },
+    )
+    servico = rps_enviado(transporte).find(f"{N}Servico")
+    assert servico.find(f"{N}MunicipioIncidencia") is None  # imunidade: E311 não pede
 
 
 @pytest.mark.parametrize(("trocas", "campo"), NAO_COMPORTA, ids=[c for _, c in NAO_COMPORTA])
@@ -459,7 +560,8 @@ async def test_onb_132_simples_retroativo_sai_no_municipio(cliente, prestador, t
         documento__dCompet="2026-10-30",
     )
     assert rps_enviado(transporte).findtext(f"{N}OptanteSimplesNacional") == "1"
-    assert rps_enviado(transporte).find(f"{N}RegimeEspecialTributacao") is None
+    # O optante informa 6, ME/EPP (tabela de erros ABRASF 2.04, E166).
+    assert rps_enviado(transporte).findtext(f"{N}RegimeEspecialTributacao") == "6"
 
 
 async def test_onb_132_incentivo_fiscal_nao_e_presumido(
@@ -869,6 +971,39 @@ async def test_onb_132_substitui_com_o_vinculo_nas_duas_pontas(
     assert transporte.operacoes() == ["GerarNfse", "SubstituirNfse"]
 
 
+async def test_pedido_gravado_antes_do_e311_repete_sem_reenviar(
+    cliente, prestador, transporte, monkeypatch
+) -> None:
+    """Pedido aceito antes da conferência do E311, sem `cLocIncid`: a repetição devolve o gravado, sem recusar."""
+    pedido = corpo(**{f"{_MUN}__cLocIncid": None})
+    monkeypatch.setattr(nfse_municipal, "_conferencias_da_tabela", lambda _pedido: [])
+    assert (await emitir(cliente, prestador, pedido)).status_code == 201
+    monkeypatch.undo()
+    repetido = await emitir(cliente, prestador, pedido)
+    assert (repetido.status_code, repetido.json()["ja_existia"]) == (200, True), repetido.text
+    assert transporte.operacoes() == ["GerarNfse"]
+    novo = await emitir(cliente, prestador, {**pedido, "referencia": referencia()})
+    assert novo.json()["detalhes"][0]["campo"] == "documento.valores.trib.tribMun.cLocIncid"
+
+
+@pytest.mark.parametrize("codigo", ["3", "5"])
+async def test_onb_132_codigo_de_cancelamento_da_prefeitura_e_recusado(
+    cliente, prestador, transporte, codigo
+) -> None:
+    """3 (erro de assinatura) e 5 (erro de processamento) são de uso restrito da prefeitura (manual, p. 33)."""
+    antiga = (await autorizada(cliente, prestador))["referencia"]
+    troca = await emitir(
+        cliente,
+        prestador,
+        {**substituta(), "codigo_cancelamento": codigo},
+        f"{BASE}/{antiga}/substituicao",
+    )
+    assert troca.status_code == 422, troca.text
+    evento = await pedir(cliente, prestador, antiga, dados={**CANCELAR, "c_motivo": codigo})
+    assert evento.status_code == 422 and "tsCodigoCancelamentoNfse" in evento.text
+    assert transporte.operacoes() == ["GerarNfse"] and await contar(EventoV2) == 0
+
+
 async def test_onb_132_substituicao_recusada_deixa_a_antiga(
     cliente, prestador, transporte, sessao_db
 ) -> None:
@@ -1050,6 +1185,21 @@ async def test_cada_rps_do_lote_conta_na_cota(cliente, prestador, transporte, ap
     assert transporte.envios == [] and await contar(DocumentoV2) == 0
 
 
+async def test_recusa_do_municipio_nao_gasta_cota(
+    cliente, prestador, transporte, app_teste, sessao_db
+) -> None:
+    cota = EmissaoCota.padrao(limite=2)
+    app_teste.dependency_overrides[nfe_emissao.obter_cota] = lambda: cota
+    await remover_municipio(sessao_db, IBGE_FICTICIO)
+    sem_driver = await emitir(cliente, prestador, lote(corpo(), corpo()), LOTES)
+    assert sem_driver.json()["codigo"] == "MUNICIPIO_SEM_DRIVER", sem_driver.text
+    assert (await emitir(cliente, prestador, corpo())).json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
+    await registrar_municipio(sessao_db)
+    await autorizada(cliente, prestador)
+    transporte.respostas["GerarNfse"] = [gerar_ok("2026000002", rps=2)]
+    await autorizada(cliente, prestador)
+
+
 async def test_onb_072_lote_com_a1_que_nao_abre(cliente, prestador, transporte) -> None:
     transporte.respostas["RecepcionarLoteRps"] = [ErroCertificado("certificado vencido")]
     pedido = lote()
@@ -1177,7 +1327,7 @@ async def test_fatura_da_v1_segue_saindo_da_configuracao(
     """Formato anterior: o `payload` sem `conteudo_v2` usa a configuração fiscal, como antes."""
     await gravar(
         "UPDATE tenant_fiscal_configs SET extra = "
-        """'{"incentivo_fiscal": false, "item_lista_servico": "17.01", "exigibilidade_iss": 1, "iss_retido": false}'"""
+        """'{"incentivo_fiscal": false, "item_lista_servico": "17.01", "exigibilidade_iss": 1, "municipio_incidencia": "5208707", "iss_retido": false}'"""
     )
     da_v1 = await cliente.post(
         "/v1/emissoes",
@@ -1192,9 +1342,6 @@ async def test_fatura_da_v1_segue_saindo_da_configuracao(
 
 
 def test_competencia_e_data_do_dia_sem_dhemi() -> None:
-    from app.contrato_v2 import nfse_municipal
-    from app.core.fiscal import hoje_em_brasilia
-
     pedido = nfse_municipal.PedidoNfseMunicipalV2In.model_validate(corpo())
     assert nfse_municipal.data_de_emissao(pedido) == hoje_em_brasilia()
     assert isinstance(nfse_municipal.emissao(pedido).data_competencia, date)

@@ -10,14 +10,24 @@ outro preenchido volta em `detalhes`. A leitura dos dois leiautes está em `docs
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
 from pydantic import Field, ValidationError
 
-from app.contrato_v2.nfse import ConteudoNfseV2In, CServIn, InfDpsIn, PedidoNfseV2In, ServIn
+from app.contrato_v2.nfse import (
+    ConteudoNfseV2In,
+    CServIn,
+    InfDpsIn,
+    PedidoNfseV2In,
+    ServIn,
+    TribMunIn,
+    TribNfseIn,
+    ValoresNfseIn,
+)
 from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import em_brasilia, hoje_em_brasilia
@@ -55,10 +65,31 @@ class ServMunicipalIn(ServIn):
     cServ: CServMunicipalIn
 
 
+class TribMunMunicipalIn(TribMunIn):
+    cLocIncid: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description=(
+            "`MunicipioIncidencia`: município de incidência do ISSQN (IBGE), a tag do mesmo nome na NFS-e nacional. "
+            "Obrigatório com o ISSQN exigível ou suspenso (tabela de erros ABRASF 2.04, E311); depende do serviço "
+            "(LC 116/2003, art. 3º) e não é presumido pelo local da prestação"
+        ),
+    )
+
+
+class TribMunicipalIn(TribNfseIn):
+    tribMun: TribMunMunicipalIn
+
+
+class ValoresMunicipalIn(ValoresNfseIn):
+    trib: TribMunicipalIn
+
+
 class InfRpsIn(InfDpsIn):
     """O `infDPS` da nacional; o que o RPS ABRASF 2.04 não comporta é recusado."""
 
     serv: ServMunicipalIn
+    valores: ValoresMunicipalIn
 
 
 class ConteudoNfseMunicipalV2In(ConteudoNfseV2In):
@@ -120,6 +151,7 @@ COMPORTA: Final = frozenset(
                 "exigSusp.nProcesso",
                 "tpRetISSQN",
                 "pAliq_ppm",
+                "cLocIncid",
             )
         ),
         *(
@@ -134,7 +166,8 @@ COMPORTA: Final = frozenset(
         f"{_TRIB}.totTrib.indTotTrib",
     }
 )
-#: `TSRegEspTrib` da DPS → `tsRegimeEspecialTributacao`. Notário (4) e profissional autônomo (5) não têm par.
+#: `TSRegEspTrib` da DPS → `tsRegimeEspecialTributacao`. Notário (4) e profissional autônomo (5) não têm par. O optante
+#: do Simples não usa nenhum deles: declara 5 (MEI) ou 6 (ME/EPP), conforme `_REGIME_DO_SIMPLES`.
 _REGIME: Final = {
     "1": RegimeEspecialTributacao(4),
     "2": RegimeEspecialTributacao(2),
@@ -148,6 +181,13 @@ _EXIGIBILIDADE: Final = {
     "3": ExigibilidadeIss.EXPORTACAO,
     "4": ExigibilidadeIss.NAO_INCIDENCIA,
 }
+#: `opSimpNac` → regime do optante: "informe 05 MEI ou 06 ME/EPP" (tabela de erros ABRASF 2.04, E166).
+_REGIME_DO_SIMPLES: Final = {
+    "2": RegimeEspecialTributacao.MEI,
+    "3": RegimeEspecialTributacao.ME_EPP,
+}
+#: Fonte das conferências de `recusas` que não são de leiaute: a tabela oficial de erros da ABRASF 2.04.
+_ERROS = "tabela de erros ABRASF 2.04"
 _SUSPENSA: Final = {
     "1": ExigibilidadeIss.SUSPENSA_DECISAO_JUDICIAL,
     "2": ExigibilidadeIss.SUSPENSA_PROCESSO_ADMINISTRATIVO,
@@ -175,7 +215,15 @@ def recusas(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
     toma = documento.toma
     if documento.indDest == "1":
         achadas.append(("documento.indDest", "o RPS não tem destinatário diferente do tomador"))
-    if pedido.emitente.regTrib.regEspTrib not in {"0", *_REGIME}:
+    regime = pedido.emitente.regTrib
+    if regime.opSimpNac in _REGIME_DO_SIMPLES and regime.regEspTrib != "0":
+        achadas.append(
+            (
+                "emitente.regTrib.regEspTrib",
+                f"o optante do Simples declara só o regime do Simples, 5 MEI ou 6 ME/EPP ({_ERROS}, E166 e E250)",
+            )
+        )
+    elif regime.regEspTrib not in {"0", *_REGIME}:
         achadas.append(
             ("emitente.regTrib.regEspTrib", "sem par no `tsRegimeEspecialTributacao` (1 a 6)")
         )
@@ -191,6 +239,7 @@ def recusas(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
         achadas.append((_TOMA, "ISS retido pelo tomador exige o CNPJ ou o CPF dele"))
     if municipal.exigSusp is not None and municipal.tribISSQN != "1":
         achadas.append((f"{_TRIB}.tribMun.exigSusp", "só a operação tributável é suspensa"))
+    achadas.extend(_conferencias_da_tabela(pedido))
     if toma is not None and not toma.xNome:
         achadas.append((f"{_TOMA}.xNome", "`RazaoSocial` é obrigatória no RPS"))
     if toma is not None and toma.xNome and len(toma.xNome) > 150:
@@ -199,6 +248,91 @@ def recusas(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
     if nacional is not None and localidades.municipio(nacional.cMun) is None:
         achadas.append((f"{_TOMA}.end.endNac.cMun", "município fora da tabela do IBGE"))
     return achadas
+
+
+def _conferencias_da_tabela(pedido: ConteudoNfseV2In) -> list[tuple[str, str]]:
+    """Recusas certas da tabela oficial de erros, feitas aqui para não gastar o número do RPS na prefeitura."""
+    documento = pedido.documento
+    valores = documento.valores
+    municipal, federal = valores.trib.tribMun, valores.trib.tribFed
+    toma = documento.toma
+    achadas: list[tuple[str, str]] = []
+    if municipal.tribISSQN == "1" and getattr(municipal, "cLocIncid", None) is None:
+        achadas.append(
+            (
+                f"{_TRIB}.tribMun.cLocIncid",
+                f"obrigatório com o ISSQN exigível ou suspenso, exigibilidade 1, 6 ou 7 ({_ERROS}, E311)",
+            )
+        )
+    incidencia = getattr(municipal, "cLocIncid", None)
+    if incidencia is not None and localidades.municipio(incidencia) is None:
+        achadas.append((f"{_TRIB}.tribMun.cLocIncid", "município fora da tabela do IBGE"))
+    if pedido.dhEmi is not None and pedido.dhEmi > datetime.now(pedido.dhEmi.tzinfo):
+        achadas.append(("dhEmi", f"a emissão do RPS não pode ser posterior a hoje ({_ERROS}, E16)"))
+    if documento.dCompet > data_de_emissao(pedido):
+        achadas.append(
+            (
+                "documento.dCompet",
+                f"a competência não pode ser posterior à emissão do RPS ({_ERROS}, E2)",
+            )
+        )
+    desconto = valores.vDescCondIncond
+    if (
+        desconto is not None
+        and (desconto.vDescIncond_cents or 0) + (desconto.vDescCond_cents or 0)
+        > valores.vServPrest.vServ_cents
+    ):
+        achadas.append(
+            (
+                "documento.valores.vDescCondIncond",
+                f"os descontos não podem passar do valor dos serviços ({_ERROS}, E176)",
+            )
+        )
+    if municipal.tpRetISSQN == "2" and (
+        municipal.tribISSQN != "1" or municipal.exigSusp is not None
+    ):
+        achadas.append(
+            (
+                f"{_TRIB}.tribMun.tpRetISSQN",
+                f"a retenção do ISSQN só vale com a exigibilidade 1, exigível ({_ERROS}, E329)",
+            )
+        )
+    if toma is not None and toma.CPF and not toma.CNPJ:
+        if municipal.tpRetISSQN == "2":
+            achadas.append(
+                (
+                    f"{_TRIB}.tribMun.tpRetISSQN",
+                    f"o tomador pessoa física não retém o ISSQN ({_ERROS}, E177)",
+                )
+            )
+        if federal is not None and any(
+            federal.model_dump(
+                include={"vRetCP_cents", "vRetIRRF_cents", "vRetCSLL_cents"}
+            ).values()
+        ):
+            achadas.append(
+                (
+                    f"{_TRIB}.tribFed",
+                    f"só pessoa jurídica retém tributos; o tomador pessoa física não ({_ERROS})",
+                )
+            )
+    compl = documento.serv.infoCompl
+    if compl is not None and compl.xInfComp is not None and not _json(compl.xInfComp):
+        achadas.append(
+            (
+                "documento.serv.infoCompl.xInfComp",
+                "`InformacoesComplementares` é preenchido no padrão JSON (manual ABRASF 2.04, B-72)",
+            )
+        )
+    return achadas
+
+
+def _json(texto: str) -> bool:
+    try:
+        json.loads(texto)
+    except ValueError:
+        return False
+    return True
 
 
 def conferir(pedido: ConteudoNfseV2In) -> None:
@@ -337,6 +471,7 @@ def _servico(documento: InfDpsIn) -> Servico:
         codigo_nbs=servico.cNBS,
         discriminacao=servico.xDescServ,
         codigo_municipio=local,
+        municipio_incidencia=getattr(municipal, "cLocIncid", None),
         exigibilidade_iss=_SUSPENSA[municipal.exigSusp.tpSusp]
         if municipal.exigSusp
         else _EXIGIBILIDADE[municipal.tribISSQN],
@@ -368,7 +503,8 @@ def rps(
         servico=_servico(documento),
         prestador=IdentificacaoPessoa(CpfCnpj(cnpj=emitente.CNPJ), inscricao_municipal=emitente.IM),
         tomador=_tomador(documento),
-        regime_especial_tributacao=_REGIME.get(emitente.regTrib.regEspTrib),
+        regime_especial_tributacao=_REGIME_DO_SIMPLES.get(emitente.regTrib.opSimpNac)
+        or _REGIME.get(emitente.regTrib.regEspTrib),
         optante_simples_nacional=emitente.regTrib.opSimpNac != "1",
         incentivo_fiscal=incentivo_fiscal,
         informacoes_complementares=compl.xInfComp if compl is not None else None,

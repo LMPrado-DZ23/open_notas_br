@@ -54,10 +54,10 @@ class SubstituicaoV2In(ConteudoNfseMunicipalV2In):
     """A NFS-e nova e o motivo da troca; o ambiente e o município são os da nota substituída."""
 
     referencia: str = Field(pattern=REFERENCIA, description="a referência da NFS-e nova")
-    codigo_cancelamento: Literal["1", "2", "3", "4", "5"] = Field(
+    codigo_cancelamento: Literal["1", "2", "4"] = Field(
         description=(
-            "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 3 erro de assinatura, 4 "
-            "duplicidade, 5 erro de processamento"
+            "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 4 duplicidade. 3 e 5 são de uso "
+            "restrito da prefeitura (manual ABRASF 2.04, p. 33)"
         )
     )
 
@@ -218,8 +218,8 @@ async def emitir_nfse_municipal_v2(
         return await saida(db, existente, ja_existia=True)
     corpo.conferir(pedido)
     dados = corpo.emissao(pedido)
-    await verificar_cota(cota, tenant)
     await conferir_municipio(db, tenant, pedido.ambiente, [pedido.documento])
+    await verificar_cota(cota, tenant)  # depois da recusa do município, que não gasta cota
     await nfse.registrar(MUNICIPAL, db, tenant, pedido)
     falha, recusa = await nfse.enviar(
         MUNICIPAL,

@@ -122,14 +122,13 @@ CREDENCIAL_SUPORTADA = False
 #: Valor de `resposta_bruta["rota"]` que marca o documento como NFS-e municipal ABRASF 2.04.
 ROTA_ABRASF = PROVEDOR_ABRASF_204
 
-#: Códigos de cancelamento aceitos para a nota municipal: `tsCodigoCancelamentoNfse` do XSD 2.04, com a
-#: descrição da `xsd:documentation`.
+#: Códigos de cancelamento que o contribuinte pode pedir: `tsCodigoCancelamentoNfse` do XSD 2.04, com a descrição da
+#: `xsd:documentation`. 3 (erro de assinatura) e 5 (erro de processamento) são de uso restrito da administração
+#: tributária (manual ABRASF 2.04, p. 33; tabela de erros: "de uso exclusivo da Prefeitura") e não são oferecidos.
 MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
     "1": "Erro na emissão",
     "2": "Serviço não prestado",
-    "3": "Erro de assinatura",
     "4": "Duplicidade da nota",
-    "5": "Erro de processamento",
 }
 
 
@@ -232,6 +231,30 @@ def _tomador(invoice: Invoice) -> Tomador | None:
 
 #: Declarações do RPS que a configuração fiscal precisa trazer: nenhuma é presumida.
 CAMPOS_OBRIGATORIOS = ("item_lista_servico", "exigibilidade_iss", "iss_retido", "incentivo_fiscal")
+#: Exigibilidades que pedem o município de incidência: 1 exigível, 6 e 7 suspensas (tabela de erros ABRASF 2.04, E311).
+_COM_INCIDENCIA = frozenset({1, 6, 7})
+
+
+def declaracoes_faltando(extra: dict[str, Any], *, do_pedido: bool) -> list[str]:
+    """As declarações que a configuração fiscal ainda não traz para a rota municipal; vazia quando nada falta.
+
+    Regra única da emissão e do preflight. Com o conteúdo do contrato v2 (`do_pedido`), só o `incentivo_fiscal` sai da
+    configuração; na v1, todas as de `CAMPOS_OBRIGATORIOS` e, com exigibilidade 1, 6 ou 7, `municipio_incidencia`.
+    """
+    campos = ("incentivo_fiscal",) if do_pedido else CAMPOS_OBRIGATORIOS
+    faltando = [campo for campo in campos if extra.get(campo) is None or extra[campo] == ""]
+    if (
+        not do_pedido
+        and not extra.get("municipio_incidencia")
+        and "exigibilidade_iss" not in faltando
+    ):
+        try:
+            exige = int(extra["exigibilidade_iss"]) in _COM_INCIDENCIA
+        except (TypeError, ValueError):
+            exige = False  # a emissão recusa a exigibilidade inválida pelo nome dela
+        if exige:
+            faltando.append("municipio_incidencia")
+    return faltando
 
 
 def _invalida(campo: str, motivo: str) -> ConfiguracaoFiscalAusente:
@@ -249,15 +272,14 @@ def _sim_ou_nao(extra: dict[str, Any], campo: str) -> bool:
 
 def _servico(extra: dict[str, Any], invoice: Invoice, config: TenantFiscalConfig) -> Servico:
     """`tcDadosServico` com as declarações da configuração. ISS retido exige tomador identificado."""
-    faltando = [
-        campo for campo in CAMPOS_OBRIGATORIOS if extra.get(campo) is None or extra[campo] == ""
-    ]
+    faltando = declaracoes_faltando(extra, do_pedido=False)
     if faltando:
         raise ConfiguracaoFiscalAusente(
             "configuração fiscal da rota municipal sem "
             + ", ".join(f"`{c}`" for c in faltando)
             + " em tenant_fiscal_configs.extra: são declarações do RPS ABRASF 2.04 (ItemListaServico, "
-            "ExigibilidadeISS, IssRetido, IncentivoFiscal) e não são presumidas"
+            "ExigibilidadeISS, IssRetido, IncentivoFiscal e, com o ISSQN exigível ou suspenso, MunicipioIncidencia) "
+            "e não são presumidas"
         )
     try:
         exigibilidade = ExigibilidadeIss(int(extra["exigibilidade_iss"]))
@@ -297,6 +319,7 @@ def _servico(extra: dict[str, Any], invoice: Invoice, config: TenantFiscalConfig
         codigo_municipio=config.municipio_ibge,
         exigibilidade_iss=exigibilidade,
         codigo_cnae=config.cnae_principal or None,
+        municipio_incidencia=str(extra.get("municipio_incidencia") or "") or None,
         codigo_tributacao_municipio=str(extra.get("c_trib_mun") or "") or None,
         numero_processo=processo,
     )
@@ -333,7 +356,7 @@ def _rps_do_pedido(
             f"`emitente.regTrib.opSimpNac` {opcao} nesta competência não emite no município: {rota.motivo}"
         )
     extra = dict(config.extra or {})
-    if extra.get("incentivo_fiscal") is None:
+    if declaracoes_faltando(extra, do_pedido=True):
         raise ConfiguracaoFiscalAusente(
             "configuração fiscal da rota municipal sem `incentivo_fiscal` em tenant_fiscal_configs.extra: o RPS "
             "ABRASF 2.04 exige IncentivoFiscal, e ele não é presumido"
