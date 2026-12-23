@@ -15,8 +15,8 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-import asyncpg  # type: ignore[import-untyped]
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as EsperaDoPool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -24,15 +24,45 @@ from app.db.session import obter_sessionmaker_trilha
 
 logger = logging.getLogger(__name__)
 
+#: SQLSTATE em que o banco deixa de gravar por estado dele, não por erro nosso: conexão (08), credencial e banco
+#: (28, 3D), somente leitura e transação ociosa derrubada (25006, 25P03), impasse e serialização (40), recurso (53),
+#: trava não obtida (55P03), cancelamento ou desligamento (57), sistema (58) e erro interno do servidor (XX).
+SQLSTATES_DE_INDISPONIBILIDADE = (
+    "08",
+    "25006",
+    "25P03",
+    "28",
+    "3D",
+    "40",
+    "53",
+    "55P03",
+    "57",
+    "58",
+    "XX",
+)
+
+
+def _indisponivel(exc: Exception) -> bool:
+    """Erro de programação (SQL errado, restrição violada, tipo inválido) não é indisponibilidade."""
+    if isinstance(exc, OSError | EsperaDoPool):
+        return True
+    if isinstance(exc, DBAPIError):
+        if exc.connection_invalidated:
+            return True
+        exc = exc.orig or exc
+    return str(getattr(exc, "sqlstate", "")).startswith(SQLSTATES_DE_INDISPONIBILIDADE)
+
 
 @asynccontextmanager
 async def transacao_da_trilha() -> AsyncGenerator[AsyncSession, None]:
-    """Sessão confirmada na saída. Se o banco não gravar, `TRILHA_INDISPONIVEL` (503, pode repetir)."""
+    """Sessão confirmada na saída. Se o banco não gravar, `TRILHA_INDISPONIVEL` (503, pode repetir); erro nosso sobe como é."""
     try:
         async with obter_sessionmaker_trilha()() as sessao:
             yield sessao
             await sessao.commit()
-    except (SQLAlchemyError, asyncpg.PostgresError, OSError) as exc:
+    except Exception as exc:
+        if not _indisponivel(exc):
+            raise
         logger.error("trilha_indisponivel", extra={"erro": type(exc).__name__})
         raise ErroDeCliente(CodigoErro.TRILHA_INDISPONIVEL) from exc
 
