@@ -66,11 +66,11 @@ class ManifestacaoIn(Estrito):
     tipo: TipoManifestacao = Field(
         description=(
             "210200 confirmação da operação; 210210 ciência da operação; "
-            "210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+            "210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa)"
         )
     )
     justificativa: str | None = Field(
-        default=None, max_length=255, description="obrigatória em 210220 e 210240"
+        default=None, max_length=255, description="obrigatória em 210240, opcional em 210220"
     )
     ambiente: Literal["1", "2"] = "2"
 

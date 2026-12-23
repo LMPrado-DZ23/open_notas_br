@@ -595,7 +595,14 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
                     manifestacao.id,
                     manifestacao.tipo_evento,
                     str(manifestacao.sequencia),
-                    (Arquivo(manifestacao.xml_evento, "xml_evento", situacao, manifestacao.cstat),),
+                    tuple(
+                        Arquivo(conteudo, coluna, situacao, manifestacao.cstat)
+                        for conteudo, coluna in (
+                            (manifestacao.xml_evento, "xml_evento"),
+                            (manifestacao.proc_evento, "proc_evento"),
+                        )
+                        if conteudo
+                    ),
                 )
             )
             sessao.expunge(manifestacao)

@@ -7,7 +7,7 @@ terceiros:
 |---|---|---|
 | **210200** | `Confirmacao da Operacao` | não |
 | **210210** | `Ciencia da Operacao` | não |
-| **210220** | `Desconhecimento da Operacao` | **sim** |
+| **210220** | `Desconhecimento da Operacao` | opcional |
 | **210240** | `Operacao nao Realizada` | **sim** |
 
 Ou seja: **ciência é 210210**, não 210200. Quem troca os dois manda a manifestação errada, e o autorizador registra
@@ -54,8 +54,15 @@ DESCRICOES = {
     TIPO_DESCONHECIMENTO: "Desconhecimento da Operacao",
     TIPO_NAO_REALIZADA: "Operacao nao Realizada",
 }
-#: Só os dois últimos exigem justificativa no leiaute (`xJust` no `detEvento`).
-EXIGEM_JUSTIFICATIVA = frozenset({TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
+#: `xJust` só existe no `detEvento` do 210220 (`minOccurs="0"`) e do 210240, e só este o exige (NT 2020.001 v1.60, H01,
+#: rejeição 595).
+ACEITAM_JUSTIFICATIVA = frozenset({TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
+EXIGEM_JUSTIFICATIVA = frozenset({TIPO_NAO_REALIZADA})
+#: Conclusivas: entre elas vale a última registrada (Ajuste SINIEF 07/05, cláusula 15-C, §2º). A ciência não é uma delas.
+CONCLUSIVAS = frozenset({TIPO_CONFIRMACAO, TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
+#: NT 2020.001 v1.60, H02 (rejeição 594): "O nSeqEvento deve ser, no máximo, 2 (dois)", de cada tipo (item 3.E). A linha
+#: H02 com "= 1", na mesma página 16, está riscada no PDF.
+SEQUENCIA_MAXIMA = 2
 JUSTIFICATIVA_MIN = 15
 JUSTIFICATIVA_MAX = 255
 MAXIMO_EVENTOS = 20
@@ -77,8 +84,8 @@ class ResultadoManifestacao:
 
     @property
     def registrados(self) -> int:
-        """Quantos eventos voltaram com `135` (registrado) ou `573` (duplicado, já estava)."""
-        return sum(1 for evento in self.eventos if evento.get("cstat") in {"135", "573"})
+        """Quantos eventos voltaram com `135` ou `136` (registrado) ou `573` (duplicado, já estava)."""
+        return sum(1 for evento in self.eventos if evento.get("cstat") in {"135", "136", "573"})
 
 
 def _agora() -> str:
@@ -120,13 +127,13 @@ def montar_evento(
         exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
     except CnpjAlfanumericoNaoAceito as erro:
         raise ErroManifestacaoCnpjAlfa(str(erro)) from erro
-    if not 1 <= sequencia <= 20:
-        raise ErroManifestacao(f"sequência do evento vai de 1 a 20: {sequencia}")
+    if not 1 <= sequencia <= SEQUENCIA_MAXIMA:
+        raise ErroManifestacao(f"sequência do evento vai de 1 a {SEQUENCIA_MAXIMA}: {sequencia}")
     if ambiente not in {"1", "2"}:
         raise ErroManifestacao(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
 
     texto_justificativa = " ".join((justificativa or "").split())
-    if tipo in EXIGEM_JUSTIFICATIVA:
+    if tipo in EXIGEM_JUSTIFICATIVA or (texto_justificativa and tipo in ACEITAM_JUSTIFICATIVA):
         if not (JUSTIFICATIVA_MIN <= len(texto_justificativa) <= JUSTIFICATIVA_MAX):
             raise ErroManifestacao(
                 f"justificativa do evento {tipo} precisa ter de {JUSTIFICATIVA_MIN} a "
@@ -189,6 +196,18 @@ def assinar_env_evento(xml: bytes, certificado) -> bytes:
     return final
 
 
+def montar_proc(enviado: bytes, retorno: etree._Element) -> bytes:
+    """`procEventoNFe` do lote de um evento: o `evento` assinado e o `retEvento` dele, na ordem do `TProcEvento`
+    (`procConfRecebtoNFe_v1.00.xsd`)."""
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    proc = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao=VERSAO)
+    for origem, tag in ((etree.fromstring(enviado, parser), "evento"), (retorno, "retEvento")):
+        # Reparsear solta o nó do envelope: sem isso os prefixos do SOAP viajam junto.
+        [no] = origem.iter(f"{{{NS}}}{tag}")
+        proc.append(etree.fromstring(etree.tostring(no, with_tail=False), parser))
+    return etree.tostring(proc, encoding="utf-8", xml_declaration=True)
+
+
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
         try:
@@ -241,10 +260,12 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoManifestacao:
 
 
 __all__ = [
+    "CONCLUSIVAS",
     "DESCRICOES",
     "EXIGEM_JUSTIFICATIVA",
     "MAXIMO_EVENTOS",
     "ORGAO_AMBIENTE_NACIONAL",
+    "SEQUENCIA_MAXIMA",
     "TIPO_CIENCIA",
     "TIPO_CONFIRMACAO",
     "TIPO_DESCONHECIMENTO",
@@ -255,4 +276,5 @@ __all__ = [
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",
+    "montar_proc",
 ]

@@ -7,8 +7,10 @@ manifestação para outro autorizador, a linha da tabela é que muda; o código 
 
 A célula da matriz fica em `TESTED_LOCAL` até haver protocolo real: sem isso, `HOMOLOGATED` seria mentira.
 
-Duas sequências diferentes convivem aqui: `nSeqEvento` do evento (1..20) e `sequencia` da nossa tabela. A segunda
-é a nossa contagem por (tenant, chave, tipo), que evita repetir o mesmo pedido.
+`sequencia` é a contagem por (tenant, chave, tipo) e vai no `nSeqEvento`: até 2 de cada tipo
+(`manifestacao.SEQUENCIA_MAXIMA`). Registro é 135 ou 136 (NT 2020.001 v1.60, 6.3.9) e guarda o `procEventoNFe`. O 573
+diz que já há evento naquela sequência, sem o protocolo dele: a linha fica gravada, porque a sequência está ocupada, mas
+não prova a manifestação (`proc_evento` nulo).
 """
 
 from __future__ import annotations
@@ -21,20 +23,26 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.evento import exigir_retorno_do_evento
-from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
+from app.nfe.evento_servico import CSTAT_JA_REGISTRADO
 from app.nfe.manifestacao import (
     DESCRICOES,
+    SEQUENCIA_MAXIMA,
     ErroManifestacao,
     assinar_env_evento,
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
+    montar_proc,
 )
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+
+#: 135: registrado e vinculado à NF-e; 136: registrado, com a vinculação prejudicada (NT 2020.001 v1.60, 6.3.9).
+CSTAT_REGISTRADO = frozenset({"135", "136"})
 
 
 class ManifestacaoRecusada(Exception):
@@ -55,6 +63,7 @@ class ResultadoManifestacaoRegistrada:
     motivo: str | None
     protocolo: str | None
     ja_estava_registrada: bool
+    registro: NfeManifestacao
 
 
 async def _proxima_sequencia(
@@ -67,7 +76,17 @@ async def _proxima_sequencia(
             NfeManifestacao.tipo_evento == tipo,
         )
     )
-    return int(maior or 0) + 1
+    sequencia = int(maior or 0) + 1
+    if sequencia > SEQUENCIA_MAXIMA:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"o evento {tipo} ({DESCRICOES[tipo]}) já foi usado {SEQUENCIA_MAXIMA} vezes nesta NF-e, o máximo de "
+                "cada tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º; NT 2020.001 v1.60, H02, rejeição 594); nada foi "
+                "enviado"
+            ),
+        )
+    return sequencia
 
 
 async def manifestar(
@@ -117,7 +136,7 @@ async def manifestar(
     motivo = (desfecho or {}).get("motivo") or retorno.motivo_lote
     protocolo = (desfecho or {}).get("protocolo")
 
-    if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
+    if cstat not in CSTAT_REGISTRADO | CSTAT_JA_REGISTRADO:
         raise ManifestacaoRecusada(cstat, motivo)
 
     exigir_retorno_do_evento(
@@ -126,22 +145,28 @@ async def manifestar(
         tipo=tipo,
         sequencia=sequencia,
         tp_amb=ambiente,
-        com_protocolo=cstat in CSTAT_SUCESSO,
+        com_protocolo=cstat in CSTAT_REGISTRADO,
     )
 
-    sessao.add(
-        NfeManifestacao(
-            tenant_id=tenant_id,
-            chave=chave,
-            tipo_evento=tipo,
-            sequencia=sequencia,
-            ambiente=ambiente,
-            cstat=cstat,
-            motivo=motivo,
-            protocolo=protocolo,
-            xml_evento=assinado.decode("utf-8"),
-        )
+    registro = NfeManifestacao(
+        tenant_id=tenant_id,
+        chave=chave,
+        tipo_evento=tipo,
+        sequencia=sequencia,
+        ambiente=ambiente,
+        cstat=cstat,
+        motivo=motivo,
+        protocolo=protocolo,
+        xml_evento=assinado.decode("utf-8"),
+        proc_evento=(
+            montar_proc(assinado, resposta.elemento).decode("utf-8")
+            if cstat in CSTAT_REGISTRADO
+            else None
+        ),
+        # Com a trava na mão: o `now()` do banco é o do começo da transação, e quem esperou pareceria mais antigo.
+        created_at=datetime.now(UTC),
     )
+    sessao.add(registro)
     await sessao.commit()
 
     return ResultadoManifestacaoRegistrada(
@@ -152,6 +177,7 @@ async def manifestar(
         motivo=motivo,
         protocolo=protocolo,
         ja_estava_registrada=cstat in CSTAT_JA_REGISTRADO,
+        registro=registro,
     )
 
 
@@ -169,7 +195,7 @@ async def manifestacoes_da_chave(
 
 __all__ = [
     "CSTAT_JA_REGISTRADO",
-    "CSTAT_SUCESSO",
+    "CSTAT_REGISTRADO",
     "ManifestacaoRecusada",
     "ResultadoManifestacaoRegistrada",
     "manifestacoes_da_chave",

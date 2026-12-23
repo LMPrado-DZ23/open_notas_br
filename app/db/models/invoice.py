@@ -407,6 +407,8 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
     protocolo: Mapped[str | None] = mapped_column(String(20))
     #: Evento assinado, como foi enviado — é o que prova o que pedimos.
     xml_evento: Mapped[str] = mapped_column(Text, nullable=False)
+    #: `procEventoNFe` (evento e `retEvento`): a prova do registro. Nulo no 573 e no que veio antes da migration 0081.
+    proc_evento: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         UniqueConstraint(

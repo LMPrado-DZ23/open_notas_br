@@ -212,7 +212,7 @@ def envelope(interno: bytes) -> bytes:
 
 def ret_env_evento(chave_nfe: str, *, tipo: str, cstat: str = "135", sequencia: int = 1) -> bytes:
     """`retEnvEvento` da manifestação, validado no `retEnvConfRecebto_v1.00.xsd`, em envelope SOAP."""
-    protocolo = "<nProt>891260000000001</nProt>" if cstat == "135" else ""
+    protocolo = "<nProt>891260000000001</nProt>" if cstat in ("135", "136") else ""
     interno = (
         f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb>'
         "<verAplic>AN_1.0</verAplic><cOrgao>91</cOrgao><cStat>128</cStat>"

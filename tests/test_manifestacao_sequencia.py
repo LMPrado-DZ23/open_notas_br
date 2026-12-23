@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 from app.db.models.tenant import Tenant
 from app.nfe import manifestacao_servico
+from sqlalchemy import select
 
 from tests.test_nfe_manifestacao import CHAVE
 from tests.trava_controlada import ate, controlar_trava
@@ -68,8 +69,9 @@ def _dubles(
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(manifestacao_servico.ClienteSefaz, "chamar", chamar)
-    # A identidade do retorno tem teste próprio; aqui importa a sequência enviada.
+    # A identidade do retorno e a prova têm teste próprio; aqui importa a sequência enviada.
     monkeypatch.setattr(manifestacao_servico, "exigir_retorno_do_evento", lambda *a, **k: None)
+    monkeypatch.setattr(manifestacao_servico, "montar_proc", lambda *a: b"<procEventoNFe/>")
 
 
 async def test_segunda_manifestacao_usa_sequencia_dois(
@@ -92,6 +94,34 @@ async def test_segunda_manifestacao_usa_sequencia_dois(
         )
 
     assert capturados == ["1", "2"], f"sequências enviadas: {capturados}"
+
+
+async def test_historico_segue_a_ordem_do_registro_e_nao_a_do_comeco_da_transacao(
+    tenant_manifesto, monkeypatch
+) -> None:
+    """Quem abriu a transação antes e registrou depois é o mais novo: é por essa ordem que se sabe qual manifestação vale."""
+    from app.db.session import obter_sessionmaker
+
+    capturados: list[str] = []
+    _dubles(monkeypatch, capturados)
+    async with obter_sessionmaker()() as aberta_antes, obter_sessionmaker()() as outra:
+        await aberta_antes.execute(select(1))
+        for sessao in (outra, aberta_antes):
+            await manifestacao_servico.manifestar(
+                sessao,
+                tenant_id=tenant_manifesto.id,
+                chave=CHAVE,
+                tipo=TIPO,
+                cnpj="11222333000181",
+                url="https://exemplo.invalido/ws",
+                ambiente="2",
+                certificado=object(),
+                transporte=object(),
+            )
+        historico = await manifestacao_servico.manifestacoes_da_chave(
+            outra, tenant_manifesto.id, CHAVE
+        )
+    assert [item.sequencia for item in historico] == [2, 1]
 
 
 async def test_duas_manifestacoes_simultaneas_nao_colidem(tenant_manifesto, monkeypatch) -> None:
