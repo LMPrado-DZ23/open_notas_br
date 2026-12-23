@@ -122,6 +122,9 @@ def test_onb_013_pis_e_cofins_conferidos_sem_inventar_o_arredondamento() -> None
     with pytest.raises(ErroDeCliente) as recusa:
         _conferir(documento__valores__trib__tribFed={"piscofins": sem_base})
     assert [d["esperado"] for d in recusa.value.extras["detalhes"]] == [0, 0]
+    # Sem base, o valor é zero com qualquer alíquota (até 99,99 %).
+    alta = {"CST": "01", "pAliqPis_ppm": 600000, "vPis_cents": 0}
+    _conferir(documento__valores__trib__tribFed={"piscofins": alta})
 
 
 @pytest.mark.parametrize(
