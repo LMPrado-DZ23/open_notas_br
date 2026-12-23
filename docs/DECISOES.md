@@ -2057,3 +2057,12 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-23 — Conferência do PGDAS-D por receita e qualificação
+
+- **O que mudou.** Cada `receitasAtividade` é uma parcela, com a sua qualificação. As atividades 2 e 5 conferem com ST,
+  monofásica e antecipação tributo a tributo. Atividade com retenção ou substituição em que só parte das receitas declara a
+  qualificação é recusa: antes o tributo saía do total.
+- **`idDeclaracao` (M066).** Só conclui a operação com 17 dígitos. Antes, `null` virava o número "None" numa operação
+  concluída, e a consulta por ele nunca acharia a declaração.
+- **Tabela, fontes e pendências:** ADR 0044, "Conferência por receita e qualificação".

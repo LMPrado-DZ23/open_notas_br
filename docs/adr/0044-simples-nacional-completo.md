@@ -201,13 +201,14 @@ A receita segregada foi desenhada para o conector do Integra Contador preencher 
 Na junção:
 
 - **conferência** (`app/integra_contador/conferencia_simples.py`): `ESTRATEGIA` passou de `anexo_inteiro` a
-  `segregada_por_atividade`. Cada `idAtividade` é uma parcela da apuração: a tabela `atividades_pgdasd` só traduz o
+  `segregada_por_atividade`. Cada receita da atividade é uma parcela da apuração (ver "Conferência por receita e
+  qualificação"): a tabela `atividades_pgdasd` só traduz o
   catálogo oficial (43 atividades) para a atividade do motor, com a fonte, e `simples_apuracao.apurar_avulsa` faz a
   conta, a mesma de `apurar`. Saem daí o Anexo III sem o ISS (locação de bens móveis e escritório contábil), o III sem
   o ISS e com o ICMS do I (transporte e comunicação) e o II sem o ICMS e com o ISS do III (IPI e ISS), como o manual
   descreve (p. 64 a 67). A retenção do ISS e o ICMS do substituído saem pela própria atividade (art. 25, §8º, I, e
-  §9º, II). Não confere, com motivo: exportação (RBT12 própria), ST, monofásica e antecipação de mercadoria (2 e 5,
-  que dependem da qualificação), 6ª faixa, ISS acima do teto com o ISS fora do DAS, anexo que não é o da atividade e,
+  §9º, II). Não confere, com motivo: exportação (RBT12 própria), receita das atividades 2 e 5
+  sem a qualificação, 6ª faixa, ISS acima do teto com o ISS fora do DAS, anexo que não é o da atividade e,
   de 2027 em diante, CBS e IBS, que não têm código no PGDAS-D. `tests/test_integra_contador_atividades.py` tem um
   caso à mão por atividade e a igualdade com `apurar`;
 - **prévia**: o main trouxe `sublimite_excedido` (6ª faixa sem a receita acumulada) e a leitura da nota (*) do HTML da
@@ -230,3 +231,41 @@ Na junção:
   ao centavo (decisão 1) e fica a no máximo meio centavo por tributo e trecho de `receita x aplicada / 100`; no
   exemplo 6 do manual a diferença aparece (9.935,02 contra 9.935,00). Quem lia `aliquota_efetiva` como a taxa da conta
   no main deve ler `aliquota_aplicada`; pela tabela as duas são iguais.
+
+## Conferência por receita e qualificação (2026-12-23)
+
+**Contexto.** A conferência recusava as atividades 2 e 5 (mercadoria "com substituição tributária/tributação
+monofásica/antecipação") e montava uma parcela só com o total da atividade. Nas atividades com retenção do ISS ou
+substituição do ICMS, uma receita sem `qualificacoesTributarias` passava junto de outra que a declarava, e o tributo de
+toda a atividade saía do DAS (achado de revisão).
+
+**Decisão.** Cada item de `receitasAtividade` ("parcela de receita da atividade", página da entrega) é uma parcela da
+apuração, com a sua qualificação.
+
+| Atividade | Qualificação (`id`) | Tributos | Fonte |
+|---|---|---|---|
+| 2 e 5 | substituição tributária (8) | ICMS, PIS, Cofins | MAN 6.6.1 e 6.6.3; R140, art. 25, §6º e §8º, I |
+| 2 e 5 | monofásica (9) | PIS, Cofins | MAN 6.6.1 e 6.6.4; R140, art. 25, §6º |
+| 2 e 5 | antecipação com encerramento (10) | ICMS | MAN 6.6.1 e 6.6.2; R140, art. 25, §8º, I |
+| 2 e 5, junto de uma das três | imunidade (1) | ICMS; IPI só na 5 | MAN 6.6.1 e 6.6.6; R140, art. 30 |
+| 2 e 5, junto de uma das três | lançamento de ofício (3) | os da atividade | MAN 6.6.1 e 6.6.7 |
+| 12, 15, 18, 21, 24, 27 e 42 | retenção (11) | ISS | descrição da atividade; R140, art. 25, §9º, II |
+| 35 e 37 | substituição tributária (8) | ICMS | descrição da atividade; R140, art. 25, §8º, I |
+
+- **2 e 5**: cada receita traz ao menos uma de 8, 9 ou 10 (MAN, p. 26, e `MSG_E0044`); sem nenhuma, a recusa continua
+  `SIMPLES_ST_NAO_SUPORTADA`. PIS e Cofins são escolhas separadas no manual, e uma sem a outra é aceita. Combinação fora
+  da tabela, ou dois registros para o mesmo tributo na receita (`MSG_ISN_065`), é `QUALIFICACAO_TRIBUTARIA`.
+- **Atividade com retenção ou substituição**: a própria descrição diz a qualificação, e o manual não pede outra escolha;
+  por isso vale quando nenhuma receita a repete. Se uma repete e outra não, a declaração se contradiz: recusa.
+- **`RECEITAS_NAO_FECHAM`**: a soma das receitas tem de ser o `valorAtividade`, porque a conta sai delas.
+- **Arredondamento**: por tributo em cada receita (decisão 1). Duas receitas de 100,00 na atividade 1 dão IRPJ 0,58, e
+  não 0,59. Se o PGDAS-D somar antes, a comparação dele recusa e nada é transmitido.
+
+**Pendências com dependência externa.** (1) Confirmar no PGDAS-D o arredondamento de duas receitas com a mesma
+qualificação: o manual não mostra o caso. (2) A lista de qualificações que a `MSG_ISN_032` aceita por atividade e tributo não
+está publicada: a tabela acima é a do manual. (3) Isenção, redução e exigibilidade suspensa vêm em listas próprias, com
+`valor` de parte da receita, e a página não diz se o valor suspenso entra em `valoresDevidos`: a conferência continua
+recusando. (4) Excedente do ISS com o ISS fora do DAS (decisão 3, M648): só o próprio PGDAS-D confirma. (5) `idDeclaracao`
+da entrega (M066): a página o descreve como "String", sem tamanho; o exemplo tem os mesmos 17 dígitos de
+`numeroDeclaracao`, String (17) nas consultas. O motor só conclui a operação com 17 dígitos; fora disso ela fica
+indeterminada e o índice do período decide. Falta a página afirmar que os dois são o mesmo número.
