@@ -5,6 +5,8 @@ Pela rota, com PostgreSQL real e um só dublê da SEFIN para o teste inteiro: o 
 
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -1321,3 +1323,48 @@ async def test_onb_122_me_epp_substitui_nota_de_tomador_com_nif(
     else:
         assert resposta.json()["codigo"] == "PEDIDO_INVALIDO", resposta.text
         assert "E0063: a substituta não pode alterar tomador" in resposta.text
+
+
+async def test_onb_122_substituicoes_simultaneas_da_mesma_nota_geram_uma_so_dps(
+    cliente, normal, sefin, monkeypatch
+) -> None:
+    """Quatro substituições ao mesmo tempo, com referências novas diferentes: uma DPS, e nada `processando` órfão."""
+    antiga = corpo()
+    await emitir(cliente, normal, antiga)
+    ref = antiga["referencia"]
+    aceitar = SefinMockAdapter.emitir
+
+    enviada: list[float] = []
+
+    def devagar(dps: bytes) -> RespostaEmissao:
+        # O envio demora: as outras chegam com a primeira ainda na rede.
+        time.sleep(0.5)
+        enviada.append(time.monotonic())
+        return aceitar(sefin, dps)
+
+    async def substituir_e_marcar(nova: dict[str, Any]) -> tuple[Any, float]:
+        resposta = await substituir(cliente, normal, ref, nova)
+        return resposta, time.monotonic()
+
+    monkeypatch.setattr(sefin, "emitir", devagar)
+    novas = [substituta() for _ in range(4)]
+    marcadas = await asyncio.gather(*(substituir_e_marcar(nova) for nova in novas))
+    respostas = [resposta for resposta, _ in marcadas]
+    # Ao menos uma perdedora respondeu com a vencedora ainda na rede: houve corrida de verdade.
+    assert any(r.status_code == 409 and fim < enviada[0] for r, fim in marcadas)
+
+    status = sorted(r.status_code for r in respostas)
+    assert status == [201, 409, 409, 409], [r.text for r in respostas]
+    perdedoras = [r.json() for r in respostas if r.status_code == 409]
+    assert {p["codigo"] for p in perdedoras} == {"EVENTO_NAO_PERMITIDO_NO_ESTADO"}
+    assert len(dps_enviadas(sefin)) == 2
+    async with obter_sessionmaker()() as sessao:
+        estados = dict(
+            (await sessao.execute(select(DocumentoV2.referencia, DocumentoV2.estado))).all()
+        )
+    vencedora = next(r.json()["referencia"] for r in respostas if r.status_code == 201)
+    assert estados == {ref: "cancelado", vencedora: "autorizado"}
+    for nova in novas:
+        if nova["referencia"] != vencedora:
+            lida = await ler(cliente, normal, nova["referencia"])
+            assert lida.status_code == 404

@@ -721,3 +721,34 @@ class TestConsultas:
         sessao = SessaoFila([apuracao])
 
         assert await service.por_id(sessao, apuracao.tenant_id, apuracao.id) is apuracao
+
+
+def _nfse(valores: str, trib_issqn: str | None = "1") -> str:
+    tribmun = (
+        "" if trib_issqn is None else f"<tribMun><tribISSQN>{trib_issqn}</tribISSQN></tribMun>"
+    )
+    return (
+        '<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe>'
+        f"<DPS><infDPS><valores><trib>{tribmun}</trib></valores></infDPS></DPS>"
+        f"<valores>{valores}<vLiq>10.00</vLiq></valores></infNFSe></NFSe>"
+    )
+
+
+@pytest.mark.parametrize(
+    ("xml", "esperado"),
+    [
+        (_nfse("<vISSQN>0.29</vISSQN>"), Decimal("0.29")),
+        (_nfse("<vISSQN>0.00</vISSQN>", trib_issqn="2"), Decimal("0.00")),
+        (_nfse(""), None),
+        (_nfse("", trib_issqn="2"), Decimal("0.00")),
+        (_nfse("", trib_issqn="3"), Decimal("0.00")),
+        (_nfse("", trib_issqn="4"), Decimal("0.00")),
+        (_nfse("", trib_issqn=None), None),
+        (None, None),
+    ],
+)
+def test_iss_da_nota_do_pedido_e_o_que_a_sefin_apurou(
+    xml: str | None, esperado: Decimal | None
+) -> None:
+    """`vISSQN` da NFS-e; sem ele, a própria nota autorizada diz se não é tributável (ISS zero) ou se falta o valor."""
+    assert service.iss_apurado(xml) == esperado
