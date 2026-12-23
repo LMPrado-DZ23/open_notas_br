@@ -1,0 +1,530 @@
+"""ONB-142 e ONB-151, a parte do tomador: desacordo (610110) e cancelamento dele (610111) por `/v2/recebidos`.
+
+Rota HTTP e PostgreSQL reais, autorizador de mentira que lê o evento enviado e responde sobre ele. O registro comum
+(prazo de 45 dias, 866, certificado, sequência) tem os testes dele em `tests/test_cte_evento_tomador.py`; aqui se prova o
+que o contrato v2 acrescenta: `idempotencia`, estado com prova, reconsulta, XML por rota e o CT-e Simplificado.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from app.api.v2 import recebidos as rota
+from app.core.resiliencia import registro_padrao
+from app.cte.evento_retorno import SCHEMA_PROC, montar_proc
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido, PedidoEventoRecebido
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
+from sqlalchemy import select, update
+
+from tests.cteos_comum import NS, envelope, ret_evento
+from tests.nfe_comum import tenant_com_escopo
+from tests.recebidos_comum import CNPJ_INTERESSADO
+from tests.recebidos_comum import chave as chave_nfe
+from tests.recebidos_cte_comum import cte_proc, ctesimp_proc
+from tests.test_cte_evento_tomador import CHAVES, evento_enviado, receber, tenant
+from tests.test_cte_evento_tomador import endpoints as endpoints_de_evento
+
+__all__ = ["endpoints_de_evento", "tenant"]
+
+CHAVE = CHAVES["cte"]
+OBSERVACAO = "A MERCADORIA NAO FOI ENTREGUE NO PRAZO"
+PROTOCOLO = "152260000000077"
+FAULT = (
+    b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault><soap:Code>'
+    b"<soap:Value>soap:Receiver</soap:Value></soap:Code></soap:Fault></soap:Body></soap:Envelope>"
+)
+FAMILIAS = pytest.mark.parametrize("familia", ["cte", "cteos"])
+
+
+@pytest.fixture(autouse=True)
+def circuitos_limpos():
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@pytest.fixture
+async def endpoints(sessao_db, endpoints_de_evento) -> None:
+    for modelo in ("57", "67"):
+        sessao_db.add(
+            WebserviceSefaz(
+                modelo=modelo,
+                uf="GO",
+                ambiente="2",
+                servico=ServicoSefaz.CTE_CONSULTA_PROTOCOLO,
+                url=f"https://cte-homologacao.svrs.invalido/ws/Consulta{modelo}",
+                versao_layout="4.00",
+                versao_soap="1.2",
+                fonte_url="https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx",
+                autorizador="SVRS",
+            )
+        )
+    await sessao_db.commit()
+
+
+class _Sefaz:
+    """Autorizador de mentira: guarda o que chegou e responde sobre o evento recebido."""
+
+    def __init__(self) -> None:
+        self.eventos: list[bytes] = []
+        self.consultas = 0
+        #: `cStat` do próximo evento, uma exceção ou um corpo pronto.
+        self.cstat: str | Exception | bytes = "135"
+        self.consulta: str | Exception | bytes = ""
+        #: Roda uma vez, com a primeira consulta na rede.
+        self.no_meio: Callable[[], Awaitable[object]] | None = None
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if "Consulta" in url:
+            self.consultas += 1
+            if self.no_meio is not None:
+                no_meio, self.no_meio = self.no_meio, None
+                await no_meio()
+            resposta: str | Exception | bytes = self.consulta
+            if isinstance(resposta, str):
+                return envelope(resposta, resultado="cteConsultaCTResult", servico="CTeConsultaV4")
+        else:
+            self.eventos.append(corpo)
+            resposta = self.cstat
+            if isinstance(resposta, str):
+                return retorno(corpo, resposta)
+        if isinstance(resposta, Exception):
+            raise resposta
+        return resposta
+
+
+def retorno(corpo: bytes, cstat: str, *, soap: bool = True) -> bytes:
+    evento = evento_enviado(corpo)
+    return ret_evento(
+        cstat,
+        tipo=evento.findtext(f".//{{{NS}}}tpEvento") or "",
+        sequencia=int(evento.findtext(f".//{{{NS}}}nSeqEvento") or "0"),
+        chave=evento.findtext(f".//{{{NS}}}chCTe") or "",
+        protocolo=PROTOCOLO if cstat == "135" else None,
+        soap=soap,
+    )
+
+
+def situacao(chave: str, *eventos: bytes) -> str:
+    """`retConsSitCTe` do CT-e autorizado, com os `procEventoCTe` dos eventos dados (GR09)."""
+    procs = "".join(
+        etree.tostring(
+            etree.fromstring(
+                montar_proc(
+                    etree.tostring(evento_enviado(corpo)), retorno(corpo, "135", soap=False)
+                )
+            )
+        ).decode()
+        for corpo in eventos
+    )
+    return (
+        f'<retConsSitCTe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS-TESTE</verAplic>'
+        "<cStat>100</cStat><xMotivo>Autorizado o uso do CT-e</xMotivo><cUF>52</cUF>"
+        '<protCTe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+        f"<chCTe>{chave}</chCTe><dhRecbto>2026-12-01T10:00:05-03:00</dhRecbto><nProt>135260000000001</nProt>"
+        "<digVal>YWJjZA==</digVal><cStat>100</cStat><xMotivo>Autorizado o uso do CT-e</xMotivo>"
+        f"</infProt></protCTe>{procs}</retConsSitCTe>"
+    )
+
+
+@pytest.fixture
+def sefaz(app_teste, endpoints):
+    dublê = _Sefaz()
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: dublê
+    yield dublê
+    app_teste.dependency_overrides.pop(rota.obter_transporte, None)
+
+
+async def pedir(
+    cliente, credencial, chave: str = CHAVE, *, chave_idem: str = "desacordo-1", **corpo
+):
+    padrao = {"tipo": "desacordo", "dados": {"observacao": OBSERVACAO}}
+    return await cliente.post(
+        f"/v2/recebidos/{chave}/eventos",
+        json={**padrao, "idempotencia": chave_idem, **corpo},
+        headers=credencial["cabecalho"],
+    )
+
+
+async def reconsultar(cliente, dados, chave: str = CHAVE, idempotencia: str = "desacordo-1"):
+    return await cliente.post(
+        f"/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar", headers=dados["cabecalho"]
+    )
+
+
+async def envelhecer(sessao_db) -> None:
+    await sessao_db.execute(
+        update(PedidoEventoRecebido).values(
+            created_at=PedidoEventoRecebido.created_at - timedelta(hours=1)
+        )
+    )
+    await sessao_db.commit()
+
+
+@FAMILIAS
+async def test_onb_142_onb_151_desacordo_e_cancelamento_com_prova_xml_e_lista(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, familia
+) -> None:
+    chave = CHAVES[familia]
+    await receber(sessao_db, tenant, familia)
+
+    feito = await pedir(cliente, tenant_pronto, chave)
+    assert feito.status_code == 201, feito.text
+    assert feito.json() == {
+        "tipo": "desacordo",
+        "idempotencia": "desacordo-1",
+        "estado": "registrado",
+        "ja_existia": False,
+        "sequencia": 1,
+        "prova_evento": {
+            "cStat": "135",
+            "xMotivo": "Evento registrado e vinculado ao CT-e",
+            "nProt": PROTOCOLO,
+            "tpEvento": "610110",
+            "nSeqEvento": "1",
+            "dhRegEvento": "2026-11-27T10:00:00-03:00",
+            "chave": chave,
+            "tpAmb": "2",
+        },
+        "rejeicao": None,
+    }
+    enviado = evento_enviado(sefaz.eventos[0])
+    assert enviado.findtext(f".//{{{NS}}}tpEvento") == "610110"
+    assert enviado.findtext(f".//{{{NS}}}CNPJ") == CNPJ_INTERESSADO
+    assert enviado.findtext(f".//{{{NS}}}xObs") == OBSERVACAO
+
+    repetido = await pedir(cliente, tenant_pronto, chave)
+    assert repetido.status_code == 200, repetido.text
+    assert repetido.json() == {**feito.json(), "ja_existia": True}
+    conflito = await pedir(
+        cliente, tenant_pronto, chave, dados={"observacao": "OUTRA OBSERVACAO DO TOMADOR"}
+    )
+    assert (conflito.status_code, conflito.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO")
+    # O mesmo evento com outra `idempotencia` já está registrado: nada sai de novo.
+    outra = await pedir(cliente, tenant_pronto, chave, chave_idem="desacordo-2")
+    assert (outra.status_code, outra.json()["estado"]) == (201, "registrado")
+    assert len(sefaz.eventos) == 1
+
+    cancelado = await pedir(
+        cliente,
+        tenant_pronto,
+        chave,
+        chave_idem="cancela-1",
+        tipo="cancelamento_desacordo",
+        dados={"protocolo_desacordo": PROTOCOLO},
+    )
+    assert cancelado.status_code == 201, cancelado.text
+    assert cancelado.json()["prova_evento"]["tpEvento"] == "610111"
+    assert evento_enviado(sefaz.eventos[1]).findtext(f".//{{{NS}}}nProtEvPrestDes") == PROTOCOLO
+
+    lista = await cliente.get(f"/v2/recebidos/{chave}/eventos", headers=tenant_pronto["cabecalho"])
+    assert [(e["tipo"], e["tipo_evento"], e["sequencia"], e["estado"]) for e in lista.json()] == [
+        ("desacordo", "610110", 1, "registrado"),
+        ("cancelamento_desacordo", "610111", 1, "registrado"),
+    ]
+    assert lista.json()[0]["prova_evento"] == feito.json()["prova_evento"]
+    xml = await cliente.get(
+        f"/v2/recebidos/{chave}/eventos/desacordo/1/xml", headers=tenant_pronto["cabecalho"]
+    )
+    assert xml.status_code == 200, xml.text
+    assert xml.headers["etag"] == f'"{xml.headers["x-sha256"]}"'
+    proc = etree.fromstring(xml.content)
+    assert etree.XMLSchema(etree.parse(str(SCHEMA_PROC))).validate(proc)
+    assert proc.findtext(f".//{{{NS}}}nProt") == PROTOCOLO
+
+
+async def test_onb_142_desacordo_do_cte_simplificado_recebido(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """O tomador do simplificado está em `infCte/toma`, e não em `toma3`/`toma4`."""
+    chave, xml = ctesimp_proc()
+    await receber(sessao_db, tenant, chave=chave, xml=xml.decode())
+    feito = await pedir(cliente, tenant_pronto, chave)
+    assert feito.status_code == 201, feito.text
+    assert feito.json()["estado"] == "registrado"
+    assert evento_enviado(sefaz.eventos[0]).findtext(f".//{{{NS}}}CNPJ") == CNPJ_INTERESSADO
+
+
+async def test_onb_142_queda_fica_incerta_e_a_reconsulta_acha_a_prova_sem_reenviar(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    caiu = await pedir(cliente, tenant_pronto)
+    assert (caiu.status_code, caiu.json()["codigo"]) == (504, "AUTORIZADOR_TIMEOUT"), caiu.text
+    assert caiu.json()["pode_ter_sido_processada"] is True
+    repetido = await pedir(cliente, tenant_pronto)
+    assert (repetido.status_code, repetido.json()["estado"]) == (200, "situacao_incerta")
+    assert set(repetido.json()["prova_evento"].values()) == {None}
+    assert len(sefaz.eventos) == 1, "o incerto não é reenviado às cegas"
+    lista = await cliente.get(f"/v2/recebidos/{CHAVE}/eventos", headers=tenant_pronto["cabecalho"])
+    assert lista.json()[0]["estado"] == "situacao_incerta"
+    sem_xml = await cliente.get(
+        f"/v2/recebidos/{CHAVE}/eventos/desacordo/1/xml", headers=tenant_pronto["cabecalho"]
+    )
+    assert (sem_xml.status_code, sem_xml.json()["codigo"]) == (409, "DOCUMENTO_SEM_XML_AUTORIZADO")
+
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[0])
+    achado = await reconsultar(cliente, tenant_pronto)
+    assert achado.status_code == 200, achado.text
+    assert achado.json()["estado"] == "registrado"
+    assert achado.json()["prova_evento"]["nProt"] == PROTOCOLO
+    assert (len(sefaz.eventos), sefaz.consultas) == (1, 1)
+    # Final: reconsultar de novo não pergunta nada.
+    assert (await reconsultar(cliente, tenant_pronto)).json()["ja_existia"] is True
+    assert sefaz.consultas == 1
+    sessao_db.expire_all()
+    gravado = (await sessao_db.scalars(select(EventoRecebido))).one()
+    assert (gravado.cstat, gravado.protocolo_evento, gravado.reservado_ate) == (
+        "135",
+        PROTOCOLO,
+        None,
+    )
+    trilha = await sessao_db.scalar(
+        select(AuditoriaEvento).where(AuditoriaEvento.acao == "v2.recebidos.evento.reconsultar")
+    )
+    assert trilha is not None and trilha.resultado == "registrado"
+    # Com a prova gravada, o cancelamento acha o protocolo.
+    sefaz.cstat = "135"
+    cancelado = await pedir(
+        cliente,
+        tenant_pronto,
+        chave_idem="cancela-1",
+        tipo="cancelamento_desacordo",
+        dados={"protocolo_desacordo": PROTOCOLO},
+    )
+    assert cancelado.status_code == 201, cancelado.text
+
+
+async def test_onb_142_ausente_na_consulta_vira_nao_registrado_e_a_mesma_idempotencia_vai_de_novo(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    sefaz.consulta = situacao(CHAVE)
+    # A transmissão pode ainda estar em andamento: a ausência não decide nada.
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+    await envelhecer(sessao_db)
+    # Consulta que não conhece o CT-e também não.
+    sefaz.consulta = (
+        f'<retConsSitCTe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>S</verAplic>'
+        "<cStat>217</cStat><xMotivo>Rejeicao: CT-e nao consta na base</xMotivo><cUF>52</cUF></retConsSitCTe>"
+    )
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+    # Nem a que lista o evento sem o protocolo dele: ele existe lá.
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[0]).replace(f"<nProt>{PROTOCOLO}</nProt>", "")
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+    sefaz.consulta = situacao(CHAVE)
+    ausente = await reconsultar(cliente, tenant_pronto)
+    assert ausente.json()["estado"] == "nao_registrado", ausente.text
+
+    sefaz.cstat = "135"
+    de_novo = await pedir(cliente, tenant_pronto)
+    assert (de_novo.status_code, de_novo.json()["estado"]) == (201, "registrado"), de_novo.text
+    assert de_novo.json()["sequencia"] == 1 and len(sefaz.eventos) == 2
+
+
+async def test_onb_142_duplicidade_da_propria_tentativa_nao_e_prova(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """631 da tentativa pendente: o evento existe lá, mas sem protocolo não é `registrado` (ONB-031)."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    sefaz.cstat = "631"
+    outra = await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")
+    assert (outra.status_code, outra.json()["estado"]) == (201, "situacao_incerta"), outra.text
+    lista = await cliente.get(f"/v2/recebidos/{CHAVE}/eventos", headers=tenant_pronto["cabecalho"])
+    assert lista.json()[0]["estado"] == "situacao_incerta"
+    # O autorizador já disse que o evento existe: a ausência na consulta não o desfaz.
+    await envelhecer(sessao_db)
+    sefaz.consulta = situacao(CHAVE)
+    ainda = await reconsultar(cliente, tenant_pronto, idempotencia="desacordo-2")
+    assert ainda.json()["estado"] == "situacao_incerta"
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[1])
+    for idempotencia in ("desacordo-1", "desacordo-2"):
+        feito = await reconsultar(cliente, tenant_pronto, idempotencia=idempotencia)
+        assert feito.json()["estado"] == "registrado", feito.text
+
+
+async def test_onb_142_recusa_do_autorizador_e_do_pedido(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = "787"
+    recusado = await pedir(cliente, tenant_pronto)
+    assert (recusado.status_code, recusado.json()["estado"]) == (201, "rejeitado"), recusado.text
+    assert recusado.json()["rejeicao"]["cStat"] == "787"
+    lista = await cliente.get(f"/v2/recebidos/{CHAVE}/eventos", headers=tenant_pronto["cabecalho"])
+    assert lista.json()[0]["estado"] == "rejeitado"
+
+    # A sequência rejeitada volta a ser usada por outro pedido, e o rejeitado não herda a prova dele.
+    sefaz.cstat = "135"
+    aceito = await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")
+    assert (aceito.json()["estado"], aceito.json()["sequencia"]) == ("registrado", 1)
+    antigo = await pedir(cliente, tenant_pronto)
+    assert (antigo.status_code, antigo.json()["estado"]) == (200, "rejeitado")
+    assert antigo.json()["prova_evento"]["nProt"] is None
+
+    # SOAP Fault e sequência ocupada por evento de outra origem: nada registrado, a `idempotencia` fica livre.
+    for resposta, codigo in ((FAULT, "AUTORIZADOR_RECUSOU"), ("631", "EVENTO_SEQUENCIA_EM_USO")):
+        sefaz.cstat = resposta
+        dados = {"observacao": f"OBSERVACAO DO TOMADOR {codigo}"}
+        falhou = await pedir(cliente, tenant_pronto, chave_idem="desacordo-3", dados=dados)
+        assert falhou.json()["codigo"] == codigo, falhou.text
+        assert (await reconsultar(cliente, tenant_pronto, idempotencia="desacordo-3")).json()[
+            "codigo"
+        ] == "EVENTO_NAO_ENCONTRADO"
+
+
+async def test_onb_142_recusas_locais_nao_enviam_nem_gravam(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant, autorizado_ha=timedelta(days=46))
+    vencido = await pedir(cliente, tenant_pronto)
+    assert (vencido.status_code, vencido.json()["codigo"]) == (409, "EVENTO_FORA_DO_PRAZO")
+    await sessao_db.execute(
+        update(DocumentoRecebido).values(autorizado_em=datetime.now(UTC) - timedelta(days=44))
+    )
+    await sessao_db.commit()
+    casos = [
+        ({"tipo": "cancelamento"}, "EVENTO_INEXISTENTE_NO_MODELO"),
+        ({"dados": {"observacao": "CURTA"}}, "PEDIDO_INVALIDO"),
+        ({"dados": {"observacao": OBSERVACAO, "protocolo": "1"}}, "PEDIDO_INVALIDO"),
+        # Os 15 caracteres são os do texto que vai ao XML: espaço repetido não conta.
+        ({"dados": {"observacao": "A              B"}}, "PEDIDO_INVALIDO"),
+        # Travessão está fora do `TString` do leiaute (até U+00FF).
+        ({"dados": {"observacao": "CARGA NAO ENTREGUE — PRAZO"}}, "REGRA_LEIAUTE"),
+    ]
+    for corpo, codigo in casos:
+        recusado = await pedir(cliente, tenant_pronto, **corpo)
+        assert (recusado.status_code, recusado.json()["codigo"]) == (422, codigo), recusado.text
+    assert (await pedir(cliente, tenant_pronto, cte_proc(9)[0])).status_code == 404
+
+    sessao_db.add_all(
+        DocumentoRecebido(
+            tenant_id=tenant.id,
+            modelo=modelo,
+            direcao="recebido",
+            cnpj=CNPJ_INTERESSADO,
+            ambiente="2",
+            chave=chave,
+            nsu="000000000000009",
+            tipo="completo",
+            situacao="autorizada",
+            xml_completo="<x/>",
+        )
+        for modelo, chave in (("nfe", chave_nfe(1)), ("mdfe", chave_nfe(2)))
+    )
+    await sessao_db.commit()
+    da_nfe = await pedir(cliente, tenant_pronto, chave_nfe(1), tipo="ciencia", dados={})
+    assert (
+        da_nfe.json()["codigo"] == "PEDIDO_INVALIDO" and "manifestacao" in da_nfe.json()["detail"]
+    )
+    do_mdfe = await pedir(
+        cliente, tenant_pronto, chave_nfe(2), tipo="confirmacao_servico", dados={}
+    )
+    assert do_mdfe.json()["codigo"] == "CAPACIDADE_INDISPONIVEL", do_mdfe.text
+
+    await sessao_db.execute(
+        update(DocumentoRecebido).where(DocumentoRecebido.chave == CHAVE).values(ambiente="1")
+    )
+    await sessao_db.commit()
+    producao = await pedir(cliente, tenant_pronto)
+    assert producao.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    # Com as duas chaves de produção, o `/v2` ainda não transmite (ONB-106).
+    await sessao_db.execute(
+        update(Tenant)
+        .where(Tenant.id == tenant.id)
+        .values(producao_modelos=["cte"], api_key_escopos=["leitura", "emissao", "producao"])
+    )
+    await sessao_db.commit()
+    producao = await pedir(cliente, tenant_pronto)
+    assert producao.json()["codigo"] == "CAPACIDADE_INDISPONIVEL", producao.text
+    assert sefaz.eventos == []
+    assert (await sessao_db.scalars(select(PedidoEventoRecebido))).all() == []
+
+
+async def test_onb_142_isolamento_e_mais_de_um_interessado(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    await receber(sessao_db, tenant, cnpj="11222333000262")
+    ambiguo = await pedir(cliente, tenant_pronto)
+    assert (ambiguo.status_code, ambiguo.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+    feito = await cliente.post(
+        f"/v2/recebidos/{CHAVE}/eventos",
+        params={"interessado": CNPJ_INTERESSADO},
+        json={
+            "tipo": "desacordo",
+            "idempotencia": "desacordo-1",
+            "dados": {"observacao": OBSERVACAO},
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert feito.status_code == 201, feito.text
+    outro = await tenant_com_escopo(cliente)
+    for metodo, sufixo in (
+        ("post", ""),
+        ("get", ""),
+        ("get", "/desacordo/1/xml"),
+        ("post", "/desacordo-1/reconsultar"),
+    ):
+        corpo = {"json": {"tipo": "desacordo", "idempotencia": "desacordo-1"}} if not sufixo else {}
+        alheio = await getattr(cliente, metodo)(
+            f"/v2/recebidos/{CHAVE}/eventos{sufixo}",
+            headers=outro["cabecalho"],
+            **(corpo if metodo == "post" else {}),
+        )
+        assert alheio.status_code == 404, (metodo, sufixo, alheio.text)
+
+
+async def test_onb_142_reconsulta_com_resposta_de_outra_chave_nao_decide(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    sefaz.consulta = situacao(cte_proc(9)[0])
+    invalida = await reconsultar(cliente, tenant_pronto)
+    assert (invalida.status_code, invalida.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+    assert (await pedir(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+
+
+async def test_onb_142_duas_reconsultas_ao_mesmo_tempo_gravam_um_desfecho_so(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[0])
+    sefaz.no_meio = lambda: reconsultar(cliente, tenant_pronto)
+    primeira = await reconsultar(cliente, tenant_pronto)
+    assert (primeira.json()["estado"], primeira.json()["ja_existia"]) == ("registrado", True)
+    trilha = await sessao_db.scalars(
+        select(AuditoriaEvento).where(AuditoriaEvento.acao == "v2.recebidos.evento.reconsultar")
+    )
+    assert len(trilha.all()) == 1
+
+
+async def test_onb_142_capacidades_declaram_os_eventos_de_quem_recebe(
+    cliente, tenant_pronto
+) -> None:
+    corpo = (await cliente.get("/v2/capacidades", headers=tenant_pronto["cabecalho"])).json()
+    por_modelo = {
+        item["modelo"]: {
+            e["tipo"]: (e["codigo"], e["implementado"]) for e in item["eventos_recebidos"]
+        }
+        for item in corpo["modelos"]
+    }
+    tomador = {"desacordo": ("610110", True), "cancelamento_desacordo": ("610111", True)}
+    assert por_modelo["cte"] == por_modelo["cteos"] == por_modelo["cte-simplificado"] == tomador
+    assert set(por_modelo["nfe"]) == {"ciencia", "confirmacao", "desconhecimento", "nao_realizada"}
+    assert por_modelo["mdfe"] == {"confirmacao_servico": ("110117", False)}
+    assert por_modelo["nfce"] == {}

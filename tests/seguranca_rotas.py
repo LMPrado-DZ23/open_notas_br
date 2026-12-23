@@ -388,6 +388,21 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        "POST /v2/recebidos/{chave}/eventos": Caso(
+            "recebido_cte",
+            json={
+                "tipo": "desacordo",
+                "idempotencia": "desacordo-1",
+                "dados": {"observacao": "MERCADORIA NAO FOI ENTREGUE"},
+            },
+        ),
+        "GET /v2/recebidos/{chave}/eventos": Caso("recebido_cte"),
+        "POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": Caso(
+            "recebido_cte", fixos={"idempotencia": "desacordo-1"}
+        ),
+        "GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "recebido", fixos={"tipo": "ciencia", "sequencia": "1"}
+        ),
         # BP-e (modelo 63): a chave no v1 e a referência no v2 identificam o documento do tenant.
         "GET /v1/bpe/{chave}": Caso("bpe"),
         "GET /v1/bpe/{chave}/xml": Caso("bpe"),

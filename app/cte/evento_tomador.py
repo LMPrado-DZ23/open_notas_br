@@ -28,6 +28,7 @@ colunas):
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -136,6 +137,7 @@ async def documento_recebido(
     tenant_id: uuid.UUID,
     chave: str,
     ambiente: str | None,
+    interessado: str | None = None,
 ) -> DocumentoRecebido:
     """Linha de `documentos_recebidos` do tenant para a chave, com XML completo; senão, recusa com código próprio."""
     consulta = select(DocumentoRecebido).where(
@@ -145,6 +147,8 @@ async def documento_recebido(
     )
     if ambiente is not None:
         consulta = consulta.where(DocumentoRecebido.ambiente == tp_amb(ambiente))
+    if interessado is not None:
+        consulta = consulta.where(DocumentoRecebido.cnpj == interessado)
     linhas = list((await db.execute(consulta)).scalars().all())
     if not linhas:
         raise ErroDeCliente(
@@ -200,7 +204,8 @@ def _cnpj_do_tomador(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
             (pai.findtext(f"{{{NS}}}CPF") or "").strip(),
         )
 
-    if perfil.modelo == "67":
+    if raiz.find(f".//{inf}/{{{NS}}}toma") is not None:
+        # CT-e OS e CT-e Simplificado: o tomador tem grupo próprio no `infCte`.
         cnpj, cpf = ler("toma")
     else:
         papel = (raiz.findtext(f".//{inf}/{{{NS}}}ide/{{{NS}}}toma3/{{{NS}}}toma") or "").strip()
@@ -279,13 +284,24 @@ async def registrar(
     chave: str,
     pedido: Pedido,
     ambiente: str | None = None,
+    interessado: str | None = None,
+    ao_reservar: Callable[[EventoRecebido], None] | None = None,
 ) -> EventoRegistrado:
-    """Registra o evento do tomador e persiste a prova (evento assinado e `procEventoCTe`)."""
+    """Registra o evento do tomador e persiste a prova (evento assinado e `procEventoCTe`).
+
+    `ao_reservar` recebe a linha da intenção na transação que a confirma, antes da rede.
+    """
     tipo = _tipo(pedido)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
     linha = await documento_recebido(
-        db, rotulo=perfil.rotulo, modelo="cte", tenant_id=tenant_id, chave=chave, ambiente=ambiente
+        db,
+        rotulo=perfil.rotulo,
+        modelo="cte",
+        tenant_id=tenant_id,
+        chave=chave,
+        ambiente=ambiente,
+        interessado=interessado,
     )
     linha_id = linha.id
     ambiente_documento = ambiente_fiscal(linha.ambiente)
@@ -374,6 +390,9 @@ async def registrar(
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_reservar is not None:
+        await db.flush()
+        ao_reservar(registro)
     await db.commit()
 
     # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.

@@ -20,6 +20,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -34,6 +35,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
@@ -158,6 +160,49 @@ class EventoRecebido(Base, MixinId):
     )
 
 
+class PedidoEventoRecebido(Base, MixinId):
+    """Pedido de evento de quem recebeu o documento, idempotente por `(documento, idempotencia)` (ONB-040).
+
+    O que `eventos_v2` é para o documento emitido: aquela tabela pende de `documentos_v2`, que o recebido não tem. O estado
+    fica aqui, e não na linha do evento, porque a sequência de um evento rejeitado volta a ser usada por outro pedido.
+    """
+
+    __tablename__ = "pedidos_evento_recebido"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    documento_recebido_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey(
+            "documentos_recebidos.id",
+            ondelete="CASCADE",
+            # O nome da convenção passa dos 63 caracteres do PostgreSQL.
+            name="fk_pedidos_evento_recebido_documento",
+        ),
+        nullable=False,
+    )
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    idempotencia: Mapped[str] = mapped_column(String(64), nullable=False)
+    hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    estado: Mapped[str] = mapped_column(String(30), nullable=False)
+    evento_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("eventos_recebido.id", ondelete="CASCADE"), nullable=False
+    )
+    rejeicao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "documento_recebido_id",
+            "idempotencia",
+            name="uq_pedidos_evento_recebido_documento_idempotencia",
+        ),
+    )
+
+
 __all__ = [
     "DIRECOES",
     "MANIFESTACOES",
@@ -166,4 +211,5 @@ __all__ = [
     "TIPOS",
     "DocumentoRecebido",
     "EventoRecebido",
+    "PedidoEventoRecebido",
 ]
