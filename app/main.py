@@ -52,6 +52,7 @@ from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
+from app.core.middleware_corpo import LimiteDoCorpo
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
@@ -305,6 +306,8 @@ def criar_app() -> FastAPI:
     from app.core.middleware_ratelimit import MiddlewareRateLimit
     from app.core.ratelimit import ArmazenamentoRedis
 
+    # Mais interno que os outros: o 413 ainda ganha `X-Request-ID`, entra na métrica e conta na cota.
+    app.add_middleware(LimiteDoCorpo)
     app.add_middleware(MiddlewareRateLimit, settings=settings, armazenamento=ArmazenamentoRedis())
 
     app.add_middleware(MiddlewareRequisicao)
@@ -436,6 +439,7 @@ def criar_app() -> FastAPI:
         return JSONResponse(
             status_code=corpo.status,
             content=corpo.para_dict(),
+            headers=None if exc.retry_after is None else {"Retry-After": str(exc.retry_after)},
             media_type="application/problem+json",
         )
 

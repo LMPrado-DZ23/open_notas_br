@@ -7,7 +7,8 @@
 # com um PostgreSQL ou Redis já instalado na máquina.
 #
 # Banco e Redis são publicados **só no loopback** (`127.0.0.1:`): nenhuma outra máquina da rede alcança
-# o PostgreSQL (senha de desenvolvimento) nem o Redis (sem senha). Só a API é para a rede.
+# o PostgreSQL (senha de desenvolvimento) nem o Redis (sem senha). A API também nasce no loopback: publicá-la
+# para a rede é escolha do operador (`API_HOST_BIND`), com TLS na frente.
 # `tests/test_compose_exposicao.py` reprova a publicação sem o IP de loopback.
 
 name: open-notas-br
@@ -94,7 +95,8 @@ services:
       ]
     environment: *app-env
     ports:
-      - "${API_HOST_PORT:-8081}:8080"
+      # Só loopback: fora do host, a API vai atrás de TLS ou em rede privada (`docs/OPERACAO.md`, seção 10).
+      - "${API_HOST_BIND:-127.0.0.1}:${API_HOST_PORT:-8081}:8080"
     depends_on:
       postgres:
         condition: service_healthy

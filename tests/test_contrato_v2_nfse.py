@@ -347,7 +347,7 @@ async def test_recusa_local_devolve_a_referencia(cliente, pronto, sefin, sessao_
     await sessao_db.execute(update(TenantCertificate).values(ativo=False))
     await sessao_db.commit()
     cert = await emitir(cliente, pronto, corpo)
-    assert cert.status_code == 422 and cert.json()["codigo"] == "PEDIDO_INVALIDO", cert.text
+    assert cert.status_code == 422 and cert.json()["codigo"] == "CERTIFICADO_AUSENTE", cert.text
     assert "certificado" in cert.text
     assert await contar(DocumentoV2) == 0 and await contar(Invoice) == 0
     await sessao_db.execute(update(TenantCertificate).values(ativo=True))
@@ -366,9 +366,9 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
     )
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
-    assert resposta.status_code == 409, resposta.text
-    assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
-    assert "/v1/emissoes" in resposta.text and await contar(Invoice) == 0
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
+    assert await contar(Invoice) == 0
 
 
 async def test_cota_depois_da_repeticao(cliente, pronto, sefin, app_teste) -> None:
@@ -507,7 +507,7 @@ async def test_onb_040_certificado_ausente_no_evento(cliente, pronto, sefin, ses
     await sessao_db.execute(update(TenantCertificate).values(ativo=False))
     await sessao_db.commit()
     resposta = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
-    assert resposta.status_code == 409, resposta.text
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     assert await contar(EventoV2) == 0
 
 
@@ -594,7 +594,7 @@ async def test_reconsulta_de_evento_sem_certificado(cliente, pronto, sefin, sess
         environment="test", nfse_adapter="nacional"
     )
     resposta = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
-    assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     assert (await linha(EventoV2)).estado == "situacao_incerta"
 
 

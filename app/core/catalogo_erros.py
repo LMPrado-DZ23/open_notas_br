@@ -12,8 +12,7 @@ Contrato do corpo (RFC 7807 + três campos nossos):
 - `retryable` — `false` significa "não insista"; `true` significa "pode tentar de novo".
 
 **Regra de honestidade desta tabela:** só entra código para caminho que existe de verdade. Capacidade sem
-rota não vira rota por causa do catálogo — ela fica registrada como pendência de contrato em
-`docs/integrations/dz23.md`, com o código que o cliente deve tratar **se** a rota for criada. Criar
+rota não vira rota por causa do catálogo — ela fica registrada como pendência na matriz de capacidades. Criar
 endpoint de emissão para "ter o erro" seria pior que não ter o erro.
 """
 
@@ -46,6 +45,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
+    #: Município de rota municipal sem driver que o atenda (ONB-080).
+    MUNICIPIO_SEM_DRIVER = "MUNICIPIO_SEM_DRIVER"
+    #: Corpo da requisição acima do teto da rota (ONB-074).
+    CORPO_GRANDE_DEMAIS = "CORPO_GRANDE_DEMAIS"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
     #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
@@ -299,6 +302,23 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`"
         ),
     ),
+    CodigoErro.MUNICIPIO_SEM_DRIVER: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município sem driver de NFS-e",
+        mensagem="o município do emitente está fora do padrão nacional e não há driver que o atenda",
+        proxima_acao=(
+            "não repita: a NFS-e deste município não tem emissão automática até haver registro e driver com fonte "
+            "oficial em `municipios_nfse`"
+        ),
+    ),
+    CodigoErro.CORPO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=413,
+        titulo="Corpo da requisição grande demais",
+        mensagem="o corpo passa do limite de 1 MiB; rotas que recebem arquivo têm limite próprio",
+        proxima_acao="reduza o corpo ou divida o pedido; nada foi processado",
+    ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
         origem=OrigemErro.INTERNO,
         status=422,
@@ -364,10 +384,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.SEFAZ,
         status=504,
         titulo="Autorizador inacessível",
-        mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
+        mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação "
-            "pelo identificador devolvido"
+            "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
+            "Idempotency-Key. Nos demais casos, consulte a situação antes de reenviar"
         ),
         retryable=True,
     ),
@@ -1186,9 +1206,12 @@ class ErroDeCliente(Exception):
         codigo: CodigoErro,
         *,
         detalhe: str | None = None,
+        retry_after: int | None = None,
         **extras: object,
     ) -> None:
         super().__init__(detalhe or definicao(codigo).mensagem)
+        #: Segundos do cabeçalho `Retry-After`.
+        self.retry_after = retry_after
         self.codigo = codigo
         self.detalhe = detalhe
         self.extras = extras

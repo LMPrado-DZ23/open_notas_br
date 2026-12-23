@@ -102,6 +102,7 @@ async def exigir_cota(cota: EmissaoCota, tenant_id: str) -> None:
         raise ErroDeCliente(
             CodigoErro.COTA_EXCEDIDA,
             detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+            retry_after=exc.retry_after_s,
         ) from exc
     except LimitadorIndisponivel as exc:
         raise ErroDeCliente(
@@ -110,6 +111,7 @@ async def exigir_cota(cota: EmissaoCota, tenant_id: str) -> None:
                 "não foi possível contar a cota de emissão e a política é falhar fechada: "
                 f"repita em {exc.retry_after_s}s"
             ),
+            retry_after=exc.retry_after_s,
         ) from exc
 
 

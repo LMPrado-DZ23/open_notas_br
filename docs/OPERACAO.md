@@ -193,3 +193,17 @@ docker compose up -d
 
 Regra prática: depois de qualquer mudança em `app/`, `alembic/` ou `pyproject.toml`, rebuilde as
 **três**.
+
+## 10. Rede: TLS ou rede privada
+
+A API fala HTTP sem cifra e recebe chave de API, certificado A1 e senha. **Nunca a publique em HTTP aberto na
+internet** (ONB-074): ou ela fica em rede privada, ou um proxy com TLS fica na frente.
+
+- O `docker-compose.yml` publica a API só em `127.0.0.1`. Para outra máquina alcançá-la, defina `API_HOST_BIND`
+  com o IP da interface da **rede privada** (nunca uma interface pública).
+- Com proxy de TLS no mesmo host, mantenha o padrão e aponte o proxy para `127.0.0.1:8081`.
+- O corpo da requisição vai até 1 MiB (413 `CORPO_GRANDE_DEMAIS`); as rotas de arquivo têm teto próprio
+  (`app/core/middleware_corpo.py`). O proxy precisa aceitar o maior deles, 15 MiB.
+
+- O Prometheus de `ops/observability` lê `host.docker.internal:8081`. No Docker Desktop isso alcança o loopback; num
+  Linux, defina `API_HOST_BIND` com o IP da ponte do Docker.

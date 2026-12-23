@@ -2,7 +2,7 @@
 
 Publicar `5432`/`6379` sem IP escuta em **todas** as interfaces: o PostgreSQL com a senha de desenvolvimento e o
 Redis sem senha ficam ao alcance de qualquer máquina da rede. O teste lê o compose e exige o loopback em toda
-porta publicada de banco ou Redis; a API é o único serviço feito para a rede.
+porta publicada de banco ou Redis; a publicação da API é conferida em `tests/test_onb_plataforma.py` (ONB-074).
 
 Não prova: o firewall do host nem o que um operador faz ao copiar o compose para outro ambiente.
 """

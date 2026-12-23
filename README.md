@@ -377,6 +377,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
 | `CERTIFICADO_REVOGADO` | 422 | A1 ou AC da cadeia na LCR do emissor (ADR 0040) |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
+| `MUNICIPIO_SEM_DRIVER` | 422 | NFS-e no `/v2`: município fora do padrão nacional e sem driver |
+| `CORPO_GRANDE_DEMAIS` | 413 | corpo acima de 1 MiB (rotas de arquivo têm teto próprio) |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
@@ -390,7 +392,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | modalidade sem rota (CT-e/CT-e OS; FS/FS-DA da NF-e) — SVC, EPEC e off-line de NF-e, NFC-e e MDF-e estão em `/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/transportes/mdfe/emitir` e `/v1/contingencia` |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e ou carta de correção de CT-e OS: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
-| `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sem resposta do autorizador; repita a mesma chave só com `pode_ter_sido_processada: false`, senão consulte antes |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
@@ -472,7 +474,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
-está declarada em [`docs/integrations/dz23.md`](docs/integrations/dz23.md).
+aparece como pendência em [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md).
 
 ## Production readiness: o que pode e o que não pode ir a produção
 

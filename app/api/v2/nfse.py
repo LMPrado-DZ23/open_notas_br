@@ -59,6 +59,7 @@ from app.api.v2.transportes import (
     evento_implementado,
     evento_obrigatorio,
 )
+from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
@@ -75,11 +76,13 @@ from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
+from app.nfse.abrasf204.roteamento import PROVEDOR_ABRASF_204
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.competencia import mes_pedido
 from app.nfse.errors import ErroSefin
@@ -330,13 +333,28 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
     decisao = nfse.rota_da_configuracao(
         config, mes_pedido(pedido.competencia, pedido.data_competencia, hoje_em_brasilia())
     )
-    if decisao.rota == "municipal":
+    if decisao.rota != "municipal":
+        return
+    registro = await db.get(MunicipioNFSe, config.municipio_ibge)
+    if registro is None or registro.provedor != PROVEDOR_ABRASF_204:
         raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe=(
-                f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem: "
-                f"use POST /v1/emissoes ({decisao.motivo})"
-            ),
+            CodigoErro.MUNICIPIO_SEM_DRIVER,
+            detalhe=f"o município {config.municipio_ibge} não tem driver municipal ({decisao.motivo})",
+        )
+    raise ErroDeCliente(
+        CodigoErro.MUNICIPIO_NAO_ADERENTE,
+        detalhe=(
+            f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem: "
+            f"use POST /v1/emissoes ({decisao.motivo})"
+        ),
+    )
+
+
+async def _exigir_certificado(db: AsyncSession, tenant: Tenant) -> None:
+    if await certificados.ativo(db, tenant.id) is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado por quem responde pela nota",
         )
 
 
@@ -458,7 +476,12 @@ async def emitir_nfse_v2(
     if registro is None:
         assert falha is not None
         if isinstance(falha, HTTPException) and falha.status_code == HTTP_422:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(falha.detail)) from falha
+            codigo = (
+                CodigoErro.CERTIFICADO_AUSENTE
+                if isinstance(falha.__cause__, nfse.CertificadoAusente)
+                else CodigoErro.PEDIDO_INVALIDO
+            )
+            raise ErroDeCliente(codigo, detalhe=str(falha.detail)) from falha
         raise falha
     _, documento = await _gravar_estado(db, tenant, registro, recusa)
     await _auditar(
@@ -543,6 +566,8 @@ async def reconsultar_nfse_v2(
     except nfse.ReconciliacaoInvalida:
         # Outra requisição concluiu a fatura no meio: vale o que está gravado.
         nao_consta = False
+    except nfse.CertificadoAusente as exc:
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except nfse.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     await db.commit()
@@ -742,6 +767,7 @@ async def pedir_evento_nfse_v2(
         eventos_nfse.conferir_pedido(definicao.codigo, campos, documento)
     except ErroDeEventoCatalogo as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    await _exigir_certificado(db, tenant)
     pendente = await db.scalar(
         select(EventoV2.idempotencia).where(
             EventoV2.documento_id == registro_id,
@@ -927,7 +953,12 @@ async def reconsultar_evento_nfse_v2(
             referencia=referencia,
         ) from exc
     except eventos_nfse.ErroDeEvento as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        codigo = (
+            CodigoErro.CERTIFICADO_AUSENTE
+            if isinstance(exc.__cause__, nfse.CertificadoAusente)
+            else CodigoErro.PEDIDO_INVALIDO
+        )
+        raise ErroDeCliente(codigo, detalhe=str(exc)) from exc
 
     fatura, documento = await _fatura(db, registro, travada=True)
     await db.refresh(registro, with_for_update=True)
