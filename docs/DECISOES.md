@@ -2066,3 +2066,6 @@ adulteração, mesmo com a ordem errada.
 - **`idDeclaracao` (M066).** Só conclui a operação com 17 dígitos. Antes, `null` virava o número "None" numa operação
   concluída, e a consulta por ele nunca acharia a declaração.
 - **Tabela, fontes e pendências:** ADR 0044, "Conferência por receita e qualificação".
+- **Depois da revisão.** Conferência só com `previa.sublimite_excedido` declarado, e recusa quando RBT12 + receita do PA
+  pode passar do sublimite. IPI e ISS simultâneos com o ISS acima do teto é recusa também com o ISS fora do DAS, na
+  apuração e na conferência. Número de declaração e de DAS com 17 dígitos na resposta e no índice.
