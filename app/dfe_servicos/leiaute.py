@@ -714,6 +714,7 @@ __all__ = [
     "assinar_e_validar",
     "cnf_aleatorio",
     "conferir_chave",
+    "conferir_cnpj_do_destinatario",
     "conferir_compra_gov",
     "conferir_endereco",
     "conferir_municipio",
