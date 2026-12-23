@@ -127,7 +127,8 @@ FEDERAIS = {
     },
     "vRetCP_cents": 1656,
     "vRetIRRF_cents": 226,
-    "vRetCSLL_cents": 150,
+    # Tipo 3: PIS 0,98 + COFINS 4,52 + CSLL 1,50 retidos, somados em `vRetCSLL` (leiaute, linha 355).
+    "vRetCSLL_cents": 700,
 }
 ENDERECO = {
     "endNac": {"cMun": "5208707", "CEP": "74000000"},
@@ -196,7 +197,7 @@ async def test_onb_010_120_a_dps_leva_o_que_o_pedido_diz_e_nada_da_configuracao(
         "valores/trib/tribFed/piscofins/tpRetPisCofins": "3",
         "valores/trib/tribFed/vRetCP": "16.56",
         "valores/trib/tribFed/vRetIRRF": "2.26",
-        "valores/trib/tribFed/vRetCSLL": "1.50",
+        "valores/trib/tribFed/vRetCSLL": "7.00",
         "valores/trib/totTrib/pTotTrib/pTotTribFed": "13.45",
         "valores/trib/totTrib/pTotTrib/pTotTribEst": "0.00",
         "valores/trib/totTrib/pTotTrib/pTotTribMun": "2.00",

@@ -360,7 +360,13 @@ class TribFedIn(Estrito):
     piscofins: PisCofinsIn | None = None
     vRetCP_cents: Centavos | None = None
     vRetIRRF_cents: Centavos | None = None
-    vRetCSLL_cents: Centavos | None = None
+    vRetCSLL_cents: Centavos | None = Field(
+        default=None,
+        description=(
+            "apesar do nome, a soma das contribuições retidas (PIS, COFINS e CSLL) que `tpRetPisCofins` indica (leiaute, "
+            "linha 355); obrigatório em todo `tpRetPisCofins` diferente de 0 e 2 (E0724)"
+        ),
+    )
 
 
 class VTotTribIn(Estrito):

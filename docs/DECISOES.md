@@ -1992,11 +1992,11 @@ recusado (E0712 e E0713), e não trocado. Sem `totTrib`, vale o comportamento j�
 `indTotTrib`): recusar é decisão do dono, ainda pendente.
 
 **Regras do conteúdo** (`app/nfse/regras_conteudo.py`, cada uma com a linha). Valem para toda DPS do prestador, inclusive a
-da v1, porque são recusa certa da SEFIN. Duas fontes em conflito, e a leitura usada:
+da v1, porque são recusa certa da SEFIN. Leituras das fontes:
 
-- E0724 (linha 591) exige `vRetCSLL` em todo `tpRetPisCofins` diferente de 0 e 2, mas o domínio do XSD descreve 4, 5 e 6 como
-  "CSLL não retido", e a E0701 não aceita `vRetCSLL` zero. Aqui só se exige em 3, 7, 8 e 9, onde as duas concordam; 1, 4, 5
-  e 6 sem `vRetCSLL` ficam com a SEFIN.
+- E0724 (linha 591) exige `vRetCSLL` em todo `tpRetPisCofins` diferente de 0 e 2. Não há conflito com o domínio do XSD: pela aba
+  do leiaute (linhas 352 e 355), `vRetCSLL` é a soma das contribuições retidas (PIS, COFINS e CSLL) que o tipo indica, e
+  não só a CSLL. Decidida aqui.
 - E0241 (linha 284) exige o tomador com documento e endereço nacional no serviço de incidência no tomador, sem ressalvar a
   exportação, que a aba "EXPORTACAO_EMISSÃO_NFS-e" aceita com o tomador no exterior (cenários 58, 62 e 72). Aplicada só na
   operação tributável.

@@ -377,16 +377,17 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
             fed(piscofins=PisCofins("01", tp_ret=codigo)),
             fed(piscofins=PisCofins("01", tp_ret=codigo), v_ret_csll=D(1)),
         )
-        for codigo in ("3", "7", "8", "9")
+        for codigo in ("1", "3", "4", "5", "6", "7", "8", "9")
     ],
     *[
         (
             "E0724",
-            fed(piscofins=PisCofins("01", tp_ret="3")),
+            fed(piscofins=PisCofins("01", tp_ret="1")),
             fed(piscofins=PisCofins("01", tp_ret=c)),
         )
-        for c in ("0", "1", "2", "4", "5", "6")
+        for c in ("0", "2")
     ],
+    ("E0724", fed(piscofins=PisCofins("01", tp_ret="4")), fed(piscofins=PisCofins("01"))),
     (
         "E0712",
         {**trib(ind_tot_trib="0"), "prestador": ME_EPP},

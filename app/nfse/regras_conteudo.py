@@ -30,7 +30,8 @@ ZERO = Decimal(0)
 #: `tpAjusteBC` que só ajustam a base do IBS/CBS: as regras do ajuste do ISSQN (E0435 e E0445) os excetuam.
 AJUSTES_SO_DO_IBSCBS = frozenset({"101", "102", "103", "104", "105", "199"})
 #: `tpRetPisCofins` em que o domínio (`TSTipoRetPISCofins`) diz que a CSLL foi retida.
-CSLL_RETIDA = frozenset({"3", "7", "8", "9"})
+#: `tpRetPisCofins` sem contribuição retida: com os outros, `vRetCSLL` é obrigatório (E0724, linha 591).
+NADA_RETIDO = frozenset({"0", "2"})
 #: `cIndOp` das operações em águas marítimas (linha 614) e das operações com imóvel (linha 622).
 CINDOP_AGUAS_MARITIMAS = frozenset(
     {"100101", "100102", "100201", "100301", "100302", "100401", "100501", "100502", "100601"}
@@ -528,8 +529,8 @@ def _issqn(entrada: DpsInput) -> list[Regra]:
 def _federais(entrada: DpsInput) -> list[Regra]:
     """Tributos federais e totais aproximados (linhas 579 a 605).
 
-    A linha 591 (E0724) pede `vRetCSLL` em todo `tpRetPisCofins` diferente de 0 e 2, inclusive nos que o domínio descreve
-    como "CSLL não retido" (4, 5 e 6) e no 1. Aqui só se exige onde as duas fontes concordam; o resto é da SEFIN.
+    `vRetCSLL`, apesar do nome, é a soma das contribuições retidas (PIS, COFINS e CSLL) que `tpRetPisCofins` indica
+    (aba do leiaute, linhas 352 e 355): por isso a E0724 o exige em todo tipo diferente de 0 e 2.
     """
     trib = entrada.tributacao
     valor = Decimal(entrada.valor)
@@ -557,10 +558,10 @@ def _federais(entrada: DpsInput) -> list[Regra]:
             "tpRetPisCofins 0 (nada retido) não admite vRetCSLL",
         ),
         (
-            tp_ret in CSLL_RETIDA and fed.v_ret_csll is None,
+            tp_ret is not None and tp_ret not in NADA_RETIDO and fed.v_ret_csll is None,
             "E0724",  # linha 591
             "vRetCSLL",
-            "tpRetPisCofins com a CSLL retida exige vRetCSLL",
+            "tpRetPisCofins com contribuição retida exige vRetCSLL, a soma do que ele indica (PIS, COFINS e CSLL)",
         ),
         (
             trib.ind_tot_trib is not None and regime == "3",
