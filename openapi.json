@@ -79743,7 +79743,8 @@
               "3",
               "4",
               "5",
-              "6"
+              "6",
+              "9"
             ],
             "title": "Regesptrib"
           }
@@ -85734,7 +85735,8 @@
                 "type": "null"
               }
             ],
-            "title": "Vretcsll Cents"
+            "title": "Vretcsll Cents",
+            "description": "apesar do nome, a soma das contribuições retidas (PIS, COFINS e CSLL) que `tpRetPisCofins` indica (leiaute, linha 355); obrigatório em todo `tpRetPisCofins` diferente de 0 e 2 (E0724)"
           }
         },
         "additionalProperties": false,
