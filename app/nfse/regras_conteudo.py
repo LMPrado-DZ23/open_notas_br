@@ -37,6 +37,12 @@ CINDOP_AGUAS_MARITIMAS = frozenset(
     {"100101", "100102", "100201", "100301", "100302", "100401", "100501", "100502", "100601"}
 )
 CINDOP_IMOVEL = frozenset({"020101", "020201", "020202", "020301", "020401"})
+#: `cIndOp` que exigem a unidade imobiliária (linha 633).
+CINDOP_UNIDADE = frozenset({"020101", "020201", "020301"})
+#: `tpAjusteBC` do ISSQN que não se somam a ajuste por percentual ou valor (linha 476).
+AJUSTES_POR_DOCUMENTO = frozenset({"2", "5", "6", "7", "8", "9", "99"})
+#: `tpAjusteBC` que exigem a descrição `xTpAjusteBC` (linha 479).
+AJUSTES_COM_DESCRICAO = frozenset({"99", "199"})
 #: Subitens em que `tpOper` vale sem compra governamental (linha 616).
 SUBITENS_TP_OPER = ("1712", "1005")
 ALIQUOTA_MAXIMA = Decimal(5)
@@ -146,6 +152,12 @@ def _tomador(entrada: DpsInput) -> list[Regra]:
             "E0241",
             "toma",
             "serviço com o ISSQN devido no município do tomador exige o CNPJ ou CPF e o endereço nacional dele",
+        ),
+        (
+            _no_exterior(toma) and not _com_nif(toma),
+            "E0223",  # linha 270
+            "toma.NIF",
+            "tomador com endereço no exterior (endExt) é identificado por NIF ou cNaoNIF",
         ),
         (
             _com_nif(toma) and not _no_exterior(toma),
@@ -333,7 +345,36 @@ def _valores(entrada: DpsInput) -> list[Regra]:
     bm = entrada.tributacao.bm
     reducao = (bm.v_red_bc if bm is not None else None) or ZERO
     comex = ajuste.v_ajuste_ibscbs_comext
+    percentual = ajuste.p_ajuste_issqn
     return [
+        (
+            percentual is not None and not 0 < percentual <= 100,
+            "E0453",  # linha 471
+            "pAjusteBCISSQN",
+            "o percentual de ajuste da base do ISSQN tem de ser maior que 0 e no máximo 100",
+        ),
+        (
+            (percentual is not None or ajuste.v_ajuste_issqn is not None)
+            and any(doc.tp_ajuste in AJUSTES_POR_DOCUMENTO for doc in ajuste.documentos),
+            "E0462",  # linha 476
+            "docAjusteBC",
+            "com ajuste da base do ISSQN por percentual ou valor, não há ajuste por documento dos tipos 2, 5 a 9 e 99",
+        ),
+        (
+            any(
+                doc.tp_ajuste in AJUSTES_COM_DESCRICAO and not (doc.x_tp_ajuste or "").strip()
+                for doc in ajuste.documentos
+            ),
+            "E0465",  # linha 479
+            "xTpAjusteBC",
+            "tpAjusteBC 99 e 199 exigem a descrição xTpAjusteBC",
+        ),
+        (
+            any(doc.v_ajuste_aplic > valor for doc in ajuste.documentos),
+            "E0467",  # linha 481
+            "vAjusteAplic",
+            "o valor do ajuste aplicado não pode passar de vServ",
+        ),
         (
             valor < incond + (ajuste.v_ajuste_issqn or ZERO) + reducao,
             "E0427",  # linha 450
@@ -649,6 +690,12 @@ def _ibscbs(entrada: DpsInput) -> list[Regra]:
             "E0906",  # linha 618
             "gRefNFSe",
             "gRefNFSe só vale com tpOper 2 ou 3",
+        ),
+        (
+            c_ind_op in CINDOP_UNIDADE and ibs.imovel is not None and not ibs.imovel.unidades,
+            "E0938",  # linha 633
+            "gUnidImob",
+            "cIndOp 020101, 020201 e 020301 exigem a unidade imobiliária (gUnidImob)",
         ),
         (
             c_ind_op in CINDOP_IMOVEL and ibs.imovel is None,

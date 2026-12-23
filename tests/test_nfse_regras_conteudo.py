@@ -42,6 +42,7 @@ from app.nfse.dps import (
     Tomador,
     Tributacao,
     TributosFederais,
+    UnidadeImobiliaria,
     construir_dps,
     dps_para_bytes,
 )
@@ -61,7 +62,9 @@ IBS = Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100")
 NAO_INCIDE = Tributacao(trib_issqn="4")
 EXPORTA = Tributacao(trib_issqn="3", c_pais_result="US")
 EVENTO = AtividadeEvento("Show", date(2026, 12, 1), date(2026, 12, 2), id_atv_evt="E1")
-LOCACAO = Imovel("3550308", LocacaoImovel(D(100), D(100)))
+UNIDADE = [UnidadeImobiliaria(c_cib="12345678")]
+LOCACAO = Imovel("3550308", LocacaoImovel(D(100), D(100)), UNIDADE)
+COM_UNIDADE = Imovel("3550308", unidades=UNIDADE)
 NO_EXTERIOR: dict[str, Any] = {
     "c_pais_prestacao": "US",
     "c_loc_prestacao": None,
@@ -112,7 +115,12 @@ def evento(**campos: Any) -> dict[str, Any]:
 
 
 def ajuste(tipo: str) -> AjusteBC:
-    return AjusteBC(documentos=[DocumentoAjusteBC(tipo, D(5), D(5), doc_outro=DocOutro("1", "x"))])
+    descricao = "Outro" if tipo in ("99", "199") else None
+    return AjusteBC(
+        documentos=[
+            DocumentoAjusteBC(tipo, D(5), D(5), doc_outro=DocOutro("1", "x"), x_tp_ajuste=descricao)
+        ]
+    )
 
 
 CEP = EnderecoSimples("R", "1", "B", cep="01001000")
@@ -275,6 +283,61 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
             "v_desc_incond": D(20),
             "v_desc_cond": D(20),
             **fed(v_ret_cp=D(20), v_ret_irrf=D(20), v_ret_csll=D(20)),
+        },
+    ),
+    (
+        "E0223",
+        {**comex(), "tomador": Tomador(nome="Ana", documento="11144477735", endereco=FORA)},
+        {**comex(), "tomador": Tomador(nome="Ana", nif="US1", endereco=FORA)},
+    ),
+    (
+        "E0453",
+        {"ajuste_bc": AjusteBC(p_ajuste_issqn=D(0))},
+        {"ajuste_bc": AjusteBC(p_ajuste_issqn=D("0.01"))},
+    ),
+    *[
+        (
+            "E0462",
+            {"ajuste_bc": replace(ajuste(tipo), **{campo: D(1)})},
+            {"ajuste_bc": ajuste(tipo)},
+        )
+        for tipo in ("2", "5", "6", "7", "8", "9", "99")
+        for campo in ("p_ajuste_issqn", "v_ajuste_issqn")
+    ],
+    (
+        "E0462",
+        {"ajuste_bc": replace(ajuste("2"), v_ajuste_issqn=D(1))},
+        {"ajuste_bc": replace(ajuste("101"), v_ajuste_issqn=D(1))},
+    ),
+    *[
+        (
+            "E0465",
+            {
+                "ajuste_bc": AjusteBC(
+                    documentos=[replace(ajuste(tipo).documentos[0], x_tp_ajuste=None)]
+                )
+            },
+            {"ajuste_bc": ajuste(tipo)},
+        )
+        for tipo in ("99", "199")
+    ],
+    (
+        "E0467",
+        {
+            "ajuste_bc": AjusteBC(
+                documentos=[
+                    replace(
+                        ajuste("2").documentos[0], v_tot_doc=D("100.01"), v_ajuste_aplic=D("100.01")
+                    )
+                ]
+            )
+        },
+        {
+            "ajuste_bc": AjusteBC(
+                documentos=[
+                    replace(ajuste("2").documentos[0], v_tot_doc=D(100), v_ajuste_aplic=D(100))
+                ]
+            )
         },
     ),
     ("E0431", {"v_desc_incond": D(0)}, {"v_desc_incond": D("0.01")}),
@@ -444,7 +507,17 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         ibs(tp_ente_gov="1", tp_oper="4", ref_nfse=["1" * 50]),
         ibs(tp_ente_gov="1", tp_oper="4"),
     ),
-    ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=Imovel("3550308"))),
+    ("E0932", ibs(c_ind_op="020101"), ibs(c_ind_op="020101", imovel=COM_UNIDADE)),
+    (
+        "E0938",
+        ibs(c_ind_op="020201", imovel=Imovel("3550308")),
+        ibs(c_ind_op="020202", imovel=Imovel("3550308")),
+    ),
+    (
+        "E0938",
+        ibs(c_ind_op="020301", imovel=Imovel("3550308")),
+        ibs(c_ind_op="020301", imovel=COM_UNIDADE),
+    ),
     ("E0928", ibs(imovel=Imovel("3550308")), ibs(c_ind_op="020401", imovel=Imovel("3550308"))),
     (
         "E0936",
@@ -453,7 +526,7 @@ CASOS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ),
     (
         "E0937",
-        {**NO_99_03, **ibs(c_ind_op="020101", imovel=Imovel("3550308"))},
+        {**NO_99_03, **ibs(c_ind_op="020101", imovel=COM_UNIDADE)},
         {**NO_99_03, **ibs(c_ind_op="020101", imovel=LOCACAO)},
     ),
 ]
