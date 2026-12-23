@@ -109,7 +109,7 @@ CONTEUDO_CTE = ConteudoFiscal(
     campos=CAMPOS_DO_CONTRATO,
     contingencia=("offline", "svc_rs", "svc_sp"),
 )
-LEIAUTE_MDFE = {"versao": "3.00", "pacote": "MDF-e 3.00b"}
+LEIAUTE_MDFE = {"versao": "3.00", "pacote": "PL_MDFe_300b NT 2025.001 1.04"}
 CONTEUDO_MDFE = ConteudoFiscal(
     tributos="pedido",
     valores=VALORES_DO_CONTRATO,
