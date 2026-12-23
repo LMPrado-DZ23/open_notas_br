@@ -2057,3 +2057,29 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-23 — Regras de plataforma do contrato v2 (ONB-001, 074, 080 e 221)
+
+- **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Rotas de arquivo têm teto próprio: A1 (2 MiB), CSV e XML
+  (6 MiB), termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de
+  entrega do CT-e, também pelo evento do `/v2` (15 MiB). Um pedido JSON legítimo maior que 1 MiB (muitos itens, DI ou
+  chaves de MDF-e) passa a ser 413: nada é numerado nem transmitido.
+- **API no loopback.** O compose publica em `127.0.0.1`; `API_HOST_BIND` abre para a rede privada.
+- **Limite de consultas pontuais (ONB-221).** NT 2014.002 v1.40 §3.11.4.2
+  (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.002-v.1.40.pdf`): 20 consultas por NSU ou chave por
+  hora, senão 656 e uma hora de bloqueio. Leitura mais segura: um contador só para `consNSU` e `consChNFe`, janela
+  deslizante (janela fixa deixaria passar 40 em poucos minutos na virada) e a consulta que falha no transporte conta. O
+  contador é por tenant, interessado e ambiente, como o controle de NSU. Só a NF-e: as NT do CT-e e do MDF-e não trazem
+  o número. A recusa é 429 `DISTRIBUICAO_EM_ESPERA` com `motivo_espera` `limite_consultas`.
+- **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
+  essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
+- **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422
+  `MUNICIPIO_NAO_ADERENTE` quando há registro ABRASF 2.04 (a v1 emite) e `MUNICIPIO_SEM_DRIVER` sem ele.
+- **Sem código novo sem quem o levante.** `LEIAUTE_INDISPONIVEL_NA_DATA` depende da vigência por data (ONB-090),
+  `RNTRC_AUSENTE` do cadastro do RNTRC (ONB-073) e `CREDENCIAL_MUNICIPAL_AUSENTE` da rota municipal no `/v2`; a v1
+  mantém `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE` (renomear quebra o contrato).
+- **Trilha.** `TRILHA_INDISPONIVEL` só quando o banco não grava por estado dele (conexão, recurso, trava, cancelamento);
+  SQL errado, restrição violada e erro de código sobem como 500.
+- **Mapa ONB.** Teste com `pytest.skip`, `xfail` ou `importorskip` em qualquer ponto não conta.
+- **Documentos à mão do DZ23 (ONB-001).** `dz23.md` e `ENTREGA-DZ23.md` perderam as tabelas e descrições de estado; o
+  gate recusa código de erro e afirmação de ausência neles.

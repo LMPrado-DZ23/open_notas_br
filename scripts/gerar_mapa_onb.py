@@ -1,7 +1,7 @@
 """Mapa ONB -> teste, gerado dos próprios testes, e a lista do que ainda não foi atendido.
 
 A Emenda 01 exige "teste que cita o id": cada requisito ONB-NNN atendido precisa de pelo menos um teste de verdade
-que o cite no código: função `test*` coletável pelo pytest, não pulada (`skip`, `skipif`, `xfail`) e com corpo, cujo
+que o cite no código: função `test*` coletável pelo pytest, não pulada (`skip`, `skipif`, `xfail`, nem `pytest.skip` no meio do corpo) e com corpo, cujo
 nome (`test_onb_031_...`) ou literal de texto traga o id. Menção em comentário, em docstring, no cabeçalho do módulo
 ou em auxiliar que não é teste não conta. Este gerador varre `tests/test_*.py`, acha em que testes cada id aparece e
 escreve `docs/ONB-TESTES.md`. O `--check` reprova quando:
@@ -43,10 +43,7 @@ EM_CONSTRUCAO = "em_construcao"
 
 #: id -> (estado, o que falta ou observação). Só `atendido` exige teste; os outros entram na lista de pendências.
 ESTADOS: dict[str, tuple[str, str]] = {
-    "001": (
-        PARCIAL,
-        "`docs/integrations/dz23.md` e `docs/ENTREGA-DZ23.md` continuam escritos à mão, sem gate",
-    ),
+    "001": (ATENDIDO, "os documentos à mão só apontam para a página gerada"),
     "002": (ATENDIDO, ""),
     "003": (
         PARCIAL,
@@ -100,7 +97,9 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`",
+        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA` (sem vigência por data, ONB-090), `RNTRC_AUSENTE` (sem cadastro do "
+        "RNTRC, ONB-073) e o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, "
+        "`NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`)",
     ),
     "090": (PARCIAL, "não há `?data=`"),
     "091": (PARCIAL, "o pacote declarado é `PL_010h`"),
@@ -185,13 +184,25 @@ def _pulado_no_modulo(arvore: ast.Module) -> bool:
 
 
 def _pula_ao_entrar(corpo: list[ast.stmt]) -> bool:
-    """`pytest.skip(...)`/`pytest.xfail(...)` como instrução direta do corpo: o teste nunca chega a afirmar."""
+    """`pytest.skip(...)`/`pytest.xfail(...)` como instrução direta do módulo."""
     return any(
         isinstance(i, ast.Expr)
         and isinstance(i.value, ast.Call)
         and isinstance(i.value.func, ast.Attribute)
         and i.value.func.attr in {"skip", "xfail"}
         for i in corpo
+    )
+
+
+def _pode_se_pular(funcao: ast.AST) -> bool:
+    """`pytest.skip`/`xfail`/`importorskip` em qualquer ponto do teste: a execução que se pula não prova nada."""
+    return any(
+        isinstance(no, ast.Call)
+        and isinstance(no.func, ast.Attribute)
+        and no.func.attr in {"skip", "xfail", "importorskip"}
+        and isinstance(no.func.value, ast.Name)
+        and no.func.value.id == "pytest"
+        for no in ast.walk(funcao)
     )
 
 
@@ -244,7 +255,7 @@ def _visitar(
             isinstance(filho, ast.FunctionDef | ast.AsyncFunctionDef)
             and filho.name.startswith("test")
             and not any(_marca_que_pula(d) for d in filho.decorator_list)
-            and not _pula_ao_entrar(filho.body)
+            and not _pode_se_pular(filho)
             and not _vazio(filho)
         ):
             for numero in _ids_no_codigo(filho):

@@ -3,14 +3,14 @@
 > Gerado por `python -m scripts.gerar_mapa_onb`. Não editar à mão: o `--check` reprova id atendido sem teste,
 > citação de id inexistente e esta página desatualizada.
 
-81 requisitos: 27 atendidos, 33 parciais, 18 faltando, 2 em construção e 1 externos.
-44 ids citados por algum teste.
+81 requisitos: 28 atendidos, 32 parciais, 18 faltando, 2 em construção e 1 externos.
+46 ids citados por algum teste.
 
 ## Mapa
 
 | ONB | Estado | Testes que citam | Observação ou o que falta |
 |---|---|---|---|
-| ONB-001 | parcial | — | `docs/integrations/dz23.md` e `docs/ENTREGA-DZ23.md` continuam escritos à mão, sem gate |
+| ONB-001 | atendido | `tests/test_contrato_dz23.py::test_onb_001_documento_a_mao_so_aponta_para_a_pagina_gerada` | os documentos à mão só apontam para a página gerada |
 | ONB-002 | atendido | `tests/test_nf3e_contrato_v2.py::TestCatalogo::test_onb_002_version_declara_o_leiaute_da_nf3e` | — |
 | ONB-003 | parcial | `tests/test_bpe_v2.py::TestRotasGenericas::test_onb_003_rotas_sem_motor_do_bpe_recusam_e_capacidades_listam`<br>`tests/test_contrato_v2_transportes.py::test_onb_003_041_capacidades_dizem_o_que_o_motor_faz`<br>`tests/test_dce_v2.py::TestRotasGenericas::test_onb_003_rotas_sem_motor_da_dce_recusam_e_capacidades_listam`<br>`tests/test_nf3e_contrato_v2.py::TestCatalogo::test_onb_003_capacidades_lista_nf3e_com_motor`<br>`tests/test_nf3e_contrato_v2.py::TestCatalogo::test_onb_003_conteudo_fiscal_e_imutavel`<br>`tests/test_nfcom_v2.py::TestRotasGenericas::test_onb_003_rotas_sem_motor_da_nfcom_recusam_e_capacidades_listam` | `/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501 |
 | ONB-010 | atendido | `tests/test_contrato_v2_tags.py::test_onb_010_011_012_cada_campo_sai_na_tag_do_seu_nome_com_o_valor_do_pedido`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_010_011_012_140_150_160_170_o_corpo_do_contrato_autoriza_e_vai_inteiro_ao_xml`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_nunca_escolhe_cst_cfop_aliquota_nem_base_pedido_sem_eles_e_recusado`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_nunca_troca_numero_que_veio_recusa_com_o_esperado_e_nao_corrige`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_o_caminho_v2_nao_chama_o_motor_tributario`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_onb_011_onb_012_nfce_valores_unidades_e_tags_do_pedido_chegam_ao_xml`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_onb_011_onb_012_onb_015_nfce_pedido_fora_do_contrato_e_recusado_sem_gravar`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_010_valores_e_tributos_do_pedido_chegam_ao_autorizador_sem_troca` | NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e; a NFS-e nacional ainda não |
@@ -39,8 +39,8 @@
 | ONB-071 | atendido | `tests/test_nf3e_contrato_v2.py::TestLeitura::test_onb_071_outro_tenant_nao_ve` | — |
 | ONB-072 | parcial | `tests/test_onb_requisitos_pela_rota.py::test_onb_072_cnpj_base_diferente_do_certificado_e_422_antes_de_transmitir`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_072_filial_do_mesmo_cnpj_base_e_aceita`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_072_o_cofre_so_devolve_metadados_nunca_o_pfx_nem_a_senha` | o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe |
 | ONB-073 | parcial | — | o CSC nunca é usado; não há RNTRC no cofre |
-| ONB-074 | atendido | `tests/test_bpe_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_contrato_v2_nfse.py::test_onb_074_106_producao_travada`<br>`tests/test_contrato_v2_transportes.py::test_onb_074_106_producao_travada_por_modelo`<br>`tests/test_dce_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_nfcom_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_documento_de_producao_passa_pela_trava_do_modelo`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_respeita_tenant_escopo_e_documento` | — |
-| ONB-080 | parcial | — | faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER` |
+| ONB-074 | atendido | `tests/test_bpe_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_contrato_v2_nfse.py::test_onb_074_106_producao_travada`<br>`tests/test_contrato_v2_transportes.py::test_onb_074_106_producao_travada_por_modelo`<br>`tests/test_dce_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_nfcom_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_onb_plataforma.py::test_onb_074_compose_publica_a_api_so_no_loopback_e_a_operacao_exige_tls_ou_rede_privada`<br>`tests/test_onb_plataforma.py::test_onb_074_corpo_acima_de_1_mib_e_413_e_o_de_1_mib_passa`<br>`tests/test_onb_plataforma.py::test_onb_074_recusa_da_cota_de_emissao_traz_retry_after`<br>`tests/test_onb_plataforma.py::test_onb_074_rota_de_arquivo_tem_teto_proprio`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_documento_de_producao_passa_pela_trava_do_modelo`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_respeita_tenant_escopo_e_documento` | — |
+| ONB-080 | parcial | `tests/test_onb_plataforma.py::test_onb_080_autorizador_inacessivel_so_manda_repetir_quando_nada_saiu`<br>`tests/test_onb_plataforma.py::test_onb_080_evento_da_nfse_sem_certificado_e_certificado_ausente`<br>`tests/test_onb_plataforma.py::test_onb_080_nfse_de_municipio_nao_aderente_diz_se_ha_driver`<br>`tests/test_onb_plataforma.py::test_onb_080_nfse_sem_certificado_e_certificado_ausente`<br>`tests/test_onb_plataforma.py::test_onb_080_reconsultas_sem_certificado_sao_certificado_ausente` | faltam `LEIAUTE_INDISPONIVEL_NA_DATA` (sem vigência por data, ONB-090), `RNTRC_AUSENTE` (sem cadastro do RNTRC, ONB-073) e o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`) |
 | ONB-090 | parcial | — | não há `?data=` |
 | ONB-091 | parcial | — | o pacote declarado é `PL_010h` |
 | ONB-100 | parcial | — | goldens do conteúdo pronto; falta remessa |
@@ -87,14 +87,13 @@
 | ONB-201 | atendido | `tests/test_dfe_servicos_fisco.py::test_onb_191_onb_201_v2_le_cada_evento_de_marcacao_do_fisco`<br>`tests/test_v2_contingencia_servicos.py::test_onb_043_onb_050_onb_060_onb_180_onb_191_onb_201_offline_nasce_em_contingencia_e_e_regularizado` | NFGás |
 | ONB-210 | atendido | `tests/test_onb_requisitos_pela_rota.py::test_onb_210_modelos_futuros_aparecem_em_capacidades_e_nenhuma_rota_finge_funcionar` | só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm |
 | ONB-220 | parcial | — | `modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao` |
-| ONB-221 | atendido | `tests/test_onb_recebidos_pela_rota.py::test_onb_221_com_documentos_ainda_por_buscar_nao_ha_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_consumo_indevido_656_barra_os_dois_modos_ate_passar_a_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_sem_documento_a_proxima_consulta_espera_uma_hora_sem_tocar_o_an` | NF-e |
+| ONB-221 | atendido | `tests/test_onb_plataforma.py::test_onb_221_21a_consulta_por_nsu_em_uma_hora_e_429_sem_tocar_o_an`<br>`tests/test_onb_plataforma.py::test_onb_221_consulta_que_falha_no_transporte_conta`<br>`tests/test_onb_plataforma.py::test_onb_221_contador_dividido_entre_v1_e_v2_e_separado_por_ambiente`<br>`tests/test_onb_plataforma.py::test_onb_221_espera_do_656_nao_gasta_consulta`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_com_documentos_ainda_por_buscar_nao_ha_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_consumo_indevido_656_barra_os_dois_modos_ate_passar_a_espera`<br>`tests/test_onb_recebidos_pela_rota.py::test_onb_221_sem_documento_a_proxima_consulta_espera_uma_hora_sem_tocar_o_an` | NF-e |
 | ONB-222 | parcial | `tests/test_onb_recebidos_pela_rota.py::test_onb_222_nao_realizada_exige_justificativa_de_15_a_255` | o limite de 2 eventos conclusivos é regra do K1 `MANIFESTACAO_PRAZOS`, sem fonte em `sources/`: o motor transmite o terceiro |
 | ONB-223 | parcial | — | sem a NFS-e tomada pelo ADN |
 | ONB-224 | atendido | `tests/test_onb_recebidos_pela_rota.py::test_onb_224_xml_completo_so_depois_da_ciencia_e_com_o_hash_do_proprio_corpo` | NF-e |
 
 ## Não atendidos
 
-- ONB-001 (parcial): `docs/integrations/dz23.md` e `docs/ENTREGA-DZ23.md` continuam escritos à mão, sem gate
 - ONB-003 (parcial): `/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501
 - ONB-014 (falta): é da NFS-e, que não tem motor no `/v2`
 - ONB-030 (parcial): `cancelamento_pendente` só no transporte
@@ -108,7 +107,7 @@
 - ONB-070 (parcial): produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`
 - ONB-072 (parcial): o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe
 - ONB-073 (parcial): o CSC nunca é usado; não há RNTRC no cofre
-- ONB-080 (parcial): faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`
+- ONB-080 (parcial): faltam `LEIAUTE_INDISPONIVEL_NA_DATA` (sem vigência por data, ONB-090), `RNTRC_AUSENTE` (sem cadastro do RNTRC, ONB-073) e o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`)
 - ONB-090 (parcial): não há `?data=`
 - ONB-091 (parcial): o pacote declarado é `PL_010h`
 - ONB-100 (parcial): goldens do conteúdo pronto; falta remessa

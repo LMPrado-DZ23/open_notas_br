@@ -101,8 +101,23 @@ def test_skip_incondicional_no_corpo_nao_conta(tmp_path, monkeypatch) -> None:
     assert _citacoes_de(tmp_path, monkeypatch, fonte) == {}
 
 
-def test_skip_condicional_no_corpo_ainda_conta(tmp_path, monkeypatch) -> None:
-    fonte = f"import pytest\n\n\ndef test_um(x):\n    if x:\n        pytest.skip('x')\n    assert '{P}002'\n"
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        "    if x:\n        pytest.skip('x')\n",
+        "    for y in x:\n        pytest.xfail('x')\n",
+        "    try:\n        x()\n    except OSError:\n        pytest.skip('x')\n",
+        "    modulo = pytest.importorskip('x')\n",
+    ],
+    ids=["if", "for", "except", "importorskip"],
+)
+def test_teste_que_pode_se_pular_no_meio_nao_conta(tmp_path, monkeypatch, corpo: str) -> None:
+    fonte = f"import pytest\n\n\ndef test_um(x):\n{corpo}    assert '{P}002'\n"
+    assert _citacoes_de(tmp_path, monkeypatch, fonte) == {}
+
+
+def test_metodo_skip_de_outro_objeto_no_meio_conta(tmp_path, monkeypatch) -> None:
+    fonte = f"def test_um(x):\n    if x:\n        x.skip()\n    assert '{P}002'\n"
     assert _citacoes_de(tmp_path, monkeypatch, fonte) == {"002": ["tests/test_a.py::test_um"]}
 
 
