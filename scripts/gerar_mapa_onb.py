@@ -141,10 +141,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "173": (PARCIAL, "falta o MDF-e com CT-e Simplificado"),
     "174": (PARCIAL, "só no `/v1`"),
     "180": (ATENDIDO, "DC-e"),
-    "181": (EM_CONSTRUCAO, "DC-e"),
-    "190": (PARCIAL, "NFCom não integrada"),
+    "181": (ATENDIDO, "DC-e: papéis declarados pelo operador e respeitados na emissão"),
+    "190": (ATENDIDO, "NFCom"),
     "191": (ATENDIDO, "NFCom"),
-    "200": (EM_CONSTRUCAO, "NFAg"),
+    "200": (EM_CONSTRUCAO, "NFGás"),
     "201": (ATENDIDO, "NFGás"),
     "210": (ATENDIDO, "só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm"),
     "220": (

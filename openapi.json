@@ -3296,6 +3296,94 @@
         }
       }
     },
+    "/v1/admin/tenants/{tenant_id}/papeis-dce": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão",
+        "description": "O manual não exige credenciamento formal: o papel é declaração do operador, não consulta ao fisco.",
+        "operationId": "declarar_papeis_dce_v1_admin_tenants__tenant_id__papeis_dce_put",
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Tenant Id"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PapeisDCeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Declarar Papeis Dce V1 Admin Tenants  Tenant Id  Papeis Dce Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/fretes/oauth/iniciar": {
       "get": {
         "tags": [
@@ -21289,7 +21377,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
         "operationId": "emitir_v2_bpe_documentos_post",
         "parameters": [
           {
@@ -21851,7 +21939,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
         "operationId": "emitir_v2_bpe_tm_documentos_post",
         "parameters": [
           {
@@ -22316,7 +22404,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
         "operationId": "emitir_v2_bpe_ta_documentos_post",
         "parameters": [
           {
@@ -27386,7 +27474,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
         "operationId": "emitir_v2_nfag_documentos_post",
         "parameters": [
           {
@@ -28090,7 +28178,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)",
         "operationId": "emitir_v2_nfgas_documentos_post",
         "parameters": [
           {
@@ -28716,7 +28804,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "summary": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)",
         "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
         "operationId": "emitir_v2_dce_documentos_post",
         "parameters": [
@@ -41810,29 +41898,6 @@
         ],
         "title": "CbsIn"
       },
-      "CbsNFComIn": {
-        "properties": {
-          "pCBS_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pcbs Ppm"
-          },
-          "vCBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcbs Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pCBS_ppm",
-          "vCBS_cents"
-        ],
-        "title": "CbsNFComIn"
-      },
       "CbsSnIn": {
         "properties": {
           "pCBSSN_ppm": {
@@ -41858,6 +41923,32 @@
       },
       "CbsTotIn": {
         "properties": {
+          "vDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdif Cents"
+          },
+          "vDevTrib_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdevtrib Cents"
+          },
           "vCBS_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -60933,42 +61024,6 @@
         "title": "GrupoIbsCbsIn",
         "description": "`gIBSCBS` sem diferimento, devolução, redução nem tributação regular."
       },
-      "GrupoIbsCbsNFComIn": {
-        "properties": {
-          "vBC_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vbc Cents"
-          },
-          "gIBSUF": {
-            "$ref": "#/components/schemas/IbsUfNFComIn"
-          },
-          "gIBSMun": {
-            "$ref": "#/components/schemas/IbsMunNFComIn"
-          },
-          "vIBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibs Cents"
-          },
-          "gCBS": {
-            "$ref": "#/components/schemas/CbsNFComIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vBC_cents",
-          "gIBSUF",
-          "gIBSMun",
-          "vIBS_cents",
-          "gCBS"
-        ],
-        "title": "GrupoIbsCbsNFComIn",
-        "description": "`gIBSCBS` sem diferimento, devolução nem redução (grupos `gDif`, `gDevTrib`, `gRed` não montados)."
-      },
       "GuiaGTVIn": {
         "properties": {
           "numero": {
@@ -61599,50 +61654,6 @@
         ],
         "title": "IbsCbsNF3eIn"
       },
-      "IbsCbsNFComIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^[0-9]{3}$",
-            "title": "Cst"
-          },
-          "cClassTrib": {
-            "type": "string",
-            "pattern": "^[0-9]{6}$",
-            "title": "Cclasstrib"
-          },
-          "indDoacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "1"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inddoacao"
-          },
-          "gIBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GrupoIbsCbsNFComIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST",
-          "cClassTrib"
-        ],
-        "title": "IbsCbsNFComIn",
-        "description": "Grupo `IBSCBS` do item (NT NFCom 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."
-      },
       "IbsCbsTotDfeIn": {
         "properties": {
           "vBCIBSCBS_cents": {
@@ -61742,6 +61753,16 @@
           },
           "gCBS": {
             "$ref": "#/components/schemas/CbsTotIn"
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotEstornoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -61933,31 +61954,34 @@
         ],
         "title": "IbsMunIn"
       },
-      "IbsMunNFComIn": {
-        "properties": {
-          "pIBSMun_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsmun Ppm"
-          },
-          "vIBSMun_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsmun Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSMun_ppm",
-          "vIBSMun_cents"
-        ],
-        "title": "IbsMunNFComIn"
-      },
       "IbsMunTotIn": {
         "properties": {
+          "vDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdif Cents"
+          },
+          "vDevTrib_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdevtrib Cents"
+          },
           "vIBSMun_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -62095,31 +62119,34 @@
         ],
         "title": "IbsUfIn"
       },
-      "IbsUfNFComIn": {
-        "properties": {
-          "pIBSUF_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsuf Ppm"
-          },
-          "vIBSUF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsuf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSUF_ppm",
-          "vIBSUF_cents"
-        ],
-        "title": "IbsUfNFComIn"
-      },
       "IbsUfTotIn": {
         "properties": {
+          "vDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdif Cents"
+          },
+          "vDevTrib_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdevtrib Cents"
+          },
           "vIBSUF_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -68289,7 +68316,7 @@
           "IBSCBS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/IbsCbsNFComIn"
+                "$ref": "#/components/schemas/IbsCbsDfeIn"
               },
               {
                 "type": "null"
@@ -80443,6 +80470,37 @@
         ],
         "title": "PaginaTenants",
         "description": "Página de tenants."
+      },
+      "PapeisDCeIn": {
+        "properties": {
+          "papeis": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "marketplace",
+                    "transportadora",
+                    "emissao_propria"
+                  ]
+                },
+                "type": "array",
+                "maxItems": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Papeis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "papeis"
+        ],
+        "title": "PapeisDCeIn",
+        "description": "Papéis em que o tenant assina DC-e (ONB-181; Manual DC-e, Anexo III v1.10, §§1.2 a 1.4).\n\n- `marketplace` e `transportadora`: assina pelos clientes dele, não contribuintes do ICMS;\n- `emissao_propria`: assina a própria DC-e, com CNPJ de não contribuinte.\n\nA transportadora precisa estar habilitada a emitir CT-e no Cadastro Centralizado de Contribuinte (§1.4; D13-30,\nrejeição 266): confira antes de declarar. Lista vazia recusa toda DC-e do tenant; `null` volta a não declarado."
       },
       "PapelOut": {
         "properties": {

@@ -4245,7 +4245,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)"""
         return self._chamar(
             "POST",
             "/v2/bpe-ta/documentos",
@@ -4371,7 +4371,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)"""
         return self._chamar(
             "POST",
             "/v2/bpe-tm/documentos",
@@ -4469,7 +4469,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)"""
         return self._chamar(
             "POST",
             "/v2/bpe/documentos",
@@ -4969,7 +4969,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)"""
         return self._chamar(
             "POST",
             "/v2/dce/documentos",
@@ -5346,7 +5346,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)"""
         return self._chamar(
             "POST",
             "/v2/nfag/documentos",
@@ -5652,7 +5652,7 @@ class Rotas:
         idempotency_key: str | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)"""
+        """`POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)"""
         return self._chamar(
             "POST",
             "/v2/nfgas/documentos",
