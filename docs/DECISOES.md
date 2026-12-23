@@ -1779,3 +1779,26 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-23 — Versões travadas em `uv.lock` e RSA-SHA1 sem o `signxml`
+
+Fecha as duas pendências de 2026-12-19.
+
+- **Trava.** `uv.lock`, gerado do `pyproject.toml`, com SHA-256 de cada arquivo. CI, imagem e publicação instalam por
+  `uv sync --locked`; o `uv` entra com versão e hash (`ops/uv-requirements.txt`). O que constrói o pacote (hatchling) está no
+  grupo `construcao` e a construção é sem isolamento, que baixaria a versão do dia. Escolhido no lugar de
+  `uv pip compile` porque o Dependabot refaz a resolução inteira da trava; num `requirements.txt` ele troca um pino por vez.
+- **Assinatura RSA-SHA1.** A 5.5.1 e a 5.5.2 recusam SHA-1 ao assinar dentro do próprio `sign()`, sem opção pública. A
+  montagem passou para `app/core/xmldsig_sha1.py` (`lxml` e `cryptography`), comum aos DF-e e ao ABRASF 2.04 e sem parâmetro
+  de algoritmo. Os bytes saem iguais aos de antes. Não se sobrescreveu função privada da biblioteca: seria depender de um
+  detalhe que muda sem aviso. A NFS-e Nacional (SHA-256) continua no `signxml`.
+- **Verificação.** Toda chamada declara os algoritmos aceitos, sem herdar o padrão da biblioteca: `procNFe` e ASSIN-004 só
+  RSA-SHA1 com digest SHA-1, que o XSD de NF-e e CT-e fixa; NFS-e Nacional só RSA-SHA256 com SHA-256.
+- **Mudança de comportamento na auditoria.** A ASSIN-004 herdava o padrão, que recusa SHA-1: acusava como inválida a
+  assinatura de toda NF-e e CT-e autêntica, e aceitava SHA-256, que o leiaute não permite. Agora é o contrário.
+- **Faixa do `signxml`.** `>=5.4,<5.6`: os testes de assinatura passam com 5.4.0, 5.5.0, 5.5.1 e 5.5.2. O piso subiu de 3.2
+  porque as anteriores não foram provadas.
+- **Commit da imagem (ONB-002).** `GET /v2/version` já lia `GIT_COMMIT`, que nada preenchia. O `Dockerfile` ganhou o `ARG`, e a
+  CI passa o commit e confere o valor dentro da imagem.
+- **Continua sem trava.** As imagens de serviço da CI (PostgreSQL, Redis, BuildKit, QEMU) e os pacotes `apt` seguem por
+  etiqueta: o Dependabot não atualiza as primeiras, e o repositório do Ubuntu não guarda versão antiga.
