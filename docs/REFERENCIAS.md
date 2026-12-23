@@ -1143,8 +1143,8 @@ Consequências:
 - **NF-e não aceita SHA-256.** Isso não é escolha do projeto; é o leiaute. A NFS-e,
   ao contrário, usa exclusive C14N com comentários e RSA-SHA256. Os dois assinadores
   são diferentes de propósito.
-- O `signxml` recusa SHA-1 por padrão (`check_deprecated_methods`). A recusa é
-  desligada numa subclasse isolada (`app/nfe/assinatura.py`), com o motivo escrito.
+- O `signxml` recusa SHA-1 por padrão, e a partir da 5.5.1 não assina com ele. A
+  assinatura RSA-SHA1 é montada em `app/core/xmldsig_sha1.py`, sem o `signxml`.
   **Limite declarado**: SHA-1 é quebrado para colisão; para assinatura com chave
   privada o risco prático é menor, mas não é zero.
 - O `NFe` só valida contra o schema **depois** de assinado: `Signature` é filha

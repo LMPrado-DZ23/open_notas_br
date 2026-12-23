@@ -147,7 +147,12 @@ def verificacao_criptografica(ctx: Contexto) -> None:
         from cryptography import x509
         from cryptography.hazmat.primitives.serialization import Encoding
         from lxml import etree
-        from signxml import XMLVerifier
+        from signxml import (
+            DigestAlgorithm,
+            SignatureConfiguration,
+            SignatureMethod,
+            XMLVerifier,
+        )
     except ImportError:
         ctx.pular(
             "ASSIN-004",
@@ -184,7 +189,16 @@ def verificacao_criptografica(ctx: Contexto) -> None:
         else:
             raiz_lxml = etree.fromstring(ET.tostring(ctx.raiz), parser)
         # signxml aceita PEM como str; aqui o PEM vem como bytes de `public_bytes`.
-        XMLVerifier().verify(raiz_lxml, x509_cert=pem.decode("ascii"), expect_references=1)
+        # O XSD da NF-e e do CT-e fixa RSA-SHA1 e digest SHA-1; o padrão da biblioteca os recusa.
+        XMLVerifier().verify(
+            raiz_lxml,
+            x509_cert=pem.decode("ascii"),
+            expect_config=SignatureConfiguration(
+                expect_references=1,
+                signature_methods=frozenset({SignatureMethod.RSA_SHA1}),
+                digest_algorithms=frozenset({DigestAlgorithm.SHA1}),
+            ),
+        )
     except Exception as exc:  # a biblioteca levanta tipos próprios
         ctx.erro_em(
             "ASSIN-004",
