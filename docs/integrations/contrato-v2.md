@@ -7,7 +7,7 @@
 
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
-| `POST` | `/v2/bpe-ta/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe-ta/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -16,14 +16,14 @@
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/protocolo` | protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-ta/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/xml-assinado` | BPeTA assinado, como foi transmitido | `referencia` (path, obrigatório) |
-| `POST` | `/v2/bpe-tm/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe-tm/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoBPe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-tm/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/xml` | XML autorizado com o protocolo (bpeTMProc) | `referencia` (path, obrigatório) |
-| `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -59,7 +59,7 @@
 | `GET` | `/v2/cteos/documentos/{referencia}/pdf` | Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/cteos/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cteos/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteOSProc); em contingência, o assinado | `referencia` (path, obrigatório) |
-| `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}` | Estado da DC-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}/eventos` | Linha do tempo de eventos da DC-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/dce/documentos/{referencia}/eventos` | Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -86,7 +86,7 @@
 | `GET` | `/v2/nf3e/documentos/{referencia}/pdf` | DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nf3e/documentos/{referencia}/reconsultar` | Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}/xml` | XML autorizado com o protocolo (nf3eProc) | `referencia` (path, obrigatório) |
-| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}` | Estado da NFAg com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFAg com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfag/documentos/{referencia}/eventos` | Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -108,7 +108,7 @@
 | `POST` | `/v2/nfcom/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfcomProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/status-servico` | Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
-| `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}` | Estado da NFGás com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFGás com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfgas/documentos/{referencia}/eventos` | Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -208,7 +208,172 @@
 | `documento` | DocumentoBPeIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
+### `CTeSimplificadoTagsV2In` — `POST /v2/cte-simplificado/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+| `dhEmi` | string | sim |
+| `emitente` | EmitenteTag | sim |
+| `documento` | DocumentoCteSimplificadoTag | sim |
+
+```json
+{
+  "ambiente": "simulacao",
+  "calculo": {
+    "arredondamento": "nbr5891-half-even-v1",
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "documento": {
+    "det": [
+      {
+        "IBSCBS": {
+          "CST": "000",
+          "cClassTrib": "000001",
+          "gIBSCBS": {
+            "gCBS": {
+              "pCBS_ppm": 9000,
+              "vCBS_cents": 45
+            },
+            "gIBSMun": {
+              "pIBSMun_ppm": 0,
+              "vIBSMun_cents": 0
+            },
+            "gIBSUF": {
+              "pIBSUF_ppm": 1000,
+              "vIBSUF_cents": 5
+            },
+            "vBC_cents": 5000,
+            "vIBS_cents": 5
+          }
+        },
+        "cMunFim": "5300108",
+        "cMunIni": "5208707",
+        "infNFe": [
+          {
+            "chNFe": "52261111222333000181550010000000011876543219"
+          }
+        ],
+        "vPrest_cents": 5000,
+        "vRec_cents": 5000
+      },
+      {
+        "IBSCBS": {
+          "CST": "000",
+          "cClassTrib": "000001",
+          "gIBSCBS": {
+            "gCBS": {
+              "pCBS_ppm": 9000,
+              "vCBS_cents": 45
+            },
+            "gIBSMun": {
+              "pIBSMun_ppm": 0,
+              "vIBSMun_cents": 0
+            },
+            "gIBSUF": {
+              "pIBSUF_ppm": 1000,
+              "vIBSUF_cents": 5
+            },
+            "vBC_cents": 5000,
+            "vIBS_cents": 5
+          }
+        },
+        "cMunFim": "5300108",
+        "cMunIni": "5208707",
+        "infNFe": [
+          {
+            "chNFe": "52261111222333000181550010000000021876543216"
+          }
+        ],
+        "vPrest_cents": 5000,
+        "vRec_cents": 5000
+      }
+    ],
+    "ide": {
+      "CFOP": "6353",
+      "UFFim": "DF",
+      "UFIni": "GO",
+      "modal": "01",
+      "natOp": "PRESTACAO DE SERVICO DE TRANSPORTE",
+      "retira": "1",
+      "tpCTe": "5",
+      "tpServ": "0"
+    },
+    "imp": {
+      "ICMS": {
+        "ICMS00": {
+          "CST": "00",
+          "pICMS_ppm": 120000,
+          "vBC_cents": 10000,
+          "vICMS_cents": 1200
+        }
+      }
+    },
+    "infCarga": {
+      "infQ": [
+        {
+          "cUnid": "01",
+          "qCarga_dec": "10",
+          "tpMed": "02"
+        }
+      ],
+      "proPred": "CARGA FRACIONADA",
+      "vCarga_cents": 500000
+    },
+    "infModal": {
+      "rodo": {
+        "RNTRC": "12345678"
+      },
+      "versaoModal": "4.00"
+    },
+    "toma": {
+      "CNPJ": "11444777000161",
+      "IE": "0734567890123",
+      "enderToma": {
+        "UF": "DF",
+        "cMun": "5300108",
+        "nro": "10",
+        "xBairro": "CENTRO",
+        "xLgr": "RUA DO EXEMPLO"
+      },
+      "indIEToma": "1",
+      "toma": "3",
+      "xNome": "CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+    },
+    "total": {
+      "vTPrest_cents": 10000,
+      "vTRec_cents": 10000,
+      "vTotDFe_cents": 10000
+    }
+  },
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "CRT": "3",
+    "IE": "123456789",
+    "enderEmit": {
+      "CEP": "74000000",
+      "UF": "GO",
+      "cMun": "5208707",
+      "nro": "100",
+      "xBairro": "CENTRO",
+      "xCpl": "GALPAO 2",
+      "xLgr": "AVENIDA DO EXEMPLO"
+    },
+    "xNome": "TRANSPORTADORA EXEMPLO LTDA"
+  },
+  "referencia": "0123456789abcdef0123456789abcdef"
+}
+```
+
 ### `CTeSimplificadoV2In` — `POST /v2/cte-simplificado/documentos`
+
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -250,6 +415,7 @@
 | `observacoes_contribuinte` | lista de ObservacaoIn | não |
 | `observacoes_fisco` | lista de ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
+| `versao_processo` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
 | `contingencia` | ContingenciaIn ou null | não |
@@ -266,7 +432,159 @@
 | `idempotencia` | string | sim |
 | `dados` | object | não |
 
+### `CTeTagsV2In` — `POST /v2/cte/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+| `dhEmi` | string | sim |
+| `emitente` | EmitenteTag | sim |
+| `documento` | DocumentoCteTag | sim |
+
+```json
+{
+  "ambiente": "simulacao",
+  "calculo": {
+    "arredondamento": "nbr5891-half-even-v1",
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "documento": {
+    "dest": {
+      "CNPJ": "11444777000161",
+      "IE": "0734567890123",
+      "enderDest": {
+        "UF": "DF",
+        "cMun": "5300108",
+        "nro": "10",
+        "xBairro": "CENTRO",
+        "xLgr": "RUA DO EXEMPLO"
+      },
+      "xNome": "DESTINATARIO EXEMPLO LTDA"
+    },
+    "ide": {
+      "CFOP": "6353",
+      "UFFim": "DF",
+      "UFIni": "GO",
+      "cMunFim": "5300108",
+      "cMunIni": "5208707",
+      "indIEToma": "1",
+      "modal": "01",
+      "natOp": "PRESTACAO DE SERVICO DE TRANSPORTE",
+      "retira": "1",
+      "toma3": {
+        "toma": "3"
+      },
+      "tpCTe": "0",
+      "tpServ": "0"
+    },
+    "imp": {
+      "IBSCBS": {
+        "CST": "000",
+        "cClassTrib": "000001",
+        "gIBSCBS": {
+          "gCBS": {
+            "pCBS_ppm": 9000,
+            "vCBS_cents": 79
+          },
+          "gIBSMun": {
+            "pIBSMun_ppm": 0,
+            "vIBSMun_cents": 0
+          },
+          "gIBSUF": {
+            "pIBSUF_ppm": 1000,
+            "vIBSUF_cents": 9
+          },
+          "vBC_cents": 8800,
+          "vIBS_cents": 9
+        }
+      },
+      "ICMS": {
+        "ICMS00": {
+          "CST": "00",
+          "pICMS_ppm": 120000,
+          "vBC_cents": 10000,
+          "vICMS_cents": 1200
+        }
+      },
+      "vTotDFe_cents": 10000
+    },
+    "infCTeNorm": {
+      "infCarga": {
+        "infQ": [
+          {
+            "cUnid": "01",
+            "qCarga_dec": "1250.5",
+            "tpMed": "PESO BRUTO"
+          }
+        ],
+        "proPred": "CARGA GERAL",
+        "vCarga_cents": 500000
+      },
+      "infDoc": {
+        "infNFe": [
+          {
+            "chave": "52261111222333000181550010000000011876543219"
+          }
+        ]
+      },
+      "infModal": {
+        "rodo": {
+          "RNTRC": "12345678"
+        },
+        "versaoModal": "4.00"
+      }
+    },
+    "rem": {
+      "CNPJ": "11222333000181",
+      "IE": "123456789",
+      "enderReme": {
+        "UF": "GO",
+        "cMun": "5208707",
+        "nro": "10",
+        "xBairro": "CENTRO",
+        "xLgr": "RUA DO EXEMPLO"
+      },
+      "xNome": "REMETENTE EXEMPLO LTDA"
+    },
+    "vPrest": {
+      "Comp": [
+        {
+          "vComp_cents": 10000,
+          "xNome": "FRETE PESO"
+        }
+      ],
+      "vRec_cents": 10000,
+      "vTPrest_cents": 10000
+    }
+  },
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "CRT": "3",
+    "IE": "123456789",
+    "enderEmit": {
+      "CEP": "74000000",
+      "UF": "GO",
+      "cMun": "5208707",
+      "nro": "100",
+      "xBairro": "CENTRO",
+      "xCpl": "GALPAO 2",
+      "xLgr": "AVENIDA DO EXEMPLO"
+    },
+    "xNome": "TRANSPORTADORA EXEMPLO LTDA"
+  },
+  "referencia": "0123456789abcdef0123456789abcdef"
+}
+```
+
 ### `CTeV2In` — `POST /v2/cte/documentos`
+
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -324,6 +642,7 @@
 | `observacoes_contribuinte` | lista de ObservacaoIn | não |
 | `observacoes_fisco` | lista de ObservacaoIn | não |
 | `autorizados_xml` | lista de string | não |
+| `versao_processo` | string ou null | não |
 | `chaves_complementadas` | lista de string | não |
 | `substituicao` | app__cte__schemas__SubstituicaoIn ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -334,7 +653,111 @@
 | `substitui_referencia` | string ou null | não |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
+### `CTeOSTagsV2In` — `POST /v2/cteos/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+| `dhEmi` | string | sim |
+| `emitente` | EmitenteOsTag | sim |
+| `documento` | DocumentoCteOsTag | sim |
+
+```json
+{
+  "ambiente": "simulacao",
+  "calculo": {
+    "arredondamento": "nbr5891-half-even-v1",
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "documento": {
+    "ide": {
+      "CFOP": "6357",
+      "UFFim": "DF",
+      "UFIni": "GO",
+      "cMunFim": "5300108",
+      "cMunIni": "5208707",
+      "indIEToma": "1",
+      "modal": "01",
+      "natOp": "PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS",
+      "tpCTe": "0",
+      "tpServ": "6"
+    },
+    "imp": {
+      "ICMS": {
+        "ICMS00": {
+          "CST": "00",
+          "pICMS_ppm": 120000,
+          "vBC_cents": 100000,
+          "vICMS_cents": 12000
+        }
+      },
+      "infTribFed": {
+        "vINSS_cents": 11000
+      }
+    },
+    "infCTeNorm": {
+      "infModal": {
+        "rodoOS": {
+          "TAF": "123456789012",
+          "infFretamento": {
+            "dhViagem": "2026-12-11T08:00:00-03:00",
+            "tpFretamento": "1"
+          }
+        },
+        "versaoModal": "4.00"
+      },
+      "infServico": {
+        "infQ": {
+          "qCarga_dec": "40"
+        },
+        "xDescServ": "FRETAMENTO EVENTUAL"
+      }
+    },
+    "toma": {
+      "CNPJ": "11444777000161",
+      "IE": "123456789",
+      "enderToma": {
+        "UF": "GO",
+        "cMun": "5208707",
+        "nro": "10",
+        "xBairro": "CENTRO",
+        "xLgr": "RUA DO EXEMPLO"
+      },
+      "xNome": "TOMADOR EXEMPLO LTDA"
+    },
+    "vPrest": {
+      "vRec_cents": 100000,
+      "vTPrest_cents": 100000
+    }
+  },
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "CRT": "3",
+    "IE": "123456789",
+    "enderEmit": {
+      "CEP": "74000000",
+      "UF": "GO",
+      "cMun": "5208707",
+      "nro": "100",
+      "xBairro": "CENTRO",
+      "xCpl": "GALPAO 2",
+      "xLgr": "AVENIDA DO EXEMPLO"
+    },
+    "xNome": "TRANSPORTADORA EXEMPLO LTDA"
+  },
+  "referencia": "0123456789abcdef0123456789abcdef"
+}
+```
+
 ### `CTeOSV2In` — `POST /v2/cteos/documentos`
+
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -356,6 +779,7 @@
 | `valor_receber` | number ou string | sim |
 | `componentes` | lista de ComponenteIn | não |
 | `icms` | objeto | sim |
+| `icms_uf_fim` | IcmsUFFimIn ou null | não |
 | `valor_total_tributos` | number ou string ou null | não |
 | `informacoes_fisco` | string ou null | não |
 | `tributos_federais` | TributosFederaisIn ou null | não |
@@ -367,6 +791,7 @@
 | `modal` | ModalRodoviarioOSIn ou null | não |
 | `documentos_referenciados` | lista de DocumentoReferenciadoIn | não |
 | `observacoes` | string ou null | não |
+| `versao_processo` | string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
 | `contingencia` | ContingenciaIn ou null | não |
@@ -390,7 +815,98 @@
 | `documento` | DocumentoDCeIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
+### `MDFeTagsV2In` — `POST /v2/mdfe/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+| `dhEmi` | string | sim |
+| `emitente` | EmitenteMdfeTag | sim |
+| `documento` | DocumentoMdfeTag | sim |
+
+```json
+{
+  "ambiente": "simulacao",
+  "calculo": {
+    "arredondamento": "nbr5891-half-even-v1",
+    "id": "7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11",
+    "motor": "fiscal-engine:v1"
+  },
+  "dhEmi": "2026-12-10T14:30:00-03:00",
+  "documento": {
+    "ide": {
+      "UFFim": "DF",
+      "UFIni": "GO",
+      "infMunCarrega": [
+        {
+          "cMunCarrega": "5208707"
+        }
+      ],
+      "modal": "1",
+      "tpEmit": "2"
+    },
+    "infDoc": {
+      "infMunDescarga": [
+        {
+          "cMunDescarga": "5300108",
+          "infNFe": [
+            {
+              "chNFe": "52261111222333000181550010000000011876543219"
+            }
+          ]
+        }
+      ]
+    },
+    "infModal": {
+      "rodo": {
+        "veicTracao": {
+          "UF": "GO",
+          "condutor": [
+            {
+              "CPF": "12345678909",
+              "xNome": "CONDUTOR EXEMPLO"
+            }
+          ],
+          "placa": "ABC1D23",
+          "tara": 8500,
+          "tpCar": "02",
+          "tpRod": "01"
+        }
+      },
+      "versaoModal": "3.00"
+    },
+    "tot": {
+      "cUnid": "02",
+      "qCarga_dec": "12.5",
+      "qNFe": 1,
+      "vCarga_cents": 500000
+    }
+  },
+  "emitente": {
+    "CNPJ": "11222333000181",
+    "IE": "123456789",
+    "enderEmit": {
+      "CEP": "74000000",
+      "UF": "GO",
+      "cMun": "5208707",
+      "nro": "100",
+      "xBairro": "CENTRO",
+      "xCpl": "GALPAO 2",
+      "xLgr": "AVENIDA DO EXEMPLO"
+    },
+    "xNome": "TRANSPORTADORA EXEMPLO LTDA"
+  },
+  "referencia": "0123456789abcdef0123456789abcdef"
+}
+```
+
 ### `MDFeV2In` — `POST /v2/mdfe/documentos`
+
+Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -403,6 +919,7 @@
 | `municipios_carregamento` | lista de MunicipioCarregamentoIn | sim |
 | `valor_carga` | number ou string | sim |
 | `peso` | number ou string | sim |
+| `unidade_carga` | `01` \| `02` ou null | não |
 | `data_emissao` | string | sim |
 | `descargas` | lista de DescargaIn | sim |
 | `modal_rodoviario` | ModalRodoviarioIn | sim |
@@ -411,6 +928,7 @@
 | `ufs_percurso` | lista de `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | não |
 | `seguros` | lista de SeguroIn | não |
 | `produto_predominante` | ProdutoPredominanteIn ou null | não |
+| `lacres` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` | não |
 | `referencia` | string | sim |
@@ -515,6 +1033,7 @@
 | `valor` | number ou string | sim |
 | `descricao` | string | sim |
 | `competencia` | string ou null | não |
+| `data_competencia` | string ou null | não |
 | `tomador_documento` | string ou null | não |
 | `tomador_nome` | string ou null | não |
 | `tomador_email` | string ou null | não |
