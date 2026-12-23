@@ -2,7 +2,7 @@
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o da NFCom
 (`app.nfcom.pedido`). Este router é incluído **antes** do genérico, e as rotas genéricas que ele não define
-(inutilização, séries, contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFCom. O status do serviço
+(inutilização, séries) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFCom. O status do serviço
 (§4.4) é `GET /v2/nfcom/status-servico`, como na NFAg e na NFGás.
 
 ONB atendidos, cada um com teste que cita o id (`tests/test_nfcom_v2.py`):
@@ -39,7 +39,7 @@ from app import nfcom
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import DocumentoV2Out, EventoV2In, EventoV2Out
-from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.contingencia import EntradaOffline
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
 from app.core.config import Settings, get_settings
@@ -67,7 +67,7 @@ MOTOR = v2.Motor(
 )
 
 
-class PedidoNFComV2In(Estrito):
+class PedidoNFComV2In(EntradaOffline):
     """Pedido de emissão da NFCom no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."""
 
     referencia: str = Field(
@@ -212,7 +212,7 @@ async def listar_eventos_fisco(
 
 @router.get(
     "/documentos/{referencia}/xml",
-    summary="XML autorizado com o protocolo (nfcomProc)",
+    summary="XML autorizado com o protocolo (nfcomProc); em contingência, o assinado",
     responses={200: {"content": {"application/xml": {}}}, 409: {"description": "Sem prova"}},
 )
 async def xml_documento(

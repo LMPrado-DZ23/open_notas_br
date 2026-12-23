@@ -8,6 +8,7 @@ tributo sobre nota que não existe.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +25,7 @@ from app.core.config import Settings, get_settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from sqlalchemy import select
 
+from tests.apoio_relogio import acertar_relogio
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 COMPETENCIA = "2026-11"
@@ -84,6 +86,7 @@ async def emitir(cliente, tenant: dict[str, Any], chave: str, valor: str) -> dic
             "valor": valor,
             "descricao": "Serviço prestado",
             "competencia": COMPETENCIA,
+            "data_competencia": f"{COMPETENCIA}-28",
         },
         headers=cabecalho(tenant),
     )
@@ -317,17 +320,7 @@ class TestApuracaoPendente:
 
     async def _consolidar_2027(self, cliente, tenant, provedor: str) -> dict[str, Any]:
         await preparar(cliente, tenant)
-        resposta = await cliente.post(
-            "/v1/emissoes",
-            json={
-                "idempotency_key": f"apuracao-2027-{provedor}",
-                "valor": "1000.00",
-                "descricao": "Serviço prestado",
-                "competencia": "2027-01",
-            },
-            headers=cabecalho(tenant),
-        )
-        assert resposta.status_code == 201, resposta.text
+        await _emitir_2027(cliente, tenant, f"apuracao-2027-{provedor}")
         consolidada = await cliente.post(
             "/v1/apuracoes",
             json={"competencia": "2027-01", "provedor": provedor},
@@ -545,16 +538,19 @@ ALIQUOTA_2027 = {
 
 
 async def _emitir_2027(cliente, tenant: dict[str, Any], chave: str) -> None:
-    resposta = await cliente.post(
-        "/v1/emissoes",
-        json={
-            "idempotency_key": chave,
-            "valor": "1000.00",
-            "descricao": "Serviço prestado",
-            "competencia": "2027-01",
-        },
-        headers=cabecalho(tenant),
-    )
+    """Nota emitida em janeiro de 2027: a competência futura não é aceita, então o relógio é que está lá."""
+    with pytest.MonkeyPatch.context() as relogio:
+        acertar_relogio(relogio, datetime(2027, 1, 15, 12, 0, tzinfo=UTC))
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={
+                "idempotency_key": chave,
+                "valor": "1000.00",
+                "descricao": "Serviço prestado",
+                "competencia": "2027-01",
+            },
+            headers=cabecalho(tenant),
+        )
     assert resposta.status_code == 201, resposta.text
 
 

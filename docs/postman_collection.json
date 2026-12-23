@@ -3669,7 +3669,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": \"\",\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"ambiente\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"det\": [\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 45\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 5\n            },\n            \"vBC_cents\": 5000,\n            \"vIBS_cents\": 5\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000011876543219\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      },\n      {\n        \"IBSCBS\": {\n          \"CST\": \"000\",\n          \"cClassTrib\": \"000001\",\n          \"gIBSCBS\": {\n            \"gCBS\": {\n              \"pCBS_ppm\": 9000,\n              \"vCBS_cents\": 45\n            },\n            \"gIBSMun\": {\n              \"pIBSMun_ppm\": 0,\n              \"vIBSMun_cents\": 0\n            },\n            \"gIBSUF\": {\n              \"pIBSUF_ppm\": 1000,\n              \"vIBSUF_cents\": 5\n            },\n            \"vBC_cents\": 5000,\n            \"vIBS_cents\": 5\n          }\n        },\n        \"cMunFim\": \"5300108\",\n        \"cMunIni\": \"5208707\",\n        \"infNFe\": [\n          {\n            \"chNFe\": \"52261111222333000181550010000000021876543216\"\n          }\n        ],\n        \"vPrest_cents\": 5000,\n        \"vRec_cents\": 5000\n      }\n    ],\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"tpCTe\": \"5\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      }\n    },\n    \"infCarga\": {\n      \"infQ\": [\n        {\n          \"cUnid\": \"01\",\n          \"qCarga_dec\": \"10\",\n          \"tpMed\": \"02\"\n        }\n      ],\n      \"proPred\": \"CARGA FRACIONADA\",\n      \"vCarga_cents\": 500000\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"RNTRC\": \"12345678\"\n      },\n      \"versaoModal\": \"4.00\"\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderToma\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"indIEToma\": \"1\",\n      \"toma\": \"3\",\n      \"xNome\": \"CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL\"\n    },\n    \"total\": {\n      \"vTPrest_cents\": 10000,\n      \"vTRec_cents\": 10000,\n      \"vTotDFe_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3988,7 +3988,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": \"\",\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"inicio\": {},\n  \"fim\": {},\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"remetente\": {},\n  \"expedidor\": {},\n  \"recebedor\": {},\n  \"destinatario\": {},\n  \"tomador\": {},\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"ibscbs\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"carga\": {},\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"ferroviario\": {},\n  \"dutoviario\": {},\n  \"multimodal\": {},\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"documentos_nfe\": [\n    {}\n  ],\n  \"outros_documentos\": [\n    {}\n  ],\n  \"chaves_dce\": [\n    \"\"\n  ],\n  \"documentos_anteriores\": [\n    {}\n  ],\n  \"chaves_multimodal\": [\n    \"\"\n  ],\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"funcionario_emissor\": \"\",\n  \"origem_calculo\": \"\",\n  \"destino_calculo\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"substituicao\": {},\n  \"ambiente\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"dest\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"0734567890123\",\n      \"enderDest\": {\n        \"UF\": \"DF\",\n        \"cMun\": \"5300108\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"DESTINATARIO EXEMPLO LTDA\"\n    },\n    \"ide\": {\n      \"CFOP\": \"6353\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"cMunFim\": \"5300108\",\n      \"cMunIni\": \"5208707\",\n      \"indIEToma\": \"1\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE\",\n      \"retira\": \"1\",\n      \"toma3\": {\n        \"toma\": \"3\"\n      },\n      \"tpCTe\": \"0\",\n      \"tpServ\": \"0\"\n    },\n    \"imp\": {\n      \"IBSCBS\": {\n        \"CST\": \"000\",\n        \"cClassTrib\": \"000001\",\n        \"gIBSCBS\": {\n          \"gCBS\": {\n            \"pCBS_ppm\": 9000,\n            \"vCBS_cents\": 79\n          },\n          \"gIBSMun\": {\n            \"pIBSMun_ppm\": 0,\n            \"vIBSMun_cents\": 0\n          },\n          \"gIBSUF\": {\n            \"pIBSUF_ppm\": 1000,\n            \"vIBSUF_cents\": 9\n          },\n          \"vBC_cents\": 8800,\n          \"vIBS_cents\": 9\n        }\n      },\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 10000,\n          \"vICMS_cents\": 1200\n        }\n      },\n      \"vTotDFe_cents\": 10000\n    },\n    \"infCTeNorm\": {\n      \"infCarga\": {\n        \"infQ\": [\n          {\n            \"cUnid\": \"01\",\n            \"qCarga_dec\": \"1250.5\",\n            \"tpMed\": \"PESO BRUTO\"\n          }\n        ],\n        \"proPred\": \"CARGA GERAL\",\n        \"vCarga_cents\": 500000\n      },\n      \"infDoc\": {\n        \"infNFe\": [\n          {\n            \"chave\": \"52261111222333000181550010000000011876543219\"\n          }\n        ]\n      },\n      \"infModal\": {\n        \"rodo\": {\n          \"RNTRC\": \"12345678\"\n        },\n        \"versaoModal\": \"4.00\"\n      }\n    },\n    \"rem\": {\n      \"CNPJ\": \"11222333000181\",\n      \"IE\": \"123456789\",\n      \"enderReme\": {\n        \"UF\": \"GO\",\n        \"cMun\": \"5208707\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"REMETENTE EXEMPLO LTDA\"\n    },\n    \"vPrest\": {\n      \"Comp\": [\n        {\n          \"vComp_cents\": 10000,\n          \"xNome\": \"FRETE PESO\"\n        }\n      ],\n      \"vRec_cents\": 10000,\n      \"vTPrest_cents\": 10000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4307,7 +4307,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": \"\",\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"ambiente\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"ide\": {\n      \"CFOP\": \"6357\",\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"cMunFim\": \"5300108\",\n      \"cMunIni\": \"5208707\",\n      \"indIEToma\": \"1\",\n      \"modal\": \"01\",\n      \"natOp\": \"PRESTACAO DE SERVICO DE TRANSPORTE DE PESSOAS\",\n      \"tpCTe\": \"0\",\n      \"tpServ\": \"6\"\n    },\n    \"imp\": {\n      \"ICMS\": {\n        \"ICMS00\": {\n          \"CST\": \"00\",\n          \"pICMS_ppm\": 120000,\n          \"vBC_cents\": 100000,\n          \"vICMS_cents\": 12000\n        }\n      },\n      \"infTribFed\": {\n        \"vINSS_cents\": 11000\n      }\n    },\n    \"infCTeNorm\": {\n      \"infModal\": {\n        \"rodoOS\": {\n          \"TAF\": \"123456789012\",\n          \"infFretamento\": {\n            \"dhViagem\": \"2026-12-11T08:00:00-03:00\",\n            \"tpFretamento\": \"1\"\n          }\n        },\n        \"versaoModal\": \"4.00\"\n      },\n      \"infServico\": {\n        \"infQ\": {\n          \"qCarga_dec\": \"40\"\n        },\n        \"xDescServ\": \"FRETAMENTO EVENTUAL\"\n      }\n    },\n    \"toma\": {\n      \"CNPJ\": \"11444777000161\",\n      \"IE\": \"123456789\",\n      \"enderToma\": {\n        \"UF\": \"GO\",\n        \"cMun\": \"5208707\",\n        \"nro\": \"10\",\n        \"xBairro\": \"CENTRO\",\n        \"xLgr\": \"RUA DO EXEMPLO\"\n      },\n      \"xNome\": \"TOMADOR EXEMPLO LTDA\"\n    },\n    \"vPrest\": {\n      \"vRec_cents\": 100000,\n      \"vTPrest_cents\": 100000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"CRT\": \"3\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4626,7 +4626,7 @@
             "description": "Declaração de conteúdo do transporte de bens por pessoa física ou jurídica NÃO contribuinte do ICMS, quando o documento fiscal não é exigido (Ajuste SINIEF 05/2021; Manual DC-e, Visão Geral §2.2 e §2.2.2). Não é documento de venda e não substitui NF-e, NFC-e ou outro DF-e (§2.3.1).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emissor\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"tpEmis\": \"1\",\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emissor\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4882,7 +4882,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (dceProc)",
+          "name": "XML autorizado com o protocolo (dceProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -4945,7 +4945,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": \"\",\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"ambiente\": \"\",\n  \"tipo_emissao\": \"1\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"ambiente\": \"simulacao\",\n  \"calculo\": {\n    \"arredondamento\": \"nbr5891-half-even-v1\",\n    \"id\": \"7d1f3c52-6f0e-4a6b-9f0a-2f6d1c9b8e11\",\n    \"motor\": \"fiscal-engine:v1\"\n  },\n  \"dhEmi\": \"2026-12-10T14:30:00-03:00\",\n  \"documento\": {\n    \"ide\": {\n      \"UFFim\": \"DF\",\n      \"UFIni\": \"GO\",\n      \"infMunCarrega\": [\n        {\n          \"cMunCarrega\": \"5208707\"\n        }\n      ],\n      \"modal\": \"1\",\n      \"tpEmit\": \"2\"\n    },\n    \"infDoc\": {\n      \"infMunDescarga\": [\n        {\n          \"cMunDescarga\": \"5300108\",\n          \"infNFe\": [\n            {\n              \"chNFe\": \"52261111222333000181550010000000011876543219\"\n            }\n          ]\n        }\n      ]\n    },\n    \"infModal\": {\n      \"rodo\": {\n        \"veicTracao\": {\n          \"UF\": \"GO\",\n          \"condutor\": [\n            {\n              \"CPF\": \"12345678909\",\n              \"xNome\": \"CONDUTOR EXEMPLO\"\n            }\n          ],\n          \"placa\": \"ABC1D23\",\n          \"tara\": 8500,\n          \"tpCar\": \"02\",\n          \"tpRod\": \"01\"\n        }\n      },\n      \"versaoModal\": \"3.00\"\n    },\n    \"tot\": {\n      \"cUnid\": \"02\",\n      \"qCarga_dec\": \"12.5\",\n      \"qNFe\": 1,\n      \"vCarga_cents\": 500000\n    }\n  },\n  \"emitente\": {\n    \"CNPJ\": \"11222333000181\",\n    \"IE\": \"123456789\",\n    \"enderEmit\": {\n      \"CEP\": \"74000000\",\n      \"UF\": \"GO\",\n      \"cMun\": \"5208707\",\n      \"nro\": \"100\",\n      \"xBairro\": \"CENTRO\",\n      \"xCpl\": \"GALPAO 2\",\n      \"xLgr\": \"AVENIDA DO EXEMPLO\"\n    },\n    \"xNome\": \"TRANSPORTADORA EXEMPLO LTDA\"\n  },\n  \"referencia\": \"{{idempotency_key}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5578,7 +5578,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5832,7 +5832,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfagProc)",
+          "name": "XML autorizado com o protocolo (nfagProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -5993,7 +5993,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6247,7 +6247,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfcomProc)",
+          "name": "XML autorizado com o protocolo (nfcomProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -6339,7 +6339,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"serie\": 1,\n  \"emitente\": {},\n  \"documento\": {},\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6593,7 +6593,7 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfgasProc)",
+          "name": "XML autorizado com o protocolo (nfgasProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -6685,7 +6685,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7353,7 +7353,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"\",\n  \"serie\": 1,\n  \"tpNF\": \"\",\n  \"idDest\": \"\",\n  \"finNFe\": \"\",\n  \"indFinal\": \"\",\n  \"indPres\": \"\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"\",\n  \"serie\": 1,\n  \"tpNF\": \"\",\n  \"idDest\": \"\",\n  \"finNFe\": \"\",\n  \"indFinal\": \"\",\n  \"indPres\": \"\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7609,7 +7609,38 @@
           }
         },
         {
-          "name": "XML autorizado com o protocolo (nfeProc)",
+          "name": "Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/documentos/{referencia}/regularizar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "documentos",
+                "{referencia}",
+                "regularizar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML autorizado com o protocolo (nfeProc); em contingência, o assinado",
           "request": {
             "method": "GET",
             "header": [
@@ -8145,7 +8176,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8341,7 +8372,7 @@
           }
         },
         {
-          "name": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+          "name": "DANFSe (PDF) gerado do XML autorizado",
           "request": {
             "method": "GET",
             "header": [
@@ -8503,7 +8534,7 @@
             "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o autorizador confirma a troca.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -9208,7 +9239,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"liberar_reenvio\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13633,7 +13664,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 1,\n  \"simples_nacional\": false,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
+              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 0,\n  \"simples_nacional\": false,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13729,7 +13760,7 @@
             "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nCorpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13894,7 +13925,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"inicio\": {},\n  \"fim\": {},\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"remetente\": {},\n  \"expedidor\": {},\n  \"recebedor\": {},\n  \"destinatario\": {},\n  \"tomador\": {},\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"ibscbs\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"carga\": {},\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"ferroviario\": {},\n  \"dutoviario\": {},\n  \"multimodal\": {},\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"documentos_nfe\": [\n    {}\n  ],\n  \"outros_documentos\": [\n    {}\n  ],\n  \"chaves_dce\": [\n    \"\"\n  ],\n  \"documentos_anteriores\": [\n    {}\n  ],\n  \"chaves_multimodal\": [\n    \"\"\n  ],\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"funcionario_emissor\": \"\",\n  \"origem_calculo\": \"\",\n  \"destino_calculo\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"substituicao\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"inicio\": {},\n  \"fim\": {},\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"remetente\": {},\n  \"expedidor\": {},\n  \"recebedor\": {},\n  \"destinatario\": {},\n  \"tomador\": {},\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"ibscbs\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"carga\": {},\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"ferroviario\": {},\n  \"dutoviario\": {},\n  \"multimodal\": {},\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"documentos_nfe\": [\n    {}\n  ],\n  \"outros_documentos\": [\n    {}\n  ],\n  \"chaves_dce\": [\n    \"\"\n  ],\n  \"documentos_anteriores\": [\n    {}\n  ],\n  \"chaves_multimodal\": [\n    \"\"\n  ],\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"funcionario_emissor\": \"\",\n  \"origem_calculo\": \"\",\n  \"destino_calculo\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"versao_processo\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"substituicao\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13938,7 +13969,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13983,7 +14014,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14288,7 +14319,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"versao_processo\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14332,7 +14363,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"versao_processo\": \"\",\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14377,7 +14408,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"inicio\": {},\n  \"fim\": {},\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"remetente\": {},\n  \"expedidor\": {},\n  \"recebedor\": {},\n  \"destinatario\": {},\n  \"tomador\": {},\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"ibscbs\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"carga\": {},\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"ferroviario\": {},\n  \"dutoviario\": {},\n  \"multimodal\": {},\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"documentos_nfe\": [\n    {}\n  ],\n  \"outros_documentos\": [\n    {}\n  ],\n  \"chaves_dce\": [\n    \"\"\n  ],\n  \"documentos_anteriores\": [\n    {}\n  ],\n  \"chaves_multimodal\": [\n    \"\"\n  ],\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"funcionario_emissor\": \"\",\n  \"origem_calculo\": \"\",\n  \"destino_calculo\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"substituicao\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"inicio\": {},\n  \"fim\": {},\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"remetente\": {},\n  \"expedidor\": {},\n  \"recebedor\": {},\n  \"destinatario\": {},\n  \"tomador\": {},\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"ibscbs\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"carga\": {},\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"ferroviario\": {},\n  \"dutoviario\": {},\n  \"multimodal\": {},\n  \"chaves_documentos\": [\n    \"\"\n  ],\n  \"documentos_nfe\": [\n    {}\n  ],\n  \"outros_documentos\": [\n    {}\n  ],\n  \"chaves_dce\": [\n    \"\"\n  ],\n  \"documentos_anteriores\": [\n    {}\n  ],\n  \"chaves_multimodal\": [\n    \"\"\n  ],\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"funcionario_emissor\": \"\",\n  \"origem_calculo\": \"\",\n  \"destino_calculo\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"versao_processo\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"substituicao\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14784,7 +14815,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14931,7 +14962,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -15711,6 +15742,45 @@
           }
         },
         {
+          "name": "Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/simples/apuracao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "simples",
+                "apuracao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"competencia\": \"\",\n  \"inicio_atividade\": \"\",\n  \"receita_interna\": 0,\n  \"receita_externa\": 0,\n  \"estabelecimentos\": [\n    {}\n  ],\n  \"historico\": [\n    {}\n  ],\n  \"folha_do_mes\": {},\n  \"regime\": \"competencia\",\n  \"recebida_interna\": 0,\n  \"recebida_externa\": 0,\n  \"a_receber_integrado\": false,\n  \"valor_fixo_icms\": 0,\n  \"valor_fixo_iss\": 0,\n  \"ibs_cbs_regime_regular\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
           "request": {
             "method": "POST",
@@ -15740,7 +15810,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"sublimite_excedido\": false,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
+              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"receita_acumulada_ano\": 0,\n  \"sublimite_excedido\": false,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

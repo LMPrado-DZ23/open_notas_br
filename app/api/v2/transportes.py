@@ -17,9 +17,10 @@ fiscal nem fluxo: a emissão é a das rotas v1 (`transportes_transmissao._fluxo`
   rede; `registrado` só com o `procEvento` (o 631 sozinho fica incerto) e a reconsulta lê a prova na consulta da chave;
 - **avisos** — ONB-060: toda mudança de estado gera `documento.estado_alterado` com `sequencia_aviso`.
 
-Os campos do documento são os da v1, com valores em texto decimal: as escalas e os nomes da ONB-011/012 (centavos, ppm,
-tag do leiaute) não foram aplicados a estes modelos. O conteúdo fiscal chega pronto do cliente e é conferido, nunca
-recalculado (ONB-010/140/150/160/170).
+O corpo da emissão tem duas formas, e só uma por pedido. A do contrato (`dhEmi`, `emitente` e `documento` com as tags do
+leiaute e `_cents`/`_ppm`/`_dec`, ONB-011/012) está em `app.contrato_v2.tags_*`; a anterior, com os campos da v1 em texto
+decimal, continua aceita e é obsoleta. `_corpo` as distingue; misturadas, o pedido é 422. O conteúdo fiscal chega pronto
+do cliente e é conferido, nunca recalculado (ONB-010/140/150/160/170).
 """
 
 import copy
@@ -29,11 +30,11 @@ import uuid
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
 from lxml import etree
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +48,7 @@ from app.api.v1 import (
 )
 from app.api.v1 import transportes_eventos as ev_cte
 from app.api.v1 import transportes_eventos_mdfe as ev_mdfe
+from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
@@ -62,6 +64,7 @@ from app.api.v2.documentos import (
     ProvaOut,
     _documento,
     avisar,
+    avisar_mudanca,
     buscar_registro,
     cancelamentos_incertos,
     cancelamentos_pendentes,
@@ -71,12 +74,20 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     pedido_anterior,
     registro_obrigatorio,
+    rotas_de_contingencia,
 )
+from app.contingencia.regras import AUTORIZADOR_NORMAL
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
+from app.contrato_v2.tags_base import PedidoEmTags
+from app.contrato_v2.tags_cte import CTeTagsV2In
+from app.contrato_v2.tags_cteos import CTeOSTagsV2In
+from app.contrato_v2.tags_ctesimp import CTeSimplificadoTagsV2In
+from app.contrato_v2.tags_mdfe import MDFeTagsV2In
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -95,7 +106,11 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.documento_travado import reler_com_trava
-from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
+from app.db.models.contingencia import (
+    STATUS_PENDENTE,
+    STATUS_SEM_CONFIRMACAO,
+    DocumentoContingencia,
+)
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -133,9 +148,18 @@ ENVELOPE = frozenset(
 
 
 class _Envelope(BaseModel):
-    """O que todo pedido v2 traz além do documento. `numero` e `chave` são do serviço (ONB-023)."""
+    """O envelope com os campos da v1. `numero` e `chave` são do serviço (ONB-023)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "deprecated": True,
+            "description": (
+                "Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo com dhEmi, emitente e "
+                "documento nas tags do leiaute. Os dois formatos não se misturam no mesmo pedido"
+            ),
+        },
+    )
 
     referencia: str = Field(pattern=REFERENCIA)
     ambiente: Literal["simulacao", "homologacao", "producao"]
@@ -160,6 +184,23 @@ class CTeSimplificadoV2In(_Envelope, transportes_ctesimp.CTeSimplificadoTransmis
 
 class MDFeV2In(_Envelope, transportes_transmissao.MDFeTransmissaoIn):
     pass
+
+
+def _corpo(em_tags: type[PedidoEmTags], obsoleto: type[BaseModel]) -> Any:
+    """O tipo do corpo da emissão. É o obsoleto só quando traz campo que só ele tem e nenhum dos do contrato
+    (`dhEmi`, `documento`); no resto vale o do contrato, e o campo do outro formato é recusado como desconhecido."""
+    so_do_contrato = set(em_tags.model_fields) - set(obsoleto.model_fields)
+    so_do_obsoleto = set(obsoleto.model_fields) - set(em_tags.model_fields)
+
+    def escolher(dados: Any, _: Any) -> BaseModel:
+        antigo = (
+            isinstance(dados, dict)
+            and dados.keys() & so_do_obsoleto
+            and not dados.keys() & so_do_contrato
+        )
+        return (obsoleto if antigo else em_tags).model_validate(dados)
+
+    return Annotated[em_tags | obsoleto, WrapValidator(escolher)]
 
 
 class EventoTransporteV2In(BaseModel):
@@ -222,6 +263,8 @@ class _Doc:
     modelo: ModeloV2
     nome: str
     tipo: TipoDocumento
+    #: Corpo do contrato, em tags do leiaute, e o obsoleto, com os campos da v1 (é nele que o primeiro se converte).
+    em_tags: type[PedidoEmTags]
     pedido: type[BaseModel]
     pedido_v1: type[BaseModel]
     emitir: Callable[..., Awaitable[transportes_transmissao.DocumentoEmitidoOut]]
@@ -255,6 +298,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTE,
         nome="CT-e",
         tipo=TipoDocumento.CTE,
+        em_tags=CTeTagsV2In,
         pedido=CTeV2In,
         pedido_v1=transportes_transmissao.CTeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_cte,
@@ -269,6 +313,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTEOS,
         nome="CT-e OS",
         tipo=TipoDocumento.CTE_OS,
+        em_tags=CTeOSTagsV2In,
         pedido=CTeOSV2In,
         pedido_v1=transportes_cteos.CTeOSTransmissaoIn,
         emitir=transportes_cteos.transmitir_cteos,
@@ -287,6 +332,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.CTE_SIMPLIFICADO,
         nome="CT-e Simplificado",
         tipo=TipoDocumento.CTE,
+        em_tags=CTeSimplificadoTagsV2In,
         pedido=CTeSimplificadoV2In,
         pedido_v1=transportes_ctesimp.CTeSimplificadoTransmissaoIn,
         emitir=transportes_ctesimp.transmitir_cte_simplificado,
@@ -301,6 +347,7 @@ DOCUMENTOS = (
         modelo=ModeloV2.MDFE,
         nome="MDF-e",
         tipo=TipoDocumento.MDFE,
+        em_tags=MDFeTagsV2In,
         pedido=MDFeV2In,
         pedido_v1=transportes_transmissao.MDFeTransmissaoIn,
         emitir=transportes_transmissao.transmitir_mdfe,
@@ -349,14 +396,18 @@ async def eventos_com_prova(
 async def chaves_em_contingencia(
     db: AsyncSession, tenant_id: uuid.UUID, chaves: Collection[str]
 ) -> frozenset[str]:
-    """Chaves do tenant com a linha de contingência ainda `pendente`, numa consulta só."""
+    """Chaves do tenant emitidas sem autorização prévia e ainda sem desfecho do autorizador normal, numa consulta só.
+
+    O envio sem resposta da transmissão posterior não tira o documento da contingência: ele já circula, e só o autorizador
+    encerra o caso. Na SVC quem decide é o retorno dela."""
     if not chaves:
         return frozenset()
     linhas = await db.scalars(
         select(DocumentoContingencia.chave).where(
             DocumentoContingencia.tenant_id == tenant_id,
             DocumentoContingencia.chave.in_(chaves),
-            DocumentoContingencia.status == STATUS_PENDENTE,
+            DocumentoContingencia.autorizador == AUTORIZADOR_NORMAL,
+            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
         )
     )
     return frozenset(linhas)
@@ -373,7 +424,7 @@ def estado_de(
     """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031).
 
     A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
-    `em_contingencia` diz se a chave tem linha de contingência `pendente` (`chaves_em_contingencia`), e
+    `em_contingencia` diz se a chave tem linha de contingência sem desfecho (`chaves_em_contingencia`), e
     `cancelamento_incerto`, se há cancelamento pedido e sem desfecho (`cancelamentos_incertos`). A leitura de um
     documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
     """
@@ -464,6 +515,7 @@ async def _saida(
             **provas.extrair_prova_de_transporte(documento.xml_autorizado if documento else None)
         ),
         rejeicao=com_orientacao(cfg.codigo, rejeicao),
+        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -491,13 +543,13 @@ async def _gravar_estado(
     estado = await _estado(db, registro, documento)
     if estado == registro.estado:
         return
-    registro.estado = estado
+    anterior, registro.estado = registro.estado, estado
     registro.rejeicao = (
         _resposta_gravada(documento)
         if documento is not None and estado in ("rejeitado", "situacao_incerta")
         else None
     )
-    await avisar(db, tenant, registro)
+    await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
 # ---------------------------------------------------------------------------- emissão
@@ -516,6 +568,8 @@ async def _tentativa_anterior(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
         )
     documento = await _documento(db, anterior)
+    # Trava a transmissão posterior da anterior: ela não sai enquanto a substituta nasce.
+    await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tipo_emissao)
     estado = await _estado(db, anterior, documento)
     if estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
@@ -580,6 +634,9 @@ async def _emitir(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    if isinstance(pedido, PedidoEmTags):
+        # O hash é o do corpo recebido; daqui em diante o fluxo é um só.
+        pedido = pedido.converter(doc.pedido)
 
     numero: int | None = None
     if pedido.substitui_referencia is not None:
@@ -744,6 +801,8 @@ async def _reconsultar(
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{doc.modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+        return await _saida(db, registro, await _documento(db, registro))
     documento = await _reler(db, registro)
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
@@ -826,16 +885,19 @@ async def _pdf(
     doc: _Doc, referencia: str, if_none_match: str | None, *, tenant: Tenant, db: AsyncSession
 ) -> Response:
     xml, registro = await _xml_do_documento(doc, referencia, tenant=tenant, db=db, com_prova=False)
+    documento = await _documento(db, registro)
+    assert documento is not None  # de onde saiu o XML
     registrar_representacoes()
     tipo, formato = doc.representacao
     try:
+        corpo = xml.encode("utf-8")
         pdf = gerar_representacao(
             tipo,
-            xml.encode("utf-8"),
+            corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
         )
-    except (ErroRepresentacao, XmlInvalido) as exc:
+    except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc
@@ -1289,7 +1351,7 @@ def _rotas(doc: _Doc) -> APIRouter:
     """As rotas do contrato v2 para um documento de transporte. O corpo da emissão é o do modelo (ONB-003)."""
     router = APIRouter(prefix=f"/{doc.modelo}", tags=["contrato-v2"])
     nome = doc.nome
-    Pedido = doc.pedido
+    Pedido = _corpo(doc.em_tags, doc.pedido)
 
     @router.post(
         "/documentos",

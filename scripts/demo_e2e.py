@@ -242,7 +242,7 @@ def main() -> int:
                 "idempotency_key": "demo-e2e-001",
                 "valor": "150.00",
                 "descricao": "Corte + barba",
-                "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
                 "tomador_nome": "Cliente Demo",
                 "tomador_documento": "11144477735",
             }

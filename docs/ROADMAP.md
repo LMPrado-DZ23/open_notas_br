@@ -210,6 +210,7 @@ Dívida escondida vira promessa quebrada. Estas são medidas, com o número ao l
 | **Benchmark mock** | p95 **337 ms** contra alvo de **300 ms** (`scripts/benchmark_mock.py`, n=50) | investigar assinatura XMLDSig por emissão; alvo é de produto, não de autorizador |
 | **XSD oficial × fixture** | 10/10 idênticos ao pacote de 2026-11-24 (`tests/test_xsd_paridade.py`) | trocar o pacote quando houver leiaute novo, mantendo o teste como trava |
 | **Representação por procuração** | modelo sem CNPJ do emitente e sem vínculo de procurador | decisão de produto + migração; hoje `BLOCKED` |
+| **Regime na competência (`REGIME-NA-COMPETENCIA`)** | NFS-e nacional: rota e `opSimpNac` usam o regime atual do cadastro; a competência pedida vai ao `dCompet`, mas em nota retroativa a uma troca de regime o `opSimpNac` sai pelo de hoje e a SEFIN recusa (E0160) (2026-12-19) | regime por vigência no cadastro (MEI, ME/EPP, não optante), lido pela competência da nota |
 | **Pentest** | nenhum | contratar terceiro; a autoavaliação está em `docs/ARQUITETURA.md` |
 
 Ordem de adoção do mypy estrito, do menor risco ao maior:
@@ -253,7 +254,7 @@ disso é alcançável por código neste ambiente.
   capturado poderia ser reenviado para sempre.
 - Segredo por tenant, selado com AES-256-GCM em contexto próprio
   (`tenant:<id>:webhook`), nunca reexibido depois de criado.
-- Backoff 10 s, 30 s, 2 min, 10 min, 30 min; depois `failed` com o último motivo
+- Espera crescente (30 s a 26 h) por até 72 h da primeira tentativa; depois `failed` com o último motivo
   (não desaparece).
 - 3xx é falha: o cliente não segue redirecionamento, para não entregar payload
   assinado a outro host.

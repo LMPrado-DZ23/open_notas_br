@@ -214,7 +214,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
 - `POST /v2/nfcom/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfcom/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)
-- `GET /v2/nfcom/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfcomProc)
+- `GET /v2/nfcom/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfcomProc); em contingência, o assinado
 - `GET /v2/nfcom/documentos/{referencia}/pdf`: DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/nfcom/documentos/{referencia}/eventos`: Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfcom/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFCom com prova
@@ -224,7 +224,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfag/documentos/{referencia}`: Estado da NFAg com prova, sem ir à autoridade
 - `POST /v2/nfag/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfag/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)
-- `GET /v2/nfag/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfagProc)
+- `GET /v2/nfag/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfagProc); em contingência, o assinado
 - `GET /v2/nfag/documentos/{referencia}/pdf`: DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/nfag/documentos/{referencia}/eventos`: Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfag/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFAg com prova
@@ -234,7 +234,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/nfgas/documentos/{referencia}`: Estado da NFGás com prova, sem ir à autoridade
 - `POST /v2/nfgas/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/nfgas/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)
-- `GET /v2/nfgas/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfgasProc)
+- `GET /v2/nfgas/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfgasProc); em contingência, o assinado
 - `GET /v2/nfgas/documentos/{referencia}/pdf`: DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/nfgas/documentos/{referencia}/eventos`: Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfgas/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFGás com prova
@@ -242,7 +242,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/dce/documentos`: Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/dce/documentos/{referencia}`: Estado da DC-e com prova, sem ir à autoridade
 - `POST /v2/dce/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
-- `GET /v2/dce/documentos/{referencia}/xml`: XML autorizado com o protocolo (dceProc)
+- `GET /v2/dce/documentos/{referencia}/xml`: XML autorizado com o protocolo (dceProc); em contingência, o assinado
 - `GET /v2/dce/documentos/{referencia}/pdf`: DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/dce/documentos/{referencia}/eventos`: Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/dce/documentos/{referencia}/eventos`: Linha do tempo de eventos da DC-e com prova
@@ -253,11 +253,12 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
 - `GET /v2/{modelo}/documentos/{referencia}`: Estado do documento com prova, sem ir à autoridade
 - `POST /v2/{modelo}/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
-- `GET /v2/{modelo}/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfeProc)
+- `GET /v2/{modelo}/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 - `POST /v2/{modelo}/documentos/{referencia}/eventos`: Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
 - `GET /v2/{modelo}/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe)
+- `POST /v2/{modelo}/documentos/{referencia}/regularizar`: Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)
 - `POST /v2/{modelo}/inutilizacoes`: Inutiliza uma faixa de numeração, idempotente por referência, com prova
 - `GET /v2/{modelo}/series/{serie}`: Próximo número, último autorizado e lacunas conhecidas da série
 - `GET /v2/{modelo}/status-servico`: Status do autorizador da UF (consStatServ); nunca emite
@@ -298,7 +299,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/emissoes`: Lista as emissões do tenant
 - `GET /v1/emissoes/{invoice_id}`: Consulta uma emissão, com o XML autorizado
 - `POST /v1/emissoes/{invoice_id}/reconciliar`: Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
-- `GET /v1/emissoes/{invoice_id}/danfse`: Gera o DANFSe (PDF) localmente a partir do XML autorizado
+- `GET /v1/emissoes/{invoice_id}/danfse`: DANFSe (PDF) gerado do XML autorizado
 - `GET /v1/emissoes/{invoice_id}/representacao`: Representação impressa do documento (DANFE simplificado, DANFSe)
 - `GET /v1/emissoes/cancelamento/motivos`: Motivos de cancelamento aceitos pelo leiaute
 - `POST /v1/emissoes/{invoice_id}/cancelamento`: Cancela a NFS-e autorizada
@@ -593,6 +594,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 ## tributario
 
 - `POST /v1/tributario/regime/calcular`: Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes
+- `POST /v1/tributario/simples/apuracao`: Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo
 - `POST /v1/tributario/simples/previa`: Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
 - `POST /v1/tributario/calcular`: Calcula um tributo a partir de base e alíquota informadas
 - `POST /v1/tributario/simular`: Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir

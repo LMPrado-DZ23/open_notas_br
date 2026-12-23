@@ -19,6 +19,7 @@ EPEC da NFC-e (só SP): mesmo fluxo, com o evento e o serviço da SEFAZ-SP (`app
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -26,7 +27,7 @@ from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates.cofre import ErroCertificado
-from app.contingencia import nfce_epec
+from app.contingencia import desfecho, nfce_epec
 from app.contingencia import servico as contingencia
 from app.core import auditoria, retorno_de_evento, servicos_soap
 from app.core.ambiente import tp_amb
@@ -39,6 +40,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import epec, numeracao, responsavel_tecnico_servico
 from app.nfe.assinatura import gerar_e_assinar_nfe
+from app.nfe.base import NotaFiscal
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import validar_xsd
@@ -68,8 +70,14 @@ async def emitir_sem_autorizacao(
     certificado: object,
     ambiente: AmbienteFiscal,
     ator: str,
+    ajustar_nota: Callable[[NotaFiscal], None] | None = None,
+    refeita: DocumentoContingencia | None = None,
 ) -> EmitidoEmContingencia:
-    """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit."""
+    """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit.
+
+    `ajustar_nota` recebe a nota antes do XML, como em `app.nfe.servico.emitir` (o contrato v2 põe ali o `dhEmi` e o
+    número reaproveitado). `refeita` é a linha da nota rejeitada na regularização que esta corrige com o mesmo número: a
+    linha, com o EPEC que ela já tem, passa para o documento novo."""
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = "65" if eh_nfce else "55"
     numero = await numeracao.reservar(
@@ -86,6 +94,9 @@ async def emitir_sem_autorizacao(
     nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
         sessao, tenant_id, uf=nota.emitente.uf
     )
+    if ajustar_nota is not None:
+        ajustar_nota(nota)
+        numero = nota.numero
     assinada = gerar_e_assinar_nfe(nota, certificado)  # type: ignore[arg-type]
     validar_xsd(assinada)
 
@@ -118,6 +129,7 @@ async def emitir_sem_autorizacao(
         emitido_em=emissao,
         dh_cont=pedido.contingencia.dh_cont,
         justificativa=pedido.contingencia.justificativa.strip(),
+        refeita=refeita,
     )
     # Trilha na mesma transação do documento: toda emissão em contingência fica registrada, seja qual for a rota.
     await auditoria.registrar(
@@ -156,6 +168,7 @@ def montar_epec(assinada: bytes, *, id_lote: str, certificado: object) -> bytes:
         dest_uf=_texto(raiz, "//n:dest/n:enderDest/n:UF") or "",
         dest_cnpj=dest_cnpj,
         dest_cpf=None if dest_cnpj else _texto(raiz, "//n:dest/n:CPF"),
+        dest_id_estrangeiro=_texto(raiz, "//n:dest/n:idEstrangeiro"),
         dest_ie=_texto(raiz, "//n:dest/n:IE"),
         tp_nf=_texto(raiz, "//n:ide/n:tpNF") or "1",
         ambiente=_texto(raiz, "//n:ide/n:tpAmb") or "",
@@ -243,8 +256,9 @@ async def registrar_epec_da_nfe(
     documento: FiscalDocument,
     certificado: object,
     transporte: TransporteSOAP,
+    url: str | None = None,
 ) -> None:
-    """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo.
+    """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo. `url` só na simulação do `/v2`.
 
     Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
     `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
@@ -268,10 +282,8 @@ async def registrar_epec_da_nfe(
         return relida
 
     # Endpoint antes da marca: sem ele a recusa é local, e nada é gravado.
-    url = (
-        ""
-        if linha.modelo == "65"
-        else await contingencia.url_do_servico(
+    if url is None and linha.modelo != "65":
+        url = await contingencia.url_do_servico(
             sessao,
             uf="AN",
             modelo="55",
@@ -279,7 +291,6 @@ async def registrar_epec_da_nfe(
             servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
             rotulo="registro de eventos do Ambiente Nacional",
         )
-    )
     linha = await reler()
     contingencia.exigir_sem_envio_vigente(linha)
     if linha.modelo == "65" and contingencia.epec_registro(linha) is not None:
@@ -329,7 +340,7 @@ async def registrar_epec_da_nfe(
                 assinada=assinada,
                 certificado=certificado,
                 transporte=transporte,
-                url=url,
+                url=url or "",
                 antes_de_anotar=antes_de_anotar,
             )
     except ErroSefazDefinitivo as exc:
@@ -356,6 +367,7 @@ async def registrar_epec_da_nfe(
     if autorizada:
         # A nota foi autorizada enquanto o EPEC estava na rede: o protocolo do EPEC fica, e o estado não regride.
         linha.status = STATUS_AUTORIZADA
+    await desfecho.acompanhar_v2(sessao, linha, documento)
     await auditoria.registrar(
         sessao,
         acao="contingencia.epec",

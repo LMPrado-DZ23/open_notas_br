@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """449 rotas públicas do contrato, uma por método."""
+    """451 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -1190,7 +1190,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado"""
+        """`GET /v1/emissoes/{invoice_id}/danfse` — DANFSe (PDF) gerado do XML autorizado"""
         return self._chamar(
             "GET",
             f"/v1/emissoes/{_p(invoice_id)}/danfse",
@@ -4184,6 +4184,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v1_tributario_simples_apuracao(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/simples/apuracao` — Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/simples/apuracao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v1_tributario_simples_previa(
         self,
         *,
@@ -5068,7 +5082,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc)"""
+        """`GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/dce/documentos/{_p(referencia)}/xml",
@@ -5444,7 +5458,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc)"""
+        """`GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfag/documentos/{_p(referencia)}/xml",
@@ -5610,7 +5624,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc)"""
+        """`GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfcom/documentos/{_p(referencia)}/xml",
@@ -5750,7 +5764,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc)"""
+        """`GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/nfgas/documentos/{_p(referencia)}/xml",
@@ -6232,6 +6246,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v2_por_modelo_documentos_por_referencia_regularizar(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos/{referencia}/regularizar` — Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/regularizar",
+            cabecalhos=cabecalhos,
+        )
+
     def get_v2_por_modelo_documentos_por_referencia_xml(
         self,
         modelo: str | int,
@@ -6239,7 +6267,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc)"""
+        """`GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado"""
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/xml",

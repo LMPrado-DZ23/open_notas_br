@@ -22,7 +22,6 @@ from sqlalchemy import func, select
 
 from tests.test_nfse_leiaute_102 import _erros, _schema
 from tests.test_nfse_leiaute_102_servico import _fatura, producao  # noqa: F401
-from tests.test_nfse_substituicao_nacional import AGORA
 
 N = f"{{{NS_NFSE}}}"
 DADOS = SubstituicaoIn(
@@ -33,11 +32,6 @@ DADOS = SubstituicaoIn(
 )
 CONF_101 = Settings(environment="test", nfse_adapter="mock", nfse_versao_leiaute_producao="1.01")
 CONF_102 = Settings(environment="test", nfse_adapter="mock", nfse_versao_leiaute_producao="1.02")
-
-
-@pytest.fixture(autouse=True)
-def relogio(monkeypatch) -> None:
-    monkeypatch.setattr(substituicao, "_agora", lambda: AGORA)
 
 
 async def _emitida(sessao_db, tenant, sefin, conf: Settings, chave: str = "original-prod"):

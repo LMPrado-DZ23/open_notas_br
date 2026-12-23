@@ -111,9 +111,15 @@ async def test_producao_emite_102_e_registra_a_leitura(sessao_db, producao) -> N
     assert leiaute["serie_confere_com_a_chave"] is True
     assert leiaute["emit_repres"]["documento"] == CNPJ_PROCURADOR
 
-    # Evento e cancelamento da mesma nota saem no 1.02, na versão dela.
+    # Evento e cancelamento da mesma nota saem no 1.02, na versão dela. A rejeição do prestador (202205) não impede
+    # o cancelamento; a confirmação (202201) impediria (E0840, Anexo II v1.02, aba "RN EVENTOSxEVENTOS").
     await eventos.registrar(
-        sessao_db, producao, fatura, codigo="202201", campos={}, adapter=adapter
+        sessao_db,
+        producao,
+        fatura,
+        codigo="202205",
+        campos={"cMotivo": "1", "xMotivo": "Servico nao prestado conforme o contrato"},
+        adapter=adapter,
     )
     resposta = await cancelamento.cancelar(
         sessao_db,
@@ -128,7 +134,7 @@ async def test_producao_emite_102_e_registra_a_leitura(sessao_db, producao) -> N
     assert versao_do_xml(resposta.evento_xml) is VersaoLeiaute.V1_02
     trilha = {e.tipo: e for e in await _eventos(sessao_db, fatura)}
     assert trilha["cancelamento"].requisicao["versao_leiaute"] == "1.02"
-    assert trilha["evento_202201"].requisicao["versao_leiaute"] == "1.02"
+    assert trilha["evento_202205"].requisicao["versao_leiaute"] == "1.02"
 
 
 async def test_preferencia_101_em_producao(sessao_db, producao) -> None:

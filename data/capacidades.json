@@ -254,7 +254,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfe.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/emitir: SVC-AN/SVC-RS (tpEmis 6/7) só com status 107 da SVC da UF (mapa oficial do portal), dhCont/xJust no XML e no DANFE, número novo, sem transmissão posterior (MOC 7.0 Anexo III §2.1.3 e §2.3.1); EPEC (tpEmis 4) com o evento 110140 no AN (136/573, §5.12.4), DANFE com a expressão do EPEC e o protocolo no campo 2 (Anexo II §3.9.3) e POST /v1/contingencia/{chave}/transmitir com a mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem lacuna nem número repetido; XML no XSD 4.00; transporte falso. Fora: FS/FS-DA (tpEmis 2/5)"
+          "nota": "POST /v1/nfe/emitir: SVC-AN/SVC-RS (tpEmis 6/7) só com status 107 da SVC da UF (mapa oficial do portal), dhCont/xJust no XML e no DANFE, número novo, sem transmissão posterior (MOC 7.0 Anexo III §2.1.3 e §2.3.1); EPEC (tpEmis 4) com o evento 110140 no AN (136/573, §5.12.4), DANFE com a expressão do EPEC e o protocolo no campo 2 (Anexo II §3.9.3) e POST /v1/contingencia/{chave}/transmitir com a mesma chave em até 168 h (§3.3.8); fluxo indisponível → SVC → retorno → pendente inutilizada sem lacuna nem número repetido; XML no XSD 4.00; transporte falso. FS-DA (tpEmis 5, Anexo III §2.1.2): emissão sem transmitir, DANFE com a expressão e os 'Dados da NF-e' de 36 posições com o segundo código de barras (Anexo II §3.9.2), simplificado recusado (§3.11) e transmissão posterior com a mesma chave; a fonte não dá o prazo, e nenhum é suposto (tests/test_contingencia_fsda.py). As três modalidades também pelo /v2, com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_nfe.py, tests/test_v2_contingencia_worker.py). Fora: FS (tpEmis 2), só para o estoque de FS-IA do Convênio ICMS 58/95"
         },
         {
           "capacidade": "representação (PDF)",
@@ -477,7 +477,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfce.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item (tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
+          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item (tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md. Também pelo /v2 (tpEmis 9), com estado em_contingencia e avisos contingencia.entrou e contingencia.saiu (tests/test_v2_contingencia_nfe.py)"
         },
         {
           "capacidade": "contingência",
@@ -664,7 +664,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_cte.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte/emitir: off-line (tpEmis 2, NT CT-e 2026.004 v1.02 §6) com tpEmis na chave, dhCont/xJust no ide (G008/G009; dhCont depois do dhEmi recusado, G010), QR Code com sign RSA-SHA1 do certificado que assina (§9.2.2, G215/G217), XML no XSD 4.00, DACTE com o quadro da contingência e transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT 2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado"
+          "nota": "POST /v1/transportes/cte/emitir: off-line (tpEmis 2, NT CT-e 2026.004 v1.02 §6) com tpEmis na chave, dhCont/xJust no ide (G008/G009; dhCont depois do dhEmi recusado, G010), QR Code com sign RSA-SHA1 do certificado que assina (§9.2.2, G215/G217), XML no XSD 4.00, DACTE com o quadro da contingência e transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150, e vale; 204 vai à consulta; protocolo só desta chave e tpAmb); SVC-RS/SVC-SP (tpEmis 7/8, §11.3.3) só na SVC da UF (mapa oficial do portal CT-e) e com status 113 (§4.6.5 M04), sem transmissão posterior; transporte falso. EPEC (4) e FS-DA (5) saíram com a NT 2026.004 (células por modalidade). DACTE do off-line: sem protocolo sai 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC §11.3.2, FS-DA, que a NT 2026.004 §6 substitui pelo off-line nas regras G008/G009) e o quadro com o dhCont/xJust que o XML traz, titulado pelo tpEmis; pendente só a confirmação por um Anexo II (DACTE) atualizado. O documento do /v2 é regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia (tests/test_contrato_v2_transportes.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -910,7 +910,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "transmissão",
@@ -922,7 +922,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -1181,7 +1181,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "contingência",
@@ -1270,7 +1270,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contrato_v2_transportes.py",
           "fonte": "",
-          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que respondem CAPACIDADE_INDISPONIVEL"
         },
         {
           "capacidade": "geração",
@@ -1410,7 +1410,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_mdfe.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso"
+          "nota": "off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso. O documento do /v2 é regularizado pela rota do /v2 e pelo worker, e o 217 não o tira de em_contingencia (tests/test_contrato_v2_transportes.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -1605,7 +1605,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfcom.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfcom/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust só no off-line (G04/G05) e dhCont até a emissão (G06), QR Code com sign RSA-SHA1 da chave pelo certificado que assina (§9.2.2; G146-G148) conferido com a chave pública, XML no XSD, nada transmitido; linha de contingência com o prazo do fim do primeiro dia útil seguinte (§11.1); transmissão posterior com a mesma chave e o mesmo XML por POST /v1/contingencia/{chave}/transmitir (150 fora de prazo é autorização, G38; 204 e 100 sem protocolo desta chave/ambiente/16 dígitos ficam sem_confirmacao com a consulta como próxima ação; resposta atrasada relida com trava não troca a autorização gravada pela consulta); DANFE-COM com 'EMITIDO EM CONTINGÊNCIA' e 'Pendente de autorização' no lugar do protocolo, sem dhCont/xJust (Anexo II §2.1.3); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2406,7 +2406,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfag.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11 e §11.1) por POST /v1/nfag/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFAG com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2593,7 +2593,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfgas.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+          "nota": "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso. Também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -2956,7 +2956,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_dce_contingencia.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; o /v2 não grava em_contingencia (como os demais modelos)"
+          "nota": "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim do primeiro dia útil seguinte, transmissão posterior com a mesma chave por /v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; também pelo /v2 (tpEmis 2), com estado em_contingencia, avisos de entrada e saída, regularização pela rota e pelo worker (tests/test_v2_contingencia_servicos.py, tests/test_v2_contingencia_worker.py)"
         },
         {
           "capacidade": "representação (PDF)",
@@ -3001,7 +3001,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com regime por vigência no cadastro"
         },
         {
           "capacidade": "validação XSD",
@@ -3154,6 +3154,18 @@
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
           "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
+        },
+        {
+          "capacidade": "representação (PDF)",
+          "escopo": {
+            "operacao": "DANFSe oficial do ADN"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfse_danfse_adn.py",
+          "fonte": "",
+          "nota": "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs (F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
         },
         {
           "capacidade": "armazenamento",

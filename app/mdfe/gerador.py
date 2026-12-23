@@ -54,6 +54,11 @@ def _sub(pai, tag, texto=None):
     return el
 
 
+def _opcional(pai, tag, texto):
+    if texto is not None:
+        _sub(pai, tag, texto)
+
+
 @dataclass(frozen=True, slots=True)
 class Emitente:
     cnpj: str
@@ -65,6 +70,11 @@ class Emitente:
     logradouro: str
     numero: str
     bairro: str
+    nome_fantasia: str | None = None
+    complemento: str | None = None
+    cep: str | None = None
+    fone: str | None = None
+    email: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +107,7 @@ class DadosMDFe:
     uf_fim: str
     municipios_carregamento: tuple[MunicipioCarregamento, ...]
     valor_carga: Decimal
+    #: `tot/qCarga`, na unidade de `unidade_carga`.
     peso: Decimal
     data_emissao: datetime
     descargas: tuple[Descarga, ...]
@@ -118,6 +129,10 @@ class DadosMDFe:
     sign_qrcode: str | None = None
     #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
     responsavel_tecnico: ResponsavelTecnico | None = None
+    #: `tot/cUnid`: 01 KG, 02 TON.
+    unidade_carga: str = "01"
+    #: `lacres/nLacre` do documento; os do veículo são do modal (`lacRodo`).
+    lacres: tuple[str, ...] = ()
 
 
 def _conferir_documento(dados: DadosMDFe) -> None:
@@ -251,13 +266,18 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     _sub(emi, "CNPJ", dados.emitente.cnpj)
     _sub(emi, "IE", dados.emitente.ie)
     _sub(emi, "xNome", dados.emitente.nome)
+    _opcional(emi, "xFant", dados.emitente.nome_fantasia)
     ender = _sub(emi, "enderEmit")
     _sub(ender, "xLgr", dados.emitente.logradouro)
     _sub(ender, "nro", dados.emitente.numero)
+    _opcional(ender, "xCpl", dados.emitente.complemento)
     _sub(ender, "xBairro", dados.emitente.bairro)
     _sub(ender, "cMun", dados.emitente.municipio_ibge)
     _sub(ender, "xMun", dados.emitente.municipio)
+    _opcional(ender, "CEP", dados.emitente.cep)
     _sub(ender, "UF", dados.emitente.uf)
+    _opcional(ender, "fone", dados.emitente.fone)
+    _opcional(ender, "email", dados.emitente.email)
 
     inf_modal = _sub(inf, "infModal")
     inf_modal.set("versaoModal", VERSAO)
@@ -293,8 +313,11 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     if quantidade_nfe:
         _sub(tot, "qNFe", quantidade_nfe)
     _sub(tot, "vCarga", f"{dados.valor_carga:.2f}")
-    _sub(tot, "cUnid", "01")
+    _sub(tot, "cUnid", dados.unidade_carga)
     _sub(tot, "qCarga", f"{dados.peso:.4f}")
+
+    for lacre in dados.lacres:
+        _sub(_sub(inf, "lacres"), "nLacre", lacre)
 
     # `infRespTec` depois de `autXML` e `infAdic`; `hashCSRT` sem cálculo definido para o MDF-e.
     if dados.responsavel_tecnico is not None:

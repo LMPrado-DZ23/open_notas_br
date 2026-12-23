@@ -32,6 +32,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contingencia import desfecho
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import perfil_de
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -89,8 +91,14 @@ def espera(tentativas: int) -> timedelta:
     return ESPERAS[min(max(tentativas, 1), len(ESPERAS)) - 1]
 
 
-def _relogio() -> datetime:
+def relogio_do_sistema() -> datetime:
     return datetime.now(UTC)
+
+
+def _fora_da_fila() -> tuple[Any, ...]:
+    """O que nasceu na simulação do `/v2` não vai ao autorizador real, e a venda que já tem outra referência não tem duas
+    notas."""
+    return ~contingencia_v2.simulada(), ~contingencia_v2.substituida()
 
 
 async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingencia | None:
@@ -101,6 +109,7 @@ async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingenc
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
             DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),
                 DocumentoContingencia.proxima_tentativa <= agora,
@@ -145,7 +154,7 @@ async def _adiar(
     return "adiadas"
 
 
-async def _avisar_prazo(
+async def avisar_prazo(
     sessao: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, agora: datetime
 ) -> int:
     prazo = linha.prazo_transmissao
@@ -177,7 +186,7 @@ async def _uma(
     tenant_id, chave = linha.tenant_id, linha.chave
     tenant = await sessao.get(Tenant, tenant_id)
     assert tenant is not None  # a linha tem chave estrangeira com CASCADE para o tenant
-    contagem["avisos"] += await _avisar_prazo(sessao, tenant, linha, agora)
+    contagem["avisos"] += await avisar_prazo(sessao, tenant, linha, agora)
     try:
         # A mesma trava da rota: o worker não transmite o que o tenant não poderia transmitir.
         exigir_escopo_de_emissao(tenant)
@@ -297,6 +306,7 @@ async def _uma(
             return "adiadas"
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         documento.codigo_status = "SEM_CONF"
+        await desfecho.acompanhar_v2(sessao, linha, documento)
         linha.proxima_tentativa = agora + espera(linha.tentativas)
         await sessao.commit()
         return "sem_confirmacao"
@@ -362,7 +372,7 @@ async def regularizar_agora(
     tenant_id: uuid.UUID,
     chave: str,
     transporte: TransporteSOAP,
-    relogio: Callable[[], datetime] = _relogio,
+    relogio: Callable[[], datetime] = relogio_do_sistema,
 ) -> DocumentoContingencia | None:
     """O mesmo passo do worker para uma chave do tenant, agora (`POST /v1/nfce/{chave}/regularizacao`).
 
@@ -377,6 +387,7 @@ async def regularizar_agora(
             DocumentoContingencia.modelo == MODELO,
             DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
             DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            *_fora_da_fila(),
             or_(
                 DocumentoContingencia.proxima_tentativa.is_(None),
                 DocumentoContingencia.proxima_tentativa <= agora,
@@ -407,7 +418,7 @@ async def regularizar_agora(
     )
 
 
-def _transporte_do_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> TransporteSOAP:
+def transporte_do_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> TransporteSOAP:
     """mTLS com o A1 do próprio tenant, aberto só no primeiro envio (`app.nfe.transporte_tenant`)."""
     from app.nfe.transporte_tenant import TransporteDoTenant
 
@@ -417,9 +428,9 @@ def _transporte_do_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> Transpo
 async def processar_pendentes(
     sessao: AsyncSession,
     *,
-    transporte_de: Callable[[AsyncSession, uuid.UUID], TransporteSOAP] = _transporte_do_tenant,
+    transporte_de: Callable[[AsyncSession, uuid.UUID], TransporteSOAP] = transporte_do_tenant,
     limite: int = 20,
-    relogio: Callable[[], datetime] = _relogio,
+    relogio: Callable[[], datetime] = relogio_do_sistema,
 ) -> dict[str, int]:
     """Até `limite` NFC-e off-line, uma por vez, cada uma com commits próprios. Devolve a contagem por desfecho.
 
@@ -463,8 +474,11 @@ __all__ = [
     "AVISO_PRAZO",
     "ESPERAS",
     "RESERVA",
+    "avisar_prazo",
     "espera",
     "processar_pendentes",
     "regularizar_agora",
+    "relogio_do_sistema",
     "reservar",
+    "transporte_do_tenant",
 ]

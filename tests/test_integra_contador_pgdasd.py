@@ -64,24 +64,6 @@ def test_codigos_de_tributo_sao_os_do_dominio_oficial() -> None:
     assert set(pgdasd.CODIGO_DO_TRIBUTO.values()) == set(linhas)
 
 
-def test_atividades_com_substituicao_e_exterior_sao_as_do_dominio() -> None:
-    estrutura = _estrutura(_paginas()[PAGINA.format("dados_de_dominio")].decode("utf-8"))
-    tabela = next(t for _, t in estrutura.tabelas if any(linha[:1] == ["43"] for linha in t))
-    atividades = {int(linha[0]): linha[1] for linha in tabela if linha[0].isdigit()}
-    exterior = {
-        i for i, texto in atividades.items() if "exterior" in texto and "exceto" not in texto
-    }
-    com_st = {
-        i
-        for i, texto in atividades.items()
-        if texto.startswith("Com ") or re.search(r"\bcom (retenção|substituição tributária)", texto)
-    }
-    assert com_st == pgdasd.ATIVIDADES_COM_SUBSTITUICAO
-    assert len(atividades) == 43
-    # Exterior: descrição da linha ou do grupo ("... para o exterior"); a conferência é por id.
-    assert exterior <= pgdasd.ATIVIDADES_EXTERIOR
-
-
 def test_previa_reproduz_os_valores_calculados_do_exemplo_oficial() -> None:
     texto = " ".join(_estrutura(_paginas()[PAGINA.format("mensagens")].decode("utf-8")).textos)
     exemplo = re.search(r"Valores Calculados \(Tributo:Valor\): ((?:\d{4}:\d+,\d{2} ?)+)", texto)
@@ -99,7 +81,7 @@ def test_previa_reproduz_os_valores_calculados_do_exemplo_oficial() -> None:
     assert {v.codigoTributo: v.valor for v in calculados} == oficiais
 
 
-def test_previa_soma_por_anexo_e_omite_tributo_zerado() -> None:
+def test_previa_soma_as_atividades_e_omite_tributo_zerado() -> None:
     valores = conferencia_simples.valores_devidos(
         pa=202610,
         declaracao=_declaracao(_atividade(1, "600.00"), _atividade(4, "400.00")),
@@ -136,7 +118,7 @@ def test_previa_recusa_com_motivo(atividade: dict, anexos: dict, motivo: str) ->
     assert erro.value.motivo == motivo
 
 
-def test_atividade_com_substituicao_vai_ao_motor_que_recusa() -> None:
+def test_atividade_com_substituicao_e_recusada() -> None:
     with pytest.raises(NaoSuportado):
         conferencia_simples.valores_devidos(
             pa=202610,
@@ -149,8 +131,9 @@ def test_atividade_com_substituicao_vai_ao_motor_que_recusa() -> None:
 def test_substituicao_em_uma_atividade_recusa_o_anexo_inteiro_sem_valor_parcial() -> None:
     """Contraprova: ST numa atividade não exclui ICMS de parte da receita — a conferência inteira é recusada.
 
-    `valores_pela_previa` marca o anexo e o motor recusa antes de qualquer conta
-    (`app/tributario/simples_previa.py`, `_recusar_combinacoes`: SIMPLES_ST_NAO_SUPORTADA). Nenhum valor sai.
+    A conferência segrega por atividade e recusa a atividade com substituição antes de qualquer conta, porque não
+    recebe a qualificação por tributo (`conferencia_simples._recusar_atividade`: SIMPLES_ST_NAO_SUPORTADA). Nenhum
+    valor sai, e o ICMS da atividade 1 nunca é tirado junto.
     """
     with pytest.raises(NaoSuportado) as erro:
         conferencia_simples.valores_devidos(

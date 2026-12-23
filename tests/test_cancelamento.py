@@ -56,6 +56,7 @@ async def pronto(cliente, app_teste, sessao_db):
             "valor": "100.00",
             "descricao": "Servico a cancelar",
             "competencia": "2026-11",
+            "data_competencia": "2026-11-28",
         },
         headers=cabecalho,
     )

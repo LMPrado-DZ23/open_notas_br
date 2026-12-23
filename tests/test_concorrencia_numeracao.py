@@ -101,6 +101,7 @@ VENDA = {
     "valor": 99.90,
     "descricao": "Servico de concorrencia",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
 }
 
 
@@ -185,6 +186,7 @@ async def test_emissao_paralela_nao_repete_numero(tenant_configurado, sessao_db)
                     "valor": "10.00",
                     "descricao": "Servico paralelo",
                     "competencia": "2026-11",
+                    "data_competencia": "2026-11-28",
                     "municipio_ibge": "3550308",
                 },
                 headers={**cabecalho, "Idempotency-Key": chave},

@@ -19,6 +19,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import typing
@@ -27,7 +28,12 @@ from typing import Any
 
 RAIZ = Path(__file__).resolve().parent.parent
 DESTINO = RAIZ / "docs" / "integrations" / "contrato-v2.md"
-FONTES = ("app/api/v2", "app/contrato_v2", "app/webhooks/avisos.py")
+FONTES = (
+    "app/api/v2",
+    "app/contrato_v2",
+    "app/webhooks/avisos.py",
+    "app/contingencia/regularizacao_nfce.py",
+)
 METODOS = ("get", "post", "put", "delete", "patch")
 
 
@@ -79,7 +85,6 @@ def _rotas(spec: dict[str, Any]) -> list[str]:
 def _corpos(spec: dict[str, Any]) -> list[str]:
     linhas: list[str] = []
     vistos: set[str] = set()
-    esquemas = spec["components"]["schemas"]
     for caminho, operacoes in sorted(spec["paths"].items()):
         if not caminho.startswith("/v2"):
             continue
@@ -87,22 +92,29 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
             corpo = (operacoes.get(metodo) or {}).get("requestBody")
             if not corpo:
                 continue
-            nome = _tipo(spec, corpo["content"]["application/json"]["schema"])
-            if nome in vistos:
-                continue
-            vistos.add(nome)
-            schema = esquemas[nome]
-            obrigatorios = set(schema.get("required", []))
-            linhas += [
-                "",
-                f"### `{nome}` — `{metodo.upper()} {caminho}`",
-                "",
-                "| Campo | Tipo | Obrigatório |",
-                "|---|---|---|",
-            ]
-            for campo, propriedade in schema.get("properties", {}).items():
-                obrigatorio = "sim" if campo in obrigatorios else "não"
-                linhas.append(f"| `{campo}` | {_tipo(spec, propriedade)} | {obrigatorio} |")
+            raiz = corpo["content"]["application/json"]["schema"]
+            for parte in raiz.get("anyOf") or [raiz]:
+                nome = _tipo(spec, parte)
+                if nome not in vistos:
+                    vistos.add(nome)
+                    linhas += _corpo(spec, nome, f"{metodo.upper()} {caminho}")
+    return linhas
+
+
+def _corpo(spec: dict[str, Any], nome: str, rota: str) -> list[str]:
+    """Um formato de corpo: os campos, o exemplo publicado no OpenAPI e, se for obsoleto, a descrição que o diz."""
+    schema = spec["components"]["schemas"][nome]
+    obrigatorios = set(schema.get("required", []))
+    linhas = ["", f"### `{nome}` — `{rota}`", ""]
+    if schema.get("deprecated"):
+        linhas += [f"{schema['description']}.", ""]
+    linhas += ["| Campo | Tipo | Obrigatório |", "|---|---|---|"]
+    for campo, propriedade in schema.get("properties", {}).items():
+        obrigatorio = "sim" if campo in obrigatorios else "não"
+        linhas.append(f"| `{campo}` | {_tipo(spec, propriedade)} | {obrigatorio} |")
+    if "example" in schema:
+        exemplo = json.dumps(schema["example"], ensure_ascii=False, indent=2)
+        linhas += ["", "```json", *exemplo.splitlines(), "```"]
     return linhas
 
 
@@ -134,7 +146,8 @@ def _avisos(fontes: str) -> list[str]:
     tipos = sorted(
         set(
             re.findall(
-                r"[\"']((?:documento|evento|servico|certificado|contingencia|recebido)\.[a-z_]+)[\"']",
+                # Só o que vai no `tipo_evento` do aviso: capacidade e ação de auditoria têm a mesma forma.
+                r"(?:tipo_evento\"?|AVISO_\w+)\s*[=,]\s*\"([a-z]+\.[a-z_]+)\"",
                 fontes,
             )
         )

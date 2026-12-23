@@ -179,6 +179,24 @@ export interface DocumentoRecebido {
 }
 
 /** Resultado da simulação: valores por item, totais e o critério de arredondamento. */
+/** Resposta de `POST /v1/tributario/simples/apuracao`: o essencial; o OpenAPI traz todos os campos. */
+export interface ApuracaoSimples {
+  competencia: string;
+  /** `calculada` ou `pendente` (totais nulos). */
+  situacao: string;
+  valor_devido: string | null;
+  valor_suspenso: string | null;
+  total_por_tributo: { tributo: string; devido: string; suspenso: string }[];
+  pendencias: {
+    codigo: string;
+    motivo: string;
+    estabelecimento: string;
+  }[];
+  avisos: string[];
+  versao_regra: string;
+  [campo: string]: unknown;
+}
+
 /** Resposta de `POST /v1/tributario/simples/previa`: valores em texto decimal, nunca number. */
 export interface PreviaSimples {
   anexo: string;
@@ -193,8 +211,13 @@ export interface PreviaSimples {
     valor_a_deduzir: string;
     texto_original: string[];
   };
+  /** Alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A); pode diferir da aplicada. */
   aliquota_efetiva: string;
   aliquota_efetiva_exata: string;
+  /** Soma dos percentuais efetivos dos tributos no DAS: a que multiplica a receita. */
+  aliquota_aplicada: string;
+  /** 28 algarismos, para conferência; o valor que vale é `valor_devido`, calculado com a fração exata. */
+  aliquota_aplicada_exata: string;
   valor_devido: string;
   partilha: Array<{
     tributo: string;
@@ -203,6 +226,8 @@ export interface PreviaSimples {
     valor: string;
     ajuste_residuo: string;
   }>;
+  /** Leitura da norma sem confirmação em fonte oficial que entrou no valor; vazio quando não há. */
+  avisos: string[];
   passos: string[];
   formula: string;
   fonte_formula: string;
@@ -402,6 +427,7 @@ export type CodigoErro =
   | "PEDIDO_INVALIDO"
   | "REGRA_LEIAUTE"
   | "REPRESENTACAO_BLOQUEADA"
+  | "SIMPLES_DIVERGENCIA_DE_FONTES"
   | "SIMPLES_NAO_SUPORTADO"
   | "SIMPLES_SEM_TABELA_VIGENTE"
   | "SIMULACAO_FISCAL_DESABILITADA"
@@ -906,6 +932,8 @@ export interface VendaDz23 {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   cliente?: { nome?: string; documento?: string; email?: string };
   pedido_id?: string;
 }
@@ -914,6 +942,8 @@ export interface Emissao {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -939,6 +969,8 @@ export interface SubstituicaoNfse {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -952,6 +984,8 @@ export interface ItemLoteRps {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -3236,6 +3270,20 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/tributario/simples/apuracao` — o mês do Simples com a receita segregada por estabelecimento,
+   * atividade e qualificação de cada tributo.
+   *
+   * Valores em texto decimal. Sem a folha que o Fator R pede, `situacao` é `pendente` e os totais são `null`.
+   */
+  apurarSimples(pedido: Record<string, unknown>): Promise<ApuracaoSimples> {
+    return this.pedir<ApuracaoSimples>("/v1/tributario/simples/apuracao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
    *
    * Valores e alíquotas em texto decimal (alíquota em percentual: `"18"` = 18%). Cada tributo volta
@@ -3467,6 +3515,10 @@ export class ClienteNotas {
    * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
    * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
    * `estado` e `rejeicao`.
+   *
+   * O pedido usa as tags do leiaute com a unidade no nome: centavos (`_cents`) e partes por milhão (`_ppm`) inteiros,
+   * quantidade em texto (`_dec`). O OpenAPI (`components.schemas.*.example`) traz um exemplo completo de cada transporte.
+   * Os campos da v1 em texto decimal, que os transportes usavam, continuam aceitos, mas estão obsoletos.
    */
   emitirV2(
     modelo: ModeloV2,
@@ -3861,7 +3913,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 449 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 451 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -4293,7 +4345,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/cancelamento`, opcoes);
   }
 
-  /** `GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado */
+  /** `GET /v1/emissoes/{invoice_id}/danfse` — DANFSe (PDF) gerado do XML autorizado */
   getV1EmissoesPorInvoiceIdDanfse(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}/danfse`, opcoes);
   }
@@ -5363,6 +5415,11 @@ export class Rotas {
     return this.#chamar("POST", `/v1/tributario/regime/calcular`, opcoes);
   }
 
+  /** `POST /v1/tributario/simples/apuracao` — Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo */
+  postV1TributarioSimplesApuracao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/simples/apuracao`, opcoes);
+  }
+
   /** `POST /v1/tributario/simples/previa` — Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes */
   postV1TributarioSimplesPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/tributario/simples/previa`, opcoes);
@@ -5678,7 +5735,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/dce/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc) */
+  /** `GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc); em contingência, o assinado */
   getV2DceDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5813,7 +5870,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc) */
+  /** `GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc); em contingência, o assinado */
   getV2NfagDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5873,7 +5930,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc) */
+  /** `GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc); em contingência, o assinado */
   getV2NfcomDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5923,7 +5980,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc) */
+  /** `GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc); em contingência, o assinado */
   getV2NfgasDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -6093,7 +6150,12 @@ export class Rotas {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc) */
+  /** `POST /v2/{modelo}/documentos/{referencia}/regularizar` — Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) */
+  postV2PorModeloDocumentosPorReferenciaRegularizar(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/regularizar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado */
   getV2PorModeloDocumentosPorReferenciaXml(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }

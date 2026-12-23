@@ -422,15 +422,15 @@ FERRAMENTAS_DE_ESCRITA: Final = (
         modelo="nfce",
     ),
     _emitir("emitir_nfse", "a NFS-e nacional", "/v2/nfse-nacional/documentos", "NfseNacionalV2In"),
-    _emitir("emitir_cte", "o CT-e (57)", "/v2/cte/documentos", "CTeV2In"),
-    _emitir("emitir_cteos", "o CT-e OS (67)", "/v2/cteos/documentos", "CTeOSV2In"),
+    _emitir("emitir_cte", "o CT-e (57)", "/v2/cte/documentos", "CTeTagsV2In"),
+    _emitir("emitir_cteos", "o CT-e OS (67)", "/v2/cteos/documentos", "CTeOSTagsV2In"),
     _emitir(
         "emitir_cte_simplificado",
         "o CT-e Simplificado (57)",
         "/v2/cte-simplificado/documentos",
-        "CTeSimplificadoV2In",
+        "CTeSimplificadoTagsV2In",
     ),
-    _emitir("emitir_mdfe", "o MDF-e (58)", "/v2/mdfe/documentos", "MDFeV2In"),
+    _emitir("emitir_mdfe", "o MDF-e (58)", "/v2/mdfe/documentos", "MDFeTagsV2In"),
     Ferramenta(
         "reconsultar_documento",
         "ESCRITA: pergunta à autoridade pela situação de um envio incerto e grava o veredito com prova; nunca "

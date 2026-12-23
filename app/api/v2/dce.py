@@ -1,9 +1,9 @@
 """`/v2/dce/documentos` — a DC-e (modelo 99) no envelope único do contrato v2 (ONB-003, ONB-190/191).
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o da DC-e (`app.dce.pedido`). Este
-router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries, status,
-contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a DC-e. A contingência off-line da DC-e é só do `/v1`
-(como nos demais modelos, nenhum caminho do v2 grava `em_contingencia`).
+router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries, status)
+respondem `409 CAPACIDADE_INDISPONIVEL` para a DC-e. Contingência off-line (ONB-180, `tpEmis` 2, Visão Geral §7): a DC-e nasce
+`em_contingencia`, sem transmitir, e a regularização (worker ou `POST .../regularizar`) a transmite com a mesma chave.
 
 **Quando usar**: declaração de conteúdo do transporte de bens por quem não é contribuinte do ICMS (Ajuste SINIEF
 05/2021; Manual DC-e, Visão Geral §2.2.2). Não é documento de venda (§2.3.1).
@@ -43,7 +43,6 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    COM_XML,
     EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
@@ -56,6 +55,7 @@ from app.api.v2.documentos import (
     cancelamentos_pendentes,
     desfazer_pedido,
     emissao_pode_estar_ativa,
+    emitido_offline,
     estado_com_prova,
     evento_cabe,
     exigir_ambiente,
@@ -64,8 +64,11 @@ from app.api.v2.documentos import (
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
+    rotas_de_contingencia,
     verificar_cota,
+    xml_servido,
 )
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
@@ -93,6 +96,7 @@ from app.db.session import get_session
 from app.dce import evento, servico, servicos
 from app.dce.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.dce.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
+from app.dce.gerador import TP_EMIS_OFFLINE
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, cnpj_assinante, conferir
 from app.dce.simulador import URL_SIMULADOR, SefazSimuladaDCe
 from app.nfe.reconciliacao import foi_cancelada
@@ -120,6 +124,14 @@ class PedidoDCeV2In(Estrito):
     )
     ambiente: Literal["simulacao", "homologacao", "producao"]
     calculo: CalculoIn
+    tpEmis: Literal["1", "2"] = Field(
+        default="1",
+        description=(
+            "1 normal; 2 contingência off-line (Manual DC-e, Visão Geral §7): gera com o sign no QR Code e não transmite "
+            "(estado `em_contingencia`); o serviço transmite até o fim do primeiro dia útil seguinte. O leiaute não tem "
+            "dhCont nem xJust"
+        ),
+    )
     dhEmi: AwareDatetime | None = Field(default=None, description="ISO 8601 com fuso")
     serie: int = Field(default=1, ge=0, le=909, description="0 a 909 (NT 2024.001 §8.1)")
     emissor: EmissorDCeIn
@@ -163,7 +175,7 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | No
     )
 
 
-def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
+def estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Desfecho da transmissão no vocabulário da ONB-030 (a DC-e não tem denegação nem lote em processamento).
 
     Com prova completa, a DC-e com o cancelamento provado é `cancelado`: o protocolo de autorização que ela guarda não
@@ -190,8 +202,12 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-def _saida(
-    registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
     return DocumentoV2Out(
@@ -206,6 +222,7 @@ def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
         rejeicao=com_orientacao(dce.MODELO, registro.rejeicao),
+        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=dce.LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -261,6 +278,7 @@ async def _numero_reaproveitado(
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
     documento = await _documento(db, anterior)
+    await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tpEmis)
     ja_reaproveitado = await db.scalar(
         select(DocumentoV2.id).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -269,7 +287,11 @@ async def _numero_reaproveitado(
         )
     )
     # Rejeição não consome o número (Visão Geral §5.1.4), e ele volta uma vez só, na mesma identidade.
-    if documento is None or ja_reaproveitado is not None:
+    if (
+        documento is None
+        or ja_reaproveitado is not None
+        or not contingencia_v2.numero_volta(documento, tp_emis=pedido.tpEmis)
+    ):
         return None
     reaproveitavel = servico.numero_reaproveitavel(
         documento,
@@ -316,7 +338,7 @@ async def emitir(
     exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json", exclude_none=True)
-    hash_pedido = hash_canonico(dados)
+    hash_pedido = hash_canonico(contingencia_v2.sem_campos_de_contingencia(dados))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
     existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
@@ -327,7 +349,7 @@ async def emitir(
                 hash_recebido=hash_pedido,
             )
         response.status_code = HTTP_200
-        return _saida(existente, await _documento(db, existente), ja_existia=True)
+        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
 
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
@@ -364,8 +386,13 @@ async def emitir(
         dh_emissao=momento,
         certificado=certificado,
         numero=numero,
+        contingencia=pedido.tpEmis == TP_EMIS_OFFLINE,
     )
     registro.fiscal_document_id = documento.id
+    if pedido.tpEmis == TP_EMIS_OFFLINE:
+        # A linha da regularização, com o prazo, já nasceu com o documento (`servico.gerar_documento`).
+        await emitido_offline(db, tenant, registro, documento)
+        return await _saida(db, registro, documento)
     # Gravado (commit em `servico.transmitir`) antes do envio: um timeout vira `situacao_incerta` reconsultável.
     registro.estado = "processando"
 
@@ -414,7 +441,7 @@ async def emitir(
 
     fechado = await _fechado(db, registro, documento)
     if not fechado:
-        registro.estado = _estado(documento, registro)
+        registro.estado = estado(documento, registro)
         # Na duplicidade o código também fica: a substituição precisa saber que o número está ocupado lá.
         if registro.estado == "rejeitado" or documento.codigo_status in CSTAT_INCERTA:
             registro.rejeicao = {
@@ -439,7 +466,7 @@ async def emitir(
     if not fechado:
         await avisar(db, tenant, registro)
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 def _tp_do_pedido(pedido: PedidoDCeV2In) -> str:
@@ -458,7 +485,7 @@ async def consultar(
     referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> DocumentoV2Out:
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
-    return _saida(registro, await _documento(db, registro))
+    return await _saida(db, registro, await _documento(db, registro))
 
 
 @router.post(
@@ -474,6 +501,8 @@ async def reconsultar(
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
+    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+        return await _saida(db, registro, await _documento(db, registro))
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         pendentes = await cancelamentos_pendentes(db, registro)
@@ -481,13 +510,13 @@ async def reconsultar(
         for pendente in pendentes:
             await reconsultar_evento(referencia, pendente, tenant, db, transporte_real)
         await db.refresh(registro)
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     # SOAP Fault e envio sem desfecho não provam que a DC-e ficou de fora: a reconsulta decide (217 libera o número).
     if documento is None or not (
         registro.estado in A_RECONSULTAR
         or documento.codigo_status in (servico.RECUSA_ENVELOPE, servico.SEM_CONFIRMACAO)
     ):
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     url = _url(registro, servicos.CONSULTA)
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
@@ -515,7 +544,7 @@ async def reconsultar(
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if not fechado and documento.xml_autorizado:
-        registro.estado = _estado(documento, registro)
+        registro.estado = estado(documento, registro)
         registro.rejeicao = None
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
@@ -535,12 +564,12 @@ async def reconsultar(
         detalhe={"chave": documento.chave, "cstat": situacao.cstat, "idempotency_key": referencia},
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 @router.get(
     "/documentos/{referencia}/xml",
-    summary="XML autorizado com o protocolo (dceProc)",
+    summary="XML autorizado com o protocolo (dceProc); em contingência, o assinado",
     responses={200: {"content": {"application/xml": {}}}, 409: {"description": "Sem prova"}},
 )
 async def xml_documento(
@@ -548,11 +577,7 @@ async def xml_documento(
 ) -> Response:
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
-    if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
-        )
-    return _xml(documento.xml_autorizado.encode("utf-8"))
+    return _xml(xml_servido(registro, documento))
 
 
 def _xml(corpo: bytes) -> Response:
@@ -906,7 +931,7 @@ async def reconsultar_evento(
         "autorizado",
         "cancelamento_pendente",
     ):
-        registro.estado = _estado(documento, registro)
+        registro.estado = estado(documento, registro)
         await avisar(db, tenant, registro)
     await auditoria.registrar(
         db,

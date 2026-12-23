@@ -12,8 +12,8 @@ Escopo desta entrega, e por quê:
 
 - **emissores**: marketplace (`tpEmit` 1), emissão própria (2) e transportadora (3). O aplicativo do fisco (0) assina
   com o certificado da SEFAZ e a ECT (4) com o dos Correios: recusados com `409 CAPACIDADE_INDISPONIVEL`;
-- **emissão normal** (`tpEmis` 1) e **contingência off-line** (`tpEmis` 2, Visão Geral §7) no v1; o `/v2` recusa a
-  contingência, como nos demais modelos;
+- **emissão normal** (`tpEmis` 1) e **contingência off-line** (`tpEmis` 2, Visão Geral §7) no v1 e no
+  `/v2`;
 - um único autorizador nacional (página oficial "Ambiente Nacional da DCe").
 """
 
@@ -36,7 +36,7 @@ APLICABILIDADE = (
 CAPACIDADES = {
     "aplicabilidade": APLICABILIDADE,
     "grupos": [
-        "ide (tpEmis 1; tpEmit 1 marketplace, 2 emissão própria, 3 transportadora)",
+        "ide (tpEmis 1 e 2, contingência off-line; tpEmit 1 marketplace, 2 emissão própria, 3 transportadora)",
         "emit (CNPJ de não contribuinte, CPF ou idOutros) com enderEmit no Brasil",
         "Marketplace ou Transportadora (grupo D) conforme o emissor; nenhum na emissão própria",
         "dest (CNPJ, CPF ou idOutros), inclusive no exterior (UF EX)",
@@ -50,10 +50,6 @@ CAPACIDADES = {
             "motivo": "emissão pelo aplicativo do fisco, assinada pela SEFAZ",
         },
         {"capacidade": "tpEmit=4", "motivo": "emissão exclusiva dos Correios (ECT)"},
-        {
-            "capacidade": "tpEmis=2 no /v2",
-            "motivo": "contingência off-line só no /v1 (POST /v1/dce/emitir), como nos demais modelos",
-        },
         {
             "capacidade": "distribuição (SVD)",
             "motivo": "sem serviço na página oficial nem no manual",

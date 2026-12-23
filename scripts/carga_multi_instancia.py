@@ -419,7 +419,7 @@ async def _disparar(
             json={
                 "valor": "10.00",
                 "descricao": "Servico da carga multi-instancia",
-                "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
                 "municipio_ibge": MUNICIPIO,
             },
             headers={"X-API-Key": empresa["chave"], "Idempotency-Key": chave},

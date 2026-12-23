@@ -25,6 +25,7 @@ CORPO_NFSE = {
     "valor": "10.00",
     "descricao": "Servico prestado por consumidor vinculado",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "municipio_ibge": "5200258",
 }
 

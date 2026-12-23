@@ -31,9 +31,10 @@ import hashlib
 import os
 import re
 import uuid
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from types import ModuleType
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -46,9 +47,14 @@ from app import bpe, dce, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
+from app.contingencia import nfe as contingencia_nfe
+from app.contingencia import regras, svc
+from app.contingencia import servico as contingencia
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta
+from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
@@ -61,7 +67,7 @@ from app.contrato_v2.modelos import (
     ModeloV2,
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
-from app.contrato_v2.pedido import CAPACIDADES, converter, hash_canonico
+from app.contrato_v2.pedido import CAPACIDADES, PedidoConvertido, converter, hash_canonico
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -75,6 +81,7 @@ from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -92,8 +99,10 @@ from app.nfe.identidade import (
     do_xml,
     exigir_certificado_do_emitente,
     exigir_emitente_pf,
+    exigir_tpemis_do_cpf,
 )
 from app.nfe.inutilizacao import FONTE_INUTILIZACAO_ENCERRADA, INUTILIZACAO_ENCERRADA
+from app.nfe.pedido import EPEC_NFCE_FORA, ContingenciaIn, PedidoNfeIn
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -110,8 +119,8 @@ HTTP_201 = 201
 NS = "http://www.portalfiscal.inf.br/nfe"
 #: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
 LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
-#: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
-#: `encerrado` só aparece no transporte (`app.api.v2.transportes`).
+#: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `encerrado` só aparece no transporte
+#: (`app.api.v2.transportes`).
 ESTADOS_DOCUMENTO = (
     "recebido",
     "processando",
@@ -169,6 +178,10 @@ class DocumentoV2Out(BaseModel):
     prova: ProvaOut
     rejeicao: dict[str, Any] | None = Field(
         default=None, description="cStat e xMotivo literais da autoridade"
+    )
+    contingencia: ContingenciaV2Out | None = Field(
+        default=None,
+        description="presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)",
     )
     leiaute: dict[str, str]
     calculo: dict[str, Any]
@@ -362,7 +375,16 @@ async def registro_obrigatorio(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe=f"referência {referencia} não existe para este tenant no modelo {modelo}",
         )
+    # Contingência autorizada por outro caminho (uma consulta do /v1): quem lê vê o estado provado.
+    await rotas_de_contingencia().sincronizar(db, tenant, registro)
     return registro
+
+
+def rotas_de_contingencia() -> ModuleType:
+    """Importado na chamada: `app.api.v2.contingencia` reúne os modelos, e cada um usa este módulo."""
+    from app.api.v2 import contingencia
+
+    return contingencia
 
 
 async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument | None:
@@ -541,8 +563,75 @@ async def avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extr
     )
 
 
-def _saida(
-    registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
+async def avisar_mudanca(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, *, anterior: str
+) -> None:
+    """Avisos da mudança de estado já gravada no registro: `documento.estado_alterado` e, uma vez por mudança, a entrada
+    em contingência e a saída dela (ONB-060)."""
+    await avisar(db, tenant, registro)
+    if registro.estado == contingencia_v2.EM_CONTINGENCIA:
+        await avisar(db, tenant, registro, tipo_evento="contingencia.entrou")
+    elif anterior == contingencia_v2.EM_CONTINGENCIA:
+        await avisar(db, tenant, registro, tipo_evento="contingencia.saiu")
+
+
+async def emitido_offline(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
+) -> None:
+    """Fecha a emissão em contingência off-line: estado, trilha e avisos, no commit do documento e do prazo dele."""
+    registro.estado = contingencia_v2.EM_CONTINGENCIA
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{registro.modelo}.emitir",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=registro.estado,
+        detalhe={
+            "idempotency_key": registro.referencia,
+            "tp_emis": (documento.chave or "")[34:35],
+            "ambiente": registro.ambiente,
+            "modelo": registro.modelo,
+        },
+    )
+    await avisar_mudanca(db, tenant, registro, anterior="recebido")
+    await db.commit()
+
+
+def estado_provado(documento: FiscalDocument, registro: DocumentoV2) -> str:
+    """Estado da NF-e ou NFC-e que tem o `nfeProc` gravado (ONB-031)."""
+    return estado_com_prova(
+        cancelada=foi_cancelada(documento),
+        prova_ok=provas.prova_completa(
+            provas.extrair_prova(documento.xml_autorizado),
+            modelo=str(MODELOS[ModeloV2(registro.modelo)].codigo),
+            tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+        ),
+    )
+
+
+def xml_servido(registro: DocumentoV2, documento: FiscalDocument | None) -> bytes:
+    """O XML que a rota devolve (ONB-050): o processado, com a prova; em contingência, o assinado, que é o documento que
+    circula até a autorização."""
+    xml = None
+    if documento is not None and registro.estado in COM_XML:
+        xml = documento.xml_autorizado
+    elif documento is not None and registro.estado == contingencia_v2.EM_CONTINGENCIA:
+        xml = documento.xml_assinado
+    if not xml:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
+        )
+    return xml.encode("utf-8")
+
+
+async def _saida(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument | None,
+    *,
+    ja_existia: bool = False,
 ) -> DocumentoV2Out:
     prova = provas.extrair_prova(documento.xml_autorizado if documento else None)
     return DocumentoV2Out(
@@ -557,6 +646,7 @@ def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
         rejeicao=com_orientacao(MODELOS[ModeloV2(registro.modelo)].codigo, registro.rejeicao),
+        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=LEIAUTE_NFE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -627,9 +717,11 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": _leiaute(cfg),
-                # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
-                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. A NFCom não
-                # tem inutilização (MOC NFCom 1.00a §3.1: recepção, consulta, status e eventos).
+                # ONB-043: as modalidades que o v2 transmite e regulariza; o detalhe de cada uma está em
+                # GET /v2/{modelo}/contingencia.
+                "contingencia": contingencia_v2.modalidades(cfg.slug),
+                # ONB-042: serviços do modelo no v2. A NFCom não tem inutilização (MOC NFCom 1.00a §3.1: recepção,
+                # consulta, status e eventos).
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
                     # UF -> primeiro dia sem o serviço (ONB-042); as demais UFs seguem com ele.
@@ -642,7 +734,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     "series": _motor_nfe(cfg),
                     "status_servico": _motor_nfe(cfg)
                     or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
-                    "contingencia_transmitida": False,
+                    "contingencia_transmitida": bool(contingencia_v2.modalidades(cfg.slug)),
                 },
                 "conteudo_fiscal": (
                     MOTORES_PROPRIOS[cfg.slug].conteudo_fiscal
@@ -716,10 +808,13 @@ async def emitir_documento(
                 hash_recebido=hash_pedido,
             )
         response.status_code = HTTP_200
-        return _saida(existente, await _documento(db, existente), ja_existia=True)
+        return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
 
     numeracao_v2.conferir_numero_explicito(pedido)
-    convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
+    _conferir_tp_emis(pedido, str(cfg.codigo))
+    convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
+    regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))
+    posterior = regra is not None and regra.transmissao_posterior
     if pedido.nfce is not None:
         # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
         # as da fonte entram na nota.
@@ -730,7 +825,7 @@ async def emitir_documento(
                 versao="3",
                 url_qrcode=pedido.nfce.url_qrcode,
                 url_consulta=pedido.nfce.url_consulta,
-                tp_emis="1",
+                tp_emis=pedido.tpEmis,
                 pessoa_fisica=pedido.emitente.cpf is not None,
                 hoje=datetime.now(FUSO_BRASILIA).date(),
             )
@@ -745,6 +840,7 @@ async def emitir_documento(
     numero: int | None = pedido.numero
     documento_anterior: FiscalDocument | None = None
     descartados: tuple[uuid.UUID, ...] = ()
+    refeita: DocumentoContingencia | None = None
     if pedido.substitui_referencia is not None:
         # Trava também a referência anterior: uma reconsulta dela não muda o estado no meio da checagem.
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
@@ -759,9 +855,15 @@ async def emitir_documento(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
                 detalhe=f"a referência anterior está em {anterior.estado}",
             )
-        if numero is None:
+        documento_anterior = await _documento(db, anterior)
+        refeita = await contingencia_v2.linha_da_anterior(
+            db, tenant.id, documento_anterior, tp_emis=pedido.tpEmis
+        )
+        if numero is None and (
+            documento_anterior is None
+            or contingencia_v2.numero_volta(documento_anterior, tp_emis=pedido.tpEmis)
+        ):
             # ONB-022: rejeição não consome o número (MOC 7.0 §5.1.6); a tentativa nova o reaproveita.
-            documento_anterior = await _documento(db, anterior)
             numero = await numeracao_v2.numero_reaproveitavel(
                 db,
                 anterior=anterior,
@@ -773,8 +875,28 @@ async def emitir_documento(
             # A cadeia inteira de tentativas descartadas: o número que passa de rejeitada em rejeitada.
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
+    if pedido.tpEmis == contingencia_v2.TPEMIS_EPEC:
+        destinatario = convertido.conteudo.destinatario
+        await nfe_emissao.exigir_epec_possivel(
+            db,
+            tenant_id=tenant.id,
+            pedido=convertido.pedido,
+            destinatario=destinatario.documento if destinatario is not None else None,
+            ambiente=ambiente_do_contrato_v2(pedido.ambiente),
+        )
+    enderecos_svc = await nfe_emissao.enderecos_da_svc(
+        db, pedido=convertido.pedido, ambiente=ambiente_do_contrato_v2(pedido.ambiente)
+    )
     await verificar_cota(cota, tenant)
     certificado = await _certificado_ativo(db, tenant)
+    if enderecos_svc is not None:
+        await nfe_emissao.exigir_svc_em_operacao(
+            transporte_real,
+            url=enderecos_svc.url_status,
+            uf=pedido.emitente.uf.upper(),
+            ambiente=ambiente_do_contrato_v2(pedido.ambiente),
+            svc=enderecos_svc.svc,
+        )
     # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
     await exigir_emitente_pf(
         db,
@@ -783,7 +905,7 @@ async def emitir_documento(
         uf=pedido.emitente.uf,
         ie=pedido.emitente.ie,
         serie=pedido.serie,
-        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
+        tipo_emissao=pedido.tpEmis,
         modelo=int(cfg.codigo or 0),
     )
     # CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A, 227).
@@ -794,13 +916,19 @@ async def emitir_documento(
         else Identidade("CNPJ", pedido.emitente.cnpj or ""),
     )
     uf = pedido.emitente.uf.upper()
-    url = await _url(
-        db,
-        ambiente=pedido.ambiente,
-        modelo=str(cfg.codigo),
-        uf=uf,
-        servico=ServicoSefaz.NFE_AUTORIZACAO,
-    )
+    if enderecos_svc is not None:
+        url = enderecos_svc.url_autorizacao
+    elif posterior:
+        # Nada é transmitido agora: o autorizador normal pode nem estar no ar.
+        url = ""
+    else:
+        url = await _url(
+            db,
+            ambiente=pedido.ambiente,
+            modelo=str(cfg.codigo),
+            uf=uf,
+            servico=ServicoSefaz.NFE_AUTORIZACAO,
+        )
     transporte: TransporteSOAP = (
         SefazSimulada(pedido.cenario_simulacao or "autorizar")
         if pedido.ambiente == "simulacao"
@@ -834,15 +962,39 @@ async def emitir_documento(
         registro.estado = "processando"
         if escolhido["numero"] is not None:
             documento.numero = str(escolhido["numero"])
+        if enderecos_svc is not None:
+            linhas_svc.append(
+                contingencia.registrar(
+                    db,
+                    documento=documento,
+                    modelo=str(cfg.codigo),
+                    tp_emis=pedido.tpEmis,
+                    uf=uf,
+                    ambiente=tp_amb_do_contrato_v2(pedido.ambiente),
+                    emitido_em=convertido.dh_emissao or datetime.now(UTC),
+                    autorizador=enderecos_svc.svc,
+                    dh_cont=pedido.dhCont,
+                    justificativa=(pedido.xJust or "").strip(),
+                    refeita=linha_refeita(),
+                )
+            )
 
-    async def emitir_numerado() -> emissao.ResultadoEmissao:
-        # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
+    #: A linha da NF-e enviada à SVC, gravada com o documento, antes do envio.
+    linhas_svc: list[DocumentoContingencia] = []
+
+    def linha_refeita() -> DocumentoContingencia | None:
+        """A linha da tentativa anterior segue com o documento novo só se ele leva o número dela no mesmo `tpEmis`."""
+        if refeita is None or escolhido["numero"] is None or refeita.tp_emis != pedido.tpEmis:
+            return None
+        return refeita
+
+    async def preparar_numero() -> None:
         if numero is not None:
             escolhido["numero"] = await numeracao_v2.preparar(
                 db,
                 tenant_id=tenant.id,
                 emitente=pedido.emitente.identificador,
-                tipo_documento=convertido_tipo,
+                tipo_documento=(TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE),
                 modelo=str(cfg.codigo),
                 serie=pedido.serie,
                 tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
@@ -850,6 +1002,28 @@ async def emitir_documento(
                 explicito=pedido.numero is not None,
                 exceto=descartados,
             )
+
+    if posterior:
+        return await _emitir_sem_autorizacao(
+            db,
+            tenant,
+            registro,
+            pedido=convertido.pedido,
+            certificado=certificado,
+            transporte=transporte,
+            preparar_numero=preparar_numero,
+            ajustar_nota=ajustar,
+            linha_refeita=linha_refeita,
+            chave_do_epec=(
+                refeita.chave
+                if refeita is not None and contingencia.epec_registro(refeita)
+                else None
+            ),
+        )
+
+    async def emitir_numerado() -> emissao.ResultadoEmissao:
+        # Dentro do circuito: com ele aberto nada é reservado nem ajustado (ONB-022/023).
+        await preparar_numero()
         return await emissao.emitir(
             db,
             tenant_id=tenant.id,
@@ -863,8 +1037,12 @@ async def emitir_documento(
             ao_persistir=ao_persistir,
         )
 
-    convertido_tipo = TipoDocumento.NFCE if cfg.codigo == "65" else TipoDocumento.NFE
-    chave_circuito = _circuito(pedido.ambiente, uf, "autorizacao", str(cfg.codigo))
+    chave_circuito = _circuito(
+        pedido.ambiente,
+        enderecos_svc.svc if enderecos_svc is not None else uf,
+        "autorizacao",
+        str(cfg.codigo),
+    )
     # ONB-060: o circuito que abre ou fecha durante esta chamada vira aviso `servico.degradado`.
     circuito_antes = str(registro_padrao.obter(chave_circuito).estado)
 
@@ -902,7 +1080,24 @@ async def emitir_documento(
             detalhe=str(exc),
             detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
         ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida.
+        for linha in linhas_svc:
+            contingencia.anotar_tentativa(linha, cstat="", motivo=str(exc), autorizada=False)
+        if not await fechado_por_outra_requisicao(db, registro):
+            registro.estado = "erro_envio"
+            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+            await avisar(db, tenant, registro)
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou o envelope (SOAP Fault); a nota não foi recebida",
+            motivo=str(exc),
+            referencia=pedido.referencia,
+        ) from None
     except ErroTransporte as exc:
+        for linha in linhas_svc:
+            contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         if not await fechado_por_outra_requisicao(db, registro):
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
@@ -930,6 +1125,17 @@ async def emitir_documento(
         )
         if not resultado.autorizada and registro.estado != "processando":
             registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+    for linha in linhas_svc:
+        if resultado.cstat in provas.CSTAT_INCERTA:
+            contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
+        else:
+            contingencia.anotar_tentativa(
+                linha,
+                cstat=resultado.cstat,
+                motivo=resultado.motivo,
+                # A contingência acaba na autorização; o cancelamento posterior não a transforma em rejeição.
+                autorizada=resultado.autorizada or resultado.cancelada,
+            )
     await auditoria.registrar(
         db,
         acao=f"v2.{modelo}.emitir",
@@ -949,7 +1155,147 @@ async def emitir_documento(
         await avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
-    return _saida(registro, await _documento(db, registro))
+    return await _saida(db, registro, await _documento(db, registro))
+
+
+#: `tpEmis` de cada modelo do router genérico (MOC 7.0 Anexo III §2.1.5 e Anexo IV §3).
+_TPEMIS = {"55": ("1", "4", "5", "6", "7"), "65": ("1", "4", "9")}
+
+
+def _conferir_tp_emis(pedido: PedidoV2NumeradoIn, codigo: str) -> None:
+    """A forma de emissão existe no modelo, na UF e no ambiente; recusa antes do número, do certificado e da rede."""
+    motivo = None
+    if pedido.tpEmis not in _TPEMIS[codigo]:
+        motivo = f"tpEmis {pedido.tpEmis} não existe no modelo {codigo}: use {', '.join(_TPEMIS[codigo])}"
+    elif codigo == "65" and pedido.tpEmis == "4" and pedido.emitente.uf.upper() != "SP":
+        motivo = EPEC_NFCE_FORA
+    elif pedido.tpEmis in regras.TPEMIS_SVC_NFE and pedido.ambiente == "simulacao":
+        motivo = "a simulação não tem SVC: use tpEmis 1, 4 ou 5"
+    if motivo is not None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=motivo,
+            detalhes=[{"campo": "tpEmis", "recebido": pedido.tpEmis}],
+        )
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tpEmis, modelo=int(codigo))
+    contingencia_v2.conferir_entrada(
+        pedido.dhCont, emissao=pedido.dhEmi or datetime.now(FUSO_BRASILIA)
+    )
+
+
+def _com_contingencia(convertido: PedidoConvertido, pedido: PedidoV2NumeradoIn) -> PedidoConvertido:
+    if pedido.dhCont is None or pedido.xJust is None:
+        return convertido
+    entrada = ContingenciaIn(dh_cont=pedido.dhCont, justificativa=pedido.xJust)
+    return replace(
+        convertido,
+        pedido=convertido.pedido.model_copy(
+            update={"tipo_emissao": pedido.tpEmis, "contingencia": entrada}
+        ),
+    )
+
+
+async def _emitir_sem_autorizacao(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    *,
+    pedido: PedidoNfeIn,
+    certificado: Any,
+    transporte: TransporteSOAP,
+    preparar_numero: Callable[[], Awaitable[None]],
+    ajustar_nota: Callable[[NotaFiscal], None],
+    linha_refeita: Callable[[], DocumentoContingencia | None],
+    chave_do_epec: str | None,
+) -> DocumentoV2Out:
+    """Off-line (NFC-e), FS-DA e EPEC: gera, assina e grava com o prazo da regularização, sem transmitir a nota.
+
+    O EPEC sai logo depois, com o documento já confirmado; sem resposta, o documento fica em `situacao_incerta` e a
+    regularização (rota ou worker) o repete. A nota refeita de um EPEC registrado leva a chave dele, e o EPEC não sai
+    de novo.
+    """
+    await preparar_numero()
+    try:
+        emitido = await contingencia_nfe.emitir_sem_autorizacao(
+            db,
+            tenant_id=tenant.id,
+            invoice_id=None,
+            pedido=pedido,
+            certificado=certificado,
+            ambiente=ambiente_do_contrato_v2(registro.ambiente),
+            ator=tenant.api_key_prefix,
+            ajustar_nota=ajustar_nota,
+            refeita=linha_refeita(),
+        )
+    except ErroValidacaoNFe as exc:
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=str(exc),
+            detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
+        ) from exc
+    linha = emitido.linha
+    if chave_do_epec not in (None, linha.chave):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "a nota refeita precisa da chave do EPEC registrado: mesma série, mesmo emitente e dhEmi no mesmo mês "
+                "(MOC 7.0 §3.3.11)"
+            ),
+        )
+    registro.fiscal_document_id = emitido.documento.id
+    estado = contingencia_v2.estado_da_linha(linha)
+    assert estado is not None  # linha recém-criada, do autorizador normal
+    registro.estado = estado
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{registro.modelo}.emitir",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=linha.chave,
+        resultado=registro.estado,
+        detalhe={
+            "idempotency_key": registro.referencia,
+            "tp_emis": linha.tp_emis,
+            "ambiente": registro.ambiente,
+            "modelo": registro.modelo,
+        },
+    )
+    if registro.estado == contingencia_v2.EM_CONTINGENCIA:
+        await avisar_mudanca(db, tenant, registro, anterior="recebido")
+        await db.commit()
+        return await _saida(db, registro, emitido.documento)
+
+    # Documento e prazo gravados antes de falar com o autorizador do EPEC.
+    await db.commit()
+    falha: ErroDeCliente | None = None
+    try:
+        await contingencia_nfe.registrar_epec_da_nfe(
+            db,
+            tenant_id=tenant.id,
+            ator=tenant.api_key_prefix,
+            linha=linha,
+            documento=emitido.documento,
+            certificado=certificado,
+            transporte=transporte,
+            url=URL_SIMULADOR if registro.ambiente == "simulacao" else None,
+        )
+    except ErroDeCliente as exc:
+        falha = exc
+    await db.refresh(registro, with_for_update=True)
+    if registro.sequencia_aviso == 0:
+        # Sem desfecho do EPEC: nada mudou o estado, e o cliente ainda não foi avisado do documento.
+        await avisar(db, tenant, registro)
+    await db.commit()
+    if falha is not None:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_TIMEOUT,
+            detalhe="o EPEC ficou sem registro confirmado; o documento está gravado e o DANFE não pode ser impresso",
+            pode_ter_sido_processada=True,
+            referencia=registro.referencia,
+            proxima_acao=f"POST /v2/{registro.modelo}/documentos/{registro.referencia}/regularizar",
+        ) from falha
+    return await _saida(db, registro, emitido.documento)
 
 
 # ---------------------------------------------------------------------------- consulta
@@ -968,7 +1314,7 @@ async def consultar_documento(
 ) -> DocumentoV2Out:
     _modelo_com_motor(modelo)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
-    return _saida(registro, await _documento(db, registro))
+    return await _saida(db, registro, await _documento(db, registro))
 
 
 def emissao_pode_estar_ativa(registro: DocumentoV2) -> bool:
@@ -999,6 +1345,8 @@ async def reconsultar_documento(
     # `substitui_referencia` não se cruzam.
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
+    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+        return await _saida(db, registro, await _documento(db, registro))
     documento = await _documento(db, registro)
     if registro.estado == "cancelamento_pendente":
         # Quem decide é a prova do evento, que a consulta de situação lista.
@@ -1007,10 +1355,10 @@ async def reconsultar_documento(
         for pendente in pendentes:
             await reconsultar_evento(modelo, referencia, pendente, tenant, db, transporte_real)
         await db.refresh(registro)
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     if registro.estado not in A_RECONSULTAR or documento is None or not documento.chave:
         # Estado final, ou nada saiu do serviço: não há o que perguntar à autoridade.
-        return _saida(registro, documento)
+        return await _saida(db, registro, documento)
     if documento.protocolo:
         return await _completar_prova(
             db, tenant, cfg, registro, documento, transporte_real, referencia=referencia
@@ -1046,13 +1394,7 @@ async def reconsultar_documento(
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
-        prova = provas.extrair_prova(documento.xml_autorizado)
-        registro.estado = estado_com_prova(
-            cancelada=foi_cancelada(documento),
-            prova_ok=provas.prova_completa(
-                prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
-            ),
-        )
+        registro.estado = estado_provado(documento, registro)
         registro.rejeicao = None
     elif resultado.cstat == "217" and not emissao_ativa and anterior in A_RECONSULTAR:
         # "Não consta" depois que a emissão original terminou: nada chegou à autoridade. A tentativa
@@ -1063,6 +1405,7 @@ async def reconsultar_documento(
         registro.rejeicao = numeracao_v2.manter_marca_do_numero(
             registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
         )
+    await _fechar_svc(db, registro, documento, cstat=resultado.cstat)
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
     await auditoria.registrar(
@@ -1076,7 +1419,22 @@ async def reconsultar_documento(
         detalhe={"chave": documento.chave, "cstat": resultado.cstat, "idempotency_key": referencia},
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
+
+
+async def _fechar_svc(
+    db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument, *, cstat: str
+) -> None:
+    """A linha da NF-e enviada à SVC acompanha o desfecho que a consulta trouxe: não fica pendente para sempre."""
+    linha = await contingencia_v2.linha_de(db, registro)
+    if linha is None or linha.status == STATUS_AUTORIZADA:
+        return
+    if documento.xml_autorizado:
+        contingencia.anotar_autorizada_por_consulta(linha)
+    elif registro.estado == "erro_envio":
+        contingencia.anotar_tentativa(
+            linha, cstat=cstat, motivo="não consta na SVC", autorizada=False
+        )
 
 
 async def cancelamentos_pendentes(db: AsyncSession, registro: DocumentoV2) -> list[str]:
@@ -1099,12 +1457,35 @@ async def _url_consulta(
 ) -> str:
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
+    destino = await _na_svc(db, registro, documento, uf, ServicoSefaz.NFE_CONSULTA_PROTOCOLO)
+    if destino is not None:
+        return destino.url
     return await _url(
         db,
         ambiente=registro.ambiente,
         modelo=str(cfg.codigo),
         uf=uf,
         servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+    )
+
+
+async def _na_svc(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    uf: str,
+    servico: ServicoSefaz,
+) -> svc.DestinoSvc | None:
+    """A SVC que autorizou a NF-e atende a consulta e o cancelamento dela (MOC 7.0 Anexo III §2.1.3.4); `None` nas
+    outras. Na simulação não há SVC."""
+    if registro.ambiente == "simulacao":
+        return None
+    return await svc.destino_da_chave(
+        db,
+        chave=documento.chave or "",
+        uf=uf,
+        ambiente=tp_amb_do_contrato_v2(registro.ambiente),
+        servico=servico,
     )
 
 
@@ -1206,12 +1587,12 @@ async def _completar_prova(
         detalhe={"chave": documento.chave, "idempotency_key": referencia},
     )
     await db.commit()
-    return _saida(registro, documento)
+    return await _saida(db, registro, documento)
 
 
 @router.get(
     "/{modelo}/documentos/{referencia}/xml",
-    summary="XML autorizado com o protocolo (nfeProc)",
+    summary="XML autorizado com o protocolo (nfeProc); em contingência, o assinado",
     responses={200: {"content": {"application/xml": {}}}, 409: {"description": "Sem prova"}},
 )
 async def xml_documento(
@@ -1223,11 +1604,7 @@ async def xml_documento(
     _modelo_com_motor(modelo)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await _documento(db, registro)
-    if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
-        )
-    corpo = documento.xml_autorizado.encode("utf-8")
+    corpo = xml_servido(registro, documento)
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(
         content=corpo,
@@ -1391,12 +1768,21 @@ async def pedir_evento(
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
     emitente = do_xml(xml) or Identidade("CNPJ", "")
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
-    url = await _url(
-        db,
-        ambiente=registro.ambiente,
-        modelo=str(cfg.codigo),
-        uf=uf,
-        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+    destino = (
+        await _na_svc(db, registro, documento, uf, ServicoSefaz.NFE_RECEPCAO_EVENTO)
+        if pedido.tipo == "cancelamento"
+        else None
+    )
+    url = (
+        destino.url
+        if destino is not None
+        else await _url(
+            db,
+            ambiente=registro.ambiente,
+            modelo=str(cfg.codigo),
+            uf=uf,
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
     )
     certificado = await _certificado_ativo(db, tenant)
     exigir_certificado_do_emitente(certificado, emitente)
@@ -1404,13 +1790,7 @@ async def pedir_evento(
     try:
         # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e
         # a reconsulta do evento resolve depois.
-        url_consulta: str | None = await _url(
-            db,
-            ambiente=registro.ambiente,
-            modelo=str(cfg.codigo),
-            uf=uf,
-            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
-        )
+        url_consulta: str | None = await _url_consulta(db, cfg, registro, documento)
     except ErroDeCliente:
         url_consulta = None
     if existente is None:
@@ -1442,7 +1822,12 @@ async def pedir_evento(
     try:
         resultado = await executar(
             registro_padrao,
-            _circuito(registro.ambiente, uf, "evento", str(cfg.codigo)),
+            _circuito(
+                registro.ambiente,
+                destino.svc if destino is not None else uf,
+                "evento",
+                str(cfg.codigo),
+            ),
             lambda: evento_servico.registrar(
                 db,
                 tenant_id=tenant.id,
@@ -1862,12 +2247,17 @@ __all__ = [
     "MOTORES_PROPRIOS",
     "MotorProprio",
     "avisar",
+    "avisar_mudanca",
     "buscar_registro",
     "emissao_pode_estar_ativa",
+    "emitido_offline",
     "estado_com_prova",
+    "estado_provado",
     "exigir_ambiente",
     "fechado_por_outra_requisicao",
     "registro_obrigatorio",
+    "rotas_de_contingencia",
     "router",
     "verificar_cota",
+    "xml_servido",
 ]

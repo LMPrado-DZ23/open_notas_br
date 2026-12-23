@@ -78,6 +78,7 @@ def nova_fatura(tenant: Tenant, chave: str, valor: str = "85.00") -> Invoice:
         valor_servico=valor,
         descricao_servico="Corte de cabelo",
         competencia="2026-11",
+        payload={"data_competencia": "2026-11-28"},
     )
 
 

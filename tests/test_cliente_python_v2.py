@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import pytest
+from app.api.v2.transportes import DOCUMENTOS
 
 from notasbr import Cliente, ErroDeRede
 from notasbr.cliente import Resposta
@@ -41,6 +42,18 @@ def test_emitir_leva_a_referencia_no_corpo_e_no_cabecalho() -> None:
     assert (metodo, caminho) == ("POST", "/v2/mdfe/documentos")
     assert _enviado(corpo) == {"ambiente": "homologacao", "referencia": REF}
     assert cabecalhos["Idempotency-Key"] == REF
+
+
+@pytest.mark.parametrize("doc", DOCUMENTOS, ids=lambda doc: str(doc.modelo))
+def test_emitir_transporte_com_o_exemplo_do_openapi_manda_o_corpo_do_contrato(doc) -> None:
+    """O exemplo que o SDK aponta sai como veio, sem conversão, e é o corpo em tags que a rota aceita."""
+    exemplo = doc.em_tags.model_json_schema()["example"]
+    cliente, sonda = _cliente(b'{"estado": "autorizado"}')
+    cliente.emitir_v2(str(doc.modelo), REF, exemplo)
+    _, caminho, corpo, _ = sonda.pedidos[0]
+    assert caminho == f"/v2/{doc.modelo}/documentos"
+    assert _enviado(corpo) == {**exemplo, "referencia": REF}
+    doc.em_tags.model_validate(_enviado(corpo)).converter(doc.pedido)
 
 
 def test_emitir_sem_referencia_nao_sai() -> None:

@@ -132,7 +132,7 @@ async def _executar(n: int, aquecimento: int) -> int:
                     "idempotency_key": f"bench-{indice:06d}",
                     "valor": "100.00",
                     "descricao": "Servico prestado",
-                    "competencia": "2026-11",
+                    "data_competencia": "2026-11-28",
                 },
                 headers=cabecalho,
             )

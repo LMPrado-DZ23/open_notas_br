@@ -365,7 +365,12 @@ async def test_contingencia_da_nfe_lista_svc_e_epec_com_transmissao(cliente, ten
     ).json()
     assert dados["autorizador_contingencia"] in {"SVC-AN", "SVC-RS"}
     capacidades = {m["capacidade"]: m for m in dados["modalidades"]}
-    assert set(capacidades) == {"contingencia.svc_an", "contingencia.svc_rs", "contingencia.epec"}
+    assert set(capacidades) == {
+        "contingencia.svc_an",
+        "contingencia.svc_rs",
+        "contingencia.epec",
+        "contingencia.fs_da",
+    }
     assert all(m["transmite"] for m in dados["modalidades"])
     assert "app/nfe/epec.py" in capacidades["contingencia.epec"]["no_motor"]
     assert "tipo_emissao 7" in capacidades["contingencia.svc_rs"]["no_motor"]
@@ -390,8 +395,8 @@ async def test_contingencia_da_nfce_e_offline_local(cliente, tenant_pronto):
         )
     ).json()
     assert dados["autorizador_contingencia"] is None
-    assert [m["tpEmis"] for m in dados["modalidades"]] == ["9"]
-    assert dados["modalidades"][0]["transmite"] is True
+    # O EPEC existe só em SP, e a transmissão espera a fonte do serviço.
+    assert {m["tpEmis"]: m["transmite"] for m in dados["modalidades"]} == {"9": True, "4": False}
 
 
 async def test_contingencia_de_uf_sem_autorizador_mapeado(cliente, tenant_pronto):

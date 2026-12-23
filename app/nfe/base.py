@@ -45,7 +45,7 @@ from notasbr.chave import dv_modulo11
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "4.00"
 #: `tpEmis` que o motor emite na NF-e (55): normal, EPEC, SVC-AN e SVC-RS.
-TPEMIS_NFE = frozenset({"1", "4", "6", "7"})
+TPEMIS_NFE = frozenset({"1", "4", "5", "6", "7"})
 
 
 class ErroDeNFe(Exception):
@@ -252,8 +252,11 @@ class NotaFiscal:
             # MOC 7.0 Anexo I, B22-60 (714): EPEC da NFC-e "a critério da UF"; só SP o mantém (NT 2016.002 v1.61).
             raise ErroDeNFe("EPEC da NFC-e (tpEmis 4) só existe em SP")
         if self.modelo == "55" and self.tipo_emissao not in TPEMIS_NFE:
-            # Anexo IV §2: a off-line (9) é só da NFC-e; FS/FS-DA (2/5) não são emitidas por este motor.
-            raise ErroDeNFe("NF-e aceita tpEmis 1 (normal), 4 (EPEC), 6 (SVC-AN) ou 7 (SVC-RS)")
+            # Anexo IV §2: a off-line (9) é só da NFC-e. FS (2): só para o estoque de FS-IA do Convênio ICMS 58/95
+            # (Anexo III §2.1.2, nota 1); o motor não a emite.
+            raise ErroDeNFe(
+                "NF-e aceita tpEmis 1 (normal), 4 (EPEC), 5 (FS-DA), 6 (SVC-AN) ou 7 (SVC-RS)"
+            )
         self._validar_contingencia()
         if self.incluir_ibscbs and any(item.reforma is None for item in self.itens):
             from app.nfe.reforma import recusar_sem_fonte

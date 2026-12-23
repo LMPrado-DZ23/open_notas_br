@@ -38,8 +38,8 @@ COPY alembic ./alembic
 # 200 MiB de PDF. O filtro fino está no `.dockerignore`; `tests/test_imagem_docker.py` confere os dois.
 COPY data ./data
 COPY sources/oficiais/lc123/simples-*.json ./sources/oficiais/lc123/
-# Simples de 2027 em diante (Anexos XVIII a XXII da LC 214/2025, extraídos): também lido em runtime pela prévia.
-COPY sources/oficiais/motor-tributario-3-2026-12-14/simples-*.json ./sources/oficiais/motor-tributario-3-2026-12-14/
+# Simples de 2027 em diante (Anexos I a V da Resolução CGSN 196/2026, extraídos): também lido em runtime.
+COPY sources/oficiais/simples-completo-2026-12-17/simples-*.json ./sources/oficiais/simples-completo-2026-12-17/
 # Pacote oficial das ACs da ICP-Brasil (AC Raiz/ITI): âncoras da conferência do A1 no cofre (ADR 0040). O SHA-512
 # é conferido em runtime contra CERTIFICADO_ICP_PACOTE_SHA512; sem o arquivo, envio e uso de certificado falham.
 COPY sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip ./sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/

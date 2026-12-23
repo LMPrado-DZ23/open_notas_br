@@ -85,6 +85,7 @@ MODO_DE_EMISSAO = ("tipo_emissao", "contingencia")
 MODELO_NFE = "55"
 TPEMIS_NORMAL = "1"
 TPEMIS_EPEC = "4"
+TPEMIS_FSDA = "5"
 #: SVC em operação: o único status que libera a recepção (MOC 7.0 Anexo III §2.1.3.4 g).
 CSTAT_SVC_EM_OPERACAO = "107"
 HTTP_200 = 200
@@ -108,7 +109,7 @@ class NfeEmitidaOut(BaseModel):
     ja_existia: bool = False
     contingencia: ContingenciaOut | None = Field(
         default=None,
-        description="presente quando a emissão foi em contingência (tpEmis 4, 6, 7 ou 9): prazo e situação",
+        description="presente quando a emissão foi em contingência (tpEmis 4, 5, 6, 7 ou 9): prazo e situação",
     )
     proxima_acao: str | None = Field(
         default=None, description="o que fazer a seguir quando a contingência ainda depende de ação"
@@ -250,6 +251,9 @@ async def emitir_nfe(
                 ja_existia=True,
                 contingencia=saida,
             )
+        if linha is not None and linha.tp_emis == TPEMIS_FSDA and linha.ultimo_cstat is None:
+            # FS-DA: sem autorização de propósito até a transmissão posterior.
+            return _emitida_em_fsda(existente, linha, ja_existia=True)
         if linha is not None and linha.tp_emis == TPEMIS_EPEC:
             # EPEC: o documento existe de propósito sem autorização; a regularização é outra rota. Sem protocolo do
             # EPEC, a resposta diz que ele está pendente e como reenviar — nunca parece EPEC registrado.
@@ -321,7 +325,7 @@ async def emitir_nfe(
     )
     # SVC: os endereços (e o `tpEmis` da SVC da UF no ambiente) saem da tabela antes de abrir o certificado, gastar
     # número ou chamar a rede; linha ausente, de outra SVC ou sem `autorizador` é 501/422 aqui.
-    enderecos_svc = await _enderecos_da_svc(db, pedido=pedido, ambiente=ambiente)
+    enderecos_svc = await enderecos_da_svc(db, pedido=pedido, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
@@ -380,6 +384,17 @@ async def emitir_nfe(
             ambiente=ambiente,
             fatura=fatura,
         )
+    if pedido.tipo_emissao == TPEMIS_FSDA:
+        emitido = await _sem_autorizacao(
+            db,
+            tenant=tenant,
+            pedido=pedido,
+            certificado=certificado,
+            ambiente=ambiente,
+            fatura=fatura,
+        )
+        await db.commit()
+        return _emitida_em_fsda(emitido.documento, emitido.linha)
     if enderecos_svc is not None:
         return await _emitir_na_svc(
             db,
@@ -513,6 +528,72 @@ async def emitir_nfe(
     )
 
 
+async def _sem_autorizacao(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    pedido: PedidoNfeIn,
+    certificado: object,
+    ambiente: AmbienteFiscal,
+    fatura: Invoice,
+) -> contingencia_nfe.EmitidoEmContingencia:
+    """Gera e grava a nota com o prazo da regularização, sem transmitir (sem commit)."""
+    try:
+        emitido = await contingencia_nfe.emitir_sem_autorizacao(
+            db,
+            tenant_id=tenant.id,
+            invoice_id=fatura.id,
+            pedido=pedido,
+            certificado=certificado,
+            ambiente=ambiente,
+            ator=tenant.api_key_prefix,
+        )
+    except ErroValidacaoNFe as exc:
+        raise erro_de_leiaute(exc) from exc
+    fatura.status = StatusFatura.PROCESSANDO
+    return emitido
+
+
+def _emitida_em_fsda(
+    documento: FiscalDocument, linha: DocumentoContingencia, *, ja_existia: bool = False
+) -> NfeEmitidaOut:
+    """NF-e em FS-DA (tpEmis 5, MOC 7.0 Anexo III §2.1.2): o DANFE sai em formulário de segurança e a nota vai à SEFAZ
+    de origem depois, com a mesma chave."""
+    return NfeEmitidaOut(
+        chave=linha.chave,
+        numero=int(documento.numero or 0),
+        serie=int(documento.serie or 1),
+        cstat="",
+        autorizada=False,
+        motivo="emitida em contingência FS-DA: imprima em formulário de segurança",
+        ja_existia=ja_existia,
+        contingencia=contingencia.para_saida(linha),
+        proxima_acao=f"transmita em POST /v1/contingencia/{linha.chave}/transmitir",
+    )
+
+
+async def exigir_epec_possivel(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    pedido: PedidoNfeIn,
+    destinatario: str | None,
+    ambiente: AmbienteFiscal,
+) -> None:
+    """Recusa o EPEC antes de gastar número: CNPJ que o leiaute dele não aceita, ou sem serviço para enviar o evento."""
+    # Leiaute do EPEC ainda numérico.
+    for documento in (pedido.emitente.cnpj, destinatario):
+        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
+    # O serviço do AN na NF-e, o da SEFAZ-SP na NFC-e.
+    await contingencia_nfe.exigir_epec_disponivel(
+        db,
+        modelo=pedido.modelo,
+        ambiente=tp_amb(ambiente),
+        tenant_id=tenant_id,
+        cnpj=pedido.emitente.identificador,
+    )
+
+
 async def _emitir_com_epec(
     db: AsyncSession,
     *,
@@ -529,30 +610,21 @@ async def _emitir_com_epec(
     assinar e enviar ao AN; o DANFE sai em papel comum com o protocolo do EPEC; depois a NF-e vai à SEFAZ de origem
     com a **mesma chave** (`POST /v1/contingencia/{chave}/transmitir`), em até 168 h (§3.3.8).
     """
-    # Leiaute do EPEC ainda numérico: CNPJ alfanumérico é recusado antes de gastar número.
-    for documento in (pedido.emitente.cnpj, pedido.destinatario.documento):
-        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
-    # Sem serviço para o EPEC (o do AN na NF-e, o da SEFAZ-SP na NFC-e) não há EPEC: recusa antes de gastar número.
-    await contingencia_nfe.exigir_epec_disponivel(
+    await exigir_epec_possivel(
         db,
-        modelo=pedido.modelo,
-        ambiente=tp_amb(ambiente),
         tenant_id=tenant.id,
-        cnpj=pedido.emitente.identificador,
+        pedido=pedido,
+        destinatario=pedido.destinatario.documento,
+        ambiente=ambiente,
     )
-    try:
-        emitido = await contingencia_nfe.emitir_sem_autorizacao(
-            db,
-            tenant_id=tenant.id,
-            invoice_id=fatura.id,
-            pedido=pedido,
-            certificado=certificado,
-            ambiente=ambiente,
-            ator=tenant.api_key_prefix,
-        )
-    except ErroValidacaoNFe as exc:
-        raise erro_de_leiaute(exc) from exc
-    fatura.status = StatusFatura.PROCESSANDO
+    emitido = await _sem_autorizacao(
+        db,
+        tenant=tenant,
+        pedido=pedido,
+        certificado=certificado,
+        ambiente=ambiente,
+        fatura=fatura,
+    )
     # Documento e prazo gravados antes de falar com o AN: queda no EPEC não apaga a nota já numerada.
     await db.commit()
     await contingencia_nfe.registrar_epec_da_nfe(
@@ -578,17 +650,17 @@ async def _emitir_com_epec(
 
 
 @dataclass(frozen=True, slots=True)
-class _EnderecosSvc:
+class EnderecosSvc:
     svc: str
     url_autorizacao: str
     url_status: str
 
 
-async def _enderecos_da_svc(
+async def enderecos_da_svc(
     db: AsyncSession, *, pedido: PedidoNfeIn, ambiente: AmbienteFiscal
-) -> _EnderecosSvc | None:
-    """SVC e endereços de autorização e status para `tpEmis` 6/7; `None` nos outros modos (normal e EPEC)."""
-    if pedido.tipo_emissao in (TPEMIS_NORMAL, TPEMIS_EPEC):
+) -> EnderecosSvc | None:
+    """SVC e endereços de autorização e status para `tpEmis` 6/7; `None` nos outros modos."""
+    if pedido.tipo_emissao not in regras.TPEMIS_SVC_NFE:
         return None
     uf = pedido.emitente.uf.upper()
     tp = tp_amb(ambiente)
@@ -596,7 +668,7 @@ async def _enderecos_da_svc(
         svc = regras.conferir_svc(MODELO_NFE, uf, pedido.tipo_emissao, tp)
     except regras.ContingenciaInvalida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    return _EnderecosSvc(
+    return EnderecosSvc(
         svc=svc,
         url_autorizacao=await url_na_svc(
             db,
@@ -617,7 +689,7 @@ async def _enderecos_da_svc(
     )
 
 
-async def _exigir_svc_em_operacao(
+async def exigir_svc_em_operacao(
     transporte: TransporteSOAP, *, url: str, uf: str, ambiente: AmbienteFiscal, svc: str
 ) -> None:
     """Consulta o status da SVC e só segue com `107` (MOC 7.0 Anexo III §2.1.3.4 g: "somente poderá utilizar os
@@ -665,7 +737,7 @@ async def _exigir_svc_em_operacao(
 async def _emitir_na_svc(
     db: AsyncSession,
     *,
-    enderecos: _EnderecosSvc,
+    enderecos: EnderecosSvc,
     tenant: Tenant,
     pedido: PedidoNfeIn,
     certificado: object,
@@ -683,7 +755,7 @@ async def _emitir_na_svc(
     """
     uf = pedido.emitente.uf.upper()
     svc, url = enderecos.svc, enderecos.url_autorizacao
-    await _exigir_svc_em_operacao(
+    await exigir_svc_em_operacao(
         transporte, url=enderecos.url_status, uf=uf, ambiente=ambiente, svc=svc
     )
     contingencia_pedido = pedido.contingencia

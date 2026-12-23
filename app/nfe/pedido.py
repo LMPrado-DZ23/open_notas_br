@@ -201,8 +201,8 @@ class PedidoNfeIn(Estrito):
     outras_despesas: Annotated[Decimal, Field(ge=0)] = Decimal("0")
     incluir_ibscbs: bool = False
     validar_ncm: bool = False
-    #: `tpEmis` da NF-e: 1 normal, 4 EPEC, 6 SVC-AN, 7 SVC-RS (MOC 7.0 Anexo III §2.1). Faz parte da chave.
-    tipo_emissao: Literal["1", "4", "6", "7"] = "1"
+    #: `tpEmis` da NF-e: 1 normal, 4 EPEC, 5 FS-DA, 6 SVC-AN, 7 SVC-RS (MOC 7.0 Anexo III §2.1). Faz parte da chave.
+    tipo_emissao: Literal["1", "4", "5", "6", "7"] = "1"
     contingencia: ContingenciaIn | None = None
 
     @model_validator(mode="after")
@@ -259,7 +259,7 @@ class PedidoNfceIn(PedidoNfeIn):
         max_length=85,
         description="urlChave da UF; omitida, sai a da fonte oficial, como a página mostra",
     )
-    # `9` (off-line) não está no campo herdado ("1", "4", "6", "7"): o mypy recusa o estreitamento, e alargar a
+    # `9` (off-line) não está no campo herdado ("1", "4", "5", "6", "7"): o mypy recusa o estreitamento, e alargar a
     # base mudaria o contrato da NF-e (que não aceita `9`). Sem forma limpa, o ignore fica só aqui.
     tipo_emissao: Literal["1", "4", "9"] = "1"  # type: ignore[assignment]
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é

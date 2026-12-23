@@ -26,7 +26,7 @@ from app.cte.pedido_comum import (
     Texto60,
 )
 from app.cte.pedido_comum import IcmsOSIn as IcmsIn
-from app.cte.schemas import IbsCbsIn
+from app.cte.schemas import IbsCbsIn, IcmsUFFimIn
 from app.cteos import MODELO, TipoServicoOS
 from app.cteos.gerador import (
     DadosCTeOS,
@@ -211,6 +211,13 @@ class CTeOSIn(Estrito):
     valor_receber: Dinheiro
     componentes: list[ComponenteIn] = Field(default_factory=list)
     icms: IcmsIn
+    icms_uf_fim: IcmsUFFimIn | None = Field(
+        default=None,
+        description=(
+            "ICMSUFFim: partilha com a UF de término, na prestação interestadual a consumidor final não contribuinte "
+            "(MOC CT-e 4.00, Anexo I, CT-e OS, item 124)"
+        ),
+    )
     valor_total_tributos: Dinheiro | None = None
     informacoes_fisco: str | None = Field(default=None, min_length=1, max_length=2000)
     tributos_federais: TributosFederaisIn | None = None
@@ -231,6 +238,12 @@ class CTeOSIn(Estrito):
     modal: ModalRodoviarioOSIn | None = None
     documentos_referenciados: list[DocumentoReferenciadoIn] = Field(default_factory=list)
     observacoes: str | None = Field(default=None, min_length=1, max_length=2000)
+    versao_processo: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=20,
+        description="verProc: versão do aplicativo que emite; sem valor, a deste serviço",
+    )
 
     @field_validator("chave")
     @classmethod
@@ -268,6 +281,7 @@ class CTeOSIn(Estrito):
             valor_receber=self.valor_receber,
             componentes=tuple(componente.para_dominio() for componente in self.componentes),
             icms=self.icms.para_dominio(),
+            icms_uf_fim=self.icms_uf_fim.para_dominio() if self.icms_uf_fim else None,
             valor_total_tributos=self.valor_total_tributos,
             informacoes_fisco=self.informacoes_fisco,
             tributos_federais=(
@@ -283,6 +297,7 @@ class CTeOSIn(Estrito):
                 documento.para_dominio() for documento in self.documentos_referenciados
             ),
             observacoes=self.observacoes,
+            versao_processo=self.versao_processo,
         )
 
 

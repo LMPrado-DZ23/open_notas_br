@@ -70,9 +70,14 @@ class TestPrevia:
                 "SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO",
             ),
             (
-                {"competencia": "2027-01", "rbt12": "4000000.00", "sublimite_excedido": False},
-                "SIMPLES_NAO_SUPORTADO",
-                "SIMPLES_FAIXA_SEM_PERCENTUAL",
+                {
+                    "rbt12": "4000000.00",
+                    "sublimite_excedido": False,
+                    "sublimite_estadual": "3600000",
+                    "receita_acumulada_ano": "25000.00",
+                },
+                "PEDIDO_INVALIDO",
+                "SIMPLES_SUBLIMITE_INVALIDO",
             ),
             ({"fator_r": "0.28"}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_FATOR_R_NAO_SUPORTADO"),
             (
@@ -81,15 +86,14 @@ class TestPrevia:
                 "SIMPLES_SUBLIMITE_NAO_SUPORTADO",
             ),
             (
-                {"substituicao_tributaria": True},
+                {"anexo": "III", "substituicao_tributaria": True},
                 "SIMPLES_NAO_SUPORTADO",
                 "SIMPLES_ST_NAO_SUPORTADA",
             ),
-            ({"monofasico": True}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_MONOFASICO_NAO_SUPORTADO"),
             (
-                {"anexo": "III", "competencia": "2027-01", "rbt12": "2100000.00"},
+                {"anexo": "III", "monofasico": True},
                 "SIMPLES_NAO_SUPORTADO",
-                "SIMPLES_ISS_ACIMA_DO_TETO",
+                "SIMPLES_MONOFASICO_NAO_SUPORTADO",
             ),
         ],
     )
@@ -128,6 +132,31 @@ class TestPrevia:
         partes = {parte["tributo"]: parte["valor"] for parte in corpo["partilha"]}
         assert partes["ICMS"] == "405.94"
         assert any("21, III, b" in passo for passo in corpo["passos"])
+
+    async def test_sexta_faixa_de_2027_com_sublimite_nao_excedido_calcula(
+        self, cliente, tenant_pronto
+    ) -> None:
+        """Ponto de encontro: o campo `sublimite_excedido` (prévia da LC 123) com as tabelas de 2027 da Resolução
+        CGSN 196/2026. Na 6ª faixa do Anexo I o ICMS e o IBS são traço; com o sublimite não excedido saem da 5ª
+        faixa (Res. CGSN 140/2018, art. 21, IV, redação da 190/2026), e a rota devolve o mesmo que a função."""
+        from app.tributario.simples_previa import calcular_previa
+
+        pedido = {
+            **PEDIDO,
+            "competencia": "2027-01",
+            "rbt12": "4000000.00",
+            "sublimite_excedido": False,
+        }
+        resposta = await cliente.post(ROTA, json=pedido, headers=tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        esperado = calcular_previa(**{k: v for k, v in pedido.items()})
+        assert corpo["valor_devido"] == str(esperado.valor_devido)
+        partes = {parte["tributo"]: Decimal(parte["valor"]) for parte in corpo["partilha"]}
+        assert partes == {parte.tributo: parte.valor for parte in esperado.partilha}
+        assert partes["ICMS"] > 0 and partes["IBS"] > 0
+        assert sum(partes.values()) == Decimal(corpo["valor_devido"])
+        assert any("21, III, b" in passo and "IV" in passo for passo in corpo["passos"])
 
     @pytest.mark.parametrize(
         "mudanca",

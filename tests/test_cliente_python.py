@@ -366,6 +366,13 @@ class TestRotas:
         assert transporte.ultima["url"].endswith("/v1/tributario/simples/previa")
         assert b'"rbt12": "300000.00"' in transporte.ultima["corpo"]
 
+    def test_apurar_simples(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "pendente", "valor_devido": None})
+        cliente = _cliente(transporte)
+        assert cliente.apurar_simples({"competencia": "2026-11"})["situacao"] == "pendente"
+        assert transporte.ultima["url"].endswith("/v1/tributario/simples/apuracao")
+        assert b'"competencia": "2026-11"' in transporte.ultima["corpo"]
+
     def test_calcular_por_regime(self) -> None:
         transporte = TransporteFalso(corpo={"regime": "lucro_real", "tributos": []})
         cliente = _cliente(transporte)

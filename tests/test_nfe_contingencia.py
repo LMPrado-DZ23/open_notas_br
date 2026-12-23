@@ -127,6 +127,7 @@ class TestDisponibilidade:
         assert set(disponiveis()) == {
             ModoEmissao.NORMAL,
             ModoEmissao.CONTINGENCIA_DPEC,
+            ModoEmissao.CONTINGENCIA_FSDA,
             ModoEmissao.CONTINGENCIA_SVC_AN,
             ModoEmissao.CONTINGENCIA_SVC_RS,
             ModoEmissao.CONTINGENCIA_OFFLINE,
@@ -137,7 +138,7 @@ class TestDisponibilidade:
         assert modo.disponivel is True
         assert modo.descricao == "Normal"
 
-    @pytest.mark.parametrize("codigo", ["2", "3", "5"])
+    @pytest.mark.parametrize("codigo", ["2", "3"])
     def test_demais_indisponiveis_com_motivo(self, codigo: str) -> None:
         modo = classificar(codigo)
         assert modo.disponivel is False
@@ -149,6 +150,7 @@ class TestDisponibilidade:
             ("6", "tipo_emissao 6"),
             ("7", "tipo_emissao 7"),
             ("4", "/v1/contingencia/{chave}/transmitir"),
+            ("5", "tipo_emissao 5"),
             ("9", "/v1/nfce/emitir"),
         ],
     )

@@ -36,7 +36,7 @@ async def emitida_em_a(cliente, dois_tenants):
     a = dois_tenants["a"]
     resposta = await cliente.post(
         "/v1/emissoes",
-        json=corpo_emissao("isolamento-0001", competencia=COMPETENCIA),
+        json=corpo_emissao("isolamento-0001", data_competencia=f"{COMPETENCIA}-28"),
         headers=cabecalho(a),
     )
     assert resposta.status_code == 201, resposta.text

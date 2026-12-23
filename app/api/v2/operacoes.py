@@ -14,9 +14,8 @@ Tudo aqui **reaproveita** o motor do v1 — nada é reescrito:
   endpoint do modelo e da UF;
 - `GET /v2/{modelo}/contingencia` expõe o que `app.nfe.contingencia` já sabe: as modalidades da fonte para o
   modelo, o autorizador de contingência da UF e se o motor transmite cada uma (emissão pelas rotas v1 e
-  regularização por `/v1/contingencia`). CT-e e CT-e OS (ONB-043) saem de `app.contingencia.regras` — off-line
-  e SVC-RS/SVC-SP nos dois — mesmo sem motor v2 de emissão: a emissão é pela rota v1 de cada modelo. O EPEC que a
-  ONB-043 cita deixou de ser aceito pela NT CT-e 2026.004 v1.02 §6.
+  regularização por `/v1/contingencia`, pelo worker ou pela rota do `/v2`). Os modelos com motor próprio (ONB-043) saem de
+  `app.contingencia.regras`. O EPEC do CT-e que a ONB-043 cita deixou de ser aceito pela NT CT-e 2026.004 v1.02 §6.
 """
 
 from __future__ import annotations
@@ -40,6 +39,7 @@ from app.api.v2.documentos import (
 )
 from app.certificates import service as certificados
 from app.contingencia import regras
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
@@ -670,6 +670,12 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
             "POST /v1/nfe/emitir com tipo_emissao 4: EPEC 110140 no AN (app/nfe/epec.py) e transmissão posterior "
             "por POST /v1/contingencia/{chave}/transmitir",
         ),
+        (
+            contingencia.ModoEmissao.CONTINGENCIA_FSDA,
+            "contingencia.fs_da",
+            "POST /v1/nfe/emitir com tipo_emissao 5: DANFE para formulário de segurança (MOC 7.0 Anexo II §3.9.2) e "
+            "transmissão posterior por POST /v1/contingencia/{chave}/transmitir",
+        ),
     ),
     "65": (
         (
@@ -679,27 +685,34 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
             "worker (fila com reserva e consulta antes de reenviar, app/contingencia/regularizacao_nfce.py) ou por "
             "POST /v1/contingencia/{chave}/transmitir",
         ),
+        (
+            contingencia.ModoEmissao.CONTINGENCIA_DPEC,
+            "contingencia.epec",
+            "só SP (NT 2014.003 da SEFAZ-SP): o evento é montado, assinado e validado (app/contingencia/nfce_epec.py), "
+            "e o envio espera a fonte do serviço (GET /v1/nfce/epec/servicos)",
+        ),
     ),
 }
 
 
-#: Contingência dos modelos de transporte com motor v1 (ONB-043): modelo da chave e a rota v1 de emissão.
-_TRANSPORTE: dict[ModeloV2, str] = {
-    ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
-    ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
-    ModeloV2.CTE_SIMPLIFICADO: "POST /v1/transportes/cte-simplificado/emitir",
-    ModeloV2.MDFE: "POST /v1/transportes/mdfe/emitir",
+#: Contingência dos modelos com motor próprio (ONB-043): modelo da chave e a emissão pela v1.
+_MOTOR_PROPRIO: dict[ModeloV2, str] = {
+    ModeloV2.CTE: "POST /v1/transportes/cte/emitir com tipo_emissao {tp}",
+    ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir com tipo_emissao {tp}",
+    ModeloV2.CTE_SIMPLIFICADO: "POST /v1/transportes/cte-simplificado/emitir com tipo_emissao {tp}",
+    ModeloV2.MDFE: "POST /v1/transportes/mdfe/emitir com tipo_emissao {tp}",
     # NF3e: só o off-line (tpEmis 2, MOC NF3e 1.00a Visão Geral §11); não há SVC.
-    ModeloV2.NF3E: "POST /v1/nf3e/emitir",
+    ModeloV2.NF3E: "POST /v1/nf3e/emitir com tipo_emissao {tp}",
+    ModeloV2.NFCOM: "POST /v1/nfcom/emitir com tipo_emissao {tp}",
+    ModeloV2.NFAG: "POST /v1/nfag/emitir com tipo_emissao {tp}",
+    ModeloV2.NFGAS: "POST /v1/nfgas/emitir com tipo_emissao {tp}",
+    ModeloV2.DCE: "POST /v1/dce/emitir com contingencia_offline",
 }
-#: O v2 do transporte (`app/api/v2/transportes.py`) emite em contingência pelo mesmo fluxo da rota v1.
-_TAMBEM_NO_V2 = {
-    modelo: f" ou POST /v2/{modelo}/documentos"
-    for modelo in (ModeloV2.CTE, ModeloV2.CTEOS, ModeloV2.CTE_SIMPLIFICADO, ModeloV2.MDFE)
-}
+#: Regularização do que nasceu no `/v2`: o worker transmite sozinho, e a rota dá o passo na hora.
+_REGULARIZACAO_V2 = "pelo worker ou por POST /v2/{modelo}/documentos/{{referencia}}/regularizar"
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.
-_CAPACIDADE_TRANSPORTE = {"2": "offline", "7": "svc_rs", "8": "svc_sp"}
+_CAPACIDADE = {"2": "offline", "7": "svc_rs", "8": "svc_sp"}
 
 
 class ModalidadeOut(BaseModel):
@@ -732,8 +745,8 @@ async def contingencia_do_modelo(
     ),
     tenant: Tenant = Depends(tenant_atual),
 ) -> ContingenciaOut:
-    if modelo in _TRANSPORTE:
-        return _contingencia_de_transporte(modelo, uf)
+    if modelo in _MOTOR_PROPRIO:
+        return _contingencia_do_motor_proprio(modelo, uf)
     cfg = _modelo_com_motor(modelo)
     codigo = str(cfg.codigo)
     try:
@@ -745,14 +758,23 @@ async def contingencia_do_modelo(
     modalidades = []
     for modo, capacidade, no_motor in _MODALIDADES[codigo]:
         classificado = contingencia.classificar(modo.value)
+        falta = contingencia_v2.pendencias(codigo, modo.value)
+        posterior = regras.modalidade(codigo, modo.value).transmissao_posterior
         modalidades.append(
             ModalidadeOut(
                 tpEmis=modo.value,
                 descricao=classificado.descricao,
                 capacidade=capacidade,
-                transmite=classificado.disponivel,
-                no_motor=no_motor,
-                motivo=classificado.motivo,
+                transmite=not falta,
+                no_motor=(
+                    f"{no_motor}. Pelo /v2: POST /v2/{modelo}/documentos com tpEmis {modo.value}"
+                    + (
+                        f", e regularização {_REGULARIZACAO_V2.format(modelo=modelo)}"
+                        if posterior
+                        else ""
+                    )
+                ),
+                motivo="; ".join(falta) or classificado.motivo,
             )
         )
     return ContingenciaOut(
@@ -763,25 +785,32 @@ async def contingencia_do_modelo(
     )
 
 
-def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
-    """CT-e e CT-e OS: as modalidades de `app.contingencia.regras`, todas emitidas e regularizadas pelo motor."""
+def _contingencia_do_motor_proprio(modelo: ModeloV2, uf: str) -> ContingenciaOut:
+    """As modalidades de `app.contingencia.regras`, todas emitidas e regularizadas pelo motor."""
     codigo = str(MODELOS[modelo].codigo)
     try:
         autorizador: str | None = regras.svc_da_uf(codigo, uf)[0]
     except regras.ContingenciaInvalida:
         autorizador = None
-    rota = _TRANSPORTE[modelo]
+    rota = _MOTOR_PROPRIO[modelo]
+    no_v2 = modelo in contingencia_v2.MODELOS_EM_CONTINGENCIA
     modalidades = [
         ModalidadeOut(
             tpEmis=regra.tp_emis,
             descricao=regra.nome,
-            capacidade=f"contingencia.{_CAPACIDADE_TRANSPORTE[regra.tp_emis]}",
+            capacidade=f"contingencia.{_CAPACIDADE[regra.tp_emis]}",
             transmite=True,
             no_motor=(
-                f"{rota}{_TAMBEM_NO_V2.get(modelo, '')} com tipo_emissao {regra.tp_emis}"
+                rota.format(tp=regra.tp_emis)
                 + (
-                    ": dhCont/xJust e sign no QR Code, sem transmitir; transmissão posterior por "
+                    f" ou POST /v2/{modelo}/documentos com a mesma forma de emissão"
+                    if no_v2
+                    else ""
+                )
+                + (
+                    ": sign no QR Code (e dhCont/xJust onde o leiaute os tem), sem transmitir; transmissão posterior por "
                     "POST /v1/contingencia/{chave}/transmitir"
+                    + (f", {_REGULARIZACAO_V2.format(modelo=modelo)}" if no_v2 else "")
                     if regra.transmissao_posterior
                     else ": status 113 da SVC da UF e autorização na SVC"
                 )

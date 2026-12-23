@@ -10,7 +10,7 @@ O fluxo (gerar, transmitir, consultar, status, cancelar, contingência, rotas v1
 
 Escopo desta entrega, e por quê:
 
-- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, na rota v1), NFAg **normal**
+- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11), NFAg **normal**
   normal e de **substituição** (`finNFAg` 0 e 3, `gSub`) com os cinco tipos de faturamento (`tpFat` 1 a 5: normal,
   por terceiro com `infPAA`, conjunto com `gFatConjunto`, agregado e agregador com `det/gAgregadora`);
 - o autorizador é a SVRS para as 27 UFs (página oficial com um autorizador só e o MOC §2.1.1, "ambiente nacional";
@@ -31,7 +31,7 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFAg NT2026.004 RTC 1.02"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFAg 0 e 3, tpFat 1 a 5; gCompraGov com refDFeAnt "
+        "ide (tpEmis 1, e 2 com dhCont/xJust; finNFAg 0 e 3, tpFat 1 a 5; gCompraGov com refDFeAnt "
         "conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), ligacao, gMed",
         "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
@@ -49,12 +49,7 @@ CAPACIDADES = {
         "hashCSRT: implementação em futura NT)",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
-    "indisponiveis": [
-        {
-            "capacidade": "tpEmis=2 no /v2",
-            "motivo": "contingência off-line só por POST /v1/nfag/emitir",
-        },
-    ],
+    "indisponiveis": [],
 }
 
 

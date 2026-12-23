@@ -53,6 +53,7 @@ async def pronto(cliente, app_teste):
             "valor": "200.00",
             "descricao": "Servico com evento",
             "competencia": "2026-11",
+            "data_competencia": "2026-11-28",
         },
         headers=cabecalho,
     )

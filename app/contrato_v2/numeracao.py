@@ -38,6 +38,7 @@ from pydantic import Field
 from sqlalchemy import Integer, cast, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2.contingencia import sem_campos_de_contingencia
 from app.contrato_v2.pedido import PedidoV2In
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -80,14 +81,14 @@ CAMPOS_OPCIONAIS = ("numero", "finalidade_numero")
 
 
 def representacao_canonica(dados: dict[str, object]) -> dict[str, object]:
-    """O pedido como entra no hash: sem os campos de número quando não foram informados.
+    """O pedido como entra no hash: sem os campos de número e de contingência quando não foram informados.
 
     Referências gravadas antes desta versão têm o hash do pedido sem essas chaves; com elas em `None` a mesma
     repetição viraria `IDEMPOTENCIA_CONFLITO`. Informado, o número entra no hash e muda o pedido.
     """
     return {
         campo: valor
-        for campo, valor in dados.items()
+        for campo, valor in sem_campos_de_contingencia(dados).items()
         if not (campo in CAMPOS_OPCIONAIS and valor is None)
     }
 

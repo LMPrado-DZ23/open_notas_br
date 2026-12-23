@@ -30,6 +30,7 @@ CORPO = {
     "valor": "10.00",
     "descricao": "Servico de teste de idempotencia",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "municipio_ibge": "5200258",
 }
 CHAVE = "concorrente-0001-abcd"
