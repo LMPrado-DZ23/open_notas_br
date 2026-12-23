@@ -13,11 +13,17 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Iterator
 
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from app.contrato_v2.tipos import MENSAGEM_SO_INTEIRO, InteiroDeTexto, lendo_texto
+from app.contrato_v2.tipos import (
+    MENSAGEM_SO_INTEIRO,
+    InteiroDeTexto,
+    encerrar_leitura_de_texto,
+    lendo_texto,
+)
 
 Local = tuple[str | int, ...]
+_COMO_ANTES = TypeAdapter(int)
 
 
 async def tolerar_texto() -> AsyncIterator[None]:
@@ -38,13 +44,36 @@ def _marcados(valor: object, local: Local) -> Iterator[Local]:
 
 
 def exigir_inteiros(pedido: BaseModel) -> None:
-    """422 com o campo de cada `_cents` e `_ppm` que não veio como inteiro JSON. Chame sem pedido gravado na chave."""
+    """422 com o campo de cada `_cents` e `_ppm` que não veio como inteiro JSON. Chame sem pedido gravado na chave: dali em
+    diante a requisição só lê inteiro."""
     erros = [
         {"type": "int_type", "loc": local, "msg": MENSAGEM_SO_INTEIRO, "input": None}
         for local in _marcados(pedido, ("body",))
     ]
     if erros:
         raise RequestValidationError(erros)
+    encerrar_leitura_de_texto()
 
 
-__all__ = ["exigir_inteiros", "tolerar_texto"]
+def com_inteiros(valor: object) -> object:
+    """Cópia do corpo guardado cru com cada `_cents` e `_ppm` no inteiro que a leitura antiga dava, para comparar."""
+    if isinstance(valor, dict):
+        return {
+            nome: _como_antes(item)
+            if str(nome).endswith(("_cents", "_ppm"))
+            else com_inteiros(item)
+            for nome, item in valor.items()
+        }
+    if isinstance(valor, list):
+        return [com_inteiros(item) for item in valor]
+    return valor
+
+
+def _como_antes(valor: object) -> object:
+    try:
+        return _COMO_ANTES.validate_python(valor)
+    except ValidationError:
+        return valor
+
+
+__all__ = ["com_inteiros", "exigir_inteiros", "tolerar_texto"]

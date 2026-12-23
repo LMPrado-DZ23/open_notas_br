@@ -43,6 +43,11 @@ def lendo_texto(como: type[int] = int) -> Iterator[None]:
         _leitura.set(anterior)
 
 
+def encerrar_leitura_de_texto() -> None:
+    """Daqui até o fim do bloco de `lendo_texto`, só inteiro: o pedido já se mostrou novo."""
+    _leitura.set(None)
+
+
 def _so_inteiro(valor: Any, validar: ValidatorFunctionWrapHandler) -> Any:
     if type(valor) is int:
         return validar(valor)
@@ -82,5 +87,6 @@ __all__ = [
     "PpmMva",
     "Texto",
     "arredonda_par",
+    "encerrar_leitura_de_texto",
     "lendo_texto",
 ]

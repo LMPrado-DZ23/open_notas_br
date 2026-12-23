@@ -33,6 +33,7 @@ from app.api.v2 import documentos
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
+from app.contrato_v2.repeticao import com_inteiros, exigir_inteiros, tolerar_texto
 from app.contrato_v2.tipos import lendo_texto
 from app.contrato_v2.vendas import CORPO_DO_MODELO, MODELO_DA_ACAO, VendaIn, decidir
 from app.core import auditoria
@@ -320,6 +321,7 @@ async def _disparar(
 
 @router.post(
     "/vendas",
+    dependencies=[Depends(tolerar_texto)],
     response_model=VendaOut,
     status_code=201,
     summary="Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir",
@@ -349,7 +351,10 @@ async def registrar_venda(
     await travar(db, tenant.id, _trava(venda.referencia))
     existente = await _venda(db, tenant, venda.referencia)
     if existente is not None:
-        if existente.hash_pedido != hash_pedido:
+        # `mercadoria` é guardada como veio: `"10000"` e `10000` são a mesma venda, não outro corpo.
+        if existente.hash_pedido != hash_pedido and com_inteiros(existente.corpo) != com_inteiros(
+            dados
+        ):
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_CONFLITO,
                 hash_guardado=existente.hash_pedido,
@@ -358,6 +363,7 @@ async def registrar_venda(
         response.status_code = HTTP_200
         return await _saida(db, tenant, existente, ja_existia=True)
 
+    exigir_inteiros(venda)
     _validar_corpos(venda)
     _conferir_competencia(venda)
     registro = Venda(
