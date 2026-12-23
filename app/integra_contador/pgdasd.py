@@ -185,18 +185,23 @@ def numero_de_17(valor: Any) -> str | None:
     return valor if isinstance(valor, str) and re.fullmatch(r"[0-9]{17}", valor) else None
 
 
-def _numero_do_indice(campo: str, valor: Any) -> str:
-    numero = numero_de_17(valor)
+def _numeros(operacao: dict[str, Any], grupo: str, campo: str) -> set[str]:
+    """Número do objeto `grupo` da operação. Sem declaração (ou sem DAS) o exemplo oficial traz `null`, nunca `{}`."""
+    objeto = operacao.get(grupo)
+    if objeto is None:
+        return set()
+    numero = numero_de_17(objeto.get(campo)) if isinstance(objeto, dict) else None
     if numero is None:
-        # Pular o número faria o período parecer sem ele: a original sairia por cima de uma declaração que existe.
-        raise NumeroForaDoFormato(f"{campo} do índice fora de 17 dígitos")
-    return numero
+        # Pular o item faria o período parecer sem ele: a original sairia por cima de uma declaração que existe.
+        raise NumeroForaDoFormato(f"{grupo} do índice sem {campo} de 17 dígitos")
+    return {numero}
 
 
 def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
     """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`).
 
-    Número fora das 17 posições é `NumeroForaDoFormato`: o índice não serve de prova nem de linha de base.
+    Objeto presente sem número de 17 dígitos é `NumeroForaDoFormato`: o índice inteiro não serve de prova nem de linha
+    de base.
     """
     if not isinstance(dados, dict):
         return set(), set()
@@ -205,14 +210,8 @@ def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
     das: set[str] = set()
     for periodo in periodos:
         for operacao in periodo.get("operacoes") or []:
-            indice_declaracao = operacao.get("indiceDeclaracao") or {}
-            indice_das = operacao.get("indiceDas") or {}
-            if indice_declaracao.get("numeroDeclaracao"):
-                declaracoes.add(
-                    _numero_do_indice("numeroDeclaracao", indice_declaracao["numeroDeclaracao"])
-                )
-            if indice_das.get("numeroDas"):
-                das.add(_numero_do_indice("numeroDas", indice_das["numeroDas"]))
+            declaracoes |= _numeros(operacao, "indiceDeclaracao", "numeroDeclaracao")
+            das |= _numeros(operacao, "indiceDas", "numeroDas")
     return declaracoes, das
 
 

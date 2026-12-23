@@ -866,6 +866,21 @@ async def test_indice_com_numero_fora_das_17_posicoes_nao_conclui(
     assert _envios(simulador, servico) == 1
 
 
+@pytest.mark.parametrize("indice", [{"numeroDeclaracao": ""}, {"numeroDeclaracao": None}, {}])
+async def test_original_nao_sai_por_cima_de_declaracao_sem_numero_no_indice(
+    cliente, configuracao, monkeypatch, indice
+) -> None:
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    assert (await _declarar(cliente, tenant, "o-1")).status_code == 200
+    simulador = _simulador(tenant)
+    operacao = {"tipoOperacao": "Original", "indiceDeclaracao": indice, "indiceDas": None}
+    monkeypatch.setattr(simulador, "_operacoes", lambda *_: [operacao])
+    segunda = await _declarar(cliente, tenant, "o-2")
+    assert segunda.json()["codigo"] == "INTEGRA_CONTADOR_INACESSIVEL", segunda.text
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+
 async def test_das_com_numero_fora_das_17_posicoes_fica_indeterminado(
     cliente, configuracao, monkeypatch
 ) -> None:

@@ -277,7 +277,9 @@ apuração, com a sua qualificação.
   conferência recusam (`SIMPLES_ISS_EXCEDENTE_IPI_E_ISS`), como já faziam com o ISS no DAS. O art. 25, §1º, VII, soma o
   ISS do Anexo III ao Anexo II, e nenhuma fonte diz para onde vai o excedente dele. Antes o valor saía sem aviso.
 - **Números de 17 posições**: `numeroDeclaracao` e `numeroDas` (String 17) têm a mesma conferência na resposta e no
-  índice. Índice com número fora disso não serve de prova nem de linha de base: a operação continua como está.
+  índice. Sem declaração ou sem DAS, o exemplo oficial do índice traz `null`, nunca `{}`: objeto presente sem
+  número válido (vazio, nulo, ausente) invalida o índice inteiro, que não serve de prova nem de linha de base. Pular o
+  item faria o período parecer sem declaração, e a original sairia por cima dela.
 - **Resposta 200 sem prova de conclusão**: a operação indeterminada guarda a forma dos `dados` (dígito vira 9, letra vira
   A) e o sha256 do corpo. O conteúdo não fica, porque traz PDF com dado pessoal. A rota não o mostra como prova.
 - **Pedido repetido**: a entrega já registrada responde pela chave antes da conferência, e o campo novo ausente não

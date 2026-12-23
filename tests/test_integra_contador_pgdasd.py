@@ -8,6 +8,7 @@ centavos. A entrada do exemplo não é publicada: a receita de R$ 1.000,00 na 1�
 
 from __future__ import annotations
 
+import html
 import re
 from decimal import Decimal
 
@@ -180,7 +181,7 @@ def test_dados_da_entrega_seguem_o_leiaute() -> None:
                     "operacoes": [
                         {"indiceDeclaracao": {"numeroDeclaracao": "1" * 17}, "indiceDas": None},
                         {"indiceDeclaracao": None, "indiceDas": {"numeroDas": "9" * 17}},
-                        {"indiceDeclaracao": {"numeroDeclaracao": ""}, "indiceDas": {}},
+                        {"tipoOperacao": "Original"},
                     ]
                 }
             },
@@ -224,6 +225,38 @@ def test_indice_com_numero_fora_das_17_posicoes_e_erro(
     with pytest.raises(pgdasd.NumeroForaDoFormato) as erro:
         pgdasd.numeros_do_indice({"periodo": {"operacoes": [{grupo: {campo: numero}}]}})
     assert str(numero) not in str(erro.value)
+
+
+@pytest.mark.parametrize(
+    ("grupo", "campo"), [("indiceDeclaracao", "numeroDeclaracao"), ("indiceDas", "numeroDas")]
+)
+@pytest.mark.parametrize("caso", ["vazio", "nulo", "sem a chave", "objeto vazio", "lista", "texto"])
+def test_objeto_do_indice_presente_sem_numero_e_erro(grupo: str, campo: str, caso: str) -> None:
+    """Pular o item faria o período parecer sem declaração, e a original sairia por cima da que existe."""
+    objeto = {
+        "vazio": {campo: "", "dataHoraTransmissao": "20220331032512"},
+        "nulo": {campo: None},
+        "sem a chave": {"dataHoraTransmissao": "20220331032512"},
+        "objeto vazio": {},
+        "lista": [],
+        "texto": "",
+    }[caso]
+    outro = {"indiceDas": "indiceDeclaracao", "indiceDeclaracao": "indiceDas"}[grupo]
+    boa = {"indiceDeclaracao": {"numeroDeclaracao": "1" * 17}, "indiceDas": None}
+    operacoes = [boa, {grupo: objeto, outro: None}]
+    with pytest.raises(pgdasd.NumeroForaDoFormato):
+        pgdasd.numeros_do_indice({"periodo": {"operacoes": operacoes}})
+
+
+def test_exemplo_oficial_diz_que_nao_ha_com_null_e_nunca_com_objeto_vazio() -> None:
+    pagina = _paginas()[PAGINA.format("exemplos__retorno_consultar_declaracao_por_ac_pa")]
+    texto = html.unescape(re.sub(r"<[^>]+>", "", pagina.decode("utf-8")))
+    formatado = texto[texto.index('Json do campo "dados"') :]
+    for grupo, campo in (("indiceDeclaracao", "numeroDeclaracao"), ("indiceDas", "numeroDas")):
+        formas = re.findall(rf'"{grupo}": (null|\{{\s*"{campo}": "[0-9]{{17}}")', formatado)
+        assert "null" in formas
+        assert len(set(formas)) > 1
+        assert len(formas) == formatado.count(f'"{grupo}"')
 
 
 def test_exemplo_oficial_do_indice_passa_na_forma_exigida() -> None:
