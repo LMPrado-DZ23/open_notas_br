@@ -35,6 +35,7 @@ def upgrade() -> None:
         sa.Column("tipo", sa.String(length=30), nullable=False),
         sa.Column("idempotencia", sa.String(length=64), nullable=False),
         sa.Column("hash_pedido", sa.String(length=64), nullable=False),
+        sa.Column("detalhe", sa.Text(), nullable=False),
         sa.Column("estado", sa.String(length=30), nullable=False),
         sa.Column("evento_id", sa.Uuid(), nullable=False),
         sa.Column("rejeicao", postgresql.JSONB(astext_type=sa.Text()), nullable=True),

@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Depends, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -55,6 +55,7 @@ from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_tra
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
 from app.cte import evento_tomador as tomador
+from app.cte.evento_retorno import CSTAT_DUPLICADO
 from app.db.models.documento_recebido import (
     DocumentoRecebido,
     EventoRecebido,
@@ -80,7 +81,13 @@ _CORPOS: dict[str, tuple[type[BaseModel], Callable[[Any], tomador.Pedido]]] = {
         lambda dados: tomador.CancelamentoDesacordo(dados.protocolo_desacordo),
     ),
 }
-_CTE = next(doc for doc in transportes.DOCUMENTOS if doc.modelo is ModeloV2.CTE)
+#: Definição do evento na consulta, pelo modelo do documento recebido.
+_DOCUMENTOS: dict[ModeloV2, transportes._Doc] = {
+    doc.modelo: doc
+    for doc in transportes.DOCUMENTOS
+    if doc.modelo in (ModeloV2.CTE, ModeloV2.CTEOS)
+}
+_PERFIS = {ModeloV2.CTE: tomador.PERFIL_CTE, ModeloV2.CTEOS: tomador.PERFIL_CTEOS}
 #: O pedido não chegou a registrar nada: SOAP Fault, ou sequência ocupada por evento de outra origem.
 _NAO_REGISTRADO = frozenset({CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO})
 
@@ -91,7 +98,12 @@ class EventoRecebidoV2In(BaseModel):
     tipo: str = Field(
         min_length=1, max_length=30, description="`desacordo` ou `cancelamento_desacordo`"
     )
-    idempotencia: str = Field(min_length=8, max_length=64)
+    idempotencia: str = Field(
+        min_length=8,
+        max_length=64,
+        pattern=r"^[^/]+$",
+        description="sem barra: ela vai no caminho de `.../eventos/{idempotencia}/reconsultar`",
+    )
     dados: dict[str, Any] = Field(
         default_factory=dict,
         description=(
@@ -108,7 +120,13 @@ class EventoRecebidoV2Out(BaseModel):
     ja_existia: bool = False
     sequencia: int | None = None
     prova_evento: ProvaEventoRecebidoOut
-    rejeicao: dict[str, Any] | None = None
+    rejeicao: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "a recusa do autorizador; com `situacao_incerta`, a da última tentativa, que não diz se uma anterior sem "
+            "resposta foi registrada"
+        ),
+    )
 
 
 class EventoDoRecebidoOut(BaseModel):
@@ -117,7 +135,7 @@ class EventoDoRecebidoOut(BaseModel):
     tipo: str
     tipo_evento: str = Field(description="`tpEvento` do leiaute")
     sequencia: int
-    estado: Literal["registrado", "rejeitado", "situacao_incerta"]
+    estado: Literal["registrado", "rejeitado", "situacao_incerta", "nao_registrado"]
     prova_evento: ProvaEventoRecebidoOut
 
 
@@ -185,6 +203,23 @@ async def _saida(
     )
 
 
+def _decidir(item: PedidoEventoRecebido, evento: EventoRecebido) -> None:
+    """O estado do pedido pelo que está gravado do evento, sob a trava dele. Sem veredito, continua como estava."""
+    if not evento.xml_evento or _detalhe(evento.xml_evento) != item.detalhe:
+        # Só a linha recusada sem dúvida anterior dá lugar a outro conteúdo: este pedido não foi registrado.
+        item.estado = "nao_registrado"
+    elif evento.proc_evento is not None:
+        item.estado = "registrado"
+        item.rejeicao = None
+    elif evento.cstat is not None and evento.cstat not in CSTAT_DUPLICADO:
+        item.estado = "rejeitado"
+        item.rejeicao = {"cStat": evento.cstat, "xMotivo": evento.motivo}
+
+
+def _detalhe(xml_evento: str) -> str:
+    return evento_cte.detalhe_canonico(xml_evento).decode("utf-8")
+
+
 @router.post(
     "/{chave}/eventos",
     response_model=EventoRecebidoV2Out,
@@ -241,6 +276,7 @@ async def pedir_evento(
         nonlocal enviado
         enviado = True
         item.evento_id = evento.id
+        item.detalhe = _detalhe(evento.xml_evento or "")
         item.estado = "situacao_incerta"
         item.rejeicao = None
         # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
@@ -250,7 +286,7 @@ async def pedir_evento(
     try:
         resultado = await tomador.registrar(
             db,
-            perfil=tomador.PERFIL_CTEOS if slug is ModeloV2.CTEOS else tomador.PERFIL_CTE,
+            perfil=_PERFIS[slug],
             tenant=tenant,
             transporte=transporte,
             chave=chave,
@@ -296,11 +332,9 @@ async def pedir_evento(
     else:
         # O mesmo evento já estava registrado (pela v1 ou por outra `idempotencia`): nada foi enviado agora.
         ligar(evento)
-    if evento.proc_evento is not None:
-        item.estado = "registrado"
-    elif not resultado.aceito:
-        item.estado = "rejeitado"
-        item.rejeicao = {"cStat": evento.cstat, "xMotivo": evento.motivo}
+    if not resultado.aceito:
+        item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+    _decidir(item, evento)
     await db.commit()
     return await _saida(db, item, ja_existia=False)
 
@@ -329,7 +363,10 @@ async def reconsultar_evento(
     if item.estado != "situacao_incerta":
         return await _saida(db, item, ja_existia=True)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_fiscal(linha.ambiente))
-    documento: Literal["cte", "cteos"] = "cteos" if _slug(linha) is ModeloV2.CTEOS else "cte"
+    slug = _slug(linha)
+    doc = _DOCUMENTOS[slug]
+    documento = doc.consulta
+    tipo_evento = _definicao(linha, item.tipo).codigo or ""
     tp_amb, tenant_id = linha.ambiente, tenant.id
     alvo = await transportes_consulta.destino(
         db, documento=documento, chave=chave, uf=sigla_de(chave[:2]), ambiente=tp_amb
@@ -344,6 +381,8 @@ async def reconsultar_evento(
             detalhe=f"consulta com resposta inválida ({exc}); nada foi gravado",
         ) from exc
 
+    # A mesma trava de quem envia o evento: a prova não disputa a linha com o desfecho de outra tentativa.
+    await travar(db, tenant_id, tomador.trava_do_evento(_PERFIS[slug], chave, tipo_evento))
     await db.refresh(item, with_for_update=True)
     evento = await db.get(
         EventoRecebido, item.evento_id, populate_existing=True, with_for_update=True
@@ -353,22 +392,22 @@ async def reconsultar_evento(
         # Outra requisição decidiu enquanto esta esperava a resposta.
         await db.commit()
         return await _saida(db, item, ja_existia=True)
+    _decidir(item, evento)
     # As duas tabelas têm as mesmas colunas de registro (`app.cte.evento_registro.EventoGravado`).
     gravado = cast(NfeEvento, evento)
-    if evento.proc_evento is None:
-        prova = transportes._prova_na_consulta(_CTE, elemento, gravado, chave=chave, tp_amb=tp_amb)
+    if item.estado == "situacao_incerta":
+        prova = transportes._prova_na_consulta(doc, elemento, gravado, chave=chave, tp_amb=tp_amb)
         if prova is not None:
             _gravar_prova(evento, prova)
-    if evento.proc_evento is not None:
-        item.estado = "registrado"
-    elif (
-        evento.cstat is None
-        and situacao.protocolo_xml is not None
-        and not transportes._pode_listar(_CTE, elemento, gravado)
-        and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
-    ):
-        # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
-        item.estado = "nao_registrado"
+            _decidir(item, evento)
+        elif (
+            evento.cstat is None
+            and situacao.protocolo_xml is not None
+            and not transportes._pode_listar(doc, elemento, gravado)
+            and await _sem_envio_recente(db, evento)
+        ):
+            # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
+            item.estado = "nao_registrado"
     await auditoria.registrar(
         db,
         acao="v2.recebidos.evento.reconsultar",
@@ -387,6 +426,22 @@ async def reconsultar_evento(
     )
     await db.commit()
     return await _saida(db, item, ja_existia=False)
+
+
+async def _sem_envio_recente(db: AsyncSession, evento: EventoRecebido) -> bool:
+    """Nenhuma tentativa deste evento, de qualquer pedido, pode ainda estar a caminho do autorizador."""
+    agora = datetime.now(UTC)
+    if evento.reservado_ate is not None and evento.reservado_ate > agora:
+        return False
+    recentes = await db.scalar(
+        select(func.count())
+        .select_from(PedidoEventoRecebido)
+        .where(
+            PedidoEventoRecebido.evento_id == evento.id,
+            PedidoEventoRecebido.created_at > agora - EVENTO_ATIVO_MAXIMO,
+        )
+    )
+    return not recentes
 
 
 def _gravar_prova(evento: EventoRecebido, prova: etree._Element) -> None:
@@ -424,24 +479,41 @@ async def _registros(
     )
 
 
+async def _ausentes(db: AsyncSession, linha: DocumentoRecebido) -> set[uuid.UUID]:
+    """Eventos que a reconsulta deu por não registrados e que nenhum outro pedido mantém em dúvida."""
+    pedidos = (
+        await db.execute(
+            select(PedidoEventoRecebido.evento_id, PedidoEventoRecebido.estado).where(
+                PedidoEventoRecebido.documento_recebido_id == linha.id
+            )
+        )
+    ).all()
+    incertos = {evento_id for evento_id, estado in pedidos if estado == "situacao_incerta"}
+    return {evento_id for evento_id, estado in pedidos if estado == "nao_registrado"} - incertos
+
+
 def _item(
-    linha: DocumentoRecebido, registro: NfeManifestacao | EventoRecebido
+    linha: DocumentoRecebido,
+    registro: NfeManifestacao | EventoRecebido,
+    ausentes: set[uuid.UUID],
 ) -> EventoDoRecebidoOut:
     tipo = next(
         item.tipo
         for item in EVENTOS_DO_RECEBIDO[_slug(linha)]
         if item.codigo == registro.tipo_evento
     )
-    estado: Literal["registrado", "rejeitado", "situacao_incerta"]
+    estado: Literal["registrado", "rejeitado", "situacao_incerta", "nao_registrado"]
     if isinstance(registro, NfeManifestacao):
-        # Só o aceite e a duplicidade são gravados (`manifestacao_servico`): a recusa não deixa linha.
+        # A recusa não deixa linha: o que não é registro é tentativa sem resposta ou 573 (`manifestacao_servico`).
         prova = prova_do_evento(registro.proc_evento, manifestacao=registro)
         estado = "registrado" if registro.cstat in CSTAT_MANIFESTADA else "situacao_incerta"
     else:
         prova = prova_do_evento(registro.proc_evento)
         if registro.proc_evento is not None:
             estado = "registrado"
-        elif registro.cstat is None or registro.cstat == "631":
+        elif registro.cstat is None:
+            estado = "nao_registrado" if registro.id in ausentes else "situacao_incerta"
+        elif registro.cstat in CSTAT_DUPLICADO:
             estado = "situacao_incerta"
         else:
             estado = "rejeitado"
@@ -467,7 +539,8 @@ async def listar_eventos(
     interessado: InteressadoDaChave = None,
 ) -> list[EventoDoRecebidoOut]:
     linha = await _linha(db, tenant, chave, ambiente=ambiente, interessado=interessado)
-    return [_item(linha, registro) for registro in await _registros(db, linha)]
+    ausentes = await _ausentes(db, linha)
+    return [_item(linha, registro, ausentes) for registro in await _registros(db, linha)]
 
 
 @router.get(

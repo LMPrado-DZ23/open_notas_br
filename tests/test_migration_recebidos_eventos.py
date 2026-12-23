@@ -120,8 +120,8 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
                 ("update nfe_manifestacoes set proc_evento = '<p/>'", ()),
                 (
                     "insert into pedidos_evento_recebido (id, tenant_id, documento_recebido_id, tipo, idempotencia, "
-                    "hash_pedido, estado, evento_id) "
-                    "values ($1, $2, $3, 'desacordo', 'pedido-0082', 'h', 'registrado', $1)",
+                    "hash_pedido, detalhe, estado, evento_id) "
+                    "values ($1, $2, $3, 'desacordo', 'pedido-0082', 'h', '<d/>', 'registrado', $1)",
                     (EVENTO, TENANT, DOCUMENTO),
                 ),
             )
@@ -133,7 +133,10 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
         assert not _tem_tabela()
         _recusa(ANTERIOR)
         assert _tem_coluna()
-        _rodar(_executar(("update nfe_manifestacoes set proc_evento = null", ())))
+        # Tentativa sem desfecho também prende a descida: pode já estar registrada no autorizador.
+        _rodar(_executar(("update nfe_manifestacoes set proc_evento = null, cstat = null", ())))
+        _recusa(ANTERIOR)
+        _rodar(_executar(("update nfe_manifestacoes set cstat = '135'", ())))
         assert _alembic("downgrade", ANTERIOR).returncode == 0
         assert not _tem_coluna()
         assert _manifestacao() == antes

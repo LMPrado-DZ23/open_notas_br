@@ -333,6 +333,24 @@ class TestDesacordo:
         repetido = await desacordo(cliente, tenant_pronto["cabecalho"])
         assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
 
+    async def test_recusa_da_repeticao_nao_resolve_a_tentativa_sem_resposta(
+        self, cliente, tenant_pronto, tenant, sessao_db, capturar
+    ) -> None:
+        estado, enviados = capturar
+        await receber(sessao_db, tenant)
+        estado["resposta"] = ErroTransporte("sem resposta")
+        assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 504
+        estado["resposta"] = ret("cte", cstat="108")
+        recusada = await desacordo(cliente, tenant_pronto["cabecalho"])
+        assert (recusada.json()["cstat"], recusada.json()["aceito"]) == ("108", False)
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.sequencia, pendente.cstat, pendente.reservado_ate) == (1, None, None)
+        estado["resposta"] = ret("cte", cstat="631")
+        for _ in range(2):
+            existe = await desacordo(cliente, tenant_pronto["cabecalho"])
+            assert (existe.json()["sequencia"], existe.json()["comprovado"]) == (1, False)
+        assert len(enviados) == 3, "depois do 631 da própria tentativa nada mais sai"
+
     async def test_631_sem_pendente_nossa_e_409(
         self, cliente, tenant_pronto, tenant, sessao_db, capturar
     ) -> None:

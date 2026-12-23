@@ -185,6 +185,8 @@ class PedidoEventoRecebido(Base, MixinId):
     tipo: Mapped[str] = mapped_column(String(30), nullable=False)
     idempotencia: Mapped[str] = mapped_column(String(64), nullable=False)
     hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)
+    #: `detEvento` canônico do pedido: só o evento com este conteúdo o prova.
+    detalhe: Mapped[str] = mapped_column(Text, nullable=False)
     estado: Mapped[str] = mapped_column(String(30), nullable=False)
     evento_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("eventos_recebido.id", ondelete="CASCADE"), nullable=False
