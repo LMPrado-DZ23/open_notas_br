@@ -328,16 +328,13 @@ class TestTotais:
         totais = _conferir(documento)
         assert totais.ibscbs is not None and totais.ibscbs.vIBS == 10 and totais.vTotDFe == 10000
 
-    def test_ibscbstot_informado_sem_grupo_nos_itens_diverge(self) -> None:
-        documento = c.documento()
-        documento["total"]["IBSCBSTot"] = _ibscbs_tot()
-        codigo, detalhes = _recusa(documento)
-        assert codigo == "TOTAL_DIVERGENTE"
-        assert detalhes[0] == {
-            "tag": "total.IBSCBSTot.vBCIBSCBS_cents",
-            "esperado": 0,
-            "recebido": 10000,
-        }
+    def test_ibscbstot_informado_sem_grupo_nos_itens_e_recusado(self) -> None:
+        """NT 2025.001 §8, regra 001: também zerado, nunca some do XML em silêncio."""
+        for total in (_ibscbs_tot(), _ibscbs_tot(vBC=0, vIBSUF=0, vIBS=0, vCBS=0)):
+            documento = c.documento()
+            documento["total"]["IBSCBSTot"] = total
+            (regra,) = _regras(documento)
+            assert "regra 001 (rejeição 348" in regra
 
     def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027(self) -> None:
         documento = c.documento()

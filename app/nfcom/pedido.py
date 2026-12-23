@@ -65,6 +65,7 @@ CFOP_NFCOM = frozenset(
 #: Tolerância da regra G86 (rejeição 435): R$ 0,05 para mais ou para menos.
 TOLERANCIA_G86 = 5
 ANEXO = "MOC NFCom 1.00a, Anexo I"
+CRT_REGIME_NORMAL = "3"
 NT_RTC = "NT NFCom 2025.001 RTC v1.14a"
 NT_VL = "NT NFCom 2026.004 v1.02"
 NT_DEV = "NT NFCom 2026.002 v1.01a"
@@ -78,6 +79,7 @@ ROTULOS_IBSCBS = Rotulos(
         "classificacao_cst": f"{NT_RTC}, regra 004 (rejeição 313, p. 9)",
         "classificacao_modelo": f"{NT_RTC}, regra 004-a (rejeição 388, p. 9)",
         "cst_veda_gibscbs": f"{NT_RTC}, regra 005 (rejeição 314, p. 9)",
+        "cst_exige_gibscbs": f"{NT_RTC}, regra 006 (rejeição 315, p. 9)",
         "aliquota.UF": f"{NT_VL} §3 (rejeição 316, pp. 6-7)",
         "aliquota.Mun": f"{NT_VL} §3 (rejeição 321, p. 7)",
         "aliquota.CBS": f"{NT_VL} §3 (rejeição 326, pp. 7-8)",
@@ -864,8 +866,11 @@ def _conferir_cclass(erros: ibscbs.Coletor, n: int, det: DetNFComIn, ide: IdeNFC
         )
 
 
-def _conferir_ibscbs(erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: Contexto) -> None:
-    """Todas as regras do `IBSCBS` do item pelo módulo comum, com os rótulos das NT da NFCom."""
+def _conferir_ibscbs(
+    erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: Contexto, crt: str
+) -> None:
+    """Todas as regras do `IBSCBS` do item pelo módulo comum, com os rótulos das NT da NFCom. A regra 006 (`gIBSCBS`
+    exigido pelo CST) dispensa o Simples Nacional (CRT 1 e 2)."""
     grupo = det.imposto.IBSCBS
     if grupo is None:
         return
@@ -877,6 +882,7 @@ def _conferir_ibscbs(erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: C
         contexto=contexto,
         rotulos=ROTULOS_IBSCBS,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        exige_gibscbs=crt == CRT_REGIME_NORMAL,
     )
 
 
@@ -891,12 +897,14 @@ def _icms(det: DetNFComIn, campo: str) -> int | None:
 
 def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G106 a G137)."""
-    #: (sinal do cClass, IBSCBS) dos itens com valor de IBS/CBS ou estorno; o que só classifica não pede o total.
+    #: (sinal do cClass, IBSCBS) dos itens com valor de IBS/CBS ou estorno. O que só classifica não pede o total, mas o
+    #: total informado com ele vai ao XML (NT 2025.001 §8, regra 001: basta uma ocorrência nos itens).
+    informado = documento.total.IBSCBSTot is not None
     com_valor = [
         (sinal(det), grupo)
         for det in documento.det
         if (grupo := det.imposto.IBSCBS) is not None
-        and (grupo.gIBSCBS is not None or grupo.gEstornoCred is not None)
+        and (informado or grupo.gIBSCBS is not None or grupo.gEstornoCred is not None)
     ]
     tributos = ibscbs.somar(com_valor) if com_valor else None
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
@@ -977,8 +985,14 @@ def _conferir_totais(erros: ibscbs.Coletor, informado: TotalNFComIn, totais: Tot
     # `vTotDFe` é fórmula do vNF (NT 2026.004 §4), não soma de itens: confere só quando informado.
     if informado.vTotDFe_cents is not None:
         pares.append(("vTotDFe_cents", informado.vTotDFe_cents, totais.vTotDFe))
-    if totais.ibscbs is not None or informado.IBSCBSTot is not None:
-        pares += _pares_ibscbs(informado.IBSCBSTot, totais.ibscbs or ibscbs.TotaisIbsCbs())
+    if totais.ibscbs is not None:
+        pares += _pares_ibscbs(informado.IBSCBSTot, totais.ibscbs)
+    elif informado.IBSCBSTot is not None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="total.IBSCBSTot",
+            regra=f"{NT_RTC} §8, regra 001 (rejeição 348, p. 18): nenhum item tem IBSCBS",
+        )
     for tag, recebido, esperado in pares:
         # Total opcional não informado só passa se a soma for zero: ausência não vira zero (ONB-013).
         if recebido is None and esperado == 0:
@@ -1047,7 +1061,7 @@ def conferir(
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det)
         _conferir_cclass(erros, n, det, documento.ide)
-        _conferir_ibscbs(erros, n, det, contexto)
+        _conferir_ibscbs(erros, n, det, contexto, emitente.CRT)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

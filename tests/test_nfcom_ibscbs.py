@@ -233,9 +233,10 @@ def test_onb_190_grupo_exigido_ou_vedado_pela_tabela_cita_a_rejeicao(
 @pytest.mark.parametrize(
     ("caminho", "valor", "rejeicao"),
     [
-        ("gIBSUF.gRed.pAliqEfet_ppm", 402, 390),
-        ("gIBSMun.gRed.pAliqEfet_ppm", 2, 392),
-        ("gCBS.gRed.pAliqEfet_ppm", 3602, 394),
+        ("gIBSUF.gRed.pAliqEfet_ppm", 401, 390),
+        ("gIBSUF.gRed.pAliqEfet_ppm", 399, 390),
+        ("gIBSMun.gRed.pAliqEfet_ppm", 1, 392),
+        ("gCBS.gRed.pAliqEfet_ppm", 3601, 394),
         ("gIBSUF.gDevTrib.vDevTrib_cents", 19, 1041),
         ("gCBS.gDevTrib.vDevTrib_cents", 89, 1045),
         ("gIBSUF.vIBSUF_cents", 21, 318),
@@ -301,7 +302,7 @@ def test_onb_190_total_da_devolucao_ausente_ou_errado_diverge() -> None:
 
 
 def test_onb_190_item_de_deducao_subtrai_a_devolucao() -> None:
-    """MOC §7.7: o cClass de dedução inverte o sinal de todas as parcelas do item."""
+    """Anexo I, "Observação geral do grupo totais" (depois da G138): cada campo do total soma ou deduz pelo cClass."""
     ibscbs, _ = _com_devolucao()
     documento = c.documento()
     deducao = c.item()
@@ -313,6 +314,31 @@ def test_onb_190_item_de_deducao_subtrai_a_devolucao() -> None:
 
     totais = calcular_totais(DocumentoNFComIn.model_validate(documento), ano_emissao=2026).ibscbs
     assert (totais.uf, totais.cbs, totais.vIBS, totais.vCBS) == ((0, 0), (0, 0), 0, 0)
+
+
+@pytest.mark.parametrize("cst", ["000", "200"])
+def test_onb_190_regra_006_gibscbs_exigido_pelo_cst_no_regime_normal(cst) -> None:
+    codigo_trib = {"000": "000001", "200": "200043"}[cst]
+    documento = _documento({"CST": cst, "cClassTrib": codigo_trib}, None)
+    codigo, detalhes = _recusa(documento, emitente=c.emitente(CRT="3"))
+    assert codigo == "REGRA_LEIAUTE"
+    assert ["regra 006 (rejeição 315," in d["regra"] for d in detalhes] == [True]
+    # Exceção da regra: Simples Nacional (CRT 1 e 2). E o CST que veda o grupo não o exige.
+    for crt in ("1", "2"):
+        assert _conferir(documento, emitente=c.emitente(CRT=crt)).ibscbs is None
+    assert _conferir(_documento({"CST": "410", "cClassTrib": "410001"}, None)).ibscbs is None
+
+
+async def test_onb_190_total_zerado_com_item_que_so_classifica_vai_ao_xml(cliente, tenant) -> None:
+    zerado = {**_total(0, 0), "vBCIBSCBS_cents": 0}
+    classifica = {"CST": "410", "cClassTrib": "410001"}
+
+    raiz = await _xml(cliente, tenant, _documento(classifica, zerado))
+
+    assert _texto(raiz, "IBSCBSTot/vBCIBSCBS") == "0.00"
+    assert _texto(raiz, "IBSCBSTot/gCBS/vCBS") == "0.00"
+    codigo, detalhes = _recusa(_documento(classifica, {**zerado, "vBCIBSCBS_cents": 1}))
+    assert codigo == "TOTAL_DIVERGENTE" and len(detalhes) == 1
 
 
 async def test_onb_190_pedido_gravado_antes_dos_grupos_repete_igual(cliente, tenant) -> None:
