@@ -24,6 +24,7 @@ Todas as respostas do autorizador são sintéticas, validadas no XSD oficial (`t
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 
 import pytest
 from app.api.v2 import recebidos as rota
@@ -31,6 +32,7 @@ from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
 from app.db.models.ops import WebhookDelivery
 from app.webhooks import service as webhooks
 from lxml import etree
+from pypdf import PdfReader
 from sqlalchemy import select, update
 
 from tests.nfe_comum import tenant_com_escopo
@@ -42,6 +44,7 @@ from tests.recebidos_cte_comum import (
     chave,
     cte_proc,
     cteos_proc,
+    ctesimp_proc,
     proc_evento,
     ret_dist,
 )
@@ -77,6 +80,7 @@ class _AutorizadorFalso:
 @pytest.fixture
 def an(app_teste):
     autorizador = _AutorizadorFalso()
+    autorizador.app = app_teste  # type: ignore[attr-defined]
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
     yield autorizador
@@ -213,6 +217,40 @@ class TestCaminhoInteiro:
         assert em_espera.status_code == 429, em_espera.text
         assert em_espera.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert len(an.pedidos) == chamadas, "a recusa é local: o transporte não foi chamado"
+
+
+async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    """O `cteSimpProc` (modelo 57) entra como os outros: valor de `total/vTPrest`, XML byte a byte e o DACTE dele."""
+    cab = tenant_pronto["cabecalho"]
+    chave_simp, xml = ctesimp_proc()
+    an.respostas.append(ret_dist("138", ult=1, maximo=1, docs=((1, xml),)))
+    sincronizada = await _sincronizar(cliente, cab)
+    assert sincronizada.status_code == 200, sincronizada.text
+    assert (sincronizada.json()["nsus_recusados"], sincronizada.json()["lacunas"]) == ([], [])
+
+    lista = (await cliente.get("/v2/recebidos", params={"modelo": "cte"}, headers=cab)).json()
+    assert lista["completo"] is True
+    [item] = lista["itens"]
+    assert (item["chave"], item["valor_cents"], item["emitente"]) == (
+        chave_simp,
+        10000,
+        {"documento": CNPJ_EMITENTE, "nome": "TRANSPORTADORA SIMP FICTICIA"},
+    )
+    assert (await cliente.get(f"/v2/recebidos/{chave_simp}/xml", headers=cab)).content == xml
+    pdf = await cliente.get(f"/v2/recebidos/{chave_simp}/pdf", headers=cab)
+    assert pdf.status_code == 200, pdf.text
+    texto = " ".join(pagina.extract_text() for pagina in PdfReader(BytesIO(pdf.content)).pages)
+    assert "5-Simplificado" in texto
+
+    # O cancelamento dele chega pelo mesmo `procEventoCTe` do CT-e.
+    an.respostas.append(ret_dist("138", ult=2, maximo=2, docs=((2, proc_evento(chave_simp)),)))
+    rota_relogio = AGORA + timedelta(hours=1)
+    an.app.dependency_overrides[rota.agora] = lambda: rota_relogio
+    assert (await _sincronizar(cliente, cab)).status_code == 200
+    detalhe = (await cliente.get(f"/v2/recebidos/{chave_simp}", headers=cab)).json()
+    assert detalhe["situacao"] == "cancelada"
 
 
 class TestEspera:
