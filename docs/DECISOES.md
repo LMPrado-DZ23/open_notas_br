@@ -2067,7 +2067,9 @@ adulteração, mesmo com a ordem errada.
   é lido como antes só para achar a chave: com pedido gravado e a mesma impressão, volta o documento gravado; sem pedido
   gravado, 422 com cada campo, antes de número, certificado e rede. Recusar logo na validação levaria quem repete a trocar a
   chave e emitir em dobro. Rota sem chave de idempotência recusa direto.
-- **Venda já registrada** (`/v2/vendas`) com texto no corpo continua a emitir o que foi registrado; a venda nova é recusada.
+- **Venda** (`/v2/vendas`): vale para `valor_total_cents` e para o corpo da mercadoria. A já registrada com texto continua a emitir
+  o que foi registrado; a nova é recusada. O corpo da venda é guardado cru, e a impressão dele muda entre `"10000"` e `10000`:
+  na divergência, os dois corpos são comparados com os valores em inteiro, e a mesma venda devolve a gravada nos dois sentidos.
 - **Evento do BP-e** (excesso de bagagem, `IBSCBS`): o texto só vale para repetir o evento já gravado.
 
 **Papéis do tenant na DC-e (ONB-181).** O Anexo III v1.10 (§§1.2 a 1.4) diz que "no primeiro momento, não há nenhuma
@@ -2087,6 +2089,12 @@ da NT NFCom 2025.001 RTC v1.14a e as da NT 2026.002 v1.01a, §7. Efeitos:
   que o autorizador rejeitaria;
 - 410026 exige `gEstornoCred` (304) e doação; 410003 exige `indDoacao` (1057); CST que veda o `gIBSCBS` recusa o grupo (314);
 - nenhum cClassTrib da NFCom tem CST com diferimento: hoje o `gDif` é sempre recusado (368, 382, 385), pela tabela;
+- regra 006 (315): CST que exige o `gIBSCBS` sem ele é recusado com CRT 3; o pedido da NFCom traz o CRT;
+- alíquota efetiva (390, 392, 394): a norma diz "deve ser o resultado de", sem tolerância. A conta que cabe nas quatro casas tem de
+  ser exata; a que não cabe é aceita arredondada para cima ou para baixo. Vale também para NFAg e NFGás, que têm a mesma regra;
+- `IBSCBSTot` informado com item que só classifica (410, 820) vai ao XML, mesmo zerado; sem nenhum item com `IBSCBS` é recusado
+  (348). **Pendência:** a regra 002 do §8 (349) exige o total quando há "ocorrência de IBS/CBS nos itens", e a NT não diz se o item
+  que só classifica conta. Sem o total, o motor aceita como antes; confirmar em homologação;
 - `gTribCompraGov` e `gALCZFMCBS` são recusados (399, 1021), porque o pedido não tem `gCompraGov` nem `ISUFEmit`.
 
 **DV do CNPJ do destinatário** na NFCom (G22), NFAg (G22) e NFGás (G21), rejeição 422, com letras ou não. O CPF do destinatário
