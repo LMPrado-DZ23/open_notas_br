@@ -648,6 +648,34 @@ async def test_resposta_perdida_consulta_e_nunca_declara_de_novo(
     assert _envios(simulador, "CONSDECREC15") == 1
 
 
+@pytest.mark.parametrize("estranho", [None, "", "1234567890123456", "123456789012345678", "x" * 17])
+async def test_id_declaracao_fora_das_17_posicoes_nao_conclui_e_a_consulta_decide(
+    cliente, configuracao, monkeypatch, estranho
+) -> None:
+    """A coluna guarda o número que a consulta aceita (`numeroDeclaracao`, String 17). Outro valor em `idDeclaracao`
+    deixa a operação indeterminada, sem reenvio, e o índice do período traz o número certo."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    transmitir = simulador._transmitir
+
+    def trocado(contribuinte: str, dados: dict[str, Any]) -> tuple[Any, Any]:
+        mensagens, saida = transmitir(contribuinte, dados)
+        return mensagens, {**saida, "idDeclaracao": estranho}
+
+    monkeypatch.setattr(simulador, "_transmitir", trocado)
+    resposta = await _declarar(cliente, tenant, "id-1")
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["codigo"] == "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+    conferida = await cliente.post(
+        f"/v1/integra-contador/operacoes/{resposta.json()['operacao_id']}/reconciliar",
+        headers=_cab(tenant),
+    )
+    assert conferida.json()["situacao"] == "concluida"
+    assert conferida.json()["numero_declaracao"] == f"{CONTRIBUINTE[:8]}{PA}001"
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+
 async def test_consulta_sem_numero_novo_nao_libera_o_reenvio_sozinha(cliente, configuracao) -> None:
     """Ausência no índice não prova que a Receita não recebeu (F-IC-TIMEOUT: persistência tardia).
 

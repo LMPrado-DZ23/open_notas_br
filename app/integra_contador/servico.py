@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -566,7 +567,14 @@ async def _prova_das_pgdasd(chamada: Chamada, numero: str) -> Resposta:
 
 
 def _id_declaracao(dados: Any) -> str | None:
-    return str(dados["idDeclaracao"]) if isinstance(dados, dict) else None
+    """`idDeclaracao` do TRANSDECLARACAO11 só na forma do `numeroDeclaracao` que a consulta aceita: 17 dígitos.
+
+    A tabela de saída da entrega diz só "String"; o tamanho vem do exemplo dela (`00000000202104001`) e das páginas de
+    consulta, que dão `numeroDeclaracao` como String (17). Fora disso não há número: a operação fica indeterminada, e
+    o índice do período decide.
+    """
+    numero = dados.get("idDeclaracao") if isinstance(dados, dict) else None
+    return numero if isinstance(numero, str) and re.fullmatch(r"[0-9]{17}", numero) else None
 
 
 DECLARACAO_PGDASD: Final = Reconciliacao.de_periodo(
