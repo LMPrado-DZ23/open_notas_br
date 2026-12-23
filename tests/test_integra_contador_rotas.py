@@ -764,7 +764,7 @@ async def test_resposta_perdida_consulta_e_nunca_declara_de_novo(
         ("1234567890123456", "9" * 16),
         ("123456789012345678", "9" * 18),
         ("x" * 17, "A" * 17),
-        ("52998224725-é ٣" + "7" * 40, "99999999999-A 9" + "9" * 25),
+        ("52998224725-é ٣" + "7" * 40, "99999999999-A A" + "9" * 25),
     ],
 )
 async def test_id_declaracao_fora_das_17_posicoes_nao_conclui_e_a_consulta_decide(

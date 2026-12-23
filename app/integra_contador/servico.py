@@ -745,7 +745,8 @@ def _concluir(
 
 
 def _forma(valor: Any) -> Any:
-    """A estrutura do que veio, sem o conteúdo: dígito vira 9 e letra vira A, em até 40 posições."""
+    """A estrutura do que veio, sem o conteúdo: dígito vira 9 e letra (ou dígito de outro alfabeto) vira A, em até
+    40 posições."""
     if isinstance(valor, dict):
         return {chave: _forma(item) for chave, item in valor.items()}
     if isinstance(valor, list):
@@ -753,7 +754,7 @@ def _forma(valor: Any) -> Any:
     if valor is None or isinstance(valor, bool):
         return valor
     texto = str(valor)
-    mascara = "".join("9" if c.isdigit() else "A" if c.isalpha() else c for c in texto[:40])
+    mascara = "".join("9" if c in "0123456789" else "A" if c.isalnum() else c for c in texto[:40])
     return f"{type(valor).__name__}({len(texto)}): {mascara}"
 
 
