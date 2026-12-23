@@ -965,6 +965,49 @@ async def test_evento_barrado_pela_producao_ou_pelo_circuito_nao_deixa_rastro(
     assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
 
 
+async def test_onb_040_repeticao_do_nao_registrado_guarda_o_pedido_e_confere_o_estado(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """Circuito aberto devolve o pedido ao que era; cancelada por outro pedido, a repetição não transmite."""
+    from app.api.v1 import emissoes
+
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.processa, sefin.erro_do_evento = False, _ambiguo()
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await _envelhecer()
+    rota = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, rota, "post")).json()["estado"] == "nao_registrado"
+    sefin.processa, sefin.erro_do_evento = True, None
+    antes = await linha(EventoV2)
+
+    async def aberto(*_a: Any, **_k: Any) -> None:
+        raise CircuitoAberto(30)
+
+    with monkeypatch.context() as troca:
+        troca.setattr(emissoes, "executar_com_circuito", aberto)
+        barrado = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert barrado.status_code == 504 and "nada foi enviado" in barrado.text
+    depois = await linha(EventoV2)
+    assert (depois.id, depois.estado, depois.created_at) == (
+        antes.id,
+        "nao_registrado",
+        antes.created_at,
+    )
+
+    outro = await cliente.post(
+        f"{BASE}/{ref}/eventos",
+        json={"tipo": "cancelamento", "idempotencia": "evento-0002", "dados": CANCELAR},
+        headers=cabecalho(pronto),
+    )
+    assert outro.json()["estado"] == "registrado", outro.text
+    enviados = sefin.chamadas["evento"]
+    repetido = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert repetido.status_code == 409, repetido.text
+    assert repetido.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert sefin.chamadas["evento"] == enviados
+
+
 async def test_evento_decidido_enquanto_a_reconsulta_esperava(
     cliente, pronto, sefin, monkeypatch
 ) -> None:

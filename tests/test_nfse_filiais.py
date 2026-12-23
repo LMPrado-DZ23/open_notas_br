@@ -9,7 +9,7 @@ import uuid
 from typing import Any
 
 import pytest
-from app.contrato_v2.prova import prestador_da_dps
+from app.contrato_v2.prova import prestador_da_dps, prova_nfse_completa
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import TenantFiscalConfig
@@ -37,6 +37,7 @@ async def _config(cliente, quem, **campos: Any):
         "ambiente": atual["ambiente"],
         "codigo_tributacao_nacional": atual["codigo_tributacao_nacional"],
         "simples_nacional": atual["simples_nacional"],
+        "regime_tributario": atual["regime_tributario"],
         "aderente_emissor_nacional": atual["aderente_emissor_nacional"],
         **campos,
     }
@@ -206,6 +207,28 @@ async def test_onb_071_a_substituta_sai_pela_filial_da_nota(
     assert await _dps(sessao_db) == [(FILIAL, "222", "1"), (FILIAL, "222", "2")]
 
 
+async def test_onb_071_a_substituta_nao_sai_pela_configuracao_de_outra_filial(
+    cliente,
+    pronto,  # noqa: F811 - fixture
+    sefin,  # noqa: F811 - fixture
+    sessao_db,
+) -> None:
+    """A única configuração do município passou a ser de outra filial: E0042, antes de reservar número e de enviar."""
+    original = await _emitir(cliente, pronto, "v1", None)
+    assert original.status_code == 201, original.text
+    await sessao_db.execute(update(TenantFiscalConfig).values(cnpj_prestador=FILIAL))
+    await sessao_db.commit()
+    trocada = await cliente.post(
+        f"/v1/emissoes/{original.json()['invoice_id']}/substituicao",
+        json={**substituicao.CORPO, "valor": "150.50"},
+        headers={**nfse_v2.cabecalho(pronto), "Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert trocada.status_code == 422 and "E0042" in trocada.text, trocada.text
+    assert sefin.chamadas["emitir"] == 1
+    sessao_db.expire_all()
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == 2
+
+
 async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
     cliente,
     pronto,  # noqa: F811 - fixture
@@ -233,6 +256,26 @@ async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
 )
 def test_onb_031_prestador_lido_da_dps(dps, esperado) -> None:
     assert prestador_da_dps(dps) == esperado
+
+
+def test_onb_031_sem_prestador_nao_ha_prova_e_so_a_simulacao_declarada_dispensa() -> None:
+    chave = _chave_simulada(f"DPS52087072{FILIAL}00001{1:015d}")
+    prova: dict[str, str | None] = {
+        "chave": chave,
+        "cStat": "100",
+        "nNFSe": "1",
+        "dhProc": "2026-12-01T12:00:00-03:00",
+        "tpAmb": "2",
+    }
+
+    def completa(**quem: Any) -> bool:
+        return prova_nfse_completa(prova, xml='<NFSe versao="1.01"/>', tp_amb="2", **quem)
+
+    assert completa(prestador=FILIAL)
+    assert not completa(prestador="") and not completa(prestador=MATRIZ)
+    assert completa(prestador="", simulacao=True)
+    with pytest.raises(TypeError):
+        completa()
 
 
 def test_chave_do_duble_leva_o_prestador_e_respeita_o_xsd() -> None:

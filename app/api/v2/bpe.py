@@ -55,10 +55,12 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     decidir_cancelamentos,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
     exigir_ambiente,
     fechar_cancelamento,
+    pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -778,6 +780,9 @@ def montar_router(
                 EventoV2.documento_id == registro.id, EventoV2.idempotencia == pedido.idempotencia
             )
         )
+        anterior = pedido_anterior(item)
+        #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
+        primeira = item is None or item.estado == "nao_registrado"
         if item is not None:
             if item.hash_pedido != hash_pedido:
                 raise ErroDeCliente(
@@ -789,7 +794,7 @@ def montar_router(
                 response.status_code = HTTP_200
                 return await _saida_evento(db, item, ja_existia=True)
             # Sem desfecho: o mesmo pedido reenvia a mesma intenção (um 631 depois dela vale como aceite).
-        elif not evento_cabe(registro.estado, pedido.tipo):
+        if primeira and not evento_cabe(registro.estado, pedido.tipo):
             raise ErroDeCliente(
                 CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
                 detalhe=f"{pedido.tipo} pede BP-e autorizado; estado atual: {registro.estado}",
@@ -798,8 +803,6 @@ def montar_router(
         assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_RECEPCAO_EVENTO)
-        #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
-        primeira = item is None or item.estado == "nao_registrado"
         antes = registro.estado
         if item is None:
             item = EventoV2(
@@ -847,8 +850,8 @@ def montar_router(
         except CircuitoAberto as exc:
             await _retomar_evento(db, tenant, registro, item)
             if primeira:
-                # Nada saiu nesta nem em outra tentativa: o pedido some e o bilhete segue como estava.
-                await db.delete(item)
+                # Nada saiu nesta nem em outra tentativa: o bilhete segue como estava.
+                await desfazer_pedido(db, item, anterior)
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await db.commit()
             raise ErroDeCliente(

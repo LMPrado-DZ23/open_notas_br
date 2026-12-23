@@ -63,7 +63,11 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
 )
-from app.nfse.substituicao import confirmacao_aberta, payload_da_substituicao
+from app.nfse.substituicao import (
+    SubstituicaoRecusada,
+    confirmacao_aberta,
+    payload_da_substituicao,
+)
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
@@ -192,6 +196,12 @@ async def substituir(
             "rota municipal ABRASF: o certificado não é do prestador da NFS-e e o padrão 2.04 não "
             "prevê procuração",
             situacao="MUNICIPAL_SEM_PROCURACAO",
+        )
+    if config.cnpj_prestador and config.cnpj_prestador != normalizar_cnpj(cnpj):
+        # A única configuração do município é de outra filial: a série, o número e a inscrição seriam os dela.
+        raise SubstituicaoRecusada(
+            f"a configuração fiscal do município {antiga.codigo_ibge} é de outro prestador, não do que emitiu a NFS-e "
+            "substituída: cadastre a dele com `cnpj_prestador` em PUT /v1/me/config-fiscal"
         )
 
     nova = Invoice(

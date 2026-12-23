@@ -52,6 +52,7 @@ class TestPersistencia:
             "/v1/me/config-fiscal",
             json={
                 "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "5200258",
                 "uf": "GO",
                 "ambiente": "homologacao",

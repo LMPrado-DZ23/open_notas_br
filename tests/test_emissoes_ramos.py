@@ -85,6 +85,7 @@ async def configurar(
         "serie_dps": "1",
         "aliquota_iss": 0.05,
         "simples_nacional": False,
+        "regime_tributario": 3,
     }
     corpo.update(extra)
     resposta = await cliente.put("/v1/me/config-fiscal", json=corpo, headers=cabecalho(tenant))
@@ -1321,6 +1322,7 @@ def config_servico(**extra: Any) -> SimpleNamespace:
         "proximo_numero_dps": 1,
         "optante_mei": False,
         "simples_nacional": False,
+        "regime_tributario": 3,
         "inscricao_municipal": None,
         "extra": {},
         "aderente_emissor_nacional": False,

@@ -430,6 +430,7 @@ class TestNacional:
             "uf": "GO",
             "codigo_tributacao_nacional": "010701",
             "simples_nacional": True,
+            "regime_tributario": 1,
         }
         configurado = await cliente.put("/v1/me/config-fiscal", json=config, headers=cab)
         assert configurado.status_code == 200, configurado.text

@@ -46,12 +46,14 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     decidir_cancelamentos,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     estado_com_prova,
     evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -795,6 +797,9 @@ async def pedir_evento(
             EventoV2.documento_id == registro.id, EventoV2.idempotencia == pedido.idempotencia
         )
     )
+    anterior = pedido_anterior(item)
+    #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
+    primeira = item is None or item.estado == "nao_registrado"
     if item is not None:
         if item.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -806,7 +811,7 @@ async def pedir_evento(
             response.status_code = HTTP_200
             return await _saida_evento(perfil, db, item, ja_existia=True)
         # Sem desfecho: o mesmo pedido reenvia a mesma intenção, ou consulta depois de um 631.
-    elif not evento_cabe(registro.estado, pedido.tipo):
+    if primeira and not evento_cabe(registro.estado, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede {perfil.rotulo} autorizada; estado atual: {registro.estado}",
@@ -822,12 +827,12 @@ async def pedir_evento(
         if codigo == evento.TIPO_CANCELAMENTO_VINCULACAO
         else ""
     )
-    if item is None and codigo == evento.TIPO_CANCELAMENTO:
+    if primeira and codigo == evento.TIPO_CANCELAMENTO:
         # Antes de gravar o pedido: a recusa conferível aqui (L06 a L09) não deixa evento incerto na linha do tempo.
         documento_fiscal = await documento_do_registro(db, registro)
         assert documento_fiscal is not None  # `autorizado` só existe com documento
         await servico.conferir_cancelamento(perfil, db, documento_fiscal)
-    if item is None and codigo in servico.EVENTOS_DE_PAGAMENTO:
+    if primeira and codigo in servico.EVENTOS_DE_PAGAMENTO:
         # Antes de gravar o pedido: o evento antes da vigência não deixa evento incerto na linha do tempo.
         vinculacao.exigir_vigente(perfil, _tp(registro))
     documento = await documento_do_registro(db, registro)
@@ -835,8 +840,6 @@ async def pedir_evento(
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_evento)
     url_consulta = await _url(perfil, db, registro, uf, perfil.ws_consulta)
-    #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
-    primeira = item is None or item.estado == "nao_registrado"
     antes = registro.estado
     if item is None:
         item = EventoV2(
@@ -910,8 +913,8 @@ async def pedir_evento(
             duplicado = desfecho.duplicado
     except CircuitoAberto as exc:
         if primeira:
-            # Nada saiu nesta nem em outra tentativa: o pedido some e o documento segue como estava.
-            await db.delete(item)
+            # Nada saiu nesta nem em outra tentativa: o documento segue como estava.
+            await desfazer_pedido(db, item, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(

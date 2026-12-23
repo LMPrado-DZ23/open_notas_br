@@ -422,6 +422,50 @@ def test_onb_023_documento_sem_chave_e_sem_xml_conta_como_numero_sem_dono(tenant
     assert _piso() == 4
 
 
+@pytest.mark.parametrize("gravada", ["", "52-mal-formada"], ids=["vazia", "malformada"])
+def test_onb_023_chave_que_nao_serve_na_coluna_vem_do_xml(tenant, gravada) -> None:
+    for numero, cnpj in ((1, MATRIZ), (2, FILIAL)):
+        _documento(tenant, numero, cnpj=cnpj)
+    _sql("update fiscal_documents set chave = $1 where numero = '2'", gravada)
+    _contador(tenant, 3)
+    _subir()
+    assert _sequencias() == {(MATRIZ, "1"): 2, (FILIAL, "1"): 3}
+
+
+@pytest.mark.parametrize("gravado", ["12.ABC.345/01DE-35", "12abc34501de35"])
+def test_onb_023_cnpj_mascarado_ou_minusculo_no_cadastro_e_o_mesmo_do_tenant(
+    tenant, gravado
+) -> None:
+    """Nenhuma das colunas tem CHECK de forma; a do certificado (20) comporta a máscara, e as outras, a minúscula."""
+    alfa = "12ABC34501DE35"
+    _sql(
+        "insert into tenant_certificates (id, tenant_id, apelido, cnpj, valido_de, valido_ate, fingerprint_sha256, "
+        "pfx_selado, senha_selada) values ($1, $2, 'a', $3, now(), now(), $4, '', '')",
+        uuid.uuid4(),
+        tenant,
+        gravado,
+        uuid.uuid4().hex * 2,
+    )
+    if len(gravado) == 14:
+        empresa = uuid.uuid4()
+        _sql(
+            "insert into empresas (id, tenant_id, cnpj_raiz, nome) values ($1, $2, '12ABC345', 'E')",
+            empresa,
+            tenant,
+        )
+        _sql(
+            "insert into estabelecimentos (id, tenant_id, empresa_id, cnpj) values ($1, $2, $3, $4)",
+            uuid.uuid4(),
+            tenant,
+            empresa,
+            gravado,
+        )
+        _filial_conhecida(tenant, cnpj=gravado)
+    _contador(tenant, 50)
+    _subir()
+    assert _sequencias() == {(alfa, "1"): 50, (alfa, "2"): 50}
+
+
 def test_onb_023_serie_de_cpf_fixada_e_sem_documento_e_do_produtor_cadastrado(tenant) -> None:
     _filial_conhecida(tenant)
     _sql(
@@ -655,6 +699,7 @@ def test_onb_023_propriedade_nenhum_numero_usado_volta_a_sair(tenant, semente) -
 
     assert _alembic("downgrade", ANTERIOR).returncode == 0
     antigos = {x["tenant_id"]: x["proximo_numero"] for x in _sql("select * from numeracao_nfe")}
-    assert all(
-        antigos[h.tenant] > max(max(u, default=0) for u in h.usados.values()) for h in historicos
-    )
+    for h in historicos:
+        # Nem o usado por alguém, nem o que o contador entregou e se perdeu sem documento.
+        assert antigos[h.tenant] > max(max(u, default=0) for u in h.usados.values())
+        assert antigos[h.tenant] >= h.contador

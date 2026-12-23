@@ -467,7 +467,7 @@ async def substituir(
     )
     prestador = await _prestador(sessao, tenant, config, nova, certificado.cnpj)
     # E0042: a chave da substituída tem o município e a inscrição do emitente desta DPS.
-    if nota.prestador is not None and _documento(nota.prestador) != _documento(prestador):
+    if nota.prestador is None or _documento(nota.prestador) != _documento(prestador):
         raise SubstituicaoRecusada(
             "E0042: a substituta tem de ser emitida pelo mesmo prestador da NFS-e substituída"
         )

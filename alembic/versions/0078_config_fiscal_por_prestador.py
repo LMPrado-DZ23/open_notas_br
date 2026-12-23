@@ -11,8 +11,6 @@ continua na linha de cada prestador. Sem CNPJ, o prestador é o titular do certi
 
 A descida recusa quando já há mais de um prestador no mesmo município e ambiente: a chave anterior não os representa, e
 escolher um apagaria a configuração e a sequência de DPS do outro.
-
-O número 0078 e o `down_revision` 0077 são provisórios: o integrador religa a cadeia na mescla.
 """
 
 from __future__ import annotations

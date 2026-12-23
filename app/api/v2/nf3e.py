@@ -49,11 +49,13 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -686,6 +688,7 @@ async def pedir_evento_nf3e(
         tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
     )
     antes = registro.estado
+    antes_do_pedido = pedido_anterior(existente)
     if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -749,7 +752,7 @@ async def pedir_evento_nf3e(
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except CircuitoAberto as exc:
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, antes_do_pedido)
         await _travar_documento_e_registro(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
@@ -761,7 +764,7 @@ async def pedir_evento_nf3e(
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, antes_do_pedido)
         await db.refresh(
             documento
         )  # o serviço pode ter desfeito a transação, e o rollback expira os objetos

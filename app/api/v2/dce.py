@@ -54,12 +54,14 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     estado_com_prova,
     evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
+    pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
     verificar_cota,
@@ -711,7 +713,10 @@ async def pedir_evento(
         tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
     )
     antes = registro.estado
-    if item is None and not evento_cabe(antes, pedido.tipo):
+    anterior = pedido_anterior(item)
+    #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
+    primeira = item is None or item.estado == "nao_registrado"
+    if primeira and not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede DC-e autorizada; estado atual: {registro.estado}",
@@ -720,8 +725,6 @@ async def pedir_evento(
     documento = await _documento(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     url = _url(registro, servicos.EVENTO)
-    #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
-    primeira = item is None
     if item is None:
         item = EventoV2(
             tenant_id=tenant.id,
@@ -757,7 +760,7 @@ async def pedir_evento(
         )
     except CircuitoAberto as exc:
         if primeira:
-            await db.delete(item)
+            await desfazer_pedido(db, item, anterior)
         await _fechado(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()

@@ -34,8 +34,6 @@ recusa a escrita: a emissão dela falha antes de assinar, e nada sai.
 
 **Volta.** Cada contador antigo vai ao maior número entre as identidades e ele mesmo, então a sequência única não repete o
 que nenhuma usou. Subir de novo cai no caso 2 quando os números novos deixaram buraco na soma.
-
-O número 0076 e o `down_revision` 0068 são provisórios: o integrador religa a cadeia na mescla.
 """
 
 from __future__ import annotations
@@ -54,6 +52,8 @@ depends_on: str | Sequence[str] | None = None
 NOVOS = ("55", "57", "58", "65", "67")
 LISTA = ", ".join(NOVOS)
 CHECK = "ck_numeracao_identidade_modelo"
+#: Essas colunas não têm CHECK de forma: com máscara ou minúscula, o CNPJ ainda é o do tenant.
+CANONICO = "upper(regexp_replace({}, '[^0-9A-Za-z]', '', 'g'))"
 CHAVE = "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
 
 CARGA = f"""
@@ -62,11 +62,12 @@ WITH documentos AS (
     SELECT tenant_id, ambiente::text AS ambiente, numero, serie,
            CASE tipo_documento WHEN 'nfe' THEN 55 WHEN 'nfce' THEN 65 WHEN 'cte' THEN 57 WHEN 'cteos' THEN 67
                 ELSE 58 END AS modelo,
-           coalesce(chave, substring(xml_assinado from 'Id="[A-Za-z]{{3,4}}([0-9A-Z]{{44}})"')) AS chave
+           CASE WHEN chave ~ '{CHAVE}' THEN chave
+                ELSE substring(xml_assinado from 'Id="[A-Za-z]{{3,4}}([0-9A-Z]{{44}})"') END AS chave
       FROM fiscal_documents
      WHERE tipo_documento IN ('nfe', 'nfce', 'cte', 'cteos', 'mdfe')
 ), trilha AS (
-    SELECT DISTINCT tenant_id, coalesce(detalhe->>'chave', recurso_id) AS chave, detalhe->>'ambiente' AS ambiente
+    SELECT DISTINCT tenant_id, CASE WHEN detalhe->>'chave' ~ '{CHAVE}' THEN detalhe->>'chave' ELSE recurso_id END AS chave, detalhe->>'ambiente' AS ambiente
       FROM auditoria_eventos
      WHERE acao ~ '^(v2[.])?(nfe|nfce|cte|cteos|cte-simplificado|mdfe)[.](emitir|emissao)$'
 ), chaves AS (
@@ -121,9 +122,9 @@ WITH documentos AS (
       LEFT JOIN divisao d USING (tenant_id, modelo, serie)
 ), cnpjs AS (
     SELECT tenant_id, cnpj FROM maiores WHERE serie NOT BETWEEN 920 AND 969
-    UNION SELECT tenant_id, cnpj FROM estabelecimentos
-    UNION SELECT tenant_id, cnpj_prestador FROM tenant_fiscal_configs
-    UNION SELECT tenant_id, regexp_replace(cnpj, '[^0-9A-Z]', '', 'g') FROM tenant_certificates
+    UNION SELECT tenant_id, {CANONICO.format("cnpj")} FROM estabelecimentos
+    UNION SELECT tenant_id, {CANONICO.format("cnpj_prestador")} FROM tenant_fiscal_configs
+    UNION SELECT tenant_id, {CANONICO.format("cnpj")} FROM tenant_certificates
 ), conhecidas AS (
     SELECT c.tenant_id, c.modelo, c.serie, i.cnpj, a.tp_amb
       FROM contadores c

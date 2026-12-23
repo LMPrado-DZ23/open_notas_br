@@ -281,8 +281,9 @@ async def _decidir_procuracao(
 ) -> ResultadoProcuracao:
     """Carrega as procurações do par no tenant e decide. Consulta escopada: outro tenant não vaza autorização.
 
-    Matriz e filial não precisam de procuração: a regra E0718 do Anexo I v1.01 ("Validar CNPJ BASE - Uma matriz pode
-    representar uma filial e vice-versa") compara as 8 primeiras posições.
+    Matriz e filial não precisam de procuração: a regra E0718 ("Validar CNPJ BASE - Uma matriz pode representar uma filial e
+    vice-versa") compara as 8 primeiras posições. O texto é o mesmo no Anexo I v1.01 (RN DPS_NFS-e 1.01 #662) e no v1.02
+    (aba "RN DPS_NFS-e 1.02", linha 692). O resto é a ADR-016 (docs/DECISOES.md, 2026-12-04).
     """
     if mesma_raiz(outorgante, procurador):
         return ResultadoProcuracao(

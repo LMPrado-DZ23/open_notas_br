@@ -41,6 +41,7 @@ async def producao(cliente, app_teste, sessao_db):
         "/v1/me/config-fiscal",
         json={
             "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": "3550308",
             "uf": "SP",
             "ambiente": "producao",

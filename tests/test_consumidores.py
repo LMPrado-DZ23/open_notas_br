@@ -510,7 +510,12 @@ class TestUsoEAuditoria:
             assert (await cliente.get("/v1/me", headers=tenant["cab"])).status_code == 200
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"simples_nacional": True, "municipio_ibge": "5200258", "uf": "GO"},
+            json={
+                "simples_nacional": True,
+                "regime_tributario": 1,
+                "municipio_ibge": "5200258",
+                "uf": "GO",
+            },
             headers=tenant["cab"],
         )
 

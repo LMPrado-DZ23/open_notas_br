@@ -330,6 +330,7 @@ class TestEmitente:
             json={
                 "municipio_ibge": GOIANIA,
                 "simples_nacional": False,
+                "regime_tributario": 3,
                 "cnpj_prestador": prestador,
             },
             headers=cab,
@@ -371,6 +372,7 @@ class TestMunicipio:
                 "municipio_ibge": GOIANIA,
                 "uf": "GO",
                 "simples_nacional": False,
+                "regime_tributario": 3,
                 "serie_dps": "7",
             },
             headers=cab,
@@ -406,7 +408,12 @@ class TestMunicipio:
         await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": FORTALEZA, "uf": "CE", "simples_nacional": False},
+            json={
+                "municipio_ibge": FORTALEZA,
+                "uf": "CE",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         await sessao_db.execute(
@@ -487,7 +494,12 @@ class TestMunicipio:
 
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            json={
+                "municipio_ibge": GOIANIA,
+                "ambiente": "producao",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         await sessao_db.execute(
@@ -516,7 +528,12 @@ class TestMunicipio:
         await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            json={
+                "municipio_ibge": GOIANIA,
+                "ambiente": "producao",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         # Habilitado, e mesmo assim sem rota: o parâmetro municipal não foi confirmado.

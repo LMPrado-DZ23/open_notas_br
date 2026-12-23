@@ -136,6 +136,7 @@ class TestIsolamento:
             "municipio_nome": "São Paulo",
             "uf": "sp",
             "simples_nacional": True,
+            "regime_tributario": 1,
         }
         criado = await cliente.put(
             "/v1/me/config-fiscal", json=corpo, headers=cabecalho(a["api_key"])

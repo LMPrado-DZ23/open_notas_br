@@ -167,7 +167,7 @@ def test_prova_da_nfse_v2_exige_numero_ascii() -> None:
         .nfse_xml.decode("utf-8")
     )
     prova = extrair_prova_nfse(xml)
-    assert prova_nfse_completa(prova, xml=xml, tp_amb="2", prestador=None)
+    assert prova_nfse_completa(prova, xml=xml, tp_amb="2", prestador="", simulacao=True)
     assert prova["nNFSe"]
     for outro in _outros(prova["nNFSe"]):
         assert not prova_nfse_completa(

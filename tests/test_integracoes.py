@@ -51,6 +51,7 @@ async def pronto(cliente, tenant, app_teste) -> dict[str, Any]:
         "/v1/me/config-fiscal",
         json={
             "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": "3550308",
             "uf": "SP",
             "ambiente": "homologacao",
@@ -243,6 +244,7 @@ class TestSemCertificado:
             "/v1/me/config-fiscal",
             json={
                 "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

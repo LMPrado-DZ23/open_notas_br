@@ -26,6 +26,7 @@ async def _tenant_pronto(cliente, slug: str) -> dict[str, Any]:
         "/v1/me/config-fiscal",
         json={
             "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": "5200258",
             "uf": "GO",
             "ambiente": "homologacao",

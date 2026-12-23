@@ -9,8 +9,6 @@ O serviço passa a gravar o estado junto com o pedido; esta migration põe no me
 desfecho. Só o estado muda: a reconsulta decide cada um, como antes. A descida devolve `autorizado`, que é o que o código
 anterior grava e espera. O `cancelamento_pendente` do transporte, que vem do 631 sem protocolo, não tem evento em
 `situacao_incerta` que o distinga e fica: o código anterior também o lê assim.
-
-O número 0077 e o `down_revision` 0076 são provisórios: o integrador religa a cadeia na mescla.
 """
 
 from __future__ import annotations

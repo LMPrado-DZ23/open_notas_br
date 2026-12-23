@@ -132,7 +132,11 @@ class TenantFiscalConfigIn(Estrito):
     aderente_emissor_nacional: bool = False
     provedor: ProvedorFiscal = ProvedorFiscal.NACIONAL
     ambiente: AmbienteFiscal = AmbienteFiscal.HOMOLOGACAO
-    regime_tributario: int = Field(default=1, ge=1, le=4)
+    regime_tributario: int = Field(
+        ge=1,
+        le=4,
+        description="CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare",
+    )
     simples_nacional: bool = Field(
         description="vira opSimpNac da DPS e OptanteSimplesNacional do RPS: declare, o motor não presume o regime"
     )

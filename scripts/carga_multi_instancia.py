@@ -320,6 +320,7 @@ async def _preparar_empresa(cliente: Any, url: str, receptor: str, indice: int) 
                 "serie_dps": "1",
                 "aliquota_iss": 0.05,
                 "simples_nacional": False,
+                "regime_tributario": 3,
             },
             headers=cabecalho,
         ),

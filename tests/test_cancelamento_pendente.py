@@ -247,6 +247,70 @@ async def test_onb_040_circuito_aberto_nao_deixa_pedido_nem_pendencia(
     assert (await documento.pedir()).json()["estado"] == "registrado"
 
 
+async def _nao_registrado(documento: _Documento, rede: Rede, sessao_db) -> EventoV2:
+    """Um cancelamento que caiu e que a consulta provou não existir: o pedido fica, pronto para ir de novo."""
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    rede.cai = False
+    await _envelhecer(sessao_db)
+    assert await documento.reconsultar() == "autorizado"
+    return await _evento(sessao_db)
+
+
+async def _evento(sessao_db) -> EventoV2:
+    consulta = select(EventoV2).order_by(EventoV2.created_at).limit(1)
+    return (await sessao_db.scalars(consulta.execution_options(populate_existing=True))).one()
+
+
+def _campos(evento: EventoV2) -> tuple[Any, ...]:
+    return (evento.id, evento.estado, evento.nfe_evento_id, evento.created_at, evento.rejeicao)
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_circuito_aberto_na_repeticao_guarda_o_pedido_que_ja_existia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    antes = _campos(await _nao_registrado(documento, rede, sessao_db))
+    assert antes[1] == "nao_registrado"
+
+    async def circuito_aberto() -> None:
+        raise CircuitoAberto(30.0)
+
+    rede.durante = circuito_aberto
+    barrado = await documento.pedir()
+    assert barrado.status_code == 504 and barrado.json()["pode_ter_sido_processada"] is False
+    depois = _campos(await _evento(sessao_db))
+    if antes[2] is not None and depois[2] is None:
+        # A intenção antiga deu lugar à desta tentativa: não há mais linha a que ligar.
+        assert await sessao_db.scalar(select(NfeEvento.id).where(NfeEvento.id == antes[2])) is None
+        antes = (*antes[:2], None, *antes[3:])
+    assert depois == antes
+    assert await documento.estado() == "autorizado"
+    rede.durante = None
+    assert (await documento.pedir()).json()["estado"] == "registrado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_repetir_o_nao_registrado_depois_de_cancelado_por_outro_pedido_nao_transmite(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    antes = _campos(await _nao_registrado(documento, rede, sessao_db))
+    assert (await documento.pedir(idempotencia="cancela-0002")).json()["estado"] == "registrado"
+
+    async def proibido() -> None:
+        raise AssertionError("o documento já está cancelado: nada pode sair")
+
+    rede.durante = proibido
+    repetido = await documento.pedir()
+    assert repetido.status_code == 409, repetido.text
+    assert repetido.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert _campos(await _evento(sessao_db)) == antes
+    assert await documento.estado() == "cancelado"
+
+
 async def test_onb_030_cancelado_sem_a_prova_do_evento_nao_registra_o_pedido(
     cliente, tenant_pronto, sessao_db, transporte_falso, rede
 ) -> None:
@@ -282,10 +346,14 @@ async def test_onb_040_reserva_tomada_por_outra_tentativa_no_meio_do_envio_nao_v
 
     rede.durante, rede.cai, rede.fault = perder_a_reserva, falha == "queda", falha == "fault"
     resposta = await documento.pedir()
-    assert resposta.status_code in (502, 504), resposta.text
     rede.durante, rede.cai, rede.fault = None, False, False
-    # Queda: pode ter chegado. Fault: o autorizador não recebeu, mas a outra tentativa continua com o pedido.
-    assert await documento.estado() in ("cancelamento_pendente", "autorizado")
+    # Queda: pode ter chegado, e só a consulta decide. SOAP Fault: o autorizador recusou o envelope, nada foi recebido.
+    http, codigo, estado = {
+        "queda": (504, "AUTORIZADOR_TIMEOUT", "cancelamento_pendente"),
+        "fault": (502, "AUTORIZADOR_RECUSOU", "autorizado"),
+    }[falha]
+    assert (resposta.status_code, resposta.json()["codigo"]) == (http, codigo), resposta.text
+    assert await documento.estado() == estado
 
 
 @pytest.mark.parametrize(

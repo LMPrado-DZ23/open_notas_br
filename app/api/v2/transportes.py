@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2Out,
+    PedidoAnterior,
     ProvaEventoOut,
     ProvaOut,
     _documento,
@@ -64,9 +65,11 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_incertos,
     cancelamentos_pendentes,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
     exigir_ambiente,
+    pedido_anterior,
     registro_obrigatorio,
 )
 from app.contrato_v2 import prova as provas
@@ -985,6 +988,7 @@ async def _pedir_evento(
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
         )
     chave, documento_id = documento.chave or "", documento.id
+    anterior = pedido_anterior(existente)
     evento = existente or EventoV2(
         tenant_id=tenant_id,
         documento_id=registro_id,
@@ -1021,7 +1025,13 @@ async def _pedir_evento(
         await db.rollback()
         if enviado:
             raise await _falha_do_evento(
-                db, tenant, exc, registro_id=registro_id, pedido=pedido, referencia=referencia
+                db,
+                tenant,
+                exc,
+                registro_id=registro_id,
+                pedido=pedido,
+                anterior=anterior,
+                referencia=referencia,
             ) from exc
         raise  # recusa local: nada foi gravado nem enviado
 
@@ -1060,6 +1070,7 @@ async def _falha_do_evento(
     *,
     registro_id: uuid.UUID,
     pedido: EventoTransporteV2In,
+    anterior: PedidoAnterior | None,
     referencia: str,
 ) -> ErroDeCliente:
     """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
@@ -1071,7 +1082,7 @@ async def _falha_do_evento(
         # pedido não foi registrado, e a mesma `idempotencia` pode ir de novo.
         evento = await evento_gravado(db, registro_id, pedido.idempotencia)
         if evento is not None and evento.estado == "situacao_incerta":
-            await db.delete(evento)
+            await desfazer_pedido(db, evento, anterior)
             await _acompanhar(db, tenant, registro_id)
         return falha
     await _acompanhar(db, tenant, registro_id)

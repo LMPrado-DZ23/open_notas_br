@@ -46,8 +46,10 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_incertos,
     cancelamentos_pendentes,
+    desfazer_pedido,
     evento_cabe,
     exigir_ambiente,
+    pedido_anterior,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -178,9 +180,8 @@ def estado_de(
             prova,
             xml=documento.xml_autorizado if documento else None,
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
-            prestador=None
-            if registro.ambiente == "simulacao"
-            else provas.prestador_da_dps(documento.xml_assinado if documento else None),
+            prestador=provas.prestador_da_dps(documento.xml_assinado if documento else None),
+            simulacao=registro.ambiente == "simulacao",
         )
         if not completa:
             return "situacao_incerta"
@@ -802,6 +803,7 @@ async def pedir_evento_nfse_v2(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
         )
+    anterior = pedido_anterior(existente)
     campos = {"cMotivo": dados.c_motivo, "xMotivo": dados.x_motivo} if cancelando else dados.campos
     try:
         # Antes de gravar o `EventoV2`: o que o leiaute não aceita não fica na linha do tempo.
@@ -868,11 +870,11 @@ async def pedir_evento_nfse_v2(
             referencia=referencia,
         )
     if nao_saiu is not None:
-        # Recusa local: o pedido some e a mesma `idempotencia` pode ser corrigida e repetida.
+        # Recusa local: nada saiu, e a mesma `idempotencia` pode ser corrigida e repetida.
         await db.rollback()
         gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
         assert gravado is not None  # confirmado acima; só esta requisição o apaga
-        await db.delete(gravado)
+        await desfazer_pedido(db, gravado, anterior)
         await db.flush()
         await db.refresh(tenant)
         await db.refresh(registro, with_for_update=True)

@@ -467,6 +467,39 @@ async def decidir_cancelamentos(
     await refletir_cancelamento(db, registro)
 
 
+@dataclass(frozen=True, slots=True)
+class PedidoAnterior:
+    """O pedido de evento como estava antes desta requisição: a consulta tinha provado que ele não foi registrado."""
+
+    nfe_evento_id: uuid.UUID | None
+    rejeicao: dict[str, Any] | None
+    created_at: datetime
+
+
+def pedido_anterior(existente: EventoV2 | None) -> PedidoAnterior | None:
+    """Chamar antes de mexer no pedido que esta requisição repete; `None` quando ela é que o cria."""
+    if existente is None:
+        return None
+    return PedidoAnterior(existente.nfe_evento_id, existente.rejeicao, existente.created_at)
+
+
+async def desfazer_pedido(
+    db: AsyncSession, evento: EventoV2, anterior: PedidoAnterior | None
+) -> None:
+    """O evento não foi ao autorizador, ou não foi recebido. O pedido criado agora some, e a `idempotencia` fica livre; o que
+    já existia volta a `nao_registrado`, com a data e a ligação ao evento de antes."""
+    if anterior is None:
+        await db.delete(evento)
+        return
+    # A intenção antiga pode ter dado lugar à desta tentativa: a ligação só volta se a linha ainda existe.
+    evento.nfe_evento_id = await db.scalar(
+        select(NfeEvento.id).where(NfeEvento.id == anterior.nfe_evento_id)
+    )
+    evento.estado = "nao_registrado"
+    evento.rejeicao = anterior.rejeicao
+    evento.created_at = anterior.created_at
+
+
 def evento_cabe(estado: str, tipo: str) -> bool:
     """Evento pede documento autorizado. Com o cancelamento pendente, só outro pedido de cancelamento."""
     return estado == "autorizado" or (
@@ -1332,6 +1365,7 @@ async def pedir_evento(
         # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
 
     antes = registro.estado
+    anterior = pedido_anterior(existente)
     if not evento_cabe(antes, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -1429,7 +1463,7 @@ async def pedir_evento(
         )
     except evento_servico.DocumentoJaCancelado as exc:
         # Outro pedido (com outra `idempotencia`) cancelou a nota enquanto este esperava a trava: nada saiu.
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -1438,7 +1472,7 @@ async def pedir_evento(
         ) from exc
     except evento_servico.EventoEmAndamento:
         # O mesmo evento está na rede por outro pedido: nada saiu deste, e a `idempotencia` continua livre.
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise
@@ -1452,7 +1486,7 @@ async def pedir_evento(
     except ErroValidacaoNFe as exc:
         # O evento montado não passou na validação local: nada saiu. O registro some, como no circuito
         # aberto, para a mesma `idempotencia` não ficar presa num estado incerto que nunca se resolve.
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -1461,8 +1495,8 @@ async def pedir_evento(
             detalhes=[{"regra": "leiaute do evento", "recebido": str(exc)[:500]}],
         ) from exc
     except CircuitoAberto as exc:
-        # Nada saiu: o pedido de evento some e a mesma `idempotencia` pode ser repetida depois.
-        await db.delete(evento)
+        # Nada saiu: a mesma `idempotencia` pode ser repetida depois.
+        await desfazer_pedido(db, evento, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
@@ -1473,7 +1507,7 @@ async def pedir_evento(
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
-        await db.delete(evento)
+        await desfazer_pedido(db, evento, anterior)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(

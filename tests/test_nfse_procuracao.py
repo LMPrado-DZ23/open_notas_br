@@ -356,6 +356,7 @@ class TestEmissaoComProcuracao:
             "/v1/me/config-fiscal",
             json={
                 "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",
@@ -543,6 +544,8 @@ class TestCnpjPrestadorNaConfig:
         from app.tenants.schemas import TenantFiscalConfigIn
 
         assert (
-            TenantFiscalConfigIn(simples_nacional=True, municipio_ibge="3550308").cnpj_prestador
+            TenantFiscalConfigIn(
+                simples_nacional=True, regime_tributario=1, municipio_ibge="3550308"
+            ).cnpj_prestador
             is None
         )

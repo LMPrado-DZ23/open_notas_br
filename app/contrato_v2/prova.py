@@ -123,12 +123,18 @@ def prestador_da_dps(dps: str | None) -> str:
 
 
 def prova_nfse_completa(
-    prova: dict[str, str | None], *, xml: str | None, tp_amb: str, prestador: str | None
+    prova: dict[str, str | None],
+    *,
+    xml: str | None,
+    tp_amb: str,
+    prestador: str,
+    simulacao: bool = False,
 ) -> bool:
     """Chave no padrão `TSChaveNFSe` da versão do XML, com a inscrição do prestador da DPS enviada nas posições 10 a 23
     (CPF com zeros à esquerda); situação de nota gerada, número, `dhProc` e o ambiente pedido (ONB-031).
 
-    `prestador` é `None` só na simulação, em que a chave é do dublê e não diz de quem é a nota."""
+    Sem o prestador não há prova. Só a `simulacao`, declarada por quem chama, dispensa a inscrição: a chave é do dublê e não
+    diz de quem é a nota."""
     try:
         chave_valida_no_leiaute = perfil(versao_do_xml(xml)).chave_valida(prova["chave"] or "")
     except ValueError:
@@ -136,7 +142,7 @@ def prova_nfse_completa(
         return False
     return (
         chave_valida_no_leiaute
-        and (prestador is None or (prova["chave"] or "")[9:23] == prestador.zfill(14))
+        and (simulacao or (bool(prestador) and (prova["chave"] or "")[9:23] == prestador.zfill(14)))
         and prova["cStat"] in CSTAT_NFSE_GERADA
         and (prova["nNFSe"] or "").isascii()
         and (prova["nNFSe"] or "").isdigit()

@@ -26,6 +26,7 @@ async def _preparar(cliente, slug: str) -> dict[str, Any]:
         "/v1/me/config-fiscal",
         json={
             "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": "3550308",
             "uf": "SP",
             "ambiente": "homologacao",
@@ -63,6 +64,7 @@ class TestCompatibilidade:
             "/v1/me/config-fiscal",
             json={
                 "simples_nacional": True,
+                "regime_tributario": 1,
                 "municipio_ibge": "3550308",
                 "uf": "SP",
                 "ambiente": "homologacao",

@@ -1786,16 +1786,25 @@ documento e não lista o cancelamento, com a transmissão já terminada (`autori
 Consulta que responde 217 sobre documento autorizado não decide nada. Enquanto pendente, só outro cancelamento é aceito. A
 migration 0077 aplica a regra aos pedidos que já estavam sem desfecho.
 
+**Pedido de evento repetido.** O pedido que a consulta provou não registrado (`nao_registrado`) pode ir de novo, e passa pela
+mesma conferência do primeiro: com o documento já cancelado por outro caminho, é 409 e nada sai. Se a repetição não chega a
+sair (circuito aberto, SOAP Fault, recusa local), o pedido volta ao que era, com a ligação ao evento anterior; só some o
+pedido criado na própria requisição.
+
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
-gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. A prova
+gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em
+`app.nfse.servico`, que chama `acompanhar_fatura` de `app.api.v2.nfse` por import tardio: o estado do `/v2` da NFS-e sai de
+funções daquele módulo, e mover o conjunto para o serviço é refatoração à parte. A prova
 confere a inscrição do prestador na chave (posições 10 a 23). No leiaute 1.01 o XSD não aceita letras nessas posições
 (ADR 0017): nota 1.01 de CNPJ alfanumérico não fecha a prova e fica `situacao_incerta`. Só alcança a homologação, porque a
 produção está no 1.02.
 
 **Filiais no mesmo município (ONB-071).** A configuração da NFS-e é por prestador, município e ambiente (migration 0078), e
 a emissão aceita `prestador_cnpj`. Com mais de uma filial e sem dizer qual, é 422 com os CNPJs: a nota não escolhe. O
-certificado da matriz assina pela filial sem procuração, porque a regra E0718 do Anexo I v1.01 compara só o CNPJ-base;
-raiz diferente segue pela ADR 0016. A rota municipal ABRASF continua exigindo o A1 do próprio prestador.
+certificado da matriz assina pela filial sem procuração, porque a regra E0718 compara só o CNPJ-base, com o mesmo texto
+no Anexo I v1.01 e no v1.02 (linha 692 da aba "RN DPS_NFS-e 1.02"); raiz diferente segue pela ADR-016 (2026-12-04, neste
+arquivo). A substituta sai pela configuração do prestador da nota original; se a única do município é de outro, é recusada,
+na rota nacional e na municipal. A rota municipal ABRASF continua exigindo o A1 do próprio prestador.
 `PUT /v1/me/config-fiscal` sem `proximo_numero_dps` deixa a sequência como está: antes a devolvia a 1.
 
 **Manifestação do destinatário (ONB-222).** Justificativa só é exigida na operação não realizada (NT 2020.001 v1.60, H01);

@@ -118,7 +118,6 @@ MANTIDOS: dict[str, str] = {
     "*Out.*=0": TECNICO,
     "nf3e/consulta.py:Situacao.ilegiveis=0": TECNICO,
     "nfe/dfe_repositorio.py:ResumoPersistencia.lacunas_total=0": TECNICO,
-    "tenants/schemas.py:TenantFiscalConfigIn.regime_tributario=1": "cadastro: nenhum documento o lê",
     "dfe_servicos/ibscbs.py:Tot*=0": TOTAL,
     "nfag/pedido.py:RetTribTotIn.*=0": TOTAL,
     "nfgas/pedido.py:*TotIn.*=0": TOTAL,
@@ -311,12 +310,13 @@ def test_bpe_ta_nf3e_e_config_fiscal_nao_presumem() -> None:
 
     ide = bpe_variantes.pedido("ta")["documento"]["ide"]
     nf3e = nf3e_comum.pedido()
-    config = {"municipio_ibge": "5208707", "simples_nacional": False}
+    config = {"municipio_ibge": "5208707", "simples_nacional": False, "regime_tributario": 3}
     for modelo, corpo, campo in (
         (IdeTAIn, ide, "tpBPe"),
         (IdeTAIn, ide, "tpCompra"),
         (NF3eEmissaoIn, nf3e, "finNF3e"),
         (TenantFiscalConfigIn, config, "simples_nacional"),
+        (TenantFiscalConfigIn, config, "regime_tributario"),
     ):
         modelo.model_validate(corpo)
         with pytest.raises(ValidationError) as erro:
