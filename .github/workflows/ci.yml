@@ -121,7 +121,8 @@ jobs:
       # Auditoria de vulnerabilidades conhecidas (ADR 0006). Depende de rede; por isso fica no CI e
       # nao no gate. Cache em diretorio do projeto: o default (%LOCALAPPDATA%) falha em runner.
       - name: Auditoria de dependencias (pip-audit)
-        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit
+        # Aviso ignorado: só o que está em docs/DECISOES.md, com motivo e prazo (tests/test_auditoria_de_dependencias.py).
+        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: SBOM (CycloneDX)
         run: python -m cyclonedx_py environment --output-format json --output-file sbom.json --no-validate
