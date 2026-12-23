@@ -30,6 +30,7 @@ from app.tributario.simples_regras import (
     fator_r,
     fator_r_do_inicio,
     janela_da_receita,
+    menor_sublimite,
     percentuais_efetivos,
     redistribuicao_do_iss,
     situacao_do_teto,
@@ -377,3 +378,20 @@ def test_propriedade_percentuais_somam_a_aliquota_efetiva(
     assert sum(p.tributos.values()) == p.aliquota_efetiva
     assert all(valor > 0 for valor in p.tributos.values())
     assert p.tributos.get("ISS", 0) <= 5
+
+
+@pytest.mark.parametrize(
+    ("ano", "menor"),
+    [
+        (2018, "1800000.00"),
+        (2020, "1800000.00"),
+        (2024, "1800000.00"),
+        (2025, "3600000.00"),
+        (2026, "3600000.00"),
+        (2027, "3600000.00"),
+    ],
+)
+def test_menor_sublimite_do_ano_nunca_passa_do_de_uma_uf(ano: int, menor: str) -> None:
+    assert menor_sublimite(ano) == Decimal(menor)
+    if ano != 2024:  # sem portaria no repositório: `sublimite_da_uf` recusa
+        assert menor_sublimite(ano) == min(sublimite_da_uf(uf, ano) for uf in siglas())

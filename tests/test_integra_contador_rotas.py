@@ -807,6 +807,23 @@ async def test_id_declaracao_fora_das_17_posicoes_nao_conclui_e_a_consulta_decid
     assert _envios(simulador, "TRANSDECLARACAO11") == 1
 
 
+def test_forma_da_resposta_guarda_a_estrutura_e_nao_o_conteudo() -> None:
+    recebido = {
+        "id": 52998224725,
+        "nome": "José da Silva",
+        "ok": True,
+        "nulo": None,
+        "l": ["a-1", False],
+    }
+    assert integra._forma(recebido) == {
+        "id": "int(11): 99999999999",
+        "nome": "str(13): AAAA AA AAAAA",
+        "ok": True,
+        "nulo": None,
+        "l": ["str(3): A-9", False],
+    }
+
+
 @pytest.mark.parametrize("estranho", ["123", "123456789012345678", 12345678901234567])
 @pytest.mark.parametrize("campo", ["numeroDeclaracao", "numeroDas"])
 async def test_indice_com_numero_fora_das_17_posicoes_nao_conclui(
