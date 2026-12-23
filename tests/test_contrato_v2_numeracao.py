@@ -566,3 +566,66 @@ def test_marca_do_numero_so_se_mantem_para_rejeicao_que_prende():
         manter_marca_do_numero({"cStat": "204", "xMotivo": "dup"}, nova) == nova
     )  # mesma chave: libera
     assert manter_marca_do_numero(None, nova) == nova
+
+
+# ------------------------------------------------------------------ a chave da tentativa descartada
+
+
+async def _chave(cliente, tenant, referencia: str) -> str | None:
+    lido = await cliente.get(f"/v2/nfe/documentos/{referencia}", headers=tenant["cabecalho"])
+    return lido.json()["chave"]
+
+
+async def test_substitutas_com_o_numero_da_rejeitada_saem_com_a_mesma_chave(cliente, tenant_pronto):
+    """MOC 7.0 §5.1.6: a rejeitada corrigida sai de novo com a chave dela; quem cedeu a chave fica sem ela. A segunda
+    substituta da mesma rejeitada recebe número novo, e com ele chave nova."""
+    a = await _rejeitado(cliente, tenant_pronto, serie=72)
+    chave_a = await _chave(cliente, tenant_pronto, a["referencia"])
+    b = pedido(serie=72, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
+    resposta_b = (await _emitir(cliente, tenant_pronto, b)).json()
+    c = (
+        await _emitir(
+            cliente, tenant_pronto, pedido(serie=72, substitui_referencia=b["referencia"])
+        )
+    ).json()
+    assert resposta_b["chave"] == c["chave"] == chave_a and c["estado"] == "autorizado"
+    assert await _chave(cliente, tenant_pronto, a["referencia"]) is None
+    assert await _chave(cliente, tenant_pronto, b["referencia"]) is None
+    d = (
+        await _emitir(
+            cliente, tenant_pronto, pedido(serie=72, substitui_referencia=a["referencia"])
+        )
+    ).json()
+    assert d["numero"] == 2 and d["chave"] not in (None, chave_a)
+
+
+async def test_numero_explicito_diferente_na_substituta_nao_tira_a_chave_da_anterior(
+    cliente, tenant_pronto, sessao_db
+):
+    """O número preso pelo 539 continua preso: a substituta com outro número não leva a chave da anterior, e o
+    número da anterior segue em uso."""
+    a = await _rejeitado(cliente, tenant_pronto, serie=71)
+    chave_a = await _chave(cliente, tenant_pronto, a["referencia"])
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == a["referencia"])
+        .values(rejeicao={"cStat": "539", "xMotivo": "Duplicidade com diferenca na chave"})
+    )
+    await sessao_db.commit()
+    b = await _emitir(
+        cliente,
+        tenant_pronto,
+        pedido(
+            serie=71,
+            numero=900,
+            finalidade_numero="regularizacao",
+            substitui_referencia=a["referencia"],
+        ),
+    )
+    assert b.status_code == 201 and b.json()["numero"] == 900, b.text
+    assert b.json()["chave"] != chave_a
+    assert await _chave(cliente, tenant_pronto, a["referencia"]) == chave_a
+    de_novo = await _emitir(
+        cliente, tenant_pronto, pedido(serie=71, numero=1, finalidade_numero="migracao")
+    )
+    assert de_novo.status_code == 409 and de_novo.json()["codigo"] == "NUMERO_EM_USO"

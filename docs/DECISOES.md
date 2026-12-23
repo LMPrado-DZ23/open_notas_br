@@ -1968,7 +1968,17 @@ O critério fica em `numeracao_identidade.nota`, e as séries que saltaram se li
 O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
 (NT 2019.001 v1.70, B03-10, rejeição 897). A exceção é a NF-e refeita com o número da tentativa descartada (MOC 7.0
 §5.1.6, e a refeita do EPEC na contingência): ela herda o `cNF` da anterior e sai com a mesma chave, que a anterior
-entrega. O sorteio vale para número novo.
+entrega. O sorteio vale para número novo. A chave só passa quando todo campo dela, salvo o `cNF`, sai igual (emitente,
+modelo, série, número, `tpEmis` e o mês do `dhEmi`); número explícito diferente deixa a anterior com a dela, e o número
+preso por 205, 206, 218 ou 539 continua preso.
+
+- **A anterior chega tarde ao autorizador.** A tentativa dada como não enviada (217) pode chegar depois que a substituta
+  herdou a chave: a substituta recebe 204, e a consulta traz o protocolo com o `digVal` do XML da anterior. A reconsulta
+  procura na cadeia de `substitui_referencia` quem assinou aquele XML, devolve a chave e a autorização a ela (o `nfeProc`
+  verificado contra o XML dela, com prova completa) e encerra a substituta `rejeitado` (204), com aviso de webhook das
+  duas. A reconsulta da anterior, que ficou sem chave, pergunta pela substituta. Se ninguém na cadeia assinou aquele XML,
+  nada é autorizado: o documento fica `situacao_incerta`, a divergência vai para `rejeicao`, e a resposta é
+  `409 AUTORIZACAO_DE_OUTRO_XML`.
 
 **Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
 transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o

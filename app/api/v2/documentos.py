@@ -75,7 +75,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -102,9 +102,17 @@ from app.nfe.identidade import (
     exigir_tpemis_do_cpf,
 )
 from app.nfe.inutilizacao import FONTE_INUTILIZACAO_ENCERRADA, INUTILIZACAO_ENCERRADA
+from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.pedido import EPEC_NFCE_FORA, ContingenciaIn, PedidoNfeIn
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
-from app.nfe.reconciliacao import foi_cancelada, reconciliar
+from app.nfe.reconciliacao import (
+    ProtocoloDeOutraAssinatura,
+    digest_assinado,
+    foi_cancelada,
+    gravar_autorizacao,
+    reconciliar,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
@@ -600,6 +608,39 @@ async def emitido_offline(
     await db.commit()
 
 
+def _cnf_da_mesma_chave(
+    anterior: FiscalDocument | None,
+    *,
+    numero: int | None,
+    serie: int,
+    emitente: str,
+    modelo: str,
+    tp_emis: str,
+    emissao: datetime | None,
+) -> str | None:
+    """O `cNF` que dá à nova tentativa a chave da anterior, ou `None` quando a chave nova seria outra.
+
+    A chave só passa quando todo campo dela, salvo o `cNF`, sai igual: emitente, modelo, série, número, `tpEmis` e o
+    mês do `dhEmi` (o mesmo instante que o gerador usa). Sem isso a anterior fica com a chave que tem.
+    """
+    if anterior is None or numero is None:
+        return None
+    try:
+        partes = ChaveAcesso.parse(anterior.chave or "")
+    except ChaveInvalida:
+        return None
+    if (
+        partes.numero_int != numero
+        or partes.serie_int != serie
+        or partes.cnpj != emitente
+        or partes.modelo != modelo
+        or partes.tp_emis != tp_emis
+        or partes.aamm != f"{em_brasilia(emissao or datetime.now(UTC)):%y%m}"
+    ):
+        return None
+    return partes.c_nf
+
+
 def estado_provado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Estado da NF-e ou NFC-e que tem o `nfeProc` gravado (ONB-031)."""
     return estado_com_prova(
@@ -989,7 +1030,7 @@ async def emitir_documento(
 
     def linha_refeita() -> DocumentoContingencia | None:
         """A linha da tentativa anterior segue com o documento novo só se ele leva o número dela no mesmo `tpEmis`."""
-        if refeita is None or escolhido["numero"] is None or refeita.tp_emis != pedido.tpEmis:
+        if refeita is None or not cnf_herdado or refeita.tp_emis != pedido.tpEmis:
             return None
         return refeita
 
@@ -1007,16 +1048,21 @@ async def emitir_documento(
                 explicito=pedido.numero is not None,
                 exceto=descartados,
             )
-            if escolhido["numero"] is not None and documento_anterior is not None:
+            cnf = _cnf_da_mesma_chave(
+                documento_anterior,
+                numero=escolhido["numero"],
+                serie=pedido.serie,
+                emitente=pedido.emitente.identificador,
+                modelo=str(cfg.codigo),
+                tp_emis=pedido.tpEmis,
+                emissao=convertido.dh_emissao,
+            )
+            if cnf is not None and documento_anterior is not None:
                 # Mesmo número no mesmo mês, com o `cNF` da anterior (o sorteio vale para número novo), dá a mesma
                 # chave: é a NF-e rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa
                 # anterior, que o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
-                try:
-                    partes = ChaveAcesso.parse(documento_anterior.chave or "")
-                except ChaveInvalida:
-                    partes = None
-                if partes is not None and partes.numero_int == escolhido["numero"]:
-                    cnf_herdado[:] = [partes.c_nf]
+                # Outro número, outra série ou outra forma de emissão dariam outra chave: a anterior fica com a dela.
+                cnf_herdado[:] = [cnf]
                 documento_anterior.chave = None
                 await db.flush()
 
@@ -1373,6 +1419,18 @@ async def reconsultar_documento(
             await reconsultar_evento(modelo, referencia, pendente, tenant, db, transporte_real)
         await db.refresh(registro)
         return await _saida(db, registro, documento)
+    if documento is not None and not documento.chave and documento.numero:
+        herdeira = await _herdeira_da_chave(db, tenant, modelo, registro, documento)
+        if herdeira is not None and herdeira.estado in A_RECONSULTAR:
+            # A chave passou à substituta e o desfecho dela ainda não é conhecido: quem pergunta é ela, e a resposta
+            # pode devolver a autorização a esta tentativa (`_chave_de_outra_tentativa`). Sem segurar a trava desta:
+            # a da substituta vem antes, como na reconsulta dela.
+            await db.commit()
+            await reconsultar_documento(
+                modelo, herdeira.referencia, tenant=tenant, db=db, transporte_real=transporte_real
+            )
+            await db.refresh(registro)
+            return await _saida(db, registro, await _documento(db, registro))
     if registro.estado not in A_RECONSULTAR or documento is None or not documento.chave:
         # Estado final, ou nada saiu do serviço: não há o que perguntar à autoridade.
         return await _saida(db, registro, documento)
@@ -1396,6 +1454,10 @@ async def reconsultar_documento(
             url=url,
             ambiente=tp_amb_do_contrato_v2(registro.ambiente),
             modelo_esperado=str(cfg.codigo),
+        )
+    except ProtocoloDeOutraAssinatura as exc:
+        return await _chave_de_outra_tentativa(
+            db, tenant, modelo, registro, documento, exc, referencia=referencia
         )
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -1434,6 +1496,159 @@ async def reconsultar_documento(
         recurso_id=documento.chave,
         resultado=registro.estado,
         detalhe={"chave": documento.chave, "cstat": resultado.cstat, "idempotency_key": referencia},
+    )
+    await db.commit()
+    return await _saida(db, registro, documento)
+
+
+async def _herdeira_da_chave(
+    db: AsyncSession,
+    tenant: Tenant,
+    modelo: ModeloV2,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+) -> DocumentoV2 | None:
+    """A substituta que está com a chave que esta tentativa cedeu (mesmo número e série, `_cnf_da_mesma_chave`)."""
+    vistas = {registro.id}
+    fila = [registro.referencia]
+    while fila:
+        substitutas = await db.scalars(
+            select(DocumentoV2).where(
+                DocumentoV2.tenant_id == tenant.id,
+                DocumentoV2.modelo == str(modelo),
+                DocumentoV2.substitui_referencia == fila.pop(0),
+            )
+        )
+        for substituta in substitutas:
+            if substituta.id in vistas:
+                continue
+            vistas.add(substituta.id)
+            dela = await _documento(db, substituta)
+            if dela is None or dela.numero != documento.numero or dela.serie != documento.serie:
+                continue
+            if dela.chave:
+                return substituta
+            fila.append(substituta.referencia)
+    return None
+
+
+async def _dono_da_assinatura(
+    db: AsyncSession, tenant: Tenant, modelo: ModeloV2, registro: DocumentoV2, dig_val: str
+) -> tuple[DocumentoV2, FiscalDocument] | None:
+    """Na cadeia de `substitui_referencia` que termina em `registro`, a tentativa que cedeu a chave e cujo XML
+    assinado tem o `DigestValue` do protocolo."""
+    vistas = {registro.id}
+    referencia = registro.substitui_referencia
+    while referencia:
+        anterior = await buscar_registro(db, tenant, modelo, referencia)
+        if anterior is None or anterior.id in vistas:
+            return None
+        vistas.add(anterior.id)
+        dela = await _documento(db, anterior)
+        if dela is not None and not dela.chave and digest_assinado(dela.xml_assinado) == dig_val:
+            return anterior, dela
+        referencia = anterior.substitui_referencia
+    return None
+
+
+async def _chave_de_outra_tentativa(
+    db: AsyncSession,
+    tenant: Tenant,
+    modelo: ModeloV2,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    exc: ProtocoloDeOutraAssinatura,
+    *,
+    referencia: str,
+) -> DocumentoV2Out:
+    """A consulta trouxe a chave deste documento autorizada para outro XML (`digVal` de outra assinatura).
+
+    É a tentativa anterior da cadeia, que cedeu a chave a esta (`_cnf_da_mesma_chave`) e chegou ao autorizador depois de
+    dada como não enviada: o 204 desta é a duplicidade com ela. A chave e a autorização voltam à anterior, com o
+    `nfeProc` verificado contra o XML dela, e esta termina `rejeitado` (204), sem nota. Se nenhuma tentativa da cadeia
+    assinou aquele XML, nada é autorizado: o documento fica `situacao_incerta`, a divergência vai para `rejeicao` e a
+    resposta é `409 AUTORIZACAO_DE_OUTRO_XML`.
+    """
+    await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
+    await db.refresh(registro, with_for_update=True)
+    await db.refresh(documento, with_for_update=True)
+    if (
+        registro.estado not in A_RECONSULTAR
+        or documento.chave != exc.chave
+        or tem_autorizacao(documento)
+    ):
+        # Outra requisição resolveu o caso enquanto a consulta estava na rede.
+        await db.commit()
+        return await _saida(db, registro, documento)
+    achado = await _dono_da_assinatura(db, tenant, modelo, registro, exc.dig_val)
+    if achado is not None:
+        dono, documento_dono = achado
+        await travar(db, tenant.id, f"v2:{modelo}:{dono.referencia}")
+        await db.refresh(dono, with_for_update=True)
+        await db.refresh(documento_dono, with_for_update=True)
+        try:
+            if documento_dono.chave:
+                raise NfeProcInvalido("chave_divergente", "a tentativa anterior já tem outra chave")
+            gravar_autorizacao(
+                documento_dono,
+                chave=exc.chave,
+                protocolo_xml=exc.protocolo_xml,
+                protocolo=exc.protocolo,
+                motivo=exc.motivo_autorizador,
+            )
+        except NfeProcInvalido:
+            achado = None
+    if achado is None:
+        registro.rejeicao = {
+            "codigo": CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value,
+            "xMotivo": (
+                f"a chave {exc.chave} está autorizada (nProt {exc.protocolo}) para um XML cujo digVal "
+                f"{exc.dig_val} nenhuma tentativa da cadeia assinou"
+            ),
+        }
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZACAO_DE_OUTRO_XML,
+            detalhe=str(registro.rejeicao["xMotivo"]),
+            referencia=referencia,
+        )
+    documento.chave = None
+    await db.flush()
+    documento_dono.chave = exc.chave
+    # A linha de contingência que a substituta herdou (`linha_refeita`) volta com a chave.
+    linha = await contingencia_v2.linha_de(db, registro)
+    if linha is not None:
+        linha.fiscal_document_id = documento_dono.id
+    await db.flush()
+    estado_dono = dono.estado
+    dono.estado = estado_provado(documento_dono, dono)
+    dono.rejeicao = None
+    await _fechar_svc(db, dono, documento_dono, cstat="100")
+    registro.estado = "rejeitado"
+    registro.rejeicao = {
+        "cStat": "204",
+        "xMotivo": (
+            f"Duplicidade de NF-e: a chave {exc.chave} está autorizada para a tentativa {dono.referencia}, "
+            "que chegou ao autorizador depois de dada como não enviada"
+        ),
+    }
+    if dono.estado != estado_dono:
+        await avisar(db, tenant, dono)
+    await avisar(db, tenant, registro)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{modelo}.reconsultar",
+        recurso_tipo="documento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=exc.chave,
+        resultado=registro.estado,
+        detalhe={
+            "chave": exc.chave,
+            "cstat": "204",
+            "idempotency_key": referencia,
+            "motivo": f"chave autorizada para a tentativa {dono.referencia}",
+        },
     )
     await db.commit()
     return await _saida(db, registro, documento)

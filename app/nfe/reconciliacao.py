@@ -60,6 +60,60 @@ class DocumentoNaoEncontrado(Exception):
     """A chave não pertence a documento deste tenant."""
 
 
+class ProtocoloDeOutraAssinatura(NfeProcInvalido):
+    """O autorizador tem a chave autorizada, mas para outro XML: o `digVal` do protocolo não é o `DigestValue` do
+    documento que tem a chave aqui.
+
+    Acontece quando a tentativa que cedeu a chave à substituta (mesmo número, mesmo `cNF`) chega ao autorizador
+    depois de ser dada como não enviada. Nada é gravado; quem chama procura o dono da assinatura.
+    """
+
+    def __init__(
+        self, *, chave: str, dig_val: str, protocolo_xml: bytes, protocolo: str, motivo: str | None
+    ) -> None:
+        super().__init__("digval_divergente", "digVal do protocolo diverge do DigestValue assinado")
+        self.chave = chave
+        self.dig_val = dig_val
+        self.protocolo_xml = protocolo_xml
+        self.protocolo = protocolo
+        self.motivo_autorizador = motivo
+
+
+def digest_assinado(xml_assinado: str | None) -> str | None:
+    """`DigestValue` da assinatura do XML gravado, comparável ao `digVal` do protocolo."""
+    if not xml_assinado:
+        return None
+    try:
+        raiz = _parsear_xml_proc(xml_assinado.encode("utf-8"), contexto="NFe")
+    except (ErroValidacaoNFe, NfeProcInvalido, ValueError):
+        return None
+    return raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+
+
+def gravar_autorizacao(
+    documento: FiscalDocument,
+    *,
+    chave: str,
+    protocolo_xml: bytes,
+    protocolo: str,
+    motivo: str | None,
+) -> None:
+    """Grava no documento a autorização da `chave` trazida pela consulta, depois de verificar o `nfeProc` inteiro com
+    o XML assinado dele: chave do `infNFe`, ambiente, `digVal` e assinatura. Não mexe na coluna `chave` (quem chama a
+    transfere); levanta `NfeProcInvalido` sem ter gravado nada se não confere. Sem commit."""
+    if not documento.xml_assinado:
+        raise NfeProcInvalido("estrutura", "NF-e assinada ausente")
+    xml_autorizado = verificar_nfeproc(
+        montar_procnfe(documento.xml_assinado.encode("utf-8"), protocolo_xml),
+        chave_esperada=chave,
+        tp_amb_esperado=_tp_ambiente_documento(documento),
+    ).xml_original
+    documento.codigo_status = "AUTORIZADA"
+    documento.mensagem_status = (motivo or "")[:500] or None
+    documento.protocolo = protocolo
+    documento.xml_autorizado = xml_autorizado.decode("utf-8")
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoReconciliacao:
     chave: str
@@ -283,7 +337,21 @@ async def reconciliar(
 
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
-        xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
+        try:
+            xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
+        except NfeProcInvalido as exc:
+            dig_val = _parsear_xml_proc(situacao.protocolo_xml, contexto="protNFe").findtext(
+                f".//{{{NS}}}digVal"
+            )
+            if exc.motivo != "digval_divergente" or not dig_val:
+                raise
+            raise ProtocoloDeOutraAssinatura(
+                chave=chave,
+                dig_val=dig_val,
+                protocolo_xml=situacao.protocolo_xml,
+                protocolo=situacao.protocolo or "",
+                motivo=situacao.motivo,
+            ) from exc
 
     if xml_autorizado or consulta_registra(documento.tipo_documento, situacao.cstat):
         documento.codigo_status = (
@@ -311,6 +379,7 @@ async def reconciliar(
 __all__ = [
     "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
+    "ProtocoloDeOutraAssinatura",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
     "aplicar_recibo",
@@ -318,7 +387,9 @@ __all__ = [
     "consulta_registra",
     "cstat_da_prova",
     "cstat_gravado",
+    "digest_assinado",
     "foi_cancelada",
+    "gravar_autorizacao",
     "montar_procnfe",
     "motivo_gravado",
     "reconciliar",

@@ -7,6 +7,7 @@ Regra fiscal: MOC 7.0 §3.3 (EPEC), Anexo III §2.1.2 (FS-DA) e §2.1.3 (SVC) e 
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -30,6 +31,7 @@ from tests.contingencia_v2_comum import (
     cadastrar_endpoints,
     cai,
     cancelamento,
+    chave_de,
     com_webhook,
     corpo_em_contingencia,
     emitir,
@@ -1003,3 +1005,216 @@ async def test_onb_074_regularizar_documento_de_producao_passa_pela_trava_do_mod
     assert resposta.status_code == 403, resposta.text
     assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     assert sefaz.chamadas == [] and (await _linha(sessao_db)).status == "pendente"
+
+
+# ------------------------------------------------- a tentativa que cedeu a chave e chegou tarde ao autorizador
+
+#: (modelo, tpEmis): a emissão normal da NF-e e da NFC-e, e a NF-e pela SVC-RS.
+CHAVE_CEDIDA = [
+    pytest.param("nfe", "1", id="nfe"),
+    pytest.param("nfce", "1", id="nfce"),
+    pytest.param("nfe", "7", id="svc"),
+]
+
+
+def _corpo_cedente(modelo: str, tp_emis: str, **extra) -> dict:
+    if tp_emis != "1":
+        return corpo_em_contingencia(modelo, tp_emis, **extra)
+    montar = pedido if modelo == "nfe" else pedido_nfce
+    return montar(ambiente="homologacao", **extra)
+
+
+async def _cedeu_e_chegou_tarde(cliente, tenant, sefaz, modelo: str, tp_emis: str):
+    """A sai e cai sem resposta; a reconsulta logo depois recebe 217 e A termina `erro_envio`. B substitui A com outro
+    conteúdo, herda número e `cNF` e sai com a mesma chave; nesse meio tempo o lote de A chega, e B recebe 204."""
+    atrasado: dict[str, bytes] = {}
+
+    def atrasa(corpo: bytes) -> bytes:
+        atrasado[chave_de(corpo)] = corpo
+        raise TimeoutError("a resposta se perdeu e o lote ainda não chegou")
+
+    sefaz.envio = atrasa
+    a = _corpo_cedente(modelo, tp_emis)
+    assert (await emitir(cliente, tenant, modelo, a)).status_code == 504
+    cedente = (await rota(cliente, tenant, modelo, a["referencia"], "/reconsultar")).json()
+    assert cedente["estado"] == "erro_envio", cedente
+
+    def chega_o_de_a(corpo: bytes) -> bytes:
+        sefaz.recebidas.update(atrasado)
+        return recusa("204", "Duplicidade de NF-e")(corpo)
+
+    sefaz.envio = chega_o_de_a
+    b = _corpo_cedente(
+        modelo, tp_emis, substitui_referencia=a["referencia"], natOp="OUTRA NATUREZA"
+    )
+    herdeira = (await emitir(cliente, tenant, modelo, b)).json()
+    assert herdeira["estado"] == "situacao_incerta", herdeira
+    assert (herdeira["numero"], herdeira["chave"]) == (cedente["numero"], cedente["chave"])
+    return a["referencia"], b["referencia"], cedente["chave"]
+
+
+@pytest.mark.parametrize(("modelo", "tp_emis"), CHAVE_CEDIDA)
+async def test_a_chave_volta_a_quem_o_autorizador_autorizou_e_a_substituta_termina_sem_nota(
+    modelo, tp_emis, cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    await com_webhook(cliente, tenant_pronto)
+    ref_a, ref_b, chave = await _cedeu_e_chegou_tarde(
+        cliente, tenant_pronto, sefaz, modelo, tp_emis
+    )
+
+    b = await rota(cliente, tenant_pronto, modelo, ref_b, "/reconsultar")
+    assert b.status_code == 200, b.text
+    assert (b.json()["estado"], b.json()["chave"]) == ("rejeitado", None)
+    assert b.json()["rejeicao"]["cStat"] == "204" and ref_a in b.json()["rejeicao"]["xMotivo"]
+    a = (await rota(cliente, tenant_pronto, modelo, ref_a)).json()
+    assert (a["estado"], a["chave"], a["prova"]["chave"]) == ("autorizado", chave, chave)
+    assert a["prova"]["digVal"] == etree.fromstring(sefaz.recebidas[chave]).findtext(
+        ".//{http://www.w3.org/2000/09/xmldsig#}DigestValue"
+    )
+    xml = await rota(cliente, tenant_pronto, modelo, ref_a, "/xml")
+    assert xml.status_code == 200 and b"OUTRA NATUREZA" not in xml.content
+    assert await _autorizados(sessao_db) == 1
+    assert (await avisos(sessao_db, ref_a))[-1] == ("documento.estado_alterado", "autorizado")
+    assert (await avisos(sessao_db, ref_b))[-1] == ("documento.estado_alterado", "rejeitado")
+    if tp_emis != "1":
+        linha = await _linha(sessao_db)
+        documento_a = await sessao_db.scalar(
+            select(FiscalDocument).where(FiscalDocument.chave == chave)
+        )
+        assert (linha.fiscal_document_id, linha.status) == (documento_a.id, "autorizada")
+
+    # A nota de A é recuperável e cancelável pelo v2; B não recebe outra vez a chave nem o número.
+    cancelada = await rota(cliente, tenant_pronto, modelo, ref_a, "/eventos", json=CANCELAMENTO)
+    assert cancelada.status_code in (200, 201), cancelada.text
+    repetida = await rota(cliente, tenant_pronto, modelo, ref_b, "/reconsultar")
+    assert (repetida.json()["estado"], repetida.json()["chave"]) == ("rejeitado", None)
+
+
+@pytest.mark.parametrize(("modelo", "tp_emis"), CHAVE_CEDIDA)
+async def test_a_reconsulta_de_quem_cedeu_a_chave_pergunta_pela_substituta(
+    modelo, tp_emis, cliente, tenant_pronto, sefaz
+) -> None:
+    ref_a, ref_b, chave = await _cedeu_e_chegou_tarde(
+        cliente, tenant_pronto, sefaz, modelo, tp_emis
+    )
+    a = await rota(cliente, tenant_pronto, modelo, ref_a, "/reconsultar")
+    assert (a.status_code, a.json()["estado"], a.json()["chave"]) == (200, "autorizado", chave)
+    b = (await rota(cliente, tenant_pronto, modelo, ref_b)).json()
+    assert (b["estado"], b["chave"]) == ("rejeitado", None)
+
+
+@pytest.mark.parametrize(("modelo", "tp_emis"), CHAVE_CEDIDA)
+async def test_chave_autorizada_para_xml_de_fora_da_cadeia_e_divergencia_explicita(
+    modelo, tp_emis, cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    ref_a, ref_b, chave = await _cedeu_e_chegou_tarde(
+        cliente, tenant_pronto, sefaz, modelo, tp_emis
+    )
+    estranho = re.sub(
+        rb"<DigestValue>[^<]+</DigestValue>",
+        b"<DigestValue>" + b"A" * 27 + b"=</DigestValue>",
+        sefaz.recebidas[chave],
+        count=1,
+    )
+    assert estranho != sefaz.recebidas[chave]
+    sefaz.recebidas[chave] = estranho
+    for referencia in (ref_b, ref_a):
+        resposta = await rota(cliente, tenant_pronto, modelo, referencia, "/reconsultar")
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZACAO_DE_OUTRO_XML"
+    b = (await rota(cliente, tenant_pronto, modelo, ref_b)).json()
+    assert (b["estado"], b["chave"]) == ("situacao_incerta", chave)
+    assert b["rejeicao"]["codigo"] == "AUTORIZACAO_DE_OUTRO_XML"
+    a = (await rota(cliente, tenant_pronto, modelo, ref_a)).json()
+    assert (a["estado"], a["chave"]) == ("erro_envio", None)
+    assert await _autorizados(sessao_db) == 0
+
+
+async def test_refeita_em_outro_tpemis_tem_outra_chave_e_a_anterior_fica_com_a_dela(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """FS-DA rejeitada na transmissão posterior e refeita na emissão normal com o mesmo número: o `tpEmis` é campo da
+    chave, então a chave nova é outra, e a anterior não a cede."""
+    doc = await _em_contingencia(cliente, tenant_pronto, "nfe", "5")
+    sefaz.envio = recusa("610", "Rejeicao: total divergente")
+    rejeitada = (
+        await rota(cliente, tenant_pronto, "nfe", doc["referencia"], "/regularizar")
+    ).json()
+    assert rejeitada["estado"] == "rejeitado"
+    sefaz.envio = Autoridade().envio
+    normal = pedido(ambiente="homologacao", substitui_referencia=doc["referencia"])
+    refeita = (await emitir(cliente, tenant_pronto, "nfe", normal)).json()
+    assert refeita["estado"] == "autorizado" and refeita["numero"] == doc["numero"], refeita
+    assert refeita["chave"][34] == "1" and refeita["chave"] != doc["chave"]
+    anterior = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
+    assert anterior["chave"] == doc["chave"]
+
+
+async def test_svc_refeita_com_outro_numero_nao_leva_a_linha_nem_a_chave_da_anterior(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    sefaz.envio = recusa("225")
+    primeira = (
+        await emitir(cliente, tenant_pronto, "nfe", corpo_em_contingencia("nfe", "7"))
+    ).json()
+    assert primeira["estado"] == "rejeitado"
+    sefaz.envio = Autoridade().envio
+    nova = corpo_em_contingencia(
+        "nfe",
+        "7",
+        substitui_referencia=primeira["referencia"],
+        numero=900,
+        finalidade_numero="regularizacao",
+    )
+    segunda = (await emitir(cliente, tenant_pronto, "nfe", nova)).json()
+    assert segunda["estado"] == "autorizado" and segunda["numero"] == 900, segunda
+    assert segunda["chave"] != primeira["chave"]
+    anterior = (await rota(cliente, tenant_pronto, "nfe", primeira["referencia"])).json()
+    assert anterior["chave"] == primeira["chave"]
+    linhas = (await sessao_db.scalars(select(DocumentoContingencia))).all()
+    assert sorted(linha.chave for linha in linhas) == sorted((primeira["chave"], segunda["chave"]))
+
+
+async def test_a_chave_volta_a_quem_assinou_mesmo_duas_tentativas_atras(
+    cliente, tenant_pronto, sefaz
+):
+    """A0 e A1 cederam a chave, uma depois da outra, e o lote que chega é o de A0: é a ela que a autorização volta,
+    não à tentativa mais próxima da cadeia."""
+    atrasado: dict[str, bytes] = {}
+
+    def atrasa(corpo: bytes) -> bytes:
+        atrasado.setdefault(chave_de(corpo), corpo)
+        raise TimeoutError("a resposta se perdeu e o lote ainda não chegou")
+
+    sefaz.envio = atrasa
+    a0 = pedido(ambiente="homologacao")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a0)).status_code == 504
+    assert (await rota(cliente, tenant_pronto, "nfe", a0["referencia"], "/reconsultar")).json()[
+        "estado"
+    ] == "erro_envio"
+    a1 = pedido(ambiente="homologacao", substitui_referencia=a0["referencia"], natOp="SEGUNDA")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a1)).status_code == 504
+    cedente = (await rota(cliente, tenant_pronto, "nfe", a1["referencia"], "/reconsultar")).json()
+    assert cedente["estado"] == "erro_envio"
+
+    def chega_o_de_a0(corpo: bytes) -> bytes:
+        sefaz.recebidas.update(atrasado)
+        return recusa("204", "Duplicidade de NF-e")(corpo)
+
+    sefaz.envio = chega_o_de_a0
+    b = pedido(ambiente="homologacao", substitui_referencia=a1["referencia"], natOp="TERCEIRA")
+    assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["chave"] == cedente["chave"]
+    resposta = await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
+    assert (resposta.status_code, resposta.json()["estado"]) == (200, "rejeitado"), resposta.text
+    estados = {
+        ref: (await rota(cliente, tenant_pronto, "nfe", ref)).json()
+        for ref in (a0["referencia"], a1["referencia"])
+    }
+    assert (estados[a0["referencia"]]["estado"], estados[a0["referencia"]]["chave"]) == (
+        "autorizado",
+        cedente["chave"],
+    )
+    assert (estados[a1["referencia"]]["estado"], estados[a1["referencia"]]["chave"]) == (
+        "erro_envio",
+        None,
+    )

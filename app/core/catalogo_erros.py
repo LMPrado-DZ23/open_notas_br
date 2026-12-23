@@ -149,6 +149,7 @@ class CodigoErro(StrEnum):
     #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
     #: rede, repetir devolve a mesma recusa. Hoje só em `/v2/recebidos`.
     AUTORIZADOR_RECUSOU = "AUTORIZADOR_RECUSOU"
+    AUTORIZACAO_DE_OUTRO_XML = "AUTORIZACAO_DE_OUTRO_XML"
     #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
     #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
     NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
@@ -1077,6 +1078,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa "
             "(certificado, CNPJ consultado, ambiente) antes de tentar de novo"
+        ),
+        retryable=False,
+    ),
+    CodigoErro.AUTORIZACAO_DE_OUTRO_XML: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=409,
+        titulo="Chave autorizada para outro XML",
+        mensagem=(
+            "o autorizador tem esta chave autorizada, mas para um XML que nenhuma tentativa da cadeia de "
+            "substituição assinou; nada foi gravado como autorizado"
+        ),
+        proxima_acao=(
+            "não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o "
+            "caso com o suporte; o documento fica `situacao_incerta` com a divergência em `rejeicao`"
         ),
         retryable=False,
     ),
