@@ -181,12 +181,21 @@ def _limites(modelo: Any, pai: Any, leiaute: _Leiaute, caminho: str) -> Iterator
         limites = {
             chave: valor
             for dado in campo.metadata
-            for chave in ("min_length", "max_length")
+            # Limite numérico só no inteiro sem escala: o de `_cents` e `_ppm` não tem par no XSD.
+            for chave in ("min_length", "max_length", *(("ge", "le") if nome == tag else ()))
             if (valor := getattr(dado, chave, None)) is not None
         }
         yield f"{caminho}.{nome}", elemento, limites, "list" in str(campo.annotation)
         for tipo in _modelos(campo.annotation):
             yield from _limites(tipo, elemento, leiaute, f"{caminho}.{nome}")
+
+
+#: Limite mais estreito que o do XSD, e o motivo.
+MAIS_ESTREITOS = {
+    # `TSNum3Dig` aceita 0; a montagem do grupo da NT 009 (`app/nfse/dps.py`) já recusava quantidade zero antes do
+    # `/v2`, e o pedido não pode aceitar o que a montagem recusa.
+    "documento.IBSCBS.bensMoveis.qtdNCMBemMovel": {"ge": 1, "le": 999},
+}
 
 
 def test_onb_011_120_limites_de_tamanho_sao_os_do_xsd() -> None:
@@ -204,8 +213,17 @@ def test_onb_011_120_limites_de_tamanho_sao_os_do_xsd() -> None:
         if not limites:
             continue
         conferidos += 1
-        if lista:
-            certo = limites.get("max_length") == int(elemento.get("maxOccurs"))
+        if caminho in MAIS_ESTREITOS:
+            certo = limites == MAIS_ESTREITOS[caminho]
+        elif lista:
+            ocorrencias = (int(elemento.get("minOccurs", "1")), int(elemento.get("maxOccurs")))
+            certo = (limites.get("min_length", 0), limites.get("max_length")) == ocorrencias
+        elif "ge" in limites:
+            menor, maior = limites["ge"], limites["le"]
+            certo = [
+                leiaute.aceita(elemento, str(valor))
+                for valor in (menor - 1, menor, maior, maior + 1)
+            ] == [False, True, True, False]
         else:
             menor, maior = limites["min_length"], limites["max_length"]
             certo = [
