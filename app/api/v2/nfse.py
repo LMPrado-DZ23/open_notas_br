@@ -37,7 +37,6 @@ from app.api.v2.documentos import (
     EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
-    MOTORES_PROPRIOS,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     ProvaOut,
@@ -60,6 +59,7 @@ from app.api.v2.transportes import (
     evento_obrigatorio,
 )
 from app.contrato_v2 import prova as provas
+from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
@@ -84,6 +84,7 @@ from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.competencia import mes_pedido
 from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
+from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
@@ -234,6 +235,29 @@ def numero_da_nfse(texto: str | None) -> int | None:
     return int(valor) if valor.isascii() and valor.isdigit() else None
 
 
+async def _leiaute_usado(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    fatura: Invoice | None,
+    documento: FiscalDocument | None,
+) -> dict[str, str]:
+    """O leiaute do próprio documento (ONB-090): o da NFS-e; sem ela, o da DPS da última tentativa.
+
+    Sem XML legível, é o que a emissão escolhe no ambiente e no dia do pedido.
+    """
+    xml = documento.xml_autorizado if documento else None
+    if not xml and fatura is not None:
+        ultima = await tentativa.ultima(db, fatura.id)
+        xml = ultima.xml if ultima else None
+    if xml:
+        try:
+            return vigencia.leiaute_da_nfse(versao_do_xml(xml))
+        except ValueError:
+            pass
+    ambiente = ambiente_do_contrato_v2(registro.ambiente)
+    return vigencia.leiaute_da_nfse(versao_para_emissao(ambiente, registro.created_at))
+
+
 async def _saida(
     db: AsyncSession, registro: DocumentoV2, *, ja_existia: bool = False
 ) -> DocumentoNfseV2Out:
@@ -252,7 +276,7 @@ async def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaNfseOut(**prova),
         rejeicao=registro.rejeicao if estado in ("rejeitado", "erro_envio") else None,
-        leiaute=MOTORES_PROPRIOS[MODELO].leiaute,
+        leiaute=await _leiaute_usado(db, registro, fatura, documento),
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,

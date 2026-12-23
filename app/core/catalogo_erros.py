@@ -118,6 +118,7 @@ class CodigoErro(StrEnum):
     TOTAL_DIVERGENTE = "TOTAL_DIVERGENTE"
     TRIBUTO_INCONSISTENTE = "TRIBUTO_INCONSISTENTE"
     REGRA_LEIAUTE = "REGRA_LEIAUTE"
+    LEIAUTE_INDISPONIVEL_NA_DATA = "LEIAUTE_INDISPONIVEL_NA_DATA"
     MODELO_SEM_MOTOR = "MODELO_SEM_MOTOR"
     CAPACIDADE_INDISPONIVEL = "CAPACIDADE_INDISPONIVEL"
     EVENTO_INEXISTENTE_NO_MODELO = "EVENTO_INEXISTENTE_NO_MODELO"
@@ -630,6 +631,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Regra do leiaute violada",
         mensagem="o pedido viola uma regra do leiaute que dá para conferir sem a autoridade",
         proxima_acao="corrija o campo citado em `detalhes`",
+    ),
+    CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute indisponível na data de emissão",
+        mensagem="não há leiaute vigente neste serviço para o `dhEmi` e o ambiente pedidos",
+        proxima_acao="use um `dhEmi` a partir de `vigente_desde`, em `detalhes`; GET /v2/capacidades?data= diz o leiaute de cada data",
     ),
     CodigoErro.MODELO_SEM_MOTOR: Definicao(
         origem=OrigemErro.INTERNO,

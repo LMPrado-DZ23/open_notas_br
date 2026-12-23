@@ -50,7 +50,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "002": (ATENDIDO, ""),
     "003": (
         PARCIAL,
-        "`/v2/capacidades` sem `uf`, `municipio` e `data`; NFS-e, CT-e e MDF-e respondem 501",
+        "`/v2/capacidades` sem `uf` e `municipio`; `series` só na NF-e e na NFC-e",
     ),
     "010": (
         ATENDIDO,
@@ -100,10 +100,14 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`",
+        "faltam `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`",
     ),
-    "090": (PARCIAL, "não há `?data=`"),
-    "091": (PARCIAL, "o pacote declarado é `PL_010h`"),
+    "090": (
+        PARCIAL,
+        "só NF-e e NFC-e recusam `dhEmi` sem leiaute vigente; início sem data em `sources/`: MDF-e 1.04, NFS-e 1.01, "
+        "DC-e em produção e os pacotes de 2026 do SVRS em homologação (`app/contrato_v2/vigencia.py`)",
+    ),
+    "091": (ATENDIDO, ""),
     "100": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "101": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "102": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),

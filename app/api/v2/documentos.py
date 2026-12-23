@@ -33,11 +33,11 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import ModuleType
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -53,7 +53,7 @@ from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
-from app.contrato_v2 import reconsulta
+from app.contrato_v2 import reconsulta, vigencia
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
@@ -75,7 +75,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota, exigir_cota
-from app.core.fiscal import FUSO_BRASILIA
+from app.core.fiscal import FUSO_BRASILIA, hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -573,10 +573,38 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
     return LEIAUTE_NFE if cfg.motor_v2 else None
 
 
+def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any] | None]:
+    """O leiaute de cada ambiente em `quando` (ONB-090), com a fonte da data ou a pendência; `None` sem vigente."""
+    saida: dict[str, dict[str, Any] | None] = {}
+    for ambiente in vigencia.TABELA.get(modelo, {}):
+        linha = vigencia.vigente(modelo, ambiente, quando)
+        saida[ambiente.value] = (
+            None
+            if linha is None
+            else {
+                **linha.leiaute,
+                "vigente_desde": linha.inicio.isoformat() if linha.inicio else None,
+                "fonte": linha.fonte.onde if linha.fonte else None,
+                "pendencia": linha.pendencia,
+            }
+        )
+    return saida
+
+
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
-async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
+async def capacidades(
+    data: date | None = Query(
+        default=None,
+        description="data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
+    ),
+    tenant: Tenant = Depends(tenant_atual),
+) -> dict[str, Any]:
+    """`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a
+    homologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data."""
+    quando = data or hoje_em_brasilia()
     return {
         "contrato": 2,
+        "data": quando.isoformat(),
         "modelos": [
             {
                 "modelo": str(cfg.slug),
@@ -586,6 +614,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": _leiaute(cfg),
+                "leiaute_na_data": _leiaute_na_data(cfg.slug, quando),
                 # ONB-043: as modalidades que o v2 transmite e regulariza; o detalhe de cada uma está em
                 # GET /v2/{modelo}/contingencia.
                 "contingencia": contingencia_v2.modalidades(cfg.slug),

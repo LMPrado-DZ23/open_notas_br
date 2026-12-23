@@ -3633,7 +3633,7 @@
                 "capacidades"
               ]
             },
-            "description": ""
+            "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a\nhomologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data."
           }
         },
         {

@@ -735,7 +735,7 @@ async def test_onb_104_epec_registrado_prende_a_venda_ao_tpemis_4_e_a_chave(
     normal = pedido(ambiente="homologacao", substitui_referencia=ref)
     recusada = await emitir(cliente, tenant_pronto, "nfe", normal)
     assert recusada.status_code == 409 and "EPEC registrado" in recusada.text
-    outro_mes = {"dhEmi": "2026-02-02T08:00:00-03:00"}
+    outro_mes = {"dhEmi": (datetime.now(UTC) + timedelta(days=31)).isoformat(timespec="seconds")}
     for troca in ({"serie": 2}, outro_mes):
         nova = corpo_em_contingencia("nfe", "4", substitui_referencia=ref, **troca)
         resposta = await emitir(cliente, tenant_pronto, "nfe", nova)

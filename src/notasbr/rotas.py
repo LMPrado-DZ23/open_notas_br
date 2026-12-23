@@ -4578,12 +4578,14 @@ class Rotas:
     def get_v2_capacidades(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v2/capacidades` — O que cada modelo faz no contrato v2"""
         return self._chamar(
             "GET",
             "/v2/capacidades",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

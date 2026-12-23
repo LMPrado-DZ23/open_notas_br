@@ -29376,8 +29376,28 @@
           "contrato-v2"
         ],
         "summary": "O que cada modelo faz no contrato v2",
+        "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que vale em `data` em cada ambiente (a simulação segue a\nhomologação), com a fonte da data. `null` no ambiente: não há leiaute vigente na data.",
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
+          {
+            "name": "data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
+              "title": "Data"
+            },
+            "description": "data de emissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+          },
           {
             "name": "X-API-Key",
             "in": "header",

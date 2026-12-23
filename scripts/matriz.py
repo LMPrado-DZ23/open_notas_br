@@ -1030,7 +1030,8 @@ _CELULAS_NFE = (
             "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
             "010i v1.02, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
-            "(tests/test_nfe_rotas_v1_leiaute.py)"
+            "(tests/test_nfe_rotas_v1_leiaute.py); dhEmi antes da vigência do pacote no ambiente (NT 2025.002 v1.61, p. "
+            "6) recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         ),
     ),
     _c(
@@ -1255,7 +1256,8 @@ _CELULAS_NFCE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado "
-            "com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+            "com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py); dhEmi antes da "
+            "vigência do pacote recusado com LEIAUTE_INDISPONIVEL_NA_DATA (tests/test_leiaute_vigencia.py)"
         ),
     ),
     _c(
@@ -2136,7 +2138,8 @@ _CELULAS_MDFE = (
         nota=_NOTA_XSD_TRANSPORTE.format(
             xsd="mdfe_v3.00.xsd", modal="mdfeModalRodoviario_v3.00.xsd"
         )
-        + "; no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal "
+        + "; XSD do pacote PL_MDFe_300b NT 2025.001 1.04, byte a byte do ZIP oficial "
+        "(tests/test_transporte_pacotes_oficiais.py), com a data de implantação dele pendente de fonte; no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal "
         "fora do XSD recusado em /mdfe e /mdfe/emitir sem gravar, sem transmitir e sem consumir número",
     ),
     _c(
