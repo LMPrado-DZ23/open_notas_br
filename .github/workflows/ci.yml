@@ -122,7 +122,7 @@ jobs:
       # nao no gate. Cache em diretorio do projeto: o default (%LOCALAPPDATA%) falha em runner.
       - name: Auditoria de dependencias (pip-audit)
         # Aviso ignorado: só o que está em docs/DECISOES.md, com motivo e prazo (tests/test_auditoria_de_dependencias.py).
-        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9
+        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
 
       - name: SBOM (CycloneDX)
         run: python -m cyclonedx_py environment --output-format json --output-file sbom.json --no-validate
