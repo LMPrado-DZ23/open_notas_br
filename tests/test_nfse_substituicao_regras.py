@@ -11,11 +11,18 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from app.nfse import substituicao
 from app.nfse.constants import FUSO_BR
-from app.nfse.substituicao import NotaOriginal, SubstituicaoRecusada, conferir_campos_fixos
+from app.nfse.dps import Tomador
+from app.nfse.substituicao import (
+    NotaOriginal,
+    SubstituicaoRecusada,
+    conferir_campos_fixos,
+    tomador_da_dps,
+)
 
 from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_xml, sem_prova
 
@@ -209,3 +216,20 @@ class TestDesfechoDaTroca:
             },
         }
         assert self._desfecho(nfses.get(nfse, nfse), eventos.get(evento, evento)) is None
+
+
+@pytest.mark.parametrize(
+    ("tomador", "esperado"),
+    [
+        (None, None),
+        (Tomador(nome="Ana", documento="11144477735"), "11144477735"),
+        (Tomador(nome="John", nif="US123"), "US123"),
+        (Tomador(nome="Ana", documento="11144477735", nif="US123"), "11144477735"),
+        (Tomador(nome="Sem documento"), None),
+    ],
+)
+def test_e0063_compara_o_tomador_como_a_dps_o_identifica(
+    tomador: Tomador | None, esperado: str | None
+) -> None:
+    """E0060, E0061 e E0063 (linhas 190, 191 e 193): CPF, CNPJ ou NIF, o que a DPS levar."""
+    assert tomador_da_dps(SimpleNamespace(tomador=tomador)) == esperado
