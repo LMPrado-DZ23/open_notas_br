@@ -719,3 +719,39 @@ class TestVinculado:
         assert registrada.status_code == 201, registrada.text
         lida = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=tenant["cab"])
         assert lida.json()["estado"] == "aguardando_gatilho"
+
+
+async def test_venda_gravada_com_centavos_em_texto_repete_e_emite_e_a_nova_e_recusada(
+    cliente, tenant_pronto, monkeypatch
+) -> None:
+    """Venda registrada quando `_cents` aceitava texto: a repetição devolve a gravada e o pagamento emite o que foi
+    registrado. Venda nova só com inteiro."""
+    from app.api.v2 import vendas as rota
+    from app.contrato_v2.tipos import lendo_texto
+
+    cab = tenant_pronto["cabecalho"]
+    await _regras(cliente, cab, REGRA_NFE_PAGAMENTO)
+    corpo = venda()
+    item = corpo["mercadoria"]["itens"][0]
+    item["vProd_cents"] = str(item["vProd_cents"])
+
+    recusada = await _registrar(cliente, cab, corpo)
+
+    assert recusada.status_code == 422, recusada.text
+    assert [d["campo"] for d in recusada.json()["detalhes"]] == ["mercadoria.itens.0.vProd_cents"]
+    original = rota._validar_corpos
+
+    def como_antes(registrada) -> None:
+        with lendo_texto():
+            original(registrada)
+
+    with monkeypatch.context() as antes:
+        antes.setattr(rota, "_validar_corpos", como_antes)
+        gravada = await _registrar(cliente, cab, corpo)
+    assert gravada.status_code == 201, gravada.text
+
+    repetida = await _registrar(cliente, cab, corpo)
+    assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True, repetida.text
+    paga = await _pagar(cliente, cab, corpo["referencia"])
+    assert paga.status_code == 200, paga.text
+    assert paga.json()["documento"]["estado"] == "autorizado"

@@ -68,6 +68,7 @@ from app.contrato_v2.modelos import (
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, PedidoConvertido, converter, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -630,6 +631,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
     "/{modelo}/documentos",
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
+    dependencies=[Depends(tolerar_texto)],
     summary="Emite o documento: valida, monta, assina, valida no XSD e transmite",
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"},
@@ -672,6 +674,7 @@ async def emitir_documento(
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
 
     numeracao_v2.conferir_numero_explicito(pedido)
+    exigir_inteiros(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))

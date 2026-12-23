@@ -40,6 +40,7 @@ from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servic
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.cota_emissao import EmissaoCota
@@ -185,6 +186,7 @@ def montar_router(
 
     @router.post(
         "/emitir",
+        dependencies=[Depends(tolerar_texto)],
         response_model=BPeOut,
         summary=f"Emite {nome}: confere, numera, gera, assina, valida, transmite e grava o protocolo",
         responses={

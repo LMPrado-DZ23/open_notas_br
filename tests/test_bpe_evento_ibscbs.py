@@ -180,3 +180,48 @@ async def test_rota_aceita_o_excesso_com_ibscbs_e_recusa_o_total_errado(
         headers=tenant["cabecalho"],
     )
     assert repetido.status_code == 200 and len(enviados) == 2
+
+
+async def test_centavos_em_texto_no_evento_so_repetem_o_evento_gravado(
+    cliente, sessao_db, transporte_falso
+) -> None:
+    from app.db.models.invoice import NfeEvento
+    from sqlalchemy import func, select
+
+    from tests.test_bpe_rotas_v1 import _autorizador, _emitir
+
+    tenant = await c.tenant_bpe(cliente, sessao_db)
+    await c.cadastrar_endpoints(sessao_db)
+    enviados: list[bytes] = []
+
+    def sem_resposta(corpo: bytes) -> bytes:
+        enviados.append(corpo)
+        raise TimeoutError("sem resposta")
+
+    _autorizador(
+        transporte_falso,
+        recepcao=lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)),
+        evento=sem_resposta,
+    )
+    chave = (await _emitir(cliente, tenant)).json()["chave"]
+    texto = _dados()
+    texto["IBSCBS"]["gIBSCBS"]["vBC_cents"] = "5000.00"
+
+    async def pedir(dados: dict):
+        return await cliente.post(
+            f"/v1/bpe/{chave}/eventos",
+            json={"tipo": "excesso_bagagem", "dados": dados},
+            headers=tenant["cabecalho"],
+        )
+
+    recusado = await pedir(texto)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "REGRA_LEIAUTE" and "vBC_cents" in recusado.text
+    assert enviados == []
+    assert await sessao_db.scalar(select(func.count()).select_from(NfeEvento)) == 0
+
+    assert (await pedir(_dados())).status_code == 504
+    repetido = await pedir(texto)
+    # A tentativa gravada é reenviada igual (ou aguarda a reserva dela): nunca um segundo evento nem 422.
+    assert repetido.status_code in (409, 504), repetido.text
+    assert await sessao_db.scalar(select(func.count()).select_from(NfeEvento)) == 1

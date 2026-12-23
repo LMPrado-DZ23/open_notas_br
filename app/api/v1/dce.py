@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -324,6 +325,7 @@ async def gerar_dce(
     summary="Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     description=APLICABILIDADE,
     responses={
+    dependencies=[Depends(tolerar_texto)],
         409: {
             "description": (
                 "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com "
@@ -357,6 +359,7 @@ async def emitir_dce(
     # trava de produção, do certificado e do número, como na NF-e.
     await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
+    exigir_inteiros(pedido)
     exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     invoice_id = await _abrir_fatura(db, tenant, idempotency_key, assinatura, ambiente)
     if pedido.contingencia_offline:

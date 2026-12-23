@@ -1,4 +1,4 @@
-"""`/v2/dce/documentos` — a DC-e (modelo 99) no envelope único do contrato v2 (ONB-003, ONB-190/191).
+"""`/v2/dce/documentos` — a DC-e (modelo 99) no envelope único do contrato v2 (ONB-003, ONB-180).
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o da DC-e (`app.dce.pedido`). Este
 router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries, status)
@@ -67,6 +67,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -303,9 +304,10 @@ def _numero_ocupado(registro: DocumentoV2) -> bool:
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
-    summary="Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+    summary="Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)",
     description=dce.APLICABILIDADE,
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"},
@@ -344,6 +346,7 @@ async def emitir(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)

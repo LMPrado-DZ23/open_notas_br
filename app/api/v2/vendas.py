@@ -33,6 +33,7 @@ from app.api.v2 import documentos
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
+from app.contrato_v2.tipos import lendo_texto
 from app.contrato_v2.vendas import CORPO_DO_MODELO, MODELO_DA_ACAO, VendaIn, decidir
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -238,9 +239,11 @@ async def _emitir(
         )
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
-    pedido = PedidoV2NumeradoIn.model_validate(
-        {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
-    )
+    # O corpo foi conferido ao registrar; o gravado com texto em `_cents` emite o que foi registrado.
+    with lendo_texto():
+        pedido = PedidoV2NumeradoIn.model_validate(
+            {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
+        )
     await documentos.emitir_documento(
         modelo=ModeloV2(modelo),
         pedido=pedido,
@@ -338,7 +341,9 @@ async def registrar_venda(
 ) -> VendaOut:
     if idempotency_key != venda.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _validar_corpos(venda)
+    # A repetição de venda gravada quando `_cents` aceitava texto devolve a gravada; a venda nova só com inteiro.
+    with lendo_texto():
+        _validar_corpos(venda)
     dados = venda.model_dump(mode="json")
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, _trava(venda.referencia))
@@ -353,6 +358,7 @@ async def registrar_venda(
         response.status_code = HTTP_200
         return await _saida(db, tenant, existente, ja_existia=True)
 
+    _validar_corpos(venda)
     _conferir_competencia(venda)
     registro = Venda(
         tenant_id=tenant.id,
