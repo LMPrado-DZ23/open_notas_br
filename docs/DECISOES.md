@@ -2071,11 +2071,21 @@ adulteração, mesmo com a ordem errada.
 - **Repetir é idempotente só para a manifestação que vale.** Antes, confirmar de novo depois de desconhecer devolvia a
   primeira confirmação e nada saía: o exemplo da própria NT não funcionava. Agora é evento novo. O custo é uma
   retransmissão atrasada do cliente, depois de outra manifestação, voltar a valer; o limite de duas contém o efeito.
+- **A intenção é gravada antes da rede**, e a rede não segura a trava, como nos eventos do CT-e. Sem resposta, o mesmo pedido
+  reenvia o mesmo XML na mesma sequência. Com uma conclusiva na rede, outra é `409 IDEMPOTENCIA_EM_ANDAMENTO`. A v1 segue a
+  mesma regra: repetir a que vale não transmite.
+- **Conclusiva posterior em dúvida tira a vigência da anterior.** Sem resposta, ou em 573, ela pode ser a mais recente no
+  autorizador. Pedir de novo a antiga transmite, e a nota traz `manifestacao_incerta`.
 - **Justificativa do desconhecimento é opcional.** O `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`, a H01 (595) só a
   cobra do 210240, e o requisito também. Se vier, tem de 15 a 255 caracteres.
-- **136 é registro** (NT, 6.3.9): vinha como recusa. **573 não é prova**: o retorno não traz o protocolo do evento que já
-  existe. A resposta é `situacao_incerta`, a nota não vira manifestada, e repetir o pedido usa a sequência seguinte, que
-  traz a prova. Na v1 o 573 continua `ja_estava_registrada`.
+- **136 é registro** (NT, 6.3.9): vinha como recusa. **573 não é prova**, mas diz que o evento está registrado naquela
+  sequência: a resposta é `situacao_incerta`, e repetir o pedido não envia nada, porque a sequência seguinte seria o mesmo
+  evento duas vezes. Só outra conclusiva registrada depois libera a segunda. Na v1 o 573 continua `ja_estava_registrada`.
+- **Pendência externa `MANIFESTACAO-573-SEM-PROVA`.** Nenhum serviço documentado devolve ao destinatário o protocolo da
+  manifestação que ele mesmo registrou. A consulta de situação lista "unicamente os Eventos de Cancelamento, Carta de Correção
+  e EPEC" (MOC 7.0, §5.4.3, p. 83; NT 2015.002 v1.41), embora o leiaute aceite qualquer `procEventoNFe` (ER10, p. 82), e a
+  distribuição entrega a manifestação ao emitente e a terceiros, não ao destinatário (MOC 7.0, Tabela 5-25). Por isso não há
+  consulta aqui. Falta: fonte oficial, ou resposta de homologação, que mostre onde ler esse protocolo.
 - **Prova guardada**: `nfe_manifestacoes.proc_evento` (migration 0081), servida em
   `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`. `registrada_em` passa a ser o `dhRegEvento`. O registro
   anterior continua valendo pelo protocolo, sem XML.
@@ -2096,5 +2106,9 @@ bloqueada pela **D31**.
 - O registro é o da v1 (`app.cte.evento_tomador`), com o tomador do simplificado lido de `infCte/toma`. A `idempotencia`
   fica em `pedidos_evento_recebido` (migration 0082): `eventos_v2` pende de documento emitido.
 - A reconsulta usa o `CTeConsulta`, que lista os eventos com protocolo (MOC §4.5, GR09), com a mesma leitura dos
-  documentos emitidos.
+  documentos emitidos, e grava sob a trava de quem envia o evento.
+- A recusa de uma nova tentativa (108, por exemplo) não resolve a anterior sem resposta: o evento segue pendente, na mesma
+  sequência. Depois do 631 da própria tentativa nada mais é enviado. Vale também na v1.
+- O pedido guarda o `detEvento` que enviou e só recebe a prova de evento com esse conteúdo.
+- A `idempotencia` não aceita barra: ela vai no caminho da reconsulta.
 - A rota pede o escopo `emissao`, como na v1. Aceitar também o escopo `recebidos` depende de `app/api/deps.py`.

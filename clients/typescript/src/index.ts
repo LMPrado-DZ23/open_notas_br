@@ -696,6 +696,8 @@ export interface Recebido {
   autorizado_em: string | null;
   /** Só NF-e: o MDF-e e o CT-e não têm manifestação do destinatário. */
   manifestacao: ManifestacaoRecebido | null;
+  /** A última manifestação pedida não tem prova: a de `manifestacao` pode já não ser a que vale. */
+  manifestacao_incerta: boolean;
   manifestacao_em: string | null;
   /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
   xml_completo: boolean;
@@ -3771,7 +3773,7 @@ export class ClienteNotas {
       tipo: string;
       tipo_evento: string;
       sequencia: number;
-      estado: "registrado" | "rejeitado" | "situacao_incerta";
+      estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
       prova_evento: Record<string, string | null>;
     }[]
   > {

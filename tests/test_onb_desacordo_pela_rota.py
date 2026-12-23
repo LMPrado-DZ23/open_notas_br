@@ -294,7 +294,9 @@ async def test_onb_142_recusa_da_nova_tentativa_nao_apaga_a_duvida_nem_duplica_o
     for indice in range(1, 5):
         feito = await reconsultar(cliente, tenant_pronto, idempotencia=f"desacordo-{indice}")
         assert feito.json()["estado"] == "registrado", feito.text
-        assert feito.json()["rejeicao"] is None, "a recusa era da tentativa, e o evento está registrado"
+        assert feito.json()["rejeicao"] is None, (
+            "a recusa era da tentativa, e o evento está registrado"
+        )
 
 
 async def test_onb_142_depois_da_recusa_a_consulta_ainda_decide_o_pedido_sem_resposta(

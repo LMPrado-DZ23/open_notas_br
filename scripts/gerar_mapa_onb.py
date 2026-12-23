@@ -161,7 +161,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "221": (ATENDIDO, "NF-e"),
     "222": (
         ATENDIDO,
-        "NF-e; o limite é de 2 eventos de cada tipo (Ajuste SINIEF 07/05, 15-C, §2º), e não 2 no total como diz o requisito",
+        "NF-e; o limite é de 2 eventos de cada tipo (Ajuste SINIEF 07/05, 15-C, §2º), e não 2 no total como diz o requisito. "
+        "Sem prova do evento em 573: pendência externa `MANIFESTACAO-573-SEM-PROVA`",
     ),
     "223": (
         PARCIAL,

@@ -57624,7 +57624,8 @@
             "enum": [
               "registrado",
               "rejeitado",
-              "situacao_incerta"
+              "situacao_incerta",
+              "nao_registrado"
             ],
             "title": "Estado"
           },
@@ -58641,7 +58642,9 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 8,
-            "title": "Idempotencia"
+            "pattern": "^[^/]+$",
+            "title": "Idempotencia",
+            "description": "sem barra: ela vai no caminho de `.../eventos/{idempotencia}/reconsultar`"
           },
           "dados": {
             "additionalProperties": true,
@@ -58707,7 +58710,8 @@
                 "type": "null"
               }
             ],
-            "title": "Rejeicao"
+            "title": "Rejeicao",
+            "description": "a recusa do autorizador; com `situacao_incerta`, a da última tentativa, que não diz se uma anterior sem resposta foi registrada"
           }
         },
         "type": "object",
@@ -76328,7 +76332,7 @@
               "situacao_incerta"
             ],
             "title": "Estado",
-            "description": "situacao_incerta: o autorizador respondeu 573 (já há evento nesta sequência) sem o protocolo dele; repetir o pedido envia a sequência seguinte"
+            "description": "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes"
           },
           "prova_evento": {
             "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
@@ -86990,6 +86994,11 @@
             ],
             "title": "Manifestacao Em"
           },
+          "manifestacao_incerta": {
+            "type": "boolean",
+            "title": "Manifestacao Incerta",
+            "description": "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): `manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em GET /v2/recebidos/{chave}/eventos"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -87020,6 +87029,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "manifestacao_incerta",
           "xml_completo",
           "eventos"
         ],
@@ -87159,6 +87169,11 @@
             ],
             "title": "Manifestacao Em"
           },
+          "manifestacao_incerta": {
+            "type": "boolean",
+            "title": "Manifestacao Incerta",
+            "description": "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): `manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em GET /v2/recebidos/{chave}/eventos"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -87182,6 +87197,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "manifestacao_incerta",
           "xml_completo"
         ],
         "title": "RecebidoOut"
