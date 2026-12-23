@@ -360,6 +360,11 @@ class TestTotais:
         )
         _conferir(documento)
 
+        # Soma zero não é negativa.
+        desconto["prod"].update({"vItem_cents": 10000, "vProd_cents": 10000})
+        documento["total"].update({"vProd_cents": 0, "vNF_cents": 0})
+        _conferir(documento)
+
         desconto["prod"].update({"vItem_cents": 30000, "vProd_cents": 30000})
         documento["total"].update({"vProd_cents": 0, "vNF_cents": 0})
         regras = [d["regra"] for d in _recusa(documento)[1]]

@@ -87,6 +87,19 @@ async def test_simples_so_com_a_parcela_da_cbs(cliente, tenant) -> None:
     assert erros_xsd(resposta.content, "nfag-1.00/nfag_v1.00.xsd") == []
 
 
+async def test_cst_tributado_sem_gibscbs_fica_com_o_autorizador(cliente, tenant) -> None:
+    """A rejeição 315 depende do CRT do emitente, que a NFAg não traz (a NFCom traz e recusa)."""
+    documento = c.documento()
+    del documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    documento["total"]["IBSCBSTot"] = {
+        f"{tag}_cents": 0 for tag in ("vBCIBSCBS", "vIBSUF", "vIBSMun", "vIBS", "vCBS")
+    }
+
+    resposta = await _gerar(cliente, tenant, documento)
+
+    assert resposta.status_code == 200, resposta.text
+
+
 def _sem_simples_no_total(d: dict) -> None:
     d["total"]["IBSCBSTot"].pop("gTribSN")
 
