@@ -139,7 +139,7 @@ class TestValidacaoDaEntrada:
 
     def test_reg_esp_trib_invalido(self) -> None:
         _recusa(
-            _entrada(prestador=Prestador(documento="64339333000122", reg_esp_trib="9")),
+            _entrada(prestador=Prestador(documento="64339333000122", reg_esp_trib="7")),
             "regEspTrib",
         )
 
