@@ -30,7 +30,8 @@ nome do arquivo não é revelado pela página. O critério de identificação fo
 Os 41 arquivos passam a ser os bytes de
 `sources/oficiais/insumos-2026-12-03/mdfe/esquemas/PL-MDFe-300b-NT012025-1.04.zip` (SVRS, sha256 `fc53c880…`,
 `F-INS-mdfe-pl-mdfe-300b-nt012025-1-04` em `sources/manifest.yaml`), publicado em 25/04/2026 na página
-"Documentos" do MDF-e do SVRS. Comparado com o que estava aqui (o pacote 1.03), só dois arquivos mudam de conteúdo:
+"Documentos" do MDF-e do SVRS. A página e o nome do ZIP dizem 1.04; a pasta dentro dele chama-se
+`PL_MDFe_300b_NT012025_1.05`. Comparado com o que estava aqui (o pacote 1.03), só dois arquivos mudam de conteúdo:
 
 | Arquivo | Mudança |
 |---|---|
