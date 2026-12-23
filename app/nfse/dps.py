@@ -1095,8 +1095,9 @@ def _validar_ajuste_bc(ajuste: AjusteBC) -> None:
             raise ErroDps(f"cMunDocFiscal inválido: {doc.doc_fiscal_outro.c_mun!r} (7 dígitos)")
         if doc.fornecedor is not None:
             documento = normalizar_cnpj(doc.fornecedor.documento or "")
-            if len(documento) not in (11, 14):
-                raise ErroDps("fornec exige CNPJ ou CPF do fornecedor (docAjusteBC/fornec)")
+            # `TCInfoPessoa` e a E0498 (linha 510) admitem o fornecedor no exterior, identificado por NIF.
+            if len(documento) not in (11, 14) and not doc.fornecedor.nif:
+                raise ErroDps("fornec exige CNPJ, CPF ou NIF do fornecedor (docAjusteBC/fornec)")
             _validar_endereco(doc.fornecedor.endereco, "fornecedor")
 
 

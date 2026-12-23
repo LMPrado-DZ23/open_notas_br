@@ -92,15 +92,24 @@ def test_e0008_so_no_futuro() -> None:
     assert recusa.value.extras["detalhes"][0]["regra"] == "E0008"
 
 
-def test_onb_013_pis_e_cofins_pela_nbr_5891() -> None:
-    """100,50 x 0,65% = 0,65325 e 100,50 x 3% = 3,015: o empate vai para o par (3,02 -> 302)."""
+def test_onb_013_pis_e_cofins_conferidos_sem_inventar_o_arredondamento() -> None:
+    """100,50 x 0,65% = 0,65325 e 100,50 x 3% = 3,015.
+
+    As linhas 585 e 586 não dizem o arredondamento: no empate (3,015) valem 3,01 e 3,02; fora dele, só o mais próximo.
+    """
     _conferir(documento__valores__trib__tribFed={"piscofins": PIS})
+    _conferir(documento__valores__trib__tribFed={"piscofins": {**PIS, "vCofins_cents": 301}})
     sem_aliquota = {"CST": "01", "vPis_cents": 1, "vCofins_cents": 1}
     _conferir(documento__valores__trib__tribFed={"piscofins": sem_aliquota})
     with pytest.raises(ErroDeCliente) as recusa:
-        _conferir(documento__valores__trib__tribFed={"piscofins": {**PIS, "vCofins_cents": 301}})
+        _conferir(
+            documento__valores__trib__tribFed={
+                "piscofins": {**PIS, "vPis_cents": 66, "vCofins_cents": 303}
+            }
+        )
     assert recusa.value.extras["detalhes"] == [
-        {"regra": "E0696", "tag": "vCofins", "esperado": 302, "recebido": 301}
+        {"regra": "E0694", "tag": "vPis", "esperado": 65, "recebido": 66},
+        {"regra": "E0696", "tag": "vCofins", "esperado": 302, "recebido": 303},
     ]
     sem_base = {campo: valor for campo, valor in PIS.items() if campo != "vBCPisCofins_cents"}
     with pytest.raises(ErroDeCliente) as recusa:

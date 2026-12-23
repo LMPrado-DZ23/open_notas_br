@@ -2010,10 +2010,15 @@ arredondamento: também ficam. As citadas aqui pelo código estão em `REGRAS_RE
 menos a E0428, que é decidida aqui na parte que não depende do cálculo. A E0653 ficou fora: o Anexo I usa o mesmo código para
 o CEP do tomador (linha 290) e para a retenção do ISSQN (linha 562), e a orientação poderia ser a errada.
 
-**Três defeitos da DPS montada pela configuração**, todos recusa certa, corrigidos junto:
+**Defeitos da DPS montada pela configuração**, todos recusa certa, corrigidos junto:
 
-- `pAliq` ia para o MEI (E0600) e para ME/EPP que apura pelo Simples sem retenção (E0625/E0631). Agora só vai a quem apura
-  o ISSQN fora do Simples (`reg_ap_trib_sn` 2 ou 3).
+- `pAliq` ia para o MEI (E0600), para ME/EPP que apura pelo Simples sem retenção (E0625/E0631) e para quem tem regime
+  especial (E0604, linha 568). Agora só vai a quem apura o ISSQN fora do Simples (`reg_ap_trib_sn` 2 ou 3), sem regime
+  especial.
+- A configuração é a de hoje e a competência pode ser da época de MEI: a nota do MEI sai sem `cTribMun` (E0313, linha 376) e
+  com `regEspTrib` 0 (E0174, linha 253).
+- As regras do conteúdo são conferidas numa prévia da DPS antes da reserva: a recusa não gasta o número. Como toda recusa
+  local da v1, a fatura fica confirmada com o evento de erro.
 - `indDest` saía 1 ("outro destinatário") com o tomador identificado e sem `dest` (E0910, linha 304). Agora é 0, o próprio
   tomador, como o XSD define.
 - `tp_oper` sem compra governamental fora de 17.12 e 10.05 é recusado (E0904).
@@ -2022,9 +2027,11 @@ o CEP do tomador (linha 290) e para a retenção do ISSQN (linha 562), e a orien
 `regimes_anteriores` (período, Simples e MEI). Sem `regime_inicio`, o atual só é conhecido no **mês corrente**: a mensagem da
 E0160 fala "no mês de competência", e o passado é do tenant dizer. Data sem regime conhecido é 422 com a orientação, na
 emissão, no lote do CSV, nos parceiros e na substituição. Quando o regime muda num `PUT` sem `regime_inicio`, a data antiga é
-apagada: mantê-la faria o regime novo valer no passado. Vigência que não combina com a já gravada é 422, sem gravar. No corpo do `/v2`, o cliente declara `opSimpNac` da competência e a
-nota sai com ele; se o cadastro sabe outro regime para aquela data, é 422 (E0160). Na rota municipal, o RPS declara o
-Simples pela configuração: competência com regime diferente do atual é recusada até ele ler a vigência.
+apagada: mantê-la faria o regime novo valer no passado. Vigência que não combina com a já gravada é 422, sem gravar. No
+corpo do `/v2`, o cliente declara `opSimpNac` da competência e a nota sai com ele; se o cadastro sabe outro regime para
+aquela data, é 422 (E0160). Na rota municipal, o RPS declara o Simples pela configuração: a emissão unitária recusa
+competência com regime diferente do atual. O lote de RPS e a substituição municipal ainda declaram o regime de hoje: a
+correção é do lote da NFS-e municipal.
 
 **`apurado_pela_autoridade`** é lido de `infNFSe/valores` e `infNFSe/IBSCBS`, nunca da DPS. Valor fora do tipo do leiaute some
 do grupo, sem erro e sem mudar o estado.
@@ -2036,6 +2043,21 @@ antiga. `substitui_referencia` continua sendo outra coisa: a tentativa nova depo
 
 **Limites do pedido.** Tamanho, ocorrências e faixa de cada campo do pedido são conferidos com o XSD 1.02 por teste
 (`tests/test_contrato_v2_nfse_pedido.py`). Um só fica mais estreito: `qtdNCMBemMovel` (`TSNum3Dig` aceita 0) começa em 1,
-porque a montagem do grupo da NT 009 já recusava quantidade zero e o pedido não aceita o que a montagem recusa.
+porque a montagem do grupo da NT 009 já recusava quantidade zero e o pedido não aceita o que a montagem recusa. Domínio e
+padrão (CST, `TSDec2V2`, `TSString` sem espaço nas pontas) não estão no modelo: a DPS montada do pedido é validada no XSD da
+versão antes do número, e a recusa (`REGRA_LEIAUTE`, regra `XSD`) diz a tag e a faceta, nunca o valor.
+
+**`dhEmi` do pedido.** Vai só no campo e nas regras dele (E0008, E0015). Versão do leiaute, endpoint, estrutura da NT 009 e o
+prazo da substituição são do instante real do envio: um `dhEmi` antigo não faz a DPS sair num leiaute que o ambiente não
+aceita mais nem perder campo do pedido.
+
+**Substituição que não chegou à SEFIN.** A resposta (`erro_envio`) manda repetir `POST .../{original}/substituicao` com
+referência nova. `substitui_referencia` recusa (`TENTATIVA_ANTERIOR_NAO_FINAL`) a tentativa que era uma substituição: a nota
+comum no lugar dela deixaria a original autorizada, e seriam duas notas do mesmo serviço.
+
+**Apuração da nota com os tributos do pedido.** O ISS é o `vISSQN` que a SEFIN apurou na NFS-e autorizada, e não a
+`aliquota_iss` da configuração, que ignoraria `pAliq`, retenção, benefício e imunidade do pedido. Sem `vISSQN` (o XSD o deixa
+opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS zero; tributável sem o valor é pendência
+`ISS_NAO_APURADO`, e a apuração não fecha. As notas da v1 e as anteriores seguem pela alíquota da configuração.
 
 **Versão do leiaute.** `leiaute.versao` é a da DPS enviada, gravada com a tentativa, inclusive na nota recusada ou incerta.

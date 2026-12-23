@@ -95,9 +95,8 @@ def decidir_rota(
     de confirmação vira **aviso**, não bloqueio — senão nenhuma instalação nova conseguiria testar
     antes de parametrizar, e o teste local já roda contra o dublê, não contra a SEFIN.
 
-    `simples_nacional` e `optante_mei` deveriam ser o regime **na data de competência** (E0039). O cadastro do tenant só
-    guarda o regime atual, sem histórico: em nota retroativa a uma troca de regime a decisão usa o de hoje. Quem
-    confere o regime da competência é a SEFIN (E0160).
+    `simples_nacional` e `optante_mei` são o regime **na data de competência** (E0039), que quem chama tira da vigência
+    do cadastro (`app/nfse/regime.py`). A SEFIN confere o regime com o cadastro do Simples Nacional (E0160).
     """
     competencia_data = _competencia(competencia)
     producao = ambiente == "producao"

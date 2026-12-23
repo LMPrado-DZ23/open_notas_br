@@ -250,7 +250,10 @@ def _conferir_digitos(conteudo: ConteudoNfseV2In) -> None:
 
 
 def _conferir_piscofins(trib: TribNfseIn) -> None:
-    """E0694 e E0696 (linhas 585 e 586): com a alíquota, o valor é a base vezes ela (NBR 5891, empate para o par)."""
+    """E0694 e E0696 (linhas 585 e 586): com a alíquota, o valor é a base vezes ela, em centavos.
+
+    As linhas não dizem o arredondamento: no empate, os dois centavos vizinhos são aceitos, e `esperado` é o da NBR 5891.
+    """
     pis = trib.tribFed.piscofins if trib.tribFed is not None else None
     if pis is None:
         return
@@ -261,8 +264,11 @@ def _conferir_piscofins(trib: TribNfseIn) -> None:
     ):
         if aliquota is None:
             continue
-        esperado = arredonda_par(Decimal((pis.vBCPisCofins_cents or 0) * aliquota) / MILHAO)
-        if valor != esperado:
+        produto = Decimal((pis.vBCPisCofins_cents or 0) * aliquota) / MILHAO
+        esperado = arredonda_par(produto)
+        if valor != esperado and not (
+            produto % 1 == Decimal("0.5") and abs(valor - produto) == Decimal("0.5")
+        ):
             detalhes.append({"regra": regra_, "tag": tag, "esperado": esperado, "recebido": valor})
     if detalhes:
         raise ErroDeCliente(

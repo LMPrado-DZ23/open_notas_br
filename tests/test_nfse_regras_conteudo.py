@@ -30,6 +30,7 @@ from app.nfse.dps import (
     EnderecoExterior,
     EnderecoExteriorSimples,
     EnderecoSimples,
+    ErroDps,
     ErroRegraDps,
     ExigibilidadeSuspensa,
     Ibscbs,
@@ -584,3 +585,25 @@ def test_as_linhas_citadas_sao_as_da_planilha() -> None:
         assert planilha[int(linha)] == primeiro, linha
         if segundo:
             assert planilha[int(outra)] == segundo, outra
+
+
+def test_b1_fornecedor_no_exterior_por_nif() -> None:
+    """E0498 (linha 510) e `TCInfoPessoa`: o fornecedor do ajuste de base pode ser identificado por NIF."""
+    no_exterior = EnderecoExterior(
+        "Fifth Avenue", "1", "Manhattan", "US", "10001", "New York", "NY"
+    )
+    documento = DocumentoAjusteBC(
+        "2",
+        D(5),
+        D(5),
+        doc_outro=DocOutro("1", "Recibo"),
+        fornecedor=Tomador(nome="Supplier Inc", nif="US123", endereco=no_exterior),
+    )
+    xml = dps_para_bytes(
+        entrada(versao_leiaute=VersaoLeiaute.V1_02, ajuste_bc=AjusteBC(documentos=[documento]))
+    )
+    assert _erros(_schema(VersaoLeiaute.V1_02, "DPS"), xml) == []
+    assert b"<fornec><NIF>US123</NIF>" in xml
+    sem_identificacao = replace(documento, fornecedor=Tomador(nome="Supplier Inc"))
+    with pytest.raises(ErroDps, match="CNPJ, CPF ou NIF"):
+        construir_dps(entrada(ajuste_bc=AjusteBC(documentos=[sem_identificacao])))

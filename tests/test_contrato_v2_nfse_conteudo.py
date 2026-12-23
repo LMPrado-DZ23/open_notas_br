@@ -461,14 +461,14 @@ async def test_onb_120_locacao_e_condominio_saem_do_pedido(cliente, normal, sefi
         (
             {
                 "documento__valores__trib__tribFed": {
-                    "piscofins": {**FEDERAIS["piscofins"], "vPis_cents": 97, "vCofins_cents": 451},
+                    "piscofins": {**FEDERAIS["piscofins"], "vPis_cents": 97, "vCofins_cents": 450},
                     "vRetCSLL_cents": 1,
                 }
             },
             "TRIBUTO_INCONSISTENTE",
             [
                 {"regra": "E0694", "tag": "vPis", "esperado": 98, "recebido": 97},
-                {"regra": "E0696", "tag": "vCofins", "esperado": 452, "recebido": 451},
+                {"regra": "E0696", "tag": "vCofins", "esperado": 452, "recebido": 450},
             ],
         ),
         (
