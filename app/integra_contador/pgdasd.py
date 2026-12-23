@@ -8,7 +8,7 @@ camelCase de propósito: o objeto `declaracao` vai à Receita como veio, sem tra
 
 **Conferência pelo motor** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a
 regra f da entrega diz que, com `indicadorComparacao`, a Receita só transmite se `valoresParaComparacao` for
-exatamente igual ao que ela calcular. Cada `idAtividade` vira uma parcela da apuração segregada do Simples
+exatamente igual ao que ela calcular. Cada `receitasAtividade` vira uma parcela da apuração segregada do Simples
 (`atividades_pgdasd`, `app.tributario.simples_apuracao`), com o arredondamento por tributo do PGDAS-D, e o resultado
 vai como valores para comparação: divergência de um centavo para a transmissão do lado da Receita (`MSG_ISN_035`), sem
 efeito. O anexo é informado por quem declara e conferido com o da atividade. O que a fonte não resolve com os dados do

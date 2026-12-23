@@ -133,8 +133,10 @@ class Conferencia(BaseModel):
     previa: ConferenciaPrevia | None = Field(
         default=None,
         description=(
-            "calcular pelo motor do Simples, atividade por atividade (apuração segregada, arredondada por "
-            "tributo); o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
+            "calcular pelo motor do Simples, uma parcela por item de `receitasAtividade` (apuração segregada, "
+            "arredondada por tributo); nas atividades 2 e 5 cada receita traz em `qualificacoesTributarias` a "
+            "substituição (8), a monofásica (9) ou a antecipação (10) de cada tributo; o que a fonte não resolve com "
+            "os dados do pedido não é conferido, e a recusa diz o motivo"
         ),
     )
     valores: list[pgdasd.ValorDevido] | None = Field(

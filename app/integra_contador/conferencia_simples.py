@@ -1,18 +1,21 @@
 """Conferência do PGDAS-D com o motor do Simples: **ponto único e isolado**, pela apuração segregada.
 
-Cada atividade declarada é uma parcela da apuração (`ESTRATEGIA = "segregada_por_atividade"`). A tabela
-`atividades_pgdasd` só traduz o `idAtividade`; anexo, tributos que entram e saem, tributo de outro anexo, percentuais e
-arredondamento por tributo saem de `simples_apuracao.apurar_avulsa`, a mesma conta de `apurar` (ADR 0044). Não há
-segunda regra aqui.
+Cada `receitasAtividade` declarada é uma parcela da apuração, com a qualificação dela (`ESTRATEGIA =
+"segregada_por_atividade"`). A tabela `atividades_pgdasd` só traduz o `idAtividade`; anexo, tributos que entram e
+saem, tributo de outro anexo, percentuais e arredondamento por tributo saem de `simples_apuracao.apurar_avulsa`, a
+mesma conta de `apurar` (ADR 0044). Não há segunda regra aqui.
 
 O que a fonte não resolve com o que o pedido traz responde que não confere, com motivo, e nunca um valor suposto:
 
-- `SIMPLES_ST_NAO_SUPORTADA`: atividades 2 e 5 juntam ST, monofásica e antecipação, e o tributo que sai depende da
-  qualificação de cada um;
+- `SIMPLES_ST_NAO_SUPORTADA`: receita das atividades 2 e 5 sem ST, monofásica nem antecipação em nenhum tributo (o
+  PGDAS-D exige ao menos uma: manual, p. 26 e `MSG_E0044`), e sem ela não se sabe o que sai do DAS;
 - `ISS_EXCEDENTE_FORA_DO_DAS`: ISS acima do teto numa atividade em que ele não está no DAS (ADR 0044, decisão 3);
 - `SEXTA_FAIXA`: ICMS e ISS dependem de o sublimite ter sido excedido no ano, e a receita acumulada não vem aqui;
 - `RECEITA_EXTERNA` (a exportação tem RBT12 própria), regime de caixa, valor fixo, não optante, isenção, redução,
-  exigibilidade suspensa e qualificação além da que a atividade já diz;
+  exigibilidade suspensa e qualificação que o manual não dá para a atividade ou o tributo;
+- `QUALIFICACAO_TRIBUTARIA` também quando, na atividade com retenção ou substituição, uma receita declara a
+  qualificação e outra não: a declaração se contradiz, e o tributo da outra sairia do DAS sem ninguém dizer;
+- `RECEITAS_NAO_FECHAM`: a soma das receitas não é o valor da atividade;
 - `ANEXO_DIVERGENTE`: o anexo informado não é o da atividade;
 - `TRIBUTO_SEM_CODIGO_NO_PGDASD`: CBS e IBS, de 2027 em diante.
 
@@ -56,11 +59,24 @@ _QUALIFICACAO: Final = {
     ),
 }
 
+#: `id` da lista `qualificacoesTributarias` (`dados_de_dominio`) -> qualificação do motor e os tributos que o manual do
+#: PGDAS-D v20261113 dá a ela (6.6.1, p. 28). A retenção do ISS (11) não é de mercadoria.
+_DA_MERCADORIA: Final[dict[int, tuple[TipoQualificacao, frozenset[str]]]] = {
+    1: (TipoQualificacao.IMUNIDADE, frozenset({"ICMS", "IPI", "ISS"})),
+    3: (TipoQualificacao.LANCAMENTO_OFICIO, frozenset(CODIGO_DO_TRIBUTO)),
+    8: (TipoQualificacao.SUBSTITUICAO_TRIBUTARIA, frozenset({"ICMS", "PIS/Pasep", "Cofins"})),
+    9: (TipoQualificacao.MONOFASICA, frozenset({"PIS/Pasep", "Cofins"})),
+    10: (TipoQualificacao.ANTECIPACAO_ENCERRAMENTO, frozenset({"ICMS"})),
+}
+#: As que a atividade 2 ou 5 exige em ao menos um tributo da receita (manual, p. 26).
+_EXIGIDAS_NA_MERCADORIA: Final = frozenset({8, 9, 10})
+_TRIBUTO_DO_CODIGO: Final = {codigo: nome for nome, codigo in CODIGO_DO_TRIBUTO.items()}
+
 
 def valores_devidos(
     *, pa: int, declaracao: Declaracao, rbt12: Decimal, anexos: dict[int, Anexo]
 ) -> list[ValorDevido]:
-    """Valores devidos por código de tributo, atividade por atividade, arredondados por tributo.
+    """Valores devidos por código de tributo, receita por receita, arredondados por tributo.
 
     Erros do motor (`ErroSimples`: faixa, teto, vigência, substituição) sobem como vieram; o resto do que a
     conferência não cobre é `ConferenciaNaoSuportada`.
@@ -71,21 +87,25 @@ def valores_devidos(
     for estabelecimento in declaracao.estabelecimentos:
         for atividade in estabelecimento.atividades or []:
             regra = ATIVIDADES[atividade.idAtividade]
-            _recusar_atividade(atividade, regra)
+            qualificadas = _receitas_qualificadas(atividade, regra)
             if atividade.idAtividade not in anexos:
                 raise ConferenciaNaoSuportada(
                     "ANEXO_NAO_INFORMADO",
                     f"anexo da atividade {atividade.idAtividade} não informado em conferencia.anexos",
                 )
             anexo = anexos[atividade.idAtividade]
-            for tributo, valor in _valores(atividade, regra, anexo, competencia, rbt12).items():
-                if tributo not in CODIGO_DO_TRIBUTO:
-                    raise ConferenciaNaoSuportada(
-                        "TRIBUTO_SEM_CODIGO_NO_PGDASD",
-                        f"a partilha de {competencia} tem {tributo}, que o domínio de tributos do PGDAS-D no "
-                        "Integra Contador (dados_de_dominio, changelog de 2026-11-03) não tem",
-                    )
-                por_codigo[CODIGO_DO_TRIBUTO[tributo]] += valor
+            for receita, qualificacoes in qualificadas:
+                valores = _valores(
+                    atividade, regra, anexo, competencia, rbt12, receita, qualificacoes
+                )
+                for tributo, valor in valores.items():
+                    if tributo not in CODIGO_DO_TRIBUTO:
+                        raise ConferenciaNaoSuportada(
+                            "TRIBUTO_SEM_CODIGO_NO_PGDASD",
+                            f"a partilha de {competencia} tem {tributo}, que o domínio de tributos do PGDAS-D no "
+                            "Integra Contador (dados_de_dominio, changelog de 2026-11-03) não tem",
+                        )
+                    por_codigo[CODIGO_DO_TRIBUTO[tributo]] += valor
     return [
         ValorDevido(codigoTributo=codigo, valor=valor)
         for codigo, valor in sorted(por_codigo.items())
@@ -94,9 +114,15 @@ def valores_devidos(
 
 
 def _valores(
-    atividade: Atividade, regra: AtividadePgdasd, anexo: Anexo, competencia: str, rbt12: Decimal
+    atividade: Atividade,
+    regra: AtividadePgdasd,
+    anexo: Anexo,
+    competencia: str,
+    rbt12: Decimal,
+    receita: Decimal,
+    qualificacoes: tuple[Qualificacao, ...],
 ) -> dict[str, Decimal]:
-    """Valor de cada tributo da atividade, pelo motor da apuração."""
+    """Valor de cada tributo de uma receita da atividade, pelo motor da apuração."""
     data = competencia_de(competencia)
     tabela = tabela_vigente(data)
     faixa = faixa_de(anexo, rbt12, tabela.faixas[anexo])  # acima do teto: `ExcedeTeto`
@@ -111,8 +137,8 @@ def _valores(
         raise _anexo_divergente(atividade, regra, anexo, competencia)
     parcela = ParcelaReceita(
         regra.atividade,
-        atividade.valorAtividade,
-        qualificacoes=() if regra.sai is None else (_QUALIFICACAO[regra.sai][0],),
+        receita,
+        qualificacoes=qualificacoes,
         # De 2027 em diante a indústria só fica no Anexo II com o IPI mantido (art. 25, §1º, II).
         ipi_mantido=data >= REFORMA
         and regra.atividade is AtividadeSimples.INDUSTRIA
@@ -155,38 +181,90 @@ def _recusar_fora_da_conferencia(declaracao: Declaracao) -> None:
             )
 
 
-def _recusar_atividade(atividade: Atividade, regra: AtividadePgdasd) -> None:
+def _receitas_qualificadas(
+    atividade: Atividade, regra: AtividadePgdasd
+) -> list[tuple[Decimal, tuple[Qualificacao, ...]]]:
+    """Cada receita da atividade com as qualificações do motor; recusa o que a fonte não resolve."""
     if regra.exterior:
         raise ConferenciaNaoSuportada(
             "RECEITA_EXTERNA", f"atividade {atividade.idAtividade} é para o exterior"
         )
-    repetida = None if regra.sai is None else _QUALIFICACAO[regra.sai][1]
-    for receita in atividade.receitasAtividade:
-        if (
-            receita.isencoes
-            or receita.reducoes
-            or receita.exigibilidadesSuspensas
-            or any(
-                (q.codigoTributo, q.id) != repetida for q in receita.qualificacoesTributarias or []
-            )
-        ):
-            raise ConferenciaNaoSuportada(
-                "QUALIFICACAO_TRIBUTARIA",
-                f"atividade {atividade.idAtividade} com isenção, redução, exigibilidade suspensa ou qualificação "
-                "além da que a própria atividade diz",
-            )
+    receitas = atividade.receitasAtividade
+    soma = sum((receita.valor for receita in receitas), Decimal(0))
+    if soma != atividade.valorAtividade:
+        raise ConferenciaNaoSuportada(
+            "RECEITAS_NAO_FECHAM",
+            f"atividade {atividade.idAtividade}: receitasAtividade somam {soma} e valorAtividade é "
+            f"{atividade.valorAtividade}",
+        )
+    if any(r.isencoes or r.reducoes or r.exigibilidadesSuspensas for r in receitas):
+        raise _qualificacao_recusada(atividade, "tem isenção, redução ou exigibilidade suspensa")
+    declaradas = [
+        [(q.codigoTributo, q.id) for q in receita.qualificacoesTributarias or []]
+        for receita in receitas
+    ]
     if regra.depende_da_qualificacao:
-        # Sem a qualificação por tributo não se sabe o que sai do DAS (ICMS, PIS, Cofins): recusa a conferência
-        # inteira, nunca um valor parcial nem o anexo inteiro sem o ICMS.
+        qualificacoes = [_da_mercadoria(atividade, lista) for lista in declaradas]
+    else:
+        qualificacoes = [_da_propria_atividade(atividade, regra, declaradas)] * len(receitas)
+    return [(receita.valor, quals) for receita, quals in zip(receitas, qualificacoes, strict=True)]
+
+
+def _da_propria_atividade(
+    atividade: Atividade, regra: AtividadePgdasd, declaradas: list[list[tuple[int, int]]]
+) -> tuple[Qualificacao, ...]:
+    """A qualificação que a descrição da atividade diz. As receitas a repetem todas, ou nenhuma."""
+    qualificacao, repetida = (None, None) if regra.sai is None else _QUALIFICACAO[regra.sai]
+    if any(par != repetida for lista in declaradas for par in lista):
+        raise _qualificacao_recusada(
+            atividade, "tem qualificação além da que a própria atividade diz"
+        )
+    if any(declaradas) and not all(declaradas):
+        raise _qualificacao_recusada(
+            atividade,
+            f"tem receita com a qualificação de {regra.sai} e receita sem ela: declare a segunda na atividade sem "
+            "retenção ou substituição",
+        )
+    return () if qualificacao is None else (qualificacao,)
+
+
+def _da_mercadoria(
+    atividade: Atividade, declaradas: list[tuple[int, int]]
+) -> tuple[Qualificacao, ...]:
+    """Qualificação de cada tributo numa receita das atividades 2 e 5 (manual do PGDAS-D, 6.6.1 a 6.6.7)."""
+    qualificacoes = []
+    for codigo, numero in declaradas:
+        tributo = _TRIBUTO_DO_CODIGO.get(codigo)
+        tipo, alcance = _DA_MERCADORIA.get(numero, (None, frozenset()))
+        if tipo is None or tributo not in alcance:
+            raise _qualificacao_recusada(
+                atividade,
+                f"tem a qualificação {numero} no tributo {codigo}, que o manual do PGDAS-D (6.6.1) não prevê",
+            )
+        qualificacoes.append(Qualificacao(tributo, tipo))
+    if len({q.tributo for q in qualificacoes}) != len(qualificacoes):
+        raise _qualificacao_recusada(
+            atividade, "tem mais de uma qualificação para o mesmo tributo na mesma receita"
+        )
+    if not any(numero in _EXIGIDAS_NA_MERCADORIA for _, numero in declaradas):
         raise NaoSuportado(
-            f"não suportado: atividade {atividade.idAtividade} com substituição, monofásica ou antecipação; a "
-            f"conferência não recebe a qualificação por tributo ({FONTE_SEGREGACAO})",
+            f"não suportado: atividade {atividade.idAtividade} com receita sem substituição, monofásica nem "
+            "antecipação em qualificacoesTributarias; sem isso não se sabe que tributo sai do DAS (manual do PGDAS-D, "
+            f"p. 26 e MSG_E0044; {FONTE_SEGREGACAO})",
             codigo="SIMPLES_ST_NAO_SUPORTADA",
             fonte_faltante=(
-                f"{FONTE_SEGREGACAO}; a apuração segregada (POST /v1/tributario/simples/apuracao) calcula com a "
-                "qualificação por tributo: informe conferencia.valores"
+                f"{FONTE_SEGREGACAO}: informe a qualificação de cada tributo em cada receita, declare a receita sem "
+                "nenhuma na atividade 1 ou 4, ou calcule em POST /v1/tributario/simples/apuracao e informe "
+                "conferencia.valores"
             ),
         )
+    return tuple(qualificacoes)
+
+
+def _qualificacao_recusada(atividade: Atividade, motivo: str) -> ConferenciaNaoSuportada:
+    return ConferenciaNaoSuportada(
+        "QUALIFICACAO_TRIBUTARIA", f"atividade {atividade.idAtividade} {motivo}"
+    )
 
 
 __all__ = ["ESTRATEGIA", "valores_devidos"]

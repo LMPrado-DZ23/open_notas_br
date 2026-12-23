@@ -127,7 +127,7 @@ def test_ponto_de_encontro_a_conferencia_e_a_apuracao_segregada(
 def test_substituicao_nao_tira_o_icms_do_anexo_inteiro() -> None:
     """Contraprova do perigo: a prévia agora calcula a substituição (ICMS fora) para a receita que receber; mandar o
     anexo inteiro com ST ligada tiraria o ICMS também da atividade 1, sem ST. A conferência recusa tudo, sem valor
-    parcial, porque não recebe a qualificação por tributo."""
+    parcial, quando a receita da atividade 2 não traz a qualificação por tributo."""
     sem_icms = calcular_previa(
         anexo="I",
         competencia="2026-10",

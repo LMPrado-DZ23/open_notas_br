@@ -530,6 +530,52 @@ async def test_atividade_com_substituicao_recusa_a_conferencia_e_nada_sai(
     assert _simulador(tenant).chamadas == []
 
 
+async def test_receitas_mistas_da_atividade_2_transmitem_com_o_valor_de_cada_uma(
+    cliente, configuracao
+) -> None:
+    """RBT12 100.000 (1ª faixa, 4%): 600,00 com ST do ICMS e 400,00 com PIS e Cofins monofásicos.
+
+    IRPJ 5,5% de 4% = 0,22%: 1,32 + 0,88; CSLL 0,14%: 0,84 + 0,56; Cofins 0,5096% só de 600: 3,06; PIS 0,1104% só de
+    600: 0,66; CPP 1,66%: 9,96 + 6,64; ICMS 1,36% só de 400: 5,44.
+    """
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    corpo = _declaracao(conferencia={"previa": {"rbt12": "100000.00", "anexos": {"2": "I"}}})
+    atividade = {
+        "idAtividade": 2,
+        "valorAtividade": "1000.00",
+        "receitasAtividade": [
+            {"valor": "600.00", "qualificacoesTributarias": [{"codigoTributo": 1007, "id": 8}]},
+            {
+                "valor": "400.00",
+                "qualificacoesTributarias": [
+                    {"codigoTributo": 1004, "id": 9},
+                    {"codigoTributo": 1005, "id": 9},
+                ],
+            },
+        ],
+    }
+    corpo["declaracao"]["estabelecimentos"][0]["atividades"] = [atividade]
+    aceita = await _declarar(cliente, tenant, "st-2", corpo)
+    assert aceita.status_code == 200, aceita.text
+    devidos = aceita.json()["dados"]["valoresDevidos"]
+    assert {devido["codigoTributo"]: devido["valor"] for devido in devidos} == {
+        1001: 2.20,
+        1002: 1.40,
+        1004: 3.06,
+        1005: 0.66,
+        1006: 16.60,
+        1007: 5.44,
+    }
+    # A segunda receita sem qualificação: nada sai.
+    del atividade["receitasAtividade"][1]["qualificacoesTributarias"]
+    recusa = await _declarar(cliente, tenant, "st-3", corpo)
+    assert recusa.status_code == 422
+    assert recusa.json()["motivo"] == "SIMPLES_ST_NAO_SUPORTADA"
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+
 async def test_valores_informados_divergentes_sao_recusa_da_receita_gravada(
     cliente, configuracao
 ) -> None:
