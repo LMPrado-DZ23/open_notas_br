@@ -20,13 +20,19 @@ MOMENTO = datetime(2026, 12, 15, 10, 0, tzinfo=timezone(timedelta(hours=-3)))
 
 
 def _conferir(
-    emissor: dict | None = None, documento: dict | None = None, *, momento=MOMENTO, ambiente="2"
+    emissor: dict | None = None,
+    documento: dict | None = None,
+    *,
+    momento=MOMENTO,
+    ambiente="2",
+    papeis=None,
 ):
     return p.conferir(
         p.EmissorDCeIn.model_validate(emissor or c.emissor()),
         p.DocumentoDCeIn.model_validate(documento or c.documento()),
         dh_emissao=momento,
         ambiente=ambiente,
+        papeis=papeis,
     )
 
 

@@ -618,6 +618,8 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                     }
                     for evento in cfg.eventos
                 ],
+                # ONB-181: os papéis do tenant na DC-e; `null`, o operador não declarou.
+                **({"papeis": tenant.papeis_dce} if cfg.slug is ModeloV2.DCE else {}),
             }
             for cfg in MODELOS.values()
         ],
@@ -629,9 +631,9 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
 
 @router.post(
     "/{modelo}/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
-    dependencies=[Depends(tolerar_texto)],
     summary="Emite o documento: valida, monta, assina, valida no XSD e transmite",
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"},
@@ -672,9 +674,9 @@ async def emitir_documento(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
-    exigir_inteiros(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))
     convertido = _com_contingencia(converter(pedido, modelo_codigo=str(cfg.codigo)), pedido)
     regra = regras.MODALIDADES.get((str(cfg.codigo), pedido.tpEmis))

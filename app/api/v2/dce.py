@@ -351,7 +351,11 @@ async def emitir(
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(
-        pedido.emissor, pedido.documento, dh_emissao=momento, ambiente=_tp_do_pedido(pedido)
+        pedido.emissor,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=_tp_do_pedido(pedido),
+        papeis=tenant.papeis_dce,
     )
     numero = await _numero_reaproveitado(db, tenant, pedido)
     await verificar_cota(cota, tenant)

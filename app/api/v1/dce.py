@@ -221,7 +221,11 @@ async def _gerar(
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(
-        pedido.emissor, pedido.documento, dh_emissao=momento, ambiente=tp_amb(ambiente)
+        pedido.emissor,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=tp_amb(ambiente),
+        papeis=tenant.papeis_dce,
     )
     certificado = await servico.certificado_do_assinante(
         db, tenant, cnpj_assinante(pedido.emissor, pedido.documento.emit)
@@ -321,11 +325,11 @@ async def gerar_dce(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DCeOut,
     summary="Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     description=APLICABILIDADE,
     responses={
-    dependencies=[Depends(tolerar_texto)],
         409: {
             "description": (
                 "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com "
@@ -355,11 +359,11 @@ async def emitir_dce(
     existente = await _ja_emitida(db, tenant, idempotency_key, assinatura)
     if existente is not None:
         return _saida(existente)
+    exigir_inteiros(pedido)
     # Depois da repetição, que só devolve o gravado (não gasta cota nem é barrada por ela, como no /v2), e antes da
     # trava de produção, do certificado e do número, como na NF-e.
     await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
-    exigir_inteiros(pedido)
     exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     invoice_id = await _abrir_fatura(db, tenant, idempotency_key, assinatura, ambiente)
     if pedido.contingencia_offline:
