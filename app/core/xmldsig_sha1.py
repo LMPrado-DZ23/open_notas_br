@@ -83,7 +83,6 @@ def assinar_rsa_sha1(
         chave.sign(_c14n(info), padding.PKCS1v15(), hashes.SHA1())  # nosec B303
     )
     dados_x509 = no(no(assinatura, "KeyInfo"), "X509Data")
-    # Base64 em linhas de 64 colunas, como no PEM: o `KeyInfo` sai igual ao dos documentos já autorizados.
-    linhas = certificado.public_bytes(Encoding.PEM).decode("ascii").splitlines(keepends=True)
-    no(dados_x509, "X509Certificate").text = "".join(linhas[1:-1])
+    # Uma linha só: o MOC NF-e 7.0 (item 4.2.1.3, p. 51) manda não incluir line-feed no XML, e o exemplo da p. 54 é corrido.
+    no(dados_x509, "X509Certificate").text = _b64(certificado.public_bytes(Encoding.DER))
     return assinado

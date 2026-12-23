@@ -99,13 +99,14 @@ def test_byte_adulterado_nao_confere(material, der) -> None:
 
 
 def test_forma_exata_da_signature(material) -> None:
-    """Ordem, atributos, ausência de prefixo e certificado em linhas de 64 colunas, com a quebra final."""
+    """Ordem, atributos, ausência de prefixo e certificado em uma linha (MOC NF-e 7.0, p. 51 e 54)."""
     raiz = etree.fromstring(DOCUMENTOS["simples"])
     assinado = assinar_rsa_sha1(raiz, id_referencia="A1", **material)
     digest = assinado.findtext(f".//{{{NS_DSIG}}}DigestValue")
     valor = assinado.findtext(f".//{{{NS_DSIG}}}SignatureValue")
-    certificado = "".join(material["certificado_pem"].splitlines(keepends=True)[1:-1])
+    certificado = "".join(material["certificado_pem"].splitlines()[1:-1])
 
+    assert b"\n" not in etree.tostring(assinado)
     assert etree.tostring(assinado).decode() == (
         '<NFe xmlns="urn:n"><infNFe Id="A1"><x>1</x></infNFe>'
         f'<Signature xmlns="{NS_DSIG}"><SignedInfo><CanonicalizationMethod Algorithm="{C14N}"/>'

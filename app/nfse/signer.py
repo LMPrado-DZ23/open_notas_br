@@ -46,8 +46,9 @@ logger = logging.getLogger(__name__)
 C14N = CanonicalizationMethod.EXCLUSIVE_XML_CANONICALIZATION_1_0_WITH_COMMENTS
 #: Alternativa a testar em homologação caso a SEFIN recuse a assinatura.
 C14N_ALTERNATIVA = CanonicalizationMethod.CANONICAL_XML_1_0
-#: O que a verificação aceita: só o que a NFS-e Nacional usa (RSA-SHA256, digest SHA-256), sem herdar o padrão da
-#: biblioteca, que muda entre versões.
+#: O que a verificação aceita: só o que este módulo assina (RSA-SHA256, digest SHA-256), sem herdar o padrão da
+#: biblioteca, que muda entre versões. É escolha do projeto: o XSD da NFS-e Nacional deixa o algoritmo livre. Rever antes
+#: de conferir com isto NFS-e assinada por terceiro.
 CONFIG_VERIFICACAO = SignatureConfiguration(
     signature_methods=frozenset({SignatureMethod.RSA_SHA256}),
     digest_algorithms=frozenset({DigestAlgorithm.SHA256}),

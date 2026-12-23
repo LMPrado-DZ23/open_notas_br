@@ -1147,6 +1147,12 @@ Consequências:
   assinatura RSA-SHA1 é montada em `app/core/xmldsig_sha1.py`, sem o `signxml`.
   **Limite declarado**: SHA-1 é quebrado para colisão; para assinatura com chave
   privada o risco prático é menor, mas não é zero.
+- **Limite: a assinatura é conferida no documento extraído do envelope SOAP.** O
+  documento é assinado antes de entrar no envelope. Lido lá dentro, herda a
+  declaração `xmlns:soap`, que a C14N inclusiva inclui, e o digest não confere.
+  Três testes (`test_nf3e_vinculacao.py`, `test_nfce_inutilizacao_integracao.py`,
+  `test_nfe_recebidos_integracao.py`) descartam as declarações do envelope antes de
+  conferir. Supõe-se que o autorizador faça o mesmo; **a confirmar em homologação**.
 - O `NFe` só valida contra o schema **depois** de assinado: `Signature` é filha
   obrigatória. Testar antes de assinar dá falso negativo.
 

@@ -20,12 +20,15 @@ from __future__ import annotations
 
 import base64
 import binascii
+from typing import TYPE_CHECKING, cast
 from xml.etree import ElementTree as ET
 
 from ..xml_util import local, namespace, texto
+from ..xmldsig import NS_DSIG, algoritmo_fora_do_leiaute, instante_do_documento
 from .base import Contexto, regra
 
-NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
+if TYPE_CHECKING:
+    from signxml import VerifyResult
 
 
 def _assinatura(ctx: Contexto) -> ET.Element | None:
@@ -137,7 +140,7 @@ def valores(ctx: Contexto) -> None:
 
 @regra("ASSIN-004", "Assinatura confere criptograficamente", ("nfe", "cte"))
 def verificacao_criptografica(ctx: Contexto) -> None:
-    """Verifica o XMLDSig contra o certificado embutido no próprio documento."""
+    """Verifica o XMLDSig contra o certificado embutido e que ele cobre o corpo que as outras regras leem."""
     assinatura = _assinatura(ctx)
     if assinatura is None:
         ctx.pular("ASSIN-004", "documento sem Signature")
@@ -153,6 +156,7 @@ def verificacao_criptografica(ctx: Contexto) -> None:
             SignatureMethod,
             XMLVerifier,
         )
+        from signxml.exceptions import InvalidCertificate
     except ImportError:
         ctx.pular(
             "ASSIN-004",
@@ -190,21 +194,54 @@ def verificacao_criptografica(ctx: Contexto) -> None:
             raiz_lxml = etree.fromstring(ET.tostring(ctx.raiz), parser)
         # signxml aceita PEM como str; aqui o PEM vem como bytes de `public_bytes`.
         # O XSD da NF-e e do CT-e fixa RSA-SHA1 e digest SHA-1; o padrão da biblioteca os recusa.
-        XMLVerifier().verify(
+        resultado = XMLVerifier().verify(
             raiz_lxml,
             x509_cert=pem.decode("ascii"),
             expect_config=SignatureConfiguration(
                 expect_references=1,
                 signature_methods=frozenset({SignatureMethod.RSA_SHA1}),
                 digest_algorithms=frozenset({DigestAlgorithm.SHA1}),
+                verification_time=instante_do_documento(
+                    ctx.txt_raiz("protNFe/infProt/dhRecbto")
+                    or ctx.txt_raiz("protCTe/infProt/dhRecbto"),
+                    ctx.txt("ide/dhEmi"),
+                ),
             ),
         )
+    except InvalidCertificate as exc:
+        ctx.erro_em(
+            "ASSIN-004",
+            f"certificado fora da validade na data do documento: {exc}",
+            assinatura,
+            erro=type(exc).__name__,
+        )
+        return
     except Exception as exc:  # a biblioteca levanta tipos próprios
         ctx.erro_em(
             "ASSIN-004",
             f"assinatura NÃO confere com o certificado embutido: {exc}",
             assinatura,
             erro=type(exc).__name__,
+        )
+        return
+
+    # Uma `Reference` esperada: o `signxml` devolve um resultado, não a lista.
+    conferido = cast("VerifyResult", resultado)
+    divergencia = algoritmo_fora_do_leiaute(conferido.signature_xml)
+    if divergencia is not None:
+        ctx.erro_em("ASSIN-004", f"algoritmo fora do leiaute: {divergencia}", assinatura)
+        return
+
+    # O que foi assinado tem de ser o corpo que o resto da auditoria lê: um original escondido em outro ponto confere.
+    # O `signxml` recusa `Id` repetido, então o mesmo `Id` é o mesmo elemento.
+    id_documento = ctx.corpo.get("Id")
+    assinado = conferido.signed_xml
+    if not id_documento or assinado is None or assinado.get("Id") != id_documento:
+        ctx.erro_em(
+            "ASSIN-004",
+            "a assinatura confere, mas não cobre o corpo do documento",
+            assinatura,
+            id=id_documento,
         )
         return
 
