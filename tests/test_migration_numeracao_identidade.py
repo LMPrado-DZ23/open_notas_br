@@ -297,6 +297,41 @@ def test_onb_023_contador_sem_documento_vale_para_cada_cnpj_do_tenant(tenant) ->
     }
 
 
+def test_onb_023_producao_sem_historico_na_serie_usada_em_homologacao_fica_marcada(tenant) -> None:
+    """Homologação usou de 1 a 200 (contador 201); a produção do mesmo CNPJ não emitiu aqui e pode ter usado de 1 a 150
+    em outro sistema. Todo número tem registro, então não há salto: a produção parte do 1, e a linha dela é marcada para
+    a consulta do docs/OPERACAO.md §4.1 a listar antes da primeira emissão."""
+    for numero in range(1, 201):
+        _documento(tenant, numero, ambiente="homologacao")
+    _filial_conhecida(tenant)
+    _contador(tenant, 201)
+    _contador(tenant, 1, serie=2)
+    _subir()
+
+    assert _sequencias() == {(MATRIZ, "2"): 201, (MATRIZ, "1"): 1, (FILIAL, "1"): 1}
+    notas = _notas()
+    for cnpj in (MATRIZ, FILIAL):
+        assert notas[(cnpj, "1")].startswith(
+            "0076 produção sem histórico: a série tinha o contador antigo em 201"
+        )
+    assert "todo número tem registro" in notas[(MATRIZ, "2")]
+    assert _sequencias(serie=2) == {}
+    listadas = _sql(
+        "SELECT cnpj_emitente FROM numeracao_identidade WHERE nota LIKE '0076 produção sem histórico%' "
+        "ORDER BY cnpj_emitente"
+    )
+    assert [linha["cnpj_emitente"] for linha in listadas] == sorted((MATRIZ, FILIAL))
+
+
+def test_onb_023_producao_com_historico_proprio_nao_e_marcada(tenant) -> None:
+    for numero, ambiente in ((1, "homologacao"), (2, "producao"), (3, "homologacao")):
+        _documento(tenant, numero, ambiente=ambiente)
+    _contador(tenant, 4)
+    _subir()
+    assert _sequencias() == {(MATRIZ, "1"): 3, (MATRIZ, "2"): 4}
+    assert not any("sem histórico" in nota for nota in _notas().values())
+
+
 def test_0076_volta_com_o_maior_numero_e_sobe_de_novo(tenant) -> None:
     _documento(tenant, 1, ambiente="homologacao")
     _documento(tenant, 2)
@@ -397,7 +432,9 @@ def test_onb_023_a_trilha_diz_de_quem_foi_o_numero_do_documento_apagado(tenant) 
     _emissao_na_trilha(tenant, 800, cnpj="11444777000161", ambiente=None, acao="nfe.manifestacao")
     _contador(tenant, 4)
     _subir()
-    assert _sequencias() == {(MATRIZ, "2"): 2, (MATRIZ, "1"): 3, (FILIAL, "2"): 4}
+    # A filial só emitiu em homologação: a produção dela parte do 1, marcada para fixar o número (docs/OPERACAO.md §4.1).
+    assert _sequencias() == {(MATRIZ, "2"): 2, (MATRIZ, "1"): 3, (FILIAL, "2"): 4, (FILIAL, "1"): 1}
+    assert _notas()[(FILIAL, "1")].startswith("0076 produção sem histórico")
     assert _piso() is None
 
 

@@ -1961,7 +1961,10 @@ O critério fica em `numeracao_identidade.nota`, e as séries que saltaram se li
 
 - **O que os dados não mostram.** Número usado em outro sistema **abaixo** do contador antigo, quando todos os números até
   ele têm registro de outra identidade, não deixa sinal. O autorizador recusa a repetição (204 ou 539), e o emitente
-  segue com o número explícito do `/v2`.
+  segue com o número explícito do `/v2`. O caso comum é a homologação ter usado a série e a produção, não: toda identidade
+  conhecida sem número em produção, numa série cujo contador antigo passou do 1, ganha a linha de produção com a nota
+  `0076 produção sem histórico`, que `docs/OPERACAO.md` §4.1 lista para fixar o número de migração antes de emitir. A nota
+  não barra a emissão: exigir a fixação seria regra nova, sem fonte.
 - **Número explícito.** A versão anterior não gravou que o número veio do pedido, então o documento não diz de quem era o
   espaço abaixo dele: vale o salto.
 

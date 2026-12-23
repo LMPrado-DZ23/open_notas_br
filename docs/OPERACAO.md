@@ -79,7 +79,7 @@ Verificação mínima depois do restore (nesta ordem):
 Ou seja: rollback de schema **não** é rollback de dados. Antes de descer, faça backup — o
 downgrade de uma tabela criada é irreversível para o conteúdo.
 
-### 4.1 Migration 0076: pare a versão anterior, e confira as séries que saltaram
+### 4.1 Migration 0076: pare a versão anterior, e confira as séries que saltaram ou nasceram sem histórico
 
 A 0076 troca o contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e (`numeracao_nfe`, por tenant e série) por
 um por CNPJ, série e ambiente (`numeracao_identidade`).
@@ -105,7 +105,21 @@ SELECT tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota
 SELECT tenant_id, modelo, serie, piso FROM numeracao_nfe WHERE piso IS NOT NULL;
 ```
 
-A `nota` diz a faixa (`salto de 101 a 4999`). Em NF-e e NFC-e, se o emitente não a usou em outro sistema, ela é quebra de
+As séries de produção que nascem sem histórico próprio: a série tinha o contador antigo adiante do 1, com todo número
+registrado, mas a identidade não tem nenhum número em produção (por exemplo, homologação usou de 1 a 200, e a produção do
+mesmo CNPJ não emitiu aqui). Ela parte do 1. Se emitiu a série em outro sistema, o autorizador recusa a repetição (539):
+**antes de emitir**, fixe o número de migração, a próxima nota com `numero` e `finalidade_numero: "migracao"` no `/v2`.
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 produção sem histórico%'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+```
+
+A marca só lista: a emissão não é barrada até a fixação.
+
+A `nota` do salto diz a faixa (`salto de 101 a 4999`). Em NF-e e NFC-e, se o emitente não a usou em outro sistema, ela é quebra de
 sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou em 11/11/2026 (NT 2023.002 v1.02), e o
 número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
 emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).

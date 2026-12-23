@@ -29,6 +29,12 @@ Emissão na trilha sem o ambiente e inutilização sem o XML do pedido valem par
 
 `numeracao_identidade.nota` guarda o caso, linha a linha; as que saltaram começam por `0076 salto` (docs/OPERACAO.md §4.1).
 
+**Produção sem histórico.** Na sequência somada, um número registrado em homologação explica o mesmo número da série; se
+a produção da mesma identidade o usou em outro sistema, nada aqui mostra. Toda identidade conhecida sem número em produção,
+numa série cujo contador antigo passou do 1, ganha a linha de produção marcada `0076 produção sem histórico` (parte do 1,
+como partiria sem a linha), para o operador fixar o número de migração antes de emitir. A marca não barra a emissão: o
+autorizador recusa a repetição (539), e exigir a fixação seria regra nova.
+
 **Versão anterior no ar.** Ela reservaria em `numeracao_nfe`, com números que o contador novo também entrega. Um gatilho
 recusa a escrita: a emissão dela falha antes de assinar, e nada sai.
 
@@ -125,27 +131,45 @@ WITH documentos AS (
     UNION SELECT tenant_id, {CANONICO.format("cnpj")} FROM estabelecimentos
     UNION SELECT tenant_id, {CANONICO.format("cnpj_prestador")} FROM tenant_fiscal_configs
     UNION SELECT tenant_id, {CANONICO.format("cnpj")} FROM tenant_certificates
-), conhecidas AS (
-    SELECT c.tenant_id, c.modelo, c.serie, i.cnpj, a.tp_amb
+), identidades AS (
+    SELECT c.tenant_id, c.modelo, c.serie, c.piso, c.antigo, i.cnpj
       FROM contadores c
       JOIN (SELECT tenant_id, NULL::int AS serie, cnpj FROM cnpjs
             UNION SELECT tenant_id, serie, lpad(cpf, 14, '0') FROM produtores_rurais
             UNION SELECT tenant_id, serie, cnpj FROM maiores WHERE serie BETWEEN 920 AND 969) i
         ON i.tenant_id = c.tenant_id
        AND CASE WHEN c.serie BETWEEN 920 AND 969 THEN i.serie = c.serie ELSE i.serie IS NULL END
-      CROSS JOIN (VALUES ('1'), ('2')) AS a (tp_amb)
-     WHERE c.piso IS NOT NULL AND i.cnpj ~ '^[0-9A-Z]{{12}}[0-9]{{2}}$'
+     WHERE i.cnpj ~ '^[0-9A-Z]{{12}}[0-9]{{2}}$'
+), conhecidas AS (
+    SELECT tenant_id, modelo, serie, cnpj, a.tp_amb
+      FROM identidades CROSS JOIN (VALUES ('1'), ('2')) AS a (tp_amb)
+     WHERE piso IS NOT NULL
+), sem_historico AS (
+    -- Sequência somada, contador antigo adiante do 1, e identidade conhecida sem número registrado em produção: o
+    -- número da série pode ser de outro ambiente, e nada diz se ela já emitiu a série em outro sistema.
+    SELECT i.tenant_id, i.modelo, i.serie, i.cnpj, '1' AS tp_amb, true AS sem_historico
+      FROM identidades i
+     WHERE i.piso IS NULL AND i.antigo > 1
+       AND NOT EXISTS (SELECT 1 FROM maiores m
+                        WHERE (m.tenant_id, m.modelo, m.serie, m.cnpj, m.tp_amb)
+                            = (i.tenant_id, i.modelo, i.serie, i.cnpj, '1'))
 )
-SELECT tenant_id, modelo, serie, cnpj, tp_amb, m.maior, c.antigo, c.piso, c.identidades
+SELECT tenant_id, modelo, serie, cnpj, tp_amb, m.maior, c.antigo, c.piso, c.identidades,
+       coalesce(h.sem_historico, false) AS sem_historico
   FROM contadores c
-  LEFT JOIN (maiores m FULL JOIN conhecidas k USING (tenant_id, modelo, serie, cnpj, tp_amb))
+  LEFT JOIN (maiores m FULL JOIN conhecidas k USING (tenant_id, modelo, serie, cnpj, tp_amb)
+                       FULL JOIN sem_historico h USING (tenant_id, modelo, serie, cnpj, tp_amb))
       USING (tenant_id, modelo, serie)
 """
 
 LINHAS = """
 INSERT INTO numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota)
-SELECT gen_random_uuid(), tenant_id, cnpj, modelo, serie, tp_amb, greatest(maior + 1, piso),
-       CASE WHEN piso > coalesce(maior, 0) + 1
+SELECT gen_random_uuid(), tenant_id, cnpj, modelo, serie, tp_amb, coalesce(greatest(maior + 1, piso), 1),
+       CASE WHEN sem_historico
+            THEN format('0076 produção sem histórico: a série tinha o contador antigo em %s, com todo número registrado, '
+                        'e esta identidade não tem número em produção; se ela já emitiu esta série em outro sistema, '
+                        'fixe o número de migração antes de emitir (docs/OPERACAO.md §4.1)', antigo)
+            WHEN piso > coalesce(maior, 0) + 1
             THEN format('0076 salto de %s a %s: há número sem registro de quem o usou; contador antigo %s; maior número desta '
                         'identidade %s', coalesce(maior, 0) + 1, piso - 1, coalesce(antigo::text, 'ausente'),
                         coalesce(maior::text, 'nenhum'))
