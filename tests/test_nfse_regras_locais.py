@@ -223,7 +223,8 @@ class TestE0246PaisDesconhecido:
     def test_pais_existente_passa(self) -> None:
         bruto = dps_para_bytes(
             _entrada(
-                tomador=Tomador(nome="Estrangeiro", endereco=_exterior("US")),
+                # Tomador no exterior é identificado por NIF ou cNaoNIF (E0223, linha 270).
+                tomador=Tomador(nome="Estrangeiro", nif="US1", endereco=_exterior("US")),
                 comercio_exterior=_comex(),
                 ibscbs=_ibscbs(),
             )
