@@ -1157,3 +1157,106 @@ async def test_vigencia_do_pedido_que_nao_combina_com_a_gravada_e_recusada_sem_g
         assert "terminar antes do regime atual" in resposta.text
         (config,) = (await cliente.get("/v1/me/config-fiscal", headers=cabecalho(pronto))).json()
         assert {campo: config[campo] for campo in gravado} == gravado
+
+
+async def test_apuracao_da_nota_do_pedido_usa_o_iss_que_a_sefin_apurou(
+    cliente, normal, sefin, sessao_db
+) -> None:
+    """A alíquota da configuração (5 %) só vale para a nota da v1; a do pedido tem o ISS que a SEFIN apurou."""
+    competencia = hoje_em_brasilia().isoformat()[:7]
+    v1 = await cliente.post(
+        "/v1/emissoes",
+        json={"valor": "100.00", "descricao": "Servico da v1"},
+        headers={**cabecalho(normal), "Idempotency-Key": f"v1-{referencia()}"},
+    )
+    assert v1.status_code == 201, v1.text
+    tributavel, imune = corpo(), corpo()
+    for pedido in (tributavel, imune):
+        assert (await emitir(cliente, normal, pedido)).status_code == 201
+
+    async def apurar() -> dict[str, Any]:
+        resposta = await cliente.post(
+            "/v1/apuracoes", json={"competencia": competencia}, headers=cabecalho(normal)
+        )
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    # A nota guardada pelo dublê é tributável e não traz `vISSQN`: indeterminado, nunca 5 % da configuração.
+    pendente = await apurar()
+    assert (pendente["status"], pendente["total_iss"]) == ("pending", None)
+    assert [p["codigo"] for p in pendente["pendencias"]] == ["ISS_NAO_APURADO"] * 2
+
+    async def trocar_xml(pedido: dict[str, Any], trocar: Any) -> None:
+        fatura = await sessao_db.scalar(
+            select(Invoice).where(
+                Invoice.idempotency_key == f"v2:nfse-nacional:{pedido['referencia']}"
+            )
+        )
+        documento = await sessao_db.scalar(
+            select(FiscalDocument).where(FiscalDocument.invoice_id == fatura.id)
+        )
+        documento.xml_autorizado = trocar(documento.xml_autorizado)
+        await sessao_db.commit()
+
+    await trocar_xml(
+        tributavel,
+        lambda xml: xml.replace("<valores><vLiq>", "<valores><vISSQN>2.93</vISSQN><vLiq>"),
+    )
+    await trocar_xml(
+        imune, lambda xml: xml.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>2</tribISSQN>")
+    )
+    fechada = await apurar()
+    assert fechada["status"] == "closed", fechada
+    # 5 % de 100,00 (v1) + 2,93 apurado pela SEFIN + 0,00 da imune; a configuração daria 15,05 nas duas do pedido.
+    assert fechada["total_iss"] == "7.93"
+    assert fechada["pendencias"] == []
+
+
+NO_EXTERIOR = {
+    "endExt": {"cPais": "US", "cEndPost": "10001", "xCidade": "New York", "xEstProvReg": "NY"},
+    "xLgr": "Fifth Avenue",
+    "nro": "1",
+    "xBairro": "Manhattan",
+}
+
+
+def exportacao_me_epp(nif: str) -> dict[str, Any]:
+    """Serviço exportado por ME/EPP a tomador no exterior, identificado por NIF."""
+    return {
+        "emitente__regTrib": {"opSimpNac": "3", "regApTribSN": "1", "regEspTrib": "0"},
+        "documento__toma": {"NIF": nif, "xNome": "John Doe", "end": NO_EXTERIOR},
+        "documento__serv__comExt": {
+            "mdPrestacao": "1",
+            "vincPrest": "0",
+            "tpMoeda": "220",
+            "nFatura": "77",
+            "vFatura_cents": 3000,
+            "mecAFComexP": "01",
+            "mecAFComexT": "01",
+            "movTempBens": "1",
+            "mdic": "0",
+            "nContCambio": "5",
+        },
+        "documento__valores__trib__tribMun": {
+            "tribISSQN": "3",
+            "tpRetISSQN": "1",
+            "cPaisResult": "US",
+        },
+    }
+
+
+@pytest.mark.parametrize(("nif_novo", "aceita"), [("US123", True), ("US999", False)])
+async def test_onb_122_me_epp_substitui_nota_de_tomador_com_nif(
+    nif_novo: str, aceita: bool, cliente, pronto, sefin
+) -> None:
+    """E0063 (linha 193): na ME/EPP o tomador fica, identificado por CPF, CNPJ ou NIF."""
+    antiga = corpo(**exportacao_me_epp("US123"))
+    assert (await emitir(cliente, pronto, antiga)).status_code == 201
+    nova = substituta(**exportacao_me_epp(nif_novo))
+    resposta = await substituir(cliente, pronto, antiga["referencia"], nova)
+    if aceita:
+        assert resposta.status_code == 201, resposta.text
+        assert tags(dps_enviadas(sefin)[-1])["toma/NIF"] == "US123"
+    else:
+        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO", resposta.text
+        assert "E0063: a substituta não pode alterar tomador" in resposta.text

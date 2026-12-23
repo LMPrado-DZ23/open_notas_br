@@ -36,6 +36,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, TypedDict
 
+from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +47,7 @@ from app.assessment.providers import (
     Guia,
     obter_provedor,
 )
+from app.contrato_v2.prova import PARSER_SEGURO, apurado_pela_autoridade_nfse
 from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
@@ -59,6 +61,7 @@ from app.db.models.enums import (
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import TaxAssessment
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import pedido_v2
 from app.tax.rtc import (
     BaseCalculoNfse,
     ErroCalculoTributario,
@@ -134,6 +137,34 @@ async def _aliquota_iss(
     return Decimal(config.aliquota_iss)
 
 
+def iss_apurado(xml_autorizado: str | None) -> Decimal | None:
+    """O ISS da NFS-e emitida com os tributos do pedido: o `vISSQN` que a SEFIN apurou, nunca a alíquota do cadastro.
+
+    Sem `vISSQN` (o XSD o deixa opcional), a própria nota autorizada decide: com `tribISSQN` diferente de 1
+    (imunidade, exportação, não incidência) o ISS é zero; tributável sem o valor é indeterminado (`None`).
+    """
+    apurado = apurado_pela_autoridade_nfse(xml_autorizado) or {}
+    if "vISSQN_cents" in apurado:
+        return Decimal(apurado["vISSQN_cents"]) / 100
+    if xml_autorizado is None:
+        return None
+    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    tributacao = raiz.findtext(".//{*}infDPS/{*}valores/{*}trib/{*}tribMun/{*}tribISSQN")
+    return Decimal("0.00") if tributacao not in (None, "1") else None
+
+
+async def _xml_das_notas(sessao: AsyncSession, faturas: list[Invoice]) -> dict[Any, str]:
+    """O XML autorizado de cada fatura (o documento que tem a prova)."""
+    linhas = await sessao.execute(
+        select(FiscalDocument.invoice_id, FiscalDocument.xml_autorizado).where(
+            FiscalDocument.invoice_id.in_([f.id for f in faturas]),
+            FiscalDocument.tipo_documento == TipoDocumento.NFSE,
+            FiscalDocument.xml_autorizado.is_not(None),
+        )
+    )
+    return dict(linhas.all())
+
+
 async def consolidar(
     sessao: AsyncSession,
     tenant_id: Any,
@@ -167,6 +198,8 @@ async def consolidar(
     faturas = list(resultado.scalars().all())
 
     aliquota_iss = await _aliquota_iss(sessao, tenant_id, ambiente)
+    do_pedido = [f for f in faturas if pedido_v2.do_payload(f.payload) is not None]
+    xmls = await _xml_das_notas(sessao, do_pedido) if do_pedido else {}
     # Oficial vence; sem oficial, a informada pelo tenant; sem nenhuma, o motor recusa e a fatura vira pendência.
     fonte_aliquota = await aliquotas.resolver(sessao, tenant_id, ano)
     # Só a informada vai ao motor como parâmetro; a oficial ele lê da própria tabela (com a repartição do IBS).
@@ -211,7 +244,27 @@ async def consolidar(
             )
             continue
 
-        if aliquota_iss is None:
+        if fatura in do_pedido:
+            # Tributos do pedido (`/v2`): `pAliq`, retenção, benefício e imunidade são da nota, não da configuração.
+            apurado = iss_apurado(xmls.get(fatura.id))
+            if apurado is None:
+                iss_indeterminado = True
+                detalhe = (
+                    "a NFS-e saiu com os tributos do pedido e a nota autorizada guardada não traz o ISS apurado "
+                    "pela SEFIN (`vISSQN`): o ISS da fatura é indeterminado, e o IBS/CBS (que tem o ISS na base) "
+                    "não foi calculado; reconsulte a nota e consolide de novo"
+                )
+                avisos.append(f"fatura {fatura.id}: {detalhe}")
+                pendencias.append(
+                    {
+                        "fatura_id": str(fatura.id),
+                        "codigo": CodigoErro.ISS_NAO_APURADO.value,
+                        "detalhe": detalhe,
+                    }
+                )
+                continue
+            iss_fatura = apurado
+        elif aliquota_iss is None:
             # Sem alíquota configurada o ISS da fatura é indeterminado, não zero: somar 0,00 fecharia a apuração com
             # ISS falso e liberaria guia. O IBS/CBS fica de fora pelo mesmo motivo — o ISS entra na base dele, e
             # calculá-lo com ISS zero daria valor errado com cara de apurado. Zero configurado não passa por aqui.
@@ -230,8 +283,8 @@ async def consolidar(
                 }
             )
             continue
-
-        iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
+        else:
+            iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
         total_iss += iss_fatura
 
         try:

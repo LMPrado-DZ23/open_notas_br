@@ -885,7 +885,12 @@ def _nfse_de_dps(
     substituida = _substituicao_da_dps(dps)
     prestador_doc = buscar(["infDPS", "prest", "CNPJ"]) or buscar(["infDPS", "prest", "CPF"])
     prestador_nome = buscar(["infDPS", "prest", "xNome"])
-    tomador_doc = buscar(["infDPS", "toma", "CNPJ"]) or buscar(["infDPS", "toma", "CPF"])
+    # O tomador e o local da prestação voltam como foram na DPS: a substituição confere os dois contra a nota antiga.
+    tag_tomador, tomador_doc = next(
+        ((tag, doc) for tag in ("CNPJ", "CPF", "NIF") if (doc := buscar(["infDPS", "toma", tag]))),
+        ("CNPJ", ""),
+    )
+    local_prestacao = buscar(["infDPS", "serv", "locPrest", "cLocPrestacao"]) or municipio
     tomador_nome = buscar(["infDPS", "toma", "xNome"])
     competencia = buscar(["infDPS", "dCompet"])
     serie = buscar(["infDPS", "serie"])
@@ -936,8 +941,8 @@ def _nfse_de_dps(
         f"<DPS><infDPS><tpAmb>{esc(tp_amb)}</tpAmb><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
         f"<dCompet>{esc(competencia)}</dCompet><dhEmi>{esc(dh_emi)}</dhEmi>"
         f"<cLocEmi>{esc(municipio)}</cLocEmi>{subst}{prest}"
-        f"<toma><CNPJ>{esc(tomador_doc)}</CNPJ><xNome>{esc(tomador_nome)}</xNome></toma>"
-        f"<serv><locPrest><cLocPrestacao>{esc(municipio)}</cLocPrestacao></locPrest>"
+        f"<toma><{tag_tomador}>{esc(tomador_doc)}</{tag_tomador}><xNome>{esc(tomador_nome)}</xNome></toma>"
+        f"<serv><locPrest><cLocPrestacao>{esc(local_prestacao)}</cLocPrestacao></locPrest>"
         f"<cServ><cTribNac>{esc(c_trib)}</cTribNac>{trib_mun}<cNBS>{esc(c_nbs)}</cNBS>"
         f"<xDescServ>{esc(descricao)}</xDescServ></cServ></serv>"
         f"<valores><vServPrest><vServ>{esc(valor)}</vServ></vServPrest>"

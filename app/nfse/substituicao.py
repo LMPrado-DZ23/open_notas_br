@@ -58,6 +58,7 @@ from app.nfse.competencia import mes
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
+    DpsInput,
     ErroDps,
     Substituicao,
     dps_para_bytes,
@@ -198,6 +199,12 @@ def _agora() -> datetime:
 
 def _documento(valor: str | None) -> str:
     return normalizar_cnpj(valor or "")
+
+
+def tomador_da_dps(entrada: DpsInput) -> str | None:
+    """Como a DPS identifica o tomador (CNPJ, CPF ou NIF), que é o que E0060, E0061 e E0063 comparam."""
+    tomador = entrada.tomador
+    return None if tomador is None else (tomador.documento or tomador.nif)
 
 
 def conferir_campos_fixos(
@@ -513,7 +520,7 @@ async def substituir(
     conferir_campos_fixos(
         nota,
         op_simp_nac=entrada.prestador.op_simp_nac,
-        tomador=nova.tomador_documento,
+        tomador=tomador_da_dps(entrada),
         valor=Decimal(nova.valor_servico),
         c_trib_nac=entrada.c_trib_nac,
         c_trib_mun=entrada.c_trib_mun,

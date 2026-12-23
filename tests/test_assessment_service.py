@@ -107,7 +107,9 @@ class TestAliquotaIss:
 
 
 def _fatura(valor: str = "100.00", desconto: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(id=uuid.uuid4(), valor_servico=valor, valor_desconto=desconto)
+    return SimpleNamespace(
+        id=uuid.uuid4(), valor_servico=valor, valor_desconto=desconto, payload=None
+    )
 
 
 def _calculo(valor_total: Decimal, erros: list[str] | None = None) -> SimpleNamespace:
