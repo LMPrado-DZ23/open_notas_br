@@ -450,10 +450,12 @@ async def serie_do_modelo(
     modelo: ModeloV2,
     serie: int = Path(ge=0, le=999),
     cnpj: Cnpj | None = Query(
-        default=None, description="emitente; dispensável quando só um usa a série"
+        default=None,
+        description="emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant",
     ),
     ambiente: Literal["simulacao", "homologacao", "producao"] | None = Query(
-        default=None, description="dispensável quando a série só tem uso num deles"
+        default=None,
+        description="dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant",
     ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -470,6 +472,7 @@ async def serie_do_modelo(
             tp_amb=tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None,
         )
     else:
+        series_v2.recusar_recorte(cnpj, ambiente, modelo=f"modelo {codigo}")
         sequencia = series_v2.Sequencia(
             await numeracao.proximo(db, tenant.id, serie=serie, modelo=int(codigo)),
             None,

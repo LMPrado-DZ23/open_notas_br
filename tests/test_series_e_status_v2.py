@@ -207,16 +207,23 @@ async def test_onb_003_serie_do_transporte(cliente, tenant_pronto, sessao_db, mo
     )
     contador.proximo_numero += 1
     await sessao_db.commit()
-    depois = (
-        await _ler(
-            cliente,
-            tenant_pronto,
-            f"{modelo}/series/{feito['serie']}",
-            cnpj=feito["chave"][6:20],
-            ambiente="homologacao",
-        )
-    ).json()
+    depois = (await _ler(cliente, tenant_pronto, f"{modelo}/series/{feito['serie']}")).json()
     assert depois["lacunas"] == [{"inicio": feito["numero"] + 1, "fim": feito["numero"] + 1}]
+    # O contador é do tenant: recortar por emitente ou ambiente esconderia números usados e inventaria lacunas.
+    for filtro in ({"cnpj": feito["chave"][6:20]}, {"ambiente": "producao"}):
+        recorte = await _ler(cliente, tenant_pronto, f"{modelo}/series/{feito['serie']}", **filtro)
+        assert (recorte.status_code, recorte.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_onb_003_serie_com_contador_do_tenant_recusa_o_recorte(
+    cliente, tenant_pronto, modelo
+) -> None:
+    """NF-e e NFC-e: `cnpj` e `ambiente` eram ignorados em silêncio; agora são recusados."""
+    assert (await _ler(cliente, tenant_pronto, f"{modelo}/series/1")).status_code == 200
+    for filtro in ({"cnpj": "11222333000181"}, {"ambiente": "producao"}):
+        recorte = await _ler(cliente, tenant_pronto, f"{modelo}/series/1", **filtro)
+        assert (recorte.status_code, recorte.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
 
 
 def _contadores(tenant: dict[str, Any]):

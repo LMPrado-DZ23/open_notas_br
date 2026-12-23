@@ -28,6 +28,7 @@ from app.nfse import emissao_municipal
 from sqlalchemy import select, update
 
 from tests.apoio_abrasf204 import URL_FICTICIA
+from tests.apoio_emissao_municipal import EXTRA_MUNICIPAL
 from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
 
@@ -409,7 +410,9 @@ class TestMunicipio:
             headers=cab,
         )
         await sessao_db.execute(
-            update(TenantFiscalConfig).values(aderente_confirmado_em=datetime.now(UTC))
+            update(TenantFiscalConfig).values(
+                aderente_confirmado_em=datetime.now(UTC), extra=EXTRA_MUNICIPAL
+            )
         )
         await sessao_db.commit()
 
@@ -465,6 +468,14 @@ class TestMunicipio:
         await sessao_db.execute(update(MunicipioNFSe).values(exige_credencial_municipal=False))
         await sessao_db.commit()
         assert (await cadastro())["situacao"] == "ok"
+
+        # Declaração do RPS que a configuração não traz: a emissão recusa por ela, e o preflight diz o mesmo.
+        sem_incidencia = {k: v for k, v in EXTRA_MUNICIPAL.items() if k != "municipio_incidencia"}
+        await sessao_db.execute(update(TenantFiscalConfig).values(extra=sem_incidencia))
+        await sessao_db.commit()
+        falta = await cadastro()
+        assert (falta["situacao"], falta["codigo"]) == ("falta", "PEDIDO_INVALIDO")
+        assert "`municipio_incidencia`" in falta["detalhe"]
 
     @pytest.mark.parametrize("municipal", [False, True])
     async def test_producao_da_nfse_segue_a_trava_da_emissao(

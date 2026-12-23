@@ -81,15 +81,21 @@ def _nao_aderente(config: TenantFiscalConfig) -> bool:
     pelo nacional, e a SEFIN recusaria com E0312.
     """
     adesao = municipios.por_ibge(config.municipio_ibge)
+    inicio = _inicio_da_vigencia(adesao) if adesao is not None else None
     return (
         adesao is not None
         and not adesao.atende_padrao_nacional
-        and hoje_em_brasilia() >= _inicio_da_vigencia(adesao)
+        and inicio is not None
+        and hoje_em_brasilia() >= inicio
     )
 
 
-def _inicio_da_vigencia(adesao: municipios.Municipio) -> date:
-    return datetime.strptime(adesao.inicio_vigencia, "%d/%m/%Y").date()
+def _inicio_da_vigencia(adesao: municipios.Municipio) -> date | None:
+    """O início de vigência da planilha; `None` quando ela não traz a data (vazia ou fora de `DD/MM/AAAA`)."""
+    try:
+        return datetime.strptime(adesao.inicio_vigencia, "%d/%m/%Y").date()
+    except ValueError:
+        return None
 
 
 def exigir_rota(config: TenantFiscalConfig, mes: str, *, municipal: bool) -> None:
@@ -205,6 +211,8 @@ async def atendimento(
                 codigo,
             )
 
+    # Sem par confirmado, só a produção recusa a emissão por isso; fora dela o nacional segue (`decidir_rota`).
+    indefinida = CodigoErro.NFSE_ROTA_INDEFINIDA if ambiente is AmbienteFiscal.PRODUCAO else None
     adesao = municipios.por_ibge(codigo_ibge)
     if adesao is None:
         return saida(
@@ -212,16 +220,24 @@ async def atendimento(
             "a grafia do município na planilha de adesão não casa com a do IBGE",
             FONTE_ADESAO,
             "ADESAO_MUNICIPAL: confirme no portal da NFS-e se o município usa o Emissor Nacional",
-            CodigoErro.NFSE_ROTA_INDEFINIDA,
+            indefinida,
         )
     inicio = _inicio_da_vigencia(adesao)
+    if inicio is None:
+        return saida(
+            "indefinida",
+            "a planilha de adesão não traz o início de vigência do município",
+            FONTE_ADESAO,
+            "VIGENCIA_ADESAO: confirme no portal da NFS-e desde quando o município usa o Emissor Nacional",
+            indefinida,
+        )
     if quando < inicio:
         return saida(
             "indefinida",
             f"a planilha de adesão só descreve o município a partir de {inicio.isoformat()}",
             FONTE_ADESAO,
             f"ADESAO_MUNICIPAL: confirme no município por onde a NFS-e saía em {quando.isoformat()}",
-            CodigoErro.NFSE_ROTA_INDEFINIDA,
+            indefinida,
         )
     confirmar = (
         "PARAMETRO_MUNICIPAL: a configuração fiscal do tenant ainda não tem o `aderenteEmissorNacional` confirmado "

@@ -50,6 +50,7 @@ from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTena
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import get_session
 from app.nfe import numeracao
+from app.nfse import emissao_municipal
 from app.nfse.abrasf204.roteamento import CodigoRotaMunicipal, ErroRotaMunicipal
 from app.nfse.atendimento import (
     FONTE_ADESAO,
@@ -395,6 +396,19 @@ async def _cadastro_municipal(
                 f"o município {municipio} exige credencial municipal: POST /v1/credenciais-municipais",
                 dependencia="CREDENCIAL_MUNICIPAL",
                 codigo=CodigoErro.CREDENCIAL_MUNICIPAL_AUSENTE,
+            )
+        faltando = emissao_municipal.declaracoes_faltando(
+            dict(config.extra or {}), do_pedido=modelo == ModeloV2.NFSE_MUNICIPAL
+        )
+        if faltando:
+            # A mesma recusa da emissão: declaração do RPS que a configuração não traz e que não é presumida.
+            return _item(
+                "cadastro_municipal",
+                "falta",
+                "configuração fiscal da rota municipal sem "
+                + ", ".join(f"`{c}`" for c in faltando)
+                + ": PUT /v1/me/config-fiscal (extra)",
+                codigo=CodigoErro.PEDIDO_INVALIDO,
             )
         return _item("cadastro_municipal", "ok", f"rota municipal ABRASF 2.04 de {registro.nome}")
     if not decisao.permitido:

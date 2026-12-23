@@ -22,6 +22,22 @@ from app.nfe import numeracao
 _POR_TENANT = frozenset({"57", "58", "67"})
 
 
+def recusar_recorte(cnpj: str | None, tp_amb: str | None, *, modelo: str) -> None:
+    """Contador sem emitente nem ambiente na chave: o recorte esconderia números usados, e a resposta diria lacuna
+    onde há documento. O filtro é recusado, nunca ignorado."""
+    if cnpj is not None or tp_amb is not None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"a numeração do {modelo} é uma só por tenant e série: `cnpj` e `ambiente` não a recortam. "
+                "Consulte sem eles"
+            ),
+            detalhes=[
+                {"campo": "cnpj, ambiente", "motivo": "o contador não tem emitente nem ambiente"}
+            ],
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Sequencia:
     proximo: int
@@ -42,6 +58,7 @@ async def sequencia(
 ) -> Sequencia:
     """A sequência pedida. Sem `cnpj` e `tp_amb`, só responde se a série tiver uma só."""
     if codigo in _POR_TENANT:
+        recusar_recorte(cnpj, tp_amb, modelo=f"modelo {codigo}")
         proximo = await numeracao.proximo(db, tenant_id, serie=serie, modelo=int(codigo))
     else:
         filtros = [
@@ -84,4 +101,4 @@ async def sequencia(
     return Sequencia(int(proximo), cnpj, tp_amb, tuple(filtro))
 
 
-__all__ = ["Sequencia", "sequencia"]
+__all__ = ["Sequencia", "recusar_recorte", "sequencia"]

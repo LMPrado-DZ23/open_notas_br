@@ -236,9 +236,9 @@ async def enviar_lote_nfse_v2(
         sincrono=pedido.sincrono,
         hash_pedido=hash_pedido,
     )
-    for _ in documentos:
-        await verificar_cota(cota, tenant)
     await conferir_municipio(db, tenant, pedido.ambiente, documentos)
+    for _ in documentos:  # depois da recusa do município, que não gasta cota
+        await verificar_cota(cota, tenant)
     for item in pedido.documentos:
         await nfse.registrar(
             MUNICIPAL,

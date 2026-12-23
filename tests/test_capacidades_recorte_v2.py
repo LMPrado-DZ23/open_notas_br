@@ -4,16 +4,18 @@ recusas `MUNICIPIO_NAO_ADERENTE` e `MUNICIPIO_SEM_DRIVER` (ONB-080), pela rota e
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
+from app.danfse import localidades
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import Invoice
 from app.db.models.municipio import ProvedorNFSe
 from app.db.models.tenant import TenantFiscalConfig
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nfse import emissao_municipal
+from app.nfse.atendimento import atendimento
 from sqlalchemy import func, select, update
 
 from tests.apoio_abrasf204 import FONTE_FICTICIA
@@ -25,6 +27,8 @@ from tests.test_fase2_certificado import CNPJ as CNPJ_TESTE
 GOIANIA = "5208707"  # aderente ao Emissor Nacional desde 31/12/2025, na planilha
 FORTALEZA = "2304400"  # conveniado, sem Emissor Nacional
 SEM_PAR = "5203500"  # a grafia da planilha não casa com a do IBGE
+#: Muquém do São Francisco (BA) e Graccho Cardoso (SE): na planilha, sem data de início de vigência.
+SEM_VIGENCIA = ("2922250", "2802601")
 
 
 @pytest.fixture
@@ -156,6 +160,38 @@ async def test_onb_133_o_que_a_fonte_nao_diz_sai_indefinido(cliente, tenant) -> 
     assert antes["emissao"] == "indefinida" and "2025-12-31" in antes["base"]
     no_dia = await _nfse(cliente, tenant, municipio=GOIANIA, data="2025-12-31")
     assert no_dia["emissao"] == "nacional"
+    # Fora da produção a emissão nacional segue sem o par confirmado: nenhum código de recusa.
+    assert (dados["codigo"], antes["codigo"]) == (None, None)
+    producao = await _nfse(cliente, tenant, municipio=SEM_PAR, ambiente="producao")
+    assert producao["codigo"] == "NFSE_ROTA_INDEFINIDA"
+
+
+@pytest.mark.parametrize("municipio", SEM_VIGENCIA)
+async def test_onb_133_planilha_sem_inicio_de_vigencia_e_indefinida(
+    cliente, tenant, municipio
+) -> None:
+    """Nunca 500: sem a data de início, a fonte não diz desde quando, e a pendência fica nomeada."""
+    dados = await _nfse(cliente, tenant, municipio=municipio)
+    assert dados["emissao"] == "indefinida" and "início de vigência" in dados["base"]
+    assert dados["pendencia"].startswith("VIGENCIA_ADESAO") and dados["codigo"] is None
+    producao = await _nfse(cliente, tenant, municipio=municipio, ambiente="producao")
+    assert producao["codigo"] == "NFSE_ROTA_INDEFINIDA"
+
+
+async def test_onb_133_todo_municipio_do_ibge_responde_sem_erro(sessao_db) -> None:
+    """Toda a tabela do IBGE contra a planilha: resposta para cada um, e pendência quando a fonte não diz."""
+    codigos = sorted(localidades._tabela())
+    for codigo in codigos:
+        dados = await atendimento(
+            sessao_db,
+            codigo_ibge=codigo,
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            quando=date(2026, 12, 23),
+            config=None,
+        )
+        assert dados is not None, codigo
+        assert dados.emissao != "indefinida" or dados.pendencia, codigo
+    assert len(codigos) > 5000
 
 
 async def test_onb_133_regime_do_tenant_decide_pela_data(
@@ -314,6 +350,12 @@ async def test_onb_080_133_municipio_sem_driver_no_preflight(
 
     # Em homologação o registro não precisa ter passado por emissão real: é a regra da emissão.
     await registrar_municipio(sessao_db, FORTALEZA)
+    # Sem `incentivo_fiscal` a emissão recusa (o RPS o exige e o corpo não o tem): o preflight diz o mesmo.
+    sem_incentivo = await _preflight(cliente, tenant, "nfse-municipal", FORTALEZA)
+    assert (sem_incentivo["situacao"], sem_incentivo["codigo"]) == ("falta", "PEDIDO_INVALIDO")
+    assert "`incentivo_fiscal`" in sem_incentivo["detalhe"]
+    await sessao_db.execute(update(TenantFiscalConfig).values(extra={"incentivo_fiscal": False}))
+    await sessao_db.commit()
     pronto = await _preflight(cliente, tenant, "nfse-municipal", FORTALEZA)
     assert (pronto["situacao"], pronto["codigo"]) == ("ok", None)
 
@@ -360,3 +402,23 @@ async def test_onb_133_preflight_em_producao_sem_parametro_confirmado(
         itens = {i["item"]: i for i in resposta.json()["itens"]}
         assert itens["cadastro_municipal"]["codigo"] == "NFSE_ROTA_INDEFINIDA"
         assert itens["ambiente"]["situacao"] == "falta"
+
+
+def test_onb_133_nao_aderente_sem_inicio_de_vigencia_nao_decide(monkeypatch) -> None:
+    """Planilha que diz "não aderente" sem a data: não decide a recusa da emissão, nem quebra."""
+    from types import SimpleNamespace
+
+    from app.cadastro import municipios
+    from app.nfse import atendimento as modulo
+
+    sem_data = municipios.Municipio(
+        "CE", "FORTALEZA", "0" * 14, "Conveniado", False, False, None, ""
+    )
+    monkeypatch.setattr(municipios, "por_ibge", lambda _codigo: sem_data)
+    config = SimpleNamespace(municipio_ibge=FORTALEZA)
+    assert modulo._nao_aderente(config) is False  # type: ignore[arg-type]
+    com_data = municipios.Municipio(
+        "CE", "FORTALEZA", "0" * 14, "Conveniado", False, False, None, "01/01/2026"
+    )
+    monkeypatch.setattr(municipios, "por_ibge", lambda _codigo: com_data)
+    assert modulo._nao_aderente(config) is True  # type: ignore[arg-type]
