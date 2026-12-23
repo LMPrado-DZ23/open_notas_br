@@ -182,29 +182,40 @@ async def test_rota_aceita_o_excesso_com_ibscbs_e_recusa_o_total_errado(
     assert repetido.status_code == 200 and len(enviados) == 2
 
 
-async def test_centavos_em_texto_no_evento_so_repetem_o_evento_gravado(
-    cliente, sessao_db, transporte_falso
+def _relogio(monkeypatch, agora: datetime) -> None:
+    from app.bpe import servico
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return agora.astimezone(tz)
+
+    monkeypatch.setattr(servico, "datetime", Relogio)
+
+
+@pytest.mark.parametrize(("agora", "total"), [(M2026, 5000), (M2027, 5050)], ids=["2026", "2027"])
+async def test_centavos_em_texto_no_evento_novo_e_422_e_na_repeticao_reenvia_o_gravado(
+    cliente, tenant, sessao_db, transporte_falso, monkeypatch, agora, total
 ) -> None:
+    """De 2027 em diante a conferência do `vTotDFe` relê o `IBSCBS`: o texto continua a ser 422, nunca 500."""
     from app.db.models.invoice import NfeEvento
-    from sqlalchemy import func, select
+    from sqlalchemy import func, select, update
 
-    from tests.test_bpe_rotas_v1 import _autorizador, _emitir
+    from tests.test_bpe_rotas_v1 import _autorizado, _autorizador
 
-    tenant = await c.tenant_bpe(cliente, sessao_db)
-    await c.cadastrar_endpoints(sessao_db)
+    chave = await _autorizado(cliente, tenant, transporte_falso)
+    _relogio(monkeypatch, agora)
     enviados: list[bytes] = []
 
-    def sem_resposta(corpo: bytes) -> bytes:
+    def responde(corpo: bytes) -> bytes:
         enviados.append(corpo)
-        raise TimeoutError("sem resposta")
+        if len(enviados) == 1:
+            raise TimeoutError("sem resposta")
+        return c.ret_evento(chave, tpEvento="110117", nSeqEvento="1")
 
-    _autorizador(
-        transporte_falso,
-        recepcao=lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)),
-        evento=sem_resposta,
-    )
-    chave = (await _emitir(cliente, tenant)).json()["chave"]
-    texto = _dados()
+    _autorizador(transporte_falso, evento=responde)
+    inteiro = _dados(vTotDFe_cents=total)
+    texto = _dados(vTotDFe_cents=total)
     texto["IBSCBS"]["gIBSCBS"]["vBC_cents"] = "5000.00"
 
     async def pedir(dados: dict):
@@ -214,14 +225,21 @@ async def test_centavos_em_texto_no_evento_so_repetem_o_evento_gravado(
             headers=tenant["cabecalho"],
         )
 
+    async def gravados() -> int:
+        return await sessao_db.scalar(select(func.count()).select_from(NfeEvento))
+
     recusado = await pedir(texto)
     assert recusado.status_code == 422, recusado.text
     assert recusado.json()["codigo"] == "REGRA_LEIAUTE" and "vBC_cents" in recusado.text
-    assert enviados == []
-    assert await sessao_db.scalar(select(func.count()).select_from(NfeEvento)) == 0
+    assert enviados == [] and await gravados() == 0
 
-    assert (await pedir(_dados())).status_code == 504
+    assert (await pedir(inteiro)).status_code == 504
+    # A reserva da tentativa que caiu já venceu: a repetição pode sair.
+    await sessao_db.execute(update(NfeEvento).values(reservado_ate=None))
+    await sessao_db.commit()
     repetido = await pedir(texto)
-    # A tentativa gravada é reenviada igual (ou aguarda a reserva dela): nunca um segundo evento nem 422.
-    assert repetido.status_code in (409, 504), repetido.text
-    assert await sessao_db.scalar(select(func.count()).select_from(NfeEvento)) == 1
+
+    assert repetido.status_code == 200 and repetido.json()["aceito"] is True, repetido.text
+    assert await gravados() == 1 and len(enviados) == 2
+    primeiro, segundo = (etree.tostring(c.pedido_do_envio(corpo)) for corpo in enviados)
+    assert primeiro == segundo

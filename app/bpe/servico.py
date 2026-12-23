@@ -755,8 +755,8 @@ async def registrar_evento(
         # Texto em `_cents` só se lê para achar o evento já gravado; o evento novo o recusa, adiante.
         with lendo_texto():
             pedidos = definicao.campos(dados)
-        if definicao.conferir is not None:
-            definicao.conferir(dados, agora)
+            if definicao.conferir is not None:
+                definicao.conferir(dados, agora)
     except ErroBPe as exc:
         raise recusa_de_leiaute(exc) from exc
     linhas = await _linhas(db, documento, definicao.codigo)
