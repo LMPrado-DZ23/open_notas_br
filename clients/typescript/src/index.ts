@@ -895,7 +895,10 @@ export interface ConfigFiscal {
   codigo_tributacao_nacional: string;
   serie_dps: string;
   aliquota_iss: number;
-  simples_nacional?: boolean;
+  /** Optante do Simples Nacional: declare, o motor não presume o regime. */
+  simples_nacional: boolean;
+  /** CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare. */
+  regime_tributario: 1 | 2 | 3 | 4;
 }
 
 /** Alíquotas de IBS/CBS que o contribuinte informa para um ano sem referência oficial (frações 0..1). */

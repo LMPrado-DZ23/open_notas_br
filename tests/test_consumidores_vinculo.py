@@ -937,6 +937,8 @@ CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
     **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
+    # Transmissão do documento emitido em contingência (ONB-043): operação, como a emissão. Só a rota genérica existe.
+    "POST /v2/{modelo}/documentos/{referencia}/regularizar": OPERACAO,
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
 }
 

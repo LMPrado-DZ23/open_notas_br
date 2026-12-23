@@ -511,7 +511,10 @@ class TestCnpjPrestadorNaConfig:
         from app.tenants.schemas import TenantFiscalConfigIn
 
         dados = TenantFiscalConfigIn(
-            simples_nacional=True, municipio_ibge="3550308", cnpj_prestador="11.222.333/0001-66"
+            simples_nacional=True,
+            regime_tributario=1,
+            municipio_ibge="3550308",
+            cnpj_prestador="11.222.333/0001-66",
         )
         assert dados.cnpj_prestador == "11222333000166"
 
@@ -522,7 +525,10 @@ class TestCnpjPrestadorNaConfig:
 
         with pytest.raises(ValidationError):
             TenantFiscalConfigIn(
-                simples_nacional=True, municipio_ibge="3550308", cnpj_prestador="1122233300016"
+                simples_nacional=True,
+                regime_tributario=1,
+                municipio_ibge="3550308",
+                cnpj_prestador="1122233300016",
             )
 
     def test_recusa_sem_14_digitos(self) -> None:
@@ -532,7 +538,10 @@ class TestCnpjPrestadorNaConfig:
 
         with pytest.raises(ValidationError, match="CNPJ deve ter 14 posições"):
             TenantFiscalConfigIn(
-                simples_nacional=True, municipio_ibge="3550308", cnpj_prestador="abcdefghijklmn"
+                simples_nacional=True,
+                regime_tributario=1,
+                municipio_ibge="3550308",
+                cnpj_prestador="abcdefghijklmn",
             )
 
     def test_aceita_alfanumerico_na_forma_canonica(self) -> None:
@@ -540,7 +549,10 @@ class TestCnpjPrestadorNaConfig:
         from app.tenants.schemas import TenantFiscalConfigIn
 
         dados = TenantFiscalConfigIn(
-            simples_nacional=True, municipio_ibge="3550308", cnpj_prestador="12.abc.345/01de-35"
+            simples_nacional=True,
+            regime_tributario=1,
+            municipio_ibge="3550308",
+            cnpj_prestador="12.abc.345/01de-35",
         )
         assert dados.cnpj_prestador == "12ABC34501DE35"
 

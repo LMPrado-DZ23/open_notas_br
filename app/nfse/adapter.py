@@ -989,6 +989,8 @@ def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1
     """
     import hashlib
 
+    from notasbr.cadastros import cnpj_alfanumerico
+
     base = (id_dps or "sem-id").encode()
     digest = hashlib.sha256(base).hexdigest()
     digitos = "".join(c for c in digest if c.isascii() and c.isdigit()).ljust(50, "0")
@@ -996,7 +998,7 @@ def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1
         return f"{digitos[:8]}2{digitos[9:50]}"
     c_mun, tp_insc, inscricao = id_dps[3:10], id_dps[10], id_dps[11:25]
     if versao is VersaoLeiaute.V1_01:
-        if not (inscricao.isascii() and inscricao.isdigit()):
+        if cnpj_alfanumerico(inscricao):
             # O `TSChaveNFSe` do XSD 1.01 não admite as letras nas posições em que o CNPJ alfanumérico as tem.
             return f"{digitos[:8]}{tp_insc}{digitos[9:50]}"
         return f"{digitos[:8]}{tp_insc}{inscricao}{digitos[23:50]}"

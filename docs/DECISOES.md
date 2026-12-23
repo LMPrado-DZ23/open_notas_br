@@ -1966,7 +1966,9 @@ O critério fica em `numeracao_identidade.nota`, e as séries que saltaram se li
   espaço abaixo dele: vale o salto.
 
 O `cNF` passa a ser sorteado, porque números iguais de filiais ou ambientes diferentes o repetiriam
-(NT 2019.001 v1.70, B03-10, rejeição 897).
+(NT 2019.001 v1.70, B03-10, rejeição 897). A exceção é a NF-e refeita com o número da tentativa descartada (MOC 7.0
+§5.1.6, e a refeita do EPEC na contingência): ela herda o `cNF` da anterior e sai com a mesma chave, que a anterior
+entrega. O sorteio vale para número novo.
 
 **Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
 transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o

@@ -107,8 +107,9 @@ async def test_url_da_reconsulta_v2_segue_o_ambiente_do_registro(
 
     await _endpoints(sessao_db, ServicoSefaz.NFE_CONSULTA_PROTOCOLO, modelo="55")
     documento = SimpleNamespace(
+        chave=None,
         xml_assinado=f'<NFe xmlns="{NS_NFE}"><infNFe><emit><enderEmit><UF>GO</UF></enderEmit></emit>'
-        "</infNFe></NFe>"
+        "</infNFe></NFe>",
     )
     url = await _url_consulta(
         sessao_db,

@@ -110,7 +110,8 @@ from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
-from notasbr.chave import forma_chave
+from notasbr.chave import ChaveAcesso, forma_chave
+from notasbr.erros import ChaveInvalida
 
 router = APIRouter(tags=["contrato-v2"])
 
@@ -950,12 +951,16 @@ async def emitir_documento(
     await db.flush()
 
     escolhido: dict[str, int | None] = {"numero": None}
+    #: `cNF` da tentativa descartada que entrega o número: a refeita sai com a mesma chave (MOC 7.0 §5.1.6).
+    cnf_herdado: list[str] = []
 
     def ajustar(nota: NotaFiscal) -> None:
         # O conteúdo fiscal pronto já viaja no pedido convertido (`PedidoNfeProntoIn`); só falta o `dhEmi`.
         nota.dh_emissao = convertido.dh_emissao
         if escolhido["numero"] is not None:
             nota.numero = escolhido["numero"]
+        if cnf_herdado:
+            nota.codigo_numerico = cnf_herdado[0]
 
     def ao_persistir(documento: FiscalDocument) -> None:
         registro.fiscal_document_id = documento.id
@@ -1002,6 +1007,18 @@ async def emitir_documento(
                 explicito=pedido.numero is not None,
                 exceto=descartados,
             )
+            if escolhido["numero"] is not None and documento_anterior is not None:
+                # Mesmo número no mesmo mês, com o `cNF` da anterior (o sorteio vale para número novo), dá a mesma
+                # chave: é a NF-e rejeitada "corrigida e novamente transmitida" (MOC 7.0 §5.1.6). A tentativa
+                # anterior, que o autorizador descartou, entrega a chave à nova; o XML dela continua guardado.
+                try:
+                    partes = ChaveAcesso.parse(documento_anterior.chave or "")
+                except ChaveInvalida:
+                    partes = None
+                if partes is not None and partes.numero_int == escolhido["numero"]:
+                    cnf_herdado[:] = [partes.c_nf]
+                documento_anterior.chave = None
+                await db.flush()
 
     if posterior:
         return await _emitir_sem_autorizacao(

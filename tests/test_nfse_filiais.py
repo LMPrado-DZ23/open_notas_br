@@ -5,6 +5,7 @@ Pela rota da v1 e do v2, com PostgreSQL real e a SEFIN de teste: o que se confer
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -229,6 +230,29 @@ async def test_onb_071_a_substituta_nao_sai_pela_configuracao_de_outra_filial(
     assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == 2
 
 
+async def test_substituta_de_nota_sem_prestador_legivel_e_recusada(
+    cliente,
+    pronto,  # noqa: F811 - fixture
+    sefin,  # noqa: F811 - fixture
+    sessao_db,
+) -> None:
+    """Sem o CNPJ do prestador na DPS guardada não há como conferir E0042: recusa, em vez de seguir sem conferir."""
+    original = await _emitir(cliente, pronto, "v1", None)
+    assert original.status_code == 201, original.text
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    for coluna in ("xml_autorizado", "xml_assinado"):
+        xml = getattr(documento, coluna)
+        setattr(documento, coluna, re.sub(r"<prest><CNPJ>[0-9]+</CNPJ>", "<prest>", xml, count=1))
+    await sessao_db.commit()
+    trocada = await cliente.post(
+        f"/v1/emissoes/{original.json()['invoice_id']}/substituicao",
+        json={**substituicao.CORPO, "valor": "150.50"},
+        headers={**nfse_v2.cabecalho(pronto), "Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert trocada.status_code == 422 and "E0042" in trocada.text, trocada.text
+    assert sefin.chamadas["emitir"] == 1
+
+
 async def test_onb_071_na_rota_municipal_vale_o_prestador_do_certificado(
     cliente,
     pronto,  # noqa: F811 - fixture
@@ -274,6 +298,9 @@ def test_onb_031_sem_prestador_nao_ha_prova_e_so_a_simulacao_declarada_dispensa(
     assert completa(prestador=FILIAL)
     assert not completa(prestador="") and not completa(prestador=MATRIZ)
     assert completa(prestador="", simulacao=True)
+    # Prestador vazio não confere nem com a chave de inscrição zerada.
+    prova["chave"] = chave[:9] + "0" * 14 + chave[23:]
+    assert not completa(prestador="")
     with pytest.raises(TypeError):
         completa()
 
