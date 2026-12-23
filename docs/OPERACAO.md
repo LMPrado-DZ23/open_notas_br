@@ -217,6 +217,8 @@ FastAPI, regenere o `openapi.json` no mesmo PR.
 - **O próprio `uv`.** A versão e os hashes ficam em `ops/uv-requirements.txt`; o comando que o regera está no topo do arquivo.
 - **Imagem base.** O digest no `Dockerfile` é o do índice multi-arquitetura
   (`docker buildx imagetools inspect python:3.12-slim`). O Dependabot (`docker`) também o atualiza.
+- **BuildKit e QEMU da CI.** Os dois digests ficam em `.github/workflows/ci.yml` e sobem à mão:
+  `docker buildx imagetools inspect mirror.gcr.io/moby/buildkit:buildx-stable-1` e o mesmo com `tonistiigi/binfmt:latest`.
 - **`signxml`.** O teto da faixa só sobe depois de rodar os testes de assinatura na versão nova (DECISOES, 2026-12-23).
 
-Para montar um ambiente local igual ao da CI: `uv sync --locked --extra app --extra dev --group construcao`.
+Para montar um ambiente local igual ao da CI: `scripts/bootstrap_dev.sh`, ou só as dependências com `uv sync --locked --extra app --extra dev --group construcao`.

@@ -93,20 +93,25 @@ def sem_hash(trava: dict) -> list[str]:
     return achados
 
 
+GERENCIADOR = re.compile(
+    r"(?<![\w./-])(pip3?|pip-(sync|compile)|pipx|uvx?|hatch|poetry|pdm|conda|easy_install)(?![\w./-])|-m build\b"
+)
+PERMITIDOS = re.compile(
+    r"(python -m )?pip install --require-hashes -r ops/uv-requirements\.txt"
+    r"|(UV_PROJECT_ENVIRONMENT=\S+ )?uv sync --locked"
+    r"( --(inexact|no-editable|no-install-project)| --(extra|group|only-group) \w+)+"
+    r"|python -m pip check|pip uninstall --yes uv|python -m build --no-isolation"
+)
+
+
 def instalacoes_fora_da_trava(comandos: str) -> list[str]:
-    """Linhas que instalam pacote Python sem passar pela trava. O `uv` entra pelo arquivo com hash."""
+    """Todo uso de gerenciador de pacote Python que não seja um dos comandos permitidos, inteiro."""
     achados = []
     for linha in re.sub(r"\\\n\s*", " ", comandos).splitlines():
-        for comando in re.split(r"&&|;|\|", linha):
-            instala_pip = re.search(
-                r"\b(pip3?|pipx|uvx|uv tool)\s+(\S+\s+)*?(install|run)\b|\buvx\b", comando
-            )
-            if instala_pip and UV_COM_HASH not in comando:
-                achados.append(comando.strip())
-            if re.search(r"\buv (sync|run)\b", comando) and "--locked" not in comando:
-                achados.append(comando.strip())
-            if "python -m build" in comando and "--no-isolation" not in comando:
-                achados.append(comando.strip())
+        for comando in re.split(r"&&|;|\|", re.sub(r"^\s*(#.*|RUN\s+)", "", linha)):
+            comando = " ".join(comando.split())
+            if GERENCIADOR.search(comando) and not PERMITIDOS.fullmatch(comando):
+                achados.append(comando)
     return achados
 
 
@@ -115,6 +120,39 @@ def test_trava_em_sincronia_com_o_pyproject() -> None:
     assert travados(TRAVA) == declarados(PROJETO), "rode `uv lock` (docs/OPERACAO.md, seção 10)"
     assert TRAVA["requires-python"] == PROJETO["project"]["requires-python"]
     assert _raiz_da_trava(TRAVA)["version"] == PROJETO["project"]["version"]
+
+
+def test_nada_no_pyproject_escapa_da_comparacao() -> None:
+    """O que muda a resolução e a comparação acima não vê: marcador, ajuste do `uv` e dependência de construção."""
+    secao = PROJETO["project"]
+    textos = [*secao["dependencies"]]
+    for extra in secao["optional-dependencies"].values():
+        textos += extra
+    assert [t for t in textos if Requirement(t).marker] == []
+    assert set(PROJETO["tool"]["uv"]) == {"default-groups", "no-build-isolation-package"}
+    construcao = PROJETO["dependency-groups"]["construcao"]
+    assert set(PROJETO["build-system"]["requires"]) <= set(construcao)
+
+
+def orfas(trava: dict) -> set[str]:
+    """Dependência citada por um pacote e ausente da trava."""
+    citadas = {
+        dep["name"]
+        for pacote in trava["package"]
+        for deps in (
+            pacote.get("dependencies", []),
+            *pacote.get("optional-dependencies", {}).values(),
+            *pacote.get("dev-dependencies", {}).values(),
+        )
+        for dep in deps
+    }
+    return citadas - {pacote["name"] for pacote in trava["package"]}
+
+
+def test_toda_dependencia_transitiva_esta_na_trava() -> None:
+    assert orfas(TRAVA) == set()
+    sem_starlette = {"package": [p for p in TRAVA["package"] if p["name"] != "starlette"]}
+    assert orfas(sem_starlette) == {"starlette"}
 
 
 def test_versao_travada_cabe_na_faixa_declarada() -> None:
@@ -193,6 +231,27 @@ def test_jobs_da_suite_instalam_app_e_dev_da_trava() -> None:
         assert "uv sync --locked --inexact --extra app --extra dev" in passo["run"], nome
 
 
+def test_bootstrap_instala_pela_trava() -> None:
+    """Só a instalação: a atualização do próprio `pip` é opcional (`--atualizar-pip`)."""
+    linhas = [
+        linha
+        for linha in re.sub(r"\\\n\s*", " ", _texto("scripts/bootstrap_dev.sh")).splitlines()
+        if not linha.lstrip().startswith("#") and re.search(r"pip install|\buv ", linha)
+    ]
+    instala = [x for x in linhas if "--upgrade pip" not in x and not x.lstrip().startswith("ok ")]
+    assert len(instala) == 1
+    assert UV_COM_HASH in instala[0]
+    assert "uv sync --locked --inexact --extra app --extra dev" in instala[0]
+
+
+def test_imagens_que_montam_a_nossa_vao_por_digest() -> None:
+    fontes = re.findall(
+        r"image[:=]\s*(mirror\.gcr\.io/(?:tonistiigi|moby)/\S+)", _texto(".github/workflows/ci.yml")
+    )
+    assert len(fontes) == 2
+    assert all(re.search(r"@sha256:[0-9a-f]{64}$", fonte) for fonte in fontes)
+
+
 def _dockerfile() -> str:
     linhas = _texto("Dockerfile").splitlines()
     return "\n".join(linha for linha in linhas if not linha.lstrip().startswith("#"))
@@ -234,6 +293,15 @@ def test_uv_fixado_com_hash() -> None:
         "uv pip install ruff",
         "uv sync --extra app",
         "python -m build",
+        "uv add x",
+        "uv run --locked --with x pytest",
+        "uv sync --locked --upgrade",
+        "uv --quiet sync",
+        "pip wheel x",
+        "pip download x",
+        "pip-sync",
+        "hatch build",
+        f"{UV_COM_HASH} ruff",
     ],
 )
 def test_o_detector_pega_instalacao_fora_da_trava(comando: str) -> None:
