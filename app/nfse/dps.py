@@ -54,8 +54,8 @@ _RE_PAIS_ISO = re.compile(r"^[A-Z]{2}$")
 
 #: `opSimpNac`: 1 = não optante, 2 = MEI, 3 = ME/EPP.
 OP_SIMP_NAC = frozenset({"1", "2", "3"})
-#: `regEspTrib` (0 = nenhum).
-REG_ESP_TRIB = frozenset(str(i) for i in range(7))
+#: `regEspTrib` (`TSRegEspTrib`): 0 nenhum, 1 a 6 e 9 outros.
+REG_ESP_TRIB = frozenset({"0", "1", "2", "3", "4", "5", "6", "9"})
 #: `tribISSQN`: 1 tributável, 2 imunidade, 3 exportação, 4 não incidência.
 TRIB_ISSQN = frozenset({"1", "2", "3", "4"})
 #: `tpRetISSQN`: 1 não retido, 2 retido pelo tomador, 3 retido pelo intermediário.
@@ -696,7 +696,9 @@ def _validar(entrada: DpsInput) -> None:
 
     for papel, pessoa in (("tomador", entrada.tomador), ("intermediário", entrada.intermediario)):
         if pessoa is not None:
-            if not (pessoa.nome or "").strip() and not pessoa.c_nao_nif:
+            # E0233 (linha 280): o tomador identificado tem nome; E0292 (linha 350): o intermediário, só com NIF.
+            exige_nome = not pessoa.c_nao_nif if papel == "tomador" else bool(pessoa.nif)
+            if exige_nome and not (pessoa.nome or "").strip():
                 raise ErroDps(f"nome do {papel} é obrigatório quando informado")
             if pessoa.documento:
                 doc = normalizar_cnpj(pessoa.documento)

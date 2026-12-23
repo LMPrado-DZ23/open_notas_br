@@ -187,3 +187,45 @@ def test_grupo_de_obra_e_capacidade_que_falta() -> None:
         _conferir(documento__serv__obra={"cObra": "1"})
     assert recusa.value.codigo is CodigoErro.CAPACIDADE_INDISPONIVEL
     assert recusa.value.extras["capacidade"] == "obra"
+
+
+@pytest.mark.parametrize(
+    ("interm", "recusa"),
+    [
+        ({"CNPJ": "11444777000161"}, False),
+        ({"CPF": "11144477735"}, False),
+        ({"NIF": "US123", "end": None}, True),
+    ],
+)
+def test_e0292_nome_do_intermediario_so_com_nif(interm: dict[str, Any], recusa: bool) -> None:
+    """Linha 350 do Anexo I: o intermediário com CNPJ ou CPF pode vir sem `xNome` (no XSD ele é opcional)."""
+    pessoa = {campo: valor for campo, valor in interm.items() if valor is not None}
+    if not recusa:
+        _conferir(documento__interm=pessoa)
+        return
+    with pytest.raises(ErroDeCliente, match="nome do intermediário"):
+        _conferir(documento__interm=pessoa)
+
+
+def test_reg_esp_trib_9_outros_e_regime_especial() -> None:
+    """`TSRegEspTrib` tem o 9 (Outros); as regras do regime especial valem para ele (E0604, linha 568)."""
+    outros = {"opSimpNac": "1", "regEspTrib": "9"}
+    entrada = pedido_v2.montar(
+        _pedido(emitente__regTrib=outros),
+        _config(),
+        numero_dps=1,
+        dh_emi=AGORA,
+        versao_leiaute=VersaoLeiaute.V1_02,
+    )
+    assert entrada.prestador.reg_esp_trib == "9"
+    _conferir(emitente__regTrib=outros)
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(
+            emitente__regTrib=outros,
+            documento__valores__trib__tribMun={
+                "tribISSQN": "1",
+                "tpRetISSQN": "1",
+                "pAliq_ppm": 20000,
+            },
+        )
+    assert recusa.value.extras["detalhes"][0]["regra"] == "E0604"

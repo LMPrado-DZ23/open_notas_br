@@ -118,7 +118,7 @@ class RegTribIn(Estrito):
     regApTribSN: Literal["1", "2", "3"] | None = Field(
         default=None, description="obrigatório com opSimpNac 3 (E0166) e vedado nos outros (E0162)"
     )
-    regEspTrib: Literal["0", "1", "2", "3", "4", "5", "6"]
+    regEspTrib: Literal["0", "1", "2", "3", "4", "5", "6", "9"]
 
 
 class EmitenteNfseIn(Estrito):
