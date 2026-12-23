@@ -329,6 +329,20 @@ def test_onb_190_regra_006_gibscbs_exigido_pelo_cst_no_regime_normal(cst) -> Non
     assert _conferir(_documento({"CST": "410", "cClassTrib": "410001"}, None)).ibscbs is None
 
 
+def test_onb_190_doacao_para_o_mesmo_cnpj_base_do_emitente() -> None:
+    """NT 2026.004 v1.02 §3 (rejeição 1055)."""
+    estorno = {"vIBSEstCred_cents": 11, "vCBSEstCred_cents": 22}
+    documento = _documento(
+        {"CST": "410", "cClassTrib": "410026", "indDoacao": "1", "gEstornoCred": estorno},
+        {**_total(0, 0), "vBCIBSCBS_cents": 0, "gEstornoCred": estorno},
+    )
+    documento["dest"].update(CPF=None, CNPJ="11222333000262")
+    codigo, detalhes = _recusa(documento)
+    assert codigo == "REGRA_LEIAUTE" and "(rejeição 1055," in detalhes[0]["regra"]
+    documento["dest"]["CNPJ"] = "11444777000161"
+    assert _conferir(documento).ibscbs.estorno == (11, 22)
+
+
 async def test_onb_190_total_zerado_com_item_que_so_classifica_vai_ao_xml(cliente, tenant) -> None:
     zerado = {**_total(0, 0), "vBCIBSCBS_cents": 0}
     classifica = {"CST": "410", "cClassTrib": "410001"}
