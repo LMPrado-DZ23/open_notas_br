@@ -445,6 +445,7 @@ async def test_cota(cliente, tenant_pronto, app_teste, erro, codigo):
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
     assert resposta.json()["codigo"] == codigo
+    assert resposta.headers["retry-after"] == str(erro.retry_after_s)
 
 
 # ------------------------------------------------------------------ falha de envio e reconsulta

@@ -416,6 +416,7 @@ async def test_cota_depois_da_repeticao_e_sem_gastar_numero(
         assert (await emitir(cliente, tenant_pronto, "cteos", corpo)).status_code == 200
         negada = await emitir(cliente, tenant_pronto, "cteos", pedido("cteos"))
         assert negada.status_code == 429 and negada.json()["codigo"] == "COTA_EXCEDIDA"
+        assert int(negada.headers["retry-after"]) >= 1
         assert (await emitir(cliente, tenant_pronto, "cteos", corpo)).status_code == 200
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
