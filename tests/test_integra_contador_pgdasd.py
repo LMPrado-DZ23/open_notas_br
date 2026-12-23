@@ -75,6 +75,7 @@ def test_previa_reproduz_os_valores_calculados_do_exemplo_oficial() -> None:
     calculados = conferencia_simples.valores_devidos(
         pa=202101,
         declaracao=_declaracao(_atividade(1, "1000.00")),
+        sublimite_excedido=False,
         rbt12=Decimal("100000.00"),
         anexos={1: "I"},
     )
@@ -85,6 +86,7 @@ def test_previa_soma_as_atividades_e_omite_tributo_zerado() -> None:
     valores = conferencia_simples.valores_devidos(
         pa=202610,
         declaracao=_declaracao(_atividade(1, "600.00"), _atividade(4, "400.00")),
+        sublimite_excedido=False,
         rbt12=Decimal("100000.00"),
         anexos={1: "I", 4: "II"},
     )
@@ -92,6 +94,7 @@ def test_previa_soma_as_atividades_e_omite_tributo_zerado() -> None:
     zerado = conferencia_simples.valores_devidos(
         pa=202610,
         declaracao=_declaracao(_atividade(1, "0.01")),
+        sublimite_excedido=False,
         rbt12=Decimal("100000.00"),
         anexos={1: "I"},
     )
@@ -113,7 +116,11 @@ def test_previa_soma_as_atividades_e_omite_tributo_zerado() -> None:
 def test_previa_recusa_com_motivo(atividade: dict, anexos: dict, motivo: str) -> None:
     with pytest.raises(pgdasd.ConferenciaNaoSuportada) as erro:
         conferencia_simples.valores_devidos(
-            pa=202610, declaracao=_declaracao(atividade), rbt12=Decimal("1000"), anexos=anexos
+            pa=202610,
+            declaracao=_declaracao(atividade),
+            sublimite_excedido=False,
+            rbt12=Decimal("1000"),
+            anexos=anexos,
         )
     assert erro.value.motivo == motivo
 
@@ -123,6 +130,7 @@ def test_atividade_com_substituicao_e_recusada() -> None:
         conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao(_atividade(2, "10.00")),
+            sublimite_excedido=False,
             rbt12=Decimal("1000"),
             anexos={2: "I"},
         )
@@ -138,6 +146,7 @@ def test_substituicao_em_uma_atividade_recusa_o_anexo_inteiro_sem_valor_parcial(
         conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao(_atividade(1, "600.00"), _atividade(2, "400.00")),
+            sublimite_excedido=False,
             rbt12=Decimal("100000.00"),
             anexos={1: "I", 2: "I"},
         )
@@ -169,13 +178,13 @@ def test_dados_da_entrega_seguem_o_leiaute() -> None:
             {
                 "periodo": {
                     "operacoes": [
-                        {"indiceDeclaracao": {"numeroDeclaracao": "1"}, "indiceDas": None},
-                        {"indiceDeclaracao": None, "indiceDas": {"numeroDas": "9"}},
+                        {"indiceDeclaracao": {"numeroDeclaracao": "1" * 17}, "indiceDas": None},
+                        {"indiceDeclaracao": None, "indiceDas": {"numeroDas": "9" * 17}},
                         {"indiceDeclaracao": {"numeroDeclaracao": ""}, "indiceDas": {}},
                     ]
                 }
             },
-            ({"1"}, {"9"}),
+            ({"1" * 17}, {"9" * 17}),
         ),
         ({"periodos": [{"operacoes": None}]}, (set(), set())),
     ],
@@ -194,7 +203,67 @@ def test_numeros_do_indice(dados: object, esperado: tuple[set[str], set[str]]) -
         # O exemplo oficial do GERARDAS12 chama o objeto de `detalhamentoDas`; a tabela, de `detalhamento`.
         ([{"detalhamentoDas": {"numeroDocumento": "07000000000000002"}}], "07000000000000002"),
         ([{"detalhamento": {"numeroDocumento": None}}], None),
+        ([{"detalhamento": {"numeroDocumento": "0700000000000001"}}], None),
+        ([{"detalhamento": {"numeroDocumento": "070000000000000001"}}], None),
+        ([{"detalhamento": {"numeroDocumento": 12345678901234567}}], None),
     ],
 )
 def test_numero_do_das(dados: object, esperado: str | None) -> None:
     assert pgdasd.numero_do_das(dados) == esperado
+
+
+@pytest.mark.parametrize(
+    "numero", ["123", "1" * 18, "1" * 16 + "٣", "1" * 17 + "\n", int("1" * 17)]
+)
+@pytest.mark.parametrize(
+    ("grupo", "campo"), [("indiceDeclaracao", "numeroDeclaracao"), ("indiceDas", "numeroDas")]
+)
+def test_indice_com_numero_fora_das_17_posicoes_e_erro(
+    grupo: str, campo: str, numero: object
+) -> None:
+    with pytest.raises(pgdasd.NumeroForaDoFormato) as erro:
+        pgdasd.numeros_do_indice({"periodo": {"operacoes": [{grupo: {campo: numero}}]}})
+    assert str(numero) not in str(erro.value)
+
+
+def test_exemplo_oficial_do_indice_passa_na_forma_exigida() -> None:
+    texto = " ".join(
+        _estrutura(
+            _paginas()[PAGINA.format("exemplos__retorno_consultar_declaracao_por_ac_pa")].decode(
+                "utf-8"
+            )
+        ).textos
+    )
+    declaracoes = set(re.findall(r'numeroDeclaracao\\": ?\\"([^"\\]+)', texto))
+    das = set(re.findall(r'numeroDas\\": ?\\"([^"\\]+)', texto))
+    assert declaracoes and das
+    operacoes = [{"indiceDeclaracao": {"numeroDeclaracao": n}} for n in sorted(declaracoes)] + [
+        {"indiceDas": {"numeroDas": n}} for n in sorted(das)
+    ]
+    assert pgdasd.numeros_do_indice({"periodo": {"operacoes": operacoes}}) == (declaracoes, das)
+
+
+def test_exemplo_oficial_de_entrada_prova_o_arredondamento_por_atividade() -> None:
+    """Página da entrega: atividade 1 (4.000,00, Anexo I, 4%) e 10 (6.000,00, Anexo III, 6%), 1ª faixa.
+
+    Cofins 4.000 x 4% x 12,74% = 20,384 e 6.000 x 6% x 12,82% = 46,152: 20,38 + 46,15 = **66,53** (somando antes,
+    66,54). PIS 160 x 2,76% = 4,416 e 360 x 2,78% = 10,008: 4,42 + 10,01 = **14,43** (somando antes, 14,42). O ICMS do
+    exemplo é valor fixo e fica fora. Prova por atividade; por receita da mesma atividade é inferência (ADR 0044).
+    """
+    pagina = _paginas()[PAGINA.format("servicos__entregar_declaracao_mensal_entrada")].decode(
+        "utf-8"
+    )
+    texto = " ".join(" ".join(_estrutura(pagina).textos).split())
+    comparacao = texto[texto.rindex('"valoresParaComparacao"') :]
+    pares = re.findall(r'"codigoTributo" ?: ?(\d{4}) ?, ?"valor" ?: ?([\d.]+)', comparacao)
+    oficiais = {int(codigo): Decimal(valor) for codigo, valor in pares}
+    assert (oficiais[1004], oficiais[1005]) == (Decimal("66.53"), Decimal("14.43"))
+    assert oficiais.pop(1007) == Decimal("100.00")  # valorFixoIcms do exemplo
+    calculados = conferencia_simples.valores_devidos(
+        pa=202101,
+        declaracao=_declaracao(_atividade(1, "4000.00"), _atividade(10, "6000.00")),
+        rbt12=Decimal("400.00"),
+        anexos={1: "I", 10: "III"},
+        sublimite_excedido=False,
+    )
+    assert {v.codigoTributo: v.valor for v in calculados if v.codigoTributo != 1007} == oficiais

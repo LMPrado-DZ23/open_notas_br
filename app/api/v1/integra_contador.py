@@ -123,6 +123,15 @@ class ConferenciaPrevia(BaseModel):
             "ANEXO_DIVERGENTE. No Fator R (10, 11 e 12) é III ou V, fato do contribuinte"
         )
     )
+    sublimite_excedido: bool | None = Field(
+        default=None,
+        description=(
+            "obrigatório para calcular: `false` declara que nem a receita do ano anterior nem a acumulada neste ano "
+            "passou do sublimite de ICMS e ISS da UF de nenhum estabelecimento (no ano de início de atividade, o "
+            "proporcional). Sem ele a recusa é SUBLIMITE_NAO_INFORMADO; com `true`, ou com RBT12 mais a receita do PA "
+            "acima do menor sublimite do ano, SUBLIMITE_EXCEDIDO: informe `conferencia.valores`"
+        ),
+    )
 
 
 class Conferencia(BaseModel):
@@ -135,7 +144,9 @@ class Conferencia(BaseModel):
         description=(
             "calcular pelo motor do Simples, uma parcela por item de `receitasAtividade` (apuração segregada, "
             "arredondada por tributo); nas atividades 2 e 5 cada receita traz em `qualificacoesTributarias` a "
-            "substituição (8), a monofásica (9) ou a antecipação (10) de cada tributo; o que a fonte não resolve com "
+            "substituição (8), a monofásica (9) ou a antecipação (10) de cada tributo; o lançamento de ofício (3) só cabe "
+            "com auto de infração da receita, e o motor não o confere; nas atividades com retenção do ISS, envie a "
+            "qualificação 11 em todas as receitas; o que a fonte não resolve com "
             "os dados do pedido não é conferido, e a recusa diz o motivo"
         ),
     )
@@ -305,6 +316,8 @@ def _dados_da_prova(corpo: str | None) -> Any:
 
 
 def _operacao(operacao: OperacaoIntegraContador) -> IntegraOperacaoOut:
+    # Na indeterminada, `resposta` é só a forma do que veio, para diagnóstico: não é prova.
+    corpo = operacao.resposta if operacao.situacao == "concluida" else None
     return IntegraOperacaoOut(
         operacao_id=operacao.id,
         situacao=operacao.situacao,
@@ -317,12 +330,12 @@ def _operacao(operacao: OperacaoIntegraContador) -> IntegraOperacaoOut:
         http_status=operacao.http_status,
         codigo_erro=operacao.codigo_erro,
         mensagens=[IntegraMensagemOut(**m) for m in operacao.mensagens or []],
-        dados=_dados_da_prova(operacao.resposta),
+        dados=_dados_da_prova(corpo),
         confirmado_em=operacao.confirmado_em,
         concluido_em=operacao.concluido_em,
         prova=(
-            IntegraProvaOut(sha256=operacao.resposta_sha256 or "", corpo=operacao.resposta)
-            if operacao.resposta is not None
+            IntegraProvaOut(sha256=operacao.resposta_sha256 or "", corpo=corpo)
+            if corpo is not None
             else None
         ),
     )
@@ -634,6 +647,7 @@ def _valores(pedido: DeclaracaoIn) -> list[pgdasd.ValorDevido]:
             declaracao=pedido.declaracao,
             rbt12=conferencia.previa.rbt12,
             anexos=conferencia.previa.anexos,
+            sublimite_excedido=conferencia.previa.sublimite_excedido,
         )
     except ErroSimples as exc:
         raise erro_do_simples(exc) from exc
@@ -683,6 +697,15 @@ async def calcular_declaracao(
     )
 
 
+def _hash_da_declaracao(pedido: DeclaracaoIn) -> str:
+    """Campo que o contrato ganhou depois só entra quando informado: o pedido gravado antes dele continua o mesmo."""
+    corpo = pedido.model_dump(mode="json")
+    previa = corpo["conferencia"]["previa"]
+    if previa is not None and previa["sublimite_excedido"] is None:
+        del previa["sublimite_excedido"]
+    return hash_canonico(corpo)
+
+
 @router.post(
     f"{PREFIXO}/pgdasd/declaracoes",
     response_model=IntegraOperacaoOut,
@@ -709,6 +732,13 @@ async def declarar(
     ):
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE)
     _exigir_escrita_habilitada(contexto, pedido.ambiente)
+    hash_pedido = _hash_da_declaracao(pedido)
+    # Antes da conferência: o reenvio idêntico responde pelo que já foi feito, mesmo que a regra de hoje o recusasse.
+    existente = await integra.operacao_da_chave(
+        contexto.db, contexto.tenant, idempotency_key, hash_pedido
+    )
+    if existente is not None and existente.situacao != "nao_enviada":
+        return _desfecho(existente)
     valores = _valores(pedido)
     chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     operacao = await integra.escrever(
@@ -718,7 +748,7 @@ async def declarar(
         integra.PedidoDeEscrita(
             ambiente=pedido.ambiente,
             chave=idempotency_key,
-            hash_pedido=hash_canonico(pedido.model_dump(mode="json")),
+            hash_pedido=hash_pedido,
             servico=catalogo.TRANSMITIR_DECLARACAO,
             contribuinte=pedido.contribuinte,
             periodo=pedido.periodo_apuracao,

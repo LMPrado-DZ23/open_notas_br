@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -573,8 +572,7 @@ def _id_declaracao(dados: Any) -> str | None:
     consulta, que dão `numeroDeclaracao` como String (17). Fora disso não há número: a operação fica indeterminada, e
     o índice do período decide.
     """
-    numero = dados.get("idDeclaracao") if isinstance(dados, dict) else None
-    return numero if isinstance(numero, str) and re.fullmatch(r"[0-9]{17}", numero) else None
+    return pgdasd.numero_de_17(dados.get("idDeclaracao")) if isinstance(dados, dict) else None
 
 
 DECLARACAO_PGDASD: Final = Reconciliacao.de_periodo(
@@ -617,26 +615,33 @@ def _agora() -> datetime:
     return datetime.now(UTC)
 
 
+async def operacao_da_chave(
+    db: AsyncSession, tenant: Tenant, chave: str, hash_pedido: str
+) -> OperacaoIntegraContador | None:
+    """Operação já registrada com esta chave; a mesma chave com outro corpo é conflito."""
+    existente = await db.scalar(
+        select(OperacaoIntegraContador).where(
+            OperacaoIntegraContador.tenant_id == tenant.id,
+            OperacaoIntegraContador.chave_idempotencia == chave,
+        )
+    )
+    if existente is not None and existente.hash_pedido != hash_pedido:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO,
+            detalhe="esta `Idempotency-Key` já foi usada com outro corpo",
+            operacao_id=str(existente.id),
+        )
+    return existente
+
+
 async def _travar_e_registrar(
     db: AsyncSession, tenant: Tenant, pedido: PedidoDeEscrita, autor: str | None
 ) -> tuple[OperacaoIntegraContador, bool]:
     """Operação desta chave (nova ou existente) e se é para enviar agora."""
     await travar(db, tenant.id, f"integra-contador:{pedido.chave}")
-    existente = await db.scalar(
-        select(OperacaoIntegraContador).where(
-            OperacaoIntegraContador.tenant_id == tenant.id,
-            OperacaoIntegraContador.chave_idempotencia == pedido.chave,
-        )
-    )
-    if existente is not None:
-        if existente.hash_pedido != pedido.hash_pedido:
-            raise ErroDeCliente(
-                CodigoErro.IDEMPOTENCIA_CONFLITO,
-                detalhe="esta `Idempotency-Key` já foi usada com outro corpo",
-                operacao_id=str(existente.id),
-            )
-        if existente.situacao != "nao_enviada":
-            return existente, False
+    existente = await operacao_da_chave(db, tenant, pedido.chave, pedido.hash_pedido)
+    if existente is not None and existente.situacao != "nao_enviada":
+        return existente, False
     grupo = pedido.grupo or (pedido.servico.id_servico,)
     await travar(
         db, tenant.id, f"integra-contador:{pedido.contribuinte}:{pedido.periodo}:{grupo[0]}"
@@ -739,6 +744,33 @@ def _concluir(
     return aplicar
 
 
+def _forma(valor: Any) -> Any:
+    """A estrutura do que veio, sem o conteúdo: dígito vira 9 e letra vira A, em até 40 posições."""
+    if isinstance(valor, dict):
+        return {chave: _forma(item) for chave, item in valor.items()}
+    if isinstance(valor, list):
+        return [_forma(item) for item in valor]
+    if valor is None or isinstance(valor, bool):
+        return valor
+    texto = str(valor)
+    mascara = "".join("9" if c.isdigit() else "A" if c.isalpha() else c for c in texto[:40])
+    return f"{type(valor).__name__}({len(texto)}): {mascara}"
+
+
+def _aberta_com_resposta(
+    resposta: Resposta, erro: ErroIntegra
+) -> Callable[[OperacaoIntegraContador], None]:
+    """Indeterminada com 200: guarda a forma dos `dados` e o sha256 do corpo que veio. O corpo traz PDF com dado pessoal,
+    e a consulta que concluir a operação lê os documentos de novo."""
+
+    def aplicar(linha: OperacaoIntegraContador) -> None:
+        _desfecho("indeterminada", erro)(linha)
+        linha.resposta = json.dumps(_forma(resposta.dados), ensure_ascii=False)
+        linha.resposta_sha256 = resposta.corpo_sha256
+
+    return aplicar
+
+
 def _sem_prova_de_conclusao(
     pedido: PedidoDeEscrita, resposta: Resposta, reconciliacao: Reconciliacao | None
 ) -> ErroIntegra | None:
@@ -808,7 +840,7 @@ async def escrever(
         await _gravar(db, tenant, operacao_id, _desfecho(_situacao_do_erro(erro), erro))
         raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from None
     if sem_prova is not None:
-        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_prova))
+        await _gravar(db, tenant, operacao_id, _aberta_com_resposta(resposta, sem_prova))
         raise erro_de_cliente(sem_prova, operacao_id=str(operacao_id))
     return await _gravar(db, tenant, operacao_id, _concluir(resposta, reconciliacao))
 
@@ -979,6 +1011,7 @@ __all__ = [
     "credencial_do_tenant",
     "escrever",
     "ler",
+    "operacao_da_chave",
     "operacao_do_tenant",
     "reconciliar",
     "selar_credencial",

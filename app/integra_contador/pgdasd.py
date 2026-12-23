@@ -17,6 +17,7 @@ pedido é recusa com motivo, listada em `conferencia_simples`.
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from typing import Annotated, Any, Final, Literal
 
@@ -175,8 +176,28 @@ def dados_da_entrega(
 # -- leitura das respostas --------------------------------------------------------------------------------------
 
 
+class NumeroForaDoFormato(ValueError):
+    """Número de declaração ou de DAS fora das 17 posições; a mensagem não traz o valor recebido."""
+
+
+def numero_de_17(valor: Any) -> str | None:
+    """`numeroDeclaracao` e `numeroDas` são String (17) nas páginas de consulta, e só dígitos em todos os exemplos."""
+    return valor if isinstance(valor, str) and re.fullmatch(r"[0-9]{17}", valor) else None
+
+
+def _numero_do_indice(campo: str, valor: Any) -> str:
+    numero = numero_de_17(valor)
+    if numero is None:
+        # Pular o número faria o período parecer sem ele: a original sairia por cima de uma declaração que existe.
+        raise NumeroForaDoFormato(f"{campo} do índice fora de 17 dígitos")
+    return numero
+
+
 def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
-    """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`)."""
+    """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`).
+
+    Número fora das 17 posições é `NumeroForaDoFormato`: o índice não serve de prova nem de linha de base.
+    """
     if not isinstance(dados, dict):
         return set(), set()
     periodos = dados.get("periodos") or ([dados["periodo"]] if dados.get("periodo") else [])
@@ -187,28 +208,32 @@ def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
             indice_declaracao = operacao.get("indiceDeclaracao") or {}
             indice_das = operacao.get("indiceDas") or {}
             if indice_declaracao.get("numeroDeclaracao"):
-                declaracoes.add(str(indice_declaracao["numeroDeclaracao"]))
+                declaracoes.add(
+                    _numero_do_indice("numeroDeclaracao", indice_declaracao["numeroDeclaracao"])
+                )
             if indice_das.get("numeroDas"):
-                das.add(str(indice_das["numeroDas"]))
+                das.add(_numero_do_indice("numeroDas", indice_das["numeroDas"]))
     return declaracoes, das
 
 
 def numero_do_das(dados: Any) -> str | None:
-    """`numeroDocumento` do DAS emitido. A tabela chama o objeto de `detalhamento`; o exemplo, `detalhamentoDas`."""
+    """`numeroDocumento` do DAS emitido, nas 17 posições que a consulta aceita. A tabela chama o objeto de
+    `detalhamento`; o exemplo, `detalhamentoDas`."""
     if not isinstance(dados, list) or not dados or not isinstance(dados[0], dict):
         return None
     detalhe = dados[0].get("detalhamento") or dados[0].get("detalhamentoDas") or {}
-    numero = detalhe.get("numeroDocumento")
-    return str(numero) if numero else None
+    return numero_de_17(detalhe.get("numeroDocumento"))
 
 
 __all__ = [
     "CODIGO_DO_TRIBUTO",
     "ConferenciaNaoSuportada",
     "Declaracao",
+    "NumeroForaDoFormato",
     "TributoAvulso",
     "ValorDevido",
     "dados_da_entrega",
+    "numero_de_17",
     "numero_do_das",
     "numeros_do_indice",
 ]

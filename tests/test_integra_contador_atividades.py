@@ -150,6 +150,7 @@ def _conferir(
     valores = conferencia_simples.valores_devidos(
         pa=pa,
         declaracao=_declaracao(atividade, valor, **receita),
+        sublimite_excedido=False,
         rbt12=Decimal(rbt12),
         anexos={atividade: anexo},  # type: ignore[dict-item]
     )

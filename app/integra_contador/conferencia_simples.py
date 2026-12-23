@@ -9,7 +9,11 @@ O que a fonte não resolve com o que o pedido traz responde que não confere, co
 
 - `SIMPLES_ST_NAO_SUPORTADA`: receita das atividades 2 e 5 sem ST, monofásica nem antecipação em nenhum tributo (o
   PGDAS-D exige ao menos uma: manual, p. 26 e `MSG_E0044`), e sem ela não se sabe o que sai do DAS;
-- `ISS_EXCEDENTE_FORA_DO_DAS`: ISS acima do teto numa atividade em que ele não está no DAS (ADR 0044, decisão 3);
+- `ISS_EXCEDENTE_FORA_DO_DAS`: ISS acima do teto numa atividade em que ele não está no DAS (ADR 0044, decisão 3); nas
+  atividades com IPI e ISS (40 a 42), com ou sem retenção, é `SIMPLES_ISS_EXCEDENTE_IPI_E_ISS`;
+- `SUBLIMITE_NAO_INFORMADO` e `SUBLIMITE_EXCEDIDO`: acima do sublimite o ICMS e o ISS mudam de conta ou saem do DAS
+  (Res. CGSN 140/2018, arts. 12 e 24). Quem declara diz se foi excedido (ano anterior e ano de início só ele sabe), e a
+  conferência recusa também quando RBT12 + receita do PA passa do menor sublimite do ano;
 - `SEXTA_FAIXA`: ICMS e ISS dependem de o sublimite ter sido excedido no ano, e a receita acumulada não vem aqui;
 - `RECEITA_EXTERNA` (a exportação tem RBT12 própria), regime de caixa, valor fixo, não optante, isenção, redução,
   exigibilidade suspensa e qualificação que o manual não dá para a atividade ou o tributo;
@@ -46,7 +50,7 @@ from app.tributario.simples_receita import (
     Qualificacao,
     TipoQualificacao,
 )
-from app.tributario.simples_regras import REFORMA, recusar_divergencia
+from app.tributario.simples_regras import REFORMA, menor_sublimite, recusar_divergencia
 
 ESTRATEGIA: Final = "segregada_por_atividade"
 
@@ -70,11 +74,18 @@ _DA_MERCADORIA: Final[dict[int, tuple[TipoQualificacao, frozenset[str]]]] = {
 }
 #: As que a atividade 2 ou 5 exige em ao menos um tributo da receita (manual, p. 26).
 _EXIGIDAS_NA_MERCADORIA: Final = frozenset({8, 9, 10})
+#: A `MSG_ISN_065` proíbe qualificações diferentes; a repetição idêntica não tem fonte, e é recusada do mesmo jeito.
+REPETIDA: Final = "tem mais de uma qualificação para o mesmo tributo na mesma receita"
 _TRIBUTO_DO_CODIGO: Final = {codigo: nome for nome, codigo in CODIGO_DO_TRIBUTO.items()}
 
 
 def valores_devidos(
-    *, pa: int, declaracao: Declaracao, rbt12: Decimal, anexos: dict[int, Anexo]
+    *,
+    pa: int,
+    declaracao: Declaracao,
+    rbt12: Decimal,
+    anexos: dict[int, Anexo],
+    sublimite_excedido: bool | None,
 ) -> list[ValorDevido]:
     """Valores devidos por código de tributo, receita por receita, arredondados por tributo.
 
@@ -82,7 +93,9 @@ def valores_devidos(
     conferência não cobre é `ConferenciaNaoSuportada`.
     """
     _recusar_fora_da_conferencia(declaracao)
+    _recusar_sublimite(sublimite_excedido)
     competencia = f"{str(pa)[:4]}-{str(pa)[4:]}"
+    no_periodo = rbt12 + declaracao.receitaPaCompetenciaInterno
     por_codigo: dict[int, Decimal] = defaultdict(Decimal)
     for estabelecimento in declaracao.estabelecimentos:
         for atividade in estabelecimento.atividades or []:
@@ -96,7 +109,7 @@ def valores_devidos(
             anexo = anexos[atividade.idAtividade]
             for receita, qualificacoes in qualificadas:
                 valores = _valores(
-                    atividade, regra, anexo, competencia, rbt12, receita, qualificacoes
+                    atividade, regra, anexo, competencia, rbt12, no_periodo, receita, qualificacoes
                 )
                 for tributo, valor in valores.items():
                     if tributo not in CODIGO_DO_TRIBUTO:
@@ -119,6 +132,7 @@ def _valores(
     anexo: Anexo,
     competencia: str,
     rbt12: Decimal,
+    no_periodo: Decimal,
     receita: Decimal,
     qualificacoes: tuple[Qualificacao, ...],
 ) -> dict[str, Decimal]:
@@ -132,6 +146,13 @@ def _valores(
             "SEXTA_FAIXA",
             f"Anexo {anexo}, 6ª faixa: ICMS, ISS e IBS dependem de o sublimite ter sido excedido no ano "
             "(Res. CGSN 140/2018, art. 21, III, b, e art. 24), e a receita acumulada não vem na conferência",
+        )
+    sublimite = menor_sublimite(data.year)
+    if no_periodo > sublimite:
+        # A receita do ano, com a do PA, nunca passa de RBT12 + PA: dentro disso o sublimite anual não foi excedido.
+        raise _sublimite_excedido(
+            f"RBT12 mais a receita do PA ({no_periodo}) passa de {sublimite}, o menor sublimite de {data.year}, e a "
+            "receita acumulada no ano não vem na conferência"
         )
     if regra.atividade is AtividadeSimples.SERVICO_FATOR_R and anexo not in ("III", "V"):
         raise _anexo_divergente(atividade, regra, anexo, competencia)
@@ -162,6 +183,25 @@ def _anexo_divergente(
     return ConferenciaNaoSuportada(
         "ANEXO_DIVERGENTE",
         f"a atividade {atividade.idAtividade} não é do Anexo {anexo} em {competencia} ({regra.fonte})",
+    )
+
+
+def _recusar_sublimite(sublimite_excedido: bool | None) -> None:
+    if sublimite_excedido is None:
+        raise ConferenciaNaoSuportada(
+            "SUBLIMITE_NAO_INFORMADO",
+            "informe `sublimite_excedido`: a receita do ano anterior e o sublimite proporcional do ano de início não "
+            "vêm na declaração (Res. CGSN 140/2018, art. 12)",
+        )
+    if sublimite_excedido:
+        raise _sublimite_excedido("declarado por quem envia")
+
+
+def _sublimite_excedido(detalhe: str) -> ConferenciaNaoSuportada:
+    return ConferenciaNaoSuportada(
+        "SUBLIMITE_EXCEDIDO",
+        f"sublimite de ICMS e ISS excedido, ou sem prova de que não foi: {detalhe}. Calcule em POST "
+        "/v1/tributario/simples/apuracao e informe conferencia.valores (Res. CGSN 140/2018, arts. 12 e 24)",
     )
 
 
@@ -219,6 +259,8 @@ def _da_propria_atividade(
         raise _qualificacao_recusada(
             atividade, "tem qualificação além da que a própria atividade diz"
         )
+    if any(len(lista) > 1 for lista in declaradas):
+        raise _qualificacao_recusada(atividade, REPETIDA)
     if any(declaradas) and not all(declaradas):
         raise _qualificacao_recusada(
             atividade,
@@ -243,9 +285,7 @@ def _da_mercadoria(
             )
         qualificacoes.append(Qualificacao(tributo, tipo))
     if len({q.tributo for q in qualificacoes}) != len(qualificacoes):
-        raise _qualificacao_recusada(
-            atividade, "tem mais de uma qualificação para o mesmo tributo na mesma receita"
-        )
+        raise _qualificacao_recusada(atividade, REPETIDA)
     if not any(numero in _EXIGIDAS_NA_MERCADORIA for _, numero in declaradas):
         raise NaoSuportado(
             f"não suportado: atividade {atividade.idAtividade} com receita sem substituição, monofásica nem "

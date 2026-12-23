@@ -72,6 +72,7 @@ def _conferir(
     pa: int = 202610,
     rbt12: str = "300000.00",
     total: str | None = None,
+    excedido: bool | None = False,
     **extra: Any,
 ) -> dict[str, str]:
     soma = total or str(sum(Decimal(valor) for valor, _ in receitas))
@@ -105,6 +106,7 @@ def _conferir(
     devidos = conferencia_simples.valores_devidos(
         pa=pa,
         declaracao=declaracao,
+        sublimite_excedido=excedido,
         rbt12=Decimal(rbt12),
         anexos={atividade: anexo or ANEXO[atividade]},  # type: ignore[dict-item]
     )
@@ -338,6 +340,91 @@ def test_conferencia_da_mercadoria_qualificada_e_a_da_apuracao(
         pa=202601,
         rbt12=f"{rbt12}.00",
     ) == {t.tributo: str(t.devido) for t in resultado.total_por_tributo if t.devido > 0}
+
+
+# ------------------------------------------------------------------------------ sublimite no mês
+
+SEM_PIS_COFINS = {"PIS/Pasep": MONOFASICA, "Cofins": MONOFASICA}
+
+
+def test_mes_que_pode_passar_do_sublimite_e_recusa_e_a_apuracao_mostra_por_que() -> None:
+    """Achado M1: PA 12/2026, RBT12 3.500.000,00, receita 500.000,00, 400.000,00 já no ano antes de dezembro.
+
+    A receita do ano chega a 3.900.000,00: 300.000,00 acima do sublimite usam o ICMS da 5ª faixa em 3,6 milhões (R140,
+    art. 24, I, b). 5ª faixa: (3.500.000 x 14,30% - 87.300) / 3.500.000 = 11,805714%; x 33,5% = 3,954914%; em 3,6
+    milhões, 11,875% x 33,5% = 3,978125%. ICMS 200.000 x 3,954914% + 300.000 x 3,978125% = 7.909,83 + 11.934,38 =
+    19.844,21; sem ver o sublimite dava 500.000 x 3,954914% = 19.774,57.
+    """
+    historico = serie("2026-11", [100_000] + [309_090] * 10 + [309_100])
+    historico = (*serie("2025-11", [0] * 11), *historico)
+    resultado = apurar(
+        apuracao(
+            "2026-12",
+            historico,
+            estabelecimento(
+                parcela("revenda", 500_000, q("PIS/Pasep", "monofasica"), q("Cofins", "monofasica"))
+            ),
+        )
+    )
+    icms = next(t.devido for t in resultado.total_por_tributo if t.tributo == "ICMS")
+    assert icms == Decimal("19844.21")
+    recusa = _motivo(2, ("500000.00", SEM_PIS_COFINS), pa=202612, rbt12="3500000.00")
+    assert recusa == "SUBLIMITE_EXCEDIDO"
+
+
+@pytest.mark.parametrize(
+    ("pa", "sublimite"),
+    [
+        (201912, 1_800_000),  # AC, AP e RR; a UF não vem na declaração
+        (202012, 1_800_000),
+        (202312, 1_800_000),  # portaria do ano sem fonte no repositório
+        (202512, 3_600_000),
+        (202612, 3_600_000),
+    ],
+)
+def test_limiar_e_o_menor_sublimite_possivel_no_ano(pa: int, sublimite: int) -> None:
+    receita = ("1000.00", None)
+    assert _conferir(1, receita, pa=pa, rbt12=f"{sublimite - 1000}.00")
+    assert _motivo(1, receita, pa=pa, rbt12=f"{sublimite - 1000}.01") == "SUBLIMITE_EXCEDIDO"
+
+
+@pytest.mark.parametrize(
+    ("excedido", "motivo"), [(None, "SUBLIMITE_NAO_INFORMADO"), (True, "SUBLIMITE_EXCEDIDO")]
+)
+def test_ano_anterior_e_inicio_de_atividade_so_quem_declara_sabe(
+    excedido: bool | None, motivo: str
+) -> None:
+    """RBT12 e receita do mês não dizem a receita do ano anterior nem o sublimite proporcional do ano de início."""
+    assert _motivo(1, ("1000.00", None), excedido=excedido) == motivo
+
+
+def test_ano_anterior_acima_do_sublimite_muda_o_valor() -> None:
+    """Contraprova: 2025 com 4.000.000,00 e 2026 parado; o ICMS sai do DAS, e a RBT12 de 11/2026 não mostra isso."""
+    historico = serie("2026-10", [400_000] * 10 + [0] * 12)
+    resultado = apurar(
+        apuracao("2026-11", historico, estabelecimento(parcela("revenda", "1000.00")))
+    )
+    assert "ICMS" not in {t.tributo for t in resultado.total_por_tributo if t.devido}
+
+
+# ------------------------------------------------------------------------------ repetição e ISS acima do teto
+
+
+@pytest.mark.parametrize(("atividade", "codigo", "tipo"), [(2, 1007, ST), (15, 1010, RETENCAO)])
+def test_qualificacao_identica_repetida_e_recusa_nos_dois_grupos(
+    atividade: int, codigo: int, tipo: int
+) -> None:
+    lista = {"qualificacoesTributarias": [{"codigoTributo": codigo, "id": tipo}] * 2}
+    assert _motivo(atividade, ("10000.00", None), **lista) == "QUALIFICACAO_TRIBUTARIA"
+
+
+@pytest.mark.parametrize("quals", [None, {"ISS": RETENCAO}])
+def test_atividade_42_com_iss_acima_do_teto_e_recusa(quals: dict[str, int] | None) -> None:
+    """Achado M2: RBT12 3.000.000,00, Anexo III (21% - 125.640 / 3.000.000 = 16,812%) x 33,5% = 5,632% de ISS."""
+    receita = ("10000.00", quals)
+    motivo = _motivo(42, receita, anexo="II", rbt12="3000000.00")
+    assert motivo == "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS"
+    assert _conferir(42, receita, anexo="II", rbt12="1800000.00")
 
 
 # ------------------------------------------------------------------------------ fontes versionadas

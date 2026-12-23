@@ -118,7 +118,11 @@ def test_ponto_de_encontro_a_conferencia_e_a_apuracao_segregada(
         if total.devido > 0
     }
     conferidos = conferencia_simples.valores_devidos(
-        pa=202601, declaracao=_declaracao(*atividades), rbt12=Decimal(rbt12), anexos=anexos
+        pa=202601,
+        declaracao=_declaracao(*atividades),
+        sublimite_excedido=False,
+        rbt12=Decimal(rbt12),
+        anexos=anexos,
     )
     assert {valor.codigoTributo: valor.valor for valor in conferidos} == esperado
     assert sum(esperado.values(), Decimal("0")) == resultado.valor_devido
@@ -140,6 +144,7 @@ def test_substituicao_nao_tira_o_icms_do_anexo_inteiro() -> None:
         conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao((2, "400.00"), (1, "600.00")),
+            sublimite_excedido=False,
             rbt12=Decimal("120000"),
             anexos={1: "I", 2: "I"},
         )
@@ -153,6 +158,7 @@ def test_sexta_faixa_e_recusa_porque_o_sublimite_nao_vem_na_conferencia() -> Non
         conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao((1, "1000.00")),
+            sublimite_excedido=False,
             rbt12=Decimal("4000000.00"),
             anexos={1: "I"},
         )
