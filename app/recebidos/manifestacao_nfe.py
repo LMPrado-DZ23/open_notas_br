@@ -10,13 +10,11 @@ O endpoint é o `NFeRecepcaoEvento` do **Ambiente Nacional** (`webservices_sefaz
 `RecepcaoEvento` 4.00 na seção Ambiente Nacional (`data/endpoints_an.json`). A rota v1 usa a UF da chave; aqui
 vale o AN, que é quem processa o evento de `cOrgao` 90.
 
-Idempotência: repetir a manifestação que **vale** (mesmo tipo e justificativa da última conclusiva registrada, ou a
-ciência já registrada) devolve o registro gravado sem transmitir. Repetir uma que outra já substituiu é evento novo: é o
-exemplo da NT 2020.001 v1.60, item 3.E (confirma, desconhece e confirma de novo). O limite de 2 de cada tipo é do serviço.
-A repetição também acerta a linha recebida, se o processo caiu entre o aceite e a atualização dela.
-
-O 573 não prova nada (`app.nfe.manifestacao_servico`): a linha não vira manifestada, e o próximo pedido igual sai na
-sequência seguinte.
+Idempotência, vigência e dúvida são do serviço (`app.nfe.manifestacao_servico`): repetir a que vale não transmite; repetir
+uma que outra já substituiu é evento novo (NT 2020.001 v1.60, item 3.E); e a que ficou sem resposta ou em 573 não é prova nem
+gasta outra sequência. Aqui a linha recebida só passa a mostrar a manifestação registrada com prova, e `incertas` diz de
+quais notas a última manifestação está em dúvida. A repetição também acerta a linha, se o processo caiu entre o registro
+e a atualização dela.
 
 Depois do aceite a linha recebida passa a mostrar a manifestação. A NF-e completa não vem daqui: o AN a entrega
 na **próxima distribuição** depois da ciência (NT 2014.002 v1.40, §2, nota 1), e é a sincronização que
@@ -25,6 +23,8 @@ transforma o resumo em nota completa na mesma linha.
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from lxml import etree
@@ -32,7 +32,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2.prova import instante
-from app.core.idempotencia import travar
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.manifestacao import (
@@ -42,9 +41,10 @@ from app.nfe.manifestacao import (
     TIPO_DESCONHECIMENTO,
     TIPO_NAO_REALIZADA,
 )
-from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, manifestar
+from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, em_duvida, manifestar
 from app.nfe.transporte import TransporteSOAP
 from app.recebidos.leitura_nfe import NS, PARSER
+from app.recebidos.repositorio import MODELO_NFE
 
 #: Vocabulário do contrato (ONB-222) → `tpEvento` do leiaute (`leiauteConfRecebto_v1.00.xsd`).
 TIPOS: dict[str, str] = {
@@ -55,29 +55,30 @@ TIPOS: dict[str, str] = {
 }
 
 
-def _justificativa(xml_evento: str) -> str:
-    raiz = etree.fromstring(xml_evento.encode("utf-8"), PARSER)
-    return " ".join("".join(raiz.itertext(f"{{{NS}}}xJust")).split())
-
-
-async def _vigente(
-    sessao: AsyncSession, linha: DocumentoRecebido, tipo_evento: str
-) -> NfeManifestacao | None:
-    """O registro que vale hoje: a última conclusiva ou, para a ciência, a última ciência."""
-    tipos = CONCLUSIVAS if tipo_evento in CONCLUSIVAS else {tipo_evento}
-    achado: NfeManifestacao | None = await sessao.scalar(
-        select(NfeManifestacao)
-        .where(
-            NfeManifestacao.tenant_id == linha.tenant_id,
-            NfeManifestacao.chave == linha.chave,
-            NfeManifestacao.tipo_evento.in_(tipos),
-            NfeManifestacao.ambiente == linha.ambiente,
-            NfeManifestacao.cstat.in_(CSTAT_REGISTRADO),
+async def incertas(sessao: AsyncSession, linhas: Sequence[DocumentoRecebido]) -> set[uuid.UUID]:
+    """Das linhas dadas (todas do mesmo tenant), as de última manifestação sem prova."""
+    notas = [linha for linha in linhas if linha.modelo == MODELO_NFE]
+    if not notas:
+        return set()
+    gravadas = list(
+        await sessao.scalars(
+            select(NfeManifestacao).where(
+                NfeManifestacao.tenant_id == notas[0].tenant_id,
+                NfeManifestacao.chave.in_({linha.chave for linha in notas}),
+            )
         )
-        .order_by(NfeManifestacao.created_at.desc(), NfeManifestacao.sequencia.desc())
-        .limit(1)
     )
-    return achado
+    return {
+        linha.id
+        for linha in notas
+        if em_duvida(
+            [
+                item
+                for item in gravadas
+                if (item.chave, item.ambiente) == (linha.chave, linha.ambiente)
+            ]
+        )
+    }
 
 
 def registrada_em(registro: NfeManifestacao) -> datetime:
@@ -108,21 +109,6 @@ async def manifestar_recebido(
     Devolve o registro e se ele já existia no autorizador.
     """
     tipo_evento = TIPOS[tipo]
-    # Antes de olhar o que já foi registrado: duas iguais ao mesmo tempo gastariam as duas sequências do tipo.
-    await travar(sessao, linha.tenant_id, linha.chave)
-    vigente = await _vigente(sessao, linha, tipo_evento)
-    if (
-        vigente is not None
-        and vigente.tipo_evento == tipo_evento
-        and _justificativa(vigente.xml_evento) == " ".join((justificativa or "").split())
-    ):
-        # A ciência não substitui a conclusiva que a linha já mostra.
-        if tipo_evento in CONCLUSIVAS or linha.manifestacao is None:
-            linha.manifestacao = tipo
-            linha.manifestacao_em = registrada_em(vigente)
-        await sessao.commit()
-        return vigente, True
-
     enviada = await manifestar(
         sessao,
         tenant_id=linha.tenant_id,
@@ -136,11 +122,14 @@ async def manifestar_recebido(
         justificativa=justificativa,
         quando=quando,
     )
-    if enviada.cstat in CSTAT_REGISTRADO:
+    # A ciência não substitui a conclusiva que a linha já mostra.
+    if enviada.cstat in CSTAT_REGISTRADO and (
+        tipo_evento in CONCLUSIVAS or linha.manifestacao is None
+    ):
         linha.manifestacao = tipo
         linha.manifestacao_em = registrada_em(enviada.registro)
         await sessao.commit()
     return enviada.registro, enviada.ja_estava_registrada
 
 
-__all__ = ["TIPOS", "manifestar_recebido", "registrada_em"]
+__all__ = ["TIPOS", "incertas", "manifestar_recebido", "registrada_em"]

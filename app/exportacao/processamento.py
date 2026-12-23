@@ -589,6 +589,8 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
             )
         ).scalars():
             situacao = _situacao_evento(manifestacao.cstat in CSTAT_EVENTO_REGISTRADO)
+            if manifestacao.cstat is None or manifestacao.cstat in CSTAT_JA_REGISTRADO:
+                situacao = "pendente"
             eventos.append(
                 EventoLido(
                     "nfe_manifestacoes",

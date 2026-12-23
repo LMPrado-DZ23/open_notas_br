@@ -75,7 +75,7 @@ from app.recebidos import (
     repositorio,
 )
 from app.recebidos.distribuicao import Motor
-from app.recebidos.manifestacao_nfe import manifestar_recebido, registrada_em
+from app.recebidos.manifestacao_nfe import incertas, manifestar_recebido, registrada_em
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, mesma_raiz, normalizar_cnpj
 
@@ -177,6 +177,13 @@ class RecebidoOut(BaseModel):
         description="só NF-e; o MDF-e e o CT-e não têm manifestação do destinatário"
     )
     manifestacao_em: datetime | None
+    manifestacao_incerta: bool = Field(
+        description=(
+            "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): "
+            "`manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em "
+            "GET /v2/recebidos/{chave}/eventos"
+        )
+    )
     xml_completo: bool = Field(
         description="true quando o documento inteiro já chegou (XML e PDF disponíveis)"
     )
@@ -312,8 +319,8 @@ class ManifestacaoRecebidoOut(BaseModel):
     ja_estava_registrada: bool
     estado: Literal["registrado", "situacao_incerta"] = Field(
         description=(
-            "situacao_incerta: o autorizador respondeu 573 (já há evento nesta sequência) sem o protocolo dele; "
-            "repetir o pedido envia a sequência seguinte"
+            "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e "
+            "não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes"
         )
     )
     prova_evento: ProvaEventoRecebidoOut
@@ -351,11 +358,11 @@ def centavos(valor: Decimal | None) -> int | None:
     return None if valor is None else int(valor * 100)
 
 
-def _saida(linha: DocumentoRecebido) -> RecebidoOut:
-    return RecebidoOut.model_validate(_campos(linha))
+def _saida(linha: DocumentoRecebido, *, incerta: bool) -> RecebidoOut:
+    return RecebidoOut.model_validate(_campos(linha, incerta=incerta))
 
 
-def _campos(linha: DocumentoRecebido) -> dict[str, object]:
+def _campos(linha: DocumentoRecebido, *, incerta: bool) -> dict[str, object]:
     return {
         "modelo": linha.modelo,
         "direcao": linha.direcao,
@@ -375,6 +382,7 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
         "autorizado_em": linha.autorizado_em,
         "manifestacao": linha.manifestacao,
         "manifestacao_em": linha.manifestacao_em,
+        "manifestacao_incerta": incerta,
         "xml_completo": linha.xml_completo is not None,
     }
 
@@ -788,6 +796,7 @@ async def listar(
         limite=limite + 1,
     )
     pagina = linhas[:limite]
+    duvidosas = await incertas(sessao, pagina)
     controles = await repositorio.controles(
         sessao,
         tenant.id,
@@ -796,7 +805,7 @@ async def listar(
         interessado=interessado,
     )
     return ListaRecebidosOut(
-        itens=[_saida(linha) for linha in pagina],
+        itens=[_saida(linha, incerta=linha.id in duvidosas) for linha in pagina],
         proximo_cursor=repositorio.codificar_cursor(pagina[-1]) if len(linhas) > limite else None,
         lacunas=[
             LacunaRecebidoOut(
@@ -877,7 +886,7 @@ async def detalhar(
     eventos = await repositorio.eventos_da_chave(sessao, linha)
     return RecebidoDetalheOut.model_validate(
         {
-            **_campos(linha),
+            **_campos(linha, incerta=bool(await incertas(sessao, [linha]))),
             "eventos": [
                 EventoRecebidoOut(
                     nsu=nsu,
@@ -1040,7 +1049,9 @@ async def manifestar(
         raise _recusou("manifestação", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"manifestação: {exc}; repita o mesmo pedido, que nada é registrado em dobro",
+            pode_ter_sido_processada=True,
         ) from exc
     return ManifestacaoRecebidoOut(
         chave=linha.chave,
@@ -1048,14 +1059,14 @@ async def manifestar(
         tipo_evento=manifestada.tipo_evento,
         descricao=DESCRICOES[manifestada.tipo_evento],
         sequencia=manifestada.sequencia,
-        cstat=manifestada.cstat,
+        cstat=manifestada.cstat or "",
         motivo=manifestada.motivo,
         protocolo=manifestada.protocolo,
         registrada_em=registrada_em(manifestada),
         ja_estava_registrada=ja_estava,
         estado="registrado" if manifestada.cstat in CSTAT_REGISTRADO else "situacao_incerta",
         prova_evento=prova_do_evento(manifestada.proc_evento, manifestacao=manifestada),
-        documento=_saida(linha),
+        documento=_saida(linha, incerta=bool(await incertas(sessao, [linha]))),
     )
 
 

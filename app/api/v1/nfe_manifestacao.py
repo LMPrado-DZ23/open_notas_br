@@ -226,7 +226,7 @@ async def historico(
                 chave=registro.chave,
                 tipo_evento=registro.tipo_evento,
                 sequencia=registro.sequencia,
-                cstat=registro.cstat,
+                cstat=registro.cstat or "",
                 motivo=registro.motivo,
                 protocolo=registro.protocolo,
                 registrada_em=registro.created_at,

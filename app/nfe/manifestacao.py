@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import cache
 
 from lxml import etree
 
@@ -208,6 +209,23 @@ def montar_proc(enviado: bytes, retorno: etree._Element) -> bytes:
     return etree.tostring(proc, encoding="utf-8", xml_declaration=True)
 
 
+@cache
+def _schema_proc() -> etree.XMLSchema:
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    alvo = raiz_schemas() / "nfe-manifestacao-1.00" / "procConfRecebtoNFe_v1.00.xsd"
+    return etree.XMLSchema(etree.parse(str(alvo), parser))
+
+
+def validar_proc(xml: bytes) -> None:
+    """`procEventoNFe` da manifestação no XSD oficial; fora do leiaute não é prova de registro."""
+    schema = _schema_proc()
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    if not schema.validate(etree.fromstring(xml, parser)):
+        raise ErroValidacaoNFe(
+            f"procEventoNFe fora do leiaute: {falha_do_xsd(schema.error_log.last_error)}"
+        )
+
+
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
         try:
@@ -277,4 +295,5 @@ __all__ = [
     "montar_env_evento",
     "montar_evento",
     "montar_proc",
+    "validar_proc",
 ]

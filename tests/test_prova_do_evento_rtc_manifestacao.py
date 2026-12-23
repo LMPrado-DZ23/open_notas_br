@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from app.core.retorno_de_evento import MARCA
 from app.db.models.invoice import NfeEventoRTC, NfeManifestacao
 from app.db.session import obter_sessionmaker
 from sqlalchemy import select
@@ -81,4 +82,7 @@ async def test_manifestacao_de_outro_nao_e_gravada(
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 504, resposta.text
-    assert await _gravados(NfeManifestacao) == []
+    # Só a intenção, com o retorno bruto e sem desfecho: não é aceite, e o mesmo pedido a retoma.
+    [intencao] = await _gravados(NfeManifestacao)
+    assert (intencao.cstat, intencao.protocolo, intencao.proc_evento) == (None, None, None)
+    assert intencao.motivo.startswith(MARCA) and intencao.reservado_ate is None
