@@ -8,6 +8,9 @@ motivo e o prazo da reserva em `proxima_tentativa`, a mesma coluna que o worker 
 fica travado enquanto o autorizador não responde; quem chega com o envio vigente recebe `IDEMPOTENCIA_EM_ANDAMENTO`, e
 quem chega depois de vencido consulta a chave antes de reenviar. O instante gravado é a identidade do dono, como em
 `app/core/retorno_de_evento.py`.
+
+**Reserva do worker** (`reservar_para_o_worker`). Usa a mesma coluna, mas não é envio: quem diz que há um é o motivo. O
+worker só escolhe linha com o prazo vencido; a marca de envio que ela ainda traga é de quem caiu, e sai na reserva.
 """
 
 from __future__ import annotations
@@ -302,6 +305,16 @@ def reservar_envio(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReser
     return reservado
 
 
+def reservar_para_o_worker(linha: DocumentoContingencia, *, ate: datetime) -> None:
+    """Tira da fila a linha livre e vencida (sem commit). A marca do envio abandonado sai, para o prazo novo não a
+    revalidar; `sem_confirmacao` fica, e com ele a consulta da chave antes de reenviar."""
+    if linha.ultimo_motivo == EM_VOO:
+        linha.ultimo_motivo = None
+    if linha.epec_motivo == EPEC_EM_VOO:
+        linha.epec_motivo = None
+    linha.proxima_tentativa = ate
+
+
 def e_dono(linha: DocumentoContingencia, dono: datetime) -> bool:
     """A linha relida ainda é desta tentativa? Só o dono grava recusa, dúvida ou espera."""
     return linha.proxima_tentativa == dono
@@ -429,5 +442,6 @@ __all__ = [
     "registrar",
     "reservar_envio",
     "reservar_epec",
+    "reservar_para_o_worker",
     "url_do_servico",
 ]
