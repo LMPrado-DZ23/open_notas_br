@@ -2072,15 +2072,30 @@ adulteração, mesmo com a ordem errada.
   primeira confirmação e nada saía: o exemplo da própria NT não funcionava. Agora é evento novo. O custo é uma
   retransmissão atrasada do cliente, depois de outra manifestação, voltar a valer; o limite de duas contém o efeito.
 - **A intenção é gravada antes da rede**, e a rede não segura a trava, como nos eventos do CT-e. Sem resposta, o mesmo pedido
-  reenvia o mesmo XML na mesma sequência. Com uma conclusiva na rede, outra é `409 IDEMPOTENCIA_EM_ANDAMENTO`. A v1 segue a
-  mesma regra: repetir a que vale não transmite.
-- **Conclusiva posterior em dúvida tira a vigência da anterior.** Sem resposta, ou em 573, ela pode ser a mais recente no
-  autorizador. Pedir de novo a antiga transmite, e a nota traz `manifestacao_incerta`.
+  sai na mesma sequência, com o mesmo XML enquanto ele puder ser aceito. Com outro certificado, outro autor (a v1 usa o CNPJ do
+  certificado, e o `/v2` o do interessado) ou depois de uma recusa, o evento é remontado e reassinado: a duplicidade é por
+  chave, tipo e sequência (NT 2020.001 v1.60, 3P15-10), então continua sendo o mesmo evento. Com uma conclusiva na rede, outra é
+  `409 IDEMPOTENCIA_EM_ANDAMENTO`. A v1 segue a mesma regra.
+- **A ordem é a do último envio que pode ter registrado o evento** (`enviado_em`, gravado antes de cada envio). O 573 e a recusa
+  dizem que aquele envio nada registrou, e devolvem a hora anterior. Uma conclusiva sem resposta, ou em 573, depois da última
+  registrada põe a nota em dúvida (`manifestacao_incerta`) e tira a vigência da anterior.
+- **Custo declarado:** pedir de novo a conclusiva anterior com a posterior em dúvida gasta a segunda sequência do tipo, mesmo que a
+  posterior nunca tenha chegado. Não há como saber, e só o novo envio garante que a pedida é a mais recente.
+- **A nota mostra o último registro**, relido com trava depois da rede, e não o da chamada que terminou por último. A
+  manifestação pela v1 também a acerta.
+- **O limite é por ambiente**: homologação não gasta a sequência da produção.
 - **Justificativa do desconhecimento é opcional.** O `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`, a H01 (595) só a
   cobra do 210240, e o requisito também. Se vier, tem de 15 a 255 caracteres.
 - **136 é registro** (NT, 6.3.9): vinha como recusa. **573 não é prova**, mas diz que o evento está registrado naquela
   sequência: a resposta é `situacao_incerta`, e repetir o pedido não envia nada, porque a sequência seguinte seria o mesmo
-  evento duas vezes. Só outra conclusiva registrada depois libera a segunda. Na v1 o 573 continua `ja_estava_registrada`.
+  evento duas vezes. Só outra conclusiva registrada depois de todos os envios dela libera a segunda. Na v1 o 573 continua
+  `ja_estava_registrada`.
+- **`registrar_nova_sequencia` é a saída do 573.** Quem manifestou no portal ou em outro sistema ficaria sem poder retificar, o
+  que a norma permite. O destinatário declara que quer a sequência 2 sabendo que a 1 pode existir. Só vale com o tipo em 573,
+  gasta a segunda e última do tipo, e fica na resposta (`nova_sequencia_declarada`) e na trilha
+  (`nfe.manifestacao.nova_sequencia_declarada`). Sem o campo nada sai, e `proxima_acao` diz que ele existe. Prazos, conferidos pelo
+  autorizador: conclusiva em 90 dias da autorização, retificação em 30 dias da primeira manifestação e ciência em 10 dias
+  (Ajuste SINIEF 07/05, cláusula 15-C, caput, §3º e §4º).
 - **Pendência externa `MANIFESTACAO-573-SEM-PROVA`.** Nenhum serviço documentado devolve ao destinatário o protocolo da
   manifestação que ele mesmo registrou. A consulta de situação lista "unicamente os Eventos de Cancelamento, Carta de Correção
   e EPEC" (MOC 7.0, §5.4.3, p. 83; NT 2015.002 v1.41), embora o leiaute aceite qualquer `procEventoNFe` (ER10, p. 82), e a

@@ -31519,6 +31519,7 @@
           "contrato-v2"
         ],
         "summary": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
+        "description": "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente.",
         "operationId": "manifestar_v2_recebidos__chave__manifestacao_post",
         "parameters": [
           {
@@ -57629,6 +57630,24 @@
             ],
             "title": "Estado"
           },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat",
+            "description": "último `cStat` do evento; nulo é tentativa sem resposta. 573 (NF-e) e 631 (CT-e) dizem que o evento está no autorizador, sem a prova"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "description": "manifestação pedida com `registrar_nova_sequencia`",
+            "default": false
+          },
           "prova_evento": {
             "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
           }
@@ -57639,6 +57658,7 @@
           "tipo_evento",
           "sequencia",
           "estado",
+          "cstat",
           "prova_evento"
         ],
         "title": "EventoDoRecebidoOut",
@@ -76157,6 +76177,12 @@
             ],
             "title": "Ambiente",
             "default": "2"
+          },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "title": "Registrar Nova Sequencia",
+            "description": "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -76213,6 +76239,23 @@
           "ja_estava_registrada": {
             "type": "boolean",
             "title": "Ja Estava Registrada"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "default": false
           }
         },
         "type": "object",
@@ -76252,6 +76295,12 @@
             ],
             "title": "Justificativa",
             "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento e proibida nas outras"
+          },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "title": "Registrar Nova Sequencia",
+            "description": "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -76332,7 +76381,24 @@
               "situacao_incerta"
             ],
             "title": "Estado",
-            "description": "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes"
+            "description": "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes. A saída está em `proxima_acao`"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+          },
+          "nova_sequencia_declarada": {
+            "type": "boolean",
+            "title": "Nova Sequencia Declarada",
+            "description": "esta sequência saiu com `registrar_nova_sequencia`, com a anterior em 573"
           },
           "prova_evento": {
             "$ref": "#/components/schemas/ProvaEventoRecebidoOut"
@@ -76354,6 +76420,8 @@
           "registrada_em",
           "ja_estava_registrada",
           "estado",
+          "proxima_acao",
+          "nova_sequencia_declarada",
           "prova_evento",
           "documento"
         ],

@@ -3718,7 +3718,12 @@ export class ClienteNotas {
    */
   manifestarRecebido(
     chave: string,
-    pedido: { tipo: ManifestacaoRecebido; justificativa?: string },
+    pedido: {
+      tipo: ManifestacaoRecebido;
+      justificativa?: string;
+      /** Decisão declarada, só com o tipo em 573: gasta a segunda e última sequência dele. */
+      registrar_nova_sequencia?: boolean;
+    },
     escopo: EscopoRecebido = {},
   ): Promise<{
     chave: string;
@@ -3732,6 +3737,8 @@ export class ClienteNotas {
     registrada_em: string;
     ja_estava_registrada: boolean;
     estado: "registrado" | "situacao_incerta";
+    proxima_acao: string | null;
+    nova_sequencia_declarada: boolean;
     prova_evento: Record<string, string | null>;
     documento: Recebido;
   }> {
@@ -3774,6 +3781,8 @@ export class ClienteNotas {
       tipo_evento: string;
       sequencia: number;
       estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+      cstat: string | null;
+      nova_sequencia_declarada: boolean;
       prova_evento: Record<string, string | null>;
     }[]
   > {

@@ -7284,10 +7284,10 @@
                 "manifestacao"
               ]
             },
-            "description": "",
+            "description": "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12534,7 +12534,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

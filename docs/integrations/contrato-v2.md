@@ -1073,6 +1073,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 |---|---|---|
 | `tipo` | `ciencia` \| `confirmacao` \| `desconhecimento` \| `nao_realizada` | sim |
 | `justificativa` | string ou null | não |
+| `registrar_nova_sequencia` | boolean | não |
 
 ### `VendaIn` — `POST /v2/vendas`
 
