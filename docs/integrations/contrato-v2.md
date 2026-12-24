@@ -1141,14 +1141,14 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, bpe, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, dce, integra-contador) e do escopo `producao` na chave |
-| `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica `situacao_incerta` com a divergência em `rejeicao` |
+| `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
