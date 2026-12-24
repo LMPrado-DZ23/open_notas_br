@@ -25,6 +25,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from lxml import etree
+from sqlalchemy import delete
+from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -175,15 +177,32 @@ async def transmitir[R: _Resultado](
     retomar_trava: Callable[[], Awaitable[None]],
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
     dono: datetime,
+    nova: bool = False,
 ) -> tuple[R, bytes | None]:
-    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta."""
+    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
+
+    `nova`: a linha nasceu nesta tentativa. Se o A1 não abre a conexão (`ErroCertificado`), nada saiu, e ela some (se a
+    reserva ainda é desta tentativa), como na NF-e: só a intenção que a própria tentativa gravou, nunca a de outra."""
+    from app.certificates.cofre import (
+        ErroCertificado,  # na chamada: os certificados dependem do núcleo
+    )
+
     try:
         resultado, proc = await enviar()
     except RetornoSemProva as sem_prova:
         await guardar(db, linha, sem_prova, retomar_trava=retomar_trava, dono=dono)
         raise
-    except Exception:
-        await _soltar(db, linha, retomar_trava, dono)
+    except Exception as erro:
+        if nova and isinstance(erro, ErroCertificado):
+            await retomar_trava()
+            estado = inspecionar(linha)
+            modelo = estado.mapper.class_
+            await db.execute(
+                delete(modelo).where(modelo.id == estado.identity[0], modelo.reservado_ate == dono)
+            )
+            await db.commit()
+        else:
+            await _soltar(db, linha, retomar_trava, dono)
         raise
     await retomar_e_reler(
         db,

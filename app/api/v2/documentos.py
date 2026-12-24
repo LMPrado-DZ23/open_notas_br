@@ -645,37 +645,6 @@ RECUSAS_ANTES_DA_REDE = frozenset(
 )
 
 
-async def intencoes_do_evento(
-    db: AsyncSession, documento_id: uuid.UUID, tipo: str
-) -> set[uuid.UUID]:
-    """As linhas do evento gravadas para o documento: chamar antes do serviço, para `apagar_intencoes_novas`."""
-    return set(
-        await db.scalars(
-            select(NfeEvento.id).where(
-                NfeEvento.fiscal_document_id == documento_id, NfeEvento.tipo_evento == tipo
-            )
-        )
-    )
-
-
-async def apagar_intencoes_novas(
-    db: AsyncSession, documento_id: uuid.UUID, tipo: str, antes: set[uuid.UUID]
-) -> None:
-    """A tentativa não saiu (`nada_saiu`): a intenção que o serviço gravou nela antes da rede (sem `cStat`) sai junto com
-    o pedido, como na decisão de `nao_registrado`. Ficando, prendia o próximo pedido ao texto deste."""
-    for intencao in await db.scalars(
-        select(NfeEvento).where(
-            NfeEvento.fiscal_document_id == documento_id,
-            NfeEvento.tipo_evento == tipo,
-            NfeEvento.cstat.is_(None),
-            NfeEvento.proc_evento.is_(None),
-            NfeEvento.id.not_in(antes or {uuid.UUID(int=0)}),
-        )
-    ):
-        # Gravada nesta tentativa: nenhum outro pedido a liga, e o desta já foi desfeito (`desfazer_pedido`).
-        await db.delete(intencao)
-
-
 def nada_saiu(exc: BaseException) -> bool:
     """A falha do envio do evento garante que nada chegou ao autorizador nesta tentativa: o A1 não abriu a conexão
     mTLS (`ErroCertificado`) ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Como o circuito aberto."""

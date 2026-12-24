@@ -527,3 +527,33 @@ async def test_onb_030_060_cada_mudanca_do_documento_gera_um_aviso(
         )
     ]
     assert avisos == ["autorizado", "cancelamento_pendente"]
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_dois_cancelamentos_com_textos_diferentes_ao_mesmo_tempo(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Um cancelamento está na rede e outro, com outro texto, chega: o segundo recebe 409 sem tocar na intenção do
+    primeiro, e o primeiro termina registrado, com a prova guardada. O segundo não fica pedido."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.espera = asyncio.Event()
+    primeiro = asyncio.create_task(documento.pedir(idempotencia="cancela-0001"))
+    await asyncio.wait_for(rede.parado.wait(), timeout=20)
+    outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
+    segundo = await documento.pedir(idempotencia="cancela-0002", dados=outra)
+    rede.espera.set()
+    registrado = await primeiro
+    assert segundo.status_code == 409, segundo.text
+    assert (registrado.status_code, registrado.json()["estado"]) == (201, "registrado"), (
+        registrado.text
+    )
+    assert registrado.json()["prova_evento"]["nProt"]
+    assert await documento.estado() == "cancelado"
+    pedidos = {
+        evento.idempotencia: evento.estado
+        for evento in await sessao_db.scalars(
+            select(EventoV2).execution_options(populate_existing=True)
+        )
+    }
+    assert pedidos.get("cancela-0002") in (None, "nao_registrado"), pedidos

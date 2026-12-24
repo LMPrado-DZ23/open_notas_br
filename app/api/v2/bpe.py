@@ -52,7 +52,6 @@ from app.api.v2.documentos import (
     EventoV2Out,
     ProvaEventoOut,
     ProvaOut,
-    apagar_intencoes_novas,
     avisar,
     buscar_registro,
     decidir_cancelamentos,
@@ -61,7 +60,6 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     fechar_cancelamento,
-    intencoes_do_evento,
     nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
@@ -835,9 +833,6 @@ def montar_router(
             evento_v2.nfe_evento_id = intencao.id
             gravou.append(True)
 
-        documento_id = documento.id
-        ja_gravadas = await intencoes_do_evento(db, documento_id, str(definicao.codigo))
-
         # O processo pode ter caído depois de o serviço gravar o desfecho e antes de o `EventoV2` ser fechado: o evento
         # ligado à intenção é o que vale, e repetir o pedido não registra outro (excesso de bagagem e alteração de
         # poltrona têm várias sequências).
@@ -866,7 +861,6 @@ def montar_router(
             await _retomar_evento(db, tenant, registro, item)
             if primeira:
                 await desfazer_pedido(db, item, anterior)
-                await apagar_intencoes_novas(db, documento_id, str(definicao.codigo), ja_gravadas)
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await db.commit()
             raise

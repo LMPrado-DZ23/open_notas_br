@@ -44,7 +44,6 @@ from app.api.v2.documentos import (
     EventoV2Out,
     ProvaEventoOut,
     ProvaOut,
-    apagar_intencoes_novas,
     avisar,
     buscar_registro,
     decidir_cancelamentos,
@@ -56,7 +55,6 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
-    intencoes_do_evento,
     nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
@@ -900,7 +898,6 @@ async def pedir_evento(
         evento_v2.nfe_evento_id = intencao.id
 
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
-    ja_gravadas = await intencoes_do_evento(db, documento.id, codigo)
     try:
         if codigo == evento.TIPO_CANCELAMENTO:
             cancelamento = await servico.cancelar(
@@ -955,7 +952,6 @@ async def pedir_evento(
             await db.refresh(objeto)
         if primeira:
             await desfazer_pedido(db, item, anterior)
-            await apagar_intencoes_novas(db, documento.id, codigo, ja_gravadas)
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise

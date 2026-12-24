@@ -27,6 +27,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.certificates.cofre import ErroCertificado
 from app.core import auditoria, recepcao_compactada, retorno_de_evento
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -878,6 +879,7 @@ async def cancelar(
         assinado = registro.xml_evento.encode("utf-8")
     else:
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
+    nova = registro is None
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant.id,
@@ -902,6 +904,7 @@ async def cancelar(
         transporte=transporte,
         url=url,
         dono=dono,
+        nova=nova,
     )
     if enviado is None:
         return Cancelamento(
@@ -978,6 +981,7 @@ async def enviar_evento(
     transporte: TransporteSOAP,
     url: str,
     dono: datetime,
+    nova: bool = False,
 ) -> tuple[evento.ResultadoEvento, str | None] | None:
     """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
     retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
@@ -1023,7 +1027,7 @@ async def enviar_evento(
 
     try:
         resultado, proc = await retorno_de_evento.transmitir(
-            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono
+            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono, nova=nova
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -1036,6 +1040,9 @@ async def enviar_evento(
             raise
         await db.commit()
         return None
+    except ErroCertificado:
+        # Nada saiu, e a linha criada nesta tentativa já saiu (`transmitir`): não há o que reler.
+        raise
     except Exception:
         # A falha da rede pode encontrar a linha já de outra tentativa, e o `rollback` de
         # `app.core.retorno_de_evento` expira a sessão inteira: relê tudo que quem chama ainda usa. Se outra
