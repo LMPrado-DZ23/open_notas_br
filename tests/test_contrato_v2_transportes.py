@@ -1402,8 +1402,12 @@ def test_o_catalogo_e_o_motor_tem_os_mesmos_eventos(modelo) -> None:
     from app.api.v2.transportes import DOCUMENTOS
 
     doc = next(d for d in DOCUMENTOS if d.modelo == modelo)
-    implementados = {e.tipo for e in CATALOGO[ModeloV2(modelo)].eventos if e.implementado}
-    assert set(doc.eventos) == implementados
+    eventos = CATALOGO[ModeloV2(modelo)].eventos
+    implementados = {e.tipo for e in eventos if e.implementado}
+    # O corpo do evento revogado fica só para reconhecer a repetição do que foi registrado antes.
+    revogados = {e.tipo for e in eventos if e.revogado is not None}
+    assert revogados == ({"gtv"} if modelo == "cteos" else set()) and not implementados & revogados
+    assert set(doc.eventos) == implementados | revogados
 
 
 async def test_consulta_de_chave_fora_do_leiaute_nao_sai() -> None:

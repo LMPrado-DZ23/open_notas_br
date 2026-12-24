@@ -75,6 +75,8 @@ from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import ibscbs_pedido
+from app.cte.evento_registro import ultimo_registrado
+from app.cte.eventos_prestacao import TIPO_GTV
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico, grupo_h
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -414,12 +416,29 @@ async def carta_correcao_cteos(
     "/cte-os/{chave}/gtv",
     response_model=EventoCTeOSOut,
     deprecated=True,
-    summary="Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
+    summary=(
+        "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do "
+        "que já foi registrado devolve o gravado"
+    ),
 )
 async def gtv_cteos(
-    chave: ChaveCTeOS, pedido: GTVIn, tenant: Tenant = Depends(tenant_atual)
+    chave: ChaveCTeOS,
+    pedido: GTVIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
 ) -> EventoCTeOSOut:
     exigir_escopo_de_transmissao(tenant)
+    gravado = await ultimo_registrado(
+        db,
+        perfil=evento_servico.PERFIL,
+        tenant_id=tenant.id,
+        chave=chave,
+        tipo=TIPO_GTV,
+        ambiente=pedido.ambiente,
+        repete=pedido.repete,
+    )
+    if gravado is not None:
+        return EventoCTeOSOut(**asdict(gravado))
     raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 
 

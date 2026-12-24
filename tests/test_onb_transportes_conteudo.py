@@ -13,12 +13,15 @@ from app.api.v1 import transportes_mdfe_nao_encerrados
 from app.api.v2.transportes import EventoTransporteV2In
 from app.contrato_v2.pedido import hash_canonico
 from app.core import resiliencia
+from app.core.schemas import raiz_schemas
+from app.cte.evento import NS_CTE, _cabecalho_evento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_sessionmaker
 from lxml import etree
 
 from notasbr.chave import montar_chave
-from tests.contrato_v2_tags_comum import CNPJ, chave, com
+from tests.contrato_v2_tags_comum import CNPJ, ano_futuro, chave, chave_impossivel, com
 from tests.contrato_v2_transportes_comum import (
     MODELOS,
     RECEPCAO_SVC,
@@ -256,7 +259,7 @@ VINCULADO = {
         ("cte", "2606", None, None),
         ("cte", "2605", None, "518"),
         ("cte", "2611", "67", "601"),
-        ("cte", "2712", None, "601"),
+        ("cte", "ano que vem", None, "601"),
         ("cte", "2613", None, "601"),
         ("nfe", "2606", None, None),
         ("nfe", "2605", None, "519"),
@@ -268,6 +271,8 @@ async def test_onb_170_173_chave_relacionada_valida_e_de_ate_seis_meses(
 ) -> None:
     """MOC MDF-e F30 e F37; NT MDF-e 2024.001, F30a e F37a. Emissão em dezembro de 2026."""
     montar, caminho, padrao = VINCULADO[documento]
+    # Ano futuro pelo relógio: ano fixo vira o corrente na virada.
+    aamm = ano_futuro() if aamm == "ano que vem" else aamm
     corpo = com(montar(), caminho, _cte(aamm, modelo or padrao))
     resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
     if rejeicao is None:
@@ -275,6 +280,19 @@ async def test_onb_170_173_chave_relacionada_valida_e_de_ate_seis_meses(
         return
     assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
     assert resposta.json()["codigo"] == "REGRA_LEIAUTE" and sefaz.envios["documento"] == 0
+
+
+@pytest.mark.parametrize("defeito", ["uf", "cnpj", "numero", "tp_emis"])
+@pytest.mark.parametrize("documento", VINCULADO)
+async def test_onb_170_173_chave_relacionada_impossivel(
+    documento, defeito, cliente, tenant_pronto, sefaz
+) -> None:
+    """MOC MDF-e, F30 e F37: "CNPJ/CPF zerado [...] Número zerado, Tipo de emissão inválido, UF inválida"."""
+    montar, caminho, modelo = VINCULADO[documento]
+    corpo = com(montar(), caminho, chave_impossivel(defeito, modelo))
+    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    rejeicao = {"cte": "601", "nfe": "604"}[documento]
+    assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
 
 
 @pytest.mark.parametrize(("documento", "rejeicao"), [("cte", "668"), ("nfe", "669")])
@@ -400,6 +418,65 @@ async def test_onb_172_recusas_sem_ir_a_rede_e_simulacao(
 # ------------------------------------------------------------------ eventos (ONB-142, 151, 160, 171)
 
 
+PROTOCOLO_GTV = "135260000000123"
+
+
+async def gtv_registrada(tenant_id: Any) -> Any:
+    """Grava o 110170 como o motor o registrava antes da revogação: evento assinado no XSD e `procEventoCTe` provado."""
+    documento = await linha(FiscalDocument)
+    raiz, det = _cabecalho_evento(
+        chave=documento.chave, tipo="110170", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
+    )
+    dados = etree.SubElement(det, f"{{{NS_CTE}}}evGTV")
+
+    def sub(pai: etree._Element, tag: str, texto: str | None = None) -> etree._Element:
+        filho = etree.SubElement(pai, f"{{{NS_CTE}}}{tag}")
+        filho.text = texto
+        return filho
+
+    sub(dados, "descEvento", "Informações da GTV")
+    inf = sub(dados, "infGTV")
+    for tag, texto in (("nDoc", "1001"), ("id", "AIDF1"), ("dEmi", "2026-11-26"), ("nDV", "7")):
+        sub(inf, tag, texto)
+    sub(inf, "qCarga", "3.0000")
+    numerario, cheque = sub(inf, "infEspecie"), sub(inf, "infEspecie")
+    sub(numerario, "tpEspecie", "1")
+    sub(numerario, "vEspecie", "1000.00")
+    sub(cheque, "tpEspecie", "2")
+    for tag, doc, numero, uf, nome in (
+        ("rem", "CNPJ", "11222333000181", "GO", "BANCO REMETENTE"),
+        ("dest", "CPF", "11144477735", "DF", "LOJA DESTINO"),
+    ):
+        parte = sub(inf, tag)
+        for campo, texto in ((doc, numero), ("UF", uf), ("xNome", nome)):
+            sub(parte, campo, texto)
+    detalhe = etree.XMLSchema(etree.parse(str(raiz_schemas() / "cte-4.00" / "evGTV_v4.00.xsd")))
+    detalhe.assertValid(etree.fromstring(etree.tostring(dados)))
+    evento = etree.tostring(raiz).decode()
+    retorno = (
+        f'<retEventoCTe xmlns="{NS_CTE}" versao="4.00"><infEvento><tpAmb>2</tpAmb><verAplic>T</verAplic>'
+        f"<cOrgao>{documento.chave[:2]}</cOrgao><cStat>135</cStat><xMotivo>Evento registrado</xMotivo>"
+        f"<chCTe>{documento.chave}</chCTe><tpEvento>110170</tpEvento><nSeqEvento>1</nSeqEvento>"
+        f"<dhRegEvento>2023-05-10T10:00:00-03:00</dhRegEvento><nProt>{PROTOCOLO_GTV}</nProt>"
+        "</infEvento></retEventoCTe>"
+    )
+    async with obter_sessionmaker()() as sessao:
+        gravado = NfeEvento(
+            tenant_id=tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento="110170",
+            sequencia=1,
+            cstat="135",
+            motivo="Evento registrado",
+            protocolo_evento=PROTOCOLO_GTV,
+            xml_evento=evento,
+            proc_evento=f'<procEventoCTe xmlns="{NS_CTE}" versao="4.00">{evento}{retorno}</procEventoCTe>',
+        )
+        sessao.add(gravado)
+        await sessao.commit()
+        return gravado.id
+
+
 async def test_onb_151_evento_da_gtv_e_recusado_como_revogado_e_o_ja_registrado_responde(
     cliente, tenant_pronto, sefaz
 ) -> None:
@@ -413,6 +490,7 @@ async def test_onb_151_evento_da_gtv_e_recusado_como_revogado_e_o_ja_registrado_
 
     registro = await linha(DocumentoV2)
     corpo = EventoTransporteV2In(tipo="gtv", idempotencia="evento-0001", dados=GTV)
+    evento_id = await gtv_registrada(registro.tenant_id)
     async with obter_sessionmaker()() as sessao:
         sessao.add(
             EventoV2(
@@ -422,14 +500,72 @@ async def test_onb_151_evento_da_gtv_e_recusado_como_revogado_e_o_ja_registrado_
                 idempotencia="evento-0001",
                 hash_pedido=hash_canonico(corpo.model_dump(mode="json")),
                 estado="registrado",
+                nfe_evento_id=evento_id,
             )
         )
         await sessao.commit()
     repetido = await pedir(cliente, tenant_pronto, "cteos", doc["referencia"], "gtv", GTV)
     assert repetido.status_code == 200 and repetido.json()["estado"] == "registrado"
+    prova = repetido.json()["prova_evento"]
+    assert (prova["tpEvento"], prova["nProt"]) == ("110170", PROTOCOLO_GTV)
+    assert sefaz.envios["evento"] == 0
     capacidades = await cliente.get("/v2/capacidades", headers=tenant_pronto["cabecalho"])
     cteos = next(m for m in capacidades.json()["modelos"] if m["modelo"] == "cteos")
     assert {e["tipo"]: e["implementado"] for e in cteos["eventos"]}["gtv"] is False
+
+
+async def test_onb_151_a_v1_devolve_a_gtv_registrada_e_so_ela(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """A repetição do 110170 na v1 responde o gravado, como no `/v2`; qualquer outro pedido é `EVENTO_REVOGADO`."""
+    doc = await _emitido(cliente, tenant_pronto, "cteos", valores())
+    rota = f"/v1/transportes/cte-os/{doc['chave']}/gtv"
+
+    async def pedir_v1(corpo: dict[str, Any], tenant: dict[str, Any] = tenant_pronto):
+        return await cliente.post(rota, json=corpo, headers=tenant["cabecalho"])
+
+    async def revogado(corpo: dict[str, Any], tenant: dict[str, Any] = tenant_pronto) -> None:
+        resposta = await pedir_v1(corpo, tenant)
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "EVENTO_REVOGADO"
+
+    await revogado(GTV)
+    tenant_id = (await linha(DocumentoV2)).tenant_id
+    evento_id = await gtv_registrada(tenant_id)
+    for corpo in (GTV, {**GTV, "ambiente": "homologacao"}):
+        repetido = await pedir_v1(corpo)
+        assert repetido.status_code == 200, repetido.text
+        assert repetido.json() == {
+            "chave": doc["chave"],
+            "tipo_evento": "110170",
+            "sequencia": 1,
+            "cstat": "135",
+            "motivo": "Evento registrado",
+            "protocolo": PROTOCOLO_GTV,
+            "aceito": True,
+            "duplicado": True,
+            "comprovado": True,
+        }
+    guia = GTV["guias"][0]
+    await revogado({**GTV, "ambiente": "producao"})
+    await revogado({"guias": [guia, guia]})
+    for troca in (
+        {"numero": "1002"},
+        {"serie": "1"},
+        {"quantidade": "3.00001"},
+        {"especies": [{"tipo": "1", "valor": "1000.01"}, {"tipo": "2"}]},
+        {"destinatario": {**guia["destinatario"], "uf": "GO"}},
+    ):
+        await revogado({"guias": [{**guia, **troca}]})
+    outro = await tenant_com_escopo(cliente)
+    await revogado(GTV, outro)
+    # Tentativa sem desfecho não é registro.
+    async with obter_sessionmaker()() as sessao:
+        evento = await sessao.get(NfeEvento, evento_id)
+        evento.cstat = None
+        await sessao.commit()
+    await revogado(GTV)
+    assert sefaz.envios["evento"] == 0
 
 
 async def test_onb_142_registro_do_multimodal_no_cte_multimodal(
