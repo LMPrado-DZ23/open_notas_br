@@ -557,6 +557,12 @@
 | `nfce` | NfceV2In ou null | não |
 | `servico` | object ou null | não |
 
+### `PagamentoConfirmadoIn` — `POST /v2/vendas/{referencia}/pagamento-confirmado`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `data_competencia` | string ou null | não |
+
 ### `PedidoV2NumeradoIn` — `POST /v2/{modelo}/documentos`
 
 | Campo | Tipo | Obrigatório |

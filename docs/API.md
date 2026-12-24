@@ -5660,9 +5660,11 @@ Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
 |---|---|---|---|---|
 | `referencia` | path | sim | string |  |
 
+Corpo: `application/json`: PagamentoConfirmadoIn
+
 - `200`: Successful Response
 - `404`: VENDA_NAO_ENCONTRADA
-- `422`: A regra decidiu um modelo cujo corpo não veio na venda
+- `422`: A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou
 
 ### `GET /v2/vendas/{referencia}`
 

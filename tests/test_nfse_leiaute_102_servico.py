@@ -83,6 +83,7 @@ def _fatura(tenant: Tenant, chave: str) -> Invoice:
         valor_servico="85.00",
         descricao_servico="Corte de cabelo",
         competencia="2026-12",
+        payload={"data_competencia": "2026-12-15"},
     )
 
 

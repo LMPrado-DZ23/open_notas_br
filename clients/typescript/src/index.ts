@@ -3597,9 +3597,10 @@ export class ClienteNotas {
   }
 
   /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — gatilho de emissão; repetir não emite de novo. */
-  confirmarPagamento(referencia: string): Promise<Venda> {
+  confirmarPagamento(referencia: string, dados?: { data_competencia?: string }): Promise<Venda> {
     return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, {
       method: "POST",
+      ...(dados ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) } : {}),
     });
   }
 
