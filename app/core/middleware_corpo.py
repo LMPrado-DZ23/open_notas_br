@@ -7,6 +7,7 @@ depender de o servidor conferir o cabeçalho.
 from __future__ import annotations
 
 import re
+from collections import deque
 from typing import Any
 
 from starlette.datastructures import Headers
@@ -79,7 +80,7 @@ class LimiteDoCorpo:
         except ValueError as exc:
             await _recusar(validacao(str(exc), status=400), scope, receive, send)
             return
-        lidas: list[Message] = []
+        lidas: deque[Message] = deque()
         total = declarado or 0
         if total <= limite:
             total = 0
@@ -99,7 +100,7 @@ class LimiteDoCorpo:
             return
 
         async def repetir() -> Message:
-            return lidas.pop(0) if lidas else await receive()
+            return lidas.popleft() if lidas else await receive()
 
         await self.app(scope, repetir, send)
 
