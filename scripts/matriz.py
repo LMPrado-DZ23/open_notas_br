@@ -172,6 +172,7 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Integra Contador",
     "Operação e escala (V7 E15)",
     "Simples completo (Emenda 03, A0)",
+    "Adiamento da CBS, do IBS e do IS (01 e 02/2027)",
 )
 
 #: Domínio da Emenda 02 §2. As capacidades ficam fora de `CAPACIDADES_UNIVERSAIS`, que é indexada por posição.
@@ -4043,13 +4044,13 @@ _NAO_APLICAVEL_REFORMA_MEI = {
     "CBS": (
         _EVIDENCIA_IBS_CBS,
         "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
-        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "V, d, na redação do art. 517 da LC 214/2025 (de 03/2027 em diante: valor fixo mensal do Anexo VII; antes não há incidência)",
         "a rota devolve a linha CBS com situacao=nao_aplicavel e o dispositivo",
     ),
     "IBS": (
         _EVIDENCIA_IBS_CBS,
         "LC 214/2025, art. 348, III, c (2026: alíquotas não se aplicam ao optante) e LC 123/2006, art. 18-A, §3º, "
-        "V, d, na redação do art. 517 da LC 214/2025 (2027 em diante: valor fixo mensal do Anexo VII)",
+        "V, d, na redação do art. 517 da LC 214/2025 (de 03/2027 em diante: valor fixo mensal do Anexo VII; antes não há incidência)",
         "a rota devolve a linha IBS com situacao=nao_aplicavel e o dispositivo",
     ),
 }
@@ -4057,13 +4058,14 @@ _IBS_CBS_REGULAR = (
     "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
     "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
     "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
-    "(art. 344) e CBS só com a alíquota informada (art. 347), senão pendente; 2029 em diante pendente (art. 18, "
+    "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto RFB/CGIBS de "
+    "23/12/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "
     "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
 )
 _EVIDENCIA_SIMPLES_LC214 = "tests/test_simples_lc214.py"
 #: Simples x CBS/IBS de 2027 em diante: parcela no DAS pela prévia; por item, pendente (pesquisa na nota).
 _SIMPLES_REFORMA = (
-    "POST /v1/tributario/simples/previa de 2027-01 em diante: parcela da {t} no DAS pela partilha dos Anexos I a "
+    "POST /v1/tributario/simples/previa de 2027-03 em diante (01 e 02/2027 seguem com PIS e Cofins): parcela da {t} no DAS pela partilha dos Anexos I a "
     "V da Resolução CGSN 196/2026 (redação de 2027 dos anexos da LC 123), uma tabela por vigência (2027-2028, 2029 a "
     "2032 e 2033 em diante), extraída dos PDF por scripts/extrair_simples_cgsn196.py e comparada célula a célula com a "
     "LC 214/2025 (tests/test_simples_cgsn196.py); 2026 não aplicável (art. 348, III, c) e regime regular do art. 41, §3º, por "
@@ -4072,7 +4074,8 @@ _SIMPLES_REFORMA = (
     "algoritmo do CGIBS e da RFB não publicado; por item a rota devolve pendente com essa fonte faltante"
 )
 _IS_PENDENTE = (
-    "a rota devolve IS pendente com fonte_faltante. Pesquisa de 2026-12-14: a LC 214/2025 (arts. 419, 421 e 422) "
+    "fato gerador anterior a 01/03/2027: não aplicável (comunicado conjunto RFB/CGIBS de 23/12/2026, item 1). Dele em "
+    "diante a rota devolve IS pendente com fonte_faltante. Pesquisa de 2026-12-14: a LC 214/2025 (arts. 419, 421 e 422) "
     "remete as alíquotas à lei ordinária, que não existe; a Medida Provisória 1.399/2026 (Planalto, versionada com "
     "sha256) fixa as de 2027 por fator sobre a TIPI, com efeitos a partir de 2/2/2027, mas majora imposto do art. "
     "153, VIII, e só produz efeitos em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º): em "
@@ -5547,9 +5550,10 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
 )
 
 _SIMPLES_COMPLETO = "Simples completo (Emenda 03, A0)"
-_ATE_2026 = "até 12/2026"
-_DE_2027 = "de 01/2027 em diante"
-_ATE_2032 = "de 01/2027 a 12/2032"
+#: Fronteira adiada de 01/01/2027 para 01/03/2027 (app/tributario/incidencia.py).
+_ATE_2026 = "até 02/2027"
+_DE_2027 = "de 03/2027 em diante"
+_ATE_2032 = "de 03/2027 a 12/2032"
 _DE_2033 = "de 01/2033 em diante"
 #: Atividade com IPI e ISS simultâneos: extinta em 01/01/2033, e o motor recusa a partir daí.
 _SO_ATE_2032 = frozenset({"IPI e ISS simultâneos", "IPI e ISS com ISS acima do teto"})
@@ -5566,13 +5570,13 @@ _SEM_REDISTRIBUICAO = (
     "dizem como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; recusa com essa fonte faltante"
 )
 
-#: Regra x vigência: (fonte até 2026, fonte de 2027 em diante, nota). Fonte `None`: falta regra oficial, com a
+#: Regra x vigência: (fonte até 02/2027, fonte de 03/2027 em diante, nota). Fonte `None`: falta regra oficial, com a
 #: pesquisa no lugar dela; `NA:` é não aplicável, com o ato. `tests/test_simples_apuracao_rota.py` prova cada célula pela rota.
 _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "anexo por atividade e soma da segregação": (
         _R140 + "art. 25, §1º",
         _R190 + "art. 25, §1º, I a II",
-        "a soma das parcelas fecha com a receita do mês por mercado, ou recusa; de 2027 em diante a indústria vai ao "
+        "a soma das parcelas fecha com a receita do mês por mercado, ou recusa; de 03/2027 em diante a indústria vai ao "
         "Anexo I, salvo IPI mantido",
     ),
     "Fator R": (
@@ -5583,7 +5587,7 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "Fator R no início de atividade": (
         _R140 + "art. 26, §6º",
         _R190 + "art. 26, §6º",
-        "até 2026, folha e receita do próprio mês; de 2027 em diante, 0,28 nos dois primeiros meses",
+        "até 02/2027, folha e receita do próprio mês; de 03/2027 em diante, 0,28 nos dois primeiros meses",
     ),
     "receita acumulada e início de atividade": (
         _R140 + "arts. 21 a 23",
@@ -5598,7 +5602,7 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "substituição tributária, antecipação e monofásica": (
         _R140 + "art. 25, §§6º a 8º",
         _R190 + "art. 25, §§6º a 8º",
-        "sai só o tributo já recolhido; de 2027 em diante alcança IBS e CBS",
+        "sai só o tributo já recolhido; de 03/2027 em diante alcança IBS e CBS",
     ),
     "ISS retido, de outro município e em valor fixo": (
         _R140 + "art. 25, §9º, e art. 33",
@@ -5622,7 +5626,7 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     ),
     "IPI e ISS com ISS acima do teto": (None, None, _SEM_REDISTRIBUICAO),
     "atividades só com IBS e CBS": (
-        "NA:" + _LC227 + "arts. 169 e 182, I, b (efeitos em 01/01/2027)",
+        "NA:" + _LC227 + "arts. 169 e 182, I, b (efeitos em 01/01/2027, adiados para 01/03/2027)",
         _LC227 + "art. 169; Resolução CGSN 190/2026, art. 25, §1º, I-A e X",
         "bem material sem ICMS no Anexo I e serviço ou bem imaterial sem ISS no Anexo III",
     ),
@@ -5634,7 +5638,7 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "RBT12 na 6ª faixa sem sublimite excedido": (
         _R140 + "art. 21, III, b, e art. 22, §5º",
         _R190 + "art. 21, IV, e art. 22, §5º",
-        "ICMS, ISS e, de 2027 em diante, IBS pela fórmula da 5ª faixa; acima do teto, a última faixa com a receita real",
+        "ICMS, ISS e, de 03/2027 em diante, IBS pela fórmula da 5ª faixa; acima do teto, a última faixa com a receita real",
     ),
     "limite anual e exclusão": (
         _R140 + "arts. 2º, 3º e 24",
@@ -5659,7 +5663,8 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "regime de caixa": (
         _R140 + "arts. 16, 19 e 144-C",
         "NA:" + _R190 + "art. 16 (receita auferida) e revogação dos arts. 19 e 20",
-        "a receita recebida só vale para a base do mês; 12/2026 integra o que falta receber",
+        "a receita recebida só vale para a base do mês; 12/2026 integra o que falta receber e é o último mês do regime: em 01 e "
+        "02/2027 o pedido é recusado, porque o art. 144-C não foi ajustado ao adiamento da incidência",
     ),
 }
 
@@ -5745,6 +5750,56 @@ _CELULAS_SIMPLES_COMPLETO = (
         ),
         escopo=Escopo(regime="Simples Nacional", vigencia="de 01/2029 em diante"),
     ),
+)
+
+
+_ADIAMENTO = "Adiamento da CBS, do IBS e do IS (01 e 02/2027)"
+_DEPENDE_DO_AJUSTE = (
+    "depende do ajuste dos atos normativos e técnicos anunciado no item 5 do comunicado conjunto RFB/CGIBS de 23/12/2026, "
+    "ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, "
+    "versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md"
+)
+#: Regras que seguem o ato publicado, com a data antiga: prontas, mas sem confirmação para 01 e 02/2027.
+_REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
+    "vTotDFe com IBS e CBS por fora": (
+        "BP-e, BP-e TA, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS "
+        "e CBS ao total desde 01/01/2027, como as NT publicadas mandam",
+        "NT 2026.004 v1.02, §4 (rejeição 365), e NT CT-e 2025.001 v1.14b, §7",
+    ),
+    "alíquota da CBS de 2027 conferida antes do envio": (
+        "o motor calcula o destaque com 10,4%, mas não recusa outro número no documento: a NT não traz o valor que o "
+        "autorizador confere",
+        "NT 2025.002 v1.61, UB56-20, e NT 2026.004 v1.02, §3",
+    ),
+    "regras da NF-e com data de 2027": (
+        "etapas 2 e 3 (22/03 e 26/04/2027 em produção), data mínima da perda em 01/01/2027 (UB118a-30) e cClassTrib com "
+        "vigência desde 01/01/2027 seguem como publicados",
+        "NT 2025.002 v1.61 e tabela de cClassTrib da calculadora 1.7.3",
+    ),
+    "eventos da reforma com data de habilitação em 2027": (
+        "211122 e 211134 liberados em 11/01 (teste) e 18/01/2027 (produção), e a devolução de venda 'anterior a "
+        "janeiro/2027', como a NT publicada diz",
+        "NT 2026.011 v1.00, cronograma e seção 2.13",
+    ),
+    "fim do regime de caixa e data das resoluções do Simples": (
+        "o DAS de 01 e 02/2027 sai pelas regras de 2026, com aviso na resposta; o regime de caixa continua encerrado em "
+        "12/2026",
+        "Resolução CGSN 190/2026, art. 9º; Resolução CGSN 196/2026, art. 8º; Resolução CGSN 140/2018, art. 144-C",
+    ),
+}
+_CELULAS_ADIAMENTO = tuple(
+    _c(
+        _ADIAMENTO,
+        capacidade,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_adiamento_incidencia.py",
+        nota=f"{nota}: {_DEPENDE_DO_AJUSTE}",
+        fonte=fonte,
+        escopo=Escopo(vigencia="01/2027 e 02/2027"),
+    )
+    for capacidade, (nota, fonte) in _REGRAS_SEM_AJUSTE.items()
 )
 
 
@@ -6019,6 +6074,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_INTEGRA_CONTADOR,
     *_CELULAS_OPERACAO,
     *_CELULAS_SIMPLES_COMPLETO,
+    *_CELULAS_ADIAMENTO,
 )
 
 

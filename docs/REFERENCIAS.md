@@ -473,7 +473,8 @@ pontos percentuais.
 |---|---|---|---|---|
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% | 0,10% |
 
-Em 2026 o IBS é integralmente estadual. **Correção de 2026-12-11:** o produto tinha
+Em 2026 o IBS é integralmente estadual. **Desde 2026-12-24** a tabela tem também 2027 (CBS 10,4%; IBS 0,05% estadual e
+0,05% municipal), pelo comunicado conjunto RFB/CGIBS de 23/12/2026; o ano sem referência passou a ser 2028. **Correção de 2026-12-11:** o produto tinha
 também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A migração
 `V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
 posteriores a 2026-12-31 — inclusive essas. A calculadora oficial não tem mais
@@ -1480,7 +1481,7 @@ a LC 214/2025.
 | Tributo | Competência | Alíquota | Fundamento |
 |---|---|---|---|
 | CBS | **2026** | **0,9%** | art. 346 |
-| CBS | 2027-2028 | **não fixada** | art. 347: referência do art. 293, §4º, II, reduzida em 0,1 p.p. |
+| CBS | 2027-2028 | **não fixada na lei** | art. 347: referência reduzida em 0,1 p.p.; 2027: 10,4% no comunicado conjunto RFB/CGIBS de 23/12/2026 |
 | CBS | 2029+ | **não fixada** | arts. 353 a 359 (2027-2033) e 366/369 (2034-2035) |
 | IBS | 2026 | **não fixada** | 2026 é ano de teste da CBS; a lei não fixa IBS |
 | IBS | **2027-2028** | **0,10%** (0,05% estadual + 0,05% municipal) | art. 294, III, "a" e art. 344 |
