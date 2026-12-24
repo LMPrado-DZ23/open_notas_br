@@ -15,6 +15,7 @@ from app.core.crypto import Cofre, aad_do_tenant
 from app.db.models.consumidor import Consumidor
 from app.db.models.contrato_v2 import CredencialNfce
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
+from app.db.models.credencial_transportador import CredencialTransportador
 from app.db.models.frete import FreteCredencial
 from app.db.models.integra_contador import CredencialIntegraContador, ProcuradorIntegraContador
 from app.db.models.responsavel_tecnico import CsrtTenant
@@ -23,6 +24,7 @@ from app.integra_contador import servico as integra_contador
 from app.nfe import csc
 from app.nfe import responsavel_tecnico_servico as responsavel_tecnico
 from app.nfse import credenciais as credenciais_municipais
+from app.transportes import registro as transportador
 from app.webhooks import segredo as webhook
 
 
@@ -63,6 +65,11 @@ INVENTARIO: tuple[Selado, ...] = (
         lambda f: aad_do_tenant(f.tenant_id),
     ),
     Selado(CredencialNfce, ("csc_selado",), lambda c: csc.aad(c.tenant_id, c.uf, c.ambiente)),
+    Selado(
+        CredencialTransportador,
+        ("numero_selado",),
+        lambda c: transportador.aad(c.tenant_id, c.cnpj, c.tipo),
+    ),
     Selado(
         CsrtTenant,
         ("csrt_selado",),

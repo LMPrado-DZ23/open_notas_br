@@ -48,7 +48,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
-    com_responsavel_tecnico,
+    com_dados_do_tenant,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -219,7 +219,7 @@ async def gerar_cteos_assinado(
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_assinado(dados, certificado)

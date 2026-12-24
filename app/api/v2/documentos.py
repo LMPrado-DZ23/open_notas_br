@@ -106,6 +106,7 @@ from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemov
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
+from app.transportes import registro as registro_do_transportador
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -574,9 +575,14 @@ def _leiaute(cfg: Modelo) -> dict[str, str] | None:
 
 
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
-async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
+async def capacidades(
+    tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    com_rntrc = await registro_do_transportador.cnpjs_com_rntrc(db, tenant.id)
     return {
         "contrato": 2,
+        # ONB-T29: só sim, por CNPJ do estabelecimento; o número nunca sai do cofre.
+        "transportador": {"rntrcConfigurado": dict.fromkeys(com_rntrc, True)},
         "modelos": [
             {
                 "modelo": str(cfg.slug),

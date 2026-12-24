@@ -310,6 +310,7 @@ ROTAS_DE_CORPO = [
     ("POST", "/v1/credenciais-municipais"),
     ("PUT", "/v1/me/responsavel-tecnico/csrt"),
     ("PUT", "/v2/nfce/credenciais/csc"),
+    ("PUT", "/v2/transportador/credenciais"),
     ("POST", "/v1/emissoes"),
 ]
 FORA_DO_UTF8 = b"\xff\xfe\x00CPF11144477735"

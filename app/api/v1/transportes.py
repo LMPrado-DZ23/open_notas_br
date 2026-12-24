@@ -44,6 +44,7 @@ from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao, responsavel_tecnico_servico
+from app.transportes import registro
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
@@ -91,14 +92,18 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
-async def com_responsavel_tecnico[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
+async def com_dados_do_tenant[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
     dados: D, *, sessao: AsyncSession, tenant: Tenant
 ) -> D:
-    """`infRespTec` do tenant no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
+    """O que o documento leva e é do tenant: o registro do transportador, quando o pedido não o traz (ONB-073), e o
+    `infRespTec`.
+
+    `infRespTec` no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
 
     Tenant sem os dados (D23) segue sem o grupo. O cofre não é aberto: o XSD desses documentos não define o
     cálculo do `hashCSRT` (`app.nfe.responsavel_tecnico`).
     """
+    dados = await registro.completar(sessao, tenant.id, dados)
     responsavel = await responsavel_tecnico_servico.sem_csrt(sessao, tenant.id)
     return replace(dados, responsavel_tecnico=responsavel)
 
@@ -212,7 +217,7 @@ async def gerar_cte_assinado(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_cte(dados, certificado)
@@ -288,7 +293,7 @@ async def gerar_mdfe_assinado(
     # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_mdfe(dados, certificado)

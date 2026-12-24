@@ -30,8 +30,9 @@ CHAVE = "35261211222333000181570010000000011000000019"
 
 @dataclass(frozen=True)
 class DadosMinimos:
-    """O que o fluxo lê do documento: o grupo do responsável técnico, preenchido antes de assinar."""
+    """O que o fluxo lê do documento: o RNTRC (informado: não vai ao cofre) e o grupo do responsável técnico."""
 
+    rntrc: str = "12345678"
     responsavel_tecnico: object | None = None
 
 

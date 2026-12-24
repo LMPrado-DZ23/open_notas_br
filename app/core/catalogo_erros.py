@@ -35,6 +35,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
     #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
     CSC_AUSENTE = "CSC_AUSENTE"
+    #: CT-e, CT-e Simplificado ou MDF-e que exige o RNTRC do emitente, sem ele no pedido nem no cofre (ONB-073/080).
+    RNTRC_AUSENTE = "RNTRC_AUSENTE"
+    #: CT-e OS cujo modal exige o TAF ou o registro estadual, sem ele no pedido nem no cofre (ONB-073).
+    TAF_AUSENTE = "TAF_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: O A1 não sobe até uma raiz ICP-Brasil confiável, um elo está fora da validade, o uso da chave não serve, o
@@ -259,6 +263,28 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o QR Code v2 da NFC-e exige o CSC da UF e do ambiente, e o cofre não tem nenhum",
         proxima_acao=(
             "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
+        ),
+    ),
+    CodigoErro.RNTRC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="RNTRC do transportador ausente",
+        mensagem="o documento exige o RNTRC do emitente, que não está no pedido nem no cofre",
+        proxima_acao=(
+            "grave o RNTRC do CNPJ emitente em PUT /v2/transportador/credenciais (tipo rntrc), ou envie-o no pedido"
+        ),
+    ),
+    CodigoErro.TAF_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="TAF ou registro estadual ausente",
+        mensagem=(
+            "o CT-e OS exige o TAF (prestação interestadual) ou o registro estadual (prestação interna) do emitente, "
+            "que não está no pedido nem no cofre"
+        ),
+        proxima_acao=(
+            "grave o número do CNPJ emitente em PUT /v2/transportador/credenciais (tipo taf ou registro_estadual), "
+            "ou envie-o no pedido"
         ),
     ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
