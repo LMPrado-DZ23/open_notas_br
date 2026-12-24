@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -141,8 +141,9 @@ jobs:
           python-version: "3.12"
       - name: Construir sdist e wheel
         run: |
-          python -m pip install --upgrade build
-          python -m build
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --only-group construcao
+          python -m build --no-isolation
           ls -l dist/
       - name: Publicar (OIDC, sem segredo)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

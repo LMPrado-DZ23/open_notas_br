@@ -6077,12 +6077,14 @@ class Rotas:
         self,
         referencia: str | int,
         *,
+        corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`POST /v2/vendas/{referencia}/pagamento-confirmado` — Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)"""
         return self._chamar(
             "POST",
             f"/v2/vendas/{_p(referencia)}/pagamento-confirmado",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 
