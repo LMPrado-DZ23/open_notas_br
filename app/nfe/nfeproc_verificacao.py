@@ -16,17 +16,14 @@ from typing import Literal
 
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
+from signxml.exceptions import InvalidCertificate
 
 from app.core.erro_seguro import falha_do_xsd
 from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
+from notasbr.xmldsig import NS_DSIG, algoritmo_fora_do_leiaute, instante_do_documento
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
-NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
-_C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"
-_ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
-_RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
-_SHA1 = "http://www.w3.org/2000/09/xmldsig#sha1"
 
 
 class NfeProcInvalido(ValueError):
@@ -75,31 +72,9 @@ def _filho_unico(raiz: etree._Element, caminho: str, nome: str) -> etree._Elemen
 
 
 def _algoritmos(signature: etree._Element) -> None:
-    canonical = _filho_unico(
-        signature,
-        f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}CanonicalizationMethod",
-        "CanonicalizationMethod",
-    )
-    method = _filho_unico(
-        signature, f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}SignatureMethod", "SignatureMethod"
-    )
-    digest = _filho_unico(
-        signature,
-        f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestMethod",
-        "DigestMethod",
-    )
-    transforms = signature.findall(
-        f"{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}Transforms/{{{NS_DSIG}}}Transform"
-    )
-    permitidos = {_ENVELOPED, _C14N}
-    if canonical.get("Algorithm") != _C14N:
-        raise _erro("algoritmo", "CanonicalizationMethod não é C14N inclusiva 1.0")
-    if method.get("Algorithm") != _RSA_SHA1:
-        raise _erro("algoritmo", "SignatureMethod não é RSA-SHA1 exigido pela NF-e")
-    if digest.get("Algorithm") != _SHA1:
-        raise _erro("algoritmo", "DigestMethod não é SHA-1 exigido pela NF-e")
-    if {item.get("Algorithm") for item in transforms} != permitidos or len(transforms) != 2:
-        raise _erro("algoritmo", "Transforms não são enveloped-signature + C14N inclusiva")
+    divergencia = algoritmo_fora_do_leiaute(signature)
+    if divergencia is not None:
+        raise _erro("algoritmo", divergencia)
 
 
 def _certificado_embutido(signature: etree._Element) -> str:
@@ -195,8 +170,14 @@ def verificar_nfeproc(
             expect_config=SignatureConfiguration(
                 signature_methods=frozenset({SignatureMethod.RSA_SHA1}),
                 digest_algorithms=frozenset({DigestAlgorithm.SHA1}),
+                # A `Signature` conferida acima, filha direta de `NFe`; nenhuma outra.
+                location="./",
+                # Obrigatório no XSD do protocolo.
+                verification_time=instante_do_documento(inf_prot.findtext(f"{{{NS_NFE}}}dhRecbto")),
             ),
         )
+    except InvalidCertificate as exc:
+        raise _erro("certificado", "certificado fora da validade na data do documento") from exc
     except Exception as exc:
         raise _erro("assinatura", f"XMLDSig NF-e inválida: {type(exc).__name__}") from exc
 

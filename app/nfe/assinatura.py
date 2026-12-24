@@ -9,10 +9,7 @@ acompanha o `nfe_v4.00.xsd`) declara os atributos como `fixed`:
 e o `Transform` só aceita `enveloped-signature` e a C14N inclusiva. Ou seja: SHA-256,
 que é o padrão seguro e o que a NFS-e usa, **não valida** no schema da NF-e.
 
-O `signxml` recusa SHA-1 de propósito (`check_deprecated_methods`), e a recusa está
-certa como padrão. Aqui ela é desligada por uma razão específica e documentada: um
-documento fiscal cujo schema fixa o algoritmo. A subclasse existe para que o desvio
-fique isolado neste módulo, visível, e não espalhado pelo assinador do projeto.
+A montagem fica em `app.core.xmldsig_sha1`, comum ao ABRASF 2.04 e sem depender da política de SHA-1 do `signxml`.
 
 Limite declarado: SHA-1 é criptograficamente quebrado para colisão. Para assinatura
 digital com chave privada o risco prático é menor, mas não é zero — quem mantém o
@@ -24,28 +21,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from lxml import etree
-from signxml import (
-    CanonicalizationMethod,
-    DigestAlgorithm,
-    SignatureMethod,
-    XMLSigner,
-)
 
 from app.certificates.cofre import CertificadoA1
-from app.nfse.constants import NS_DSIG
+from app.core.xmldsig_sha1 import assinar_rsa_sha1
 from app.nfse.signer import ErroAssinatura
 
 if TYPE_CHECKING:
     from app.nfe.base import NotaFiscal
-
-
-class _AssinadorNFe(XMLSigner):
-    """`XMLSigner` que aceita SHA-1 porque o schema da NF-e o exige."""
-
-    def check_deprecated_methods(self) -> None:
-        # Sem `super()`: a guarda existe para proteger quem escolhe algoritmo por
-        # conveniência. Aqui o algoritmo é imposto pelo XSD oficial da NF-e.
-        return None
 
 
 def _primeiro_com_id(raiz: etree._Element) -> etree._Element | None:
@@ -68,25 +50,12 @@ def assinar_nfe(xml: bytes, certificado: CertificadoA1) -> bytes:
 
     chave_pem, cadeia = certificado.material_para_assinatura()
 
-    assinador = _AssinadorNFe(
-        signature_algorithm=SignatureMethod.RSA_SHA1,
-        digest_algorithm=DigestAlgorithm.SHA1,
-        c14n_algorithm=CanonicalizationMethod.CANONICAL_XML_1_0,
-    )
-    # Mesma limitação de tipagem da NFS-e: namespace default usa a chave None.
-    assinador.namespaces = {None: NS_DSIG}  # type: ignore[dict-item]
-
     try:
-        assinado = assinador.sign(
-            raiz,
-            key=chave_pem,
-            # Como na NFS-e: só o certificado folha. Cadeia inteira no KeyInfo faz
-            # a SEFAZ recusar a assinatura.
-            cert=cadeia[:1],
-            reference_uri=f"#{alvo.get('Id')}",
-            always_add_key_value=False,
+        # Só o certificado folha: cadeia inteira no KeyInfo faz a SEFAZ recusar a assinatura.
+        assinado = assinar_rsa_sha1(
+            raiz, id_referencia=alvo.get("Id"), chave_pem=chave_pem, certificado_pem=cadeia[0]
         )
-    except Exception as exc:  # a biblioteca levanta tipos próprios
+    except Exception as exc:  # `cryptography` e `lxml` levantam tipos próprios
         raise ErroAssinatura(f"falha ao assinar a NF-e ({type(exc).__name__})") from exc
 
     corpo = etree.tostring(etree.fromstring(etree.tostring(assinado)))
