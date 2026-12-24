@@ -411,6 +411,7 @@ export type CodigoErro =
   | "EMITENTE_CPF_NAO_CADASTRADO"
   | "EMITENTE_CPF_NAO_SUPORTADO"
   | "SERIE_DO_PRODUTOR_EM_USO"
+  | "EVENTO_REVOGADO"
   | "EVENTO_FORA_DO_PRAZO"
   | "EVENTO_INEXISTENTE_NO_MODELO"
   | "EVENTO_NAO_ENCONTRADO"
@@ -5239,7 +5240,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar`, opcoes);
   }
 
-  /** `POST /v1/transportes/cte-os/{chave}/gtv` — Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170) */
+  /** `POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO */
   postV1TransportesCteOsPorChaveGtv(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv`, opcoes);
   }

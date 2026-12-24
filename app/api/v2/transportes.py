@@ -955,6 +955,8 @@ def evento_implementado(modelo: ModeloV2, tipo: str) -> None:
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"o modelo {modelo} não tem o evento {tipo!r}",
         )
+    if definicao.revogado is not None:
+        raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=definicao.revogado)
     if not definicao.implementado:
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -1004,7 +1006,11 @@ async def _pedir_evento(
     transporte_real: TransporteSOAP,
 ) -> EventoTransporteV2Out:
     exigir_escopo_de_transmissao(tenant)
-    evento_implementado(doc.modelo, pedido.tipo)
+    definicao = MODELOS[doc.modelo].evento(pedido.tipo)
+    # O evento revogado só é recusado depois da repetição: o pedido registrado antes continua respondendo.
+    revogado = definicao is not None and definicao.revogado is not None
+    if not revogado:
+        evento_implementado(doc.modelo, pedido.tipo)
     dados = conferir_dados(doc.eventos[pedido.tipo], pedido.tipo, pedido.dados)
     registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     tenant_id, registro_id = tenant.id, registro.id
@@ -1017,6 +1023,8 @@ async def _pedir_evento(
             response.status_code = HTTP_200
             return await _saida_evento(db, doc, existente, ja_existia=True)
         # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
+    if revogado:
+        evento_implementado(doc.modelo, pedido.tipo)
     documento = await _documento(db, registro)
     estado = await _estado(db, registro, documento)
     if estado != "autorizado" or documento is None:

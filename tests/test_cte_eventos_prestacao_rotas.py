@@ -253,18 +253,6 @@ async def enviar_gtv(cliente, cab, **extra):
 async def alvo(request, cliente, tenant_pronto, transporte_falso, endpoints, sessao_db):
     """O evento sob teste e o caminho para enviá-lo: `(tipo, enviar(), chave)` já com o CT-e no estado certo."""
     tipo = request.param
-    if tipo == "110170":
-        transporte_falso["resposta"] = cteos_comum.ret_cteos()
-        pedido = {**cteos_comum.pedido(), **_TIPOS_SERVICO_OS["7"]}
-        emitido = await cliente.post(
-            "/v1/transportes/cte-os/emitir", json=pedido, headers=tenant_pronto["cabecalho"]
-        )
-        assert emitido.status_code == 200, emitido.text
-        return (
-            tipo,
-            CHAVE_OS,
-            lambda **extra: enviar_gtv(cliente, tenant_pronto["cabecalho"], **extra),
-        )
     transporte_falso["resposta"] = RET_CTE_AUTORIZADO
     await _emitir_cte(cliente, tenant_pronto["cabecalho"])
     if tipo == "110160":
@@ -273,12 +261,12 @@ async def alvo(request, cliente, tenant_pronto, transporte_falso, endpoints, ses
 
 
 PRIMARIOS = pytest.mark.parametrize(
-    "alvo", ["110160", "110170", "110180", "110190"], indirect=True, ids=lambda t: t
+    "alvo", ["110160", "110180", "110190"], indirect=True, ids=lambda t: t
 )
 
 
 class TestRegistroComum:
-    """O que vale para os quatro eventos que se pedem sem referenciar outro evento."""
+    """O que vale para os três eventos que se pedem sem referenciar outro evento."""
 
     @PRIMARIOS
     async def test_135_grava_a_prova_e_o_evento_passa_nos_dois_xsd(
@@ -358,20 +346,15 @@ class TestRegistroComum:
         assert segunda.json() == {**primeira.json(), "duplicado": True}
         assert len(enviados) == 1
 
-    @pytest.mark.parametrize("alvo", ["110160", "110170"], indirect=True)
+    @pytest.mark.parametrize("alvo", ["110160"], indirect=True)
     async def test_conteudo_novo_sai_na_sequencia_seguinte(self, alvo, capturar, sessao_db) -> None:
         tipo, chave, enviar_evento = alvo
         estado, enviados = capturar
         estado["resposta"] = ret(tipo, chave=chave)
         await enviar_evento()
         estado["resposta"] = ret(tipo, chave=chave, sequencia=2)
-        if tipo == "110160":
-            novo = {"registro": "OUTRO REGISTRO DO MULTIMODAL", "documento": "456"}
-        else:
-            guia = {**GTV["guias"][0], "numero": "1002"}
-            novo = {"guias": [guia]}
 
-        segunda = await enviar_evento(**novo)
+        segunda = await enviar_evento(registro="OUTRO REGISTRO DO MULTIMODAL", documento="456")
 
         assert segunda.status_code == 200, segunda.text
         assert segunda.json()["sequencia"] == 2
@@ -478,10 +461,7 @@ class TestRegistroComum:
         tipo, _chave, _enviar = alvo
         _estado, enviados = capturar
         outro = await tenant_com_escopo(cliente)
-        if tipo == "110170":
-            resposta = await enviar_gtv(cliente, outro["cabecalho"])
-        else:
-            resposta = await enviar(cliente, outro["cabecalho"], tipo)
+        resposta = await enviar(cliente, outro["cabecalho"], tipo)
         assert resposta.status_code == 404, resposta.text
         assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
         assert enviados == []
@@ -684,60 +664,28 @@ class TestMultimodal:
 
 
 class TestGTV:
-    async def test_cte_os_que_nao_e_de_valores_nao_recebe_a_gtv(
-        self, cliente, tenant_pronto, transporte_falso, endpoints, capturar, sessao_db
-    ) -> None:
-        estado, enviados = capturar
-        estado["resposta"] = cteos_comum.ret_cteos()
-        emitido = await cliente.post(
-            "/v1/transportes/cte-os/emitir",
-            json=cteos_comum.pedido(),
-            headers=tenant_pronto["cabecalho"],
-        )
-        assert emitido.status_code == 200, emitido.text
-        enviados.clear()
+    """110170: revogado pela NT CT-e 2023.001 v1.03, §5."""
 
-        resposta = await enviar_gtv(cliente, tenant_pronto["cabecalho"])
-
-        assert resposta.status_code == 409, resposta.text
-        assert "889" in resposta.json()["detail"]
-        assert enviados == []
-
-    async def test_gtv_repetida_no_pedido_e_422_sem_enviar(
-        self, cliente, cabecalho_os, capturar
+    async def test_evento_revogado_e_recusado_com_a_fonte_e_nada_e_enviado_nem_gravado(
+        self, cliente, cabecalho_os, capturar, sessao_db
     ) -> None:
         _estado, enviados = capturar
+        for corpo in ({}, {"ambiente": "producao"}):
+            resposta = await enviar_gtv(cliente, cabecalho_os, **corpo)
+            assert resposta.status_code == 422, resposta.text
+            assert resposta.json()["codigo"] == "EVENTO_REVOGADO"
+            detalhe = resposta.json()["detail"]
+            assert "NT CT-e 2023.001 v1.03 §5" in detalhe and "26/06/2023" in detalhe
+            assert "infGTVe" in detalhe
+        assert enviados == [] and await _eventos(sessao_db) == []
 
-        resposta = await enviar_gtv(cliente, cabecalho_os, guias=GTV["guias"] * 2)
+    def test_a_nota_tecnica_revoga_o_evento_e_poe_o_grupo_no_lugar(self) -> None:
+        from tests.test_cteos_nao_aplicavel import NT_2023_001, _paginas
 
-        assert resposta.status_code == 422, resposta.text
-        assert "repetida" in resposta.json()["detail"]
-        assert enviados == []
-
-    async def test_documento_invalido_da_gtv_e_422(self, cliente, cabecalho_os, capturar) -> None:
-        _estado, enviados = capturar
-        guia = {
-            **GTV["guias"][0],
-            "remetente": {"nome": "BANCO", "uf": "GO", "cnpj": "11222333000182"},
-        }
-
-        resposta = await enviar_gtv(cliente, cabecalho_os, guias=[guia])
-
-        assert resposta.status_code == 422, resposta.text
-        assert "415" in resposta.json()["detail"]
-        assert enviados == []
-
-    async def test_o_cte_57_nao_e_achado_na_rota_do_cte_os(
-        self, cliente, cabecalho, capturar
-    ) -> None:
-        _estado, enviados = capturar
-
-        resposta = await cliente.post(
-            f"/v1/transportes/cte-os/{CHAVE}/gtv", json=GTV, headers=cabecalho
-        )
-
-        assert resposta.status_code == 404, resposta.text
-        assert enviados == []
+        cronograma, revogacao = (" ".join(_paginas(NT_2023_001)[n].split()) for n in (3, 6))
+        assert "26/06" in cronograma and "12/06/2023" in cronograma
+        assert "Tipo de evento revogado: 110170" in revogacao
+        assert "927" in revogacao and "infGTVe DEVE estar informado" in revogacao
 
 
 class TestComprovante:
@@ -1115,5 +1063,5 @@ class TestFonteOficial:
         assert "(1-999)" in texto and "(1-99)" in texto and "(1-20)" in texto
         assert ev.SEQUENCIA_MAXIMA["110180"] == ev.SEQUENCIA_MAXIMA["110181"] == 999
         assert ev.SEQUENCIA_MAXIMA["110190"] == ev.SEQUENCIA_MAXIMA["110191"] == 999
-        assert ev.SEQUENCIA_MAXIMA["110170"] == 99
+        assert "110170" not in ev.SEQUENCIA_MAXIMA, "revogado pela NT CT-e 2023.001"
         assert ev.SEQUENCIA_MAXIMA["110160"] == 20

@@ -373,6 +373,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
 | `CSC_AUSENTE` | 422 | NFC-e com QR Code v2 sem o CSC da UF e do ambiente no cofre |
 | `RNTRC_AUSENTE` | 422 | CT-e, CT-e Simplificado ou MDF-e que exige o RNTRC do emitente, sem ele no pedido nem no cofre |
+| `EVENTO_REVOGADO` | 422 | evento que uma nota técnica revogou (110170, informações da GTV); `detail` cita a nota e o que o substitui |
 | `TAF_AUSENTE` | 422 | CT-e OS que exige o TAF ou o registro estadual, sem ele no pedido nem no cofre |
 | `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
 | `CERTIFICADO_AMBIGUO` | 409 | mais de um A1 ativo no tenant; ative só um em `POST /v1/me/certificados/{id}/ativar` |

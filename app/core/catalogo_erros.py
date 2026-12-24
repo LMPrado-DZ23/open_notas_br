@@ -125,6 +125,8 @@ class CodigoErro(StrEnum):
     MODELO_SEM_MOTOR = "MODELO_SEM_MOTOR"
     CAPACIDADE_INDISPONIVEL = "CAPACIDADE_INDISPONIVEL"
     EVENTO_INEXISTENTE_NO_MODELO = "EVENTO_INEXISTENTE_NO_MODELO"
+    #: Evento que existiu no leiaute e uma nota técnica revogou; `detail` cita a nota e a data.
+    EVENTO_REVOGADO = "EVENTO_REVOGADO"
     EVENTO_FORA_DO_PRAZO = "EVENTO_FORA_DO_PRAZO"
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
@@ -677,6 +679,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Evento inexistente no modelo",
         mensagem="a fonte oficial não define este evento para o modelo",
         proxima_acao="confira o tipo de evento em GET /v2/capacidades",
+    ),
+    CodigoErro.EVENTO_REVOGADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Evento revogado",
+        mensagem="uma nota técnica revogou este evento; nada foi enviado",
+        proxima_acao="siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades",
     ),
     CodigoErro.EVENTO_FORA_DO_PRAZO: Definicao(
         origem=OrigemErro.VALIDACAO,

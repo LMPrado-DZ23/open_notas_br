@@ -44,6 +44,8 @@ class EventoModelo:
     #: Prazo da fonte, quando o serviço o confere localmente. `None` = a autoridade decide.
     prazo: timedelta | None = None
     fonte_prazo: str | None = None
+    #: Nota técnica que revogou o evento, e o que o substitui; o pedido novo é `EVENTO_REVOGADO`.
+    revogado: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +67,11 @@ class Modelo:
         return next((item for item in self.eventos if item.tipo == tipo), None)
 
 
+#: NT CT-e 2023.001 v1.03, §5 (p. 7) e cronograma (p. 4). O XSD do evento ainda vem nos pacotes oficiais, sem efeito.
+GTV_REVOGADA = (
+    "NT CT-e 2023.001 v1.03 §5: o evento 110170 está revogado desde 26/06/2023 em produção (12/06/2023 em homologação); "
+    "a GTV-e vai no CT-e OS, em infGTVe"
+)
 _CANCELAMENTO_NFE = EventoModelo(
     "cancelamento",
     "110111",
@@ -181,7 +188,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
         (
             EventoModelo("cancelamento", "110111", True),
             EventoModelo("carta_correcao", "110110", True),
-            EventoModelo("gtv", "110170", True),
+            EventoModelo("gtv", "110170", False, revogado=GTV_REVOGADA),
         ),
     ),
     ModeloV2.CTE_SIMPLIFICADO: Modelo(

@@ -56,7 +56,6 @@ from app.api.v1.transportes_eventos import (
     CancelamentoIn,
     CartaCorrecaoIn,
     GTVIn,
-    registrar_prestacao,
 )
 from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
@@ -67,6 +66,7 @@ from app.api.v1.transportes_transmissao import (
     com_contingencia,
     exigir_contingencia_so_no_offline,
 )
+from app.contrato_v2.modelos import GTV_REVOGADA
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -413,25 +413,14 @@ async def carta_correcao_cteos(
 @router.post(
     "/cte-os/{chave}/gtv",
     response_model=EventoCTeOSOut,
-    summary="Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+    deprecated=True,
+    summary="Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
 )
 async def gtv_cteos(
-    chave: ChaveCTeOS,
-    pedido: GTVIn,
-    tenant: Tenant = Depends(tenant_atual),
-    db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
+    chave: ChaveCTeOS, pedido: GTVIn, tenant: Tenant = Depends(tenant_atual)
 ) -> EventoCTeOSOut:
-    resultado = await registrar_prestacao(
-        perfil=evento_servico.PERFIL,
-        db=db,
-        tenant=tenant,
-        transporte=transporte,
-        chave=chave,
-        pedido=pedido.para_servico(),
-        ambiente=pedido.ambiente,
-    )
-    return EventoCTeOSOut(**asdict(resultado))
+    exigir_escopo_de_transmissao(tenant)
+    raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 
 
 SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]

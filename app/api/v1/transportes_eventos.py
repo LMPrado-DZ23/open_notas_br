@@ -351,9 +351,6 @@ class ParteGTVIn(Estrito):
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, min_length=2, max_length=14)
 
-    def dominio(self) -> ev.ParteGTV:
-        return ev.ParteGTV(nome=self.nome, uf=self.uf, cnpj=self.cnpj, cpf=self.cpf, ie=self.ie)
-
 
 class GuiaGTVIn(Estrito):
     numero: str = Field(min_length=1, max_length=20)
@@ -370,30 +367,12 @@ class GuiaGTVIn(Estrito):
     uf_veiculo: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     rntrc: str | None = Field(default=None, min_length=1, max_length=8)
 
-    def dominio(self) -> ev.GTV:
-        return ev.GTV(
-            numero=self.numero,
-            identificador=self.identificador,
-            data_emissao=self.data_emissao,
-            digito=self.digito,
-            quantidade=self.quantidade,
-            especies=tuple(ev.Especie(item.tipo, item.valor) for item in self.especies),
-            remetente=self.remetente.dominio(),
-            destinatario=self.destinatario.dominio(),
-            serie=self.serie,
-            subserie=self.subserie,
-            placa=self.placa,
-            uf_veiculo=self.uf_veiculo,
-            rntrc=self.rntrc,
-        )
-
 
 class GTVIn(Estrito):
+    """Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado no `/v2`."""
+
     guias: list[GuiaGTVIn] = Field(min_length=1, max_length=99)
     ambiente: str | None = _ambiente()
-
-    def para_servico(self) -> Prestacao:
-        return prestacao.gtv(tuple(item.dominio() for item in self.guias))
 
 
 async def registrar_prestacao(
