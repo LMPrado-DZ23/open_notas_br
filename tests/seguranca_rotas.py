@@ -137,7 +137,7 @@ CASOS: dict[str, Caso] = {
     # municipal). GET e DELETE de B com o ano de A dão o mesmo 404 do ano inexistente.
     "GET /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
     "DELETE /v1/me/aliquotas-ibscbs/{ano}": Caso("aliquota_ano"),
-    # PUT com corpo válido grava no espaço do próprio B (2027 de B não é 2027 de A) e devolve datas próprias;
+    # PUT com corpo válido grava no espaço do próprio B (2028 de B não é 2028 de A) e devolve datas próprias;
     # aqui o corpo é recusado para comparar as respostas, e a foto do banco prova A intocado. A gravação
     # válida e independente por tenant está em `tests/test_aliquotas_ibscbs.py::test_cada_tenant_tem_o_seu`.
     "PUT /v1/me/aliquotas-ibscbs/{ano}": Caso(
@@ -883,7 +883,7 @@ async def cenario(cliente, app_teste, sessao_db):
     assert laudos.status_code == 200, laudos.text
 
     aliquota = await cliente.put(
-        "/v1/me/aliquotas-ibscbs/2027",
+        "/v1/me/aliquotas-ibscbs/2028",
         json={"aliquota_cbs": "0.088", "aliquota_ibs": "0.001", "fonte_ato": "LC 214/2025"},
         headers=cab_a,
     )
@@ -1328,7 +1328,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
-            "aliquota_ano": ("2027", "2028"),
+            "aliquota_ano": ("2028", "2029"),
             "recebido": (chave_recebida, _chave("55", 96)),
             "recebido_cte": (chave_cte_recebido, _chave("57", 95)),
             "recebido_cteos": (chave_cteos_recebido, _chave("67", 95)),
