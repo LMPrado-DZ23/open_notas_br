@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.contingencia import regularizacao_nfce, regularizacao_v2
+from app.contingencia import servico as contingencia
+from app.core import retorno_de_evento
 from app.core.resiliencia import registro_padrao
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import StatusWebhook
@@ -307,6 +309,138 @@ async def test_onb_043_dois_workers_nao_transmitem_o_mesmo_documento(
     assert await rodar_worker(sefaz) == ZERO
     liberar.set()
     assert await primeiro == {**ZERO, "autorizadas": 1} and sefaz.quantas("envio") == 1
+
+
+class ProcessoCaiu(BaseException):
+    """O processo morre com o pedido na rede: nenhum `except Exception` do worker ou da rota roda."""
+
+
+@pytest.fixture
+def relogio(monkeypatch):
+    """Um relógio só para a fila e para o prazo do envio em voo; `relogio.avancar` o move."""
+
+    class Relogio:
+        instante = datetime.now(UTC)
+
+        def __call__(self) -> datetime:
+            return self.instante
+
+        def avancar(self, **quanto: int) -> None:
+            self.instante += timedelta(**quanto)
+
+    unico = Relogio()
+    monkeypatch.setattr(retorno_de_evento, "agora", unico)
+    return unico
+
+
+def _morre(_corpo: bytes) -> bytes:
+    raise ProcessoCaiu
+
+
+async def _envio_abandonado(cliente, tenant, sefaz, sessao_db, relogio, servico: str) -> dict:
+    """Uma NF-e cujo envio (`envio` ou `evento`, o EPEC) ficou marcado em voo por um worker que morreu na rede."""
+    if servico == "evento":
+        sefaz.evento = cai
+        doc = corpo_em_contingencia("nfe", "4")
+        assert (await emitir(cliente, tenant, "nfe", doc)).status_code == 504
+    else:
+        doc = await _emitida(cliente, tenant, "nfe", "5")
+    setattr(sefaz, servico, _morre)
+    with pytest.raises(ProcessoCaiu):
+        await rodar_worker(sefaz, relogio=relogio)
+    assert contingencia.envio_vigente(await _linha(sessao_db))
+    sefaz.chamadas.clear()
+    return doc
+
+
+@pytest.mark.parametrize("chegou", [False, True])
+async def test_onb_043_worker_retoma_a_transmissao_abandonada(
+    chegou, cliente, tenant_pronto, sefaz, sessao_db, relogio
+) -> None:
+    """A reserva do worker não revalida a marca de quem morreu: a chave é consultada, e só o 217 reenvia."""
+    doc = await _envio_abandonado(cliente, tenant_pronto, sefaz, sessao_db, relogio, "envio")
+    sefaz.envio = Autoridade().envio
+    if chegou:
+        documento = await sessao_db.scalar(select(FiscalDocument))
+        sefaz.recebidas[documento.chave] = documento.xml_assinado.encode()
+    # Com o prazo do envio ainda no futuro, ninguém mexe.
+    assert await rodar_worker(sefaz, relogio=relogio) == ZERO and sefaz.chamadas == []
+
+    rodadas = []
+    for _ in range(3):
+        relogio.avancar(minutes=10)
+        rodadas.append(await rodar_worker(sefaz, relogio=relogio))
+    assert rodadas == [{**ZERO, "autorizadas": 1}, ZERO, ZERO]
+    esperadas = ["consulta"] if chegou else ["consulta", "envio"]
+    assert [nome for nome, _, _ in sefaz.chamadas] == esperadas
+    lida = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
+    assert lida["estado"] == "autorizado"
+
+
+async def test_onb_104_worker_retoma_o_epec_abandonado(
+    cliente, tenant_pronto, sefaz, sessao_db, relogio
+) -> None:
+    doc = await _envio_abandonado(cliente, tenant_pronto, sefaz, sessao_db, relogio, "evento")
+    sefaz.evento = epec()
+    assert await rodar_worker(sefaz, relogio=relogio) == ZERO and sefaz.chamadas == []
+
+    rodadas = []
+    for _ in range(3):
+        relogio.avancar(minutes=10)
+        rodadas.append(await rodar_worker(sefaz, relogio=relogio))
+    assert rodadas == [{**ZERO, "adiadas": 1}, {**ZERO, "autorizadas": 1}, ZERO]
+    assert [nome for nome, _, _ in sefaz.chamadas] == ["evento", "envio"]
+    lida = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
+    assert lida["estado"] == "autorizado"
+
+
+@pytest.mark.parametrize("servico", ["envio", "evento"])
+async def test_onb_043_a_marca_da_retomada_e_de_quem_envia(
+    servico, cliente, tenant_pronto, sefaz, sessao_db, relogio, monkeypatch
+) -> None:
+    """Só reservada, a linha não diz que há envio; na rede diz, e nem outro worker nem a rota a tomam."""
+    doc = await _envio_abandonado(cliente, tenant_pronto, sefaz, sessao_db, relogio, servico)
+    setattr(sefaz, servico, getattr(Autoridade(), servico))
+    relogio.avancar(minutes=10)
+    original, reservada, na_rede = regularizacao_v2.contingencia_v2.dar_um_passo, [], []
+
+    async def passo(*args, **kwargs) -> None:
+        if not reservada:  # a rota, lá embaixo, também passa por aqui
+            reservada.append(contingencia.envio_vigente(await _linha(sessao_db)))
+            await sessao_db.rollback()
+            reservada.append(await rodar_worker(sefaz, relogio=relogio))
+        await original(*args, **kwargs)
+
+    async def rede(**pedido_http) -> bytes:
+        if not na_rede:
+            na_rede.append(contingencia.envio_vigente(await _linha(sessao_db)))
+            await sessao_db.rollback()
+            na_rede.append(await rodar_worker(sefaz, relogio=relogio))
+            resposta = await rota(cliente, tenant_pronto, "nfe", doc["referencia"], "/regularizar")
+            na_rede.append((resposta.status_code, resposta.json()["codigo"]))
+        return await sefaz(**pedido_http)
+
+    monkeypatch.setattr(regularizacao_v2.contingencia_v2, "dar_um_passo", passo)
+    await rodar_worker(rede, relogio=relogio, limite=1)
+    assert reservada == [False, ZERO]
+    assert na_rede == [True, ZERO, (409, "IDEMPOTENCIA_EM_ANDAMENTO")]
+    assert sefaz.quantas(servico) == 1
+
+
+async def test_onb_043_consulta_sem_resposta_na_retomada_nao_ressuscita_a_marca(
+    cliente, tenant_pronto, sefaz, sessao_db, relogio
+) -> None:
+    """Sem veredito nada sai, a espera é a da fila, e a linha não volta a parecer em voo."""
+    await _envio_abandonado(cliente, tenant_pronto, sefaz, sessao_db, relogio, "envio")
+    sefaz.consulta = cai
+    relogio.avancar(minutes=10)
+    assert await rodar_worker(sefaz, relogio=relogio) == {**ZERO, "adiadas": 1}
+    linha = await _linha(sessao_db)
+    assert linha.status == "sem_confirmacao" and not contingencia.envio_vigente(linha)
+    assert linha.proxima_tentativa == relogio() + regularizacao_v2.espera(
+        relogio() - linha.emitido_em
+    )
+    assert sefaz.quantas("envio") == 0
 
 
 @pytest.mark.parametrize(
