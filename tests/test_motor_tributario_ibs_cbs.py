@@ -174,6 +174,24 @@ async def test_lucro_real_2028_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
     assert grupo["vIBS_cents"] == 160
 
 
+async def test_a_rota_avisa_que_a_cbs_de_2027_vem_do_comunicado(cliente, tenant_pronto) -> None:
+    pedido = {
+        "regime": "lucro_real",
+        "tributos": ["IBS", "CBS"],
+        "operacao": {"valor_produto": "100.00"},
+        "ibs_cbs": {
+            "data_fato_gerador": "2027-03-01",
+            "nao_incidentes": ["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"],
+        },
+    }
+    corpo = await _calcular(cliente, tenant_pronto, pedido)
+    assert _valores(corpo)["CBS"] == ("calculado", "10.40")
+    [aviso] = corpo["avisos"]
+    assert aviso.startswith("CBS de 10,4% em 2027") and "não foi localizado" in aviso
+    pedido["ibs_cbs"]["aliquota_cbs"] = "8.8"
+    assert (await _calcular(cliente, tenant_pronto, pedido))["avisos"] == []
+
+
 async def test_2029_em_diante_fica_pendente(cliente, tenant_pronto) -> None:
     corpo = await _calcular(
         cliente,

@@ -73,7 +73,7 @@ class CalculoAudit(Base, MixinId, MixinTimestamps):
 class TenantAliquotaIbsCbs(Base, MixinId, MixinTimestamps):
     """Alíquotas de IBS e CBS **informadas pelo contribuinte** para um ano sem referência oficial.
 
-    Só há número oficial para 2026 e 2027 (`app/tax/rtc.py`). De 2028 em diante a apuração
+    A tabela oficial só tem 2026 e 2027 tem um padrão (`app/tax/rtc.py`). De 2028 em diante a apuração
     fica pendente até haver número com fonte: este registro é esse número, com o ato que o sustenta em
     `fonte_ato` (obrigatório). Um por `(tenant, ano)`; a tabela oficial do ano sempre vence, e a API recusa
     gravar alíquota para ano que a tem.

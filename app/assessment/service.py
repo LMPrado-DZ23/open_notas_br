@@ -16,7 +16,7 @@ Fatura cujo IBS/CBS não pôde ser calculado deixa a apuração **pendente**, n�
 fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria lido
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
 nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota (nem oficial, hoje só
-2026 e 2027, nem informada) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
+2026, nem informada, nem o padrão de 2027) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
 motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRIBUTARIO_INVALIDO`.
 
 Competência entre o início que a lei previa e o da incidência (`app.tributario.incidencia`: 01 e 02/2027) não tem CBS nem
@@ -190,7 +190,13 @@ async def consolidar(
     if sem_incidencia:
         avisos.append(
             f"CBS e IBS de {competencia} zerados: a incidência começa em {incidencia.inicio_por_extenso()}, e o "
-            f"destaque nos documentos até a véspera é teste, sem recolhimento ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
+            f"destaque nos documentos até a véspera é teste, sem recolhimento ({incidencia.DOCUMENTO}, itens 1 e 3.2). "
+            "PIS/Cofins, IPI e IOF-Seguros seguem devidos no regime atual (item 2) e não entram neste total"
+        )
+    elif fonte_aliquota is not None and fonte_aliquota.origem == aliquotas.ORIGEM_PADRAO:
+        avisos.append(
+            f"{incidencia.aviso_da_aliquota(ano)}. Com redução ou outra alíquota, grave a sua em PUT "
+            f"/v1/me/aliquotas-ibscbs/{ano} e consolide de novo"
         )
 
     for fatura in faturas:

@@ -6,7 +6,8 @@ com o ato que o sustenta, e decide qual alíquota vale para um ano:
 
 1. **tabela oficial do ano** — sempre vence; gravar alíquota para ano que a tem é recusado, nunca sobreposto;
 2. **alíquota informada pelo tenant** para o ano;
-3. nenhuma — a apuração continua pendente com `ALIQUOTA_REFERENCIA_AUSENTE`.
+3. **padrão do comunicado conjunto** (2027), quando o tenant não informou nada;
+4. nenhuma — a apuração continua pendente com `ALIQUOTA_REFERENCIA_AUSENTE`.
 
 Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346): a faixa de ano aceita começa em 2026.
 """
@@ -32,6 +33,7 @@ ANO_FINAL = 2100
 
 ORIGEM_OFICIAL = "oficial"
 ORIGEM_INFORMADA = "informada_pelo_contribuinte"
+ORIGEM_PADRAO = "padrao_do_comunicado"
 
 
 class AliquotaComReferenciaOficial(Exception):
@@ -51,6 +53,12 @@ class AliquotaInformadaAusente(Exception):
     def __init__(self, ano: int) -> None:
         super().__init__(f"não há alíquota de IBS/CBS informada para {ano}")
         self.ano = ano
+
+
+def tem_tabela_oficial(ano: int) -> bool:
+    """O ano tem tabela oficial, que prevalece sobre a informada; o padrão de 2027 não prevalece."""
+    referencia = aliquotas_do_ano(ano)
+    return referencia is not None and not referencia.padrao
 
 
 def texto(aliquota: Decimal) -> str:
@@ -113,7 +121,7 @@ async def definir(
     Idempotente: o mesmo pedido repetido não muda nada (nem `informado_por`). Dois pedidos simultâneos para o
     mesmo ano são serializados pela trava antes da consulta, como a consolidação faz.
     """
-    if aliquotas_do_ano(ano) is not None:
+    if tem_tabela_oficial(ano):
         raise AliquotaComReferenciaOficial(ano)
     await travar(sessao, tenant_id, f"aliquota-ibscbs:{ano}")
 
@@ -156,19 +164,19 @@ async def remover(sessao: AsyncSession, tenant_id: Any, ano: int) -> TenantAliqu
 
 
 async def resolver(sessao: AsyncSession, tenant_id: Any, ano: int) -> FonteAliquotaIbsCbs | None:
-    """Alíquota que vale para o ano, com a origem. Ano com referência oficial nem consulta o banco."""
-    oficial = aliquotas_do_ano(ano)
-    if oficial is not None:
-        return FonteAliquotaIbsCbs(
-            origem=ORIGEM_OFICIAL,
-            ano=ano,
-            aliquota_cbs=oficial.cbs,
-            aliquota_ibs=oficial.ibs,
-            fonte=oficial.fonte,
-        )
-    registro = await obter(sessao, tenant_id, ano)
+    """Alíquota que vale para o ano, com a origem. Ano com tabela oficial nem consulta o banco."""
+    referencia = aliquotas_do_ano(ano)
+    registro = None if tem_tabela_oficial(ano) else await obter(sessao, tenant_id, ano)
     if registro is None:
-        return None
+        if referencia is None:
+            return None
+        return FonteAliquotaIbsCbs(
+            origem=ORIGEM_PADRAO if referencia.padrao else ORIGEM_OFICIAL,
+            ano=ano,
+            aliquota_cbs=referencia.cbs,
+            aliquota_ibs=referencia.ibs,
+            fonte=referencia.fonte,
+        )
     return FonteAliquotaIbsCbs(
         origem=ORIGEM_INFORMADA,
         ano=ano,

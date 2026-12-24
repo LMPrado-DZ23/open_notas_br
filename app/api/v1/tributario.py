@@ -504,6 +504,10 @@ class CalculoRegimeOut(BaseModel):
     )
     versao_regra: str
     regra_arredondamento: str
+    avisos: list[str] = Field(
+        default_factory=list,
+        description="o que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa",
+    )
 
 
 @router.post(
@@ -579,6 +583,7 @@ async def calcular_regime(
         grupos_nfe=resultado.grupos_nfe,
         versao_regra=resultado.versao_regra,
         regra_arredondamento=resultado.regra_arredondamento,
+        avisos=list(resultado.avisos),
     )
 
 

@@ -55,12 +55,13 @@ class PendenciaApuracaoOut(BaseModel):
 class FonteAliquotaIbsCbsOut(BaseModel):
     """De onde veio a alíquota de IBS/CBS usada na consolidação — copiada no momento em que ela rodou."""
 
-    origem: Literal["oficial", "informada_pelo_contribuinte"] = Field(
+    origem: Literal["oficial", "informada_pelo_contribuinte", "padrao_do_comunicado"] = Field(
         ...,
         description=(
-            "`oficial`: alíquota do ano publicada pela Receita (calculadora em 2026; comunicado conjunto RFB/CGIBS "
-            "de 23/12/2026 em 2027). "
-            "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+            "`oficial`: tabela de referência da calculadora da Receita para o ano. "
+            "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. "
+            "`padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4% e IBS 0,1%, comunicado conjunto "
+            "RFB/CGIBS de 23/12/2026)."
         ),
     )
     ano: int
@@ -158,6 +159,13 @@ class ApuracaoOut(BaseModel):
         ),
     )
     quantidade_documentos: int
+    avisos: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota "
+            "padrão de 2027 e o motivo de cada fatura pendente."
+        ),
+    )
     pendencias: list[PendenciaApuracaoOut] = Field(
         default_factory=list,
         description="Faturas que impedem o fechamento. Vazia em apuração fechada.",

@@ -46,6 +46,17 @@ def em_transicao(data: date) -> bool:
     return INICIO_PREVISTO_NA_LEI <= data < INICIO_DA_INCIDENCIA
 
 
+def aviso_da_aliquota(ano: int) -> str | None:
+    """Origem da CBS do ano quando ela vem do comunicado: o ato que a fixa não está nas fontes do projeto."""
+    if ano not in CBS_PUBLICADA:
+        return None
+    percentual = f"{CBS_PUBLICADA[ano]}".replace(".", ",")
+    return (
+        f"CBS de {percentual}% em {ano}: número do {DOCUMENTO}. O ato que fixa a alíquota de referência (resolução do Senado, "
+        "LC 214/2025, arts. 18 e 347) não foi localizado: confira antes de recolher"
+    )
+
+
 def inicio_por_extenso() -> str:
     return f"{INICIO_DA_INCIDENCIA:%d/%m/%Y}"
 
@@ -57,6 +68,7 @@ __all__ = [
     "INICIO_DA_INCIDENCIA",
     "INICIO_PREVISTO_NA_LEI",
     "SHA256",
+    "aviso_da_aliquota",
     "em_transicao",
     "ha_incidencia",
     "inicio_por_extenso",

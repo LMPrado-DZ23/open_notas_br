@@ -46,6 +46,11 @@ from tests.test_integra_contador_conferencia_simples import _declaracao
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources/oficiais/adiamento-rtc-2026-12-24"
+ORIGEM_DA_CBS = (
+    "CBS de 10,4% em 2027: número do Comunicado conjunto RFB/CGIBS de 23/12/2026 (adiamento da Reforma Tributária do "
+    "Consumo). O ato que fixa a alíquota de referência (resolução do Senado, LC 214/2025, arts. 18 e 347) não foi "
+    "localizado: confira antes de recolher"
+)
 TODOS = frozenset({"ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"})
 VESPERA, PRIMEIRO_DIA = date(2027, 2, 28), date(2027, 3, 1)
 
@@ -97,7 +102,7 @@ def test_bytes_das_fontes_conferem_com_o_manifesto() -> None:
     dados = yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))
     manifesto = {f["arquivo"]: f["sha256"] for f in dados["fontes"] if "arquivo" in f}
     arquivos = sorted(PASTA.iterdir())
-    assert len(arquivos) == 3
+    assert len(arquivos) == 6  # comunicado, cronograma e os Atos Conjuntos 4, 5, 7 e 27
     for arquivo in arquivos:
         rotulo = arquivo.relative_to(RAIZ).as_posix()
         assert manifesto[rotulo] == hashlib.sha256(arquivo.read_bytes()).hexdigest()
@@ -157,6 +162,12 @@ def _partilha(previa: PreviaSimples) -> set[str]:
     return {parte.tributo for parte in previa.partilha}
 
 
+def _monofasica_tira_cbs_e_ibs(quando: date) -> bool:
+    """A receita monofásica tira PIS e Cofins no regime de 2026 e CBS e IBS no novo; nunca sobra um deles no DAS."""
+    assert _partilha(_previa(quando, monofasico=True)) == {"IRPJ", "CSLL", "CPP", "ICMS"}
+    return _partilha(_previa(quando)) - {"IRPJ", "CSLL", "CPP", "ICMS"} == {"CBS", "IBS"}
+
+
 def _trechos_do_excesso(quando: date) -> int:
     """R$ 50.000,00 acima do sublimite no mês: um trecho à parte no regime de 2026, tudo junto no novo."""
     previa = calcular_previa(
@@ -201,10 +212,7 @@ PONTOS: dict[str, Callable[[date], bool]] = {
     ),
     "regime: Imposto Seletivo": lambda q: _regime(q, "IS")["IS"].pendente,
     "Simples: tabela e partilha": lambda q: "CBS" in tabela_vigente(q).partilhas["I"].colunas,
-    "Simples: prévia monofásica tira CBS e IBS": lambda q: (
-        _partilha(_previa(q, monofasico=True)) == {"IRPJ", "CSLL", "CPP", "ICMS"}
-        and "CBS" in _partilha(_previa(q))
-    ),
+    "Simples: prévia monofásica tira CBS e IBS": _monofasica_tira_cbs_e_ibs,
     "Simples: prévia tributa o excesso junto": lambda q: _trechos_do_excesso(q) == 1,
     "Simples: janela da RBT12": lambda q: (
         janela_da_receita(q, date(2010, 1, 1))[-1] == somar_meses(q, -2)
@@ -221,6 +229,9 @@ PONTOS: dict[str, Callable[[date], bool]] = {
     ),
     "Simples: atividade só com IBS e CBS": lambda q: _aceita(
         lambda: _das(q, parcela("bens_sem_icms", 1)), "SIMPLES_CAMPO_DE_2027"
+    ),
+    "Simples: vigência da tabela na apuração": lambda q: (
+        _das(q, parcela("revenda", 1)).vigencia_inicio == incidencia.INICIO_DA_INCIDENCIA
     ),
     "Integra Contador: conferência do PGDAS-D": _no_pgdasd,
 }
@@ -266,6 +277,15 @@ def test_nenhuma_outra_constante_guarda_a_data() -> None:
     }
 
 
+def test_o_contrato_publicado_cita_a_data_do_motor() -> None:
+    """Textos do OpenAPI trazem a data por extenso: se a constante mudar, este teste cobra os textos."""
+    texto = (RAIZ / "openapi.json").read_text(encoding="utf-8")
+    inicio = incidencia.INICIO_DA_INCIDENCIA
+    citadas = set(re.findall(r"de (\d\d/2027) em diante", texto))
+    assert citadas == {f"{inicio:%m/%Y}"}
+    assert set(re.findall(r"a partir de (\d\d/03/2027)", texto)) == {f"{inicio:%d/%m/%Y}"}
+
+
 # --------------------------------------------------------------------------------------- por operação
 
 
@@ -280,6 +300,33 @@ def test_2027_com_as_aliquotas_do_comunicado(quando: date) -> None:
     for linha in linhas.values():
         assert any("nada se recolhe antes" in passo for passo in linha.passos) is teste
         assert ("destaque de teste" in linha.fundamento) is teste
+
+
+@pytest.mark.parametrize("quando", [VESPERA, PRIMEIRO_DIA])
+def test_calculo_por_item_avisa_a_origem_da_cbs(quando: date) -> None:
+    def avisos(**ibs_cbs: Any) -> tuple[str, ...]:
+        param = ParamIbsCbs(data_fato_gerador=quando, nao_incidentes=TODOS, **ibs_cbs)
+        pedidos = [TributoRegime.IBS, TributoRegime.CBS]
+        operacao = Operacao(valor_produto=d("100.00"))
+        return regimes.calcular(Regime.LUCRO_REAL, pedidos, operacao, ibs_cbs=param).avisos
+
+    assert avisos() == (ORIGEM_DA_CBS,)
+    assert avisos(aliquota_cbs=d("8.8")) == ()
+
+
+def test_sem_cbs_calculada_nao_ha_aviso_da_origem() -> None:
+    operacao = Operacao(valor_produto=d("100.00"))
+    for tributos, param in (
+        ([TributoRegime.PIS], None),
+        ([TributoRegime.IBS, TributoRegime.CBS], ParamIbsCbs()),
+        ([TributoRegime.IBS, TributoRegime.CBS], ParamIbsCbs(data_fato_gerador=VESPERA)),
+        (
+            [TributoRegime.IBS, TributoRegime.CBS],
+            ParamIbsCbs(data_fato_gerador=date(2026, 5, 1), nao_incidentes=TODOS),
+        ),
+    ):
+        resultado = regimes.calcular(Regime.LUCRO_REAL, tributos, operacao, ibs_cbs=param)
+        assert resultado.avisos == ()
 
 
 def test_2026_nao_muda() -> None:
@@ -338,6 +385,8 @@ def test_optante_do_simples(
         if situacao == "nao_aplicavel":
             assert "não é obrigado a destacá-los" in linha.fundamento
             assert linha.fontes == (regimes.COMUNICADO, regimes.ATO_CONJUNTO_27)
+        if opcao is None:
+            assert ("destaque de teste" in linha.fundamento) is (quando == VESPERA)
 
 
 def test_imposto_seletivo_nao_entra_na_base_antes_da_incidencia() -> None:
@@ -363,6 +412,10 @@ def test_previa_da_transicao_e_a_de_2026(anexo: str) -> None:
         assert previa.vigencia_fim_exclusivo == PRIMEIRO_DIA
         [aviso] = previa.avisos
         assert "ajuste anunciado no item 5 não foi publicado" in aviso
+        assert (
+            "o regime de caixa segue encerrado em 12/2026 (Res. CGSN 140/2018, art. 144-C)" in aviso
+        )
+        assert "o sublimite é o de 2027, R$ 3.600.000,00 em toda UF" in aviso
         assert incidencia.ARQUIVO in {fonte.arquivo for fonte in previa.fontes}
     marco = _previa(PRIMEIRO_DIA, anexo)
     assert (dezembro.avisos, marco.avisos) == ((), ())
@@ -404,6 +457,7 @@ def test_caixa_segue_encerrado_ate_o_cgsn_ajustar(quando: date) -> None:
             recebida_externa=d("0.00"),
         )
     assert erro.value.codigo == "SIMPLES_CAIXA_EXTINTO"
+    assert "o adiamento da CBS e do IBS não o reabre" in str(erro.value)
 
 
 @pytest.mark.parametrize("quando", [date(2027, 1, 1), VESPERA, PRIMEIRO_DIA])
@@ -416,6 +470,15 @@ def test_sublimite_facultativo_acaba_no_ano_da_incidencia(quando: date) -> None:
 # ---------------------------------------------------------------------------- simulação e apuração do tenant
 
 
+def test_simulacao_acompanha_a_data(monkeypatch) -> None:
+    """A referência de 2027 não muda com a data; a marca de teste, sim."""
+    base = BaseCalculoNfse(valor_servico=d("1000.00"))
+    monkeypatch.setattr(incidencia, "INICIO_DA_INCIDENCIA", date(2027, 6, 1))
+    assert any("01/06/2027" in a for a in calcular_ibscbs(base, ano_fato_gerador=2027).avisos)
+    monkeypatch.setattr(incidencia, "INICIO_DA_INCIDENCIA", date(2027, 1, 1))
+    assert calcular_ibscbs(base, ano_fato_gerador=2027).avisos == [ORIGEM_DA_CBS]
+
+
 async def test_simulacao_de_2027_usa_o_numero_publicado_e_avisa() -> None:
     linha = TABELA_ALIQUOTAS[2027]
     assert (linha.cbs, linha.ibs_uf, linha.ibs_mun) == (d("0.104"), d("0.0005"), d("0.0005"))
@@ -425,7 +488,7 @@ async def test_simulacao_de_2027_usa_o_numero_publicado_e_avisa() -> None:
     assert (saida.valor_cbs, saida.valor_ibs, saida.valor_total) == ("104.00", "1.00", "105.00")
     assert saida.fonte_faltante is None
     assert incidencia.ARQUIVO in {fonte.arquivo for fonte in saida.fontes}
-    assert any("anterior a 01/03/2027: destaque de teste" in aviso for aviso in saida.avisos)
+    assert any("se o fato gerador for anterior a 01/03/2027" in aviso for aviso in saida.avisos)
     informada = await rota_tax.simular(
         rota_tax.SimulacaoIn(
             valor_servico=d("1000.00"),
@@ -435,42 +498,141 @@ async def test_simulacao_de_2027_usa_o_numero_publicado_e_avisa() -> None:
         )
     )
     assert incidencia.ARQUIVO not in {fonte.arquivo for fonte in informada.fontes}
+    assert ORIGEM_DA_CBS in saida.avisos and ORIGEM_DA_CBS not in informada.avisos
     base = BaseCalculoNfse(valor_servico=d("1000.00"))
     assert calcular_ibscbs(base, ano_fato_gerador=2026).avisos == []
 
 
+def _sessao(fatura: Any, informada: Any = None, iss: str | None = "0.05") -> SessaoFila:
+    """Consultas da consolidação, na ordem: faturas, alíquota de ISS e a alíquota informada (só quando se pergunta)."""
+    return SessaoFila(
+        [fatura], [SimpleNamespace(aliquota_iss=iss)], [] if informada is None else [informada], []
+    )
+
+
+async def _consolidar(sessao: SessaoFila, competencia: str) -> Any:
+    return await service.consolidar(
+        sessao, uuid.uuid4(), competencia, ambiente=AmbienteFiscal.HOMOLOGACAO
+    )
+
+
 @pytest.mark.parametrize(
-    ("competencia", "total", "zerada"),
+    ("competencia", "total", "origem", "avisos"),
     [
-        ("2026-12", "9.50", False),
-        ("2027-01", "0.00", True),
-        ("2027-02", "0.00", True),
+        ("2026-12", "9.50", "oficial", []),
+        ("2027-01", "0.00", None, ["CBS e IBS de 2027-01 zerados"]),
+        ("2027-02", "0.00", None, ["CBS e IBS de 2027-02 zerados"]),
         # 950,00 (1.000,00 - ISS 50,00): CBS 10,4% = 98,80 e IBS 0,1% = 0,95
-        ("2027-03", "99.75", False),
+        ("2027-03", "99.75", "padrao_do_comunicado", ["CBS de 10,4% em 2027"]),
     ],
 )
 async def test_apuracao_do_tenant_nao_cobra_cbs_e_ibs_antes_de_marco(
-    competencia: str, total: str, zerada: bool
+    competencia: str, total: str, origem: str | None, avisos: list[str]
 ) -> None:
-    sessao = SessaoFila([_fatura("1000.00")], [SimpleNamespace(aliquota_iss="0.05")], [])
-    apurada = await service.consolidar(
-        sessao, uuid.uuid4(), competencia, ambiente=AmbienteFiscal.HOMOLOGACAO
-    )
+    apurada = await _consolidar(_sessao(_fatura("1000.00")), competencia)
     assert apurada.status == StatusApuracao.FECHADA
     assert (apurada.total_iss, apurada.total_tributos) == (Decimal("50.00"), Decimal(total))
-    assert (apurada.payload["fonte_aliquota_ibscbs"] is None) is zerada
-    assert [aviso.startswith("CBS e IBS de") for aviso in apurada.payload["avisos"]] == (
-        [True] if zerada else []
-    )
+    fonte = apurada.payload["fonte_aliquota_ibscbs"]
+    assert (fonte and fonte["origem"]) == origem
+    assert len(apurada.payload["avisos"]) == len(avisos)
+    for texto, comeco in zip(apurada.payload["avisos"], avisos, strict=True):
+        assert texto.startswith(comeco)
+    if origem is None:
+        assert "PIS/Cofins, IPI e IOF-Seguros seguem devidos" in apurada.payload["avisos"][0]
+    if origem == "padrao_do_comunicado":
+        assert "PUT /v1/me/aliquotas-ibscbs/2027" in apurada.payload["avisos"][0]
+
+
+REDUZIDA = {
+    "aliquota_cbs": "0.0416",
+    "aliquota_ibs": "0.0004",
+    "fonte_ato": "alíquota do ano com redução de 60% (LC 214/2025)",
+}
+
+
+@pytest.mark.parametrize(
+    ("dia", "total", "origem"),
+    [
+        # 950,00: CBS 4,16% = 39,52 e IBS 0,04% = 0,38
+        (date(2027, 3, 10), "39.90", "informada_pelo_contribuinte"),
+        (date(2027, 2, 10), "0.00", None),
+    ],
+)
+async def test_a_aliquota_de_2027_do_tenant_prevalece_sobre_o_padrao(
+    cliente,
+    tenant,  # noqa: F811
+    adapter_mock,  # noqa: F811
+    dia: date,
+    total: str,
+    origem: str | None,
+) -> None:
+    """Caso da revisão: redução de 60% gravada pelo tenant. O PUT aceita, a apuração usa e diz de onde veio."""
+    rota, competencia = "/v1/me/aliquotas-ibscbs/2027", f"{dia:%Y-%m}"
+    await preparar(cliente, tenant)
+    gravada = await cliente.put(rota, json=REDUZIDA, headers=cabecalho(tenant))
+    assert gravada.status_code == 200, gravada.text
+    assert gravada.json()["ignorada_pela_referencia_oficial"] is False
+    with pytest.MonkeyPatch.context() as relogio:
+        acertar_relogio(relogio, datetime(dia.year, dia.month, dia.day, 15, 0, tzinfo=UTC))
+        emitida = await cliente.post(
+            "/v1/emissoes",
+            json={"idempotency_key": "reduzida-1", "valor": "1000.00", "descricao": "Serviço"},
+            headers=cabecalho(tenant),
+        )
+    assert emitida.status_code == 201, emitida.text
+
+    async def consolidar() -> dict[str, Any]:
+        resposta = await cliente.post(
+            "/v1/apuracoes", json={"competencia": competencia}, headers=cabecalho(tenant)
+        )
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    corpo = await consolidar()
+    assert (corpo["status"], corpo["total_tributos"]) == ("closed", total)
+    fonte = corpo["fonte_aliquota_ibscbs"]
+    assert (fonte and fonte["origem"]) == origem
+    # O aviso sai já no POST, igual ao do detalhe e ao da listagem.
+    assert len(corpo["avisos"]) == (1 if origem is None else 0)
+    detalhe = await cliente.get(f"/v1/apuracoes/{corpo['id']}", headers=cabecalho(tenant))
+    assert detalhe.json()["avisos"] == corpo["avisos"] == detalhe.json()["payload"]["avisos"]
+    [listada] = (await cliente.get("/v1/apuracoes", headers=cabecalho(tenant))).json()
+    assert listada["avisos"] == corpo["avisos"]
+    # Sem nada gravado, vale o padrão do comunicado, e a resposta diz isso.
+    assert (await cliente.delete(rota, headers=cabecalho(tenant))).status_code == 204
+    padrao = await consolidar()
+    if origem is None:
+        assert (padrao["total_tributos"], padrao["fonte_aliquota_ibscbs"]) == ("0.00", None)
+        return
+    assert padrao["total_tributos"] == "99.75"
+    assert padrao["fonte_aliquota_ibscbs"]["origem"] == "padrao_do_comunicado"
+    assert padrao["fonte_aliquota_ibscbs"]["fonte_ato"] is None
+    assert "não foi localizado" in padrao["avisos"][0]
+
+
+@pytest.mark.parametrize("competencia", ["2027-01", "2027-02", "2027-03"])
+@pytest.mark.parametrize(
+    ("fatura", "iss", "codigo"),
+    [
+        (("100.00", "150.00"), "0.05", "CALCULO_TRIBUTARIO_INVALIDO"),
+        (("100.00",), None, "ALIQUOTA_ISS_AUSENTE"),
+    ],
+    ids=["base-negativa", "sem-aliquota-de-iss"],
+)
+async def test_na_transicao_o_iss_indeterminado_continua_pendente(
+    competencia: str, fatura: tuple[str, ...], iss: str | None, codigo: str
+) -> None:
+    """CBS e IBS zerados não fecham a apuração quando o ISS da fatura é indeterminado."""
+    apurada = await _consolidar(_sessao(_fatura(*fatura), iss=iss), competencia)
+    assert apurada.status == StatusApuracao.PENDENTE
+    assert (apurada.total_iss, apurada.total_tributos) == (None, None)
+    assert [p["codigo"] for p in apurada.payload["pendencias"]] == [codigo]
 
 
 async def test_apuracao_do_tenant_acompanha_a_data(monkeypatch) -> None:
     monkeypatch.setattr(incidencia, "INICIO_DA_INCIDENCIA", date(2027, 5, 1))
     for competencia, total in (("2027-04", "0.00"), ("2027-05", "99.75")):
-        sessao = SessaoFila([_fatura("1000.00")], [SimpleNamespace(aliquota_iss="0.05")], [])
-        apurada = await service.consolidar(
-            sessao, uuid.uuid4(), competencia, ambiente=AmbienteFiscal.HOMOLOGACAO
-        )
+        apurada = await _consolidar(_sessao(_fatura("1000.00")), competencia)
         assert apurada.total_tributos == Decimal(total)
 
 

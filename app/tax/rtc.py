@@ -73,6 +73,9 @@ class AliquotaReferencia:
     ibs_uf: Decimal
     ibs_mun: Decimal
     fonte: str = "ALIQUOTA_REFERENCIA — calculadora RTC oficial"
+    #: Padrão do ano, e não tabela: a alíquota que o contribuinte informou prevalece sobre ela (redutores e o ato que
+    #: ainda não foi localizado).
+    padrao: bool = False
 
     @property
     def ibs(self) -> Decimal:
@@ -97,6 +100,7 @@ TABELA_ALIQUOTAS: dict[int, AliquotaReferencia] = {
             ibs_uf=ibs_por_ente(ano)["estadual"] * _PCT,
             ibs_mun=ibs_por_ente(ano)["municipal"] * _PCT,
             fonte=f"{incidencia.DOCUMENTO}; repartição do IBS: LC 214/2025, art. 344",
+            padrao=True,
         )
         for ano, cbs in incidencia.CBS_PUBLICADA.items()
     },
@@ -261,9 +265,11 @@ def calcular_ibscbs(
 
     if incidencia.em_transicao(date(ano_fato_gerador, 1, 1)):
         avisos.append(
-            f"fato gerador anterior a {incidencia.inicio_por_extenso()}: destaque de teste, sem incidência nem "
-            f"recolhimento de CBS e IBS ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
+            f"se o fato gerador for anterior a {incidencia.inicio_por_extenso()}, isto é destaque de teste, sem incidência "
+            f"nem recolhimento de CBS e IBS ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
         )
+    if aliquota_cbs is None and (origem := incidencia.aviso_da_aliquota(ano_fato_gerador)):
+        avisos.append(origem)
 
     valor_cbs = _q(valor_base * cbs)
     valor_ibs = _q(valor_base * ibs)

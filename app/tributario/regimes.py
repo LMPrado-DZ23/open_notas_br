@@ -431,6 +431,8 @@ class ResultadoRegime:
     grupos_nfe: dict[str, dict[str, object]] | None
     versao_regra: str = VERSAO_REGRA
     regra_arredondamento: str = REGRA_ARREDONDAMENTO
+    #: O que o integrador precisa conferir antes de usar o valor.
+    avisos: tuple[str, ...] = ()
 
 
 def q(valor: Decimal) -> Decimal:
@@ -1496,7 +1498,12 @@ def _fora_do_regular(regime: Regime, p: ParamIbsCbs, data: date) -> tuple[Memori
         motivo, fundamento, falta = (
             "IBS_CBS_SN_OPCAO_NAO_INFORMADA",
             "o optante recolhe IBS e CBS no DAS (LC 214/2025, art. 41, §2º) ou, se optou, pelo regime regular (art. "
-            "41, §3º); a opção é fato do contribuinte e, antes da incidência, decide se há destaque de teste",
+            "41, §3º); a opção é fato do contribuinte"
+            + (
+                " e decide se há destaque de teste antes da incidência"
+                if incidencia.em_transicao(data)
+                else ""
+            ),
             "`ibs_cbs.simples_regime_regular` (true ou false)",
         )
         fontes: tuple[Fonte, ...] = (LC214,)
@@ -1698,6 +1705,16 @@ def _ibs_cbs(
         passos=(*passos, f"CBS = {base} x {aliquota}% = {valor}"),
     )
     return ibs, cbs
+
+
+def _avisos_da_cbs(p: ParamIbsCbs | None, linhas: tuple[Memoria, ...]) -> tuple[str, ...]:
+    """A CBS calculada com o número do comunicado, sem o ato que o fixa."""
+    if p is None or p.data_fato_gerador is None or p.aliquota_cbs is not None:
+        return ()
+    if not any(linha.tributo == "CBS" and linha.calculado for linha in linhas):
+        return ()
+    aviso = incidencia.aviso_da_aliquota(p.data_fato_gerador.year)
+    return () if aviso is None else (aviso,)
 
 
 def _is(data: date | None) -> Memoria:
@@ -2049,6 +2066,7 @@ def calcular(
         regime=regime,
         linhas=resultado,
         grupos_nfe=_grupos(regime, icms, ipi, iss, resultado, entrada),
+        avisos=_avisos_da_cbs(ibs_cbs, resultado),
     )
 
 

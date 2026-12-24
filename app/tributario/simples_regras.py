@@ -58,7 +58,10 @@ def aviso_da_transicao(competencia: date) -> tuple[str, ...]:
         f"competência {competencia:%Y-%m}: DAS pelas regras vigentes em 2026 (Anexos I a V da LC 123/2006, com PIS e "
         "Cofins e sem CBS e IBS), porque a incidência da CBS e do IBS começa em "
         f"{incidencia.inicio_por_extenso()} ({incidencia.DOCUMENTO}, itens 1 e 2). As Resoluções CGSN 190 e 196/2026 "
-        "ainda dizem 01/01/2027, e o ajuste anunciado no item 5 não foi publicado: confira com o PGDAS-D antes de pagar",
+        "ainda dizem 01/01/2027, e o ajuste anunciado no item 5 não foi publicado. Duas regras não voltam a 2026: o regime "
+        "de caixa segue encerrado em 12/2026 (Res. CGSN 140/2018, art. 144-C) e o sublimite é o de "
+        f"{competencia.year}, R$ 3.600.000,00 em toda UF. A janela da RBT12 e o Anexo II da indústria são leitura do item 2 "
+        "do comunicado, que não cita o Simples: confira com o PGDAS-D antes de pagar",
     )
 
 

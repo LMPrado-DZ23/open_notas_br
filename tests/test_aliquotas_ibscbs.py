@@ -45,24 +45,24 @@ def cabecalho(tenant: dict[str, Any]) -> dict[str, str]:
 
 class TestGravar:
     async def test_put_cria_e_get_devolve(self, cliente, tenant) -> None:
-        criada = await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        criada = await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
 
         assert criada.status_code == 200, criada.text
         corpo = criada.json()
-        assert corpo["ano"] == 2028
+        assert corpo["ano"] == 2027
         assert Decimal(corpo["aliquota_cbs"]) == Decimal("0.088")
         assert Decimal(corpo["aliquota_ibs"]) == Decimal("0.001")
         assert corpo["fonte_ato"] == CORPO["fonte_ato"]
         assert corpo["informado_por"] == tenant["api_key_prefix"]
         assert corpo["ignorada_pela_referencia_oficial"] is False
 
-        lida = await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))
+        lida = await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))
         assert lida.status_code == 200, lida.text
         assert lida.json() == corpo
 
     async def test_put_repetido_e_idempotente(self, cliente, tenant, sessao_db) -> None:
-        primeira = await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
-        segunda = await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        primeira = await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
+        segunda = await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
 
         assert segunda.status_code == 200, segunda.text
         assert segunda.json() == primeira.json(), "mesmo pedido, mesmo estado"
@@ -70,10 +70,10 @@ class TestGravar:
         assert [e.resultado for e in eventos] == ["criado", "inalterado"]
 
     async def test_put_com_outro_valor_atualiza(self, cliente, tenant, sessao_db) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
         novo = {**CORPO, "aliquota_cbs": "0.0875"}
 
-        resposta = await cliente.put(f"{ROTA}/2028", json=novo, headers=cabecalho(tenant))
+        resposta = await cliente.put(f"{ROTA}/2027", json=novo, headers=cabecalho(tenant))
 
         assert resposta.status_code == 200, resposta.text
         assert Decimal(resposta.json()["aliquota_cbs"]) == Decimal("0.0875")
@@ -81,14 +81,14 @@ class TestGravar:
         assert [e.resultado for e in eventos] == ["criado", "atualizado"]
 
     async def test_trilha_tem_credencial_ano_e_aliquotas(self, cliente, tenant, sessao_db) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
 
         [evento] = await _eventos(sessao_db, tenant)
         assert evento.acao == "aliquota_ibscbs.definir"
         assert evento.recurso_tipo == "aliquota_ibscbs"
-        assert evento.recurso_id == "2028"
+        assert evento.recurso_id == "2027"
         assert evento.ator == tenant["api_key_prefix"]
-        assert evento.detalhe == {"ano": "2028", "aliquota_cbs": "0.088", "aliquota_ibs": "0.001"}
+        assert evento.detalhe == {"ano": "2027", "aliquota_cbs": "0.088", "aliquota_ibs": "0.001"}
 
     @pytest.mark.parametrize(
         "corpo",
@@ -102,10 +102,10 @@ class TestGravar:
         ],
     )
     async def test_corpo_invalido_da_422(self, cliente, tenant, corpo) -> None:
-        resposta = await cliente.put(f"{ROTA}/2028", json=corpo, headers=cabecalho(tenant))
+        resposta = await cliente.put(f"{ROTA}/2027", json=corpo, headers=cabecalho(tenant))
 
         assert resposta.status_code == 422, resposta.text
-        assert (await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))).status_code == 404
+        assert (await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))).status_code == 404
 
     @pytest.mark.parametrize("ano", [2025, 2101])
     async def test_ano_fora_da_faixa_da_422(self, cliente, tenant, ano: int) -> None:
@@ -133,88 +133,88 @@ class TestPrecedenciaOficial:
     async def test_registro_de_ano_que_ganhou_referencia_aparece_como_ignorado(
         self, cliente, tenant, monkeypatch
     ) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
-        # A Receita publica 2028 depois: a tabela oficial passa a valer e o registro fica sem uso.
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
+        # A Receita publica 2027 depois: a tabela oficial passa a valer e o registro fica sem uso.
         monkeypatch.setitem(
             rtc.TABELA_ALIQUOTAS,
-            2028,
+            2027,
             rtc.AliquotaReferencia(
-                ano=2028, cbs=Decimal("0.08"), ibs_uf=Decimal("0.0005"), ibs_mun=Decimal("0.0005")
+                ano=2027, cbs=Decimal("0.08"), ibs_uf=Decimal("0.0005"), ibs_mun=Decimal("0.0005")
             ),
         )
 
-        lida = await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))
+        lida = await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))
 
         assert lida.json()["ignorada_pela_referencia_oficial"] is True
 
 
 class TestRemover:
     async def test_delete_remove_e_audita(self, cliente, tenant, sessao_db) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
 
-        resposta = await cliente.delete(f"{ROTA}/2028", headers=cabecalho(tenant))
+        resposta = await cliente.delete(f"{ROTA}/2027", headers=cabecalho(tenant))
 
         assert resposta.status_code == 204, resposta.text
-        assert (await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))).status_code == 404
+        assert (await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))).status_code == 404
         eventos = await _eventos(sessao_db, tenant)
         assert [(e.acao, e.resultado) for e in eventos] == [
             ("aliquota_ibscbs.definir", "criado"),
             ("aliquota_ibscbs.remover", "removido"),
         ]
         assert eventos[1].detalhe == {
-            "ano": "2028",
+            "ano": "2027",
             "aliquota_cbs": "0.088",
             "aliquota_ibs": "0.001",
         }
 
     @pytest.mark.parametrize("metodo", ["get", "delete"])
     async def test_ausente_da_404_de_catalogo(self, cliente, tenant, metodo: str) -> None:
-        resposta = await getattr(cliente, metodo)(f"{ROTA}/2029", headers=cabecalho(tenant))
+        resposta = await getattr(cliente, metodo)(f"{ROTA}/2028", headers=cabecalho(tenant))
 
         assert resposta.status_code == 404, resposta.text
         erro = resposta.json()
         assert erro["codigo"] == "ALIQUOTA_INFORMADA_NAO_ENCONTRADA"
-        assert erro["ano"] == 2029
+        assert erro["ano"] == 2028
         assert "PUT /v1/me/aliquotas-ibscbs/{ano}" in erro["proxima_acao"]
 
 
 class TestIsolamentoEEscopo:
     async def test_outro_tenant_nao_le_nem_remove(self, cliente, tenant) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
         outro = await _tenant(cliente, "aliquota-b")
 
-        assert (await cliente.get(f"{ROTA}/2028", headers=cabecalho(outro))).status_code == 404
-        assert (await cliente.delete(f"{ROTA}/2028", headers=cabecalho(outro))).status_code == 404
+        assert (await cliente.get(f"{ROTA}/2027", headers=cabecalho(outro))).status_code == 404
+        assert (await cliente.delete(f"{ROTA}/2027", headers=cabecalho(outro))).status_code == 404
         # O do dono continua lá.
-        assert (await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))).status_code == 200
+        assert (await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))).status_code == 200
 
     async def test_cada_tenant_tem_o_seu(self, cliente, tenant) -> None:
         outro = await _tenant(cliente, "aliquota-c")
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
         diferente = {**CORPO, "aliquota_cbs": "0.05"}
-        await cliente.put(f"{ROTA}/2028", json=diferente, headers=cabecalho(outro))
+        await cliente.put(f"{ROTA}/2027", json=diferente, headers=cabecalho(outro))
 
-        meu = (await cliente.get(f"{ROTA}/2028", headers=cabecalho(tenant))).json()
-        dele = (await cliente.get(f"{ROTA}/2028", headers=cabecalho(outro))).json()
+        meu = (await cliente.get(f"{ROTA}/2027", headers=cabecalho(tenant))).json()
+        dele = (await cliente.get(f"{ROTA}/2027", headers=cabecalho(outro))).json()
         assert Decimal(meu["aliquota_cbs"]) == Decimal("0.088")
         assert Decimal(dele["aliquota_cbs"]) == Decimal("0.05")
 
     async def test_sem_chave_da_401(self, cliente) -> None:
-        assert (await cliente.put(f"{ROTA}/2028", json=CORPO)).status_code == 401
+        assert (await cliente.put(f"{ROTA}/2027", json=CORPO)).status_code == 401
 
     async def test_chave_so_de_leitura_le_mas_nao_grava(self, cliente, tenant) -> None:
-        await cliente.put(f"{ROTA}/2028", json=CORPO, headers=cabecalho(tenant))
+        await cliente.put(f"{ROTA}/2027", json=CORPO, headers=cabecalho(tenant))
         rotacao = await cliente.post(
             "/v1/me/rotacionar-chave", json={"escopos": ["leitura"]}, headers=cabecalho(tenant)
         )
         assert rotacao.status_code == 200, rotacao.text
         leitura = {"X-API-Key": rotacao.json()["api_key"]}
 
-        assert (await cliente.get(f"{ROTA}/2028", headers=leitura)).status_code == 200
-        gravar = await cliente.put(f"{ROTA}/2028", json=CORPO, headers=leitura)
+        assert (await cliente.get(f"{ROTA}/2027", headers=leitura)).status_code == 200
+        gravar = await cliente.put(f"{ROTA}/2027", json=CORPO, headers=leitura)
         assert gravar.status_code == 403
         assert gravar.json()["codigo"] == "ESCOPO_INSUFICIENTE"
-        apagar = await cliente.delete(f"{ROTA}/2028", headers=leitura)
+        apagar = await cliente.delete(f"{ROTA}/2027", headers=leitura)
         assert apagar.status_code == 403
 
 

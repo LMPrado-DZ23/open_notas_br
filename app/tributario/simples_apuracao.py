@@ -420,7 +420,8 @@ def _base_de_calculo(mes: _Mes) -> dict[bool, Decimal]:
     if mes.pa >= FIM_DO_CAIXA:
         raise _recusa(
             "SIMPLES_CAIXA_EXTINTO",
-            f"o regime de caixa acabou em 01/01/2027 ({LC123}, art. 18, §3º, na redação da LC 214/2025; {R140}, art. 144-C)",
+            f"o regime de caixa acabou em 01/01/2027 ({LC123}, art. 18, §3º, na redação da LC 214/2025; {R140}, art. 144-C, que "
+            "integra em 12/2026 o que faltava receber); o adiamento da CBS e do IBS não o reabre",
         )
     if entrada.recebida_interna is None or entrada.recebida_externa is None:
         raise _recusa(
