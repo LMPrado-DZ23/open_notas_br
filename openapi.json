@@ -31182,10 +31182,10 @@
                   "type": "null"
                 }
               ],
-              "description": "emitente; dispensável quando só um usa a série",
+              "description": "emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant",
               "title": "Cnpj"
             },
-            "description": "emitente; dispensável quando só um usa a série"
+            "description": "emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant"
           },
           {
             "name": "ambiente",
@@ -31205,10 +31205,10 @@
                   "type": "null"
                 }
               ],
-              "description": "dispensável quando a série só tem uso num deles",
+              "description": "dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant",
               "title": "Ambiente"
             },
-            "description": "dispensável quando a série só tem uso num deles"
+            "description": "dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant"
           },
           {
             "name": "X-API-Key",
@@ -65097,7 +65097,7 @@
             "$ref": "#/components/schemas/ServMunicipalIn"
           },
           "valores": {
-            "$ref": "#/components/schemas/ValoresNfseIn"
+            "$ref": "#/components/schemas/ValoresMunicipalIn"
           },
           "IBSCBS": {
             "anyOf": [
@@ -84102,12 +84102,10 @@
             "enum": [
               "1",
               "2",
-              "3",
-              "4",
-              "5"
+              "4"
             ],
             "title": "Codigo Cancelamento",
-            "description": "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 3 erro de assinatura, 4 duplicidade, 5 erro de processamento"
+            "description": "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 4 duplicidade. 3 e 5 são de uso restrito da prefeitura (manual ABRASF 2.04, p. 33)"
           }
         },
         "additionalProperties": false,
@@ -87200,7 +87198,7 @@
         ],
         "title": "TribIbsCbsIn"
       },
-      "TribMunIn": {
+      "TribMunMunicipalIn": {
         "properties": {
           "tribISSQN": {
             "type": "string",
@@ -87279,6 +87277,19 @@
               }
             ],
             "title": "Paliq Ppm"
+          },
+          "cLocIncid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clocincid",
+            "description": "`MunicipioIncidencia`: município de incidência do ISSQN (IBGE), a tag do mesmo nome na NFS-e nacional. Obrigatório com o ISSQN exigível ou suspenso (tabela de erros ABRASF 2.04, E311); depende do serviço (LC 116/2003, art. 3º) e não é presumido pelo local da prestação"
           }
         },
         "additionalProperties": false,
@@ -87287,13 +87298,12 @@
           "tribISSQN",
           "tpRetISSQN"
         ],
-        "title": "TribMunIn",
-        "description": "`tribMun`: o ISSQN. O leiaute leva a alíquota só nos casos das regras E0600 a E0641; a base e o valor são da SEFIN."
+        "title": "TribMunMunicipalIn"
       },
-      "TribNfseIn": {
+      "TribMunicipalIn": {
         "properties": {
           "tribMun": {
-            "$ref": "#/components/schemas/TribMunIn"
+            "$ref": "#/components/schemas/TribMunMunicipalIn"
           },
           "tribFed": {
             "anyOf": [
@@ -87322,7 +87332,7 @@
         "required": [
           "tribMun"
         ],
-        "title": "TribNfseIn"
+        "title": "TribMunicipalIn"
       },
       "TribRegularIn": {
         "properties": {
@@ -88518,7 +88528,7 @@
         ],
         "title": "ValorTAIn"
       },
-      "ValoresNfseIn": {
+      "ValoresMunicipalIn": {
         "properties": {
           "vServPrest": {
             "$ref": "#/components/schemas/VServPrestIn"
@@ -88544,7 +88554,7 @@
             ]
           },
           "trib": {
-            "$ref": "#/components/schemas/TribNfseIn"
+            "$ref": "#/components/schemas/TribMunicipalIn"
           }
         },
         "additionalProperties": false,
@@ -88553,7 +88563,7 @@
           "vServPrest",
           "trib"
         ],
-        "title": "ValoresNfseIn"
+        "title": "ValoresMunicipalIn"
       },
       "VeiculoTracaoIn": {
         "properties": {

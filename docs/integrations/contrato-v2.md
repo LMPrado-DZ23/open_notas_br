@@ -527,7 +527,7 @@
 | `emitente` | EmitenteNfseIn | sim |
 | `documento` | InfRpsIn | sim |
 | `referencia` | string | sim |
-| `codigo_cancelamento` | `1` \| `2` \| `3` \| `4` \| `5` | sim |
+| `codigo_cancelamento` | `1` \| `2` \| `4` | sim |
 
 ### `LoteNfseV2In` — `POST /v2/nfse-municipal/lotes`
 

@@ -2783,8 +2783,8 @@ Próximo número, último autorizado e lacunas conhecidas da série
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `serie` | path | sim | integer |  |
-| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série |
-| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles |
+| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant |
+| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant |
 
 - `200`: Successful Response
 - `422`: A série tem mais de uma sequência: faltam `cnpj` e `ambiente`
