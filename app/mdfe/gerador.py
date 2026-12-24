@@ -156,7 +156,22 @@ def _conferir_documento(dados: DadosMDFe) -> None:
             descarregamento=[d.codigo_ibge for d in dados.descargas],
             documentos=chaves_cte + chaves_nfe,
         )
+    interestadual = dados.uf_inicio != dados.uf_fim
+    ctes: list[str] = []
+    nfes: list[str] = []
     for descarga in dados.descargas:
+        if not interestadual:
+            ctes, nfes = [], []
+        chaves_da_descarga = [*descarga.chaves_cte, *(c.chave for c in descarga.conhecimentos)]
+        documento.conferir_vinculados(
+            chaves_da_descarga, modelo="57", emissao=dados.data_emissao, repeticao_no_mdfe=ctes
+        )
+        documento.conferir_vinculados(
+            list(descarga.chaves_nfe),
+            modelo="55",
+            emissao=dados.data_emissao,
+            repeticao_no_mdfe=nfes,
+        )
         for conhecimento in descarga.conhecimentos:
             documento.conferir_prestacao_parcial(conhecimento, emissao=dados.data_emissao)
     documento.conferir_tipo_emitente(
@@ -203,12 +218,6 @@ def _conferir_documento(dados: DadosMDFe) -> None:
         ),
         contratantes=len(antt.contratantes) if antt else 0,
     )
-
-
-def _chave_vinculada(rotulo: str, chave: str) -> str:
-    if not forma_chave(chave):
-        raise ValueError(f"chave de {rotulo} inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave!r}")
-    return chave
 
 
 #: Pacote cujo `infMDFe/@Id` ainda é só numérico.
@@ -323,13 +332,13 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         )
         for conhecimento in conhecimentos:
             inf_cte = _sub(mun, "infCTe")
-            _sub(inf_cte, "chCTe", _chave_vinculada("CT-e", conhecimento.chave))
+            _sub(inf_cte, "chCTe", conhecimento.chave)
             if conhecimento.nfes_parciais:
                 _sub(inf_cte, "indPrestacaoParcial", "1")
             for chave_nfe in conhecimento.nfes_parciais:
                 _sub(_sub(inf_cte, "infNFePrestParcial"), "chNFe", chave_nfe)
         for chave_nfe in descarga.chaves_nfe:
-            _sub(_sub(mun, "infNFe"), "chNFe", _chave_vinculada("NF-e", chave_nfe))
+            _sub(_sub(mun, "infNFe"), "chNFe", chave_nfe)
 
     # `seg` e `prodPred` ficam entre `infDoc` e `tot` na `xs:sequence` de `infMDFe`.
     documento.montar_seguros(inf, dados.seguros)

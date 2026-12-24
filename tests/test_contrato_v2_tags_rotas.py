@@ -253,7 +253,7 @@ HASH_NA_BASE = {
     "cte": "ff899a11bbf5a5de1e253ae527247a05985ebf8bef2b9adb4c63cdb8eed0be28",
     "cteos": "a538df7b8325e47ae34bdd1146f5fe05266f7514a83439a4a3670e17c4a1a77e",
     "cte-simplificado": "62a7b0cab828aa4eab5b14d1197c07fd39aca83167d60efda942a87a0d2427e3",
-    "mdfe": "163e6f4f5a719266e0fb0cc3ae5f53d99d6793a513611303471a65bd38654833",
+    "mdfe": "e2c22a8a85c5534cc341fbb7b8831d4bbfe635f9a2d631dda4d78832631cb0b5",
 }
 
 

@@ -33,7 +33,17 @@ CHAVE_MDFE = montar_chave(
     tp_emis="1",
     c_nf="23456789",
 )
-CHAVE_DOC = "52" + "1" * 42
+
+
+def chave_nfe(numero: int) -> str:
+    """NF-e relacionada: do mês da emissão, com dígito válido (MOC MDF-e, F37; NT MDF-e 2024.001, F37a)."""
+    return montar_chave(
+        c_uf="52", aamm="2611", cnpj="11222333000181", modelo="55", serie="1", numero=str(numero),
+        tp_emis="1", c_nf="12345678",
+    )  # fmt: skip
+
+
+CHAVE_DOC, CHAVE_DOC_2 = chave_nfe(1), chave_nfe(2)
 
 
 def cte(**extra) -> dict:

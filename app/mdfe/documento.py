@@ -13,6 +13,8 @@ Fontes, e só elas:
   F14 a F17 (tipo de emitente e documentos), F21 a F24 e F27 (carregamento posterior), F18 a F20 (tipo de transportador e proprietário do veículo de tração),
   F26 (documento por município de descarga), F54 e F55 (produto predominante e carga lotação), F91 a F93 (seguro da
   carga) e F94 (contratante).
+- NT MDF-e 2024.001 v1.02 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-001-v1.02.pdf`), item 1: F30a e F37a (518 e
+  519), CT-e e NF-e relacionados de até 6 meses.
 - NT MDF-e 2024.002 v1.01 (`.../mdfe/notas-tecnicas/MDFe-Nota-Tecnica-2024-002-CTeSimplificado-v1.01.pdf`), item 1:
   prestação parcial de CT-e Simplificado, F36b a F36d (rejeições 525 a 527). Que o CT-e é do tipo Simplificado (F36a,
   524) e que a NF-e existe (F36e a F36g) só o autorizador sabe.
@@ -38,9 +40,8 @@ from datetime import datetime
 
 from lxml import etree
 
-from app.cte.comum import chave_antiga
+from app.cte.comum import MESES_DA_CHAVE, chave_antiga, chave_possivel
 from app.mdfe import ErroMDFe
-from notasbr.chave import chave_valida
 
 #: `tpEmit`: 1 prestador de serviço de transporte, 2 transportador de carga própria, 3 prestador que emitirá CT-e
 #: globalizado (`TEmit`).
@@ -53,6 +54,11 @@ TRANSPORTADOR_COM_CNPJ = ("1", "3")
 #: `respSeg`: 1 emitente do MDF-e, 2 responsável pela contratação do serviço de transporte (contratante).
 SEGURO_DO_CONTRATANTE = "2"
 UF_EXTERIOR = "EX"
+#: Modelo relacionado -> rótulo e (regra, rejeição) da chave inválida, da antiga e da repetida.
+VINCULADOS = {
+    "57": ("do CT-e", ("F30", "601"), ("F30a", "518"), ("F28", "668")),
+    "55": ("da NF-e", ("F37", "604"), ("F37a", "519"), ("F29", "669")),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,19 +199,43 @@ def conferir_carregamento_posterior(
         )
 
 
+def conferir_vinculados(
+    chaves: list[str], *, modelo: str, emissao: datetime, repeticao_no_mdfe: list[str]
+) -> None:
+    """CT-e (F28, F30, F30a) ou NF-e (F29, F37, F37a) relacionados: chave válida, recente e sem repetição.
+
+    `repeticao_no_mdfe` são as chaves já vistas onde a repetição conta: o MDF-e inteiro na operação interestadual, só o
+    município de descarga na interna."""
+    rotulo, invalida, antiga, repetida = VINCULADOS[modelo]
+    for chave in chaves:
+        if not chave_possivel(chave, modelo):
+            raise _recusa(
+                *invalida, f"chave de acesso {rotulo} informada inválida [chave: {chave}]"
+            )
+        if chave_antiga(chave, emissao, meses=MESES_DA_CHAVE):
+            raise _recusa(
+                *antiga,
+                f"chave de acesso {rotulo} informada muito antiga [chave: {chave}]",
+                fonte="NT MDF-e 2024.001 v1.02, item 1",
+            )
+        if chave in repeticao_no_mdfe:
+            raise _recusa(*repetida, f"chave de acesso {rotulo} duplicada [chave: {chave}]")
+        repeticao_no_mdfe.append(chave)
+
+
 def conferir_prestacao_parcial(conhecimento: Conhecimento, *, emissao: datetime) -> None:
     """F36b a F36d: cada NF-e entregue na prestação parcial é válida, recente e aparece uma vez."""
     fonte = "NT MDF-e 2024.002 v1.01, item 1"
     vistas: set[str] = set()
     for chave in conhecimento.nfes_parciais:
-        if not chave_valida(chave) or chave[20:22] != "55":
+        if not chave_possivel(chave, "55"):
             raise _recusa(
                 "F36d",
                 "527",
                 f"chave de NF-e da prestação parcial inválida [chNFe: {chave}]",
                 fonte=fonte,
             )
-        if chave_antiga(chave, emissao):
+        if chave_antiga(chave, emissao, meses=MESES_DA_CHAVE):
             raise _recusa(
                 "F36b",
                 "525",
@@ -424,6 +454,7 @@ __all__ = [
     "conferir_seguros",
     "conferir_tipo_emitente",
     "conferir_tipo_transportador",
+    "conferir_vinculados",
     "exige_regras_de_prestador",
     "montar_produto",
     "montar_seguros",
