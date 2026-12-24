@@ -23,6 +23,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,8 +40,7 @@ from app.nfe.dfe import (
     montar_dist_nsu,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
-from app.recebidos.intervalos import retomar_do_an, sem_nsu
-from app.recebidos.uso_do_an import no_prazo
+from app.recebidos.intervalos import ilegivel, retomar_do_an, sem_nsu
 
 #: Envelope de dois níveis, action e retorno: entrada do registro único (`app.core.servicos_soap`).
 SERVICO = servicos_soap.NFE_DISTRIBUICAO_DFE
@@ -110,8 +110,10 @@ async def consultar(
     registrando o intervalo pulado (`app.recebidos.intervalos`).
     """
     xml = montar_pedido(cnpj=cnpj, pedido=pedido, ambiente=ambiente, uf=uf)
-    resposta: RespostaSefaz = await no_prazo(
-        ClienteSefaz(transporte).chamar(url=url, xml_fiscal=xml, servico=SERVICO)
+    resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
+        url=url,
+        xml_fiscal=xml,
+        servico=SERVICO,
     )
     resultado = interpretar_retorno(resposta.elemento)
     if ao_responder is not None:
@@ -121,16 +123,13 @@ async def consultar(
         # A tentativa arma o intervalo mínimo entre consultas.
         await dfe_repositorio.registrar_tentativa(sessao, tenant_id)
         if pedido.ult_nsu is not None:
-            await retomar_do_an(
+            await _retomar(
                 sessao,
-                await dfe_repositorio.controle_do_tenant(sessao, tenant_id),
-                do_an=resultado.ultimo_nsu,
-                max_do_an=resultado.max_nsu,
-                pedido=pedido.ult_nsu,
+                resultado,
                 tenant_id=tenant_id,
-                modelo="nfe",
-                interessado=cnpj,
+                cnpj=cnpj,
                 ambiente=ambiente,
+                pedido=pedido.ult_nsu,
             )
         await sessao.commit()
         persistir = False
@@ -139,11 +138,7 @@ async def consultar(
         resumo = await dfe_repositorio.guardar(
             sessao, tenant_id=tenant_id, resultado=resultado, nsu_pedido=pedido.ult_nsu
         )
-        if pedido.nsu is not None and resultado.cstat in (CSTAT_SEM_DOCUMENTO, CSTAT_COM_DOCUMENTO):
-            controle_atual = await dfe_repositorio.controle_do_tenant(sessao, tenant_id)
-            controle_atual.intervalos_pulados = sem_nsu(
-                controle_atual.intervalos_pulados, pedido.nsu
-            )
+        await _anotar_resposta(sessao, resultado, tenant_id, cnpj, ambiente, pedido)
         # `guardar` só faz `flush`; sem commit a consulta responderia 200 e o documento sumiria ao fechar a
         # sessão. Custou um teste para aparecer: a rota dizia "1 documento gravado" e a listagem vinha vazia.
         await sessao.commit()
@@ -157,6 +152,75 @@ async def consultar(
             lacunas=(),
         )
     return ResumoConsulta(resultado=resultado, persistencia=resumo, xml_pedido=xml)
+
+
+def par(ambiente: str, cnpj: str) -> str:
+    """Chave de `DfeControle.cursores`: o controle do `/v1` é um só por tenant."""
+    return f"{ambiente}:{cnpj}"
+
+
+async def _retomar(
+    sessao: AsyncSession,
+    resultado: ResultadoDistDFe,
+    *,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+    pedido: str,
+) -> None:
+    controle = await dfe_repositorio.controle_do_tenant(sessao, tenant_id)
+    cursor = dict(controle.cursores.get(par(ambiente, cnpj), {}))
+    ja_coberto = max(cursor.get("nsu", "").zfill(15), pedido.zfill(15))
+    adotou = await retomar_do_an(
+        sessao,
+        controle,
+        do_an=resultado.ultimo_nsu,
+        max_do_an=resultado.max_nsu,
+        ja_coberto=ja_coberto,
+        tenant_id=tenant_id,
+        modelo="nfe",
+        interessado=cnpj,
+        ambiente=ambiente,
+        marca={"ambiente": ambiente, "interessado": cnpj},
+    )
+    if adotou:
+        cursor["nsu"] = resultado.ultimo_nsu.zfill(15)
+        controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
+
+
+async def _anotar_resposta(
+    sessao: AsyncSession,
+    resultado: ResultadoDistDFe,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+    pedido: PedidoDFe,
+) -> None:
+    """Depois de o lote ser gravado: fecha o que chegou nos intervalos do par e, no `distNSU`, anda o cursor dele."""
+    if resultado.cstat not in (CSTAT_SEM_DOCUMENTO, CSTAT_COM_DOCUMENTO):
+        return
+    controle = await dfe_repositorio.controle_do_tenant(sessao, tenant_id)
+    marca = {"ambiente": ambiente, "interessado": cnpj}
+    intervalos = controle.intervalos_pulados
+    entregues = {int(d.nsu) for d in resultado.documentos if d.nsu.isascii() and d.nsu.isdigit()}
+    for numero in entregues:
+        intervalos = sem_nsu(intervalos, numero, **marca)
+    if pedido.nsu is not None:
+        if resultado.cstat == CSTAT_SEM_DOCUMENTO:
+            intervalos = sem_nsu(intervalos, pedido.nsu, **marca)
+        elif int(pedido.nsu) not in entregues:
+            intervalos = ilegivel(intervalos, pedido.nsu, **marca)
+    controle.intervalos_pulados = intervalos
+    if pedido.ult_nsu is not None:
+        anterior = controle.cursores.get(par(ambiente, cnpj), {})
+        nsu = max(
+            anterior.get("nsu", "").zfill(15),
+            pedido.ult_nsu.zfill(15),
+            resultado.ultimo_nsu.zfill(15),
+        )
+        cursor = {"nsu": nsu, "em": datetime.now(UTC).isoformat()}
+        controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
+        controle.barrado_desde = controle.barrado_motivo = None
 
 
 __all__ = [

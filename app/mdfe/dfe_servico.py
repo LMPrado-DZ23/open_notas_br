@@ -71,7 +71,6 @@ from app.recebidos.uso_do_an import (
     EmEspera,
     Interessado,
     Vez,
-    no_prazo,
     vez_no_an,
 )
 
@@ -302,7 +301,7 @@ async def _na_vez(
     else:
         pedido = int(por_nsu)
         xml = dfe.montar_cons_nsu(cnpj=cnpj, nsu=por_nsu, ambiente=ambiente)
-    resposta = await no_prazo(dfe.consultar(cliente, url=url, xml_pedido=xml))
+    resposta = await dfe.consultar(cliente, url=url, xml_pedido=xml)
     resultado = dfe.interpretar_retorno(resposta.elemento)
     consumo_indevido = resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
@@ -333,6 +332,8 @@ async def _na_vez(
             # Os dois têm 15 dígitos (`nsu_15`): comparar o texto é comparar o número. O controle só anda para frente.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
+            estado.consultado_em = instante
+            estado.barrado_desde = estado.barrado_motivo = None
             if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
                 espera_ate = await vez.fila_esgotada(
                     instante=instante, espera=ESPERA_SEM_DOCUMENTOS
@@ -344,6 +345,8 @@ async def _na_vez(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    if por_nsu is None:
+        await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
     await sessao.flush()
     return ResumoDistribuicao(

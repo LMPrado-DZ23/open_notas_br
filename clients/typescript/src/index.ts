@@ -748,6 +748,9 @@ export interface IntervaloPulado {
   de: string;
   ate: string;
   orientacao: string;
+  /** No `/v1`, o `tpAmb` do intervalo. */
+  ambiente?: string | null;
+  motivo?: "documento_ilegivel" | null;
 }
 
 /** Controle de NSU de um interessado e ambiente. */
@@ -761,6 +764,10 @@ export interface ControleRecebidos {
   motivo_espera: "sem_documentos" | "consumo_indevido" | null;
   ultimo_cstat: string | null;
   completo: boolean;
+  ultima_consulta_em: string | null;
+  /** Desde quando o pedido é recusado sem chegar ao Ambiente Nacional, por consulta que não é deste tenant. */
+  barrado_desde: string | null;
+  barrado_motivo: string | null;
   intervalos_pulados: IntervaloPulado[];
   /** O que barraria uma consulta agora, seja de quem for a consulta que o causou. */
   esperas: Array<{
@@ -3526,8 +3533,9 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/configurar` — informa, uma vez, o último NSU que o interessado já recebeu em outro sistema;
-   * a distribuição contínua parte dele. Depois de ela andar, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+   * `POST /v2/recebidos/configurar` — informa o último NSU que o interessado já recebeu em outro sistema; a
+   * distribuição contínua parte dele. Pode ser corrigido até o primeiro documento chegar; depois, 409
+   * `DISTRIBUICAO_JA_CONFIGURADA`.
    */
   configurarRecebidos(pedido: {
     nsu_inicial: string;
@@ -6071,7 +6079,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/recebidos`, opcoes);
   }
 
-  /** `POST /v2/recebidos/configurar` — Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema */
+  /** `POST /v2/recebidos/configurar` — Informa o último NSU que o interessado já recebeu em outro sistema */
   postV2RecebidosConfigurar(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/configurar`, opcoes);
   }

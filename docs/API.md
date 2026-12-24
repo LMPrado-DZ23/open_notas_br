@@ -2735,7 +2735,7 @@ Corpo: `application/json`: SincronizarRecebidosIn
 
 ### `POST /v2/recebidos/configurar`
 
-Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema
+Informa o último NSU que o interessado já recebeu em outro sistema
 
 Corpo: `application/json`: ConfigurarDistribuicaoIn
 

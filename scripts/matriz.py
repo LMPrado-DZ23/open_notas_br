@@ -1165,7 +1165,8 @@ _CELULAS_NFE = (
             "mesmo pedido grava tudo; 137 grava a espera e 656 barra distNSU e consNSU sem tocar o transporte; o "
             "656 de um distNSU retoma do ultNSU dele e registra o intervalo pulado (NT 2014.002 §3.11.4.1); duas "
             "instâncias da aplicação ao mesmo tempo, a segunda esperando a vez (evento observado, sem relógio), "
-            "sem NSU em dobro nem regresso. consChNFe e o "
+            "sem NSU em dobro nem regresso. PENDENTE (lote do cursor único): com dois tenants no mesmo CNPJ a "
+            "sequência de NSU é por tenant e um deles pode não receber nada pela distribuição. consChNFe e o "
             "docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro "
             "corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         ),

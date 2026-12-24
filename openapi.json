@@ -31258,7 +31258,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema",
+        "summary": "Informa o último NSU que o interessado já recebeu em outro sistema",
         "operationId": "configurar_v2_recebidos_configurar_post",
         "parameters": [
           {
@@ -31577,6 +31577,7 @@
           "contrato-v2"
         ],
         "summary": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+        "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo.",
         "operationId": "controle_v2_recebidos_controle_get",
         "parameters": [
           {
@@ -46253,6 +46254,49 @@
             },
             "type": "array",
             "title": "Intervalos Pulados"
+          },
+          "completo": {
+            "type": "boolean",
+            "title": "Completo",
+            "description": "true só com resposta do AN a um `distNSU` deste tenant que o comprove, sem lacuna, sem intervalo pulado e sem consulta posterior do mesmo interessado",
+            "default": false
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
           }
         },
         "type": "object",
@@ -46342,6 +46386,43 @@
             },
             "type": "array",
             "title": "Intervalos Pulados"
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN, por consulta que não é deste tenant"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
           },
           "esperas": {
             "items": {
@@ -71938,6 +72019,30 @@
           "orientacao": {
             "type": "string",
             "title": "Orientacao"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "no `/v1`, o `tpAmb` do intervalo (o controle é um só por tenant)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado"
           }
         },
         "type": "object",

@@ -44,6 +44,8 @@ from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.recebidos.distribuicao import anotar_recusa
+from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import recusa_da_espera
 
 router = APIRouter(prefix="/transportes/mdfe/distribuicao", tags=["transporte"])
@@ -162,6 +164,9 @@ async def consultar_distribuicao(
     if isinstance(transporte, TransporteDoTenant):
         await transporte.conferir_validade()
     cliente = ClienteSefaz(transporte)
+    escopo = Escopo(
+        tenant_id=tenant.id, cnpj=interessado, ambiente=pedido.ambiente, modelo=servico.DOCUMENTO
+    )
 
     async def chamada() -> servico.ResumoDistribuicao:
         return await servico.consultar(
@@ -185,6 +190,7 @@ async def consultar_distribuicao(
             erros_transitorios=(ErroTransporte,),
         )
     except servico.EmEspera as exc:
+        await anotar_recusa(sessao, escopo, exc)
         raise recusa_da_espera(exc, agora=relogio) from exc
     except CircuitoAberto as exc:
         raise ErroDeCliente(

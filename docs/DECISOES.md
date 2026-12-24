@@ -2098,13 +2098,22 @@ adulteração, mesmo com a ordem errada.
   `recebido.nsu_pulado` e orienta a buscá-lo por `consNSU` (20 por hora e até 90 dias, §3.11.4.2, p. 15). `consNSU`
   respondido encurta o intervalo. O `ultNSU` do 656 também vai na resposta (`ultimo_nsu_do_an`). As NT do MDF-e
   (2015.002 v1.03) e do CT-e (2015.002) não têm essa observação: neles o `ultNSU` do 656/678 não é adotado.
-- **NSU inicial.** `POST /v2/recebidos/configurar` grava, uma vez e com trilha, o último NSU que o cliente já recebeu em
-  outro sistema; só antes de a distribuição andar (409 `DISTRIBUICAO_JA_CONFIGURADA` depois). Sem ele, o primeiro
-  `distNSU` sai do zero e, se o AN responder 656, retoma pelo número da NT.
+- **NSU inicial é declaração, não fato.** `POST /v2/recebidos/configurar` grava, com trilha a cada troca, o último NSU
+  que o cliente diz já ter recebido. Enquanto nenhum documento chegar depois, o dono pode trocá-lo, e, na NF-e, um 656
+  com `ultNSU` menor que o declarado faz a distribuição adotar o do AN, com trilha e aviso `recebido.nsu_corrigido`. É o
+  único caso em que o cursor recua. Depois do primeiro documento, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+- **`completo` só com prova.** Exige resposta 137 ou 138 do AN a um `distNSU` do próprio tenant, sem lacuna, sem
+  intervalo pulado e sem consulta posterior do mesmo interessado, de quem for. O pedido recusado (429) por consulta que
+  não é do tenant fica no controle: `barrado_desde` e `barrado_motivo`, sem identificar o outro. Vale no `/v2`, no MDF-e
+  e no `/v1` da NF-e.
+- **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
+  para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
-  identificador, confirmada antes da rede; só a dona devolve a vez. A chamada inteira (abrir o A1 e transmitir) tem teto
-  de 45 s, porque o limite de 30 s do SOAP vale por operação de rede; a marca vale 90 s. A seguinte espera até 5 s e, sem
-  a vez, recebe 429 `consulta_em_andamento`.
+  identificador, confirmada antes da rede; só a dona devolve a vez. Abertura do A1, transmissão e gravação têm um prazo
+  só, de 45 s, menor que a marca de 90 s; o limite de 30 s do SOAP vale por operação de rede. Erro, prazo ou
+  cancelamento, em qualquer ponto, devolve a vez por uma sessão nova. Consulta cortada depois de o AN processá-la custa o
+  lote: o `distNSU` seguinte recebe 656 e o lote vira intervalo pulado. A seguinte espera até 5 s e, sem a vez, recebe
+  429 `consulta_em_andamento`.
 - **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
   gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
   e a marca, liberada.
@@ -2113,9 +2122,19 @@ adulteração, mesmo com a ordem errada.
   segundo.
 - **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
   contagem de consultas a copiar, porque no esquema 0068 nada a guardava; as esperas em curso nos controles são copiadas.
-- **Pendente: NSU por tenant.** A sequência de NSU continua por tenant. Dois tenants com o mesmo CNPJ pedem `distNSU` a
-  partir de pontos diferentes, o que o AN trata como fora de sequência (§3.11.4.1, p. 14 e 15), e a espera comum de um
-  137 barra o outro sem lhe entregar os documentos. Depende de guardar o que o AN entrega por CNPJ e não por tenant.
+- **Limitação aceita até o lote do cursor único: dois tenants com o mesmo CNPJ.** A sequência de NSU é por tenant, mas
+  o AN a controla por CNPJ (§3.11.4.1, p. 14 e 15). Um dos dois pode não receber nada pela distribuição. Medido com AN
+  simulado, 8 janelas de uma hora:
+
+  | Cenário | Tenant A | Tenant B |
+  |---|---|---|
+  | B consulta primeiro | 429 nas 8 | 656 na 1ª, documentos nas outras 7 |
+  | Alternam quem vai primeiro | documentos em 4, 429 em 4 | 656 em 4, 429 em 4, nenhum documento |
+  | A pontual | documentos nas 8 | 429 nas 8 |
+
+  O que se perde fica visível (`completo` falso, `barrado_desde`, intervalos), não é recuperado sozinho, e o `consNSU`
+  divide os 20 por hora entre os dois. **Decidido:** retenção compartilhada dos documentos por interessado, em lote
+  próprio.
 - **Pendente: descarte das linhas por interessado.** `dfe_uso_por_interessado` não tem rotina de descarte; no CPF, a
   linha fica depois de o tenant sair.
 - **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem

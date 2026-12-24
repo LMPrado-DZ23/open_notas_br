@@ -1049,8 +1049,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.VALIDACAO,
         status=409,
         titulo="Distribuição DF-e já configurada",
-        mensagem="o NSU inicial só pode ser informado uma vez, antes de a distribuição andar",
-        proxima_acao="consulte GET /v2/recebidos/controle e siga com POST /v2/recebidos/sincronizar",
+        mensagem="o NSU inicial só pode ser informado ou corrigido antes do primeiro documento recebido",
+        proxima_acao=(
+            "siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu`"
+        ),
     ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,

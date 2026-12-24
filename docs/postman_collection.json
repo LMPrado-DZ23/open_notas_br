@@ -7028,7 +7028,7 @@
           }
         },
         {
-          "name": "Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema",
+          "name": "Informa o último NSU que o interessado já recebeu em outro sistema",
           "request": {
             "method": "POST",
             "header": [
@@ -7091,7 +7091,7 @@
                 "controle"
               ]
             },
-            "description": ""
+            "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo."
           }
         },
         {

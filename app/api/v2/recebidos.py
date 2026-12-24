@@ -234,6 +234,14 @@ class ControleRecebidosOut(BaseModel):
     completo: bool
     #: O que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
     intervalos_pulados: list[IntervaloPuladoOut]
+    ultima_consulta_em: datetime | None = Field(
+        default=None, description="quando o AN respondeu o último `distNSU` deste tenant"
+    )
+    barrado_desde: datetime | None = Field(
+        default=None,
+        description="desde quando o pedido é recusado sem chegar ao AN, por consulta que não é deste tenant",
+    )
+    barrado_motivo: str | None = None
     #: O que barraria uma consulta deste interessado agora, seja de quem for a consulta que o causou.
     esperas: list[EsperaOut]
 
@@ -396,12 +404,20 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
     }
 
 
-def _completo(controle: DistribuicaoDfeControle) -> bool:
-    return (
-        not controle.lacunas
-        and not controle.intervalos_pulados
-        and controle.ultimo_nsu == controle.max_nsu
+async def _completo(sessao: AsyncSession, controle: DistribuicaoDfeControle) -> bool:
+    """Só com resposta do AN que o comprove, e sem consulta do mesmo interessado depois dela (de qualquer tenant)."""
+    if (
+        controle.lacunas
+        or controle.intervalos_pulados
+        or controle.ultimo_nsu != controle.max_nsu
+        or controle.consultado_em is None
+        or controle.barrado_desde is not None
+    ):
+        return False
+    outra = await uso_do_an.respondida_em(
+        sessao, Interessado(controle.documento, controle.cnpj, controle.ambiente)
     )
+    return outra is None or outra <= controle.consultado_em
 
 
 def _cpf_do_certificado(registro: TenantCertificate) -> str | None:
@@ -689,6 +705,7 @@ async def sincronizar(
             abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         )
     except distribuicao.EmEspera as exc:
+        await distribuicao.anotar_recusa(sessao, escopo, exc)
         raise recusa_da_espera(exc, agora=relogio) from exc
     except ErroSefazDefinitivo as exc:
         raise _recusou("distribuição DF-e", exc) from None
@@ -743,7 +760,7 @@ class ConfigurarDistribuicaoIn(Estrito):
 @router.post(
     "/configurar",
     response_model=ControleRecebidosOut,
-    summary="Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema",
+    summary="Informa o último NSU que o interessado já recebeu em outro sistema",
 )
 async def configurar(
     pedido: ConfigurarDistribuicaoIn,
@@ -759,20 +776,33 @@ async def configurar(
     escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
     await travar(sessao, tenant.id, f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}")
     estado = await distribuicao.controle_ou_novo(sessao, escopo)
-    if int(estado.ultimo_nsu) > 0:
+    anterior = estado.ultimo_nsu
+    # Declaração corrigível até o primeiro documento chegar; depois, o cursor é o que o AN entregou.
+    if int(anterior) > 0 and estado.nsu_informado is None:
         raise ErroDeCliente(
             CodigoErro.DISTRIBUICAO_JA_CONFIGURADA,
-            detalhe=f"a distribuição deste interessado já está no NSU {estado.ultimo_nsu}",
+            detalhe=(
+                f"a distribuição deste interessado já está no NSU {anterior} e não volta: busque um NSU anterior "
+                "com `nsu` em /v2/recebidos/sincronizar"
+            ),
         )
-    estado.ultimo_nsu = estado.max_nsu = pedido.nsu_inicial.zfill(15)
+    estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = pedido.nsu_inicial.zfill(15)
+    # Nada do AN comprova ainda o número declarado.
+    estado.ultimo_cstat = estado.consultado_em = None
     await auditoria.registrar(
         sessao,
         acao="configurar_nsu_inicial",
         recurso_tipo="distribuicao_dfe",
+        recurso_id=mascarar(interessado),
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         resultado="configurado",
-        detalhe={"modelo": motor.documento, "ambiente": codigo, "numero": estado.ultimo_nsu},
+        detalhe={
+            "modelo": motor.documento,
+            "ambiente": codigo,
+            "numero": estado.ultimo_nsu,
+            "motivo": f"anterior {anterior}",
+        },
     )
     await sessao.commit()
     await sessao.refresh(estado)
@@ -797,20 +827,24 @@ async def _controle_out(
         proxima_consulta_em=controle.proxima_consulta_em,
         motivo_espera=_motivo(controle.motivo_espera),
         ultimo_cstat=controle.ultimo_cstat,
-        completo=_completo(controle),
+        completo=await _completo(sessao, controle),
+        ultima_consulta_em=controle.consultado_em,
+        barrado_desde=controle.barrado_desde,
+        barrado_motivo=controle.barrado_motivo,
         intervalos_pulados=intervalos.saida(controle.intervalos_pulados),
         esperas=[EsperaOut.model_validate({"motivo": e.motivo, "ate": e.ate}) for e in esperas],
     )
 
 
 def _do_certificado(registro: TenantCertificate | None, interessado: str, agora_: datetime) -> bool:
-    """O A1 ativo e válido do tenant alcança o interessado (mesma base; no e-CPF, o próprio CPF)."""
+    """O A1 ativo e válido do tenant alcança o interessado: CNPJ da mesma base no e-CNPJ, o próprio CPF no e-CPF."""
     if registro is None or (registro.valido_ate is not None and registro.valido_ate <= agora_):
         return False
     if not registro.cnpj:
         # Só o titular: outro CPF mostraria a quem não tem o certificado dele que alguém o consulta.
         return len(interessado) == 11 and interessado == _cpf_do_certificado(registro)
-    return mesma_raiz(interessado, normalizar_cnpj(registro.cnpj))
+    # Um CPF com as oito primeiras posições iguais à base não é do certificado: o tipo é conferido antes.
+    return len(interessado) == 14 and mesma_raiz(interessado, normalizar_cnpj(registro.cnpj))
 
 
 def _motivo(valor: str | None) -> Literal["sem_documentos", "consumo_indevido"] | None:
@@ -888,7 +922,8 @@ async def listar(
             for nsu in controle.lacunas
         ],
         # Sem controle nenhum (nunca sincronizou) nada prova a lista: `all([])` seria verdadeiro por vacuidade.
-        completo=bool(controles) and all(_completo(controle) for controle in controles),
+        completo=bool(controles)
+        and all([await _completo(sessao, controle) for controle in controles]),
     )
 
 
@@ -905,6 +940,11 @@ async def controle(
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
     interessado: Annotated[CnpjOuCpf | None, Query()] = None,
 ) -> ControlesRecebidosOut:
+    """`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.
+
+    Limitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no
+    mesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo.
+    """
     controles = await repositorio.controles(
         sessao,
         tenant.id,
@@ -941,7 +981,7 @@ async def controle(
             )
             item = await _controle_out(sessao, vazio, relogio=relogio, pode_ver_esperas=True)
             if item.esperas:
-                saida.append(item.model_copy(update={"completo": False}))
+                saida.append(item)
     return ControlesRecebidosOut(controles=saida)
 
 

@@ -5958,7 +5958,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/recebidos/configurar` — Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema"""
+        """`POST /v2/recebidos/configurar` — Informa o último NSU que o interessado já recebeu em outro sistema"""
         return self._chamar(
             "POST",
             "/v2/recebidos/configurar",

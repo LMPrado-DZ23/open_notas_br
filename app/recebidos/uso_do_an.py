@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import ceil
@@ -26,11 +26,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.db.models.distribuicao_dfe import DistribuicaoDfeInteressado
+from app.db.session import obter_sessionmaker
 from app.nfe.transporte import ErroTransporte
 
 CONSUMO_INDEVIDO = "consumo_indevido"
 SEM_DOCUMENTOS = "sem_documentos"
 LIMITE_CONSULTAS = "limite_consultas"
+#: As que o AN manda cumprir em resposta a uma consulta: só estas podem ser "a própria espera" de um tenant.
+ESPERAS_DO_AN = (CONSUMO_INDEVIDO, SEM_DOCUMENTOS)
 EM_ANDAMENTO = "consulta_em_andamento"
 #: O AN conta quando recebe e a espera dele começa na resposta: sem folga, quem obedece ao `Retry-After` à risca pode
 #: chegar antes da hora, e isso zera o prazo do bloqueio (§3.11.4.2, observação).
@@ -39,8 +42,8 @@ FOLGA = timedelta(minutes=2)
 LIMITE_DE_CONSULTAS = {"nfe": 20}
 #: "em 1h" (§3.11.4.2), com a folga: o instante de cada consulta é gravado antes da rede.
 JANELA_DAS_CONSULTAS = timedelta(hours=1) + FOLGA
-#: Teto da chamada ao AN inteira, com a abertura do A1. O limite do SOAP (30 s) vale por operação de rede: um servidor
-#: que goteja o passaria sem erro.
+#: Prazo único da vez: abertura do A1, transmissão e gravação da resposta. O limite do SOAP (30 s) vale por operação de
+#: rede, e um servidor que goteja o passaria sem erro.
 TETO_DA_CHAMADA_S = 45.0
 #: Quanto a marca da consulta em curso segura a vez. Maior que o teto da chamada, com folga para gravar o lote; passado
 #: isto, o processo que marcou morreu.
@@ -66,15 +69,6 @@ class Interessado:
     documento: str
     interessado: str
     ambiente: str
-
-
-async def no_prazo[T](chamada: Coroutine[Any, Any, T]) -> T:
-    """A chamada ao AN dentro do teto total; estourá-lo é falha de transporte."""
-    try:
-        async with asyncio.timeout(TETO_DA_CHAMADA_S):
-            return await chamada
-    except TimeoutError as exc:
-        raise ErroTransporte(f"a consulta passou de {TETO_DA_CHAMADA_S:g}s") from exc
 
 
 def ao_segundo(instante: datetime) -> datetime:
@@ -186,6 +180,11 @@ class Vez:
         await self.sessao.commit()
         return ate
 
+    async def distribuiu(self, instante: datetime) -> None:
+        """O AN respondeu um `distNSU` do interessado: a sequência dele andou. Entra no `flush` do lote."""
+        registro = await _travado(self.sessao, self.quem)
+        registro.respondida_em = max(instante, registro.respondida_em or instante)
+
     async def fila_esgotada(self, *, instante: datetime, espera: timedelta) -> datetime:
         """O lote entregou o último NSU: a mesma espera do 137, na transação do lote (recusado, ela vai junto)."""
         registro = await _travado(self.sessao, self.quem)
@@ -215,13 +214,41 @@ async def _sair(sessao: AsyncSession, quem: Interessado, dono: str) -> None:
     )
 
 
-async def _descontar(sessao: AsyncSession, quem: Interessado, instante: datetime) -> None:
-    """Devolve a vaga de uma consulta que não chegou a sair."""
-    registro = await _travado(sessao, quem)
-    consultas = list(registro.consultas_pontuais)
-    consultas.remove(instante.isoformat())
-    registro.consultas_pontuais = consultas
-    await sessao.flush()
+async def _liberar(
+    sessao: AsyncSession, quem: Interessado, dono: str, descontar: datetime | None
+) -> None:
+    """Desfaz o que a consulta não confirmou e devolve a vez, numa sessão nova.
+
+    Só age se a marca ainda for desta consulta (`dono`), e então devolve também a vaga de `descontar`. Serve a erro,
+    prazo estourado e cancelamento, em qualquer ponto: inclusive durante a própria entrada.
+    """
+    # A sessão da operação pode ter ficado inutilizada pelo cancelamento; a liberação não depende dela.
+    with suppress(Exception):
+        await sessao.rollback()
+    async with obter_sessionmaker()() as outra:
+        await travar(outra, "an", f"{quem.documento}:{quem.interessado}:{quem.ambiente}")
+        registro = await outra.get(
+            DistribuicaoDfeInteressado, (quem.documento, quem.interessado, quem.ambiente)
+        )
+        if registro is None or registro.transmitindo_por != dono:
+            return
+        if descontar is not None:
+            consultas = list(registro.consultas_pontuais)
+            consultas.remove(descontar.isoformat())
+            registro.consultas_pontuais = consultas
+        registro.transmitindo_ate = None
+        registro.transmitindo_por = None
+        await outra.commit()
+
+
+async def _ate_o_fim(limpeza: Coroutine[Any, Any, None]) -> None:
+    """Roda a limpeza até o fim, mesmo que o pedido seja cancelado de novo enquanto ela roda."""
+    tarefa = asyncio.ensure_future(limpeza)
+    while not tarefa.done():
+        # Cancelado de novo: a tarefa segue; quem chamou relança a exceção original depois.
+        with suppress(asyncio.CancelledError):
+            await asyncio.shield(tarefa)
+    tarefa.result()
 
 
 @asynccontextmanager
@@ -240,29 +267,31 @@ async def vez_no_an(
     só é chamado quando a consulta vai mesmo sair: barrada, ela não toca o cofre nem grava uso; se a abertura falhar, a
     vaga contada volta, porque nada chegou ao AN.
 
-    Sem erro, a vez é devolvida na transação de quem chama, que comita. Com erro, desfaz o que a operação não confirmou e
-    devolve a vez; a consulta que saiu continua contada, porque o AN conta o que recebeu.
+    Abertura, transmissão e gravação têm um prazo só (`TETO_DA_CHAMADA_S`), menor que a marca; estourado, é falha de
+    transporte. Sem erro, a saída **confirma** a transação (o lote e a devolução da vez juntos). Com erro ou
+    cancelamento, desfaz o que não foi confirmado e devolve a vez; a consulta que saiu continua contada, porque o AN
+    conta o que recebeu.
     """
     dono = uuid.uuid4().hex
-    await _entrar(sessao, quem, dono=dono, agora=agora, distribuicao=distribuicao, limite=limite)
     saiu = abrir is None
     try:
-        if abrir is not None:
-            await no_prazo(_abrir(abrir))
-            saiu = True
-        yield Vez(sessao, quem)
+        await _entrar(
+            sessao, quem, dono=dono, agora=agora, distribuicao=distribuicao, limite=limite
+        )
+        try:
+            async with asyncio.timeout(TETO_DA_CHAMADA_S):
+                if abrir is not None:
+                    await abrir()
+                    saiu = True
+                yield Vez(sessao, quem)
+                await _sair(sessao, quem, dono)
+                await sessao.commit()
+        except TimeoutError as exc:
+            raise ErroTransporte(f"a consulta passou de {TETO_DA_CHAMADA_S:g}s") from exc
     except BaseException:
-        await sessao.rollback()
-        if not saiu and limite is not None:
-            await _descontar(sessao, quem, agora)
-        await _sair(sessao, quem, dono)
-        await sessao.commit()
+        descontar = None if saiu or limite is None else agora
+        await _ate_o_fim(_liberar(sessao, quem, dono, descontar))
         raise
-    await _sair(sessao, quem, dono)
-
-
-async def _abrir(abrir: Callable[[], Awaitable[object]]) -> None:
-    await abrir()
 
 
 def recusa_da_espera(espera: EmEspera, *, agora: datetime) -> ErroDeCliente:
@@ -310,3 +339,13 @@ async def esperas(sessao: AsyncSession, quem: Interessado, *, agora: datetime) -
         for ate, motivo in candidatas
         if ate is not None and ate > agora
     ]
+
+
+async def respondida_em(sessao: AsyncSession, quem: Interessado) -> datetime | None:
+    """Quando o AN respondeu o último `distNSU` do interessado, de qualquer tenant."""
+    registro = await sessao.get(
+        DistribuicaoDfeInteressado,
+        (quem.documento, quem.interessado, quem.ambiente),
+        populate_existing=True,
+    )
+    return None if registro is None else registro.respondida_em

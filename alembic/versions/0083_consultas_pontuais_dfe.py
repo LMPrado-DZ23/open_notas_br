@@ -39,6 +39,7 @@ def upgrade() -> None:
         sa.Column("sem_documentos_ate", sa.DateTime(timezone=True), nullable=True),
         sa.Column("transmitindo_ate", sa.DateTime(timezone=True), nullable=True),
         sa.Column("transmitindo_por", sa.String(length=32), nullable=True),
+        sa.Column("respondida_em", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -59,6 +60,30 @@ def upgrade() -> None:
                 server_default=sa.text("'[]'::jsonb"),
             ),
         )
+    op.add_column(
+        "dfe_distribuicao_controle", sa.Column("nsu_informado", sa.String(length=15), nullable=True)
+    )
+    op.add_column(
+        "dfe_distribuicao_controle",
+        sa.Column("consultado_em", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column(
+        "dfe_controle",
+        sa.Column(
+            "cursores",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=False,
+            server_default=sa.text("'{}'::jsonb"),
+        ),
+    )
+    for tabela in CONTROLES:
+        op.add_column(tabela, sa.Column("barrado_desde", sa.DateTime(timezone=True), nullable=True))
+        op.add_column(tabela, sa.Column("barrado_motivo", sa.String(length=32), nullable=True))
+    # Quem já tinha resposta 137 ou 138 não passa a parecer que nunca consultou.
+    op.execute(
+        "UPDATE dfe_distribuicao_controle SET consultado_em = updated_at "
+        "WHERE ultimo_cstat IN ('137', '138')"
+    )
     op.execute(
         "INSERT INTO dfe_uso_por_interessado (documento, interessado, ambiente, bloqueado_ate, sem_documentos_ate) "
         "SELECT documento, cnpj, ambiente, "
@@ -76,4 +101,8 @@ def downgrade() -> None:
     op.drop_table("dfe_uso_por_interessado")
     # Perde também o registro dos intervalos pulados.
     for tabela in CONTROLES:
-        op.drop_column(tabela, "intervalos_pulados")
+        for coluna in ("intervalos_pulados", "barrado_desde", "barrado_motivo"):
+            op.drop_column(tabela, coluna)
+    op.drop_column("dfe_controle", "cursores")
+    op.drop_column("dfe_distribuicao_controle", "nsu_informado")
+    op.drop_column("dfe_distribuicao_controle", "consultado_em")

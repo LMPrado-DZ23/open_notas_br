@@ -375,7 +375,15 @@ class DfeControle(Base, MixinId, MixinTimestamps):
     max_nsu: Mapped[str] = mapped_column(
         String(15), nullable=False, server_default="000000000000000"
     )
-    #: Intervalos de NSU (`{de, ate}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    #: Por `ambiente:interessado`: até onde o `distNSU` chegou (`nsu`), quando o AN respondeu (`em`) e a espera própria
+    #: (`espera_ate`). Este controle é um só por tenant.
+    cursores: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    #: Desde quando o pedido é recusado antes de sair por consulta que não é deste tenant, e por quê.
+    barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    barrado_motivo: Mapped[str | None] = mapped_column(String(32))
+    #: Intervalos de NSU (`{de, ate, ambiente, interessado}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
     intervalos_pulados: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )

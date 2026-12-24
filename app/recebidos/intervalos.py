@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.webhooks.avisos import avisar_nsu_pulado
@@ -23,10 +23,21 @@ ORIENTACAO = (
 )
 
 
+#: O `consNSU` respondeu com documento que não pôde ser gravado.
+ILEGIVEL = "documento_ilegivel"
+
+
 class IntervaloPuladoOut(BaseModel):
     de: str
     ate: str
     orientacao: str
+    ambiente: str | None = Field(
+        default=None, description="no `/v1`, o `tpAmb` do intervalo (o controle é um só por tenant)"
+    )
+    motivo: str | None = Field(
+        default=None,
+        description="`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado",
+    )
 
 
 class Controle(Protocol):
@@ -42,19 +53,46 @@ def saida(intervalos: list[dict[str, str]]) -> list[IntervaloPuladoOut]:
     return [IntervaloPuladoOut(orientacao=ORIENTACAO, **intervalo) for intervalo in intervalos]
 
 
-def sem_nsu(intervalos: list[dict[str, str]], nsu: str) -> list[dict[str, str]]:
-    """Os intervalos sem um NSU que o `consNSU` respondeu: o que o continha é encurtado ou partido em dois."""
+Intervalos = list[dict[str, str]]
+
+
+def _partir(
+    intervalos: Intervalos, nsu: str | int, marca: dict[str, str], meio: str | None
+) -> Intervalos:
     numero = int(nsu)
-    restantes: list[dict[str, str]] = []
+    restantes: Intervalos = []
     for intervalo in intervalos:
         de, ate = int(intervalo["de"]), int(intervalo["ate"])
-        if not de <= numero <= ate:
+        do_par = all(intervalo.get(chave) == valor for chave, valor in marca.items())
+        if not do_par or not de <= numero <= ate:
             restantes.append(intervalo)
             continue
-        for inicio, fim in ((de, numero - 1), (numero + 1, ate)):
+        partes: list[tuple[int, int, str | None]] = [
+            (de, numero - 1, None),
+            (numero + 1, ate, None),
+        ]
+        if meio is not None:
+            partes.insert(1, (numero, numero, meio))
+        for inicio, fim, motivo in partes:
             if inicio <= fim:
-                restantes.append({"de": f"{inicio:015d}", "ate": f"{fim:015d}"})
+                parte = {**intervalo, "de": f"{inicio:015d}", "ate": f"{fim:015d}"}
+                if motivo is not None:
+                    parte["motivo"] = motivo
+                restantes.append(parte)
     return restantes
+
+
+def sem_nsu(intervalos: Intervalos, nsu: str | int, **marca: str) -> Intervalos:
+    """Os intervalos sem um NSU gravado, ou que o AN disse não existir: o que o continha encurta ou parte em dois.
+
+    `marca` restringe aos intervalos do par (ambiente e interessado), quando o controle guarda mais de um.
+    """
+    return _partir(intervalos, nsu, marca, None)
+
+
+def ilegivel(intervalos: Intervalos, nsu: str | int, **marca: str) -> Intervalos:
+    """O NSU continua pendente, agora sozinho e com o motivo."""
+    return _partir(intervalos, nsu, marca, ILEGIVEL)
 
 
 async def retomar_do_an(
@@ -63,20 +101,21 @@ async def retomar_do_an(
     *,
     do_an: str,
     max_do_an: str,
-    pedido: str,
+    ja_coberto: str,
     tenant_id: uuid.UUID,
     modelo: str,
     interessado: str,
     ambiente: str,
-) -> None:
-    """Adota o `ultNSU` do 656 quando ele está adiante do que o controle tem e do que foi pedido; nunca volta."""
-    ja_coberto = max(controle.ultimo_nsu.zfill(15), pedido.zfill(15))
+    marca: dict[str, str] | None = None,
+) -> bool:
+    """Adota o `ultNSU` do 656 quando ele está adiante de `ja_coberto` (do par consultado); diz se adotou."""
+    ja_coberto = ja_coberto.zfill(15)
     do_an = do_an.zfill(15)
     if do_an <= ja_coberto:
-        return
+        return False
     intervalo = {"de": f"{int(ja_coberto) + 1:015d}", "ate": do_an}
-    controle.intervalos_pulados = [*controle.intervalos_pulados, intervalo]
-    controle.ultimo_nsu = do_an
+    controle.intervalos_pulados = [*controle.intervalos_pulados, {**intervalo, **(marca or {})}]
+    controle.ultimo_nsu = max(controle.ultimo_nsu.zfill(15), do_an)
     controle.max_nsu = max(controle.max_nsu.zfill(15), do_an, max_do_an.zfill(15))
     await avisar_nsu_pulado(
         sessao,
@@ -88,3 +127,4 @@ async def retomar_do_an(
         orientacao=ORIENTACAO,
         **intervalo,
     )
+    return True

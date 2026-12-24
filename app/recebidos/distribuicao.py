@@ -43,13 +43,15 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import auditoria
 from app.core.erro_seguro import falha_do_xsd
 from app.core.idempotencia import travar
 from app.core.servicos_soap import ServicoSoap
@@ -60,6 +62,7 @@ from app.db.models.distribuicao_dfe import (
 )
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.nfe.dfe import MAX_DOCUMENTOS_POR_LOTE, DocumentoDFe
+from app.nfe.identidade import mascarar
 from app.nfe.transporte import ClienteSefaz
 from app.recebidos import repositorio
 from app.recebidos.conteudo import (
@@ -68,18 +71,18 @@ from app.recebidos.conteudo import (
     NotaRecebida,
     schema,
 )
-from app.recebidos.intervalos import retomar_do_an, sem_nsu
+from app.recebidos.intervalos import ilegivel, retomar_do_an, sem_nsu
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
+    ESPERAS_DO_AN,
     SEM_DOCUMENTOS,
     EmEspera,
     Interessado,
     Vez,
-    no_prazo,
     vez_no_an,
 )
-from app.webhooks.avisos import avisar_recebidos_novos
+from app.webhooks.avisos import avisar_nsu_corrigido, avisar_recebidos_novos
 
 CSTAT_SEM_DOCUMENTO = "137"
 CSTAT_COM_DOCUMENTO = "138"
@@ -370,6 +373,93 @@ async def sincronizar(
         )
 
 
+async def _retomar(
+    sessao: AsyncSession, escopo: Escopo, estado: DistribuicaoDfeControle, resultado: ResultadoLote
+) -> None:
+    """O `ultNSU` do 656 de um `distNSU` (NT 2014.002 §3.11.4.1): adiante, adota e registra o intervalo pulado.
+
+    Atrás, só vale contra um NSU **declarado** pelo cliente e ainda não confirmado por documento: é o único caso em
+    que o cursor recua, com trilha e aviso.
+    """
+    do_an = resultado.ultimo_nsu.zfill(15)
+    declarado = estado.nsu_informado
+    if declarado is not None and estado.ultimo_nsu == declarado and 0 < int(do_an) < int(declarado):
+        estado.ultimo_nsu = do_an
+        estado.max_nsu = max(do_an, resultado.max_nsu.zfill(15))
+        await auditoria.registrar(
+            sessao,
+            acao="corrigir_nsu_inicial_pelo_an",
+            recurso_tipo="distribuicao_dfe",
+            recurso_id=mascarar(escopo.cnpj),
+            ator="sistema",
+            tenant_id=escopo.tenant_id,
+            resultado="corrigido",
+            detalhe={
+                "modelo": escopo.modelo,
+                "ambiente": escopo.ambiente,
+                "numero": do_an,
+                "motivo": f"o AN desmentiu o NSU declarado {declarado}",
+            },
+        )
+        await avisar_nsu_corrigido(
+            sessao,
+            escopo.tenant_id,
+            controle_id=estado.id,
+            modelo=escopo.modelo,
+            interessado=escopo.cnpj,
+            ambiente=escopo.ambiente,
+            de=declarado,
+            para=do_an,
+        )
+        return
+    await retomar_do_an(
+        sessao,
+        estado,
+        do_an=do_an,
+        max_do_an=resultado.max_nsu,
+        ja_coberto=estado.ultimo_nsu,
+        tenant_id=escopo.tenant_id,
+        modelo=escopo.modelo,
+        interessado=escopo.cnpj,
+        ambiente=escopo.ambiente,
+    )
+
+
+async def anotar_recusa(sessao: AsyncSession, escopo: Escopo, espera: EmEspera) -> None:
+    """O pedido foi recusado sem sair: fica no controle desde quando e por quê, se a espera não é a dele mesmo.
+
+    Desfaz a transação da recusa e confirma a anotação. Sem isto, quem é sempre barrado pela consulta de outro tenant
+    veria o controle parado como se estivesse em dia.
+    """
+    await sessao.rollback()
+    estado = await ler_controle(sessao, escopo)
+    propria = None if estado is None else estado.proxima_consulta_em
+    if espera.motivo in ESPERAS_DO_AN and propria is not None and propria >= espera.ate:
+        return
+    novo = insert(DistribuicaoDfeControle).values(
+        tenant_id=escopo.tenant_id,
+        documento=escopo.modelo,
+        cnpj=escopo.cnpj,
+        tipo_interessado="CPF" if len(escopo.cnpj) == 11 else "CNPJ",
+        ambiente=escopo.ambiente,
+        barrado_desde=datetime.now(UTC),
+        barrado_motivo=espera.motivo,
+    )
+    # Sem a trava do tenant, que a consulta em curso dele segura durante a rede: o banco resolve a concorrência.
+    await sessao.execute(
+        novo.on_conflict_do_update(
+            constraint="uq_dfe_distribuicao_controle_escopo",
+            set_={
+                "barrado_desde": func.coalesce(
+                    DistribuicaoDfeControle.barrado_desde, novo.excluded.barrado_desde
+                ),
+                "barrado_motivo": novo.excluded.barrado_motivo,
+            },
+        )
+    )
+    await sessao.commit()
+
+
 async def _na_vez(
     sessao: AsyncSession,
     escopo: Escopo,
@@ -408,7 +498,7 @@ async def _na_vez(
     else:
         pedido = int(por_nsu)
         xml = motor.montar_cons_nsu(cnpj=escopo.cnpj, nsu=por_nsu, ambiente=escopo.ambiente)
-    resposta = await no_prazo(cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico))
+    resposta = await cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico)
     resultado = motor.interpretar(validar_retorno(motor, resposta.elemento))
     consumo_indevido = resultado.cstat == motor.cstat_consumo_indevido
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
@@ -430,17 +520,7 @@ async def _na_vez(
         estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
         if por_nsu is None and motor.retoma_do_656:
-            await retomar_do_an(
-                sessao,
-                estado,
-                do_an=resultado.ultimo_nsu,
-                max_do_an=resultado.max_nsu,
-                pedido=NSU_ZERO,
-                tenant_id=escopo.tenant_id,
-                modelo=escopo.modelo,
-                interessado=escopo.cnpj,
-                ambiente=escopo.ambiente,
-            )
+            await _retomar(sessao, escopo, estado, resultado)
     elif resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO):
         inicio, ultimo = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
         aceitos, recusados = _validar_documentos(motor, resultado)
@@ -449,16 +529,25 @@ async def _na_vez(
         lacunas = set(estado.lacunas) | {
             f"{numero:015d}" for numero in range(inicio + 1, ultimo + 1) if numero not in entregues
         }
+        for numero in entregues:
+            estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, numero)
+        if aceitos:
+            # Chegou documento: o NSU declarado deixa de ser corrigível.
+            estado.nsu_informado = None
         if por_nsu is not None:
-            # 138 com o documento válido fecha a lacuna; 137 também (NSU não gerado, §3.6). Documento que
-            # voltou ilegível ou fora do XSD continua pendente.
-            if por_nsu not in recusados:
+            # O NSU só se fecha gravado, ou quando o AN diz que não há documento (137, §3.6). O que voltou ilegível ou
+            # fora do XSD continua pendente, com o motivo.
+            if resultado.cstat == CSTAT_SEM_DOCUMENTO or int(por_nsu) in entregues:
                 lacunas.discard(por_nsu)
                 estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, por_nsu)
+            else:
+                estado.intervalos_pulados = ilegivel(estado.intervalos_pulados, por_nsu)
         else:
             # Os dois têm 15 dígitos (`TNSU`, já conferido no XSD): comparar o texto é comparar o número.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
+            estado.consultado_em = instante
+            estado.barrado_desde = estado.barrado_motivo = None
             if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
                 espera_ate = await vez.fila_esgotada(
                     instante=instante, espera=ESPERA_SEM_DOCUMENTOS
@@ -470,6 +559,8 @@ async def _na_vez(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    if por_nsu is None:
+        await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos, visão por chave, avisos e controle): ou entra tudo, ou nada.
     await sessao.flush()
     return ResumoSincronizacao(

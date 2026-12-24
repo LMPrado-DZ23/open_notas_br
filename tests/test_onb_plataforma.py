@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from app.api.v1 import nfe_dfe, nfe_emissao
+from app.api.v1 import transportes_mdfe_dfe as rota_mdfe
 from app.api.v2 import recebidos
 from app.certificates import service as certificados
 from app.contrato_v2 import exemplos_transporte as exemplos
@@ -39,7 +40,7 @@ from app.db.session import obter_sessionmaker
 from app.db.trilha import transacao_da_trilha
 from app.mdfe import dfe_servico as servico_mdfe
 from app.nfe import transporte_tenant
-from app.nfe.transporte import TransporteHTTP
+from app.nfe.transporte import ErroTransporte, TransporteHTTP
 from app.recebidos import intervalos, uso_do_an
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
@@ -68,13 +69,15 @@ from tests.test_contrato_v2_nfse import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_integracoes import pronto
+from tests.test_mdfe_dfe import ROTA as ROTA_MDFE
 from tests.test_mdfe_dfe import _consultar as consultar_mdfe
 from tests.test_mdfe_dfe import _Duble as DubleMdfe
+from tests.test_mdfe_dfe import catalogo_mdfe
 from tests.test_mdfe_dfe import ret_dist as ret_mdfe
 from tests.test_produtor_rural_rotas import CPF, OUTRO_CPF, _subir_certificado, pfx_e_cpf
 from tests.test_recebidos_rotas import _sincronizar, an, endpoints_an
 
-__all__ = ["an", "endpoints_an", "pronto", "sefin", "tenant"]
+__all__ = ["an", "catalogo_mdfe", "endpoints_an", "pronto", "sefin", "tenant"]
 
 UM_MIB = 1024 * 1024
 ESCOPOS = ["leitura", "emissao"]
@@ -1090,7 +1093,7 @@ async def test_onb_221_consulta_que_passa_do_teto_e_encerrada_antes_de_a_marca_v
     cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, monkeypatch
 ) -> None:
     cab = tenant_pronto["cabecalho"]
-    monkeypatch.setattr(uso_do_an, "TETO_DA_CHAMADA_S", 0.3)
+    monkeypatch.setattr(uso_do_an, "TETO_DA_CHAMADA_S", 3.0)
     preso = _Preso()
     app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: preso
     primeira = asyncio.create_task(_sincronizar(cliente, cab, nsu="1"))
@@ -1259,7 +1262,7 @@ async def _configurar(cliente, cabecalho, **corpo):
     return await cliente.post("/v2/recebidos/configurar", json=corpo, headers=cabecalho)
 
 
-async def test_onb_221_nsu_inicial_informado_uma_vez_com_trilha(
+async def test_onb_221_nsu_inicial_informado_com_trilha(
     cliente, tenant_pronto, endpoints_an, an, sessao_db
 ) -> None:
     cab = tenant_pronto["cabecalho"]
@@ -1269,9 +1272,6 @@ async def test_onb_221_nsu_inicial_informado_uma_vez_com_trilha(
     configurado = await _configurar(cliente, cab, nsu_inicial="500")
     assert configurado.status_code == 200, configurado.text
     assert configurado.json()["ultimo_nsu"] == f"{500:015d}"
-    de_novo = await _configurar(cliente, cab, nsu_inicial="7")
-    assert de_novo.status_code == 409
-    assert de_novo.json()["codigo"] == "DISTRIBUICAO_JA_CONFIGURADA"
 
     an.distribuicao.append(_sem_documento(500))
     assert (await _sincronizar(cliente, cab)).status_code == 200
@@ -1393,6 +1393,7 @@ async def test_onb_221_a1_que_nao_abre_devolve_a_vaga_e_a_vez(
         (None, None, CPF, True),
         (None, None, OUTRO_CPF, False),
         (None, None, CNPJ_INTERESSADO, False),
+        (CNPJ_INTERESSADO, None, CNPJ_INTERESSADO[:8] + "909", False),
         (CNPJ_INTERESSADO, -1, CNPJ_INTERESSADO, False),
         (CNPJ_INTERESSADO, 1, CNPJ_INTERESSADO, True),
         (CNPJ_INTERESSADO, None, "99999999000191", False),
@@ -1456,3 +1457,530 @@ async def test_onb_221_656_abaixo_do_que_foi_pedido_nao_registra_intervalo(
     assert recebida.status_code == 200, recebida.text
     assert (recebida.json()["ultimo_nsu"], recebida.json()["intervalos_pulados"]) == ("0" * 15, [])
     assert recebida.json()["ultimo_nsu_do_an"] == f"{500:015d}"
+
+
+# ------------------------------------------------------------------------------------------ ONB-221: quinta rodada
+
+HORA_E_POUCO = timedelta(hours=1, minutes=3)
+
+
+class _AnSequencial:
+    """AN de mentira pela leitura da NT §3.11.4.1: `distNSU` fora do último número do CNPJ recebe 656 com ele."""
+
+    def __init__(self, ultimo: int) -> None:
+        self.ultimo = ultimo
+        self.pedidos: list[int] = []
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        pedido = int(corpo.split(b"<ultNSU>")[1].split(b"<")[0])
+        self.pedidos.append(pedido)
+        if pedido != self.ultimo:
+            return ret_dist("656", ult=self.ultimo, maximo=self.ultimo, motivo="Consumo Indevido")
+        return _sem_documento(self.ultimo)
+
+
+async def _enviar_a1(cliente, cabecalho) -> None:
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        headers=cabecalho,
+        files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "a1"},
+    )
+    assert enviado.status_code in (200, 201), enviado.text
+
+
+async def _controle_v2(cliente, cabecalho, **parametros) -> list:
+    resposta = await cliente.get("/v2/recebidos/controle", params=parametros, headers=cabecalho)
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()["controles"]
+
+
+async def _avisos(sessao_db, tipo: str) -> list:
+    sessao_db.expire_all()
+    consulta = select(WebhookDelivery).where(WebhookDelivery.tipo_evento == tipo)
+    return [a.payload for a in (await sessao_db.scalars(consulta.order_by(WebhookDelivery.id)))]
+
+
+async def _envelhecer_v1(sessao_db) -> None:
+    """Passa o intervalo mínimo entre consultas do `/v1` sem apagar o controle."""
+    await sessao_db.execute(
+        update(DfeControle).values(updated_at=datetime.now(UTC) - timedelta(minutes=5))
+    )
+    await sessao_db.commit()
+
+
+async def _passar_as_esperas(sessao_db) -> None:
+    """Como se a hora tivesse passado, para o `/v1`, que lê o relógio de verdade."""
+    await sessao_db.execute(
+        update(DistribuicaoDfeInteressado).values(
+            bloqueado_ate=None, sem_documentos_ate=None, consultas_pontuais=[]
+        )
+    )
+    await _envelhecer_v1(sessao_db)
+
+
+def _ilegivel(ret: bytes) -> bytes:
+    """O mesmo retorno com o conteúdo do `docZip` corrompido."""
+    inicio = ret.index(b">", ret.index(b"<docZip")) + 1
+    return ret[:inicio] + b"AAAA" + ret[ret.index(b"</docZip>") :]
+
+
+async def test_onb_221_nsu_inicial_alto_demais_e_desmentido_pelo_an_uma_vez(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    await sessao_db.execute(update(Tenant).values(webhook_url="https://erp.exemplo.test/hook"))
+    await sessao_db.commit()
+    simulado = _AnSequencial(500)
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: simulado
+    configurado = await _configurar(cliente, cab, nsu_inicial="5000")
+    assert configurado.json()["completo"] is False, "nada do AN comprovou o número ainda"
+
+    recusa = await _sincronizar(cliente, cab)
+    assert (recusa.json()["cstat"], recusa.json()["ultimo_nsu"]) == ("656", f"{500:015d}")
+    assert recusa.json()["intervalos_pulados"] == []
+    (aviso,) = await _avisos(sessao_db, "recebido.nsu_corrigido")
+    assert (aviso["de"], aviso["para"]) == (f"{5000:015d}", f"{500:015d}")
+    (evento,) = (
+        await sessao_db.scalars(
+            select(AuditoriaEvento).where(AuditoriaEvento.acao == "corrigir_nsu_inicial_pelo_an")
+        )
+    ).all()
+    assert evento.detalhe["numero"] == f"{500:015d}"
+
+    an.relogio["agora"] += HORA_E_POUCO
+    assert (await _sincronizar(cliente, cab)).json()["cstat"] == "137"
+    assert simulado.pedidos == [5000, 500]
+    (controle,) = await _controle_v2(cliente, cab)
+    assert controle["completo"] is True
+
+
+@pytest.mark.parametrize("do_an", [0, 300], ids=["sem-numero", "segundo-recuo"])
+async def test_onb_221_o_cursor_so_recua_contra_o_numero_declarado(
+    cliente, tenant_pronto, endpoints_an, an, do_an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    assert (await _configurar(cliente, cab, nsu_inicial="5000")).status_code == 200
+    esperado = 5000
+    if do_an:
+        an.distribuicao.append(ret_dist("656", ult=500, maximo=500, motivo="x"))
+        await _sincronizar(cliente, cab)
+        an.relogio["agora"] += HORA_E_POUCO
+        esperado = 500
+    an.distribuicao.append(ret_dist("656", ult=do_an, maximo=500, motivo="x"))
+    resposta = await _sincronizar(cliente, cab)
+    assert resposta.json()["ultimo_nsu"] == f"{esperado:015d}", resposta.text
+
+
+async def test_onb_221_o_dono_corrige_o_nsu_inicial_ate_chegar_o_primeiro_documento(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    assert (await _configurar(cliente, cab, nsu_inicial="5000")).status_code == 200
+    an.distribuicao.append(_sem_documento(5000))
+    assert (await _sincronizar(cliente, cab)).status_code == 200
+    corrigido = await _configurar(cliente, cab, nsu_inicial="3")
+    assert corrigido.status_code == 200, corrigido.text
+    assert (corrigido.json()["ultimo_nsu"], corrigido.json()["completo"]) == (f"{3:015d}", False)
+    eventos = (
+        await sessao_db.scalars(
+            select(AuditoriaEvento)
+            .where(AuditoriaEvento.acao == "configurar_nsu_inicial")
+            .order_by(AuditoriaEvento.seq)
+        )
+    ).all()
+    assert [e.detalhe["motivo"] for e in eventos] == [f"anterior {0:015d}", f"anterior {5000:015d}"]
+    assert {e.recurso_id for e in eventos} == {CNPJ_INTERESSADO}
+
+    an.relogio["agora"] += HORA_E_POUCO
+    an.distribuicao.append(ret_dist("138", ult=4, maximo=4, docs=((4, res_nfe(chave(4))),)))
+    assert (await _sincronizar(cliente, cab)).json()["nsus_gravados"] == 1
+    tarde = await _configurar(cliente, cab, nsu_inicial="2")
+    assert tarde.status_code == 409 and tarde.json()["codigo"] == "DISTRIBUICAO_JA_CONFIGURADA"
+    assert "/v2/recebidos/sincronizar" in tarde.json()["detail"]
+
+
+async def test_onb_221_dois_656_seguidos_guardam_os_dois_intervalos(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    for ultimo in (5, 9):
+        an.distribuicao.append(ret_dist("656", ult=ultimo, maximo=ultimo + 3, motivo="x"))
+        resposta = await _sincronizar(cliente, cab)
+        an.relogio["agora"] += HORA_E_POUCO
+    assert [(i["de"], i["ate"]) for i in resposta.json()["intervalos_pulados"]] == [
+        (f"{1:015d}", f"{5:015d}"),
+        (f"{6:015d}", f"{9:015d}"),
+    ]
+    assert resposta.json()["max_nsu"] == f"{12:015d}", "o maxNSU acompanha a adoção"
+    # O `ultNSU` no 656 de um `consNSU` não é ponto de retomada (§3.11.4.1 fala do `distNSU`).
+    an.distribuicao.append(ret_dist("656", ult=20, maximo=20, motivo="x"))
+    pontual = await _sincronizar(cliente, cab, nsu="2")
+    assert pontual.json()["ultimo_nsu"] == f"{9:015d}", pontual.text
+
+
+@pytest.mark.parametrize("via", ["v1", "v2"])
+async def test_onb_221_intervalo_so_fecha_com_documento_gravado_ou_137(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, via
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+
+    async def pedir(**pedido) -> dict:
+        await _passar_as_esperas(sessao_db)
+        if via == "v1":
+            resposta = await _consultar_v1(cliente, cab, **pedido)
+        else:
+            an.relogio["agora"] += HORA_E_POUCO
+            resposta = await _sincronizar(cliente, cab, **pedido)
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    def abertos(corpo: dict) -> list:
+        return [(int(i["de"]), int(i["ate"]), i["motivo"]) for i in corpo["intervalos_pulados"]]
+
+    an.distribuicao.append(ret_dist("656", ult=6, maximo=6, motivo="x"))
+    corpo = await pedir(**({"ult_nsu": "0"} if via == "v1" else {}))
+    assert abertos(corpo) == [(1, 6, None)]
+
+    um = ret_dist("138", ult=1, maximo=6, docs=((1, res_nfe(chave(1))),))
+    an.distribuicao.append(_ilegivel(um))
+    corpo = await pedir(nsu="1")
+    assert abertos(corpo) == [(1, 1, "documento_ilegivel"), (2, 6, None)]
+    # Recusa do AN (589) não diz nada sobre o NSU.
+    an.distribuicao.append(ret_dist("589", ult=0, maximo=0, motivo="Rejeicao"))
+    assert abertos(await pedir(nsu="3")) == [(1, 1, "documento_ilegivel"), (2, 6, None)]
+    an.distribuicao.append(_sem_documento(3))
+    assert abertos(await pedir(nsu="3")) == [
+        (1, 1, "documento_ilegivel"),
+        (2, 2, None),
+        (4, 6, None),
+    ]
+    an.distribuicao.append(um)
+    assert abertos(await pedir(nsu="1")) == [(2, 2, None), (4, 6, None)]
+    if via == "v1":
+        # A releitura contínua que entrega o NSU também o fecha (só o `/v1` deixa pedir de um ponto anterior).
+        an.distribuicao.append(ret_dist("138", ult=6, maximo=6, docs=((2, res_nfe(chave(2))),)))
+        assert abertos(await pedir(ult_nsu="1")) == [(4, 6, None)]
+
+
+async def test_onb_221_documento_fora_do_xsd_nao_fecha_o_intervalo_no_v2(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.distribuicao.append(ret_dist("656", ult=2, maximo=2, motivo="x"))
+    await _sincronizar(cliente, cab)
+    an.relogio["agora"] += HORA_E_POUCO
+    an.distribuicao.append(ret_dist("138", ult=1, maximo=2, docs=((1, b"<resNFe/>"),)))
+    corpo = (await _sincronizar(cliente, cab, nsu="1")).json()
+    assert corpo["nsus_gravados"] == 0, corpo
+    assert [(int(i["de"]), int(i["ate"]), i["motivo"]) for i in corpo["intervalos_pulados"]] == [
+        (1, 1, "documento_ilegivel"),
+        (2, 2, None),
+    ]
+
+
+async def test_onb_221_intervalos_do_v1_sao_por_ambiente(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, monkeypatch
+) -> None:
+    """Só a habilitação de produção e a URL são dubladas; nada sai da máquina."""
+    cab = tenant_pronto["cabecalho"]
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    url_de_homologacao = nfe_dfe._url_distribuicao
+
+    async def url(db, *, ambiente: str) -> str:
+        return await url_de_homologacao(db, ambiente="2")
+
+    monkeypatch.setattr(nfe_dfe, "exigir_producao_habilitada", lambda *a, **k: None)
+    monkeypatch.setattr(nfe_dfe, "_url_distribuicao", url)
+
+    async def pedir(ambiente: str, ret: bytes, **pedido) -> list:
+        await _passar_as_esperas(sessao_db)
+        if ambiente == "1":
+            ret = ret.replace(b"<tpAmb>2<", b"<tpAmb>1<")
+        an.distribuicao.append(ret)
+        resposta = await _consultar_v1(cliente, cab, ambiente=ambiente, **pedido)
+        assert resposta.status_code == 200, resposta.text
+        return [
+            (i["ambiente"], int(i["de"]), int(i["ate"]))
+            for i in resposta.json()["intervalos_pulados"]
+        ]
+
+    def atraso(ult: int) -> bytes:
+        return ret_dist("656", ult=ult, maximo=ult, motivo="x")
+
+    assert await pedir("2", atraso(500), ult_nsu="0") == [("2", 1, 500)]
+    assert await pedir("1", atraso(300), ult_nsu="0") == [("2", 1, 500), ("1", 1, 300)]
+    assert await pedir("1", _sem_documento(200), nsu="200") == [
+        ("2", 1, 500),
+        ("1", 1, 199),
+        ("1", 201, 300),
+    ]
+    assert await pedir("2", _sem_documento(100), nsu="100") == [
+        ("2", 1, 99),
+        ("2", 101, 500),
+        ("1", 1, 199),
+        ("1", 201, 300),
+    ]
+    # O mesmo número de novo, no mesmo ambiente, não registra outra vez.
+    assert len(await pedir("1", atraso(300), ult_nsu="0")) == 4
+
+
+async def test_onb_221_quem_perde_a_vez_para_outro_tenant_nao_parece_em_dia(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    docs = tuple((n, res_nfe(chave(n))) for n in (1, 2, 3))
+    an.distribuicao.append(ret_dist("138", ult=3, maximo=3, docs=docs))
+    assert (await _sincronizar(cliente, cab_a)).status_code == 200
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert (a["completo"], a["barrado_desde"]) == (True, None)
+    # Barrado pela própria espera não é atraso: nada a anotar.
+    assert (await _sincronizar(cliente, cab_a)).status_code == 429
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert (a["completo"], a["barrado_desde"]) == (True, None)
+
+    # B, que nunca consultou, é barrado pela espera de A.
+    assert (await _sincronizar(cliente, cab_b)).status_code == 429
+    (b,) = await _controle_v2(cliente, cab_b, ambiente="homologacao")
+    assert (b["completo"], b["ultima_consulta_em"], b["barrado_motivo"]) == (
+        False,
+        None,
+        "sem_documentos",
+    )
+    primeiro = b["barrado_desde"]
+    assert primeiro is not None
+    assert (await _sincronizar(cliente, cab_b)).status_code == 429
+    (b,) = await _controle_v2(cliente, cab_b, ambiente="homologacao")
+    assert b["barrado_desde"] == primeiro, "desde quando é a primeira recusa"
+
+
+async def test_onb_221_consulta_alheia_tira_o_completo_e_a_propria_o_devolve(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    an.distribuicao.append(_sem_documento(0))
+    await _sincronizar(cliente, cab_a)
+    an.relogio["agora"] += HORA_E_POUCO
+    an.distribuicao.append(_sem_documento(0))
+    await _sincronizar(cliente, cab_b)
+
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert (a["completo"], a["ultimo_nsu"]) == (False, "0" * 15)
+    lista = await cliente.get("/v2/recebidos", headers=cab_a)
+    assert lista.json()["completo"] is False
+    assert (await _sincronizar(cliente, cab_a)).status_code == 429
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert (a["completo"], a["barrado_motivo"]) == (False, "sem_documentos")
+    assert a["ultima_consulta_em"] is not None
+
+    an.relogio["agora"] += HORA_E_POUCO
+    an.distribuicao.append(_sem_documento(0))
+    assert (await _sincronizar(cliente, cab_a)).status_code == 200
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert (a["completo"], a["barrado_desde"], a["barrado_motivo"]) == (True, None, None)
+
+
+async def test_onb_221_controle_do_v1_tambem_diz_que_nao_consultou(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+
+    async def controle(cab) -> dict:
+        return (await cliente.get("/v1/nfe/dfe/controle", headers=cab)).json()
+
+    assert (await controle(cab_a))["completo"] is False, "nunca consultou"
+    an.distribuicao.append(_sem_documento(0))
+    assert (await _consultar_v1(cliente, cab_a, ult_nsu="0")).status_code == 200
+    a = await controle(cab_a)
+    assert (a["completo"], a["barrado_desde"]) == (True, None)
+    assert a["ultima_consulta_em"] is not None
+    await _envelhecer_v1(sessao_db)
+    assert (await _consultar_v1(cliente, cab_a, ult_nsu="0")).status_code == 429
+    assert (await controle(cab_a))["barrado_desde"] is None, "a própria espera não é atraso"
+
+    assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 429
+    b = await controle(cab_b)
+    assert (b["completo"], b["ultima_consulta_em"], b["barrado_motivo"]) == (
+        False,
+        None,
+        "sem_documentos",
+    )
+    primeiro = b["barrado_desde"]
+    # A recusa não arma o intervalo mínimo entre consultas: continua 429, não 422.
+    assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 429
+    assert (await controle(cab_b))["barrado_desde"] == primeiro
+
+    await _passar_as_esperas(sessao_db)
+    an.distribuicao.append(_sem_documento(0))
+    assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 200
+    b = await controle(cab_b)
+    assert (b["completo"], b["barrado_desde"]) == (True, None)
+    assert (await controle(cab_a))["completo"] is False, "B consultou depois de A"
+
+
+async def test_onb_221_mdfe_anota_a_recusa_no_controle(
+    cliente, catalogo_mdfe, app_teste, sessao_db
+) -> None:
+    cab_a = (await tenant_com_escopo(cliente))["cabecalho"]
+    cab_b = (await tenant_com_escopo(cliente))["cabecalho"]
+    for cab in (cab_a, cab_b):
+        await _enviar_a1(cliente, cab)
+    duble = DubleMdfe()
+    duble.respostas.append(ret_mdfe("137", ult=0, maximo=0))
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    assert (
+        await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab_a)
+    ).status_code == 200
+    barrada = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab_b)
+    assert barrada.status_code == 429, barrada.text
+    linhas = (
+        await sessao_db.execute(
+            select(
+                DistribuicaoDfeControle.barrado_motivo, DistribuicaoDfeControle.consultado_em
+            ).order_by(DistribuicaoDfeControle.consultado_em)
+        )
+    ).all()
+    assert [(motivo, em is not None) for motivo, em in linhas] == [
+        (None, True),
+        ("sem_documentos", False),
+    ]
+    assert (await _registro_do_an(sessao_db)).respondida_em is not None
+
+
+@pytest.mark.parametrize("via", ["v2", "v1", "mdfe", "a1"])
+async def test_onb_221_um_prazo_so_encerra_a_consulta(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, catalogo_mdfe, monkeypatch, via
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    monkeypatch.setattr(uso_do_an, "TETO_DA_CHAMADA_S", 0.3)
+    preso = _Preso()
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: preso
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: preso
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: preso
+    if via == "v2":
+        pedido = _sincronizar(cliente, cab, nsu="1")
+    elif via == "v1":
+        pedido = _consultar_v1(cliente, cab, nsu="1")
+    elif via == "mdfe":
+        await _enviar_a1(cliente, cab)
+        pedido = cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+    else:
+
+        async def abrir(*args, **kwargs):
+            await asyncio.Event().wait()
+
+        monkeypatch.setattr(transporte_tenant, "transporte_do_tenant", abrir)
+        app_teste.dependency_overrides.pop(recebidos.obter_transporte)
+        pedido = _sincronizar(cliente, cab, nsu="1")
+    # Sem o prazo, o teste falha aqui em vez de travar a suíte.
+    resposta = await asyncio.wait_for(pedido, 20)
+    assert resposta.status_code == 504, resposta.text
+    registro = await sessao_db.scalar(select(DistribuicaoDfeInteressado))
+    assert (registro.transmitindo_ate, registro.transmitindo_por) == (None, None)
+    contadas = 1 if via in ("v2", "v1") else 0
+    assert len(registro.consultas_pontuais) == contadas, "a que não saiu devolve a vaga"
+
+
+async def test_onb_221_abertura_transmissao_e_gravacao_dividem_o_mesmo_prazo(
+    banco_limpo, monkeypatch
+) -> None:
+    monkeypatch.setattr(uso_do_an, "TETO_DA_CHAMADA_S", 0.6)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+    async with obter_sessionmaker()() as sessao:
+        with pytest.raises(ErroTransporte):
+            async with uso_do_an.vez_no_an(
+                sessao,
+                quem,
+                agora=datetime.now(UTC),
+                distribuicao=True,
+                abrir=lambda: asyncio.sleep(0.4),
+            ):
+                await asyncio.sleep(0.4)
+
+
+async def test_onb_221_cancelar_em_qualquer_ponto_nao_prende_a_vez(banco_limpo) -> None:
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+
+    async def consultar(numero: int) -> None:
+        async with (
+            obter_sessionmaker()() as sessao,
+            uso_do_an.vez_no_an(
+                sessao,
+                quem,
+                agora=datetime.now(UTC) + timedelta(microseconds=numero),
+                distribuicao=False,
+                limite=1000,
+            ),
+        ):
+            await asyncio.sleep(0.01)
+
+    async def estado() -> tuple:
+        async with obter_sessionmaker()() as sessao:
+            linha = await sessao.scalar(select(DistribuicaoDfeInteressado))
+        return (None, []) if linha is None else (linha.transmitindo_por, linha.consultas_pontuais)
+
+    for numero in range(60):
+        tarefa = asyncio.create_task(consultar(numero))
+        await asyncio.sleep(numero * 0.001)
+        # Cancela e torna a cancelar, como um escopo do anyio faz a cada `await`.
+        while not tarefa.done():
+            tarefa.cancel()
+            await asyncio.sleep(0.001)
+        dono, _ = await estado()
+        assert dono is None, f"marca presa no cancelamento {numero}"
+
+
+async def test_onb_221_e_cnpj_nao_ve_a_espera_de_um_cpf_com_o_comeco_da_base(
+    cliente, tenant_pronto, endpoints_an, sessao_db
+) -> None:
+    cpf = CNPJ_INTERESSADO[:8] + "909"
+    sessao_db.add(
+        DistribuicaoDfeInteressado(
+            documento="nfe",
+            interessado=cpf,
+            ambiente="2",
+            consultas_pontuais=[],
+            bloqueado_ate=datetime.now(UTC) + timedelta(minutes=30),
+        )
+    )
+    await sessao_db.commit()
+    assert await _controle_v2(cliente, tenant_pronto["cabecalho"], interessado=cpf) == []
+
+
+@pytest.mark.parametrize("via", ["v1", "v2"])
+async def test_onb_221_cota_gasta_por_outro_tira_o_completo_de_quem_foi_recusado(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, via
+) -> None:
+    """A pontual de outro tenant não anda a sequência: só a recusa anotada diz que este não está em dia."""
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.relogio["agora"] = datetime.now(UTC)
+
+    async def completo() -> bool:
+        if via == "v1":
+            return (await cliente.get("/v1/nfe/dfe/controle", headers=cab_a)).json()["completo"]
+        (controle,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+        return controle["completo"]
+
+    async def pedir(cabecalho, **pedido):
+        if via == "v1":
+            await _envelhecer_v1(sessao_db)
+            return await _consultar_v1(cliente, cabecalho, **pedido)
+        return await _sincronizar(cliente, cabecalho, **pedido)
+
+    an.distribuicao.append(_sem_documento(0))
+    assert (await pedir(cab_a, **({"ult_nsu": "0"} if via == "v1" else {}))).status_code == 200
+    assert await completo() is True
+    for numero in range(1, 21):
+        an.distribuicao.append(_sem_documento(numero))
+        assert (await _sincronizar(cliente, cab_b, nsu=str(numero))).status_code == 200
+    assert await completo() is True, "consulta por NSU de outro, sozinha, não muda nada"
+
+    assert (await pedir(cab_a, nsu="30")).status_code == 429
+    assert await completo() is False

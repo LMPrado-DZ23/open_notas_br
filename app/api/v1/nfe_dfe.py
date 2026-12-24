@@ -10,11 +10,13 @@ integrador procurar quais são; a lista diz exatamente o que pedir com `consNSU`
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
@@ -24,6 +26,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import RESPOSTA_SEM_PRODUCAO, exigir_producao_habilitada
+from app.db.models.invoice import DfeControle
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -37,10 +40,10 @@ from app.nfe.dfe_repositorio import (
     documentos_do_tenant,
     registrar_tentativa,
 )
-from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
+from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar, par
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos import distribuicao_nfe, intervalos
+from app.recebidos import distribuicao_nfe, intervalos, uso_do_an
 from app.recebidos.distribuicao import (
     CSTAT_COM_DOCUMENTO,
     CSTAT_SEM_DOCUMENTO,
@@ -48,6 +51,7 @@ from app.recebidos.distribuicao import (
 )
 from app.recebidos.intervalos import IntervaloPuladoOut
 from app.recebidos.uso_do_an import (
+    ESPERAS_DO_AN,
     EmEspera,
     Interessado,
     recusa_da_espera,
@@ -96,6 +100,20 @@ class ControleOut(BaseModel):
         description="true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
     )
     intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
+    completo: bool = Field(
+        default=False,
+        description=(
+            "true só com resposta do AN a um `distNSU` deste tenant que o comprove, sem lacuna, sem intervalo pulado e "
+            "sem consulta posterior do mesmo interessado"
+        ),
+    )
+    ultima_consulta_em: datetime | None = Field(
+        default=None, description="quando o AN respondeu o último `distNSU` deste tenant"
+    )
+    barrado_desde: datetime | None = Field(
+        default=None, description="desde quando o pedido é recusado sem chegar ao AN"
+    )
+    barrado_motivo: str | None = None
 
 
 async def obter_transporte(
@@ -233,9 +251,11 @@ async def consultar_dfe(
             # O A1 só é aberto (e o uso gravado) com a vez tomada; o que não abre não gasta a cota.
             abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         ) as vez:
+            espera_ate: datetime | None = None
 
             async def registrar(resultado: ResultadoDistDFe) -> None:
-                await vez.respondida(
+                nonlocal espera_ate
+                espera_ate = await vez.respondida(
                     instante=datetime.now(UTC),
                     bloqueio=distribuicao_nfe.ESPERA_CONSUMO_INDEVIDO
                     if resultado.cstat == CSTAT_CONSUMO_INDEVIDO
@@ -262,9 +282,16 @@ async def consultar_dfe(
                 and resumo.resultado.cstat == CSTAT_COM_DOCUMENTO
                 and not resumo.resultado.ha_mais
             ):
-                await vez.fila_esgotada(instante=datetime.now(UTC), espera=ESPERA_SEM_DOCUMENTOS)
+                espera_ate = await vez.fila_esgotada(
+                    instante=datetime.now(UTC), espera=ESPERA_SEM_DOCUMENTOS
+                )
+            if alvo.ult_nsu is not None:
+                await vez.distribuiu(
+                    await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
+                )
         await db.commit()
     except EmEspera as exc:
+        await _anotar_recusa(db, tenant_id, cnpj, pedido.ambiente, exc)
         raise recusa_da_espera(exc, agora=momento) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -296,6 +323,69 @@ async def consultar_dfe(
             (await controle_do_tenant(db, tenant_id, persistir=False)).intervalos_pulados or []
         ),
     )
+
+
+async def _anotar_espera(
+    db: AsyncSession, tenant_id: uuid.UUID, cnpj: str, ambiente: str, ate: datetime | None
+) -> datetime:
+    """Guarda a espera que a resposta deste tenant criou e devolve o instante dela (ou o de agora, se não houve)."""
+    controle = await controle_do_tenant(db, tenant_id, persistir=False)
+    cursor = dict((controle.cursores or {}).get(par(ambiente, cnpj), {}))
+    if "em" not in cursor:
+        return datetime.now(UTC)
+    cursor["espera_ate"] = None if ate is None else ate.isoformat()
+    controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
+    return datetime.fromisoformat(cursor["em"])
+
+
+async def _anotar_recusa(
+    db: AsyncSession, tenant_id: uuid.UUID, cnpj: str, ambiente: str, espera: EmEspera
+) -> None:
+    """Como `distribuicao.anotar_recusa`, no controle do `/v1`."""
+    await db.rollback()
+    controle = await controle_do_tenant(db, tenant_id, persistir=False)
+    propria = (controle.cursores or {}).get(par(ambiente, cnpj), {}).get("espera_ate")
+    if (
+        espera.motivo in ESPERAS_DO_AN
+        and propria is not None
+        and datetime.fromisoformat(propria) >= espera.ate
+    ):
+        return
+    agora = datetime.now(UTC)
+    # `updated_at` arma o intervalo mínimo entre consultas: uma recusa não é consulta e não o move.
+    novo = insert(DfeControle).values(
+        tenant_id=tenant_id,
+        barrado_desde=agora,
+        barrado_motivo=espera.motivo,
+        updated_at=datetime(1970, 1, 1, tzinfo=UTC),
+    )
+    await db.execute(
+        novo.on_conflict_do_update(
+            constraint="uq_dfe_controle_tenant",
+            set_={
+                "barrado_desde": func.coalesce(
+                    DfeControle.barrado_desde, novo.excluded.barrado_desde
+                ),
+                "barrado_motivo": novo.excluded.barrado_motivo,
+                "updated_at": DfeControle.updated_at,
+            },
+        )
+    )
+    await db.commit()
+
+
+async def _completo(db: AsyncSession, controle: DfeControle, *, sem_lacunas: bool) -> bool:
+    cursores = controle.cursores or {}
+    if not sem_lacunas or controle.intervalos_pulados or controle.barrado_desde or not cursores:
+        return False
+    for chave, cursor in cursores.items():
+        ambiente, cnpj = chave.split(":", 1)
+        outra = await uso_do_an.respondida_em(
+            db, Interessado(distribuicao_nfe.DOCUMENTO, cnpj, ambiente)
+        )
+        if "em" not in cursor or (outra and outra > datetime.fromisoformat(cursor["em"])):
+            return False
+    return True
 
 
 @router.get(
@@ -351,6 +441,19 @@ async def consultar_controle(
         lacunas_total=total,
         lacunas_truncadas=total > len(faltando),
         intervalos_pulados=intervalos.saida(controle.intervalos_pulados or []),
+        completo=await _completo(
+            db, controle, sem_lacunas=total == 0 and controle.ultimo_nsu == controle.max_nsu
+        ),
+        ultima_consulta_em=max(
+            (
+                datetime.fromisoformat(c["em"])
+                for c in (controle.cursores or {}).values()
+                if "em" in c
+            ),
+            default=None,
+        ),
+        barrado_desde=controle.barrado_desde,
+        barrado_motivo=controle.barrado_motivo,
     )
 
 

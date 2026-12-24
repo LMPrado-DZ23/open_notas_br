@@ -90,6 +90,13 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     intervalos_pulados: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    #: NSU que o cliente declarou em `/v2/recebidos/configurar`, enquanto nenhum documento chegou depois.
+    nsu_informado: Mapped[str | None] = mapped_column(String(15))
+    #: Última vez que o AN respondeu um `distNSU` deste controle com 137 ou 138.
+    consultado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Desde quando o pedido é recusado antes de sair por consulta que não é deste controle, e por quê.
+    barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    barrado_motivo: Mapped[str | None] = mapped_column(String(32))
     #: Antes disto o autorizador não deve ser consultado de novo (NT §3.5 e §3.11).
     proxima_consulta_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_espera: Mapped[str | None] = mapped_column(String(20))
@@ -132,6 +139,8 @@ class DistribuicaoDfeInteressado(Base, MixinTimestamps):
     sem_documentos_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Há uma consulta do interessado em curso até aqui: a próxima espera a vez.
     transmitindo_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Último `distNSU` do interessado que o AN respondeu.
+    respondida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Identificador da consulta que marcou: só ela devolve a vez.
     transmitindo_por: Mapped[str | None] = mapped_column(String(32))
 
