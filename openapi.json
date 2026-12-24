@@ -12955,6 +12955,28 @@
             }
           },
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1",
+                    "2"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só deste ambiente; omitido, os dois",
+              "title": "Ambiente"
+            },
+            "description": "só deste ambiente; omitido, os dois"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -57620,6 +57642,14 @@
             "type": "integer",
             "title": "Sequencia"
           },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
           "estado": {
             "type": "string",
             "enum": [
@@ -57640,7 +57670,7 @@
               }
             ],
             "title": "Cstat",
-            "description": "último `cStat` do evento; nulo é tentativa sem resposta. 573 (NF-e) e 631 (CT-e) dizem que o evento está no autorizador, sem a prova"
+            "description": "`cStat` do desfecho; nulo é tentativa sem desfecho: um envio ficou sem resposta, e uma recusa posterior não o resolveu. 573 (NF-e) e 631 (CT-e) dizem que o evento está no autorizador, sem a prova"
           },
           "nova_sequencia_declarada": {
             "type": "boolean",
@@ -57657,6 +57687,7 @@
           "tipo",
           "tipo_evento",
           "sequencia",
+          "ambiente",
           "estado",
           "cstat",
           "prova_evento"
@@ -76471,6 +76502,15 @@
             "type": "string",
             "format": "date-time",
             "title": "Registrada Em"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Ambiente",
+            "description": "`tpAmb`: 1 produção, 2 homologação; a mesma sequência pode existir nos dois"
           }
         },
         "type": "object",
@@ -76481,7 +76521,8 @@
           "cstat",
           "motivo",
           "protocolo",
-          "registrada_em"
+          "registrada_em",
+          "ambiente"
         ],
         "title": "ManifestacaoRegistradaOut"
       },

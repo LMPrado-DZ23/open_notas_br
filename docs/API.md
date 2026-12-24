@@ -4378,6 +4378,7 @@ Histórico de manifestações registradas do tenant para a chave
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
+| `ambiente` | query | não | 1\|2 | só deste ambiente; omitido, os dois |
 
 - `200`: Successful Response
 - `422`: Validation Error

@@ -3008,12 +3008,14 @@ class Rotas:
         self,
         chave: str | int,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v1/nfe/{chave}/manifestacoes` — Histórico de manifestações registradas do tenant para a chave"""
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/manifestacoes",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
