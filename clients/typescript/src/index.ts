@@ -750,7 +750,7 @@ export interface IntervaloPulado {
   orientacao: string;
   /** No `/v1`, o `tpAmb` do intervalo. */
   ambiente?: string | null;
-  motivo?: "documento_ilegivel" | null;
+  motivo?: "documento_ilegivel" | "nsu_inicial_negado" | null;
 }
 
 /** Controle de NSU de um interessado e ambiente. */
@@ -768,6 +768,14 @@ export interface ControleRecebidos {
   /** Desde quando o pedido é recusado sem chegar ao Ambiente Nacional, por consulta que não é deste tenant. */
   barrado_desde: string | null;
   barrado_motivo: string | null;
+  /** O Ambiente Nacional negou o NSU inicial declarado: declare outro enquanto nada chegou da fila. */
+  nsu_inicial_negado: {
+    nsu_declarado: string;
+    cstat: string;
+    motivo: string | null;
+    max_nsu_do_an: string | null;
+    desde: string;
+  } | null;
   intervalos_pulados: IntervaloPulado[];
   /** O que barraria uma consulta agora, seja de quem for a consulta que o causou. */
   esperas: Array<{
@@ -4969,7 +4977,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/nfe/dfe/consultar`, opcoes);
   }
 
-  /** `GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa */
+  /** `GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta */
   getV1NfeDfeControle(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/nfe/dfe/controle`, opcoes);
   }

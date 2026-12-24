@@ -12980,7 +12980,7 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+        "summary": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
         "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
         "parameters": [
           {
@@ -46418,6 +46418,16 @@
             ],
             "title": "Barrado Motivo"
           },
+          "nsu_inicial_negado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NsuNegadoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "esperas": {
             "items": {
               "$ref": "#/components/schemas/EsperaOut"
@@ -72036,7 +72046,7 @@
               }
             ],
             "title": "Motivo",
-            "description": "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado"
+            "description": "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado; `nsu_inicial_negado`: o AN negou o NSU inicial declarado e a fila depois o alcançou"
           }
         },
         "type": "object",
@@ -79913,6 +79923,55 @@
         ],
         "title": "NotaMunicipalOut",
         "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
+      },
+      "NsuNegadoOut": {
+        "properties": {
+          "nsu_declarado": {
+            "type": "string",
+            "title": "Nsu Declarado"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "max_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Nsu Do An"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu_declarado",
+          "cstat",
+          "motivo",
+          "max_nsu_do_an",
+          "desde"
+        ],
+        "title": "NsuNegadoOut",
+        "description": "O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."
       },
       "ObsDCeIn": {
         "properties": {

@@ -222,6 +222,29 @@ class EsperaOut(BaseModel):
     ate: datetime
 
 
+class NsuNegadoOut(BaseModel):
+    """O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."""
+
+    nsu_declarado: str
+    cstat: str
+    motivo: str | None
+    max_nsu_do_an: str | None
+    desde: datetime
+
+
+def _negativa(controle: DistribuicaoDfeControle) -> NsuNegadoOut | None:
+    if controle.nsu_negado_cstat is None:
+        return None
+    assert controle.nsu_informado is not None and controle.nsu_negado_em is not None
+    return NsuNegadoOut(
+        nsu_declarado=controle.nsu_informado,
+        cstat=controle.nsu_negado_cstat,
+        motivo=controle.nsu_negado_motivo,
+        max_nsu_do_an=controle.nsu_negado_max,
+        desde=controle.nsu_negado_em,
+    )
+
+
 class ControleRecebidosOut(BaseModel):
     interessado: str
     ambiente: AmbienteV2
@@ -242,6 +265,7 @@ class ControleRecebidosOut(BaseModel):
         description="desde quando o pedido é recusado sem chegar ao AN, por consulta que não é deste tenant",
     )
     barrado_motivo: str | None = None
+    nsu_inicial_negado: NsuNegadoOut | None = None
     #: O que barraria uma consulta deste interessado agora, seja de quem for a consulta que o causou.
     esperas: list[EsperaOut]
 
@@ -412,6 +436,7 @@ async def _completo(sessao: AsyncSession, controle: DistribuicaoDfeControle) -> 
         or controle.ultimo_nsu != controle.max_nsu
         or controle.consultado_em is None
         or controle.barrado_desde is not None
+        or controle.nsu_negado_cstat is not None
     ):
         return False
     outra = await uso_do_an.respondida_em(
@@ -719,6 +744,7 @@ async def sincronizar(
             detalhe=f"resposta fora do leiaute, nada gravado; repita o mesmo pedido: {exc}",
         ) from exc
     except distribuicao.LoteIncoerente as exc:
+        await distribuicao.anotar_espera_propria(sessao, escopo, exc.espera_ate)
         raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
     await sessao.commit()
     return SincronizacaoRecebidosOut(
@@ -786,9 +812,7 @@ async def configurar(
                 "com `nsu` em /v2/recebidos/sincronizar"
             ),
         )
-    estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = pedido.nsu_inicial.zfill(15)
-    # Nada do AN comprova ainda o número declarado.
-    estado.ultimo_cstat = estado.consultado_em = None
+    distribuicao.declarar(estado, pedido.nsu_inicial.zfill(15))
     await auditoria.registrar(
         sessao,
         acao="configurar_nsu_inicial",
@@ -828,7 +852,8 @@ async def _controle_out(
         motivo_espera=_motivo(controle.motivo_espera),
         ultimo_cstat=controle.ultimo_cstat,
         completo=await _completo(sessao, controle),
-        ultima_consulta_em=controle.consultado_em,
+        ultima_consulta_em=controle.an_respondeu_em,
+        nsu_inicial_negado=_negativa(controle),
         barrado_desde=controle.barrado_desde,
         barrado_motivo=controle.barrado_motivo,
         intervalos_pulados=intervalos.saida(controle.intervalos_pulados),

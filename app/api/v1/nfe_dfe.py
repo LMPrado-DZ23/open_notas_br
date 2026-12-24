@@ -231,6 +231,7 @@ async def consultar_dfe(
 
     if isinstance(transporte, TransporteDoTenant):
         await transporte.conferir_validade()
+    espera_ate: datetime | None = None
     try:
         # A vez, a cota e as esperas são do interessado no AN, as mesmas de `/v2/recebidos`.
         async with vez_no_an(
@@ -245,7 +246,6 @@ async def consultar_dfe(
             # O A1 só é aberto (e o uso gravado) com a vez tomada; o que não abre não gasta a cota.
             abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         ) as vez:
-            espera_ate: datetime | None = None
 
             async def registrar(resultado: ResultadoDistDFe) -> None:
                 nonlocal espera_ate
@@ -296,6 +296,8 @@ async def consultar_dfe(
         # repetição imediata de ir ao autorizador.
         await db.rollback()
         await registrar_tentativa(db, tenant_id)
+        # A espera que esta resposta criou é deste tenant, mesmo com o lote recusado.
+        await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
         await db.commit()
         raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
 
@@ -400,7 +402,7 @@ async def listar_recebidos(
 @router.get(
     "/controle",
     response_model=ControleOut,
-    summary="Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+    summary="Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
 )
 async def consultar_controle(
     tenant: Tenant = Depends(tenant_atual),

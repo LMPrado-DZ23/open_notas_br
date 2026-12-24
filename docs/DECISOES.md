@@ -2111,6 +2111,16 @@ adulteração, mesmo com a ordem errada.
   retomada. O pedido recusado (429) por consulta que não é a própria espera fica no controle (`barrado_desde`,
   `barrado_motivo`), sem identificar o outro. **O `/v1` da NF-e não afirma `completo`:** o controle dele é um só para os
   dois ambientes e não guarda o que faltou em cada lote.
+- **NSU declarado negado pelo AN.** 589 (NT 2014.002 §3.10.2, regra H06) ou `maxNSU` maior que zero e menor que o
+  declarado negam o número; o zerado do Exemplo 2 não diz nada. O cursor não recua (só o 656 dá ponto de retomada), mas
+  a negativa fica no controle (`nsu_inicial_negado`: `cStat`, texto, maior número informado, desde quando), avisa uma
+  vez (`recebido.nsu_negado`), tira o `completo` e deixa o dono declarar outro. Se a fila alcançar o declarado, o trecho
+  de 1 até ele entra como intervalo pulado, com motivo `nsu_inicial_negado`: nada dele veio pela distribuição (o último
+  NSU recebido pela fila antes da declaração é zero em todo caso em que se pode declarar). Um declarado alto demais que o
+  AN nunca chegue a negar não é detectável.
+- **"Respondeu" e "comprovou" são campos diferentes.** `ultima_consulta_em` é a última resposta do AN a um `distNSU` do
+  tenant, qualquer que seja; a prova do `completo` é guardada à parte.
+- **Lote recusado depois do 137.** A rota grava a espera como deste tenant, para a recusa seguinte não parecer alheia.
 - **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
   para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um

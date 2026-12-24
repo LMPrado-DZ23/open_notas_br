@@ -2825,7 +2825,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa"""
+        """`GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta"""
         return self._chamar(
             "GET",
             "/v1/nfe/dfe/controle",

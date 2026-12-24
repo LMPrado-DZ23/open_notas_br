@@ -92,8 +92,15 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     )
     #: NSU que o cliente declarou em `/v2/recebidos/configurar`, enquanto nenhum documento chegou depois.
     nsu_informado: Mapped[str | None] = mapped_column(String(15))
-    #: Última vez que o AN respondeu um `distNSU` deste controle com 137 ou 138.
+    #: Última resposta do AN (137 ou 138) a um `distNSU` deste controle que **comprova** o que ele tem.
     consultado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Última vez que o AN respondeu um `distNSU` deste controle, comprovando ou não.
+    an_respondeu_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: O AN negou o NSU declarado: o `cStat` e o texto da resposta, o maior número que ele informou e desde quando.
+    nsu_negado_cstat: Mapped[str | None] = mapped_column(String(4))
+    nsu_negado_motivo: Mapped[str | None] = mapped_column(String(255))
+    nsu_negado_max: Mapped[str | None] = mapped_column(String(15))
+    nsu_negado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Desde quando o pedido é recusado antes de sair por consulta que não é deste controle, e por quê.
     barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     barrado_motivo: Mapped[str | None] = mapped_column(String(32))

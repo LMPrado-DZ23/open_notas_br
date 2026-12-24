@@ -110,7 +110,7 @@ async def _consultar(sessao, escopo, modelo, resposta: bytes, *, nsu=None, agora
 async def _declarar(sessao, tenant_id, nome: str) -> Escopo:
     escopo = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2", modelo=nome)
     estado = await servico.controle_ou_novo(sessao, escopo)
-    estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = _n(DECLARADO)
+    servico.declarar(estado, _n(DECLARADO))
     await sessao.commit()
     return escopo
 
@@ -129,6 +129,7 @@ async def _estado(sessao, escopo) -> dict:
         "espera": estado.motivo_espera,
         "intervalos": [(int(i["de"]), int(i["ate"])) for i in estado.intervalos_pulados],
         "barrado": estado.barrado_motivo,
+        "negado": estado.nsu_negado_cstat,
     }
 
 
@@ -141,6 +142,7 @@ def _declarado_intacto(**muda) -> dict:
         "espera": None,
         "intervalos": [],
         "barrado": None,
+        "negado": None,
     } | muda
 
 
@@ -159,7 +161,7 @@ def _linhas(m: _Modelo) -> dict:
         "137-abaixo-do-declarado": (
             None,
             m.resposta("137", 600, 600),
-            _declarado_intacto(espera=sem),
+            _declarado_intacto(espera=sem, negado="137"),
         ),
         "137-zerado": (None, m.resposta("137", 0, 0), _declarado_intacto(espera=sem)),
         "138-da-fila": (
@@ -174,13 +176,13 @@ def _linhas(m: _Modelo) -> dict:
             m.resposta("138", 10, 600, ((10, doc(2)),)).replace(b"<docZip", b"<docZip", 1),
             _declarado_intacto(),
         ),
-        "589-recusa": (None, m.resposta("589", 0, 0), _declarado_intacto()),
+        "589-recusa": (None, m.resposta("589", 0, 0), _declarado_intacto(negado="589")),
         "consumo-atras": (
             None,
             m.resposta(m.consumo, 500, 900),
             _declarado_intacto(ultimo=500, max=900, espera=consumo)
             if nfe
-            else _declarado_intacto(espera=consumo),
+            else _declarado_intacto(espera=consumo, negado=m.consumo),
         ),
         "consumo-adiante": (
             None,
@@ -652,3 +654,343 @@ async def test_onb_221_consulta_pelo_v1_tira_o_completo_de_quem_usa_o_v2(
     assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 200
     (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
     assert a["completo"] is False
+
+
+# ------------------------------------------------------------------------------------------ sétima rodada: sequências
+
+
+async def _em_sequencia(sessao, escopo, modelo, *respostas: bytes) -> dict:
+    """Cada resposta uma hora depois da anterior."""
+    feitas = getattr(sessao, "_onb_feitas", 0)
+    for passo, resposta in enumerate(respostas, start=feitas):
+        await _consultar(sessao, escopo, modelo, resposta, agora=AGORA + ESPERA * passo)
+    sessao._onb_feitas = feitas + len(respostas)
+    return await _estado(sessao, escopo)
+
+
+async def _avisos_de(sessao, tipo: str) -> list:
+    consulta = select(WebhookDelivery).where(WebhookDelivery.tipo_evento == tipo)
+    return [a.payload for a in await sessao.scalars(consulta)]
+
+
+def _fila(modelo: _Modelo, nsu: int) -> bytes:
+    return modelo.resposta("138", nsu, nsu, ((nsu, modelo.documento(1)),))
+
+
+def _final_com_intervalo(**muda) -> dict:
+    return (
+        _declarado_intacto(
+            ultimo=5001, max=5001, informado=None, espera="sem_documentos", intervalos=[(1, 5000)]
+        )
+        | muda
+    )
+
+
+@pytest.mark.parametrize("nega", ["589", "137"])
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_declarado_negado_vira_intervalo_quando_a_fila_passa(
+    sessao_db, tenant_id, nome, nega
+) -> None:
+    await sessao_db.execute(update(Tenant).values(webhook_url="https://erp.exemplo.test/h"))
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    negativas = (
+        [modelo.resposta("589", 0, 0)] * 2
+        if nega == "589"
+        else [modelo.resposta("137", 600, 600), modelo.resposta("137", 900, 900)]
+    )
+    estado = await _em_sequencia(sessao_db, escopo, modelo, *negativas)
+    assert (estado["negado"], estado["completo"], estado["intervalos"]) == (nega, False, [])
+    assert len(await _avisos_de(sessao_db, "recebido.nsu_negado")) == 1, "avisa uma vez"
+
+    estado = await _em_sequencia(sessao_db, escopo, modelo, _fila(modelo, 5001))
+    assert estado == _final_com_intervalo()
+    (pulado,) = await _avisos_de(sessao_db, "recebido.nsu_pulado")
+    assert (pulado["de"], pulado["ate"]) == (_n(1), _n(5000))
+
+
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_fila_que_alcanca_o_declarado_sem_documento_tambem_registra(
+    sessao_db, tenant_id, nome
+) -> None:
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    estado = await _em_sequencia(
+        sessao_db,
+        escopo,
+        modelo,
+        modelo.resposta("589", 0, 0),
+        modelo.resposta("137", DECLARADO, DECLARADO),
+    )
+    assert estado == _declarado_intacto(espera="sem_documentos", intervalos=[(1, 5000)])
+    # Sem documento da fila, o dono ainda pode declarar de novo; o intervalo registrado fica.
+    assert estado["informado"] == DECLARADO
+
+
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_reconfigurar_no_meio_desfaz_a_negativa(sessao_db, tenant_id, nome) -> None:
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    await _em_sequencia(sessao_db, escopo, modelo, modelo.resposta("589", 0, 0))
+    linha = await servico.controle_ou_novo(sessao_db, escopo)
+    servico.declarar(linha, _n(600))
+    await sessao_db.commit()
+    assert (await _estado(sessao_db, escopo))["negado"] is None
+    estado = await _em_sequencia(sessao_db, escopo, modelo, _fila(modelo, 601))
+    assert (estado["completo"], estado["intervalos"], estado["negado"]) == (True, [], None)
+
+
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_137_zerado_nao_nega_e_589_tira_o_completo_ja_dado(
+    sessao_db, tenant_id, nome
+) -> None:
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    estado = await _em_sequencia(sessao_db, escopo, modelo, modelo.resposta("137", 0, 0))
+    assert (estado["negado"], estado["completo"]) == (None, False)
+    estado = await _em_sequencia(
+        sessao_db, escopo, modelo, modelo.resposta("137", DECLARADO, DECLARADO)
+    )
+    assert estado["completo"] is True
+    estado = await _em_sequencia(sessao_db, escopo, modelo, modelo.resposta("589", 0, 0))
+    assert (estado["negado"], estado["completo"]) == ("589", False)
+
+
+async def test_onb_221_negado_e_depois_corrigido_pelo_656_nao_gera_intervalo(
+    sessao_db, tenant_id
+) -> None:
+    modelo = _modelo("nfe")
+    escopo = await _declarar(sessao_db, tenant_id, "nfe")
+    estado = await _em_sequencia(
+        sessao_db,
+        escopo,
+        modelo,
+        modelo.resposta("589", 0, 0),
+        modelo.resposta("656", 500, 500),
+    )
+    assert (estado["ultimo"], estado["negado"]) == (500, None)
+    estado = await _em_sequencia(sessao_db, escopo, modelo, _fila(modelo, 501))
+    assert (estado["completo"], estado["intervalos"]) == (True, [])
+
+
+async def test_onb_221_cursor_corrigido_pelo_an_volta_a_completo_com_137_zerado(
+    sessao_db, tenant_id
+) -> None:
+    modelo = _modelo("nfe")
+    escopo = await _declarar(sessao_db, tenant_id, "nfe")
+    estado = await _em_sequencia(
+        sessao_db,
+        escopo,
+        modelo,
+        modelo.resposta("656", 500, 500),
+        modelo.resposta("137", 0, 0),
+    )
+    assert (estado["ultimo"], estado["completo"]) == (500, True)
+
+
+async def test_onb_221_o_controle_mostra_a_negativa_e_o_dono_corrige(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    await sessao_db.execute(update(Tenant).values(webhook_url="https://erp.exemplo.test/h"))
+    await sessao_db.commit()
+    await _configurar(cliente, cab, nsu_inicial="5000")
+    for real in (600, 900):
+        an.distribuicao.append(ret_dist("137", ult=real, maximo=real, motivo="Nada"))
+        await _sincronizar(cliente, cab)
+        an.relogio["agora"] += HORA_E_POUCO
+    (controle,) = await _controle_v2(cliente, cab)
+    negado = controle["nsu_inicial_negado"]
+    assert (negado["nsu_declarado"], negado["cstat"], negado["max_nsu_do_an"]) == (
+        _n(5000),
+        "137",
+        _n(900),
+    )
+    assert negado["motivo"] == "Nada" and negado["desde"]
+    assert controle["completo"] is False
+    assert controle["ultima_consulta_em"] is not None, "o AN respondeu, mesmo sem comprovar"
+    (aviso,) = await _avisos_de(sessao_db, "recebido.nsu_negado")
+    assert (aviso["nsu_declarado"], aviso["cstat"]) == (_n(5000), "137")
+
+    corrigido = await _configurar(cliente, cab, nsu_inicial="900")
+    assert corrigido.status_code == 200, corrigido.text
+    assert corrigido.json()["nsu_inicial_negado"] is None
+    an.distribuicao.append(ret_dist("138", ult=901, maximo=901, docs=((901, res_nfe(chave(1))),)))
+    await _sincronizar(cliente, cab)
+    (controle,) = await _controle_v2(cliente, cab)
+    assert (controle["completo"], controle["intervalos_pulados"]) == (True, [])
+    assert (await _configurar(cliente, cab, nsu_inicial="5")).status_code == 409
+
+
+async def test_onb_221_mdfe_do_v1_negado_vira_intervalo(
+    cliente, catalogo_mdfe, app_teste, sessao_db
+) -> None:
+    cab = (await tenant_com_escopo(cliente))["cabecalho"]
+    await _enviar_a1(cliente, cab)
+    assert (await _configurar(cliente, cab, modelo="mdfe", nsu_inicial="50")).status_code == 200
+    duble = DubleMdfe()
+    duble.respostas.extend(
+        [ret_mdfe("589", ult=0, maximo=0), ret_mdfe("138", ult=51, maximo=51, nsus=(51,))]
+    )
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    for _ in range(2):
+        enviado = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+        assert enviado.status_code == 200, enviado.text
+    (controle,) = await _controle_v2(cliente, cab, modelo="mdfe")
+    assert [(int(i["de"]), int(i["ate"]), i["motivo"]) for i in controle["intervalos_pulados"]] == [
+        (1, 50, "nsu_inicial_negado")
+    ]
+    assert controle["completo"] is False
+
+
+# ------------------------------------------------------------------------------------------ sétima rodada: baixos
+
+
+@pytest.mark.parametrize("via", ["v1", "v2", "mdfe"])
+async def test_onb_221_lote_recusado_do_137_nao_faz_da_propria_espera_recusa_alheia(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, catalogo_mdfe, via
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    if via == "mdfe":
+        await _enviar_a1(cliente, cab)
+        duble = DubleMdfe()
+        # No MDF-e o lote do 137 só é recusado com o `maxNSU` atrás do `ultNSU`.
+        duble.respostas.append(ret_mdfe("137", ult=500, maximo=400))
+        app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+
+        async def pedir():
+            return await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+
+    else:
+        an.distribuicao.append(ret_dist("137", ult=500, maximo=500, motivo="x"))
+
+        async def pedir():
+            if via == "v1":
+                await _envelhecer_v1(sessao_db)
+                return await _consultar_v1(cliente, cab, ult_nsu="0")
+            return await _sincronizar(cliente, cab)
+
+    recusado = await pedir()
+    assert recusado.status_code >= 400 and recusado.status_code != 429, recusado.text
+    barrada = await pedir()
+    assert barrada.status_code == 429, barrada.text
+    tabela = DfeControle if via == "v1" else DistribuicaoDfeControle
+    linha = await sessao_db.scalar(select(tabela).execution_options(populate_existing=True))
+    assert (linha.barrado_desde, linha.barrado_motivo) == (None, None)
+
+
+def test_onb_221_o_resumo_do_controle_do_v1_nao_sugere_lista_completa(app_teste) -> None:
+    rota_v1 = app_teste.openapi()["paths"]["/v1/nfe/dfe/controle"]["get"]
+    assert "completa" not in rota_v1["summary"]
+    assert "não prova" in rota_v1["summary"]
+
+
+# ------------------------------------------------------------------------------ sétima rodada: provas que faltavam
+
+
+async def test_onb_221_mdfe_fila_so_com_repetidos_tambem_encerra_a_declaracao(
+    cliente, catalogo_mdfe, app_teste
+) -> None:
+    cab = (await tenant_com_escopo(cliente))["cabecalho"]
+    await _enviar_a1(cliente, cab)
+    assert (await _configurar(cliente, cab, modelo="mdfe", nsu_inicial="3")).status_code == 200
+    duble = DubleMdfe()
+    duble.respostas.extend(
+        [
+            ret_mdfe("138", ult=4, maximo=9, nsus=(4,)),
+            ret_mdfe("138", ult=4, maximo=4, nsus=(4,)),
+        ]
+    )
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    for pedido in ({"uf": "GO", "nsu": "4"}, {"uf": "GO"}):
+        enviado = await cliente.post(f"{ROTA_MDFE}/consultar", json=pedido, headers=cab)
+        assert enviado.status_code == 200, enviado.text
+    assert enviado.json()["documentos_repetidos"] == 1 and not enviado.json()["documentos_gravados"]
+    tarde = await _configurar(cliente, cab, modelo="mdfe", nsu_inicial="9000")
+    assert tarde.status_code == 409, tarde.text
+
+
+async def test_onb_221_mdfe_do_v1_rele_o_controle_anotado_durante_a_rede(
+    cliente, catalogo_mdfe, app_teste, sessao_db, monkeypatch
+) -> None:
+    cab = (await tenant_com_escopo(cliente))["cabecalho"]
+    await _enviar_a1(cliente, cab)
+    monkeypatch.setattr(uso_do_an, "ESPERA_PELA_VEZ_S", 0.3)
+    dentro, liberar = asyncio.Event(), asyncio.Event()
+
+    class Segurado(DubleMdfe):
+        async def enviar(self, *, url, corpo, timeout_s):
+            if self.pedidos:
+                dentro.set()
+                await liberar.wait()
+            return await super().enviar(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    duble = Segurado()
+    duble.respostas.extend([ret_mdfe("138", ult=4, maximo=9, nsus=(4,))] * 1)
+    duble.respostas.append(ret_mdfe("137", ult=9, maximo=9))
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+
+    async def pedir():
+        return await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+
+    assert (await pedir()).status_code == 200
+    primeira = asyncio.create_task(pedir())
+    await dentro.wait()
+    assert (await pedir()).status_code == 429
+    liberar.set()
+    assert (await primeira).status_code == 200
+    linha = await sessao_db.scalar(
+        select(DistribuicaoDfeControle).execution_options(populate_existing=True)
+    )
+    assert (linha.barrado_desde, linha.barrado_motivo) == (None, None)
+
+
+async def test_onb_221_a_espera_do_v1_e_gravada_sobre_o_controle_relido(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db, monkeypatch
+) -> None:
+    """Entre o commit do 656 e a anotação da espera, o outro ambiente grava o cursor dele."""
+    cab = tenant_pronto["cabecalho"]
+    an = v1_nos_dois_ambientes
+    parado, seguir = asyncio.Event(), asyncio.Event()
+    original = nfe_dfe._anotar_espera
+
+    async def anotar(*args, **kwargs):
+        if not parado.is_set():
+            parado.set()
+            await seguir.wait()
+        return await original(*args, **kwargs)
+
+    # O controle já existe: a rota o leu antes da rede e ainda o tem na sessão.
+    an.distribuicao.append(_sem_documento(0))
+    assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
+    await _passar_as_esperas(sessao_db)
+    monkeypatch.setattr(nfe_dfe, "_anotar_espera", anotar)
+    an.distribuicao.append(ret_dist("656", ult=500, maximo=500, motivo="x"))
+    primeira = asyncio.create_task(_consultar_v1(cliente, cab, ambiente="2", ult_nsu="0"))
+    await parado.wait()
+    await _envelhecer_v1(sessao_db)
+    an.distribuicao.append(_producao(ret_dist("656", ult=300, maximo=300, motivo="x")))
+    assert (await _consultar_v1(cliente, cab, ambiente="1", ult_nsu="0")).status_code == 200
+    seguir.set()
+    assert (await primeira).status_code == 200
+    cursores = (await _linha_v1(sessao_db)).cursores
+    assert {k[0]: (int(v["nsu"]), bool(v.get("espera_ate"))) for k, v in cursores.items()} == {
+        "1": (300, True),
+        "2": (500, True),
+    }
+
+
+async def test_onb_221_cons_nsu_pelo_v1_nao_tira_o_completo_de_quem_usa_o_v2(
+    cliente, tenant_pronto, endpoints_an, an, app_teste
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.relogio["agora"] = datetime.now(UTC) - timedelta(hours=2)
+    an.distribuicao.append(_sem_documento(0))
+    await _sincronizar(cliente, cab_a)
+    an.distribuicao.append(_sem_documento(7))
+    assert (await _consultar_v1(cliente, cab_b, nsu="7")).status_code == 200
+    (a,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
+    assert a["completo"] is True

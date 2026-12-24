@@ -63,7 +63,13 @@ from app.mdfe import dfe
 from app.nfe.transporte import ClienteSefaz
 from app.recebidos import leitura_mdfe
 from app.recebidos.conteudo import DocumentoRecebidoInvalido
-from app.recebidos.distribuicao import Conteudo, comprova, projetar
+from app.recebidos.distribuicao import (
+    Conteudo,
+    comprova,
+    declarado_em_aberto,
+    julgar_declaracao,
+    projetar,
+)
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
@@ -321,12 +327,17 @@ async def _na_vez(
     estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
     estado.ultimo_cstat = resultado.cstat
 
+    declarado = declarado_em_aberto(estado) if por_nsu is None else None
     gravados = repetidos = 0
     if consumo_indevido:
         estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
     elif resultado.cstat in (dfe.CSTAT_COM_DOCUMENTO, dfe.CSTAT_SEM_DOCUMENTO):
-        novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        try:
+            novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        except dfe.ErroDistribuicao as exc:
+            exc.espera_ate = espera_ate
+            raise
         gravados, repetidos = await _gravar_documentos(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
@@ -353,7 +364,11 @@ async def _na_vez(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    if declarado is not None:
+        escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+        await julgar_declaracao(sessao, escopo, estado, resultado, declarado=declarado)
     if por_nsu is None:
+        estado.an_respondeu_em = instante
         await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
     await sessao.flush()

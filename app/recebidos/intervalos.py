@@ -25,6 +25,8 @@ ORIENTACAO = (
 
 #: O `consNSU` respondeu com documento que não pôde ser gravado.
 ILEGIVEL = "documento_ilegivel"
+#: O AN negou o NSU inicial declarado, e a fila depois o alcançou: nada até ele veio pela distribuição.
+NSU_NEGADO = "nsu_inicial_negado"
 
 
 class IntervaloPuladoOut(BaseModel):
@@ -36,7 +38,10 @@ class IntervaloPuladoOut(BaseModel):
     )
     motivo: str | None = Field(
         default=None,
-        description="`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado",
+        description=(
+            "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado; "
+            "`nsu_inicial_negado`: o AN negou o NSU inicial declarado e a fila depois o alcançou"
+        ),
     )
 
 

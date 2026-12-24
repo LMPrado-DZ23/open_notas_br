@@ -71,7 +71,13 @@ from app.recebidos.conteudo import (
     NotaRecebida,
     schema,
 )
-from app.recebidos.intervalos import ilegivel, retomar_do_an, sem_nsu
+from app.recebidos.intervalos import (
+    NSU_NEGADO,
+    ORIENTACAO,
+    ilegivel,
+    retomar_do_an,
+    sem_nsu,
+)
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
@@ -82,10 +88,17 @@ from app.recebidos.uso_do_an import (
     Vez,
     vez_no_an,
 )
-from app.webhooks.avisos import avisar_nsu_corrigido, avisar_recebidos_novos
+from app.webhooks.avisos import (
+    avisar_nsu_corrigido,
+    avisar_nsu_negado,
+    avisar_nsu_pulado,
+    avisar_recebidos_novos,
+)
 
 CSTAT_SEM_DOCUMENTO = "137"
 CSTAT_COM_DOCUMENTO = "138"
+#: "NSU informado superior ao maior NSU do Ambiente Nacional" (NT 2014.002 §3.10.2, regra H06).
+CSTAT_ACIMA_DO_MAIOR = "589"
 #: §3.5 nas duas NTs: uma hora depois de "não existem mais documentos" (a folga é a de `uso_do_an`).
 ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
 
@@ -99,6 +112,9 @@ class RetornoForaDoLeiaute(Exception):
 class LoteIncoerente(Exception):
     """O lote não bate com o pedido (NSU fora do intervalo, fora de ordem, lacunas demais): determinístico, o
     mesmo pedido devolve o mesmo lote. Nada é gravado."""
+
+    #: A espera que esta mesma resposta criou (137): quem recusa o lote a grava como própria.
+    espera_ate: datetime | None = None
 
 
 class ResultadoLote(Protocol):
@@ -378,8 +394,10 @@ async def sincronizar(
 
 async def _retomar(
     sessao: AsyncSession, escopo: Escopo, estado: DistribuicaoDfeControle, resultado: ResultadoLote
-) -> None:
+) -> bool:
     """O `ultNSU` do 656 de um `distNSU` (NT 2014.002 §3.11.4.1): adiante, adota e registra o intervalo pulado.
+
+    Devolve `True` quando o cursor recuou.
 
     Atrás, só vale contra um NSU **declarado** pelo cliente e ainda não confirmado por documento: é o único caso em
     que o cursor recua, com trilha e aviso.
@@ -414,7 +432,8 @@ async def _retomar(
             de=declarado,
             para=do_an,
         )
-        return
+        limpar_negativa(estado)
+        return True
     await retomar_do_an(
         sessao,
         estado,
@@ -426,6 +445,108 @@ async def _retomar(
         interessado=escopo.cnpj,
         ambiente=escopo.ambiente,
     )
+    return False
+
+
+def limpar_negativa(estado: DistribuicaoDfeControle) -> None:
+    estado.nsu_negado_cstat = estado.nsu_negado_motivo = None
+    estado.nsu_negado_max = estado.nsu_negado_em = None
+
+
+def declarar(estado: DistribuicaoDfeControle, nsu: str) -> None:
+    """O cliente diz que já recebeu até `nsu`: nada do AN o comprova ainda."""
+    estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = nsu
+    estado.ultimo_cstat = estado.consultado_em = None
+    limpar_negativa(estado)
+
+
+def declarado_em_aberto(estado: DistribuicaoDfeControle) -> str | None:
+    """O NSU declarado, enquanto ele ainda é o cursor e nenhum documento da fila chegou."""
+    return estado.nsu_informado if estado.ultimo_nsu == estado.nsu_informado else None
+
+
+async def julgar_declaracao(
+    sessao: AsyncSession,
+    escopo: Escopo,
+    estado: DistribuicaoDfeControle,
+    resultado: ResultadoLote,
+    *,
+    declarado: str,
+) -> None:
+    """O que a resposta de um `distNSU` diz do NSU declarado que foi pedido.
+
+    O AN o **nega** com 589 ("NSU superior ao maior", NT 2014.002 §3.10.2, regra H06) ou com um `maxNSU` atrás dele; o
+    zero do Exemplo 2 não diz nada. Negado, o cursor não recua (só o 656 dá ponto de retomada), mas a prova fica: se a
+    fila depois alcançar o declarado, o que há até ele nunca veio pela distribuição e entra como intervalo pulado.
+    """
+    maximo = int(resultado.max_nsu)
+    alcance = max(int(resultado.ultimo_nsu), maximo)
+    respondeu_a_fila = resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO)
+    if respondeu_a_fila and estado.nsu_negado_cstat and alcance >= int(declarado):
+        intervalo = {"de": f"{1:015d}", "ate": declarado}
+        estado.intervalos_pulados = [
+            *estado.intervalos_pulados,
+            {**intervalo, "motivo": NSU_NEGADO},
+        ]
+        limpar_negativa(estado)
+        await avisar_nsu_pulado(
+            sessao,
+            escopo.tenant_id,
+            controle_id=estado.id,
+            modelo=escopo.modelo,
+            interessado=escopo.cnpj,
+            ambiente=escopo.ambiente,
+            orientacao=ORIENTACAO,
+            **intervalo,
+        )
+        return
+    if resultado.cstat != CSTAT_ACIMA_DO_MAIOR and not 0 < maximo < int(declarado):
+        return
+    if estado.nsu_negado_cstat is None:
+        estado.nsu_negado_em = datetime.now(UTC)
+        await avisar_nsu_negado(
+            sessao,
+            escopo.tenant_id,
+            controle_id=estado.id,
+            modelo=escopo.modelo,
+            interessado=escopo.cnpj,
+            ambiente=escopo.ambiente,
+            declarado=declarado,
+            cstat=resultado.cstat,
+        )
+    estado.nsu_negado_cstat = resultado.cstat
+    estado.nsu_negado_motivo = None if resultado.motivo is None else resultado.motivo[:255]
+    if maximo > 0:
+        estado.nsu_negado_max = max(estado.nsu_negado_max or "", f"{maximo:015d}")
+
+
+async def anotar_espera_propria(sessao: AsyncSession, escopo: Escopo, ate: datetime | None) -> None:
+    """O lote foi recusado depois de o AN mandar esperar: a espera fica no controle como a deste tenant.
+
+    Sem isto, a chamada seguinte, barrada por ela, seria anotada como recusa por consulta alheia.
+    """
+    await sessao.rollback()
+    if ate is None:
+        return
+    novo = insert(DistribuicaoDfeControle).values(
+        tenant_id=escopo.tenant_id,
+        documento=escopo.modelo,
+        cnpj=escopo.cnpj,
+        tipo_interessado=escopo.tipo,
+        ambiente=escopo.ambiente,
+        proxima_consulta_em=ate,
+        motivo_espera=SEM_DOCUMENTOS,
+    )
+    await sessao.execute(
+        novo.on_conflict_do_update(
+            constraint="uq_dfe_distribuicao_controle_escopo",
+            set_={
+                "proxima_consulta_em": novo.excluded.proxima_consulta_em,
+                "motivo_espera": novo.excluded.motivo_espera,
+            },
+        )
+    )
+    await sessao.commit()
 
 
 def comprova(estado: DistribuicaoDfeControle, max_do_an: str) -> bool:
@@ -434,7 +555,7 @@ def comprova(estado: DistribuicaoDfeControle, max_do_an: str) -> bool:
     Não serve quando o NSU ainda é o **declarado** e o `maxNSU` do AN está atrás dele: o AN não conhece o que o cliente
     disse ter (NT 2014.002 §3.11.4.1: `ultNSU` igual ao `maxNSU` é que quer dizer que não há mais documentos).
     """
-    return estado.nsu_informado is None or int(max_do_an) >= int(estado.ultimo_nsu)
+    return declarado_em_aberto(estado) is None or int(max_do_an) >= int(estado.ultimo_nsu)
 
 
 async def anotar_recusa(sessao: AsyncSession, escopo: Escopo, espera: EmEspera) -> None:
@@ -525,16 +646,26 @@ async def _na_vez(
     estado = await controle_ou_novo(sessao, escopo)
     estado.ultimo_cstat = resultado.cstat
 
+    # Lido antes de a resposta mexer no controle: é o que o `distNSU` pediu.
+    declarado = declarado_em_aberto(estado) if por_nsu is None else None
     gravados = repetidos = atualizados = 0
     novas: list[DocumentoRecebido] = []
     recusados: list[str] = []
     if consumo_indevido:
         estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
-        if por_nsu is None and motor.retoma_do_656:
-            await _retomar(sessao, escopo, estado, resultado)
+        if (
+            por_nsu is None
+            and motor.retoma_do_656
+            and await _retomar(sessao, escopo, estado, resultado)
+        ):
+            declarado = None
     elif resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO):
-        inicio, ultimo = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        try:
+            inicio, ultimo = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        except LoteIncoerente as exc:
+            exc.espera_ate = espera_ate
+            raise
         aceitos, recusados = _validar_documentos(motor, resultado)
         gravados, repetidos, novas, atualizados = await _gravar(sessao, escopo, aceitos)
         entregues = {int(documento.nsu) for documento, _ in aceitos}
@@ -571,7 +702,10 @@ async def _na_vez(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    if declarado is not None:
+        await julgar_declaracao(sessao, escopo, estado, resultado, declarado=declarado)
     if por_nsu is None:
+        estado.an_respondeu_em = instante
         await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos, visão por chave, avisos e controle): ou entra tudo, ou nada.
     await sessao.flush()

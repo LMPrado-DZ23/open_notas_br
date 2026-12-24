@@ -28,6 +28,7 @@ uma lacuna que ninguém pediria de volta.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from functools import lru_cache
 
 from lxml import etree
@@ -61,6 +62,9 @@ LEIAUTE = "da distribuição DF-e do MDF-e (PL_MDFeDistDFe_100, distDFeInt v1.00
 
 class ErroDistribuicao(ValueError):
     """Pedido fora do leiaute, ou retorno ilegível/inconsistente: nada do lote é aproveitado."""
+
+    #: A espera que a própria resposta recusada criou (137).
+    espera_ate: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

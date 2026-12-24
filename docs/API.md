@@ -4399,7 +4399,7 @@ Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
 
 ### `GET /v1/nfe/dfe/controle`
 
-Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta
 
 - `200`: Successful Response
 - `422`: Validation Error

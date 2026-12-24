@@ -11916,7 +11916,7 @@
           }
         },
         {
-          "name": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+          "name": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
           "request": {
             "method": "GET",
             "header": [

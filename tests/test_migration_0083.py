@@ -80,6 +80,12 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
             (outro, "11222333000181", "30 minutes", "sem_documentos"),
         ):
             _rodar(_executar(CONTROLE, *argumentos))
+        # Com resposta 137 antiga, que não distingue `distNSU` de `consNSU`: não pode virar prova de consulta.
+        _rodar(
+            _executar(
+                "update dfe_distribuicao_controle set ultimo_cstat = '137' where tenant_id = $1", um
+            )
+        )
         antes = _controles()
 
         subida = _alembic("upgrade", "head")
@@ -102,7 +108,7 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
         depois = _controles()
         assert [linha[: len(antes[0])] for linha in depois] == antes
         novas = [linha[len(antes[0]) :] for linha in depois]
-        assert novas == [("[]", None, None, None, None)] * len(antes)
+        assert novas == [("[]",) + (None,) * 9] * len(antes)
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr

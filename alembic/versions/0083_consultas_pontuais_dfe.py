@@ -21,6 +21,14 @@ branch_labels: str | None = None
 depends_on: str | None = None
 
 CONTROLES = ("dfe_distribuicao_controle", "dfe_controle")
+#: Resposta do AN sem prova e a negativa do NSU declarado.
+NEGATIVA = (
+    ("an_respondeu_em", sa.DateTime(timezone=True)),
+    ("nsu_negado_cstat", sa.String(length=4)),
+    ("nsu_negado_motivo", sa.String(length=255)),
+    ("nsu_negado_max", sa.String(length=15)),
+    ("nsu_negado_em", sa.DateTime(timezone=True)),
+)
 
 
 def upgrade() -> None:
@@ -67,6 +75,8 @@ def upgrade() -> None:
         "dfe_distribuicao_controle",
         sa.Column("consultado_em", sa.DateTime(timezone=True), nullable=True),
     )
+    for nome, tipo in NEGATIVA:
+        op.add_column("dfe_distribuicao_controle", sa.Column(nome, tipo, nullable=True))
     op.add_column(
         "dfe_controle",
         sa.Column(
@@ -102,3 +112,5 @@ def downgrade() -> None:
     op.drop_column("dfe_controle", "cursores")
     op.drop_column("dfe_distribuicao_controle", "nsu_informado")
     op.drop_column("dfe_distribuicao_controle", "consultado_em")
+    for nome, _ in NEGATIVA:
+        op.drop_column("dfe_distribuicao_controle", nome)
