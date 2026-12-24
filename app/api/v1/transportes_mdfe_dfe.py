@@ -159,9 +159,8 @@ async def consultar_distribuicao(
     interessado = await interessado_do_certificado(
         sessao, tenant, cnpj=pedido.cnpj, leiaute_numerico=dfe.LEIAUTE
     )
-    # O A1 é aberto e conferido antes de pegar a vez, que outros tenants do mesmo CNPJ esperam.
     if isinstance(transporte, TransporteDoTenant):
-        await transporte.abrir()
+        await transporte.conferir_validade()
     cliente = ClienteSefaz(transporte)
 
     async def chamada() -> servico.ResumoDistribuicao:
@@ -175,6 +174,7 @@ async def consultar_distribuicao(
             agora=relogio,
             nsu=pedido.nsu,
             relogio=depois,
+            abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         )
 
     try:

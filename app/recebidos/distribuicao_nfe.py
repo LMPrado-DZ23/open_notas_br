@@ -19,12 +19,13 @@ from app.core import servicos_soap
 from app.nfe import dfe
 from app.recebidos import leitura_nfe
 from app.recebidos.distribuicao import Motor
+from app.recebidos.uso_do_an import LIMITE_DE_CONSULTAS
 
 DOCUMENTO = "nfe"
 #: NT 2014.002 v1.40 §3.11.4.1 e §3.11.4.2: "o CNPJ é bloqueado por 1 hora".
 ESPERA_CONSUMO_INDEVIDO = timedelta(hours=1)
 #: NT 2014.002 v1.40 §3.11.4.2: "ultrapassou o limite de 20 consultas por hora" (`consNSU` e `consChNFe`).
-CONSULTAS_PONTUAIS_POR_HORA = 20
+CONSULTAS_PONTUAIS_POR_HORA = LIMITE_DE_CONSULTAS[DOCUMENTO]
 
 MOTOR = Motor(
     documento=DOCUMENTO,

@@ -52,6 +52,7 @@ from app.recebidos.uso_do_an import (
     recusa_da_espera,
     vez_no_an,
 )
+from notasbr.cadastros import normalizar_cnpj
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -182,8 +183,8 @@ async def consultar_dfe(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a consulta ao Ambiente Nacional exige certificado A1 ativo (mTLS)",
         )
-    certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="consulta")
-    cnpj = getattr(certificado, "cnpj", None)
+    # O CNPJ vem do cadastro do A1: o PFX só é aberto quando a consulta vai sair.
+    cnpj = normalizar_cnpj(registro_certificado.cnpj)
     if not cnpj:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -207,6 +208,8 @@ async def consultar_dfe(
     tenant_id = tenant.id
     momento = datetime.now(UTC)
 
+    if isinstance(transporte, TransporteDoTenant):
+        await transporte.conferir_validade()
     try:
         # A vez, a cota e as esperas são do interessado no AN, as mesmas de `/v2/recebidos`.
         async with vez_no_an(
@@ -218,6 +221,8 @@ async def consultar_dfe(
             limite=None
             if alvo.ult_nsu is not None
             else distribuicao_nfe.CONSULTAS_PONTUAIS_POR_HORA,
+            # O A1 só é aberto (e o uso gravado) com a vez tomada; o que não abre não gasta a cota.
+            abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         ) as vez:
 
             async def registrar(resultado: ResultadoDistDFe) -> None:

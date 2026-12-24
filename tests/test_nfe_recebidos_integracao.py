@@ -10,7 +10,7 @@ Rota HTTP `/v2/recebidos`, PostgreSQL real, transporte falso com respostas monta
 3. **espera persistida**: 137 grava uma hora e a próxima chamada é `429` sem tocar o transporte; 656 barra o
    `distNSU` e o `consNSU`, não adota o `ultNSU` dele e, passada a hora, o pedido sai do NSU de antes;
 4. **dois workers**: duas instâncias da aplicação, cada uma com o seu cliente e a sua conexão de banco,
-   sincronizam o mesmo interessado ao mesmo tempo. A segunda encontra a trava ocupada (evento observado, sem
+   sincronizam o mesmo interessado ao mesmo tempo. A segunda encontra a vez ocupada (evento observado, sem
    relógio), espera, e pede a partir do que a primeira gravou: nenhum NSU em dobro, nenhum regresso;
 5. **manifestação** nos quatro tipos (210200, 210210, 210220, 210240): o `envEvento` que sai valida no
    `envConfRecebto_v1.00.xsd`, a assinatura confere com o certificado do tenant (sem signxml), e o registro
@@ -49,7 +49,7 @@ from tests.recebidos_comum import (
     ret_env_evento,
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.trava_controlada import ate, controlar_trava
+from tests.trava_controlada import ate
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
     adulterar_um_byte,
@@ -59,6 +59,8 @@ from tests.verificacao_xmldsig import (
 )
 
 AGORA = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
+#: Uma hora contada da resposta, mais a folga de 2 minutos.
+ESPERA = timedelta(hours=1, minutes=2)
 JUSTIFICATIVA = "Mercadoria nunca foi encomendada por esta empresa"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -132,6 +134,7 @@ class _AmbienteNacional:
 def _ligar(app, autorizador: _AmbienteNacional, relogio: dict) -> None:
     app.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app.dependency_overrides[rota.agora] = lambda: relogio["agora"]
+    app.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: relogio["agora"]
 
 
 @pytest.fixture
@@ -203,7 +206,7 @@ class TestNsuContinuo:
         assert zerado.status_code == 200, zerado.text
         assert zerado.json()["ultimo_nsu"] == f"{4:015d}"
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         ultimo = await _sincronizar(cliente, cab)
         assert ultimo.status_code == 200 and ultimo.json()["ultimo_nsu"] == f"{5:015d}"
 
@@ -266,7 +269,7 @@ class TestEsperaPersistida:
         assert barrada.status_code == 429 and barrada.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert len(an.pedidos) == 1, "dentro da espera a recusa é local"
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         assert (await _sincronizar(cliente, cab)).status_code == 200
         assert len(an.pedidos) == 2
 
@@ -292,7 +295,7 @@ class TestEsperaPersistida:
             assert barrada.json()["motivo_espera"] == "consumo_indevido"
         assert len(an.pedidos) == 2
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         depois = await _sincronizar(cliente, cab)
         assert depois.status_code == 200 and depois.json()["ultimo_nsu"] == f"{3:015d}"
         assert an.ult_nsu_pedidos() == _n(0, 2, 2)
@@ -303,8 +306,16 @@ class TestDoisWorkers:
         self, app_teste, destinatario, relogio, monkeypatch
     ) -> None:
         from app.main import criar_app
+        from app.recebidos import uso_do_an
 
-        trava = controlar_trava(monkeypatch)
+        esperando = asyncio.Event()
+        original = uso_do_an._aguardar
+
+        async def aguardar() -> None:
+            esperando.set()
+            await original()
+
+        monkeypatch.setattr(uso_do_an, "_aguardar", aguardar)
         base = {numero: res_nfe(chave(numero)) for numero in range(1, 5)}
         an = _AmbienteNacional(base, por_lote=2)
         an.segurar = asyncio.Event()
@@ -319,9 +330,9 @@ class TestDoisWorkers:
             AsyncClient(transport=ASGITransport(app=outro_worker), base_url="http://b") as dois,
         ):
             primeira = asyncio.create_task(_sincronizar(um, cab))
-            await ate(an.na_rede, primeira)  # a primeira está "na rede", segurando a trava
+            await ate(an.na_rede, primeira)  # a primeira está "na rede", com a vez
             segunda = asyncio.create_task(_sincronizar(dois, cab))
-            await trava.ate_ficar_ocupada(segunda)  # a segunda chegou à trava e a encontrou ocupada
+            await ate(esperando, segunda)  # a segunda pediu a vez e a encontrou ocupada
             assert an.ult_nsu_pedidos() == _n(0), (
                 "a segunda não saiu enquanto a primeira não gravou"
             )

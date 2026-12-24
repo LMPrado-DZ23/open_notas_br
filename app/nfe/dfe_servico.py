@@ -37,6 +37,7 @@ from app.nfe.dfe import (
     montar_dist_nsu,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.recebidos.uso_do_an import no_prazo
 
 #: Envelope de dois níveis, action e retorno: entrada do registro único (`app.core.servicos_soap`).
 SERVICO = servicos_soap.NFE_DISTRIBUICAO_DFE
@@ -105,10 +106,8 @@ async def consultar(
     gravado e o `ultNSU` não é adotado: ele é o da última consulta do CNPJ, não o que este controle já recebeu.
     """
     xml = montar_pedido(cnpj=cnpj, pedido=pedido, ambiente=ambiente, uf=uf)
-    resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
-        url=url,
-        xml_fiscal=xml,
-        servico=SERVICO,
+    resposta: RespostaSefaz = await no_prazo(
+        ClienteSefaz(transporte).chamar(url=url, xml_fiscal=xml, servico=SERVICO)
     )
     resultado = interpretar_retorno(resposta.elemento)
     if ao_responder is not None:

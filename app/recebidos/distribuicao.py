@@ -40,7 +40,7 @@ Só faz `flush`: quem chama comita.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -74,6 +74,7 @@ from app.recebidos.uso_do_an import (
     EmEspera,
     Interessado,
     Vez,
+    no_prazo,
     vez_no_an,
 )
 from app.webhooks.avisos import avisar_recebidos_novos
@@ -335,6 +336,7 @@ async def sincronizar(
     agora: datetime,
     nsu: str | None = None,
     relogio: Callable[[], datetime] | None = None,
+    abrir: Callable[[], Awaitable[object]] | None = None,
 ) -> ResumoSincronizacao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
 
@@ -346,6 +348,7 @@ async def sincronizar(
         agora=agora,
         distribuicao=nsu is None,
         limite=None if nsu is None else motor.consultas_pontuais_por_hora,
+        abrir=abrir,
     ) as vez:
         return await _na_vez(
             sessao,
@@ -398,7 +401,7 @@ async def _na_vez(
     else:
         pedido = int(por_nsu)
         xml = motor.montar_cons_nsu(cnpj=escopo.cnpj, nsu=por_nsu, ambiente=escopo.ambiente)
-    resposta = await cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico)
+    resposta = await no_prazo(cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico))
     resultado = motor.interpretar(validar_retorno(motor, resposta.elemento))
     consumo_indevido = resultado.cstat == motor.cstat_consumo_indevido
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.

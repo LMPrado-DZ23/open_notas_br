@@ -46,7 +46,7 @@ confere o `retDistDFeInt` no XSD (o `/v2` recusa o lote inteiro). Por isso a reg
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -71,6 +71,7 @@ from app.recebidos.uso_do_an import (
     EmEspera,
     Interessado,
     Vez,
+    no_prazo,
     vez_no_an,
 )
 
@@ -237,6 +238,7 @@ async def consultar(
     agora: datetime,
     nsu: str | None = None,
     relogio: Callable[[], datetime] | None = None,
+    abrir: Callable[[], Awaitable[object]] | None = None,
 ) -> ResumoDistribuicao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
 
@@ -249,6 +251,7 @@ async def consultar(
         Interessado(DOCUMENTO, cnpj, ambiente),
         agora=agora,
         distribuicao=nsu is None,
+        abrir=abrir,
     ) as vez:
         return await _na_vez(
             sessao,
@@ -299,7 +302,7 @@ async def _na_vez(
     else:
         pedido = int(por_nsu)
         xml = dfe.montar_cons_nsu(cnpj=cnpj, nsu=por_nsu, ambiente=ambiente)
-    resposta = await dfe.consultar(cliente, url=url, xml_pedido=xml)
+    resposta = await no_prazo(dfe.consultar(cliente, url=url, xml_pedido=xml))
     resultado = dfe.interpretar_retorno(resposta.elemento)
     consumo_indevido = resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.

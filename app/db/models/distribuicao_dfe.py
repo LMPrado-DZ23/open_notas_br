@@ -128,6 +128,8 @@ class DistribuicaoDfeInteressado(Base, MixinTimestamps):
     sem_documentos_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Há uma consulta do interessado em curso até aqui: a próxima espera a vez.
     transmitindo_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Identificador da consulta que marcou: só ela devolve a vez.
+    transmitindo_por: Mapped[str | None] = mapped_column(String(32))
 
 
 class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):

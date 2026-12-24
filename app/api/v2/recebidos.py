@@ -372,12 +372,15 @@ def _completo(controle: DistribuicaoDfeControle) -> bool:
     return not controle.lacunas and controle.ultimo_nsu == controle.max_nsu
 
 
-async def _cpf_do_certificado(sessao: AsyncSession, registro: TenantCertificate) -> str | None:
-    """CPF do titular quando o A1 ativo é e-CPF (o registro guarda só o CNPJ do e-CNPJ)."""
+def _cpf_do_certificado(registro: TenantCertificate) -> str | None:
+    """CPF do titular quando o A1 ativo é e-CPF (o registro guarda só o CNPJ do e-CNPJ).
+
+    Lido em memória, sem gravar uso: nada é transmitido aqui. O uso é da abertura para a transmissão, que confere
+    validade e revogação.
+    """
     if registro.cnpj:
         return None
-    certificado = await certificados.abrir_para_uso(sessao, registro, operacao=OPERACAO)
-    return getattr(certificado, "cpf", None)
+    return certificados.abrir_em_memoria(registro).cpf
 
 
 async def _interessado(
@@ -392,7 +395,7 @@ async def _interessado(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a distribuição DF-e exige certificado A1 ativo (mTLS)",
         )
-    cpf = await _cpf_do_certificado(sessao, registro)
+    cpf = _cpf_do_certificado(registro)
     if cpf is not None:
         if motor.documento != repositorio.MODELO_NFE:
             # O XSD do CT-e e do MDF-e também aceita CPF, mas este motor só liga o CPF na NF-e: não é restrição da NT.
@@ -638,10 +641,8 @@ async def sincronizar(
     interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado, motor=motor)
     url = await _url(sessao, do_modelo, ambiente=codigo)
     escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
-    # O A1 é aberto e conferido antes de pegar a vez: certificado que não transmite não gasta a cota do interessado,
-    # que outros tenants do mesmo CNPJ dividem.
     if isinstance(transporte, TransporteDoTenant):
-        await transporte.abrir()
+        await transporte.conferir_validade()
     try:
         resumo = await distribuicao.sincronizar(
             sessao,
@@ -652,6 +653,8 @@ async def sincronizar(
             agora=relogio,
             nsu=pedido.nsu,
             relogio=depois,
+            # O A1 só é aberto (e o uso gravado) quando a consulta vai sair; o que não abre não gasta a cota.
+            abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         )
     except distribuicao.EmEspera as exc:
         raise recusa_da_espera(exc, agora=relogio) from exc

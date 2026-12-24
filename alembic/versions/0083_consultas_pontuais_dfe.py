@@ -35,6 +35,7 @@ def upgrade() -> None:
         sa.Column("bloqueado_ate", sa.DateTime(timezone=True), nullable=True),
         sa.Column("sem_documentos_ate", sa.DateTime(timezone=True), nullable=True),
         sa.Column("transmitindo_ate", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("transmitindo_por", sa.String(length=32), nullable=True),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),

@@ -350,17 +350,14 @@ class TestConsultaBordas:
         assert "certificado" in resposta.json()["detail"].lower()
 
     async def test_certificado_sem_cnpj_e_422(
-        self, cliente, tenant_pronto, transporte_dfe, monkeypatch
+        self, cliente, sessao_db, tenant_pronto, transporte_dfe
     ) -> None:
-        from app.api.v1 import nfe_dfe
+        from app.db.models.tenant import TenantCertificate
+        from sqlalchemy import update
 
-        class SemCnpj:
-            cnpj = None
-
-        async def abrir(*args, **kwargs):
-            return SemCnpj()
-
-        monkeypatch.setattr(nfe_dfe.certificados, "abrir_para_uso", abrir)
+        # O CNPJ consultado é o do cadastro do A1: a consulta barrada não pode precisar abrir o PFX.
+        await sessao_db.execute(update(TenantCertificate).values(cnpj=None))
+        await sessao_db.commit()
         resposta = await cliente.post(
             "/v1/nfe/dfe/consultar",
             json={"ult_nsu": "0"},

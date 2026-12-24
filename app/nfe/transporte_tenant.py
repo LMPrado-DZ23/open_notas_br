@@ -32,6 +32,7 @@ from __future__ import annotations
 import ssl
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -149,6 +150,17 @@ class TransporteDoTenant:
             soap_versao=soap_versao,
             abertura=self._abertura,
         )
+
+    async def conferir_validade(self) -> None:
+        """Pelo cadastro, sem abrir o PFX nem gravar uso: certificado vencido não entra na vez do interessado."""
+        registro = await certificados.ativo(self._sessao, self._tenant_id)
+        if registro is None or registro.valido_ate is None:
+            return
+        if registro.valido_ate <= datetime.now(UTC):
+            raise ErroDeCliente(
+                CodigoErro.CERTIFICADO_VENCIDO,
+                detalhe=f"o certificado ativo venceu em {registro.valido_ate.date().isoformat()}",
+            )
 
     async def abrir(self) -> TransporteHTTP:
         """O transporte com o certificado; abre na primeira vez e reaproveita depois."""

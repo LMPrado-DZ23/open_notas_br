@@ -25,8 +25,9 @@ from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente
 from app.core.cota_emissao import CotaDeEmissaoExcedida, LimitadorIndisponivel
 from app.core.crypto import ErroDeCriptografia
 from app.core.middleware_corpo import LimiteDoCorpo
+from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.distribuicao_dfe import DistribuicaoDfeInteressado
+from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeInteressado
 from app.db.models.invoice import DfeControle, Invoice
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate
@@ -34,8 +35,10 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
 from app.db.trilha import transacao_da_trilha
 from app.mdfe import dfe_servico as servico_mdfe
+from app.nfe import transporte_tenant
+from app.nfe.transporte import TransporteHTTP
 from app.recebidos import uso_do_an
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
 from tests.contrato_v2_transportes_comum import cab as cab_transporte
@@ -1004,3 +1007,194 @@ async def test_onb_221_v1_que_entrega_o_ultimo_nsu_arma_a_espera(
     barrada = await _sincronizar(cliente, cab)
     assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "sem_documentos"
     assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+
+# ------------------------------------------------------------------------------------------ ONB-221: quarta rodada
+
+
+@pytest.fixture
+def an_de_verdade(app_teste, monkeypatch, an):
+    """O transporte do tenant, com o A1 aberto pelo cofre e o uso gravado; só o `POST` HTTP é do AN de mentira."""
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return await an.enviar(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    monkeypatch.setattr(TransporteHTTP, "enviar", enviar)
+    app_teste.dependency_overrides.pop(recebidos.obter_transporte)
+    return an
+
+
+async def _usos(sessao_db) -> int:
+    sessao_db.expire_all()
+    return await sessao_db.scalar(
+        select(func.count()).select_from(CertificadoUso).where(CertificadoUso.sucesso)
+    )
+
+
+@pytest.mark.parametrize("rota_", ["v1", "v2"])
+async def test_onb_221_consulta_barrada_nao_abre_o_a1_nem_grava_uso(
+    cliente, tenant_pronto, endpoints_an, an_de_verdade, sessao_db, rota_
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an_de_verdade.relogio["agora"] = datetime.now(UTC)
+    antes = await _usos(sessao_db)
+    an_de_verdade.distribuicao.append(_sem_documento(0))
+    if rota_ == "v1":
+        assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
+    else:
+        assert (await _sincronizar(cliente, cab)).status_code == 200
+    assert await _usos(sessao_db) == antes + 1
+
+    await _sem_intervalo_da_v1(sessao_db)
+    for _ in range(5):
+        assert (await _sincronizar(cliente, cab)).status_code == 429
+        assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 429
+    assert await _usos(sessao_db) == antes + 1
+    assert an_de_verdade.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+
+class _Preso:
+    """AN que segura cada envio até `liberar` e conta quantos estão dentro ao mesmo tempo."""
+
+    def __init__(self) -> None:
+        self.liberar = asyncio.Event()
+        self.chamadas_feitas = self.dentro = self.maximo = 0
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        self.chamadas_feitas += 1
+        self.dentro += 1
+        self.maximo = max(self.maximo, self.dentro)
+        try:
+            await self.liberar.wait()
+        finally:
+            self.dentro -= 1
+        return _sem_documento(self.chamadas_feitas)
+
+
+async def test_onb_221_consulta_que_passa_do_teto_e_encerrada_antes_de_a_marca_vencer(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, monkeypatch
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    monkeypatch.setattr(uso_do_an, "TETO_DA_CHAMADA_S", 0.3)
+    preso = _Preso()
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: preso
+    primeira = asyncio.create_task(_sincronizar(cliente, cab, nsu="1"))
+    while not preso.chamadas_feitas:
+        await asyncio.sleep(0.01)
+    # A marca cobre a chamada inteira: 90 s contra o teto de 45 s.
+    marca = (await _registro_do_an(sessao_db)).transmitindo_ate
+    assert marca == an.relogio["agora"] + timedelta(seconds=90)
+
+    assert (await primeira).status_code == 504
+    assert preso.dentro == 0
+    preso.liberar.set()
+    assert (await _sincronizar(cliente, cab, nsu="2")).status_code == 200
+    assert preso.maximo == 1
+    registro = await _registro_do_an(sessao_db)
+    assert len(registro.consultas_pontuais) == 2, "a que saiu e caiu continua contada"
+
+
+def test_onb_221_o_teto_da_chamada_cabe_na_marca() -> None:
+    assert timedelta(seconds=90) == uso_do_an.TRANSMISSAO_MAXIMA
+    assert uso_do_an.TETO_DA_CHAMADA_S == 45.0
+
+
+async def test_onb_221_quem_perdeu_a_vez_nao_apaga_a_marca_da_seguinte(banco_limpo) -> None:
+    agora = datetime.now(UTC)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+    async with obter_sessionmaker()() as sessao_a, obter_sessionmaker()() as sessao_b:
+        vencida = uso_do_an.vez_no_an(sessao_a, quem, agora=agora, distribuicao=True)
+        await vencida.__aenter__()
+        depois = agora + timedelta(seconds=91)
+        seguinte = uso_do_an.vez_no_an(sessao_b, quem, agora=depois, distribuicao=True)
+        await seguinte.__aenter__()
+
+        await vencida.__aexit__(None, None, None)
+        await sessao_a.commit()
+        async with obter_sessionmaker()() as outra:
+            marca = await outra.scalar(select(DistribuicaoDfeInteressado.transmitindo_ate))
+        assert marca == depois + timedelta(seconds=90)
+
+        await seguinte.__aexit__(None, None, None)
+        await sessao_b.commit()
+
+
+@pytest.mark.parametrize("campo", ["bloqueado_ate", "sem_documentos_ate"])
+async def test_onb_221_resposta_antiga_nao_encurta_a_espera(sessao_db, campo) -> None:
+    agora = datetime.now(UTC)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+    hora = timedelta(hours=1)
+    consumo = campo == "bloqueado_ate"
+    async with uso_do_an.vez_no_an(sessao_db, quem, agora=agora, distribuicao=False) as vez:
+        for instante in (agora, agora - timedelta(minutes=30)):
+            await vez.respondida(
+                instante=instante,
+                bloqueio=hora if consumo else None,
+                sem_documentos=None if consumo else hora,
+            )
+    await sessao_db.commit()
+    assert getattr(await _registro_do_an(sessao_db), campo) == agora + hora + uso_do_an.FOLGA
+
+
+@pytest.mark.parametrize("motor_", ["v2", "mdfe"])
+async def test_onb_221_espera_so_do_tenant_ainda_barra(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db, tenant_id, motor_
+) -> None:
+    """Réplica antiga, durante a troca de versão, grava a espera só no controle do tenant: ela continua valendo."""
+    agora = datetime.now(UTC)
+    if motor_ == "v2":
+        dono = await sessao_db.scalar(
+            select(Tenant.id).where(Tenant.slug == tenant_pronto["tenant"]["slug"])
+        )
+    else:
+        dono = tenant_id
+    sessao_db.add(
+        DistribuicaoDfeControle(
+            tenant_id=dono,
+            documento="nfe" if motor_ == "v2" else "mdfe",
+            cnpj=CNPJ_INTERESSADO,
+            ambiente="2",
+            lacunas=[],
+            proxima_consulta_em=agora + timedelta(minutes=30),
+            motivo_espera="sem_documentos",
+        )
+    )
+    await sessao_db.commit()
+    if motor_ == "v2":
+        an.relogio["agora"] = agora
+        barrada = await _sincronizar(cliente, tenant_pronto["cabecalho"])
+        assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "sem_documentos"
+        assert an.chamadas(URL_DIST_HOMOLOGACAO) == 0
+    else:
+        with pytest.raises(servico_mdfe.EmEspera):
+            await consultar_mdfe(sessao_db, dono, DubleMdfe(), cnpj=CNPJ_INTERESSADO, agora=agora)
+
+
+@pytest.mark.parametrize("rota_", ["v1", "v2"])
+async def test_onb_221_a1_que_nao_abre_devolve_a_vaga_e_a_vez(
+    cliente, tenant_pronto, endpoints_an, an_de_verdade, sessao_db, monkeypatch, rota_
+) -> None:
+    """Falha na abertura, depois de tomada a vez: nada chegou ao AN, então nada fica contado nem marcado."""
+
+    async def falha(*args, **kwargs):
+        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe="cofre indisponível")
+
+    monkeypatch.setattr(transporte_tenant, "transporte_do_tenant", falha)
+    cab = tenant_pronto["cabecalho"]
+    if rota_ == "v1":
+        resposta = await _consultar_v1(cliente, cab, nsu="1")
+    else:
+        resposta = await _sincronizar(cliente, cab, nsu="1")
+    assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE", resposta.text
+    registro = await _registro_do_an(sessao_db)
+    assert (registro.consultas_pontuais, registro.transmitindo_ate) == ([], None)
+    assert an_de_verdade.chamadas(URL_DIST_HOMOLOGACAO) == 0
+
+
+async def test_onb_221_validade_sem_certificado_fica_para_a_abertura(sessao_db, tenant_id) -> None:
+    await transporte_tenant.TransporteDoTenant(sessao_db, tenant_id).conferir_validade()
+
+
+def test_onb_221_prazo_ja_redondo_nao_muda() -> None:
+    redondo = datetime(2026, 12, 12, 15, tzinfo=UTC)
+    assert uso_do_an.ao_segundo(redondo) == redondo
