@@ -64,6 +64,13 @@ from app.recebidos import leitura_mdfe
 from app.recebidos.conteudo import DocumentoRecebidoInvalido
 from app.recebidos.distribuicao import Conteudo, projetar
 from app.recebidos.repositorio import Escopo
+from app.recebidos.uso_do_an import (
+    CONSUMO_INDEVIDO,
+    EmEspera,
+    Interessado,
+    bloquear,
+    conferir_bloqueio,
+)
 
 DOCUMENTO = "mdfe"
 #: NT 2015.002 §3.5: espera mínima depois de "não existem mais documentos" (ultNSU == maxNSU).
@@ -71,16 +78,6 @@ ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
 #: §3.11 não fixa prazo para o 678; o motor repete o piso da §3.5 (operacional, não regra fiscal).
 ESPERA_CONSUMO_INDEVIDO = timedelta(hours=1)
 SEM_DOCUMENTOS = "sem_documentos"
-CONSUMO_INDEVIDO = "consumo_indevido"
-
-
-class EmEspera(Exception):
-    """O autorizador mandou esperar e o prazo gravado ainda não passou: a consulta não sai."""
-
-    def __init__(self, ate: datetime, motivo: str) -> None:
-        super().__init__(f"aguarde até {ate.isoformat()} ({motivo})")
-        self.ate = ate
-        self.motivo = motivo
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +240,8 @@ async def consultar(
 
     Só faz `flush`: quem chama comita. Exceção no meio deixa a transação para o rollback — é a retomada da regra 2.
     """
+    quem = Interessado(DOCUMENTO, cnpj, ambiente)
+    await conferir_bloqueio(sessao, quem, agora=agora)
     await travar(sessao, tenant_id, f"dfe:{DOCUMENTO}:{cnpj}:{ambiente}")
     estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
     espera = estado.proxima_consulta_em
@@ -269,6 +268,7 @@ async def consultar(
     if resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO:
         estado.proxima_consulta_em = agora + ESPERA_CONSUMO_INDEVIDO
         estado.motivo_espera = CONSUMO_INDEVIDO
+        await bloquear(sessao, quem, ate=estado.proxima_consulta_em)
     elif resultado.cstat in (dfe.CSTAT_COM_DOCUMENTO, dfe.CSTAT_SEM_DOCUMENTO):
         novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
         gravados, repetidos = await _gravar_documentos(

@@ -1,7 +1,8 @@
-"""Migration 0083 (consultas pontuais da distribuição DF-e, ONB-221): aditiva e reversível, com dado existente.
+"""Migration 0083 (cota e bloqueio da distribuição DF-e por interessado, ONB-221): reversível, com dado existente.
 
-Banco dedicado (`notasbr_migracoes`), como o roundtrip geral: o controle gravado antes continua igual, ganha a
-contagem vazia e sobrevive à descida.
+Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. A espera de consumo indevido em curso nos controles de
+dois tenants do mesmo CNPJ vira um bloqueio só, o mais longo; a vencida e a de "sem documentos" ficam de fora; a
+descida devolve o esquema anterior sem tocar os controles.
 """
 
 from __future__ import annotations
@@ -14,10 +15,13 @@ import asyncpg
 
 from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
 
-TENANT = uuid.UUID("00000000-0000-0000-0000-000000008301")
+TENANTS = (
+    uuid.UUID("00000000-0000-0000-0000-000000008301"),
+    uuid.UUID("00000000-0000-0000-0000-000000008302"),
+)
 CONTROLE = (
-    "insert into dfe_distribuicao_controle (id, tenant_id, documento, cnpj, ambiente, ultimo_nsu) "
-    "values (gen_random_uuid(), $1, 'nfe', '11444777000161', '2', '000000000000007')"
+    "insert into dfe_distribuicao_controle (id, tenant_id, documento, cnpj, ambiente, proxima_consulta_em, "
+    "motivo_espera) values (gen_random_uuid(), $1, 'nfe', $2, '2', now() + $3::text::interval, $4)"
 )
 
 
@@ -29,14 +33,24 @@ async def _executar(sql: str, *argumentos: object) -> list[asyncpg.Record]:
         await conexao.close()
 
 
-def _controle() -> dict[str, object]:
-    (linha,) = _rodar(
-        _executar("select * from dfe_distribuicao_controle where tenant_id = $1", TENANT)
+def _controles() -> list[tuple[object, ...]]:
+    linhas = _rodar(
+        _executar(
+            "select * from dfe_distribuicao_controle where tenant_id = any($1::uuid[]) "
+            "order by tenant_id, cnpj",
+            list(TENANTS),
+        )
     )
-    return dict(linha)
+    return [tuple(linha) for linha in linhas]
 
 
-def test_controle_existente_ganha_contagem_vazia_e_sobrevive_a_descida() -> None:
+def _apagar() -> None:
+    _rodar(_executar("delete from tenants where id = any($1::uuid[])", list(TENANTS)))
+
+
+def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_os_controles() -> (
+    None
+):
     preparar = subprocess.run(
         [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
         cwd=RAIZ,
@@ -46,27 +60,44 @@ def test_controle_existente_ganha_contagem_vazia_e_sobrevive_a_descida() -> None
     )
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
-    _rodar(_executar("delete from tenants where id = $1", TENANT))
+    _apagar()
     assert _alembic("downgrade", "0068").returncode == 0
     try:
-        _rodar(
-            _executar(
-                "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
-                "values ($1, 'mig-0083', 'Migração 0083', 'mig0083', 'h-0083')",
-                TENANT,
+        for indice, tenant in enumerate(TENANTS):
+            _rodar(
+                _executar(
+                    "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+                    "values ($1, $2, 'Migração 0083', $2, $2)",
+                    tenant,
+                    f"mig-0083-{indice}",
+                )
             )
-        )
-        _rodar(_executar(CONTROLE, TENANT))
-        antes = _controle()
-        assert "consultas_pontuais" not in antes
+        um, outro = TENANTS
+        for argumentos in (
+            (um, "11444777000161", "20 minutes", "consumo_indevido"),
+            (outro, "11444777000161", "40 minutes", "consumo_indevido"),
+            (um, "11222333000181", "-1 minutes", "consumo_indevido"),
+            (outro, "11222333000181", "30 minutes", "sem_documentos"),
+        ):
+            _rodar(_executar(CONTROLE, *argumentos))
+        antes = _controles()
 
         subida = _alembic("upgrade", "head")
         assert subida.returncode == 0, subida.stderr
-        assert _controle() == {**antes, "consultas_pontuais": "[]"}
+        (bloqueio,) = _rodar(
+            _executar(
+                "select interessado, consultas_pontuais, "
+                "bloqueado_ate - now() > interval '30 minutes' as o_mais_longo "
+                "from dfe_uso_por_interessado"
+            )
+        )
+        assert tuple(bloqueio) == ("11444777000161", "[]", True)
+        assert _controles() == antes
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr
-        assert _controle() == antes
+        assert _controles() == antes
+        assert _rodar(_executar("select to_regclass('dfe_uso_por_interessado') as t"))[0][0] is None
     finally:
-        _rodar(_executar("delete from tenants where id = $1", TENANT))
+        _apagar()
         assert _alembic("upgrade", "head").returncode == 0

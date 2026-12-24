@@ -86,10 +86,6 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     lacunas: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
-    #: Instantes (ISO 8601) das consultas por NSU ou chave da última hora (NT NF-e 2014.002 §3.11.4.2).
-    consultas_pontuais: Mapped[list[Any]] = mapped_column(
-        JSONB, nullable=False, server_default=text("'[]'::jsonb")
-    )
     #: Antes disto o autorizador não deve ser consultado de novo (NT §3.5 e §3.11).
     proxima_consulta_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_espera: Mapped[str | None] = mapped_column(String(20))
@@ -112,6 +108,22 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
             name="motivo_espera",
         ),
     )
+
+
+class DistribuicaoDfeInteressado(Base, MixinTimestamps):
+    """O que o Ambiente Nacional conta por interessado, sem tenant (`app.recebidos.uso_do_an`)."""
+
+    __tablename__ = "dfe_uso_por_interessado"
+
+    documento: Mapped[str] = mapped_column(String(8), primary_key=True)
+    interessado: Mapped[str] = mapped_column(String(14), primary_key=True)
+    ambiente: Mapped[str] = mapped_column(String(1), primary_key=True)
+    #: Instantes (ISO 8601) das consultas por NSU ou chave dentro da janela.
+    consultas_pontuais: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    #: Antes disto nenhuma consulta do interessado sai (656).
+    bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):

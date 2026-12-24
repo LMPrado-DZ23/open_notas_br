@@ -36,8 +36,15 @@ from app.nfe.dfe_repositorio import (
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos import distribuicao, distribuicao_nfe
-from app.recebidos.repositorio import Escopo
+from app.recebidos import distribuicao_nfe
+from app.recebidos.uso_do_an import (
+    EmEspera,
+    Interessado,
+    bloquear,
+    conferir_bloqueio,
+    recusa_da_espera,
+    reservar_consulta_pontual,
+)
 
 router = APIRouter(prefix="/nfe/dfe", tags=["nfe"])
 
@@ -189,23 +196,19 @@ async def consultar_dfe(
             )
 
     url = await _url_distribuicao(db, ambiente=pedido.ambiente)
-    if alvo.ult_nsu is None:
-        # O limite da NT é um só para `consNSU` e `consChNFe`, e o contador é o de `/v2/recebidos`.
-        momento = datetime.now(UTC)
-        try:
-            await distribuicao.reservar_consulta_pontual(
-                db,
-                Escopo(
-                    tenant_id=tenant.id,
-                    cnpj=cnpj,
-                    ambiente=pedido.ambiente,
-                    modelo=distribuicao_nfe.DOCUMENTO,
-                ),
-                limite=distribuicao_nfe.CONSULTAS_PONTUAIS_POR_HORA,
-                agora=momento,
+    # A cota e o bloqueio são do interessado no AN, os mesmos de `/v2/recebidos`.
+    quem = Interessado(distribuicao_nfe.DOCUMENTO, cnpj, pedido.ambiente)
+    momento = datetime.now(UTC)
+    try:
+        if alvo.ult_nsu is None:
+            # O limite da NT é um só para `consNSU` e `consChNFe`.
+            await reservar_consulta_pontual(
+                db, quem, limite=distribuicao_nfe.CONSULTAS_PONTUAIS_POR_HORA, agora=momento
             )
-        except distribuicao.EmEspera as exc:
-            raise distribuicao.recusa_da_espera(exc, agora=momento) from exc
+        else:
+            await conferir_bloqueio(db, quem, agora=momento)
+    except EmEspera as exc:
+        raise recusa_da_espera(exc, agora=momento) from exc
     # Guardado antes: o rollback do lote recusado expira o objeto do tenant.
     tenant_id = tenant.id
 
@@ -232,6 +235,10 @@ async def consultar_dfe(
         await registrar_tentativa(db, tenant_id)
         await db.commit()
         raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
+
+    if resumo.consumo_indevido:
+        await bloquear(db, quem, ate=momento + distribuicao_nfe.ESPERA_CONSUMO_INDEVIDO)
+        await db.commit()
 
     return ConsultaOut(
         cstat=resumo.resultado.cstat,

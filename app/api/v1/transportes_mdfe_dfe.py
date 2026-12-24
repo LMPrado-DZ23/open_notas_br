@@ -43,6 +43,7 @@ from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
+from app.recebidos.uso_do_an import recusa_da_espera
 
 router = APIRouter(prefix="/transportes/mdfe/distribuicao", tags=["transporte"])
 
@@ -173,12 +174,7 @@ async def consultar_distribuicao(
             erros_transitorios=(ErroTransporte,),
         )
     except servico.EmEspera as exc:
-        raise ErroDeCliente(
-            CodigoErro.DISTRIBUICAO_EM_ESPERA,
-            detalhe=f"o autorizador mandou esperar ({exc.motivo}) até {exc.ate.isoformat()}",
-            proxima_consulta_em=exc.ate.isoformat(),
-            motivo_espera=exc.motivo,
-        ) from exc
+        raise recusa_da_espera(exc, agora=relogio) from exc
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

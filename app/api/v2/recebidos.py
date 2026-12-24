@@ -74,6 +74,7 @@ from app.recebidos import (
 from app.recebidos.distribuicao import Motor
 from app.recebidos.manifestacao_nfe import manifestar_recebido
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
+from app.recebidos.uso_do_an import recusa_da_espera
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, mesma_raiz, normalizar_cnpj
 
 router = APIRouter(prefix="/recebidos", tags=["contrato-v2"])
@@ -641,7 +642,7 @@ async def sincronizar(
             nsu=pedido.nsu,
         )
     except distribuicao.EmEspera as exc:
-        raise distribuicao.recusa_da_espera(exc, agora=relogio) from exc
+        raise recusa_da_espera(exc, agora=relogio) from exc
     except ErroSefazDefinitivo as exc:
         raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
