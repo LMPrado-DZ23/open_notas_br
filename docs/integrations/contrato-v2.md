@@ -1182,7 +1182,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `REGRA_LEIAUTE` | 422 | não | corrija o campo citado em `detalhes` |
 | `REPRESENTACAO_BLOQUEADA` | 409 | não | emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente separado do certificado (ADR 0005) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | não | habilite SIMULACAO_FISCAL_HABILITADA somente em ambiente não produtivo controlado |
-| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | não | reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir |
+| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | não | reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda já tem nota e não há o que substituir |
 | `TOTAL_DIVERGENTE` | 422 | não | corrija o total citado em `detalhes` (diferença em centavos) e envie de novo |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | não | use a rota de geração e transmita pelo seu próprio meio; transmissão exige credenciamento do emitente na UF |
 | `TRIBUTO_INCONSISTENTE` | 422 | não | confira o item e a tag citados em `detalhes`; o serviço não recalcula |

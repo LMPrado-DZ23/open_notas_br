@@ -51544,6 +51544,18 @@
             ],
             "title": "Substitui Referencia"
           },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe"
+          },
           "sequencia_aviso": {
             "type": "integer",
             "title": "Sequencia Aviso"
@@ -51949,6 +51961,18 @@
               }
             ],
             "title": "Substitui Referencia"
+          },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe"
           },
           "sequencia_aviso": {
             "type": "integer",
