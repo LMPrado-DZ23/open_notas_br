@@ -449,6 +449,39 @@ async def test_reconsulta_completa_a_prova_incompleta(
     assert xml.status_code == 200 and b"152260000000003" in xml.content
 
 
+@pytest.mark.parametrize("estado", ["situacao_incerta", "erro_envio"])
+async def test_prova_completada_avisa_uma_vez(
+    estado, cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """A prova completada leva o registro junto (`registro_acompanha_prova`), com um aviso só: o fim da reconsulta não
+    repete o aviso que a gravação da prova já deu."""
+    from tests.contingencia_v2_comum import avisos, com_webhook
+
+    await _consulta_cadastrada(sessao_db)
+    await com_webhook(cliente, tenant_pronto)
+    corpo, doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(estado=estado)
+    )
+    await sessao_db.commit()
+    chave = doc["chave"]
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, await _digest(sessao_db, chave), nprot="152260000000003"),
+        ),
+    )
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.json()["estado"] == "autorizado", resposta.text
+    assert [e for _tipo, e in await avisos(sessao_db, corpo["referencia"])][-1:] == ["autorizado"]
+    assert [e for _tipo, e in await avisos(sessao_db, corpo["referencia"])].count("autorizado") == 1
+
+
 @pytest.mark.parametrize(
     "resposta_consulta",
     [

@@ -1994,12 +1994,15 @@ preso por 205, 206, 218 ou 539 continua preso.
 - **Um ponto grava a prova.** `app.nfe.reconciliacao.registrar_autorizacao` é o único que grava o processado e o protocolo no
   documento fiscal: retorno do envio (SVC inclusive), consulta, reconciliação e recibo da v1, devolução da chave,
   conclusão da prova pela reconsulta e regularização da contingência. Ele leva junto, na mesma transação, o registro do
-  `/v2` da NF-e ou NFC-e que terminara sem nota. Os outros modelos gravam a prova nos serviços deles, que têm a leitura do
+  `/v2` da NF-e ou NFC-e em qualquer estado sem nota (sem desfecho ou terminado sem nota), relido com trava, com um aviso,
+  e a linha da SVC. Os outros modelos gravam a prova nos serviços deles, que têm a leitura do
   `/v2` própria; `tests/test_prova_gravada_inventario.py` lista cada ponto e recusa um novo.
 - **O "não consta" não é definitivo.** O 217 que encerra a tentativa em `erro_envio` pode ser desmentido pelo lote que
   ainda estava na fila. A reconsulta de `erro_envio` volta a perguntar, pela chave própria ou, se a cedeu, pela da
   substituta que a tem (sem protocolo, com desfecho ou não), e resolve com a prova. Para de perguntar com o número
-  inutilizado ou com a chave já autorizada para outro XML (a divergência gravada, que também barra a venda).
+  inutilizado ou com a chave já autorizada para outro XML (a divergência gravada, que também barra a venda). A rejeitada
+  que herdou a chave de uma anterior em `erro_envio` também pergunta: a nota da anterior pode chegar com essa chave. A
+  rejeição que chega depois da divergência não a apaga: as duas ficam em `rejeicao`.
 - **Corridas.** A resposta atrasada do envio da substituta, depois da devolução, não mexe no registro nem na linha da SVC
   (`fechado_por_outra_requisicao` reconhece a chave devolvida), e o 204 que chega depois responde o estado gravado em vez
   de 404. Reconsulta que perde a corrida (a chave mudou de documento enquanto ela perguntava) responde o estado gravado; 404
@@ -2031,10 +2034,12 @@ e no transporte; na NFCom, NFAg, NFGás, BP-e e DC-e grava `rejeitado`, como no 
 
 Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
 antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
-texto do primeiro. O mesmo vale para a tentativa que não saiu (A1 que não abre o mTLS, recusa local) na NFCom, NFAg,
-NFGás e BP-e: quem apaga a intenção é o serviço, e só a que a própria tentativa criou (`retorno_de_evento.transmitir`,
-`nova`), nunca a de outro pedido que está na rede. No BP-e, a recusa do serviço antes de gravar a intenção (outro pedido
-em voo, por exemplo) também conta como "nada saiu".
+texto do primeiro. O mesmo vale para a tentativa que certamente não saiu na NFCom, NFAg, NFGás, BP-e e na vinculação de
+pagamento (`retorno_de_evento.nada_saiu`): A1 que não abre o mTLS, circuito aberto, SOAP Fault e recusa local. Quem apaga
+a intenção é o serviço, e só a que a própria tentativa criou (`nova`, com a reserva ainda dela), nunca a de outro pedido que
+está na rede. A que pode ter chegado ao autorizador (queda, tempo esgotado, resposta ilegível) fica, com a reserva solta,
+até a consulta. A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
+pedido nenhum no `/v2`.
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
 gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em

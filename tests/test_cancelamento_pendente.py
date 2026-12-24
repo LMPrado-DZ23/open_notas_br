@@ -20,6 +20,7 @@ from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.simulador import SefazSimulada
 from app.contrato_v2.simulador_transporte import AutorizadorDeTransporteSimulado
 from app.core import resiliencia
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -557,3 +558,123 @@ async def test_onb_040_dois_cancelamentos_com_textos_diferentes_ao_mesmo_tempo(
         )
     }
     assert pedidos.get("cancela-0002") in (None, "nao_registrado"), pedidos
+
+
+async def _circuito_aberto() -> None:
+    raise CircuitoAberto(30.0)
+
+
+async def _sem_certificado_no_transporte() -> None:
+    raise ErroDeCliente(
+        CodigoErro.CERTIFICADO_AUSENTE, detalhe="nenhum A1 ativo ao abrir o transporte"
+    )
+
+
+@pytest.mark.parametrize("como", ["circuito", "fault", "a1", "recusa_local"])
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_o_que_certamente_nao_saiu_nao_prende_o_proximo_cancelamento(
+    modelo, como, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Circuito aberto, SOAP Fault, A1 que não abre e recusa do serviço ao abrir o transporte: o evento certamente não está
+    no autorizador. A intenção que a tentativa gravou sai com ela, e outro cancelamento, com outro texto, é registrado."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.durante = {
+        "circuito": _circuito_aberto,
+        "a1": _a1_nao_abre,
+        "recusa_local": _sem_certificado_no_transporte,
+    }.get(como)
+    rede.fault = como == "fault"
+    falhou = await documento.pedir()
+    assert falhou.status_code in (422, 502, 504), falhou.text
+    rede.durante, rede.fault = None, False
+    outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
+    resposta = await documento.pedir(idempotencia="cancela-0002", dados=outra)
+    assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado"), resposta.text
+    assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_dois_cancelamentos_com_o_mesmo_texto_ao_mesmo_tempo(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O segundo recebe 409 e não fica pedido; o primeiro termina registrado, com a prova."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.espera = asyncio.Event()
+    primeiro = asyncio.create_task(documento.pedir(idempotencia="cancela-0001"))
+    await asyncio.wait_for(rede.parado.wait(), timeout=20)
+    segundo = await documento.pedir(idempotencia="cancela-0002")
+    rede.espera.set()
+    registrado = await primeiro
+    assert segundo.status_code == 409, segundo.text
+    assert (registrado.status_code, registrado.json()["estado"]) == (201, "registrado")
+    pedidos = {
+        evento.idempotencia: evento.estado
+        for evento in await sessao_db.scalars(
+            select(EventoV2).execution_options(populate_existing=True)
+        )
+    }
+    assert pedidos.get("cancela-0002") in (None, "nao_registrado"), pedidos
+
+
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas", "bpe"])
+async def test_onb_040_a1_apaga_so_a_intencao_que_a_reserva_ainda_e_desta_tentativa(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Durante a rede outra tentativa tomou a reserva da linha: o A1 que não abre nesta não apaga a intenção alheia."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def outra_toma_a_reserva_e_o_a1_nao_abre() -> None:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=5))
+            )
+            await outra.commit()
+        await _a1_nao_abre()
+
+    rede.durante = outra_toma_a_reserva_e_o_a1_nao_abre
+    assert (await documento.pedir()).status_code == 422
+    linhas = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert len(linhas) == 1 and linhas[0].cstat is None
+
+
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas", "bpe"])
+async def test_onb_040_a1_na_repeticao_nao_apaga_a_intencao_que_ja_existia(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """A intenção que caiu sem resposta pode ter chegado: a repetição que o A1 barra não a apaga."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    rede.cai = False
+    rede.durante = _a1_nao_abre
+    await documento.pedir()
+    rede.durante = None
+    linhas = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert len(linhas) == 1 and linhas[0].cstat is None and linhas[0].xml_evento
+
+
+async def test_onb_040_vinculacao_que_o_a1_barra_nao_deixa_intencao(
+    cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    documento = _Documento(cliente, tenant_pronto, "nfcom")
+    await documento.emitir()
+    dados = {
+        "idTransacao": "T1",
+        "tpMeioPgto": "17",
+        "CNPJReceb": "11222333000181",
+        "CNPJBasePSP": "11222333",
+    }
+    rede.durante = _a1_nao_abre
+    assert (await documento.pedir("vinculacao_pagamento", dados, "vinc-0001")).status_code == 422
+    rede.durante = None
+    assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+    vinculada = await documento.pedir("vinculacao_pagamento", dados, "vinc-0002")
+    assert (vinculada.status_code, vinculada.json()["sequencia"]) == (201, 1), vinculada.text

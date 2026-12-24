@@ -55,7 +55,6 @@ from app.api.v2.documentos import (
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
-    nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
@@ -78,6 +77,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import nada_saiu
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -894,8 +894,12 @@ async def pedir_evento(
     await db.commit()
     evento_v2 = item
 
+    #: A intenção desta tentativa foi gravada (logo antes da rede): recusa do serviço antes disso não saiu.
+    gravou: list[bool] = []
+
     def ligar(intencao: NfeEvento) -> None:
         evento_v2.nfe_evento_id = intencao.id
+        gravou.append(True)
 
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
     try:
@@ -909,6 +913,7 @@ async def pedir_evento(
                 transporte=transporte,
                 url=url,
                 url_consulta=url_consulta,
+                ao_registrar_intencao=ligar,
             )
             aceito, gravado, cancelou = (
                 cancelamento.aceito,
@@ -944,7 +949,7 @@ async def pedir_evento(
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
             duplicado = desfecho.duplicado
     except (ErroCertificado, ErroDeCliente) as exc:
-        if not nada_saiu(exc):
+        if not (nada_saiu(exc) or (isinstance(exc, ErroDeCliente) and not gravou)):
             raise
         # O A1 não abriu a conexão mTLS, ou o serviço recusou antes da rede (sem certificado ativo, por exemplo): nada
         # saiu, como no circuito aberto. O serviço pode ter desfeito a transação, e o rollback expira os objetos.

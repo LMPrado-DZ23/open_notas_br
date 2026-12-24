@@ -149,7 +149,7 @@ async def test_nota_cancelada_nao_vincula(cliente, tenant, transporte_falso) -> 
 
 
 @pytest.mark.parametrize("falha", ["timeout", "fault", "circuito"])
-async def test_falha_de_rede_deixa_a_intencao_e_a_consulta_completa_a_prova(
+async def test_falha_de_rede_deixa_so_a_intencao_que_pode_ter_chegado(
     cliente, tenant, transporte_falso, sessao_db, monkeypatch, falha
 ) -> None:
     from app.core.circuit import CircuitoAberto
@@ -178,6 +178,10 @@ async def test_falha_de_rede_deixa_a_intencao_e_a_consulta_completa_a_prova(
     )
 
     assert resposta.status_code in (502, 504), resposta.text
+    if falha != "timeout":
+        # Circuito aberto e SOAP Fault: o evento certamente não está no autorizador, e a intenção desta tentativa sai.
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+        return
     registro = (await sessao_db.scalars(select(NfeEvento))).one()
     assert registro.proc_evento is None and registro.cstat is None
     # A consulta lista o procEventoNFAg da vinculação: a prova é gravada sem reenviar.

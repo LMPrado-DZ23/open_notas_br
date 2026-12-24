@@ -17,17 +17,17 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from lxml import etree
-from sqlalchemy import or_, select
+from sqlalchemy import inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.certificates.cofre import ErroCertificado
 from app.core import auditoria, recepcao_compactada, retorno_de_evento
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -806,8 +806,12 @@ async def cancelar(
     transporte: TransporteSOAP,
     url: str,
     url_consulta: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Cancelamento:
     """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio, como o MDF-e.
+
+    `ao_registrar_intencao` recebe a linha do evento na transação que a grava, logo antes da rede: recusa anterior a
+    ela não saiu.
 
     A intenção é gravada **antes** do envio (linha com o evento assinado e `cstat` nulo): sem resposta, o pedido
     repetido reenvia **o mesmo** evento assinado (mesmo `dhEvento`). Já registrado com prova, devolve o gravado sem
@@ -892,6 +896,9 @@ async def cancelar(
     registro.motivo = None
     registro.xml_evento = assinado.decode("utf-8")
     dono = reservar(registro)
+    if ao_registrar_intencao is not None:
+        await db.flush()
+        ao_registrar_intencao(registro)
     await db.commit()
 
     enviado = await enviar_evento(
@@ -1040,10 +1047,10 @@ async def enviar_evento(
             raise
         await db.commit()
         return None
-    except ErroCertificado:
-        # Nada saiu, e a linha criada nesta tentativa já saiu (`transmitir`): não há o que reler.
-        raise
-    except Exception:
+    except Exception as erro:
+        if nova and retorno_de_evento.nada_saiu(erro) and not await _intencao_existe(db, registro):
+            # Nada saiu, e a linha criada nesta tentativa já saiu (`transmitir`): não há o que reler.
+            raise
         # A falha da rede pode encontrar a linha já de outra tentativa, e o `rollback` de
         # `app.core.retorno_de_evento` expira a sessão inteira: relê tudo que quem chama ainda usa. Se outra
         # requisição gravou a prova, ela vale, e a falha desta tentativa não a desmente.
@@ -1054,6 +1061,16 @@ async def enviar_evento(
         await db.commit()
         return None
     return resultado, proc.decode("utf-8") if proc is not None else None
+
+
+async def _intencao_existe(db: AsyncSession, registro: NfeEvento) -> bool:
+    """A linha do evento ainda está no banco (`retorno_de_evento.transmitir` apaga a intenção que certamente não saiu).
+    Pela identidade: o objeto da sessão expirou no commit, e ler um atributo dele iria ao banco fora do `await`."""
+    identidade = cast(tuple[uuid.UUID], inspect(registro).identity)
+    encontrada: uuid.UUID | None = await db.scalar(
+        select(NfeEvento.id).where(NfeEvento.id == identidade[0])
+    )
+    return encontrada is not None
 
 
 def proc_do_evento(

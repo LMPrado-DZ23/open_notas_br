@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 from lxml import etree
 from sqlalchemy import delete
@@ -64,6 +64,38 @@ def _concluida_por_outra() -> ErroDeCliente:
         CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
         detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
     )
+
+
+#: Recusas que o serviço do evento faz antes de qualquer envio: certificado (inclusive o que falta ao abrir o transporte),
+#: trava de produção, estado do documento, leiaute, CNPJ que o leiaute não aceita e texto diferente do pedido sem
+#: desfecho. Nada saiu na tentativa.
+RECUSAS_ANTES_DA_REDE = frozenset(
+    {
+        CodigoErro.CERTIFICADO_AUSENTE,
+        CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+        CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+        CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+        CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+        CodigoErro.IDEMPOTENCIA_CONFLITO,
+        CodigoErro.REGRA_LEIAUTE,
+        CodigoErro.CAPACIDADE_INDISPONIVEL,
+        CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+    }
+)
+
+
+def nada_saiu(erro: BaseException) -> bool:
+    """A falha do envio garante que o evento não está no autorizador: o A1 não abriu a conexão (`ErroCertificado`), o
+    circuito estava aberto, o autorizador recusou o envelope (SOAP Fault) ou o serviço recusou antes da rede
+    (`RECUSAS_ANTES_DA_REDE`). Queda, timeout e resposta ilegível não entram: o evento pode ter chegado."""
+    # Na chamada: os certificados e o transporte da NF-e dependem do núcleo.
+    from app.certificates.cofre import ErroCertificado
+    from app.core.circuit import CircuitoAberto
+    from app.nfe.transporte import ErroSefazDefinitivo
+
+    if isinstance(erro, ErroCertificado | CircuitoAberto | ErroSefazDefinitivo):
+        return True
+    return isinstance(erro, ErroDeCliente) and erro.codigo in RECUSAS_ANTES_DA_REDE
 
 
 class _Linha(Protocol):
@@ -181,11 +213,9 @@ async def transmitir[R: _Resultado](
 ) -> tuple[R, bytes | None]:
     """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
 
-    `nova`: a linha nasceu nesta tentativa. Se o A1 não abre a conexão (`ErroCertificado`), nada saiu, e ela some (se a
-    reserva ainda é desta tentativa), como na NF-e: só a intenção que a própria tentativa gravou, nunca a de outra."""
-    from app.certificates.cofre import (
-        ErroCertificado,  # na chamada: os certificados dependem do núcleo
-    )
+    `nova`: a linha nasceu nesta tentativa. Se a falha garante que nada saiu (`nada_saiu`), ela some, se a reserva ainda é
+    desta tentativa e ela continua sem desfecho, como na NF-e: só a intenção que a própria tentativa gravou, nunca a de
+    outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta."""
 
     try:
         resultado, proc = await enviar()
@@ -193,16 +223,25 @@ async def transmitir[R: _Resultado](
         await guardar(db, linha, sem_prova, retomar_trava=retomar_trava, dono=dono)
         raise
     except Exception as erro:
-        if nova and isinstance(erro, ErroCertificado):
+        if nova and nada_saiu(erro):
             await retomar_trava()
             estado = inspecionar(linha)
             modelo = estado.mapper.class_
-            await db.execute(
-                delete(modelo).where(modelo.id == estado.identity[0], modelo.reservado_ate == dono)
+            apagada = await db.execute(
+                delete(modelo)
+                .where(
+                    modelo.id == estado.identity[0],
+                    modelo.reservado_ate == dono,
+                    modelo.cstat.is_(None),
+                    modelo.proc_evento.is_(None),
+                )
+                # Quem decide é o banco: a linha da sessão pode estar velha (outra tentativa tomou a reserva).
+                .execution_options(synchronize_session=False)
             )
             await db.commit()
-        else:
-            await _soltar(db, linha, retomar_trava, dono)
+            if cast(Any, apagada).rowcount:
+                raise
+        await _soltar(db, linha, retomar_trava, dono)
         raise
     await retomar_e_reler(
         db,

@@ -60,7 +60,6 @@ from app.api.v2.documentos import (
     evento_cabe,
     exigir_ambiente,
     fechar_cancelamento,
-    nada_saiu,
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
@@ -85,6 +84,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.retorno_de_evento import nada_saiu
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao

@@ -428,6 +428,19 @@ async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) 
     return registro.estado == "rejeitado" and await _chave_devolvida(db, registro)
 
 
+async def _travar_linhas(db: AsyncSession, linhas: list[DocumentoContingencia]) -> None:
+    """As linhas da contingência, relidas com trava: na ordem única, antes do documento e do registro."""
+    for linha in linhas:
+        await db.refresh(linha, with_for_update=True)
+
+
+def sem_apagar_divergencia(registro: DocumentoV2, nova: dict[str, Any]) -> dict[str, Any]:
+    """A rejeição nova, sem apagar a divergência conhecida (a chave autorizada para outro XML), que barra a venda."""
+    if (registro.rejeicao or {}).get("codigo") != CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value:
+        return nova
+    return {**nova, **(registro.rejeicao or {})}
+
+
 async def _chave_devolvida(db: AsyncSession, registro: DocumentoV2) -> bool:
     documento = await db.scalar(
         select(FiscalDocument)
@@ -462,9 +475,17 @@ async def _raiz_da_cadeia(
 async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, referencia: str) -> str:
     """Trava da venda: a cadeia de `substitui_referencia` a que a referência pertence, pela raiz dela. Devolve a raiz.
 
-    Ordem única das travas no `/v2` da NF-e e da NFC-e: as consultivas primeiro (venda, depois referência), as de linha
-    depois (documento fiscal, depois registro). A substituição e a devolução da chave tomam a da venda; quem grava a
-    prova (`app.nfe.reconciliacao.registrar_autorizacao`) já tem o documento e trava o registro depois dele."""
+    Ordem única das travas no `/v2` da NF-e e da NFC-e, numa transação:
+
+    1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
+       assinatura), a contingência e o número;
+    2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
+       `tentativas_da_cadeia`), os registros do `/v2`, a fatura.
+
+    Quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) chega com o documento travado por
+    `reler_com_trava`, que trava a linha da contingência antes dele, e leva o registro e a linha junto. A devolução da
+    chave trava dois documentos fora dessa ordem (a substituta e a dona), sob a trava da venda, que a
+    substituição também toma: não cruzam."""
     raiz = await _raiz_da_cadeia(db, tenant.id, modelo, referencia)
     await travar(db, tenant.id, f"v2cadeia:{modelo}:{raiz}")
     return raiz
@@ -626,31 +647,6 @@ async def decidir_cancelamentos(
                 await db.flush()
                 await db.delete(intencao)
     await refletir_cancelamento(db, registro)
-
-
-#: Recusas que o serviço do evento faz antes de qualquer envio: certificado, trava de produção, estado do documento,
-#: leiaute, CNPJ que o leiaute não aceita e texto diferente do pedido sem desfecho. Nada saiu na tentativa.
-RECUSAS_ANTES_DA_REDE = frozenset(
-    {
-        CodigoErro.CERTIFICADO_AUSENTE,
-        CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
-        CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-        CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-        CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-        CodigoErro.IDEMPOTENCIA_CONFLITO,
-        CodigoErro.REGRA_LEIAUTE,
-        CodigoErro.CAPACIDADE_INDISPONIVEL,
-        CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
-    }
-)
-
-
-def nada_saiu(exc: BaseException) -> bool:
-    """A falha do envio do evento garante que nada chegou ao autorizador nesta tentativa: o A1 não abriu a conexão
-    mTLS (`ErroCertificado`) ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Como o circuito aberto."""
-    if isinstance(exc, ErroCertificado):
-        return True
-    return isinstance(exc, ErroDeCliente) and exc.codigo in RECUSAS_ANTES_DA_REDE
 
 
 @dataclass(frozen=True, slots=True)
@@ -1345,12 +1341,15 @@ async def emitir_documento(
         await db.commit()
         return await _saida(db, registro, await _documento(db, registro))
     except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida.
+        # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida. A linha da SVC antes do registro.
+        await _travar_linhas(db, linhas_svc)
         if not await fechado_por_outra_requisicao(db, registro):
             for linha in linhas_svc:
                 contingencia.anotar_tentativa(linha, cstat="", motivo=str(exc), autorizada=False)
             registro.estado = "erro_envio"
-            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+            registro.rejeicao = sem_apagar_divergencia(
+                registro, {"cStat": None, "xMotivo": str(exc)[:255]}
+            )
             await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
@@ -1360,7 +1359,9 @@ async def emitir_documento(
             referencia=pedido.referencia,
         ) from None
     except ErroTransporte as exc:
-        # Fechado por outra requisição (a devolução da chave, por exemplo), nem o registro nem a linha mudam.
+        # Fechado por outra requisição (a devolução da chave, por exemplo), nem o registro nem a linha mudam. A linha da
+        # SVC antes do registro.
+        await _travar_linhas(db, linhas_svc)
         if not await fechado_por_outra_requisicao(db, registro):
             for linha in linhas_svc:
                 contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
@@ -1378,7 +1379,9 @@ async def emitir_documento(
     prova = provas.extrair_prova(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
-    fechado = await fechado_por_outra_requisicao(db, registro)
+    # O documento está travado pelo serviço (documento antes do registro). Outro caminho que decidiu o registro enquanto
+    # este estava na rede (a prova gravada por `registrar_autorizacao`, a devolução da chave) o tirou de `processando`.
+    fechado = await fechado_por_outra_requisicao(db, registro) or registro.estado != "processando"
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
@@ -1389,7 +1392,9 @@ async def emitir_documento(
             cstat=resultado.cstat, autorizada=resultado.autorizada, prova_ok=prova_ok
         )
         if not resultado.autorizada and registro.estado != "processando":
-            registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            registro.rejeicao = sem_apagar_divergencia(
+                registro, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            )
     for linha in linhas_svc:
         if resultado.cstat in provas.CSTAT_INCERTA:
             contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
@@ -1720,6 +1725,7 @@ async def _reconsultar(
         ) from exc
 
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
+    await contingencia_v2.linha_de(db, registro, travar=True)  # a linha antes do registro
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
@@ -1731,8 +1737,11 @@ async def _reconsultar(
         # (o lote pode estar a caminho), e o estado fica como está.
         registro.estado = "erro_envio"
         # 539 (número de outra nota) segue marcado depois do 217: a marca prende o número para sempre.
-        registro.rejeicao = numeracao_v2.manter_marca_do_numero(
-            registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        registro.rejeicao = sem_apagar_divergencia(
+            registro,
+            numeracao_v2.manter_marca_do_numero(
+                registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            ),
         )
     await _fechar_svc(db, registro, documento, cstat=resultado.cstat)
     if registro.estado != anterior:
@@ -1768,7 +1777,11 @@ async def _perguntar(
         "codigo"
     ) == CodigoErro.AUTORIZACAO_DE_OUTRO_XML.value
     if divergente or not (
-        registro.estado == "erro_envio" or (pela_anterior and registro.estado in SUBSTITUIVEIS)
+        registro.estado == "erro_envio"
+        or (
+            registro.estado in SUBSTITUIVEIS
+            and (pela_anterior or await _herdou_a_chave(db, tenant, registro, documento))
+        )
     ):
         return False
     # A chave gravada; o documento que já tem o protocolo segue para `_completar_prova`, que não pergunta de novo.
@@ -1784,21 +1797,50 @@ async def _perguntar(
     )
 
 
+async def _herdou_a_chave(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, documento: FiscalDocument
+) -> bool:
+    """Uma tentativa anterior da cadeia em `erro_envio` (lote que pode chegar depois do 217) cedeu a chave a esta
+    (`_cnf_da_mesma_chave`): a nota dela pode chegar com esta chave, e a reconsulta desta, terminada sem nota, pergunta.
+    A rejeitada que cedeu a chave não tem nota a chegar."""
+    referencia = registro.substitui_referencia
+    while referencia and (
+        anterior := await buscar_registro(db, tenant, ModeloV2(registro.modelo), referencia)
+    ):
+        dela = await _documento(db, anterior)
+        if (
+            anterior.estado == "erro_envio"
+            and dela is not None
+            and not dela.chave
+            and dela.numero == documento.numero
+        ):
+            return True
+        referencia = anterior.substitui_referencia
+    return False
+
+
+#: Estados do registro que a prova gravada no documento ainda decide: sem desfecho ou terminados sem nota.
+SEM_NOTA = frozenset({"recebido"}) | A_RECONSULTAR | SUBSTITUIVEIS
+
+
 async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) -> None:
-    """O registro do `/v2` da NF-e ou NFC-e que terminara sem nota (`rejeitado`, `erro_envio`) e cujo documento acabou de
-    ganhar a prova passa ao estado provado, com aviso. Chamada por `app.nfe.reconciliacao.registrar_autorizacao`, na transação
-    dela, com o documento já travado. O registro sem desfecho fica com o fluxo do `/v2` que o conduz."""
+    """O registro do `/v2` da NF-e ou NFC-e cujo documento acabou de ganhar a prova passa ao estado provado, com aviso,
+    em qualquer estado em que ainda não tinha nota (`SEM_NOTA`). Chamada por
+    `app.nfe.reconciliacao.registrar_autorizacao`, na transação dela, com o documento já travado: o registro vem depois
+    dele, relido com trava (o aviso numera sobre o valor gravado, não sobre o da sessão). A linha da contingência vai
+    junto: quem travou o documento já a travou antes dele (`reler_com_trava`, a ordem de `travar_cadeia`)."""
     registro = await db.scalar(
         select(DocumentoV2)
         .where(
             DocumentoV2.tenant_id == documento.tenant_id,
             DocumentoV2.fiscal_document_id == documento.id,
             DocumentoV2.modelo.in_((ModeloV2.NFE.value, ModeloV2.NFCE.value)),
-            DocumentoV2.estado.in_(SUBSTITUIVEIS),
+            DocumentoV2.estado.in_(SEM_NOTA),
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    if registro is None:
+    if registro is None or estado_provado(documento, registro) == registro.estado:
         return
     registro.estado = estado_provado(documento, registro)
     registro.rejeicao = None
@@ -1875,11 +1917,18 @@ async def _chave_de_outra_tentativa(
     nada é autorizado: o documento fica como está, o protocolo recebido e a causa vão para `rejeicao`, a trilha registra,
     o primeiro caso avisa (`documento.autorizacao_divergente`) e a resposta é `409 AUTORIZACAO_DE_OUTRO_XML`.
     """
-    # A consulta deixou o documento travado (`reconciliar`): solta antes da trava da venda, que vem primeiro.
+    # A consulta deixou o documento travado (`reconciliar`): solta, e as travas vêm na ordem única (`travar_cadeia`):
+    # venda, referência desta e da dona (consultivas), depois a linha da contingência, os documentos e os registros.
     await db.commit()
     await travar_cadeia(db, tenant, modelo, referencia)
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
+    achado = await _dono_da_assinatura(db, tenant, modelo, registro, exc.dig_val)
+    if achado is not None:
+        await travar(db, tenant.id, f"v2:{modelo}:{achado[0].referencia}")
+    linha = await contingencia_v2.linha_de(db, registro, travar=True)
     await db.refresh(documento, with_for_update=True)
+    if achado is not None:
+        await db.refresh(achado[1], with_for_update=True)
     await db.refresh(registro, with_for_update=True)
     if (
         registro.estado not in A_RECONSULTAR | SUBSTITUIVEIS
@@ -1889,12 +1938,9 @@ async def _chave_de_outra_tentativa(
         # Outra requisição resolveu o caso enquanto a consulta estava na rede.
         await db.commit()
         return await _saida(db, registro, documento)
-    achado = await _dono_da_assinatura(db, tenant, modelo, registro, exc.dig_val)
     falha: str | None = None
     if achado is not None:
         dono, documento_dono = achado
-        await travar(db, tenant.id, f"v2:{modelo}:{dono.referencia}")
-        await db.refresh(documento_dono, with_for_update=True)
         await db.refresh(dono, with_for_update=True)
         try:
             if documento_dono.chave:
@@ -1917,8 +1963,7 @@ async def _chave_de_outra_tentativa(
     documento.chave = None
     await db.flush()
     documento_dono.chave = exc.chave
-    # A linha de contingência que a substituta herdou (`linha_refeita`) volta com a chave.
-    linha = await contingencia_v2.linha_de(db, registro)
+    # A linha de contingência que a substituta herdou (`linha_refeita`) volta com a chave (travada no começo).
     if linha is not None:
         linha.fiscal_document_id = documento_dono.id
     await db.flush()
@@ -2009,7 +2054,7 @@ async def _fechar_svc(
     db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument, *, cstat: str
 ) -> None:
     """A linha da NF-e enviada à SVC acompanha o desfecho que a consulta trouxe: não fica pendente para sempre."""
-    linha = await contingencia_v2.linha_de(db, registro)
+    linha = await contingencia_v2.linha_de(db, registro, travar=True)
     if linha is None or linha.status == STATUS_AUTORIZADA:
         return
     if documento.xml_autorizado:
@@ -2150,9 +2195,10 @@ async def _completar_prova(
         raise _documento_fiscal_removido(referencia)
     documento = atual
     fechado = await fechado_por_outra_requisicao(db, registro)
-    anterior = registro.estado
     if not completa(documento.xml_autorizado) and completa(nfeproc):
+        # Grava a prova e leva o registro junto, com o aviso (`registro_acompanha_prova`).
         await registrar_autorizacao(db, documento, protocolo=protocolo, xml_autorizado=str(nfeproc))
+    anterior = registro.estado
     if not fechado and completa(documento.xml_autorizado):
         registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
         registro.rejeicao = None

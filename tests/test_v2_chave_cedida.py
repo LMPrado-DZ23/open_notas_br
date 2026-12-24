@@ -826,3 +826,195 @@ def test_cnf_nao_passa_para_outro_ambiente() -> None:
         == ChaveAcesso.parse(chave).c_nf
     )
     assert _cnf_da_mesma_chave(anterior, **campos, mesmo_ambiente=False) is None
+
+
+# ---------------------------------------------------------------- def6: a prova e o registro, as travas, a divergência
+
+
+@pytest.mark.parametrize("estado", ["situacao_incerta", "processando"])
+async def test_prova_da_v1_leva_o_registro_sem_desfecho(
+    estado, cliente, tenant_pronto, sefaz, sessao_db
+):
+    """O registro está sem desfecho (`situacao_incerta`, `processando`) e a v1 grava a prova: ele passa a `autorizado`
+    na mesma transação, com aviso, e o cancelamento já é aceito, sem esperar outra reconsulta."""
+    await com_webhook(cliente, tenant_pronto)
+    sefaz.envio = sefaz.recebe_e_cai
+    a = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).status_code == 504
+    await _executar(update(DocumentoV2).values(estado=estado))
+    chave = next(iter(sefaz.recebidas))
+    v1 = await cliente.post(
+        f"/v1/nfe/{chave}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+    )
+    assert v1.json()["autorizada"] is True, v1.text
+    assert (await rota(cliente, tenant_pronto, "nfe", a["referencia"])).json()[
+        "estado"
+    ] == "autorizado"
+    assert (await avisos(sessao_db, a["referencia"]))[-1][1] == "autorizado"
+    sefaz.evento = cancelamento
+    cancelado = await rota(
+        cliente, tenant_pronto, "nfe", a["referencia"], "/eventos", json=CANCELAMENTO
+    )
+    assert cancelado.json()["estado"] == "registrado", cancelado.text
+
+
+async def test_aviso_da_prova_numera_sobre_o_registro_gravado(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+):
+    """Duas reconsultas de A: a primeira para na consulta; a segunda recebe 217 e grava `erro_envio` (aviso 2). O lote
+    chega, e a primeira grava a prova: o aviso dela é o 3, numerado sobre o registro relido com trava, não o 2 da
+    sessão."""
+    await com_webhook(cliente, tenant_pronto)
+    atrasado: dict[str, bytes] = {}
+
+    def atrasa(corpo: bytes) -> bytes:
+        atrasado.setdefault(chave_de(corpo), corpo)
+        raise TimeoutError("a resposta se perdeu")
+
+    sefaz.envio = atrasa
+    a = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).status_code == 504
+    parada, vai, vez = asyncio.Event(), asyncio.Event(), []
+
+    async def impl(*, url, corpo, timeout_s):
+        if b"<consSitNFe" in corpo and not vez:
+            vez.append(1)
+            parada.set()
+            await vai.wait()
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = impl
+    primeira = asyncio.create_task(
+        rota(cliente, tenant_pronto, "nfe", a["referencia"], "/reconsultar")
+    )
+    await asyncio.wait_for(parada.wait(), 20)
+    segunda = await rota(cliente, tenant_pronto, "nfe", a["referencia"], "/reconsultar")
+    assert segunda.json()["estado"] == "erro_envio"
+    sefaz.recebidas.update(atrasado)
+    vai.set()
+    assert (await primeira).json()["estado"] == "autorizado"
+    assert [estado for _tipo, estado in await avisos(sessao_db, a["referencia"])] == [
+        "situacao_incerta",
+        "erro_envio",
+        "autorizado",
+    ]
+
+
+async def test_v1_e_substituta_pela_svc_nao_cruzam_as_travas(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """A foi pela SVC e terminou em `erro_envio`, com a linha da contingência. B a substitui e trava a linha; a v1
+    reconcilia A enquanto B espera o certificado. A linha vem antes do documento nos dois caminhos: a v1 espera B, sem
+    impasse e sem 500; quando entra, a chave já é de B (404). A reconsulta de B devolve a chave e a nota a A: uma nota."""
+    from app.nfe import reconciliacao
+
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz, tp_emis="7")
+    sefaz.recebidas.update(atrasado)
+    base = Autoridade().envio
+    sefaz.envio = lambda c: (
+        recusa("204", "Duplicidade")(c) if chave_de(c) in sefaz.recebidas else base(c)
+    )
+    linha_presa, v1_na_trava = asyncio.Event(), asyncio.Event()
+    certificado, reler = documentos._certificado_ativo, reconciliacao.reler_com_trava
+
+    async def espera_a_v1(db, tenant):
+        linha_presa.set()
+        await asyncio.wait_for(v1_na_trava.wait(), 10)
+        await asyncio.sleep(0.5)  # a v1 entra na trava
+        return await certificado(db, tenant)
+
+    async def relendo(*args, **kwargs):
+        v1_na_trava.set()
+        return await reler(*args, **kwargs)
+
+    monkeypatch.setattr(documentos, "_certificado_ativo", espera_a_v1)
+    monkeypatch.setattr(reconciliacao, "reler_com_trava", relendo)
+    b = _corpo_cedente("nfe", "7", substitui_referencia=corpo["referencia"], natOp="B")
+    envio = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", b))
+    await asyncio.wait_for(linha_presa.wait(), 20)
+    v1, resposta_b = await asyncio.gather(
+        cliente.post(
+            f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+        ),
+        envio,
+    )
+    assert v1.status_code == 404, v1.text
+    assert resposta_b.status_code == 201, resposta_b.text
+    monkeypatch.undo()
+    await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
+    a = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
+    assert (a["estado"], a["chave"]) == ("autorizado", lido["chave"])
+    assert await _autorizados(sessao_db) == 1
+
+
+async def test_rejeicao_depois_da_divergencia_nao_a_apaga(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+):
+    """B herdou a chave e está na rede; a reconsulta de A acha a chave autorizada para outro XML (divergência, gravada
+    em B). O envio de B volta com 225: a divergência fica, e C pela SVC continua barrada."""
+    corpo, atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    na_rede, solta = asyncio.Event(), asyncio.Event()
+
+    async def impl(*, url, corpo, timeout_s):
+        if b"<enviNFe" in corpo:
+            na_rede.set()
+            await solta.wait()
+            return recusa("225", "Falha no schema")(corpo)
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = impl
+    b = _corpo_cedente("nfe", "1", substitui_referencia=corpo["referencia"], natOp="B")
+    envio = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", b))
+    await asyncio.wait_for(na_rede.wait(), 20)
+    sefaz.recebidas.update({chave: _xml_estranho(xml) for chave, xml in atrasado.items()})
+    divergente = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+    assert divergente.json()["codigo"] == "AUTORIZACAO_DE_OUTRO_XML", divergente.text
+    solta.set()
+    rejeitada = (await envio).json()
+    assert rejeitada["estado"] == "rejeitado"
+    assert rejeitada["rejeicao"]["codigo"] == "AUTORIZACAO_DE_OUTRO_XML"
+    assert rejeitada["rejeicao"]["cStat"] == "225"
+    transporte_falso["impl"] = sefaz
+    sefaz.envio = Autoridade().envio
+    c = _corpo_cedente("nfe", "7", substitui_referencia=b["referencia"], natOp="C")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", c)
+    assert barrada.status_code == 409 and b["referencia"] in barrada.json()["detail"]
+    assert await _autorizados(sessao_db) == 0
+
+
+async def test_reconsulta_da_herdeira_rejeitada_pergunta_e_a_venda_fecha(
+    cliente, tenant_pronto, sefaz, sessao_db
+):
+    """B herdou a chave de A e foi rejeitada; o lote de A chega. Reconsultar B (o integrador segue a última referência)
+    pergunta, a autorização volta a A, e C pela SVC é barrada."""
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.envio = recusa("225", "Falha no schema")
+    b = _corpo_cedente("nfe", "1", substitui_referencia=corpo["referencia"], natOp="B")
+    herdeira = (await emitir(cliente, tenant_pronto, "nfe", b)).json()
+    assert (herdeira["estado"], herdeira["chave"]) == ("rejeitado", lido["chave"])
+    sefaz.recebidas.update(atrasado)
+    consultas = sefaz.quantas("consulta")
+    lida = await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
+    assert sefaz.quantas("consulta") == consultas + 1
+    assert (lida.json()["estado"], lida.json()["chave"]) == ("rejeitado", None), lida.text
+    a = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
+    assert (a["estado"], a["chave"]) == ("autorizado", lido["chave"])
+    sefaz.envio = Autoridade().envio
+    c = _corpo_cedente("nfe", "7", substitui_referencia=b["referencia"], natOp="C")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", c)
+    assert barrada.status_code == 409 and corpo["referencia"] in barrada.json()["detail"]
+    assert await _autorizados(sessao_db) == 1
+
+
+async def test_rejeitada_sem_chave_herdada_nao_pergunta(cliente, tenant_pronto, sefaz):
+    """Rejeitada que não herdou chave de ninguém (a própria, sem anterior) termina sem perguntar."""
+    sefaz.envio = recusa("225", "Falha no schema")
+    a = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).json()["estado"] == "rejeitado"
+    b = _corpo_cedente("nfe", "1", substitui_referencia=a["referencia"], natOp="B")
+    assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["estado"] == "rejeitado"
+    consultas = sefaz.quantas("consulta")
+    for referencia in (a["referencia"], b["referencia"]):
+        lida = await rota(cliente, tenant_pronto, "nfe", referencia, "/reconsultar")
+        assert lida.json()["estado"] == "rejeitado"
+    assert sefaz.quantas("consulta") == consultas
