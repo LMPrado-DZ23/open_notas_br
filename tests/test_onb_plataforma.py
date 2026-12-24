@@ -5,27 +5,40 @@ Os ids que o `sefin` e o `an` não cobrem usam os mesmos auxiliares dos testes d
 
 from __future__ import annotations
 
+import asyncio
+import copy
+import json
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 from app.api.v1 import nfe_dfe, nfe_emissao
+from app.certificates import service as certificados
+from app.contrato_v2 import exemplos_transporte as exemplos
 from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente
 from app.core.cota_emissao import CotaDeEmissaoExcedida, LimitadorIndisponivel
+from app.core.crypto import ErroDeCriptografia
 from app.core.middleware_corpo import LimiteDoCorpo
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import DfeControle, Invoice
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.db.session import obter_sessionmaker
 from app.db.trilha import transacao_da_trilha
+from app.mdfe import dfe_servico as servico_mdfe
+from app.recebidos import uso_do_an
 from sqlalchemy import delete, select, text, update
-from sqlalchemy.exc import DBAPIError, ProgrammingError
+from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 
-from tests.contrato_v2_transportes_comum import contar
-from tests.recebidos_comum import URL_DIST_HOMOLOGACAO, ret_dist
+from tests.contrato_v2_transportes_comum import cab as cab_transporte
+from tests.contrato_v2_transportes_comum import contar, referencia
+from tests.nfe_comum import tenant_com_escopo
+from tests.recebidos_comum import CNPJ_INTERESSADO, URL_DIST_HOMOLOGACAO, ret_dist
+from tests.test_certificado_trilha_duravel import _registro
 from tests.test_contrato_v2_nfse import (
     CANCELAR,
     _ambiguo,
@@ -37,7 +50,11 @@ from tests.test_contrato_v2_nfse import (
     sefin,
     tenant,
 )
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_integracoes import pronto
+from tests.test_mdfe_dfe import _consultar as consultar_mdfe
+from tests.test_mdfe_dfe import _Duble as DubleMdfe
+from tests.test_mdfe_dfe import ret_dist as ret_mdfe
 from tests.test_recebidos_rotas import _sincronizar, an, endpoints_an
 
 __all__ = ["an", "endpoints_an", "pronto", "sefin", "tenant"]
@@ -80,6 +97,9 @@ async def test_onb_074_corpo_acima_de_1_mib_e_413_e_o_de_1_mib_passa(cliente, em
     ("rota", "teto"),
     [
         ("/v1/me/certificados", 2 * UM_MIB),
+        ("/v1/transportes/mdfe", 2 * UM_MIB),
+        ("/v1/transportes/mdfe/emitir", 2 * UM_MIB),
+        ("/v2/mdfe/documentos", 2 * UM_MIB),
         ("/v1/lotes", 6 * UM_MIB),
         ("/v1/representacoes", 6 * UM_MIB),
         ("/v1/integra-contador/procuradores/termo", 3 * UM_MIB),
@@ -312,16 +332,20 @@ async def test_onb_221_21a_consulta_por_nsu_em_uma_hora_e_429_sem_tocar_o_an(
     assert barrada.status_code == 429, barrada.text
     assert barrada.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
     assert barrada.json()["motivo_espera"] == "limite_consultas"
-    assert barrada.json()["proxima_consulta_em"] == (inicio + timedelta(hours=1)).isoformat()
-    assert barrada.headers["retry-after"] == str(30 * 60)
+    assert barrada.json()["proxima_consulta_em"] == (inicio + timedelta(minutes=62)).isoformat()
+    assert barrada.headers["retry-after"] == str(32 * 60)
     assert an.chamadas(URL_DIST_HOMOLOGACAO) == 20
 
     # A recusa não conta, e o `distNSU` contínuo não é consulta pontual.
     an.distribuicao.append(_sem_documento(0))
     assert (await _sincronizar(cliente, cab)).status_code == 200
 
-    # A janela desliza: uma hora depois da primeira há uma vaga, e só uma.
+    # Uma hora depois da primeira ainda não há vaga: a folga cobre o atraso entre gravar e o AN receber.
     an.relogio["agora"] = inicio + timedelta(hours=1)
+    assert (await _sincronizar(cliente, cab, nsu="21")).status_code == 429
+
+    # A janela desliza: passada a folga há uma vaga, e só uma.
+    an.relogio["agora"] = inicio + timedelta(minutes=62)
     an.distribuicao.append(_sem_documento(21))
     assert (await _sincronizar(cliente, cab, nsu="21")).status_code == 200
     assert (await _sincronizar(cliente, cab, nsu="22")).status_code == 429
@@ -397,6 +421,306 @@ async def test_onb_221_espera_do_656_nao_gasta_consulta(
     barrada = await _sincronizar(cliente, cab, nsu="2")
     assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
     contadas = await sessao_db.scalar(
-        text("SELECT jsonb_array_length(consultas_pontuais) FROM dfe_distribuicao_controle")
+        text("SELECT jsonb_array_length(consultas_pontuais) FROM dfe_uso_por_interessado")
     )
     assert contadas == 1
+
+
+# ------------------------------------------------------------------------------------------ ONB-221: entre rotas e tenants
+
+
+def _consumo_indevido() -> bytes:
+    return ret_dist("656", ult=0, maximo=0, motivo="Rejeicao: Consumo Indevido")
+
+
+async def _sem_intervalo_da_v1(sessao_db) -> None:
+    await sessao_db.execute(delete(DfeControle))
+    await sessao_db.commit()
+
+
+async def test_onb_221_656_recebido_no_v1_barra_o_v2_e_todo_tipo_no_v1(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.relogio["agora"] = datetime.now(UTC)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.distribuicao.append(_consumo_indevido())
+    recebido = await _consultar_v1(cliente, cab, nsu="1")
+    assert recebido.status_code == 200 and recebido.json()["consumo_indevido"] is True
+
+    for corpo in ({}, {"nsu": "2"}):
+        barrada = await _sincronizar(cliente, cab, **corpo)
+        assert barrada.status_code == 429, barrada.text
+        assert barrada.json()["motivo_espera"] == "consumo_indevido"
+    await _sem_intervalo_da_v1(sessao_db)
+    for corpo in ({"ult_nsu": "0"}, {"nsu": "2"}, {"chave": "5" * 44}):
+        barrada = await _consultar_v1(cliente, cab, **corpo)
+        assert barrada.status_code == 429, (corpo, barrada.text)
+        assert int(barrada.headers["retry-after"]) > 0
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+
+async def test_onb_221_656_recebido_no_v2_barra_o_dist_nsu_do_v1(
+    cliente, tenant_pronto, endpoints_an, an, app_teste
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.relogio["agora"] = datetime.now(UTC)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.distribuicao.append(_consumo_indevido())
+    assert (await _sincronizar(cliente, cab)).status_code == 200
+    barrada = await _consultar_v1(cliente, cab, ult_nsu="0")
+    assert barrada.status_code == 429, barrada.text
+    assert barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+
+async def _outro_tenant_do_mesmo_cnpj(cliente) -> dict[str, str]:
+    """Um segundo tenant com o mesmo A1 (a empresa e o seu contador, ou dois sistemas)."""
+    cabecalho_de_b = (await tenant_com_escopo(cliente))["cabecalho"]
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        headers=cabecalho_de_b,
+        files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "a1"},
+    )
+    assert enviado.status_code in (200, 201), enviado.text
+    return cabecalho_de_b
+
+
+@pytest.mark.parametrize("bloqueio", ["limite", "656"])
+async def test_onb_221_dois_tenants_do_mesmo_cnpj_dividem_a_cota_e_o_bloqueio(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db, bloqueio
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    if bloqueio == "656":
+        an.distribuicao.append(_consumo_indevido())
+        assert (await _sincronizar(cliente, cab_a)).status_code == 200
+    else:
+        for numero in range(1, 21):
+            an.distribuicao.append(_sem_documento(numero))
+            assert (await _sincronizar(cliente, cab_a, nsu=str(numero))).status_code == 200
+    chamadas = an.chamadas(URL_DIST_HOMOLOGACAO)
+
+    barrada = await _sincronizar(cliente, cab_b, nsu="99")
+    assert barrada.status_code == 429, barrada.text
+    assert int(barrada.headers["retry-after"]) > 0
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == chamadas
+    tenant_a = await sessao_db.scalar(
+        select(Tenant).where(Tenant.slug == tenant_pronto["tenant"]["slug"])
+    )
+    for segredo in (str(tenant_a.id), tenant_a.slug, tenant_a.nome):
+        assert segredo not in barrada.text
+
+
+# ------------------------------------------------------------------------------------------ ONB-074: middleware
+
+
+async def _rota_de_ensaio(scope, receive, send) -> None:
+    corpo = b""
+    while True:
+        mensagem = await receive()
+        corpo += mensagem.get("body", b"")
+        if not mensagem.get("more_body", False):
+            break
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": str(len(corpo)).encode()})
+
+
+async def _cru(cabecalhos: list[tuple[bytes, bytes]], pedacos: list[bytes]) -> tuple[int, int]:
+    """Fala ASGI direto com o middleware, sem servidor que confira o cabeçalho; devolve (status, pedaços lidos)."""
+    fila = [
+        {"type": "http.request", "body": pedaco, "more_body": indice < len(pedacos) - 1}
+        for indice, pedaco in enumerate(pedacos)
+    ]
+    enviados: list[dict] = []
+
+    async def receive():
+        return fila.pop(0)
+
+    async def send(mensagem):
+        enviados.append(mensagem)
+
+    scope = {"type": "http", "path": "/v2/nfe/documentos", "headers": cabecalhos}
+    await LimiteDoCorpo(_rota_de_ensaio)(scope, receive, send)
+    return enviados[0]["status"], len(pedacos) - len(fila)
+
+
+@pytest.mark.parametrize(
+    "cabecalhos",
+    [
+        [(b"content-length", b"5")],
+        [(b"content-length", b"5"), (b"transfer-encoding", b"chunked")],
+        [],
+    ],
+    ids=["menor-que-o-corpo", "com-chunked", "sem-cabecalho"],
+)
+async def test_onb_074_conta_os_bytes_recebidos_e_para_ao_passar_do_teto(cabecalhos) -> None:
+    status, lidos = await _cru(cabecalhos, [b"x" * (512 * 1024)] * 6)
+    assert (status, lidos) == (413, 3)
+
+
+@pytest.mark.parametrize(
+    "valores",
+    [[b"abc"], [b"-1"], [b"+5"], [b""], [b"5 "], [b"9" * 5000], [b"5", b"5"], [b"5", b"6"]],
+    ids=["texto", "negativo", "sinal", "vazio", "espaco", "enorme", "repetido", "divergente"],
+)
+async def test_onb_074_content_length_malformado_ou_repetido_e_400_sem_ler(valores) -> None:
+    status, lidos = await _cru([(b"content-length", v) for v in valores], [b"x" * 5])
+    assert (status, lidos) == (400, 0)
+
+
+async def test_onb_074_content_length_acima_do_teto_recusa_sem_ler() -> None:
+    assert await _cru([(b"content-length", b"1048577")], [b"x"]) == (413, 0)
+
+
+async def test_onb_074_recusa_no_app_de_verdade_com_content_length_mentiroso(cliente) -> None:
+    resposta = await cliente.post(
+        "/v2/nfe/documentos",
+        content=b"x" * (3 * UM_MIB),
+        headers={"Content-Type": "application/json", "Content-Length": "5"},
+    )
+    assert resposta.status_code == 413 and resposta.json()["codigo"] == "CORPO_GRANDE_DEMAIS"
+
+
+async def test_onb_074_mdfe_com_20_mil_chaves_em_tags_passa_do_middleware(
+    cliente, tenant_pronto
+) -> None:
+    corpo = copy.deepcopy(exemplos.MDFE)
+    corpo["referencia"] = referencia()
+    corpo["documento"]["infDoc"]["infMunDescarga"][0]["infNFe"] = [
+        {"chNFe": f"{52261111222333000181550010000000000000000000 + n}"} for n in range(20_000)
+    ]
+    bruto = json.dumps(corpo, separators=(",", ":")).encode()
+    assert UM_MIB < len(bruto) < 2 * UM_MIB
+    resposta = await cliente.post(
+        "/v2/mdfe/documentos",
+        content=bruto,
+        headers={
+            **cab_transporte(tenant_pronto, corpo),
+            "Content-Type": "application/json",
+        },
+    )
+    assert resposta.status_code != 413, resposta.text
+
+
+def test_onb_074_toda_operacao_com_corpo_declara_o_413(app_teste) -> None:
+    esquema = app_teste.openapi()
+    com_corpo = [
+        operacao
+        for caminho in esquema["paths"].values()
+        for operacao in caminho.values()
+        if "requestBody" in operacao
+    ]
+    assert com_corpo and all("413" in operacao["responses"] for operacao in com_corpo)
+
+
+# ------------------------------------------------------------------------------------------ trilha: transitórios
+
+
+@pytest.mark.parametrize("sqlstate", ["0A000", "25P04"])
+async def test_estado_transitorio_do_banco_continua_indisponibilidade(
+    banco_limpo, sqlstate
+) -> None:
+    with pytest.raises(ErroDeCliente) as erro:
+        async with transacao_da_trilha() as sessao:
+            await sessao.execute(
+                text(f"DO $$ BEGIN RAISE EXCEPTION USING ERRCODE='{sqlstate}'; END $$")
+            )
+    assert erro.value.codigo is CodigoErro.TRILHA_INDISPONIVEL
+
+
+async def test_erro_nosso_ao_registrar_a_falha_do_certificado_nao_encobre_o_erro_original(
+    sessao_db, monkeypatch, caplog
+) -> None:
+    @asynccontextmanager
+    async def quebrada():
+        raise IntegrityError("insert", None, Exception("23503"))
+        yield
+
+    registro = await _registro(sessao_db, pfx_selado=b"envelope-invalido")
+    monkeypatch.setattr(certificados, "transacao_da_trilha", quebrada)
+    with pytest.raises(ErroDeCriptografia):
+        await certificados.abrir_para_uso(sessao_db, registro, operacao="assinatura")
+    (log,) = [r for r in caplog.records if r.message == "certificado_uso_nao_registrado"]
+    assert log.falha_da_trilha == "IntegrityError"
+
+
+@pytest.mark.parametrize(
+    ("registro", "saida"),
+    [
+        ({"url_homologacao": "https://prefeitura.example/ws"}, "use POST /v1/emissoes"),
+        ({}, "o /v1 também não o atende ainda"),
+    ],
+    ids=["o-v1-atende", "o-v1-nao-atende"],
+)
+async def test_onb_080_so_manda_ao_v1_o_municipio_que_o_v1_atende(
+    cliente, pronto, sefin, sessao_db, registro, saida
+) -> None:
+    await sessao_db.execute(
+        text(
+            "UPDATE tenant_fiscal_configs SET aderente_emissor_nacional = false, simples_nacional = false, "
+            "aderente_confirmado_em = now()"
+        )
+    )
+    sessao_db.add(
+        MunicipioNFSe(
+            codigo_ibge=await sessao_db.scalar(
+                text("SELECT municipio_ibge FROM tenant_fiscal_configs LIMIT 1")
+            ),
+            nome="Municipio de Teste",
+            uf="GO",
+            provedor="abrasf_2_04",
+            fonte_url="https://prefeitura.example/manual",
+            **registro,
+        )
+    )
+    await sessao_db.commit()
+    resposta = await emitir(cliente, pronto, pedido())
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE", resposta.text
+    assert saida in resposta.json()["detail"]
+
+
+async def test_onb_221_678_do_mdfe_barra_o_mesmo_cnpj_em_outro_tenant(sessao_db, tenant_id) -> None:
+    outro = Tenant(slug="mdfe-mesmo-cnpj", nome="Outro", api_key_hash="h", api_key_prefix="p")
+    sessao_db.add(outro)
+    await sessao_db.commit()
+    outro_id = outro.id
+    an_do_mdfe = DubleMdfe(ret_mdfe("678", ult=0, maximo=0, motivo="Rejeicao: Consumo indevido"))
+
+    await consultar_mdfe(sessao_db, tenant_id, an_do_mdfe)
+    await sessao_db.commit()
+    with pytest.raises(servico_mdfe.EmEspera) as espera:
+        await consultar_mdfe(sessao_db, outro_id, an_do_mdfe, nsu="1")
+
+    assert espera.value.motivo == "consumo_indevido"
+    assert len(an_do_mdfe.pedidos) == 1
+
+
+async def test_onb_221_o_bloqueio_do_656_so_aumenta_e_o_novo_vale_depois_do_vencido(
+    sessao_db,
+) -> None:
+    agora = datetime.now(UTC)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+    await uso_do_an.bloquear(sessao_db, quem, ate=agora - timedelta(hours=1))
+    await uso_do_an.conferir_bloqueio(sessao_db, quem, agora=agora)
+    await uso_do_an.bloquear(sessao_db, quem, ate=agora + timedelta(hours=1))
+    await uso_do_an.bloquear(sessao_db, quem, ate=agora + timedelta(minutes=1))
+    with pytest.raises(uso_do_an.EmEspera) as espera:
+        await uso_do_an.conferir_bloqueio(sessao_db, quem, agora=agora)
+    assert espera.value.ate == agora + timedelta(hours=1)
+
+
+async def test_onb_221_consultas_simultaneas_nao_passam_do_limite(banco_limpo) -> None:
+    agora = datetime.now(UTC)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+
+    async def pedir() -> bool:
+        async with obter_sessionmaker()() as sessao:
+            try:
+                await uso_do_an.reservar_consulta_pontual(sessao, quem, limite=3, agora=agora)
+            except uso_do_an.EmEspera:
+                return False
+            return True
+
+    assert sorted(await asyncio.gather(*(pedir() for _ in range(8)))) == [False] * 5 + [True] * 3

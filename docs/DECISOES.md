@@ -2060,17 +2060,36 @@ adulteração, mesmo com a ordem errada.
 
 ## 2026-12-23 — Regras de plataforma do contrato v2 (ONB-001, 074, 080 e 221)
 
-- **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Rotas de arquivo têm teto próprio: A1 (2 MiB), CSV e XML
-  (6 MiB), termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de
-  entrega do CT-e, também pelo evento do `/v2` (15 MiB). Um pedido JSON legítimo maior que 1 MiB (muitos itens, DI ou
-  chaves de MDF-e) passa a ser 413: nada é numerado nem transmitido.
+- **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Os bytes recebidos são sempre contados; `Content-Length`
+  repetido ou que não é inteiro sem sinal é 400. Emissão do MDF-e (`/v1` e `/v2`): 2 MiB, porque o MOC MDF-e 3.00b
+  (Visão Geral, p. 33, `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`) aceita mensagem
+  de até 2048 KB, e 20.000 chaves no corpo em tags têm 1.143.884 bytes. Rotas de arquivo: A1 (2 MiB), CSV e XML (6 MiB),
+  termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de entrega do
+  CT-e, também pelo evento do `/v2` (15 MiB).
+- **NF-e no teto de 1 MiB.** O MOC 7.0 (Visão Geral, regra B01, p. 101, `sources/oficiais/MOC7_Visao_Geral.pdf`) limita o
+  XML de dados a 500 KB; quando o JSON chega a 1 MiB, o XML já tem de 1,4 a 1,65 MB. Logo o limite não barra NF-e que a
+  fonte aceite. **Ressalva:** esse PDF está marcado "Projeto"; se algum autorizador aceitar mais, as linhas 413 abaixo
+  passam a ser barreira real. Medidas da revisão independente de 2026-12-23 (JSON compacto):
+
+  | NF-e, 990 itens | JSON (bytes) | XML | 1 MiB |
+  |---|---|---|---|
+  | mínimo | 384.896 | 697.442 | passa |
+  | com IBS/CBS | 660.116 | ~1,04 MB | passa |
+  | mais CEST, cBenef, IPI, vTotTrib | 875.936 | ~1,30 MB | passa |
+  | mais ICMS-ST e FCP | 1.083.836 | ~1,54 MB | 413 (cabem 958) |
+  | mais `infAdProd` de 232 | 1.328.366 | ~1,79 MB | 413 (cabem 781) |
+  | `infAdProd` de 500 e `xProd` de 120 | 1.652.096 | não medido | 413 (cabem 628) |
 - **API no loopback.** O compose publica em `127.0.0.1`; `API_HOST_BIND` abre para a rede privada.
 - **Limite de consultas pontuais (ONB-221).** NT 2014.002 v1.40 §3.11.4.2
   (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.002-v.1.40.pdf`): 20 consultas por NSU ou chave por
-  hora, senão 656 e uma hora de bloqueio. Leitura mais segura: um contador só para `consNSU` e `consChNFe`, janela
-  deslizante (janela fixa deixaria passar 40 em poucos minutos na virada) e a consulta que falha no transporte conta. O
-  contador é por tenant, interessado e ambiente, como o controle de NSU. Só a NF-e: as NT do CT-e e do MDF-e não trazem
-  o número. A recusa é 429 `DISTRIBUICAO_EM_ESPERA` com `motivo_espera` `limite_consultas`.
+  hora, senão 656, e "o CNPJ é bloqueado por 1 hora". Um contador só para `consNSU` e `consChNFe`, por CNPJ interessado e
+  ambiente **entre tenants** (`dfe_uso_por_interessado`): o limite da SEFAZ é do CNPJ, e dois tenants com o mesmo
+  CNPJ dividem a cota, como dividem no Ambiente Nacional. A recusa não diz quem consultou. Janela deslizante de 1 h mais
+  2 minutos de folga (o instante é gravado antes da rede, e o AN conta quando recebe). A consulta que falha no transporte
+  conta. Só a NF-e tem o número; as NT do CT-e e do MDF-e não o trazem.
+- **Espera do 656.** Uma só, por documento, interessado e ambiente, entre tenants, respeitada por `/v1` e `/v2` e por todo
+  tipo de consulta: a observação do §3.11.4.2 diz que, nos três tipos, retomar antes de uma hora zera o prazo. A espera
+  de "sem documentos" (137) continua por tenant.
 - **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
   essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
 - **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422

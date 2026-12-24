@@ -8,7 +8,7 @@
 | Métrica | Valor |
 |---|---|
 | Rotas | 414 |
-| Tabelas ORM | 66 |
+| Tabelas ORM | 67 |
 | Migrations | 65 (head `0083`) |
 | Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
