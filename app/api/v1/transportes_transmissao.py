@@ -52,7 +52,7 @@ from app.api.deps import tenant_atual
 from app.api.v1 import transportes_idempotencia as idempotencia
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import (
-    com_responsavel_tecnico,
+    com_dados_do_tenant,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -421,8 +421,8 @@ async def _fluxo(
     # número. Mesma guarda das rotas de geração (57, 58 e 67).
     exigir_certificado_do_emitente(certificado, cnpj_emitente)
 
-    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o `infRespTec`.
-    para_dominio = await com_responsavel_tecnico(para_dominio, sessao=db, tenant=tenant)
+    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o registro e o `infRespTec`.
+    para_dominio = await com_dados_do_tenant(para_dominio, sessao=db, tenant=tenant)
     try:
         assinado = assinar(para_dominio, certificado)
     except perfil.erros_de_leiaute as exc:

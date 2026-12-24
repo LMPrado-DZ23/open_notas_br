@@ -1831,6 +1831,22 @@ XML do evento com o protocolo (procEventoMDFe)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/mdfe/nao-encerrados`
+
+MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | AC\|AL\|AM\|AP\|BA\|CE\|DF\|ES\|GO\|MA\|MG\|MS\|MT\|PA\|PB\|PE\|PI\|PR\|RJ\|RN\|RO\|RR\|RS\|SC\|SE\|SP\|TO | UF do emitente |
+| `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
+| `cnpj` | query | não | string | outro estabelecimento da mesma base; omitido, o do certificado ativo |
+
+- `200`: Successful Response
+- `403`: Produção não habilitada para o tenant
+- `409`: Produção ainda não disponível no v2 (ONB-106)
+- `422`: Sem certificado A1, ou CNPJ de outra base
+- `504`: Autorizador sem resposta
+
 ### `POST /v2/nfse-nacional/documentos`
 
 Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
@@ -2672,6 +2688,22 @@ Corpo: `application/json`: CscIn
 ### `GET /v2/nfce/credenciais/csc`
 
 CSC configurados da NFC-e: só metadados (existe, idToken, datas)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v2/transportador/credenciais`
+
+Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta
+
+Corpo: `application/json`: TransportadorIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/transportador/credenciais`
+
+RNTRC, TAF e registro estadual configurados por CNPJ: só metadados
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -5324,7 +5356,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
 ### `POST /v1/transportes/cte-os/{chave}/gtv`
 
-Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

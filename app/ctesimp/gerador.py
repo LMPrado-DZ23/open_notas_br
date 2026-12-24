@@ -44,10 +44,12 @@ from app.cte import EMISSAO_OFFLINE, NS, PapelTomador, conferir_dhcont_xjust, mo
 from app.cte import ibscbs as reforma
 from app.cte.comum import (
     LIMITE_VALOR_PRESTACAO,
+    MESES_DA_CHAVE,
     SERIES_RESERVADAS,
     Componente,
     Icms,
     IcmsUFFim,
+    chave_antiga,
     conferir_autorizados,
     conferir_cfop,
     conferir_chave,
@@ -97,8 +99,6 @@ UFS_SEM_TOMADOR_ISENTO = frozenset(
 #: G092 (251): UFs da SUFRAMA e, no Amapá, só Macapá e Santana.
 UFS_SUFRAMA = frozenset({"AC", "AM", "RO", "RR"})
 MUNICIPIOS_SUFRAMA_AP = frozenset({"1600303", "1600600"})
-#: G021, G028 e G037 (943, 945 e 950): chave "anterior a 6 meses da Data de Autorização do CTe".
-MESES_DA_CHAVE = 6
 #: SVC só aceita o CT-e Simplificado (G009, 940).
 EMISSAO_SVC = ("7", "8")
 
@@ -204,15 +204,9 @@ def _item(numero: int) -> str:
     return f"[nItem: {numero}]"
 
 
-def _meses(chave: str) -> int:
-    """Ano e mês (`AAMM`, posições 3 a 6) da chave em meses corridos."""
-    return (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
-
-
 def _conferir_antiga(chave: str, emissao: datetime, *, regra: str, item: int) -> None:
-    """943/945/950: chave mais de 6 meses antes da autorização. A emissão vem antes da autorização, então o que é
-    antigo para ela é antigo para o autorizador: a conferência local não recusa nada que ele aceitaria."""
-    if _meses(chave) < emissao.year * 12 + emissao.month - MESES_DA_CHAVE:
+    """G021, G028 e G037 (943, 945 e 950)."""
+    if chave_antiga(chave, emissao, meses=MESES_DA_CHAVE):
         raise ValueError(
             f"rejeição {regra}: chave de acesso muito antiga (mais de 6 meses antes da emissão) "
             f"[chave: {chave}] {_item(item)}"

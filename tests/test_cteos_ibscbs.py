@@ -195,6 +195,7 @@ UF_2027 = {
                 data_emissao="2027-01-01T03:00:00+00:00",
                 modal=None,
                 tipo_servico="7",
+                gtves=os_.gtves(),
             ),
             "316",
             id="aliquota-do-ano",
@@ -238,7 +239,9 @@ def test_vtotdfe_de_2027_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
 
 def test_a_data_e_a_do_dhemi_em_brasilia() -> None:
     """01h UTC de 01/01/2027 ainda é 31/12/2026 em Brasília: valem as alíquotas de 2026."""
-    corpo = pedido(data_emissao="2027-01-01T01:00:00+00:00", modal=None, tipo_servico="7")
+    corpo = pedido(
+        data_emissao="2027-01-01T01:00:00+00:00", modal=None, tipo_servico="7", gtves=os_.gtves()
+    )
     validar_regras(_dados(corpo))
 
 

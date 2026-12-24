@@ -108,6 +108,7 @@ from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemov
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
+from app.transportes import registro as registro_do_transportador
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -620,14 +621,18 @@ async def capacidades(
         ),
     ] = None,
     tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     """`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,
     qualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no
     ambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."""
     quando = data or hoje_em_brasilia()
+    com_rntrc = await registro_do_transportador.cnpjs_com_rntrc(db, tenant.id)
     return {
         "contrato": 2,
         "data": quando.isoformat(),
+        # ONB-T29: só sim, por CNPJ do estabelecimento; o número nunca sai do cofre.
+        "transportador": {"rntrcConfigurado": dict.fromkeys(com_rntrc, True)},
         "modelos": [
             {
                 "modelo": str(cfg.slug),

@@ -1995,8 +1995,8 @@ pedido v1 nasce `None`: um padrão não nulo entraria no hash.
 | `xMun*` no CT-e | o cliente não envia | obrigatório | nome da tabela do IBGE (`data/ibge_municipios.json`) pelo código |
 | `cPais` | o cliente envia a sigla do país | 1 a 4 algarismos | 422 |
 | endereço do tomador do CT-e OS no exterior | o cliente envia `cPais` | `TEndereco` tem `cPais` e `xPais` | 409: o motor não monta |
-| `rodo` e `rodoOS` vazios | o cliente conta com o RNTRC e o TAF do cofre (ONB-073) | obrigatórios | 422 até o cofre guardá-los |
-| `indCarregaPosterior` | o cliente envia no carregamento posterior | F27 dispensa os documentos | 409: o motor exige documento por município (F26) |
+| `rodo` e `rodoOS` vazios | o cliente conta com o RNTRC e o TAF do cofre (ONB-073) | obrigatórios | vale o do cofre (decisão de 2026-12-23) |
+| `indCarregaPosterior` | o cliente envia no carregamento posterior | F27 dispensa os documentos | montado (decisão de 2026-12-23) |
 | `qCTe`, `qNFe`, `IBSCBSTot` | vêm prontos | contagem e soma | o motor soma, confere e escreve; divergência é `TOTAL_DIVERGENTE` |
 
 **Totais do Simplificado.** `vTPrest` e `vTRec` têm de ser a soma das entregas (ONB-013, item 2). A NT CT-e 2024.002 não traz
@@ -2009,7 +2009,7 @@ comum e continuam a aceitar o texto inteiro: mudar lá quebraria a repetição d
 **`verProc`.** O leiaute o define como a versão do aplicativo emissor. O do pedido vai ao XML; sem ele, vai `open-notas-br`.
 
 **`ICMSUFFim` no CT-e OS.** MOC CT-e 4.00, Anexo I, CT-e OS, item 124: prestação interestadual a consumidor final não
-contribuinte. Mesma classe, mesma ordem e mesma recusa do CT-e 57 (item 236). O DACTE OS ainda não o imprime.
+contribuinte. Mesma classe, mesma ordem e mesma recusa do CT-e 57 (item 236).
 
 **Unidade da carga do MDF-e.** `cUnid` obrigatório no corpo novo (01 KG, 02 TON). Na v1 e no corpo antigo o campo
 `unidade_carga` é opcional, e sem ele continua 01: era o que o motor declarava, e quem já integra envia quilo.
@@ -2264,3 +2264,136 @@ bloqueada pela **D31**.
 - O pedido guarda o `detEvento` que enviou e só recebe a prova de evento com esse conteúdo.
 - A `idempotencia` não aceita barra: ela vai no caminho da reconsulta.
 - A rota pede o escopo `emissao`, como na v1. Aceitar também o escopo `recebidos` depende de `app/api/deps.py`.
+
+## 2026-12-23 — Registro do transportador no cofre e o conteúdo que faltava no CT-e OS e no MDF-e (ONB-073, 150, 170, 172, 173)
+
+**RNTRC, TAF e registro estadual no cofre.** `PUT /v2/transportador/credenciais`, um número por CNPJ e tipo, selado como o CSC
+e nunca devolvido. O RNTRC é público na ANTT; o requisito o trata como credencial, e o cliente conta só com o "sim" de
+`/v2/capacidades`.
+
+- **O TAF e o registro estadual entram também.** A ONB-073 só nomeia o RNTRC, mas o CT-e OS não tem RNTRC no leiaute, e o
+  cliente envia `rodoOS` vazio contando com o cofre.
+- **O CNPJ é o inteiro, não a base.** O número é do estabelecimento emitente. Usar o da matriz numa filial seria palpite.
+- **Qual vai ao CT-e OS.** Registro estadual na prestação interna e TAF na interestadual (Anexo I, 839 e 840). O registro é de
+  um estado: o do cofre só vale na UF do emitente, e fora dela o pedido precisa trazê-lo.
+- **MDF-e.** Só para `tpEmit` 1 e 3. Na operação interna o RNTRC é opcional (F108): entra quando há cadastro e não se cobra
+  quando não há. A interestadual sem ele era `REGRA_LEIAUTE` e passa a `RNTRC_AUSENTE`.
+- **Validade.** O requisito a pede na leitura, e não há fonte em `sources/` para calculá-la: é a data que o dono informa. O
+  serviço não recusa por ela; a situação do registro é conferida pelo autorizador (681 a 687).
+- **A repetição não muda.** O hash é o do corpo recebido, sem o número do cofre: trocar o cadastro não vira conflito.
+
+**CT-e OS complementar e de substituição.** `infCTeNorm` é escolha do XSD com `infCteComp`, então `descricao_servico` aceita
+nulo (o contrato da v1 o mantém obrigatório) e a falta dele é cobrada pela regra 458. Três regras passam a olhar o tipo, como no texto do MOC: 838 (viagem
+depois da emissão) só no normal, 650 (limite de valor) só no normal e na substituição, 754 e 798 não no complementar. A
+existência, a situação, o tomador e as UFs do documento referenciado ficam com o autorizador.
+
+**`refCTeCanc`.** A H038 (815) só o recusa no transporte de pessoas; o XSD diz "Somente para Transporte de Valores". Vale o mais
+restrito: excesso de bagagem também é 422.
+
+**GTV-e.** `infGTVe` é obrigatório no transporte de valores, no normal e na substituição (927), referencia a chave do modelo 64 e
+confere os valores (881, 882, 886, 887, 898, 899 e 936). A GTV-e em si continua
+sem motor.
+
+**DACTE OS.** O Anexo II, item 4, não prevê a partilha do ICMS. O quadro é o do DACTE, só quando o XML tem o grupo. Todos os
+`seg` são impressos; antes saía só o primeiro.
+
+**Carregamento posterior do MDF-e.** MOC 3.00b, F21, F22, F24 e F27 conferidas aqui. A 712 (outro MDF-e sem inclusão há mais de
+168 h) é do autorizador. O município de descarga sem documento passou a ser conferido no pedido inteiro, e a recusa diz a
+posição dele.
+
+**Prestação parcial de CT-e Simplificado.** NT MDF-e 2024.002: 525, 526 e 527 aqui. A chave não diz o `tpCTe`, então a 524 (só
+para CT-e Simplificado) é do autorizador. "Duplicada na prestação parcial" foi lido dentro do mesmo CT-e: a mesma nota em dois
+CT-e não é recusada por esta regra.
+
+**UF do MDF-e no corpo antigo.** `emitente.uf`, `uf_inicio` e `uf_fim` aceitavam qualquer par de letras, e a do emitente quebrava
+ao compor a chave (500). Agora é 422 com o campo.
+
+**MDF-e não encerrados.** O requisito não nomeia a rota: `GET /v2/mdfe/nao-encerrados`, sobre o mesmo serviço da v1. O simulador
+não guarda manifestos e responde 112; a lista de verdade só existe no autorizador.
+
+**Vários A1 por tenant (ONB-072) não entrou.** A escolha pelo CNPJ-base exige que quem pede o certificado diga o emitente, e um
+desses pontos é a emissão da NF-e no v2, que outro lote altera agora.
+
+## 2026-12-24 — CT-e OS e MDF-e pelas notas técnicas posteriores ao MOC (ONB-150, 151, 170, 173)
+
+**Causa.** As regras do lote saíram do MOC CT-e 4.00 e do MOC MDF-e 3.00b sem conferir as notas que os alteraram depois. A
+varredura cobriu as NT de CT-e e de MDF-e em `sources/oficiais/`, fora as 2015.002 dos dois (distribuição de DF-e). As de BP-e
+importam só pela chave da H029 e não mudam a formação dela:
+
+| Nota | O que muda nas regras deste lote | Onde ficou |
+|---|---|---|
+| CT-e 2023.001 v1.03 | §5: H045a (927) exige `infGTVe`; evento 110170 revogado; 758 revogada. §6: H025 (841) só no normal e na substituição. §2 e §4: inutilização e versão 3.00 (990 e 991) | 927 e a recusa do evento; a 841 já era assim |
+| CT-e 2023.002 v1.01 | insucesso na entrega: só modelo 57 | nada |
+| CT-e 2024.001 v1.04 | p. 6, CT-e 57: G040a (930), G065a (931) e G071a (932), 6 meses; G161a (933), 12 meses. CT-e OS: H029a (934), H038a (935), H046a (936), 6 meses; H102a (933), 12 meses. p. 4 e 5: FS-DA vedado (928 e 929); `dhCont` e `xJust` só na contingência (937). Também: `vICMSDeson` e `cBenef`; campos vedados na carta de correção | as sete de idade; FS-DA nunca foi aceito; a 937 é da montagem (`conferir_dhcont_xjust`). O resto não muda as regras do lote |
+| CT-e 2024.001 v1.10 (IBS/CBS) | substituída no CT-e pela 2025.001 (§1 dela) | nada |
+| CT-e 2024.002 v1.05 | CT-e Simplificado: sem regra de CT-e OS. G0021 (943), G028 (945) e G037 (950), 6 meses | já estavam |
+| CT-e 2025.001 v1.14b | §11: 739 dispensada para tomador no exterior (autorizador). §12, p. 20: reescreve G161a e H102a (933). §13: GTV-e só com `tpEmis` 1 ou 2. §14: H020a (380). §15: UFs da H093 (617) | a 933, abaixo; a 380 e a 617 já estavam; o motor não emite GTV-e |
+| CT-e 2026.001 v1.01 | `pgtoVinc` | fora do lote (ONB-144) |
+| CT-e 2026.002 v1.01 | IBS/CBS, ALC e antecipação: grupos que o motor não monta | nada |
+| CT-e 2026.004 v1.02 | §6: off-line no lugar de FS-DA e EPEC. §2: `gMultaJuros`, não montado | já estava |
+| CT-e 2026.005 v1.01 | §10, p. 12: 909, complementar do Simples só de um mês | 909 no CT-e 57 e no CT-e OS |
+| MDF-e 2024.001 v1.02 | F30a (518) e F37a (519), 6 meses; F89c (523), reboque com cavalo mecânico; F45a não se aplica (sem `infMDFeTransp`) | 518 e 519; a 523 já era conferida (`app/mdfe/rodoviario.py`); 521 e 522 dependem da base da SENATRAN |
+| MDF-e 2024.002 v1.01 | F36a a F36g | 525 a 527 já estavam |
+| MDF-e 2025.001 v1.03 | F55a e F55b; F113a e F113b dependem do cadastro da ANTT | já estava |
+| MDF-e 2026.001 v1.00 | CIOT (684) | já estava |
+
+**Evento 110170 (GTV).** Revogado em produção desde 26/06/2023. O XSD `evGTV_v4.00.xsd` ainda vem nos pacotes oficiais, até no da
+NT 2026.005, e isso não o restabelece. As duas rotas respondem 422 `EVENTO_REVOGADO`, com a nota e o que o substitui. A
+montagem saiu do código. A repetição de um pedido registrado antes continua devolvendo o gravado: no `/v2`, pela idempotência; na
+v1, que não a tem, quando as guias são as do último 110170 registrado do documento. Tentativa sem desfecho, na v1, também é
+`EVENTO_REVOGADO` e continua legível em `GET /v1/transportes/cte-os/{chave}`. A ONB-151 pede
+o evento: esse trecho do requisito está incorreto, como o EPEC na ONB-142.
+
+**909 no CT-e OS: interpretação, conferir em homologação.** O §10 diz "CTe" sem citar o modelo, a nota altera os leiautes dos
+dois e o §8 dela separa "CTe e CTeOS" de "CTe Simplificado". Vale também para o 67: recusar aqui custa separar o complementar por
+mês; deixar passar custa a rejeição. Se a homologação aceitar meses diferentes no 67, a regra sai dele. É pendência externa na
+matriz.
+
+**CT-e Simplificado e as regras 930 a 933 e 909.** Pela letra não se aplicam: as três primeiras pedem `tpCTe` 0 ou 3, e a 933 e a
+909, `tpCTe` 1. O Simplificado é 5 ou 6, sem complementar nem multimodal, e tem as suas, 943, 945 e 950.
+
+**Prazo de 24 meses da 933.** A exceção é de modal ferroviário ou aquaviário na NT 2024.001 e de ferroviário ou multimodal na
+2025.001. O motor aceita 24 meses nos três: onde as notas divergem, quem recusa é o autorizador. O CT-e OS fica nos 12 porque o
+motor só o emite no modal rodoviário, e não por falta do modal no XSD.
+
+**Mesmo CT-e em dois municípios do MDF-e (668).** A F28 (MOC MDF-e 3.00b, Anexo I, p. 8) veda, no transporte interestadual,
+"alguma chave de acesso duplicada no MDFe"; só na operação interna a conta é por município. A NT MDF-e 2024.002, que criou a entrega
+parcial do Simplificado, não mexe na F28 (p. 3 a 5; a F36c, 526, é da NF-e dentro da prestação parcial). A recusa fica, também para o
+Simplificado. Conferir em homologação: a nota pode ter deixado a regra antiga por esquecimento.
+
+**Rejeições das notas no catálogo.** `data/rejeicoes.json` só tinha os Anexos I. Código fora dele não é veredito, e a resposta
+deixava o documento em `situacao_incerta`, com a nova tentativa barrada (409) até reconsultar. O extrator agora lê também as
+notas; cada registro diz a nota e a página em `notas`, e o Anexo prevalece no código que já traz. `tests/test_rejeicoes_notas_tecnicas.py`
+varre as notas, esta lista e as recusas do motor:
+
+- Rejeições das notas, CT-e e CT-e OS: 380, 617, 739, 758, 841, 909, 927, 928, 929, 930, 931, 932, 933, 934, 935, 936, 937, 943, 945, 950, 990, 991.
+- Rejeições das notas, MDF-e: 301, 302, 303, 304, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 684.
+
+As regras gerais da recepção (certificado, schema, assinatura) e o consumo indevido vêm da Visão Geral dos MOC (CT-e 4.00, p. 31
+a 35 e 80; MDF-e 3.00b, p. 32 a 35 e 69), nos códigos que nem o Anexo nem as notas trazem. A varredura do teste lê também os Anexos I
+do CT-e (que traz o CT-e OS) e do MDF-e e a Visão Geral do BP-e, e compara a lista e a contagem.
+
+No transporte, 108, 109, 114 (só CT-e) e 678 (serviço paralisado, SVC desabilitada, consumo indevido) são espera: o documento fica
+`situacao_incerta`, e a orientação manda reconsultar antes da nova tentativa. 205 e 224
+(documento já denegado ou substituído) rejeitam, mas o número não volta. No transporte, 301 a 303 são rejeição: a exportação e a
+regularização da contingência os liam como a denegação da NF-e.
+
+Lacunas do catálogo:
+
+- **Sem fonte versionada:** 110, 301 e 302 do CT-e, a denegação, extinta em 26/06/2023 (NT CT-e 2023.001 v1.03, §1, p. 5). A tabela
+  deles é de MOC do CT-e anterior ao 4.00 (série 3.00), que não está em `sources/`. Resposta com um deles fica `situacao_incerta`.
+- **Com fonte, fora por escopo:** as regras de consulta e de evento da Visão Geral (CT-e, p. 46 a 75; MDF-e, p. 40 a 64). O evento não usa
+  este veredito, e entre elas há as que dizem que o documento já existe (638, 639, 631, 216 e 600), a classificar uma a uma.
+- **Código que a nota mudou depois do Anexo I:** 203 (NT CT-e 2024.001 v1.04, p. 4), 915 e 916 (NT 2024.002) guardam a mensagem do Anexo;
+  `notas` cita as que os trazem em tabela de regra.
+
+**Chave referenciada inválida.** As regras citam ano maior que o atual, mês fora de 1 a 12, CNPJ/CPF e número zerados, UF e forma
+de emissão inválidas. A conferência comum olha tudo isso (da forma de emissão, só o zero) e vale também para o CT-e, o Simplificado
+e as NF-e da inclusão de DF-e (K10, 709, MOC MDF-e 3.00b, Visão Geral, p. 58).
+
+**CT-e e NF-e do MDF-e.** Chave inválida (601 e 604), antiga (518 e 519) e repetida (668 e 669): na interestadual a repetição
+conta no MDF-e inteiro, e na interna, no município de descarga. Quem mandava chave fora disso recebia a rejeição do
+autorizador; agora é 422 antes de numerar.
+
+**`cUF` dos não encerrados na simulação.** Fica 43. O MOC MDF-e 3.00b (§4.4.2, ER07) o define como a "UF que atendeu à
+solicitação", e não a consultada; quem atende o MDF-e é a SVRS.

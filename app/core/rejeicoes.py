@@ -1,8 +1,9 @@
 """Catálogo de rejeições do autorizador: código, causa, ação e se repetir adianta (V7 §10.5).
 
 `app/core/catalogo_erros.py` cobre o que o **motor** devolve; este módulo cobre o que o **autorizador** devolve
-(`cStat` e `xMotivo`). Os códigos e as mensagens vêm de `data/rejeicoes.json`, extraído dos Anexos I oficiais por
-`scripts/extrair_rejeicoes.py` com o SHA-256 de cada PDF. Código que a fonte não traz não existe aqui.
+(`cStat` e `xMotivo`). Os códigos e as mensagens vêm de `data/rejeicoes.json`, extraído dos Anexos I oficiais e, no
+CT-e e no MDF-e, das notas técnicas e da Visão Geral do MOC por `scripts/extrair_rejeicoes.py`, com o SHA-256 de cada PDF. Código que a fonte
+não traz não existe aqui.
 
 O que é oficial e o que é do motor:
 
@@ -34,6 +35,12 @@ CSTAT_NAO_CATALOGADO: Final = "999"
 #: cancelada"): consultar a chave (ADR 0030).
 ESPERA_DCE: Final = frozenset({"108", "109"})
 INCERTA_DCE: Final = frozenset({"451", "452", "453"})
+#: Transporte: serviço paralisado (108 e 109), SVC desabilitada pela SEFAZ de origem (114, só no CT-e) e consumo indevido
+#: (678): NT CT-e 2024.002 v1.05, B03, B04 e C09; MOC CT-e 4.00, Visão Geral, §8; MOC MDF-e 3.00b, Visão Geral, B03, B04 e §8.
+ESPERA_TRANSPORTE: Final = {
+    "cte": frozenset({"108", "109", "114", "678"}),
+    "mdfe": frozenset({"108", "109", "678"}),
+}
 #: "Não consta na base de dados": resposta da consulta (NF-e 217), nunca veredito sobre o documento.
 CSTAT_NAO_CONSTA: Final = "217"
 
@@ -51,6 +58,16 @@ ESPERAR: Final = Classe(
     "`/v2`, repetir a mesma referência só devolve o resultado gravado, sem falar com o autorizador: envie o "
     "pedido outra vez com referência nova e `substitui_referencia` apontando a anterior. Nas consultas, repita "
     "a chamada.",
+    True,
+)
+#: No transporte a resposta deixa o documento em `situacao_incerta`, e a nova tentativa só sai depois do desfecho.
+ESPERAR_TRANSPORTE: Final = Classe(
+    "ESPERAR",
+    "O autorizador está paralisado ou limitou o consumo. Aguarde, sem laço, e reconsulte o documento antes de "
+    "reenviar: `POST /v2/{modelo}/documentos/{referencia}/reconsultar`. Se a consulta autorizar, acabou. Se o "
+    "estado passar a `erro_envio` ou `rejeitado`, envie o pedido com referência nova e `substitui_referencia` "
+    "apontando a anterior. Em `situacao_incerta`, espere e reconsulte de novo. Nas consultas e nos eventos, "
+    "repita a chamada.",
     True,
 )
 PROCESSANDO: Final = Classe(
@@ -101,6 +118,8 @@ def classe_de(fonte: str, codigo: str, tipo: str) -> Classe:
         return PROCESSANDO
     if fonte == "dce" and codigo in ESPERA_DCE:
         return ESPERAR
+    if codigo in ESPERA_TRANSPORTE.get(fonte, ()):
+        return ESPERAR_TRANSPORTE
     if codigo in CSTAT_INCERTA or (fonte == "dce" and codigo in INCERTA_DCE):
         return CONSULTAR
     if nfe and codigo in CSTAT_DENEGADA:
@@ -138,6 +157,8 @@ class Rejeicao:
     regra: str | None
     regras: tuple[tuple[str, str], ...]
     variantes: tuple[str, ...]
+    #: Nota técnica ou Visão Geral que traz o código, com a página do PDF.
+    notas: tuple[str, ...]
     classe: Classe
 
     @property
@@ -169,6 +190,7 @@ def _catalogo() -> dict[tuple[str, str], Rejeicao]:
             regra=item["regra"],
             regras=tuple((r["regra"], r["condicao"]) for r in item["regras"]),
             variantes=tuple(item["variantes"]),
+            notas=tuple(item.get("notas", ())),
             classe=classe_de(item["fonte"], item["codigo"], item["tipo"]),
         )
         for item in _dados()["rejeicoes"]

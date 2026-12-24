@@ -77,6 +77,7 @@
 | `GET` | `/v2/mdfe/documentos/{referencia}/pdf` | Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/mdfe/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/mdfe/documentos/{referencia}/xml` | XML autorizado com o protocolo (mdfeProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/nao-encerrados` | MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) | `uf` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query) |
 | `POST` | `/v2/nf3e/documentos` | Emite a NF3e: confere, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}` | Estado da NF3e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -140,6 +141,8 @@
 | `POST` | `/v2/recebidos/{chave}/manifestacao` | Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
 | `GET` | `/v2/recebidos/{chave}/pdf` | DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `formato` (query), `If-None-Match` (header) |
 | `GET` | `/v2/recebidos/{chave}/xml` | XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query), `If-None-Match` (header) |
+| `GET` | `/v2/transportador/credenciais` | RNTRC, TAF e registro estadual configurados por CNPJ: só metadados | — |
+| `PUT` | `/v2/transportador/credenciais` | Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta | — |
 | `POST` | `/v2/vendas` | Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/vendas/{referencia}` | A venda, a regra que decidiu e o estado do documento | `referencia` (path, obrigatório) |
 | `POST` | `/v2/vendas/{referencia}/pagamento-confirmado` | Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente) | `referencia` (path, obrigatório) |
@@ -790,12 +793,20 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `ibscbs` | app__cte__schemas__IbsCbsIn ou null | não |
 | `valor_total_dfe` | number ou string ou null | não |
 | `valor_liquido` | number ou string ou null | não |
-| `descricao_servico` | string | sim |
+| `descricao_servico` | string ou null | sim |
 | `quantidade` | number ou string ou null | não |
 | `modal` | ModalRodoviarioOSIn ou null | não |
 | `documentos_referenciados` | lista de DocumentoReferenciadoIn | não |
 | `observacoes` | string ou null | não |
 | `versao_processo` | string ou null | não |
+| `tipo_cte` | `0` \| `1` \| `3` ou null | não |
+| `chaves_complementadas` | lista de string ou null | não |
+| `chave_substituido` | string ou null | não |
+| `chave_cancelado` | string ou null | não |
+| `seguros` | lista de app__cteos__schemas__SeguroIn ou null | não |
+| `cobranca` | CobrancaIn ou null | não |
+| `gtves` | lista de GTVeIn ou null | não |
+| `autorizados_xml` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
 | `contingencia` | ContingenciaIn ou null | não |
@@ -918,8 +929,8 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `serie` | integer | sim |
 | `chave` | null | não |
 | `emitente` | app__mdfe__schemas__EmitenteIn | sim |
-| `uf_inicio` | string | sim |
-| `uf_fim` | string | sim |
+| `uf_inicio` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | sim |
+| `uf_fim` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | sim |
 | `municipios_carregamento` | lista de MunicipioCarregamentoIn | sim |
 | `valor_carga` | number ou string | sim |
 | `peso` | number ou string | sim |
@@ -930,9 +941,10 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `tipo_emitente` | `1` \| `2` \| `3` | sim |
 | `tipo_transportador` | `1` \| `2` \| `3` ou null | não |
 | `ufs_percurso` | lista de `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | não |
-| `seguros` | lista de SeguroIn | não |
+| `seguros` | lista de app__mdfe__schemas__SeguroIn | não |
 | `produto_predominante` | ProdutoPredominanteIn ou null | não |
 | `lacres` | lista de string ou null | não |
+| `carregamento_posterior` | `True` ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `tipo_emissao` | `1` \| `2` | não |
 | `referencia` | string | sim |
@@ -1075,6 +1087,15 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `justificativa` | string ou null | não |
 | `registrar_nova_sequencia` | boolean | não |
 
+### `TransportadorIn` — `PUT /v2/transportador/credenciais`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `cnpj` | string | sim |
+| `tipo` | `rntrc` \| `taf` \| `registro_estadual` | sim |
+| `numero` | string | sim |
+| `validade` | string ou null | não |
+
 ### `VendaIn` — `POST /v2/vendas`
 
 | Campo | Tipo | Obrigatório |
@@ -1185,6 +1206,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | não | confira o tipo de evento em GET /v2/capacidades |
 | `EVENTO_NAO_ENCONTRADO` | 404 | não | liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
+| `EVENTO_REVOGADO` | 422 | não | siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | não | o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento ainda for necessário, repita o pedido: ele sairá na sequência seguinte |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |

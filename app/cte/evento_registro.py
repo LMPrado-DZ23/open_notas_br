@@ -442,6 +442,38 @@ def ja_registrado(
     return None
 
 
+async def ultimo_registrado(
+    db: AsyncSession,
+    *,
+    perfil: PerfilEvento,
+    tenant_id: Any,
+    chave: str,
+    tipo: str,
+    ambiente: str | None,
+    repete: Callable[[str], bool],
+) -> EventoRegistrado | None:
+    """O último evento registrado do `tipo` neste documento, quando `repete` reconhece o XML dele.
+
+    É a repetição do evento que o motor não monta mais (110170): devolve o gravado, sem transmitir."""
+    evento = await db.scalar(
+        select(NfeEvento)
+        .join(FiscalDocument, FiscalDocument.id == NfeEvento.fiscal_document_id)
+        .where(
+            FiscalDocument.tenant_id == tenant_id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == perfil.tipo_documento,
+            FiscalDocument.ambiente == (ambiente or FiscalDocument.ambiente),
+            NfeEvento.tipo_evento == tipo,
+            NfeEvento.cstat.in_(CSTAT_REGISTRADO),
+        )
+        .order_by(NfeEvento.sequencia.desc())
+        .limit(1)
+    )
+    if evento is None or not repete(evento.xml_evento or ""):
+        return None
+    return resposta_do_evento(evento, chave=chave, aceito=True, duplicado=True)
+
+
 def _montar(pedido: Pedido, leitura: LeituraCTe, n_seq: int) -> bytes:
     chave, cnpj, protocolo, ambiente = (
         leitura.chave,

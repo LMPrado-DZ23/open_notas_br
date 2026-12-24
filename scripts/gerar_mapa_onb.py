@@ -99,11 +99,14 @@ ESTADOS: dict[str, tuple[str, str]] = {
         PARCIAL,
         "o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe",
     ),
-    "073": (PARCIAL, "o CSC nunca é usado; não há RNTRC no cofre"),
+    "073": (
+        ATENDIDO,
+        "CSC, credencial municipal, RNTRC, TAF e registro estadual; a validade do registro é a que o dono informa",
+    ),
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "faltam `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`",
+        "falta `MUNICIPIO_SEM_DRIVER`",
     ),
     "090": (
         PARCIAL,
@@ -127,33 +130,33 @@ ESTADOS: dict[str, tuple[str, str]] = {
     **{f"{n}": (FALTA, "") for n in range(130, 134)},
     "140": (
         ATENDIDO,
-        "corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00; o RNTRC vem no pedido (ONB-073)",
+        "corpo em tags com as unidades; idade das chaves (930 a 933) e 909; `tpCTe` 2 (anulação) não existe no XSD 4.00",
     ),
-    "141": (PARCIAL, "só no `/v1`"),
+    "141": (ATENDIDO, "CT-e, CT-e OS e CT-e Simplificado"),
     "142": (
-        PARCIAL,
-        "eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; falta provar na rota do `/v2` o multimodal "
-        "110160 e a SVC. O EPEC 110113 deixou de existir (NT CT-e 2026.004 v1.02 §6)",
+        ATENDIDO,
+        "eventos do emitente, SVC e, do tomador, o desacordo em `/v2/recebidos`; o EPEC foi eliminado pela NT CT-e 2026.004 v1.02 §6",
     ),
     "143": (ATENDIDO, "CT-e, CT-e Simplificado e CT-e OS"),
     "144": (FALTA, ""),
     "150": (
         PARCIAL,
-        "corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3",
+        "falta o `pgtoVinc` (ONB-144); a 909 no modelo 67 é interpretação, a conferir em homologação",
     ),
     "151": (
-        PARCIAL,
-        "desacordo do tomador em `/v2/recebidos`; falta provar na rota do `/v2` a GTV 110170",
+        ATENDIDO,
+        "eventos do emitente e, do tomador, o desacordo em `/v2/recebidos`; o 110170 (GTV) foi revogado pela NT CT-e 2023.001 "
+        "v1.03 §5 e é recusado",
     ),
     "160": (PARCIAL, "corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)"),
     "170": (
         ATENDIDO,
-        "corpo em tags, unidade da carga no pedido; `indCarregaPosterior` é 409, fora da lista do requisito",
+        "corpo em tags, unidade da carga no pedido e carregamento posterior",
     ),
-    "171": (PARCIAL, "falta o 110116"),
-    "172": (PARCIAL, "só no `/v1`"),
-    "173": (PARCIAL, "falta o MDF-e com CT-e Simplificado"),
-    "174": (PARCIAL, "só no `/v1`"),
+    "171": (ATENDIDO, "o prazo de 24 h do cancelamento é conferido pelo autorizador (220)"),
+    "172": (ATENDIDO, "a simulação responde sempre `nenhum`"),
+    "173": (ATENDIDO, "que o CT-e parcial é do tipo Simplificado (524) só o autorizador confere"),
+    "174": (ATENDIDO, ""),
     "180": (ATENDIDO, "DC-e"),
     "181": (EM_CONSTRUCAO, "DC-e"),
     "190": (PARCIAL, "NFCom não integrada"),

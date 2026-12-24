@@ -15,6 +15,7 @@ fiscal nem fluxo: a emissão é a das rotas v1 (`transportes_transmissao._fluxo`
 - **xml / pdf** — ONB-050/051: o `proc` com `ETag` e `X-Sha256`; DACTE, DACTE OS e DAMDFE;
 - **eventos** — ONB-040/041/052/142/151/171: idempotentes por `idempotencia`, com a linha do evento gravada antes da
   rede; `registrado` só com o `procEvento` (o 631 sozinho fica incerto) e a reconsulta lê a prova na consulta da chave;
+- **MDF-e não encerrados** — ONB-172: a consulta por emitente da v1 (`MDFeConsNaoEnc`), só leitura;
 - **avisos** — ONB-060: toda mudança de estado gera `documento.estado_alterado` com `sequencia_aviso`.
 
 O corpo da emissão tem duas formas, e só uma por pedido. A do contrato (`dhEmi`, `emitente` e `documento` com as tags do
@@ -32,7 +33,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator
 from sqlalchemy import select
@@ -48,6 +49,7 @@ from app.api.v1 import (
 )
 from app.api.v1 import transportes_eventos as ev_cte
 from app.api.v1 import transportes_eventos_mdfe as ev_mdfe
+from app.api.v1 import transportes_mdfe_nao_encerrados as nao_encerrados_v1
 from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
@@ -89,12 +91,14 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
+from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
 from app.cte import evento_retorno as retorno_cte
 from app.cte import evento_servico as servico_cte
+from app.cte.pedido_comum import UF as UF_DO_EMITENTE
 from app.cteos import evento_servico as servico_cteos
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -128,9 +132,9 @@ TIPO_ENCERRAMENTO = "110112"
 COM_XML = frozenset(
     {"autorizado", "cancelado", "cancelamento_pendente", "encerrado", "em_contingencia"}
 )
-#: Documento já cancelado (218), número de outro documento (539) e MDF-e já encerrado (609): o autorizador tem o número
-#: e ele não volta (`data/rejeicoes.json`, fontes `cte` e `mdfe`).
-CSTAT_NUMERO_OCUPADO = frozenset({"218", "539", "609"})
+#: Documento já denegado (205), cancelado (218) ou substituído (224), número de outro documento (539) e MDF-e já encerrado
+#: (609): o autorizador tem o número e ele não volta (`data/rejeicoes.json`, fontes `cte` e `mdfe`).
+CSTAT_NUMERO_OCUPADO = frozenset({"205", "218", "224", "539", "609"})
 CSTAT_NAO_CONSTA = "217"
 #: Campos do envelope que não são do documento fiscal.
 ENVELOPE = frozenset(
@@ -951,6 +955,8 @@ def evento_implementado(modelo: ModeloV2, tipo: str) -> None:
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"o modelo {modelo} não tem o evento {tipo!r}",
         )
+    if definicao.revogado is not None:
+        raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=definicao.revogado)
     if not definicao.implementado:
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -1000,7 +1006,11 @@ async def _pedir_evento(
     transporte_real: TransporteSOAP,
 ) -> EventoTransporteV2Out:
     exigir_escopo_de_transmissao(tenant)
-    evento_implementado(doc.modelo, pedido.tipo)
+    definicao = MODELOS[doc.modelo].evento(pedido.tipo)
+    # O evento revogado só é recusado depois da repetição: o pedido registrado antes continua respondendo.
+    revogado = definicao is not None and definicao.revogado is not None
+    if not revogado:
+        evento_implementado(doc.modelo, pedido.tipo)
     dados = conferir_dados(doc.eventos[pedido.tipo], pedido.tipo, pedido.dados)
     registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     tenant_id, registro_id = tenant.id, registro.id
@@ -1013,6 +1023,8 @@ async def _pedir_evento(
             response.status_code = HTTP_200
             return await _saida_evento(db, doc, existente, ja_existia=True)
         # O autorizador confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
+    if revogado:
+        evento_implementado(doc.modelo, pedido.tipo)
     documento = await _documento(db, registro)
     estado = await _estado(db, registro, documento)
     if estado != "autorizado" or documento is None:
@@ -1494,6 +1506,46 @@ def _rotas(doc: _Doc) -> APIRouter:
 router = APIRouter()
 for _doc in DOCUMENTOS:
     router.include_router(_rotas(_doc))
+
+
+@router.get(
+    "/mdfe/nao-encerrados",
+    response_model=nao_encerrados_v1.NaoEncerradosOut,
+    tags=["contrato-v2"],
+    summary="MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)",
+    responses={
+        403: {"description": "Produção não habilitada para o tenant"},
+        409: {"description": "Produção ainda não disponível no v2 (ONB-106)"},
+        422: {"description": "Sem certificado A1, ou CNPJ de outra base"},
+        504: {"description": "Autorizador sem resposta"},
+    },
+)
+async def mdfe_nao_encerrados(
+    uf: Annotated[UF_DO_EMITENTE, Query(description="UF do emitente")],
+    ambiente: Annotated[Literal["simulacao", "homologacao", "producao"], Query()],
+    cnpj: Annotated[
+        Cnpj | None,
+        Query(description="outro estabelecimento da mesma base; omitido, o do certificado ativo"),
+    ] = None,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte_real: TransporteSOAP = Depends(nao_encerrados_v1.obter_transporte),
+) -> nao_encerrados_v1.NaoEncerradosOut:
+    """ONB-172. O serviço da rota v1, com o `ambiente` no vocabulário do contrato. A simulação não guarda base: responde
+    sempre 112 (`nenhum`)."""
+    exigir_ambiente(ambiente, settings, tenant, ModeloV2.MDFE)
+    achados = await nao_encerrados_v1.consultar_emitente(
+        db,
+        tenant,
+        _transporte(ambiente, transporte_real),
+        uf=uf,
+        ambiente=tp_amb_do_contrato_v2(ambiente),
+        cnpj=cnpj,
+        simulado=ambiente == "simulacao",
+    )
+    return achados.model_copy(update={"ambiente": ambiente})
+
 
 __all__ = [
     "DOCUMENTOS",

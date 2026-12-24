@@ -48,7 +48,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
-    com_responsavel_tecnico,
+    com_dados_do_tenant,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -56,7 +56,6 @@ from app.api.v1.transportes_eventos import (
     CancelamentoIn,
     CartaCorrecaoIn,
     GTVIn,
-    registrar_prestacao,
 )
 from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
@@ -67,6 +66,7 @@ from app.api.v1.transportes_transmissao import (
     com_contingencia,
     exigir_contingencia_so_no_offline,
 )
+from app.contrato_v2.modelos import GTV_REVOGADA
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
@@ -75,6 +75,8 @@ from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import ibscbs_pedido
+from app.cte.evento_registro import ultimo_registrado
+from app.cte.eventos_prestacao import TIPO_GTV
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico, grupo_h
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -219,7 +221,7 @@ async def gerar_cteos_assinado(
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_assinado(dados, certificado)
@@ -413,25 +415,31 @@ async def carta_correcao_cteos(
 @router.post(
     "/cte-os/{chave}/gtv",
     response_model=EventoCTeOSOut,
-    summary="Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+    deprecated=True,
+    summary=(
+        "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do "
+        "que já foi registrado devolve o gravado"
+    ),
 )
 async def gtv_cteos(
     chave: ChaveCTeOS,
     pedido: GTVIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoCTeOSOut:
-    resultado = await registrar_prestacao(
+    exigir_escopo_de_transmissao(tenant)
+    gravado = await ultimo_registrado(
+        db,
         perfil=evento_servico.PERFIL,
-        db=db,
-        tenant=tenant,
-        transporte=transporte,
+        tenant_id=tenant.id,
         chave=chave,
-        pedido=pedido.para_servico(),
+        tipo=TIPO_GTV,
         ambiente=pedido.ambiente,
+        repete=pedido.repete,
     )
-    return EventoCTeOSOut(**asdict(resultado))
+    if gravado is not None:
+        return EventoCTeOSOut(**asdict(gravado))
+    raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 
 
 SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]

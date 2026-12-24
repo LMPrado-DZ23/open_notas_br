@@ -22,6 +22,7 @@ from app.nfe import responsavel_tecnico_servico as responsavel
 from app.nfse import credenciais
 from app.tenants import service as tenants
 from app.tenants.schemas import TenantCreate
+from app.transportes import registro
 from app.webhooks import service as webhooks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +35,7 @@ from tests.test_integra_contador_rotas import CHAVE, CONTRATANTE, _configurar, _
 from tests.test_integra_contador_servicos import CONTRIBUINTE, PROCURADOR, _termo
 from tests.test_responsavel_tecnico import CSRT
 
+RNTRC = "87654321"
 URL = "https://destino.example/hook"
 
 Leitor = Callable[[AsyncSession], Awaitable[Any]]
@@ -72,6 +74,12 @@ async def gravar_todos(cliente, sessao: AsyncSession) -> list[Segredo]:
         ident = {"id_token": "1"} if "csc" in rota else {"id_csrt": "01"}
         resposta = await cliente.put(rota, json={**corpo, **ident}, headers=cab)
         assert resposta.status_code == 200, resposta.text
+    transportador = await cliente.put(
+        "/v2/transportador/credenciais",
+        json={"cnpj": CONTRATANTE, "tipo": "rntrc", "numero": RNTRC},
+        headers=cab,
+    )
+    assert transportador.status_code == 200, transportador.text
     dados = await cliente.put(
         "/v1/me/responsavel-tecnico",
         json={
@@ -163,6 +171,9 @@ async def gravar_todos(cliente, sessao: AsyncSession) -> list[Segredo]:
     async def do_csc(s: AsyncSession) -> str:
         return (await csc.do_cofre(s, tenant_id=tenant_id, uf="GO", tp_amb="2")).valor
 
+    async def do_transportador(s: AsyncSession) -> str | None:
+        return await registro.do_cofre(s, tenant_id, cnpj=CONTRATANTE, tipo="rntrc")
+
     async def do_csrt(s: AsyncSession) -> str | None:
         dados = await responsavel.do_tenant(s, tenant_id, uf="GO")
         assert dados is not None
@@ -204,6 +215,7 @@ async def gravar_todos(cliente, sessao: AsyncSession) -> list[Segredo]:
         Segredo("frete_credenciais.access_token_selado", par_do_frete, do_frete),
         Segredo("frete_credenciais.refresh_token_selado", par_do_frete, do_frete),
         Segredo("credenciais_nfce.csc_selado", CSC, do_csc),
+        Segredo("credenciais_transportador.numero_selado", RNTRC, do_transportador),
         Segredo("csrt_tenant.csrt_selado", CSRT, do_csrt),
         Segredo("integra_contador_credenciais.credencial_selada", (CONTRATANTE, CHAVE), da_integra),
         Segredo("integra_contador_procuradores.token_selado", procurador_token, do_procurador),

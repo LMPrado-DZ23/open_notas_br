@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """455 rotas públicas do contrato, uma por método."""
+    """458 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -3718,7 +3718,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/transportes/cte-os/{chave}/gtv` — Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)"""
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado"""
         return self._chamar(
             "POST",
             f"/v1/transportes/cte-os/{_p(chave)}/gtv",
@@ -5218,6 +5218,20 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v2_mdfe_nao_encerrados(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/mdfe/nao-encerrados` — MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)"""
+        return self._chamar(
+            "GET",
+            "/v2/mdfe/nao-encerrados",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_nf3e_documentos(
         self,
         *,
@@ -6108,6 +6122,32 @@ class Rotas:
             "GET",
             f"/v2/recebidos/{_p(chave)}/xml",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_transportador_credenciais(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/transportador/credenciais` — RNTRC, TAF e registro estadual configurados por CNPJ: só metadados"""
+        return self._chamar(
+            "GET",
+            "/v2/transportador/credenciais",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v2_transportador_credenciais(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v2/transportador/credenciais` — Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta"""
+        return self._chamar(
+            "PUT",
+            "/v2/transportador/credenciais",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

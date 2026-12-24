@@ -1,7 +1,7 @@
 """prova e intenção da manifestação do destinatário em `nfe_manifestacoes`
 
 Revision ID: 0081
-Revises: 0068
+Revises: 0080
 Create Date: 2026-12-23
 
 - `proc_evento`: o `procEventoNFe` (evento assinado e `retEvento`) que prova o registro (ONB-031 e ONB-222). O que já
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0081"
-down_revision: str | None = "0068"
+down_revision: str | None = "0080"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

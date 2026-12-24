@@ -21,6 +21,7 @@ from lxml import etree
 
 from notasbr.chave import montar_chave
 from tests.mdfe_comum import modal_minimo
+from tests.test_transporte_schemas import CHAVE_DOC
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
@@ -62,7 +63,7 @@ def dados(**extra) -> DadosMDFe:
         "valor_carga": Decimal("1000.00"),
         "peso": Decimal("10.00"),
         "data_emissao": datetime(2026, 11, 26, 12, 0),
-        "descargas": (Descarga("5208707", "GOIANIA", ("52" + "1" * 42,)),),
+        "descargas": (Descarga("5208707", "GOIANIA", (CHAVE_DOC,)),),
         "ambiente": "2",
         "modal_rodoviario": ModalRodoviarioIn(**modal_minimo()).para_dominio(),
         "tipo_emitente": "2",

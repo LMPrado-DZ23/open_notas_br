@@ -40,6 +40,7 @@ from lxml import etree
 from app.core import servicos_soap
 from app.core.erro_seguro import falha_do_xsd
 from app.core.schemas import raiz_schemas
+from app.cte.comum import chave_possivel
 from app.mdfe import rodoviario
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 from notasbr.cadastros import PADRAO_CNPJ
@@ -409,7 +410,7 @@ def montar_inclusao_dfe(
                 maximo=NOME_MAX,
                 rotulo="nome do município de descarga",
             ),
-            _exigir(PADRAO_CHAVE, doc.chave_nfe, "chave da NF-e"),
+            _nfe_incluida(doc.chave_nfe),
         )
         for doc in documentos
     ]
@@ -433,6 +434,16 @@ def montar_inclusao_dfe(
         etree.SubElement(item, f"{{{NS_MDFE}}}xMunDescarga").text = x_mun
         etree.SubElement(item, f"{{{NS_MDFE}}}chNFe").text = chave_nfe
     return _serializar(raiz)
+
+
+def _nfe_incluida(chave: str) -> str:
+    """K10 (709): DV, modelo 55, ano e mês (MOC MDF-e 3.00b, Visão Geral, p. 58)."""
+    if not chave_possivel(_exigir(PADRAO_CHAVE, chave, "chave da NF-e"), "55"):
+        raise ErroEventoMDFe(
+            "rejeição 709: chave de acesso da NF-e inválida (dígito verificador, UF, ano, mês, CNPJ, número ou forma de "
+            f"emissão impossível, ou modelo diferente de 55) [chNFe: {chave}]"
+        )
+    return chave
 
 
 def montar_pagamento_operacao(

@@ -96,7 +96,6 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos.cancelar_comprovante_entrega_cte": ("cte", AQUI),
     "transportes_eventos.insucesso_entrega_cte": ("cte", AQUI),
     "transportes_eventos.cancelar_insucesso_entrega_cte": ("cte", AQUI),
-    "transportes_cteos.gtv_cteos": ("cteos", AQUI),
     "transportes_tomador.desacordo_cte": ("cte", AQUI),
     "transportes_tomador.cancelar_desacordo_cte": ("cte", AQUI),
     "transportes_tomador.desacordo_cteos": ("cteos", AQUI),
@@ -196,6 +195,7 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfe_dfe.consultar_dfe": "distribuição DF-e: leitura do que já existe no AN (produção: habilitação e escopo)",
     "transportes_consulta.consultar_por_chave": "situação de CT-e/MDF-e: consulta (produção exige escopo de emissão)",
     "transportes_status.consultar_status_transporte": "status do serviço: consulta (produção: habilitação e escopo)",
+    "v2.transportes.mdfe_nao_encerrados": "consulta de MDF-e não encerrados pelo `/v2` (produção: `exigir_ambiente`)",
     "transportes_mdfe_nao_encerrados.consultar_nao_encerrados": "consulta de MDF-e não encerrados (produção: habilitação e escopo)",
     "transportes_mdfe_dfe.consultar_distribuicao": "distribuição DF-e do MDF-e: leitura (produção: habilitação e escopo)",
     "emissoes.reconciliar_emissao": "NFS-e: consulta pelo id da DPS (a régua de origem desta decisão)",
@@ -773,25 +773,6 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "POST",
         f"/v1/transportes/cte/{CHAVES['cte']}/insucesso-entrega/cancelar",
         {"protocolo_insucesso": "135260000000002", "ambiente": "producao"},
-    ),
-    "transportes_cteos.gtv_cteos": (
-        "POST",
-        f"/v1/transportes/cte-os/{CHAVES['cteos']}/gtv",
-        {
-            "guias": [
-                {
-                    "numero": "1001",
-                    "identificador": "AIDF1",
-                    "data_emissao": "2020-01-01",
-                    "digito": "7",
-                    "quantidade": "3",
-                    "especies": [{"tipo": "1"}],
-                    "remetente": {"nome": "BANCO REMETENTE", "uf": "GO", "cnpj": CNPJ},
-                    "destinatario": {"nome": "LOJA DESTINO", "uf": "DF", "cpf": "11144477735"},
-                }
-            ],
-            "ambiente": "producao",
-        },
     ),
     "transportes_tomador.desacordo_cte": (
         "POST",

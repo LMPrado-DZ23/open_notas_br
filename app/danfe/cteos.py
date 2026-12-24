@@ -7,8 +7,8 @@ para o que é comum ao DACTE, os itens 2.4 (chave em onze blocos), 2.12 (folhas 
 
 Mesma regra do DACTE: **todo campo sai do XML**; o que não estiver no XML imprime vazio, e os obrigatórios
 ausentes são listados no rodapé. Aceita o `cteOSProc` (com protocolo) ou o `CTeOS` sozinho (sai com a marca de
-documento sem protocolo). O Anexo II é anterior à reforma e não prevê o IBS/CBS: o quadro "IBS E CBS" é o do DACTE, só
-quando o XML tem o grupo.
+documento sem protocolo). O Anexo II não prevê a partilha com a UF de término (`ICMSUFFim`) nem o IBS/CBS: os dois quadros
+são os do DACTE, só quando o XML tem o grupo.
 
 O que fica de fora, e por quê: as medidas e posições exatas dos quadros, que no anexo só existem como figura
 (item 6.1); o conteúdo é o do item 4, em leiaute legível e estável, como no DACTE.
@@ -35,7 +35,16 @@ from app.danfe.comum import (
     qr_para_imagem,
     titulo_contingencia_cte,
 )
-from app.danfe.cte import MODAIS, _campo_icms, _data, _documento, _moeda, _procurar, campos_ibs_cbs
+from app.danfe.cte import (
+    MODAIS,
+    _campo_icms,
+    _data,
+    _documento,
+    _moeda,
+    _procurar,
+    campos_ibs_cbs,
+    campos_partilha_icms,
+)
 from app.danfe.pagina import ESCURO, ROTULO, Folhas, duas_passadas
 from notasbr.xml_util import local, parse_seguro
 
@@ -101,6 +110,7 @@ class DadosDacteOS:
     aliquota_icms: str = ""
     valor_icms: str = ""
     reducao_bc_icms: str = ""
+    partilha_icms: list[tuple[str, str]] = field(default_factory=list)
     ibs_cbs: list[tuple[str, str]] = field(default_factory=list)
     valor_total_dfe: str = ""
 
@@ -108,9 +118,8 @@ class DadosDacteOS:
     tipo_emissao: str = ""
     dh_cont: str = ""
     justificativa_contingencia: str = ""
-    seguro_responsavel: str = ""
-    seguradora: str = ""
-    apolice: str = ""
+    #: (responsável, seguradora, apólice) de cada `seg`.
+    seguros: list[tuple[str, str, str]] = field(default_factory=list)
 
     taf: str = ""
     registro_estadual: str = ""
@@ -232,11 +241,14 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
         tipo_emissao=campo(f"{ide}/tpEmis"),
         dh_cont=campo(f"{ide}/dhCont"),
         justificativa_contingencia=campo(f"{ide}/xJust"),
-        seguro_responsavel=RESPONSAVEIS_SEGURO.get(
-            campo("infCte/infCTeNorm/seg/respSeg"), campo("infCte/infCTeNorm/seg/respSeg")
-        ),
-        seguradora=campo("infCte/infCTeNorm/seg/xSeg"),
-        apolice=campo("infCte/infCTeNorm/seg/nApol"),
+        seguros=[
+            (
+                RESPONSAVEIS_SEGURO.get(_procurar(seg, "respSeg"), _procurar(seg, "respSeg")),
+                _procurar(seg, "xSeg"),
+                _procurar(seg, "nApol"),
+            )
+            for seg in inf.iterfind("{*}infCTeNorm/{*}seg")
+        ],
         taf=campo(f"{_MODAL}/TAF"),
         registro_estadual=campo(f"{_MODAL}/NroRegEstadual"),
         placa=campo(f"{_MODAL}/veic/placa"),
@@ -257,6 +269,7 @@ def extrair_dacte_os(xml: bytes | str) -> DadosDacteOS:
     )
     imp = next(inf.iterfind("{*}imp"), None)
     if imp is not None:
+        dados.partilha_icms = campos_partilha_icms(imp)
         dados.ibs_cbs = campos_ibs_cbs(imp)
         dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
     obrigatorios = {
@@ -427,6 +440,8 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
         ],
         recuo=48,
     )
+    if dados.partilha_icms:
+        f.bloco("PARTILHA DO ICMS COM A UF DE TÉRMINO", dados.partilha_icms, recuo=48)
     if dados.ibs_cbs:
         f.bloco(
             "IBS E CBS",
@@ -437,9 +452,13 @@ def _quadros(f: Folhas, dados: DadosDacteOS) -> None:
     f.bloco(
         "SEGURO DA VIAGEM",
         [
-            ("RESPONSÁVEL", dados.seguro_responsavel),
-            ("NOME DA SEGURADORA", dados.seguradora),
-            ("NÚMERO DA APÓLICE", dados.apolice),
+            linha
+            for responsavel, seguradora, apolice in dados.seguros or [("", "", "")]
+            for linha in (
+                ("RESPONSÁVEL", responsavel),
+                ("NOME DA SEGURADORA", seguradora),
+                ("NÚMERO DA APÓLICE", apolice),
+            )
         ],
     )
     f.bloco(

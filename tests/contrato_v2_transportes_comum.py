@@ -199,6 +199,37 @@ async def preparar(sessao_db, transporte_falso) -> Autorizador:
     return autorizador
 
 
+#: Modelo do v2 → (modelo fiscal, serviço de recepção, método) na SVC-SP.
+RECEPCAO_SVC = {
+    "cte": ("57", ServicoSefaz.CTE_RECEPCAO_SINC, "CTeRecepcaoSincV4"),
+    "cteos": ("67", ServicoSefaz.CTE_RECEPCAO_OS, "CTeRecepcaoOSV4"),
+    "cte-simplificado": ("57", ServicoSefaz.CTE_RECEPCAO_SIMP, "CTeRecepcaoSimpV4"),
+}
+
+
+async def na_svc(
+    sessao_db, transporte_falso, autorizador: Autorizador, modelo: str, situacao: str = "113"
+) -> list[str]:
+    """A SVC-SP cadastrada, com o status `situacao` (113 em operação, 114 fora). Devolve as URLs chamadas."""
+    from tests.test_contingencia_cte import URL_SVSP, _linha_ws, ret_status
+
+    codigo, servico, metodo = RECEPCAO_SVC[modelo]
+    status = f"{URL_SVSP}CTeStatusServicoV4"
+    sessao_db.add(_linha_ws(codigo, "SP", servico, URL_SVSP + metodo, "SVSP"))
+    sessao_db.add(_linha_ws(codigo, "SP", ServicoSefaz.CTE_STATUS, status, "SVSP"))
+    await sessao_db.commit()
+    urls: list[str] = []
+
+    async def roteado(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        urls.append(url)
+        if url == status:
+            return ret_status(situacao)
+        return await autorizador(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = roteado
+    return urls
+
+
 async def emitir(cliente, tenant_pronto, modelo: str, corpo: dict[str, Any]):
     return await cliente.post(
         f"/v2/{modelo}/documentos", json=corpo, headers=cab(tenant_pronto, corpo)
@@ -276,6 +307,7 @@ __all__ = [
     "gravar",
     "ler",
     "linha",
+    "na_svc",
     "pedido",
     "pedir",
     "preparar",

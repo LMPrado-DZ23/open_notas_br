@@ -13,9 +13,9 @@ from pydantic import AwareDatetime, ConfigDict, Field
 from app.contrato_v2 import exemplos_transporte
 from app.contrato_v2.tags_base import V1, Conferido, Indisponivel, Somente
 from app.contrato_v2.tags_cte import (
-    COBRANCA,
     NAO_MONTADO,
     SUFRAMA,
+    AutXmlTag,
     CodigoMunicipio,
     ComplComumTag,
     EnderecoEmitenteTag,
@@ -24,6 +24,7 @@ from app.contrato_v2.tags_cte import (
     IcmsOsTag,
     IdeComumTag,
     ImpComumTag,
+    InfCteCompTag,
     PedidoCteFamilia,
     PessoaTag,
     RodapeTag,
@@ -52,7 +53,9 @@ class PercursoTag(Estrito):
 
 class IdeCteOsTag(IdeComumTag):
     mod: Annotated[Literal["67"] | None, Conferido()] = None
-    tpCTe: Annotated[str, Somente("0", "CT-e OS complementar e de substituição não são emitidos")]
+    tpCTe: Annotated[str, V1("tipo_cte")] = Field(
+        description="0 normal, 1 complementar, 3 substituição"
+    )
     modal: Annotated[str, Somente("01", "só o modal rodoviário (01) é emitido")]
     tpServ: Annotated[str, V1("tipo_servico")] = Field(
         description="6 pessoas, 7 valores, 8 excesso de bagagem"
@@ -138,7 +141,7 @@ class InfFretamentoTag(Estrito):
 
 
 class RodoOsTag(Estrito):
-    """Exatamente um de `TAF` e `NroRegEstadual`."""
+    """`TAF` ou `NroRegEstadual`; sem nenhum, vale o do cofre (`PUT /v2/transportador/credenciais`)."""
 
     TAF: Annotated[str | None, V1("taf")] = None
     NroRegEstadual: Annotated[str | None, V1("nro_reg_estadual")] = None
@@ -151,15 +154,63 @@ class ModalOsTag(Estrito):
     rodoOS: Annotated[RodoOsTag, V1("modal")]
 
 
+class SegOsTag(Estrito):
+    respSeg: Annotated[str, V1("responsavel")] = Field(
+        description="4 emitente do CT-e, 5 tomador de serviço"
+    )
+    xSeg: Annotated[Codigo | None, V1("seguradora")] = None
+    nApol: Annotated[Codigo | None, V1("apolice")] = None
+
+
+class FatTag(Estrito):
+    nFat: Annotated[Codigo | None, V1("numero")] = None
+    vOrig_cents: Annotated[Centavos | None, V1("valor_original")] = None
+    vDesc_cents: Annotated[Centavos | None, V1("valor_desconto")] = None
+    vLiq_cents: Annotated[Centavos | None, V1("valor_liquido")] = None
+
+
+class DupTag(Estrito):
+    nDup: Annotated[Codigo | None, V1("numero")] = None
+    dVenc: Annotated[date | None, V1("vencimento")] = None
+    vDup_cents: Annotated[Centavos | None, V1("valor")] = None
+
+
+class CobrTag(Estrito):
+    fat: Annotated[FatTag | None, V1("fatura")] = None
+    dup: Annotated[list[DupTag] | None, V1("duplicatas")] = None
+
+
+class CompGTVeTag(Estrito):
+    tpComp: Annotated[str, V1("tipo")] = Field(
+        description="1 custódia, 2 embarque, 3 tempo de espera, 4 malote, 5 ad valorem, 6 outros (com `xComp`)"
+    )
+    vComp_cents: Annotated[Centavos, V1("valor")]
+    xComp: Annotated[Codigo | None, V1("nome")] = None
+
+
+class InfGTVeTag(Estrito):
+    chCTe: Annotated[ChaveDeAcesso, V1("chave")]
+    Comp: Annotated[list[CompGTVeTag], V1("componentes")] = Field(min_length=1)
+
+
+class InfCteSubOsTag(Estrito):
+    chCte: Annotated[ChaveDeAcesso, V1("chave_substituido")]
+
+
 class InfCTeNormOsTag(Estrito):
     infServico: InfServicoTag
     infDocRef: Annotated[list[InfDocRefTag] | None, V1("documentos_referenciados")] = None
-    seg: Annotated[Any | None, Indisponivel("seguro ainda não montado")] = None
+    seg: Annotated[list[SegOsTag] | None, V1("seguros")] = None
     infModal: ModalOsTag | None = None
-    infCteSub: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
-    refCTeCanc: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
-    cobr: Annotated[Any | None, Indisponivel(COBRANCA)] = None
-    infGTVe: Annotated[Any | None, Indisponivel("GTV-e relacionada ainda não montada")] = None
+    infCteSub: InfCteSubOsTag | None = None
+    refCTeCanc: Annotated[ChaveDeAcesso | None, V1("chave_cancelado")] = Field(
+        default=None, description="só no transporte de valores"
+    )
+    cobr: Annotated[CobrTag | None, V1("cobranca")] = None
+    infGTVe: Annotated[list[InfGTVeTag] | None, V1("gtves")] = Field(
+        default=None,
+        description="GTV-e do mesmo emitente: obrigatório com tpServ 7 (927), e só com ele (881)",
+    )
 
 
 class DocumentoCteOsTag(RodapeTag):
@@ -170,8 +221,13 @@ class DocumentoCteOsTag(RodapeTag):
     toma: Annotated[TomaOsTag | None, V1("tomador")] = None
     vPrest: VPrestTag
     imp: ImpOsTag
-    infCTeNorm: InfCTeNormOsTag
-    autXML: Annotated[Any | None, Indisponivel(NAO_MONTADO)] = None
+    infCTeNorm: InfCTeNormOsTag | None = Field(
+        default=None, description="obrigatório com tpCTe 0 e 3"
+    )
+    infCteComp: Annotated[list[InfCteCompTag] | None, V1("chaves_complementadas")] = Field(
+        default=None, description="os CT-e OS complementados: só com tpCTe 1"
+    )
+    autXML: Annotated[list[AutXmlTag] | None, V1("autorizados_xml")] = None
 
 
 class CTeOSTagsV2In(PedidoCteFamilia):

@@ -58,6 +58,15 @@ class AutorizadorDeTransporteSimulado:
         mdfe = etree.QName(raiz).namespace == NS_MDFE
         if nome in RETORNO_DA_RECEPCAO:
             return self._autorizar(raiz, nome, mdfe=mdfe)
+        if nome == "consMDFeNaoEnc":
+            # Sem base própria, como na consulta da chave: nenhum manifesto em aberto (112). O `cUF` é o da "UF que
+            # atendeu à solicitação" (MOC MDF-e 3.00b §4.4.2, ER07): a SVRS, autorizador único do MDF-e.
+            return _envelope(
+                f'<retConsMDFeNaoEnc xmlns="{NS_MDFE}" versao="3.00"><tpAmb>{TP_AMB}</tpAmb>'
+                f"<verAplic>{VER_APLIC}</verAplic><cStat>112</cStat>"
+                "<xMotivo>SIMULACAO: Consulta MDF-e nao encerrados nao localizado</xMotivo>"
+                "<cUF>43</cUF></retConsMDFeNaoEnc>"
+            )
         if nome.startswith("evento"):
             return self._evento(raiz, mdfe=mdfe)
         return self._consulta(raiz, mdfe=mdfe)

@@ -53,6 +53,16 @@ def chave_bpe(**mudar: str) -> str:
 CHAVE_BPE = chave_bpe()
 
 
+def gtves(valor: str = "1000.00", *, aamm: str = "2611") -> list[dict[str, Any]]:
+    """`infGTVe` do pedido v1: obrigatório no transporte de valores (927), somando o valor da prestação (899)."""
+    return [
+        {
+            "chave": chave_bpe(modelo="64", aamm=aamm),
+            "componentes": [{"tipo": "1", "valor": valor}],
+        }
+    ]
+
+
 def endereco(**extra: Any) -> dict[str, Any]:
     base = {
         "logradouro": "RUA A",

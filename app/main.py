@@ -554,7 +554,8 @@ def criar_app() -> FastAPI:
                 "detail": (
                     "não foi possível abrir a credencial selada deste tenant; "
                     "se a chave-mestra foi trocada ou o banco restaurado de outro ambiente, "
-                    "recadastre o certificado e o segredo de webhook"
+                    "recadastre a credencial que esta operação usa (certificado A1, segredo de webhook, CSC, registro do "
+                    "transportador ou credencial municipal)"
                 ),
                 "origem": "CRIPTOGRAFIA",
                 "retryable": False,

@@ -238,6 +238,8 @@ CASOS: dict[str, Caso] = {
     ),
     "POST /v1/transportes/cte-os/{chave}/gtv": Caso(
         "cteos",
+        # Evento revogado (NT CT-e 2023.001): 422 EVENTO_REVOGADO para o documento alheio e para o inexistente.
+        espera_404=False,
         json={
             "guias": [
                 {

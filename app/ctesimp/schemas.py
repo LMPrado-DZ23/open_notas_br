@@ -249,7 +249,7 @@ class CTeSimplificadoIn(BaseModel):
 
     def para_dominio(self, *, ambiente: str) -> DadosCTeSimp:
         """Converte para o domínio. `ambiente` é o `tpAmb` escolhido pela rota, nunca o corpo; o responsável técnico
-        do tenant entra depois (`app.api.v1.transportes.com_responsavel_tecnico`)."""
+        do tenant entra depois (`app.api.v1.transportes.com_dados_do_tenant`)."""
         if self.numero is None or self.chave is None:
             raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
         return DadosCTeSimp(
