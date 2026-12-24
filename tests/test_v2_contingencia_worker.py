@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -23,6 +24,7 @@ from tests.contingencia_v2_comum import (
     avisos,
     cadastrar_endpoints,
     cai,
+    chave_de,
     com_webhook,
     corpo_em_contingencia,
     emitir,
@@ -337,7 +339,9 @@ def _morre(_corpo: bytes) -> bytes:
     raise ProcessoCaiu
 
 
-async def _envio_abandonado(cliente, tenant, sefaz, sessao_db, relogio, servico: str) -> dict:
+async def _envio_abandonado(
+    cliente, tenant, sefaz, sessao_db, relogio, servico: str, ao_morrer=_morre
+) -> dict:
     """Uma NF-e cujo envio (`envio` ou `evento`, o EPEC) ficou marcado em voo por um worker que morreu na rede."""
     if servico == "evento":
         sefaz.evento = cai
@@ -345,7 +349,7 @@ async def _envio_abandonado(cliente, tenant, sefaz, sessao_db, relogio, servico:
         assert (await emitir(cliente, tenant, "nfe", doc)).status_code == 504
     else:
         doc = await _emitida(cliente, tenant, "nfe", "5")
-    setattr(sefaz, servico, _morre)
+    setattr(sefaz, servico, ao_morrer)
     with pytest.raises(ProcessoCaiu):
         await rodar_worker(sefaz, relogio=relogio)
     assert contingencia.envio_vigente(await _linha(sessao_db))
@@ -392,6 +396,51 @@ async def test_onb_104_worker_retoma_o_epec_abandonado(
     assert [nome for nome, _, _ in sefaz.chamadas] == ["evento", "envio"]
     lida = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
     assert lida["estado"] == "autorizado"
+
+
+def _sem_chave(corpo: bytes) -> bytes:
+    """573 que não diz de qual nota é (`chNFe` é opcional no `retEvento`)."""
+    return re.sub(rb"<chNFe>\d+</chNFe>", b"", epec("573")(corpo))
+
+
+@pytest.mark.parametrize(
+    ("repetido", "protocolo"),
+    [
+        (epec("573"), "891260000000001"),
+        (epec("573", None), None),
+        (_sem_chave, None),
+        (epec("485", None), None),
+    ],
+    ids=["573", "573-sem-protocolo", "573-sem-chave", "485"],
+)
+async def test_onb_104_epec_abandonado_que_ja_estava_registrado(
+    repetido, protocolo, cliente, tenant_pronto, sefaz, sessao_db, relogio
+) -> None:
+    """O EPEC chegou e o processo morreu antes da resposta: o reenvio volta como duplicidade, e a nota segue."""
+    registrados: list[str] = []
+
+    def ambiente_nacional(corpo: bytes) -> bytes:
+        if chave_de(corpo) in registrados:
+            return repetido(corpo)
+        registrados.append(chave_de(corpo))
+        raise ProcessoCaiu
+
+    doc = await _envio_abandonado(
+        cliente, tenant_pronto, sefaz, sessao_db, relogio, "evento", ambiente_nacional
+    )
+    relogio.avancar(minutes=10)
+    assert await rodar_worker(sefaz, relogio=relogio) == {**ZERO, "adiadas": 1}
+    lida = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
+    assert lida["estado"] == ("em_contingencia" if protocolo else "situacao_incerta"), lida
+    assert lida["contingencia"]["epec"]["nProt"] == protocolo
+
+    relogio.avancar(minutes=10)
+    assert await rodar_worker(sefaz, relogio=relogio) == {**ZERO, "autorizadas": 1}
+    assert [nome for nome, _, _ in sefaz.chamadas] == ["evento", "envio"]
+    assert registrados == [lida["chave"]]
+    lida = (await rota(cliente, tenant_pronto, "nfe", doc["referencia"])).json()
+    assert lida["estado"] == "autorizado"
+    assert (await _linha(sessao_db)).epec_protocolo == protocolo
 
 
 @pytest.mark.parametrize("servico", ["envio", "evento"])

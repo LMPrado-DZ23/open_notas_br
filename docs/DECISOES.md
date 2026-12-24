@@ -1966,6 +1966,11 @@ da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-
   de um processo que caiu: a reserva a apaga (`reservar_para_o_worker`) e mantém `sem_confirmacao`, que obriga a consultar a
   chave antes de reenviar. Sem isso o prazo novo revalidava a marca, e o worker do `/v2` recusava a linha para sempre; na
   NFC-e, a rota respondia 409 durante toda a espera. O envio com prazo no futuro continua intocado.
+- **EPEC abandonado é reenviado, sem consulta antes.** O autorizador não registra dois: a mesma chave volta 573 (regra
+  3P15-10) e a mesma numeração, 485 (3P12-10 do EPEC, MOC 7.0 Visão Geral), e os dois significam que já há EPEC. Com o
+  protocolo do 573, ele é gravado; sem protocolo, nada é afirmado e a nota segue para a transmissão, que o autorizador recusa
+  com 468 se ela não tiver EPEC (Anexo I, 2AB08-40). O 485 da NF-e era gravado como recusa e encerrava a venda com o EPEC
+  registrado: corrigido.
 - **PDF sem prova da NF-e, da NFC-e e do transporte** saía quase vazio no `/v2`, porque o gerador espera o processado e
   recebia o documento puro. Corrigido para todo documento sem autorização.
 - **SOAP Fault na emissão da NF-e e da NFC-e pelo `/v2`** era 500; agora é 502 `AUTORIZADOR_RECUSOU`, com `erro_envio`.
