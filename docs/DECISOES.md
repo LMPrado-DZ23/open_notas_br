@@ -958,7 +958,7 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   Mudança de comportamento: `100` sem protocolo desta chave passa a deixar o documento `SEM_CONF` (antes nada ficava,
   e a repetição reenviava às cegas); `tests/test_contingencia_cte.py` e `tests/test_transporte_corrida.py` foram
   ajustados para o novo desfecho, com mais asserções.
-- Leitura do `cteSimpProc` recebido (`app/recebidos/leitura_cte.py`) continua lacuna: fica para lote próprio.
+- Leitura do `cteSimpProc` recebido (`app/recebidos/leitura_cte.py`): feita em 2026-12-23 (ONB-223, abaixo).
 - **Gerado e depois emitido** (revisão, vale para CT-e, CT-e Simplificado, CT-e OS e MDF-e): a linha das rotas que só
   geram (`codigo_status` nulo, sem protocolo, sem cancelamento e sem linha de contingência) não é repetição de envio.
   A emissão da mesma chave a transforma na própria reserva (XML assinado agora, ambiente do pedido, marca em voo),
@@ -2180,3 +2180,87 @@ Fecha as duas pendências de 2026-12-19.
 - **Depois da revisão.** Conferência só com `previa.sublimite_excedido` declarado, e recusa quando RBT12 + receita do PA
   pode passar do sublimite. IPI e ISS simultâneos com o ISS acima do teto é recusa também com o ISS fora do DAS, na
   apuração e na conferência. Número de declaração e de DAS com 17 dígitos na resposta e no índice.
+
+## 2026-12-23 — Documentos recebidos: manifestação com prova, CT-e Simplificado e desacordo no `/v2`
+
+**Manifestação do destinatário (ONB-222).**
+
+- **Duas de cada tipo, e não duas no total.** O requisito diz "até 2 eventos conclusivos". A fonte diz "até duas vezes cada"
+  (Ajuste SINIEF 07/05, cláusula 15-C, §2º, redação do Ajuste 43/23), e o exemplo da NT 2020.001 v1.60, item 3.E, tem três
+  conclusivas válidas: confirma, desconhece, confirma. Vale a fonte. O terceiro do mesmo tipo é
+  `409 EVENTO_NAO_PERMITIDO_NO_ESTADO`, sem transmitir, também na v1.
+- **A ciência entra no mesmo limite.** A regra H02 da NT (p. 16, rejeição 594) aparece duas vezes: "= 1" e "no máximo, 2".
+  A primeira está riscada no PDF (traço de 0,7 pt sobre o texto, no conteúdo da página), e a que vale não distingue o tipo.
+- **Repetir é idempotente só para a manifestação que vale.** Antes, confirmar de novo depois de desconhecer devolvia a
+  primeira confirmação e nada saía: o exemplo da própria NT não funcionava. Agora é evento novo. O custo é uma
+  retransmissão atrasada do cliente, depois de outra manifestação, voltar a valer; o limite de duas contém o efeito.
+- **A intenção é gravada antes da rede**, e a rede não segura a trava, como nos eventos do CT-e. Sem resposta, o mesmo pedido
+  sai na mesma sequência, com o mesmo XML enquanto ele puder ser aceito. Com outro certificado, outro autor (a v1 usa o CNPJ do
+  certificado, e o `/v2` o do interessado) ou depois de uma recusa, o evento é remontado e reassinado: a duplicidade é por
+  chave, tipo e sequência (NT 2020.001 v1.60, 3P15-10), então continua sendo o mesmo evento. Com uma conclusiva na rede, outra é
+  `409 IDEMPOTENCIA_EM_ANDAMENTO`. A v1 segue a mesma regra.
+- **A ordem é a do último envio que pode ter registrado o evento** (`enviado_em`, gravado antes de cada envio). O 573 e a recusa
+  dizem que aquele envio nada registrou, e devolvem a hora anterior. Uma conclusiva sem resposta, ou em 573, depois da última
+  registrada põe a nota em dúvida (`manifestacao_incerta`) e tira a vigência da anterior.
+- **Custo declarado:** pedir de novo a conclusiva anterior com a posterior em dúvida gasta a segunda sequência do tipo, mesmo que a
+  posterior nunca tenha chegado. Não há como saber, e só o novo envio garante que a pedida é a mais recente.
+- **A nota mostra o último registro**, relido com trava depois da rede, e não o da chamada que terminou por último. A
+  manifestação pela v1 também a acerta.
+- **O limite é por ambiente**: homologação não gasta a sequência da produção.
+- **Justificativa do desconhecimento é opcional.** O `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`, a H01 (595) só a
+  cobra do 210240, e o requisito também. Se vier, tem de 15 a 255 caracteres.
+- **136 é registro** (NT, 6.3.9): vinha como recusa. **573 não é prova**, mas diz que o evento está registrado naquela
+  sequência: a resposta é `situacao_incerta`, e repetir o pedido não envia nada, porque a sequência seguinte seria o mesmo
+  evento duas vezes. Só outra conclusiva registrada depois de todos os envios dela libera a segunda. Na v1 o 573 continua
+  `ja_estava_registrada`.
+- **A recusa que prova a ausência encerra a dúvida.** A NT 2020.001 v1.60 põe a duplicidade (573, regra 3P15-10, p. 15) antes do
+  autor divergente (575, 2P21-10, p. 15), da justificativa (595, H01, p. 15), da sequência (594, H02, p. 16), do prazo (596, H03,
+  p. 16), da NF-e cancelada ou denegada (650 e 651, H04 e H05, p. 16) e da ciência depois da conclusiva (655, H06, p. 16). Uma dessas
+  recusas, na mesma sequência de um envio sem resposta, diz que ele não registrou nada: a intenção some. Qualquer outra (assinatura,
+  schema, lote, Fault, serviço parado) mantém a dúvida. H07 (658) e H08 (496) também vêm depois, e ficam de fora: a primeira não vale
+  no Ambiente Nacional, e a segunda é da chave, que não muda entre dois envios.
+- **Pendência externa `MANIFESTACAO-ORDEM-DAS-VALIDACOES`.** A NT dá a ordem das regras, mas não garante que o autorizador as execute
+  nela. Só um teste em homologação confirma.
+- **O texto da justificativa não abre sequência.** O autorizador não o olha na duplicidade. Em 573, qualquer texto exige
+  `registrar_nova_sequencia`; com um envio sem resposta, outro texto é `409 EVENTO_NAO_PERMITIDO_NO_ESTADO`, e `proxima_acao` manda
+  repetir o original. Só depois de uma registrada com prova o texto novo é evento novo.
+- **`enviado_em` nunca anda para trás** entre as manifestações da nota: se o relógio recuar, vale a hora da última mais 1 µs.
+- **O histórico da v1 traz o `ambiente`** de cada item e aceita o filtro `ambiente`. Não há ambiente do tenant no modelo (ele vem em cada
+  pedido), então, sem o filtro, saem os dois.
+- **`registrar_nova_sequencia` é a saída do 573.** Quem manifestou no portal ou em outro sistema ficaria sem poder retificar, o
+  que a norma permite. O destinatário declara que quer a sequência 2 sabendo que a 1 pode existir. Só vale com o tipo em 573,
+  gasta a segunda e última do tipo, e fica na resposta (`nova_sequencia_declarada`) e na trilha
+  (`nfe.manifestacao.nova_sequencia_declarada`). Sem o campo nada sai, e `proxima_acao` diz que ele existe. Prazos, conferidos pelo
+  autorizador: conclusiva em 90 dias da autorização, retificação em 30 dias da primeira manifestação e ciência em 10 dias
+  (Ajuste SINIEF 07/05, cláusula 15-C, caput, §3º e §4º).
+- **Pendência externa `MANIFESTACAO-573-SEM-PROVA`.** Nenhum serviço documentado devolve ao destinatário o protocolo da
+  manifestação que ele mesmo registrou. A consulta de situação lista "unicamente os Eventos de Cancelamento, Carta de Correção
+  e EPEC" (MOC 7.0, §5.4.3, p. 83; NT 2015.002 v1.41), embora o leiaute aceite qualquer `procEventoNFe` (ER10, p. 82), e a
+  distribuição entrega a manifestação ao emitente e a terceiros, não ao destinatário (MOC 7.0, Tabela 5-25). Por isso não há
+  consulta aqui. Falta: fonte oficial, ou resposta de homologação, que mostre onde ler esse protocolo.
+- **Prova guardada**: `nfe_manifestacoes.proc_evento` (migration 0081), servida em
+  `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`. `registrada_em` passa a ser o `dhRegEvento`. O registro
+  anterior continua valendo pelo protocolo, sem XML.
+- **O prazo (H03, 596) fica com o autorizador.** Os 90 dias não valem para as operações do Anexo II (cláusula 15-C, §1º),
+  que a nota recebida em resumo não identifica, e a retificação tem prazo próprio (§3º). Recusar aqui bloquearia evento
+  válido; o 596 volta como `MANIFESTACAO_RECUSADA`, com o motivo dele.
+
+**CT-e Simplificado recebido (ONB-223).** O `cteSimpProc` é lido e validado no `procCTeSimp_v4.00.xsd`; o valor é o
+`total/vTPrest`. Que o Ambiente Nacional o distribua não está em fonte oficial, como no CT-e OS: aceitar evita a lacuna
+permanente. Quem já tem a lacuna a fecha pedindo o `nsu` dela em `/v2/recebidos/sincronizar`. A NFS-e tomada continua
+bloqueada pela **D31**.
+
+**Desacordo do tomador (ONB-142 e ONB-151).**
+
+- Fica em `POST /v2/recebidos/{chave}/eventos` (`desacordo` 610110 e `cancelamento_desacordo` 610111), porque o autor é o
+  tomador e o documento é recebido (MOC CT-e 4.00 §3.7.1, §6.5 e §6.6). O DZ23 lista os dois entre os eventos de `cte` e
+  `cteos`: os nomes são os mesmos, a rota não. `GET /v2/capacidades` os declara em `eventos_recebidos`.
+- O registro é o da v1 (`app.cte.evento_tomador`), com o tomador do simplificado lido de `infCte/toma`. A `idempotencia`
+  fica em `pedidos_evento_recebido` (migration 0082): `eventos_v2` pende de documento emitido.
+- A reconsulta usa o `CTeConsulta`, que lista os eventos com protocolo (MOC §4.5, GR09), com a mesma leitura dos
+  documentos emitidos, e grava sob a trava de quem envia o evento.
+- A recusa de uma nova tentativa (108, por exemplo) não resolve a anterior sem resposta: o evento segue pendente, na mesma
+  sequência. Depois do 631 da própria tentativa nada mais é enviado. Vale também na v1.
+- O pedido guarda o `detEvento` que enviou e só recebe a prova de evento com esse conteúdo.
+- A `idempotencia` não aceita barra: ela vai no caminho da reconsulta.
+- A rota pede o escopo `emissao`, como na v1. Aceitar também o escopo `recebidos` depende de `app/api/deps.py`.

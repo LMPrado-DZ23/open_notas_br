@@ -124,7 +124,7 @@ class TestEvento:
             )
 
     @pytest.mark.parametrize("tipo", [TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA])
-    def test_eventos_com_justificativa_obrigatoria(self, tipo: str) -> None:
+    def test_eventos_com_justificativa(self, tipo: str) -> None:
         evento = montar_evento(
             chave=CHAVE,
             cnpj=CNPJ,
@@ -185,9 +185,23 @@ class TestEvento:
                 ambiente="2",
             )
 
-    @pytest.mark.parametrize("sequencia", [0, 21])
+    def test_justificativa_so_e_obrigatoria_na_operacao_nao_realizada(self) -> None:
+        """NT 2020.001 v1.60, H01: a 595 é do 210240; o `e210220_v1.00.xsd` traz `xJust` com `minOccurs="0"`."""
+        with pytest.raises(ErroManifestacao, match="15 a 255"):
+            montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_NAO_REALIZADA, ambiente="2")
+        evento = montar_evento(chave=CHAVE, cnpj=CNPJ, tipo=TIPO_DESCONHECIMENTO, ambiente="2")
+        assert evento.find(f".//{{{NS}}}xJust") is None
+
+    @pytest.mark.parametrize("sequencia", [1, 2])
+    def test_sequencia_ate_duas_de_cada_tipo(self, sequencia: int) -> None:
+        evento = montar_evento(
+            chave=CHAVE, cnpj=CNPJ, tipo=TIPO_CIENCIA, sequencia=sequencia, ambiente="2"
+        )
+        assert evento.findtext(f".//{{{NS}}}nSeqEvento") == str(sequencia)
+
+    @pytest.mark.parametrize("sequencia", [0, 3])
     def test_sequencia_fora_da_faixa(self, sequencia: int) -> None:
-        with pytest.raises(ErroManifestacao, match="1 a 20"):
+        with pytest.raises(ErroManifestacao, match="1 a 2:"):
             montar_evento(
                 chave=CHAVE,
                 cnpj=CNPJ,
@@ -314,8 +328,9 @@ class TestRetorno:
         assert resultado.eventos[0]["protocolo"] == "135260000000003"
         assert resultado.registrados == 1
 
-    def test_573_conta_como_registrado(self) -> None:
-        resultado = interpretar_retorno(self.retorno(cstat_evento="573"))
+    @pytest.mark.parametrize("cstat", ["136", "573"])
+    def test_136_e_573_contam_como_registrado(self, cstat: str) -> None:
+        resultado = interpretar_retorno(self.retorno(cstat_evento=cstat))
         assert resultado.registrados == 1
 
     def test_recusa_nao_conta(self) -> None:

@@ -59,10 +59,12 @@ from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
     CONTEUDO_MDFE,
     CONTEUDO_NFSE,
+    EVENTOS_DO_RECEBIDO,
     LEIAUTE_CTE,
     LEIAUTE_MDFE,
     LEIAUTE_NFSE,
     MODELOS,
+    EventoModelo,
     Modelo,
     ModeloV2,
 )
@@ -598,6 +600,16 @@ def _leiaute_na_data(modelo: ModeloV2, quando: date) -> dict[str, dict[str, Any]
     return saida
 
 
+def _evento_declarado(evento: EventoModelo) -> dict[str, Any]:
+    return {
+        "tipo": evento.tipo,
+        "codigo": evento.codigo,
+        "implementado": evento.implementado,
+        "prazo_horas": int(evento.prazo.total_seconds() // 3600) if evento.prazo else None,
+        "fonte_prazo": evento.fonte_prazo,
+    }
+
+
 @router.get("/capacidades", summary="O que cada modelo faz no contrato v2")
 async def capacidades(
     data: Annotated[
@@ -645,17 +657,10 @@ async def capacidades(
                     if cfg.motor_v2
                     else None
                 ),
-                "eventos": [
-                    {
-                        "tipo": evento.tipo,
-                        "codigo": evento.codigo,
-                        "implementado": evento.implementado,
-                        "prazo_horas": (
-                            int(evento.prazo.total_seconds() // 3600) if evento.prazo else None
-                        ),
-                        "fonte_prazo": evento.fonte_prazo,
-                    }
-                    for evento in cfg.eventos
+                "eventos": [_evento_declarado(evento) for evento in cfg.eventos],
+                # Eventos de quem recebe o documento, pedidos em /v2/recebidos/{chave}.
+                "eventos_recebidos": [
+                    _evento_declarado(evento) for evento in EVENTOS_DO_RECEBIDO.get(cfg.slug, ())
                 ],
             }
             for cfg in MODELOS.values()

@@ -271,9 +271,13 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/recebidos`: Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
 - `GET /v2/recebidos/controle`: Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
 - `GET /v2/recebidos/{chave}`: Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave
-- `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+- `GET /v2/recebidos/{chave}/xml`: XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 - `GET /v2/recebidos/{chave}/pdf`: DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
 - `POST /v2/recebidos/{chave}/manifestacao`: Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+- `POST /v2/recebidos/{chave}/eventos`: Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+- `GET /v2/recebidos/{chave}/eventos`: Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+- `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`: Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+- `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256
 - `GET /v2/pendentes`: O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência
 
 ## credenciais

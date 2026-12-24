@@ -313,6 +313,18 @@ ROTAS_COM_METODO = {
         "manifestarRecebido",
         "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
     ),
+    "/v2/recebidos/{chave}/eventos": (
+        "pedirEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos${sufixo}",
+    ),
+    "/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar": (
+        "reconsultarEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar",
+    ),
+    "/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml": (
+        "xmlEventoRecebido",
+        "/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml",
+    ),
     "/v2/vendas": ("registrarVenda", "/v2/vendas"),
     "/v2/{modelo}/documentos": (
         "emitirV2",

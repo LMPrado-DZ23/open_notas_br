@@ -13,9 +13,9 @@ inventar host.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,11 +36,13 @@ from app.nfe.manifestacao_servico import (
     ManifestacaoRecusada,
     manifestacoes_da_chave,
     manifestar,
+    proxima_acao,
 )
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
 from app.rbac.permissoes import Permissao
+from app.recebidos.manifestacao_nfe import acertar_nota, registrada_em
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -66,13 +68,23 @@ class ManifestacaoIn(Estrito):
     tipo: TipoManifestacao = Field(
         description=(
             "210200 confirmação da operação; 210210 ciência da operação; "
-            "210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+            "210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa)"
         )
     )
     justificativa: str | None = Field(
-        default=None, max_length=255, description="obrigatória em 210220 e 210240"
+        default=None, max_length=255, description="obrigatória em 210240, opcional em 210220"
     )
     ambiente: Literal["1", "2"] = "2"
+    registrar_nova_sequencia: bool = Field(
+        default=False,
+        description=(
+            "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na "
+            "sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. "
+            "Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de "
+            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), "
+            "retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)"
+        ),
+    )
 
 
 class ManifestacaoOut(BaseModel):
@@ -84,6 +96,11 @@ class ManifestacaoOut(BaseModel):
     motivo: str | None
     protocolo: str | None
     ja_estava_registrada: bool
+    proxima_acao: str | None = Field(
+        default=None,
+        description="com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)",
+    )
+    nova_sequencia_declarada: bool = False
 
 
 class ManifestacaoRegistradaOut(BaseModel):
@@ -94,6 +111,9 @@ class ManifestacaoRegistradaOut(BaseModel):
     motivo: str | None
     protocolo: str | None
     registrada_em: datetime
+    ambiente: Literal["1", "2"] = Field(
+        description="`tpAmb`: 1 produção, 2 homologação; a mesma sequência pode existir nos dois"
+    )
 
 
 class HistoricoOut(BaseModel):
@@ -177,7 +197,11 @@ async def manifestar_chave(
             certificado=certificado,
             transporte=transporte,
             justificativa=pedido.justificativa,
+            ator=tenant.api_key_prefix,
+            nova_sequencia=pedido.registrar_nova_sequencia,
         )
+        # A mesma nota pode estar entre as recebidas do `/v2`.
+        await acertar_nota(db, tenant.id, chave, pedido.ambiente)
     except ErroManifestacaoCnpjAlfa as exc:
         raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
     except ErroManifestacao as exc:
@@ -193,6 +217,8 @@ async def manifestar_chave(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"falha de transporte ao manifestar: {exc}",
+            pode_ter_sido_processada=True,
+            proxima_acao="repita o mesmo pedido, com a mesma justificativa",
         ) from exc
 
     return ManifestacaoOut(
@@ -204,6 +230,8 @@ async def manifestar_chave(
         motivo=resultado.motivo,
         protocolo=resultado.protocolo,
         ja_estava_registrada=resultado.ja_estava_registrada,
+        proxima_acao=proxima_acao(resultado.registro),
+        nova_sequencia_declarada=resultado.registro.sequencia_declarada,
     )
 
 
@@ -214,11 +242,14 @@ async def manifestar_chave(
 )
 async def historico(
     chave: str = Path(min_length=44, max_length=44),
+    ambiente: Annotated[
+        Literal["1", "2"] | None, Query(description="só deste ambiente; omitido, os dois")
+    ] = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoOut:
     chave = _chave_valida(chave)
-    registros = await manifestacoes_da_chave(db, tenant.id, chave)
+    registros = await manifestacoes_da_chave(db, tenant.id, chave, ambiente=ambiente)
     return HistoricoOut(
         chave=chave,
         manifestacoes=[
@@ -226,10 +257,11 @@ async def historico(
                 chave=registro.chave,
                 tipo_evento=registro.tipo_evento,
                 sequencia=registro.sequencia,
-                cstat=registro.cstat,
+                cstat=registro.cstat or "",
                 motivo=registro.motivo,
                 protocolo=registro.protocolo,
-                registrada_em=registro.created_at,
+                registrada_em=registrada_em(registro),
+                ambiente=registro.ambiente,
             )
             for registro in registros
         ],

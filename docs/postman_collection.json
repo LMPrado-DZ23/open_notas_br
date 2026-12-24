@@ -7124,6 +7124,140 @@
           }
         },
         {
+          "name": "Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "{chave}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)",
           "request": {
             "method": "POST",
@@ -7150,10 +7284,10 @@
                 "manifestacao"
               ]
             },
-            "description": "",
+            "description": "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7198,7 +7332,7 @@
           }
         },
         {
-          "name": "XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
+          "name": "XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409",
           "request": {
             "method": "GET",
             "header": [
@@ -12400,7 +12534,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"justificativa\": \"\",\n  \"ambiente\": \"2\",\n  \"registrar_nova_sequencia\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

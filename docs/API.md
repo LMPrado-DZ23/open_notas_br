@@ -2734,7 +2734,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 
 ### `GET /v2/recebidos/{chave}/xml`
 
-XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2778,6 +2778,67 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 Corpo: `application/json`: ManifestacaoRecebidoIn
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/recebidos/{chave}/eventos`
+
+Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+Corpo: `application/json`: EventoRecebidoV2In
+
+- `201`: Successful Response
+- `200`: Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar
+- `409`: Idempotência com outro corpo, prazo vencido ou estado que não permite
+- `422`: Evento inexistente no modelo ou `dados` inválido
+- `504`: Autorizador sem resposta: reconsulte o evento antes de repetir
+
+### `GET /v2/recebidos/{chave}/eventos`
+
+Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar`
+
+Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `idempotencia` | path | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
+
+- `200`: o evento assinado e o registro
+- `409`: Não há esse evento registrado com prova
 - `422`: Validation Error
 
 ### `GET /v2/pendentes`
@@ -4321,6 +4382,7 @@ Histórico de manifestações registradas do tenant para a chave
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
+| `ambiente` | query | não | 1\|2 | só deste ambiente; omitido, os dois |
 
 - `200`: Successful Response
 - `422`: Validation Error

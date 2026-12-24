@@ -746,17 +746,22 @@ class TestManifestacao:
         )
         assert outra_justificativa.json()["ja_estava_registrada"] is False
         assert outra_justificativa.json()["sequencia"] == 2
-        # A repetição idêntica de uma anterior não reverte a atual nem transmite.
-        repetida = await self._manifestar(
+        # Pedir de novo uma que outra já substituiu é evento novo (NT 2020.001 v1.60, item 3.E), e passa a valer.
+        an.eventos.append(ret_env_evento(chave_nfe, tipo="210240", sequencia=2))
+        de_volta = await self._manifestar(
             cliente, tenant_pronto, chave_nfe, tipo="nao_realizada", justificativa=JUSTIFICATIVA
         )
-        assert repetida.json()["ja_estava_registrada"] is True
-        assert repetida.json()["documento"]["manifestacao"] == "desconhecimento"
-        assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 3
+        assert de_volta.json()["ja_estava_registrada"] is False
+        assert de_volta.json()["documento"]["manifestacao"] == "nao_realizada"
+        assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 4
 
     @pytest.mark.parametrize(
         "corpo",
-        [{"tipo": "desconhecimento"}, {"tipo": "ciencia", "justificativa": JUSTIFICATIVA}],
+        [
+            {"tipo": "nao_realizada"},
+            {"tipo": "desconhecimento", "justificativa": "curta"},
+            {"tipo": "ciencia", "justificativa": JUSTIFICATIVA},
+        ],
     )
     async def test_justificativa_fora_da_regra_e_422_sem_transmitir(
         self, cliente, tenant_pronto, endpoints_an, an, corpo

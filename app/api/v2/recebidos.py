@@ -14,12 +14,12 @@ como `modelo=cte`), com as mesmas regras (`app.recebidos.distribuicao`). `modelo
 - `GET /v2/recebidos/{chave}` — detalhe estruturado, com os eventos distribuídos para a chave (de qualquer modelo
   com motor: a chave de acesso já diz o modelo);
 - `GET /v2/recebidos/{chave}/xml` e `.../pdf` — o documento completo (`nfeProc`, `mdfeProc`, `cteProc`,
-  `cteOSProc`) e a representação gerada dele (DANFE, DAMDFE, DACTE ou DACTE OS, pelo modelo da chave). Só resumo
+  `cteSimpProc`, `cteOSProc`) e a representação gerada dele (DANFE, DAMDFE, DACTE ou DACTE OS, pelo modelo da chave). Só resumo
   (NF-e antes da ciência) é `409 RECEBIDO_SEM_XML_COMPLETO`: nunca PDF em branco;
 - `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou operação não realizada,
   ligada à NF-e recebida (`app.recebidos.manifestacao_nfe`). O MDF-e e o CT-e não têm manifestação do
-  destinatário: `422 EVENTO_INEXISTENTE_NO_MODELO` (o evento do tomador do CT-e, prestação de serviço em desacordo,
-  610110, não é desta rota).
+  destinatário: `422 EVENTO_INEXISTENTE_NO_MODELO`. O desacordo do tomador do CT-e e os eventos do tenant sobre o
+  documento, com a prova, estão em `/v2/recebidos/{chave}/eventos` (`app.api.v2.recebidos_eventos`).
 
 O tenant é sempre o da credencial: chave recebida por outro tenant responde exatamente como chave inexistente.
 `ambiente=producao` passa pela mesma trava do envelope de emissão (habilitação do operador, escopo `producao` e,
@@ -34,6 +34,7 @@ from decimal import Decimal
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from lxml import etree
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,9 +42,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.api.v1.nfe_dfe import _url_distribuicao
 from app.api.v1.transportes_mdfe_nao_encerrados import MODELO_MDFE
-from app.api.v2.documentos import _exigir_producao
+from app.api.v2.documentos import ProvaEventoOut, _exigir_producao
 from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.prova import PARSER_SEGURO
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.erro_seguro import cnpj_recebido
@@ -55,12 +57,13 @@ from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal
+from app.db.models.invoice import NfeManifestacao
 from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import exigir_cpf_cadastrado, mascarar
 from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
-from app.nfe.manifestacao_servico import ManifestacaoRecusada
+from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, ManifestacaoRecusada, proxima_acao
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.recebidos import (
@@ -72,7 +75,7 @@ from app.recebidos import (
     repositorio,
 )
 from app.recebidos.distribuicao import Motor
-from app.recebidos.manifestacao_nfe import manifestar_recebido
+from app.recebidos.manifestacao_nfe import incertas, manifestar_recebido, registrada_em
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, mesma_raiz, normalizar_cnpj
 
@@ -102,7 +105,7 @@ SEM_MANIFESTACAO_NO_MODELO = {
     ),
     repositorio.MODELO_CTE: (
         "MOC CT-e 4.00 §3.7.1: o tomador do CT-e tem a prestação do serviço em desacordo (610110), que não é "
-        "manifestação do destinatário nem é desta rota"
+        "manifestação do destinatário: peça em POST /v2/recebidos/{chave}/eventos"
     ),
 }
 LIMITE_PADRAO = 50
@@ -155,7 +158,8 @@ class RecebidoOut(BaseModel):
     interessado: str = Field(description="CNPJ que recebeu o documento na distribuição")
     tipo: TipoConteudo = Field(
         description=(
-            "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteOSProc)"
+            "resumo (resNFe, só NF-e antes da ciência) ou completo (nfeProc, mdfeProc, cteProc, cteSimpProc, "
+            "cteOSProc)"
         )
     )
     situacao: Situacao
@@ -164,7 +168,7 @@ class RecebidoOut(BaseModel):
     valor_cents: int | None = Field(
         description=(
             "valor total em centavos: vNF da NF-e, vCarga (valor da carga) do MDF-e, vTPrest (valor total "
-            "da prestação) do CT-e e do CT-e OS"
+            "da prestação) do CT-e, do CT-e Simplificado e do CT-e OS"
         )
     )
     protocolo: str | None
@@ -173,6 +177,13 @@ class RecebidoOut(BaseModel):
         description="só NF-e; o MDF-e e o CT-e não têm manifestação do destinatário"
     )
     manifestacao_em: datetime | None
+    manifestacao_incerta: bool = Field(
+        description=(
+            "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): "
+            "`manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em "
+            "GET /v2/recebidos/{chave}/eventos"
+        )
+    )
     xml_completo: bool = Field(
         description="true quando o documento inteiro já chegou (XML e PDF disponíveis)"
     )
@@ -284,8 +295,25 @@ class ManifestacaoRecebidoIn(BaseModel):
     justificativa: str | None = Field(
         default=None,
         max_length=255,
-        description="obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras",
+        description="15 a 255: obrigatória em nao_realizada, opcional em desconhecimento e proibida nas outras",
     )
+    registrar_nova_sequencia: bool = Field(
+        default=False,
+        description=(
+            "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na "
+            "sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. "
+            "Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de "
+            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), "
+            "retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)"
+        ),
+    )
+
+
+class ProvaEventoRecebidoOut(ProvaEventoOut):
+    """Prova do registro do evento (ONB-031), do `retEvento` da autoridade. Sem prova, todos os campos são nulos."""
+
+    chave: str | None = None
+    tpAmb: str | None = None
 
 
 class ManifestacaoRecebidoOut(BaseModel):
@@ -297,8 +325,22 @@ class ManifestacaoRecebidoOut(BaseModel):
     cstat: str
     motivo: str | None
     protocolo: str | None
-    registrada_em: datetime
+    registrada_em: datetime = Field(description="`dhRegEvento` da autoridade, quando há prova")
     ja_estava_registrada: bool
+    estado: Literal["registrado", "situacao_incerta"] = Field(
+        description=(
+            "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e "
+            "não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes. A saída "
+            "está em `proxima_acao`"
+        )
+    )
+    proxima_acao: str | None = Field(
+        description="com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+    )
+    nova_sequencia_declarada: bool = Field(
+        description="esta sequência saiu com `registrar_nova_sequencia`, com a anterior em 573"
+    )
+    prova_evento: ProvaEventoRecebidoOut
     documento: RecebidoOut
 
 
@@ -333,11 +375,11 @@ def centavos(valor: Decimal | None) -> int | None:
     return None if valor is None else int(valor * 100)
 
 
-def _saida(linha: DocumentoRecebido) -> RecebidoOut:
-    return RecebidoOut.model_validate(_campos(linha))
+def _saida(linha: DocumentoRecebido, *, incerta: bool) -> RecebidoOut:
+    return RecebidoOut.model_validate(_campos(linha, incerta=incerta))
 
 
-def _campos(linha: DocumentoRecebido) -> dict[str, object]:
+def _campos(linha: DocumentoRecebido, *, incerta: bool) -> dict[str, object]:
     return {
         "modelo": linha.modelo,
         "direcao": linha.direcao,
@@ -357,6 +399,7 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
         "autorizado_em": linha.autorizado_em,
         "manifestacao": linha.manifestacao,
         "manifestacao_em": linha.manifestacao_em,
+        "manifestacao_incerta": incerta,
         "xml_completo": linha.xml_completo is not None,
     }
 
@@ -585,6 +628,39 @@ def _xml_completo(linha: DocumentoRecebido) -> str:
     return linha.xml_completo
 
 
+def prova_do_evento(
+    proc: str | None, *, manifestacao: NfeManifestacao | None = None
+) -> ProvaEventoRecebidoOut:
+    """A prova lida do `procEvento` gravado (NF-e, CT-e ou MDF-e: `retEvento*/infEvento`).
+
+    A manifestação registrada antes da migration 0081 não tem o `procEventoNFe`: valem o `cStat` e o protocolo gravados.
+    """
+    if proc is not None:
+        [inf] = etree.fromstring(proc.encode("utf-8"), PARSER_SEGURO).xpath(
+            "./*[starts-with(local-name(), 'retEvento')]/*[local-name() = 'infEvento']"
+        )
+        dados = {etree.QName(no).localname: (no.text or "").strip() or None for no in inf}
+        return ProvaEventoRecebidoOut(
+            chave=next((dados[tag] for tag in ("chNFe", "chCTe", "chMDFe") if tag in dados), None),
+            **{
+                campo: dados.get(campo)
+                for campo in ProvaEventoRecebidoOut.model_fields
+                if campo != "chave"
+            },
+        )
+    if manifestacao is None or manifestacao.cstat not in CSTAT_REGISTRADO:
+        return ProvaEventoRecebidoOut()
+    return ProvaEventoRecebidoOut(
+        cStat=manifestacao.cstat,
+        xMotivo=manifestacao.motivo,
+        nProt=manifestacao.protocolo,
+        tpEvento=manifestacao.tipo_evento,
+        nSeqEvento=str(manifestacao.sequencia),
+        chave=manifestacao.chave,
+        tpAmb=manifestacao.ambiente,
+    )
+
+
 def _recusou(operacao: str, exc: ErroSefazDefinitivo) -> ErroDeCliente:
     """Recusa definitiva do autorizador (SOAP Fault): não retentável, com o código do Fault em `motivo`.
 
@@ -737,6 +813,7 @@ async def listar(
         limite=limite + 1,
     )
     pagina = linhas[:limite]
+    duvidosas = await incertas(sessao, pagina)
     controles = await repositorio.controles(
         sessao,
         tenant.id,
@@ -745,7 +822,7 @@ async def listar(
         interessado=interessado,
     )
     return ListaRecebidosOut(
-        itens=[_saida(linha) for linha in pagina],
+        itens=[_saida(linha, incerta=linha.id in duvidosas) for linha in pagina],
         proximo_cursor=repositorio.codificar_cursor(pagina[-1]) if len(linhas) > limite else None,
         lacunas=[
             LacunaRecebidoOut(
@@ -826,7 +903,7 @@ async def detalhar(
     eventos = await repositorio.eventos_da_chave(sessao, linha)
     return RecebidoDetalheOut.model_validate(
         {
-            **_campos(linha),
+            **_campos(linha, incerta=bool(await incertas(sessao, [linha]))),
             "eventos": [
                 EventoRecebidoOut(
                     nsu=nsu,
@@ -846,8 +923,8 @@ async def detalhar(
 
 @router.get(
     "/{chave}/xml",
-    summary="XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo "
-    "é 409",
+    summary="XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; "
+    "só resumo é 409",
     response_class=Response,
     responses={
         200: {"content": {"application/xml": {}}, "description": "o XML como veio no docZip"},
@@ -915,6 +992,11 @@ async def pdf_recebido(
     response_model=ManifestacaoRecebidoOut,
     summary="Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, "
     "não realizada)",
+    description=(
+        "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma "
+        "que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem "
+        "resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente."
+    ),
 )
 async def manifestar(
     chave: ChaveRecebida,
@@ -963,7 +1045,7 @@ async def manifestar(
             )
         await exigir_cpf_cadastrado(sessao, tenant.id, linha.cnpj)
     try:
-        resultado = await manifestar_recebido(
+        manifestada, ja_estava = await manifestar_recebido(
             sessao,
             linha,
             tipo=pedido.tipo,
@@ -972,6 +1054,8 @@ async def manifestar(
             certificado=certificado,
             transporte=transporte,
             quando=relogio,
+            ator=tenant.api_key_prefix,
+            nova_sequencia=pedido.registrar_nova_sequencia,
         )
     except ErroManifestacaoCnpjAlfa as exc:
         raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
@@ -989,21 +1073,28 @@ async def manifestar(
         raise _recusou("manifestação", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"manifestação: {exc}; repita o mesmo pedido, que sai na mesma sequência",
+            pode_ter_sido_processada=True,
+            proxima_acao="repita o mesmo pedido, com a mesma justificativa",
         ) from exc
     return ManifestacaoRecebidoOut(
         chave=linha.chave,
         tipo=pedido.tipo,
-        tipo_evento=resultado.tipo_evento,
-        descricao=DESCRICOES[resultado.tipo_evento],
-        sequencia=resultado.sequencia,
-        cstat=resultado.cstat,
-        motivo=resultado.motivo,
-        protocolo=resultado.protocolo,
-        registrada_em=resultado.registrada_em,
-        ja_estava_registrada=resultado.ja_estava_registrada,
-        documento=_saida(linha),
+        tipo_evento=manifestada.tipo_evento,
+        descricao=DESCRICOES[manifestada.tipo_evento],
+        sequencia=manifestada.sequencia,
+        cstat=manifestada.cstat or "",
+        motivo=manifestada.motivo,
+        protocolo=manifestada.protocolo,
+        registrada_em=registrada_em(manifestada),
+        ja_estava_registrada=ja_estava,
+        estado="registrado" if manifestada.cstat in CSTAT_REGISTRADO else "situacao_incerta",
+        proxima_acao=proxima_acao(manifestada),
+        nova_sequencia_declarada=manifestada.sequencia_declarada,
+        prova_evento=prova_do_evento(manifestada.proc_evento, manifestacao=manifestada),
+        documento=_saida(linha, incerta=bool(await incertas(sessao, [linha]))),
     )
 
 
-__all__ = ["agora", "centavos", "obter_transporte", "router"]
+__all__ = ["agora", "centavos", "obter_transporte", "prova_do_evento", "router"]

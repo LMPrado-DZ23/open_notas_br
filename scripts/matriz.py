@@ -1147,7 +1147,11 @@ _CELULAS_NFE = (
             "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que "
             "sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do "
             "tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois "
-            "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py "
+            "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py; "
+            "até 2 de cada tipo (H02), intenção gravada antes da rede, 573 sem prova é situacao_incerta e só sai de novo com "
+            "registrar_nova_sequencia "
+            "(pendência externa MANIFESTACAO-573-SEM-PROVA) e o procEventoNFe sai por rota "
+            "(tests/test_onb_manifestacao_pela_rota.py); "
             "e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para "
             "transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de "
             "homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave"
@@ -1669,7 +1673,8 @@ _NOTA_EVENTO_COM_ROTA = (
     "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
 )
 _NOTA_DESACORDO = (
-    "{rota}: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
+    "{rota}, e POST /v2/recebidos/{{chave}}/eventos com idempotencia, estado com prova e reconsulta "
+    "(tests/test_onb_desacordo_pela_rota.py): evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
     "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em "
     "eventoCTe_v4.00.xsd e em {xsd}; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; "
     "pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave "
@@ -4327,10 +4332,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_recebidos_cte_rotas.py",
             "POST /v2/recebidos/sincronizar com modelo=cte e uf_autor (distNSU/consNSU do CTeDistribuicaoDFe do "
             "Ambiente Nacional, NT CT-e 2015.002 v1.00a, URL da Relação de Serviços Web do Portal do CT-e) grava "
-            "cteProc, cteOSProc e procEventoCTe validados no XSD oficial, idempotente por NSU e por chave, "
+            "cteProc, cteSimpProc, cteOSProc e procEventoCTe validados no XSD oficial, idempotente por NSU e por chave, "
             "isolado por tenant; o cancelamento muda a situação da mesma linha; detalhe com eventos, XML com "
             "ETag e DACTE (DACTE OS no modelo 67) pela mesma rota; manifestação do destinatário é 422 "
-            "EVENTO_INEXISTENTE_NO_MODELO (610110 do tomador fora desta rota). Respostas sintéticas validadas no "
+            "EVENTO_INEXISTENTE_NO_MODELO (o 610110 do tomador sai em /v2/recebidos/{chave}/eventos). Respostas sintéticas validadas no "
             "XSD; sem A1 real nem AN",
         ),
         CAPACIDADES_UNIVERSAIS[5]: (

@@ -321,3 +321,29 @@ MODELOS: dict[ModeloV2, Modelo] = {
     ),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }
+
+#: MOC CT-e 4.00, Visão Geral §3.7.1, §6.5 (O05: 45 dias da autorização) e §6.6.
+_EVENTOS_DO_TOMADOR = (
+    EventoModelo(
+        "desacordo",
+        "610110",
+        True,
+        prazo=timedelta(days=45),
+        fonte_prazo="MOC CT-e 4.00, Visão Geral §6.5.1, O05",
+    ),
+    EventoModelo("cancelamento_desacordo", "610111", True),
+)
+#: Eventos de quem **recebe** o documento, pedidos em `/v2/recebidos/{chave}` (a manifestação da NF-e na rota dela).
+EVENTOS_DO_RECEBIDO: dict[ModeloV2, tuple[EventoModelo, ...]] = {
+    ModeloV2.NFE: (
+        EventoModelo("ciencia", "210210", True),
+        EventoModelo("confirmacao", "210200", True),
+        EventoModelo("desconhecimento", "210220", True),
+        EventoModelo("nao_realizada", "210240", True),
+    ),
+    ModeloV2.CTE: _EVENTOS_DO_TOMADOR,
+    ModeloV2.CTE_SIMPLIFICADO: _EVENTOS_DO_TOMADOR,
+    ModeloV2.CTEOS: _EVENTOS_DO_TOMADOR,
+    # MOC MDF-e 3.00b §6.6, do contratante: só em POST /v1/transportes/mdfe/{chave}/confirmacao-servico.
+    ModeloV2.MDFE: (EventoModelo("confirmacao_servico", "110117", False),),
+}

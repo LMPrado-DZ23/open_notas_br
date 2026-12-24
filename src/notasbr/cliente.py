@@ -363,21 +363,26 @@ class Cliente:
         tipo: str,
         justificativa: str | None = None,
         ambiente: str = "2",
+        registrar_nova_sequencia: bool = False,
     ) -> dict[str, Any]:
         """`POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
 
         `tipo`: `210200` confirmação, `210210` ciência, `210220` desconhecimento, `210240` não realizada.
-        **Atenção:** ciência é **210210** (o XSD oficial é a fonte); `justificativa` é obrigatória só em 210220 e
-        210240.
+        **Atenção:** ciência é **210210** (o XSD oficial é a fonte); `justificativa` é obrigatória só em 210240
+        e opcional em 210220. `registrar_nova_sequencia` é decisão declarada, só com o tipo em 573: gasta a segunda e última
+        sequência dele.
         """
         corpo: dict[str, Any] = {"tipo": tipo, "ambiente": ambiente}
         if justificativa is not None:
             corpo["justificativa"] = justificativa
+        if registrar_nova_sequencia:
+            corpo["registrar_nova_sequencia"] = True
         return self._json(self._pedir("POST", f"/v1/nfe/{chave}/manifestar", corpo=corpo))
 
-    def manifestacoes(self, chave: str) -> dict[str, Any]:
-        """`GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado."""
-        return self._json(self._pedir("GET", f"/v1/nfe/{chave}/manifestacoes"))
+    def manifestacoes(self, chave: str, *, ambiente: str | None = None) -> dict[str, Any]:
+        """`GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado, com o ambiente de cada item."""
+        sufixo = "" if ambiente is None else f"?ambiente={ambiente}"
+        return self._json(self._pedir("GET", f"/v1/nfe/{chave}/manifestacoes{sufixo}"))
 
     def evento_rtc(self, chave: str, **dados: Any) -> dict[str, Any]:
         """`POST /v1/nfe/{chave}/eventos-rtc` — evento da reforma (IBS/CBS) na nota já emitida.

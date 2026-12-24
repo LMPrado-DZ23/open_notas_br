@@ -135,6 +135,10 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "documentos.emitir_documento": ("v2", PROVA_V2),
     "operacoes.inutilizar_faixa": ("v2", PROVA_V2),
     "recebidos.manifestar": ("v2", PROVA_V2),
+    "recebidos_eventos.pedir_evento": (
+        "v2",
+        "tests/test_onb_desacordo_pela_rota.py::test_onb_142_recusas_locais_nao_enviam_nem_gravam",
+    ),
     "vendas.registrar_venda": ("v2", "test_vendas_chegam_as_travas_da_emissao"),
     "vendas.confirmar_pagamento": ("v2", "test_vendas_chegam_as_travas_da_emissao"),
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
@@ -238,6 +242,7 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfse.listar_eventos_nfse_v2": "leitura local",
     "nfse.xml_evento_nfse_v2": "leitura local",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
+    "recebidos_eventos.reconsultar_evento": "lê a prova do evento do tomador na consulta da chave; nunca reenvia",
     **{
         rota: motivo
         for slug in ("nfcom", "nfag", "nfgas")

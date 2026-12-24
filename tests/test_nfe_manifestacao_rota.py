@@ -6,7 +6,8 @@ O que se prova, e por que importa:
   "falhou" quando o evento já estava lá seria mentira;
 - **recusa do autorizador** vira resposta com o `cStat` dele, não 500 nem "sucesso vazio";
 - **sem endpoint cadastrado** a rota recusa com `TRANSMISSAO_NAO_DISPONIVEL` em vez de inventar host;
-- **justificativa** é exigida em 210220/210240 e recusada nos outros dois (o XSD não tem `xJust` lá);
+- **justificativa** é exigida em 210240, opcional em 210220 e recusada nos outros dois (o XSD não tem `xJust` lá);
+- **até 2 eventos de cada tipo** (NT 2020.001 v1.60, H02): o terceiro é recusado sem transmitir;
 - **isolamento entre tenants**: o histórico de um não mostra o do outro.
 """
 
@@ -117,25 +118,37 @@ class TestRegistro:
     async def test_segunda_manifestacao_envia_nseq_incremental(
         self, cliente, tenant_pronto, transporte_manifestacao
     ) -> None:
-        for esperado in (1, 2):
-            resposta = await cliente.post(
-                f"/v1/nfe/{CHAVE}/manifestar",
-                json={"tipo": "210210"},
-                headers=tenant_pronto["cabecalho"],
-            )
-            assert resposta.status_code == 200, resposta.text
-            assert resposta.json()["sequencia"] == esperado
+        for tipo, esperado in (("210200", 1), ("210220", 1), ("210200", 2), ("210220", 2)):
+            for repetida in (False, True):
+                resposta = await cliente.post(
+                    f"/v1/nfe/{CHAVE}/manifestar",
+                    json={"tipo": tipo},
+                    headers=tenant_pronto["cabecalho"],
+                )
+                assert resposta.status_code == 200, resposta.text
+                assert resposta.json()["sequencia"] == esperado
+                # A que já vale, repetida, não gasta outra sequência.
+                assert resposta.json()["ja_estava_registrada"] is repetida
 
         enviados = transporte_manifestacao["enviados"]
         assert [
             etree.fromstring(xml).find(f".//{{{NS}}}nSeqEvento").text  # type: ignore[union-attr]
             for xml in enviados
-        ] == ["1", "2"]
+        ] == ["1", "1", "2", "2"]
         ids = [
             etree.fromstring(xml).find(f".//{{{NS}}}infEvento").get("Id")  # type: ignore[union-attr]
             for xml in enviados
         ]
-        assert ids[0] != ids[1]
+        assert len(set(ids)) == 4
+
+        terceira = await cliente.post(
+            f"/v1/nfe/{CHAVE}/manifestar",
+            json={"tipo": "210200"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert terceira.status_code == 409, terceira.text
+        assert terceira.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert len(enviados) == 4
 
     async def test_573_marca_ja_registrada(
         self, cliente, sessao_db, tenant_pronto, transporte_manifestacao
@@ -172,11 +185,10 @@ class TestRegistro:
             )
         ) is None
 
-    @pytest.mark.parametrize("tipo", ["210220", "210240"])
-    async def test_justificativa_obrigatoria(self, cliente, tenant_pronto, tipo: str) -> None:
+    async def test_justificativa_obrigatoria(self, cliente, tenant_pronto) -> None:
         resposta = await cliente.post(
             f"/v1/nfe/{CHAVE}/manifestar",
-            json={"tipo": tipo},
+            json={"tipo": "210240"},
             headers=tenant_pronto["cabecalho"],
         )
         assert resposta.status_code == 422, resposta.text
@@ -381,4 +393,5 @@ class TestServico:
                 ambiente="2",
                 certificado=None,
                 transporte=None,  # type: ignore[arg-type]
+                ator="teste",
             )

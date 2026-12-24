@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """451 rotas públicas do contrato, uma por método."""
+    """455 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -3008,12 +3008,14 @@ class Rotas:
         self,
         chave: str | int,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v1/nfe/{chave}/manifestacoes` — Histórico de manifestações registradas do tenant para a chave"""
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/manifestacoes",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -5997,6 +5999,71 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v2_recebidos_por_chave_eventos(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/eventos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_por_chave_eventos(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111)"""
+        return self._chamar(
+            "POST",
+            f"/v2/recebidos/{_p(chave)}/eventos",
+            consulta=consulta,
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_por_chave_eventos_por_idempotencia_reconsultar(
+        self,
+        chave: str | int,
+        idempotencia: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/recebidos/{_p(chave)}/eventos/{_p(idempotencia)}/reconsultar",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_por_chave_eventos_por_tipo_por_sequencia_xml(
+        self,
+        chave: str | int,
+        tipo: str | int,
+        sequencia: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/eventos/{_p(tipo)}/{_p(sequencia)}/xml",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v2_recebidos_por_chave_manifestacao(
         self,
         chave: str | int,
@@ -6036,7 +6103,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409"""
+        """`GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409"""
         return self._chamar(
             "GET",
             f"/v2/recebidos/{_p(chave)}/xml",

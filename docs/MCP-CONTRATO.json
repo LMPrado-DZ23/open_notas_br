@@ -942,6 +942,10 @@
             "type": "string",
             "maxLength": 255
           },
+          "registrar_nova_sequencia": {
+            "type": "boolean",
+            "description": "Só com o tipo em 573 e por decisão declarada do destinatário: gasta a segunda e última sequência do tipo."
+          },
           "confirmacao": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{12}$",

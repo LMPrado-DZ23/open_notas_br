@@ -585,17 +585,26 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
                     NfeManifestacao.ambiente == recebido.ambiente,
                     NfeManifestacao.chave == recebido.chave,
                 )
-                .order_by(NfeManifestacao.created_at, NfeManifestacao.id)
+                .order_by(NfeManifestacao.enviado_em, NfeManifestacao.id)
             )
         ).scalars():
             situacao = _situacao_evento(manifestacao.cstat in CSTAT_EVENTO_REGISTRADO)
+            if manifestacao.cstat is None or manifestacao.cstat in CSTAT_JA_REGISTRADO:
+                situacao = "pendente"
             eventos.append(
                 EventoLido(
                     "nfe_manifestacoes",
                     manifestacao.id,
                     manifestacao.tipo_evento,
                     str(manifestacao.sequencia),
-                    (Arquivo(manifestacao.xml_evento, "xml_evento", situacao, manifestacao.cstat),),
+                    tuple(
+                        Arquivo(conteudo, coluna, situacao, manifestacao.cstat)
+                        for conteudo, coluna in (
+                            (manifestacao.xml_evento, "xml_evento"),
+                            (manifestacao.proc_evento, "proc_evento"),
+                        )
+                        if conteudo
+                    ),
                 )
             )
             sessao.expunge(manifestacao)

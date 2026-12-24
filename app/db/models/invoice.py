@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -386,7 +387,7 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
     **NOT NULL** e aponta para documento emitido **por nós**. Manifestação é sobre nota **recebida** — criar um
     `fiscal_document` falso para caber ali seria mentir sobre a origem do documento.
 
-    `UNIQUE (tenant_id, chave, tipo_evento, sequencia)` impede registrar duas vezes a mesma manifestação sob
+    `UNIQUE (tenant_id, chave, ambiente, tipo_evento, sequencia)` impede registrar duas vezes a mesma manifestação sob
     reprocessamento.
     """
 
@@ -402,15 +403,33 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
     tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
     sequencia: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False, default="2")
-    cstat: Mapped[str] = mapped_column(String(4), nullable=False)
+    #: Nulo: intenção gravada antes da rede, sem desfecho conhecido (`app.nfe.manifestacao_servico`).
+    cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
     protocolo: Mapped[str | None] = mapped_column(String(20))
     #: Evento assinado, como foi enviado — é o que prova o que pedimos.
     xml_evento: Mapped[str] = mapped_column(Text, nullable=False)
+    #: `procEventoNFe` (evento e `retEvento`): a prova do registro. Nulo no 573 e no que veio antes da migration 0081.
+    proc_evento: Mapped[str | None] = mapped_column(Text)
+    #: Tentativa em voo (`app.core.retorno_de_evento`).
+    reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Último envio que pode ter registrado o evento, gravado antes da rede: é a ordem da vigência entre as manifestações.
+    enviado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    #: O destinatário declarou querer esta sequência com a anterior em 573, sem prova (`registrar_nova_sequencia`).
+    sequencia_declarada: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     __table_args__ = (
         UniqueConstraint(
-            "tenant_id", "chave", "tipo_evento", "sequencia", name="uq_nfe_manifestacoes_evento"
+            "tenant_id",
+            "chave",
+            "ambiente",
+            "tipo_evento",
+            "sequencia",
+            name="uq_nfe_manifestacoes_evento",
         ),
         Index("ix_nfe_manifestacoes_tenant_chave", "tenant_id", "chave"),
     )

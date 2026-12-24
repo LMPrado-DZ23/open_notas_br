@@ -167,6 +167,9 @@ export interface ManifestacaoRegistrada {
   motivo: string | null;
   protocolo: string | null;
   ja_estava_registrada: boolean;
+  /** Com 573: como registrar outra sequência por decisão declarada. */
+  proxima_acao: string | null;
+  nova_sequencia_declarada: boolean;
 }
 
 /** Documento recebido por distribuição DF-e. */
@@ -698,6 +701,8 @@ export interface Recebido {
   autorizado_em: string | null;
   /** Só NF-e: o MDF-e e o CT-e não têm manifestação do destinatário. */
   manifestacao: ManifestacaoRecebido | null;
+  /** A última manifestação pedida não tem prova: a de `manifestacao` pode já não ser a que vale. */
+  manifestacao_incerta: boolean;
   manifestacao_em: string | null;
   /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
   xml_completo: boolean;
@@ -3115,11 +3120,16 @@ export class ClienteNotas {
    * `POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
    *
    * `210200` confirmação, `210210` **ciência**, `210220` desconhecimento, `210240` não realizada. `justificativa`
-   * é obrigatória só nos dois últimos.
+   * é obrigatória só no último, e opcional no `210220`. `registrar_nova_sequencia` é decisão declarada, só com o tipo em 573.
    */
   manifestar(
     chave: string,
-    pedido: { tipo: "210200" | "210210" | "210220" | "210240"; justificativa?: string; ambiente?: "1" | "2" },
+    pedido: {
+      tipo: "210200" | "210210" | "210220" | "210240";
+      justificativa?: string;
+      ambiente?: "1" | "2";
+      registrar_nova_sequencia?: boolean;
+    },
   ): Promise<ManifestacaoRegistrada> {
     return this.pedir<ManifestacaoRegistrada>(`/v1/nfe/${chave}/manifestar`, {
       method: "POST",
@@ -3176,7 +3186,10 @@ export class ClienteNotas {
   }
 
   /** `GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado. */
-  manifestacoes(chave: string): Promise<{
+  manifestacoes(
+    chave: string,
+    opcoes: { ambiente?: "1" | "2" } = {},
+  ): Promise<{
     chave: string;
     manifestacoes: Array<{
       chave: string;
@@ -3186,9 +3199,11 @@ export class ClienteNotas {
       motivo: string | null;
       protocolo: string | null;
       registrada_em: string;
+      ambiente: "1" | "2";
     }>;
   }> {
-    return this.pedir(`/v1/nfe/${chave}/manifestacoes`);
+    const sufixo = opcoes.ambiente ? `?ambiente=${opcoes.ambiente}` : "";
+    return this.pedir(`/v1/nfe/${chave}/manifestacoes${sufixo}`);
   }
 
   /**
@@ -3713,12 +3728,18 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou não realizada (estes
-   * dois exigem `justificativa` de 15 a 255). A mesma manifestação repetida não é transmitida de novo.
+   * `POST /v2/recebidos/{chave}/manifestacao` — ciência, confirmação, desconhecimento ou não realizada (esta exige
+   * `justificativa` de 15 a 255; no desconhecimento é opcional). Até 2 de cada tipo, e vale a última conclusiva;
+   * repetir a que vale não transmite de novo.
    */
   manifestarRecebido(
     chave: string,
-    pedido: { tipo: ManifestacaoRecebido; justificativa?: string },
+    pedido: {
+      tipo: ManifestacaoRecebido;
+      justificativa?: string;
+      /** Decisão declarada, só com o tipo em 573: gasta a segunda e última sequência dele. */
+      registrar_nova_sequencia?: boolean;
+    },
     escopo: EscopoRecebido = {},
   ): Promise<{
     chave: string;
@@ -3731,6 +3752,10 @@ export class ClienteNotas {
     protocolo: string | null;
     registrada_em: string;
     ja_estava_registrada: boolean;
+    estado: "registrado" | "situacao_incerta";
+    proxima_acao: string | null;
+    nova_sequencia_declarada: boolean;
+    prova_evento: Record<string, string | null>;
     documento: Recebido;
   }> {
     const sufixo = this.escopoRecebido(escopo);
@@ -3739,6 +3764,74 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/recebidos/{chave}/eventos` — evento do tomador sobre o CT-e recebido: `desacordo` (610110, `dados.observacao`)
+   * ou `cancelamento_desacordo` (610111, `dados.protocolo_desacordo`). Idempotente pela `idempotencia`.
+   */
+  pedirEventoRecebido(
+    chave: string,
+    pedido: {
+      tipo: "desacordo" | "cancelamento_desacordo";
+      idempotencia: string;
+      dados: Record<string, string>;
+    },
+    escopo: EscopoRecebido = {},
+  ): Promise<EventoV2> {
+    const sufixo = this.escopoRecebido(escopo);
+    return this.pedir<EventoV2>(`/v2/recebidos/${encodeURIComponent(chave)}/eventos${sufixo}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v2/recebidos/{chave}/eventos` — o que o tenant registrou sobre o recebido (manifestação, desacordo), com prova. */
+  eventosRecebido(
+    chave: string,
+    escopo: EscopoRecebido = {},
+  ): Promise<
+    {
+      tipo: string;
+      tipo_evento: string;
+      sequencia: number;
+      estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+      ambiente: "homologacao" | "producao";
+      cstat: string | null;
+      nova_sequencia_declarada: boolean;
+      prova_evento: Record<string, string | null>;
+    }[]
+  > {
+    const sufixo = this.escopoRecebido(escopo);
+    return this.pedir(`/v2/recebidos/${encodeURIComponent(chave)}/eventos${sufixo}`);
+  }
+
+  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — decide o evento incerto, sem reenviar. */
+  reconsultarEventoRecebido(
+    chave: string,
+    idempotencia: string,
+    escopo: EscopoRecebido = {},
+  ): Promise<EventoV2> {
+    const sufixo = this.escopoRecebido(escopo);
+    return this.pedir<EventoV2>(
+      `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar${sufixo}`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo. */
+  async xmlEventoRecebido(
+    chave: string,
+    tipo: string,
+    sequencia = 1,
+    escopo: EscopoRecebido = {},
+  ): Promise<string> {
+    const sufixo = this.escopoRecebido(escopo);
+    const resposta = await this.obterBruto(
+      `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml${sufixo}`,
+    );
+    return resposta.text();
   }
 
   /**
@@ -3898,7 +3991,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 451 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 455 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6050,6 +6143,26 @@ export class Rotas {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}`, opcoes);
   }
 
+  /** `GET /v2/recebidos/{chave}/eventos` — Eventos que o tenant registrou sobre o documento recebido (manifestação, desacordo), com prova */
+  getV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/{chave}/eventos` — Evento do tomador sobre o CT-e, CT-e Simplificado ou CT-e OS recebido, com prova: desacordo (610110) e cancelamento do desacordo (610111) */
+  postV2RecebidosPorChaveEventos(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar` — Consulta no autorizador o desfecho do evento do tomador e grava a prova (nunca reenvia) */
+  postV2RecebidosPorChaveEventosPorIdempotenciaReconsultar(chave: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFe ou procEventoCTe), com ETag e X-Sha256 */
+  getV2RecebidosPorChaveEventosPorTipoPorSequenciaXml(chave: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
   /** `POST /v2/recebidos/{chave}/manifestacao` — Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) */
   postV2RecebidosPorChaveManifestacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/manifestacao`, opcoes);
@@ -6060,7 +6173,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/pdf`, opcoes);
   }
 
-  /** `GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 */
+  /** `GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteSimpProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 */
   getV2RecebidosPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/xml`, opcoes);
   }
