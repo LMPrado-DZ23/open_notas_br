@@ -52,7 +52,7 @@ from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
-from app.core.middleware_corpo import LimiteDoCorpo
+from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
@@ -296,6 +296,8 @@ def criar_app() -> FastAPI:
         # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
         dependencies=[Depends(exigir_texto_limpo)],
     )
+    gerar_openapi = app.openapi
+    app.openapi = lambda: declarar_413(gerar_openapi())  # type: ignore[method-assign]
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
     # `RATE_LIMIT_HABILITADO=false` (o padrão). Antes desta linha o middleware existia e nunca era

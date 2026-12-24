@@ -1,23 +1,30 @@
 """Teto do corpo da requisição (ONB-074): 1 MiB, com teto próprio nas rotas que recebem arquivo.
 
-Recusa antes de a rota ler: pelo `Content-Length`, ou contando os pedaços quando ele não vem.
+Recusa antes de a rota ler. O `Content-Length` só serve para recusar cedo: os bytes recebidos são sempre contados, sem
+depender de o servidor conferir o cabeçalho.
 """
 
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.catalogo_erros import CodigoErro, problema
+from app.core.errors import Problema, validacao
 from app.nfe.dfe import MAX_DOCZIP_B64
 
 UM_MIB = 1024 * 1024
 LIMITE_PADRAO = UM_MIB
 #: Rota de arquivo -> teto: o arquivo que ela aceita mais a folga do envelope (multipart ou JSON).
 LIMITES_DE_ARQUIVO: tuple[tuple[re.Pattern[str], int], ...] = (
+    # MDF-e: a mensagem vai até 2048 KB (MOC MDF-e 3.00b, Visão Geral, p. 33,
+    # `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`).
+    (re.compile(r"/v2/mdfe/documentos$"), 2 * UM_MIB),
+    (re.compile(r"/v1/transportes/mdfe(/emitir)?$"), 2 * UM_MIB),
     # A1 de até 1 MiB.
     (re.compile(r"/v1/me/certificados$"), 2 * UM_MIB),
     # CSV e XML autorizado de até 5 MiB.
@@ -38,6 +45,24 @@ def limite_do_caminho(caminho: str) -> int:
     )
 
 
+def _declarado(valores: list[str]) -> int | None:
+    """O `Content-Length` (`None`: ausente). Repetido ou que não é um inteiro sem sinal é `ValueError`."""
+    if not valores:
+        return None
+    valor = valores[0]
+    if len(valores) > 1 or not (valor.isascii() and valor.isdigit()):
+        raise ValueError("Content-Length inválido")
+    # Milhares de dígitos também são `ValueError`: o próprio `int` os recusa.
+    return int(valor)
+
+
+async def _recusar(corpo: Problema, scope: Scope, receive: Receive, send: Send) -> None:
+    resposta = JSONResponse(
+        corpo.para_dict(), status_code=corpo.status, media_type="application/problem+json"
+    )
+    await resposta(scope, receive, send)
+
+
 class LimiteDoCorpo:
     """Middleware ASGI puro: o corpo é contado antes de chegar à aplicação."""
 
@@ -49,19 +74,20 @@ class LimiteDoCorpo:
             await self.app(scope, receive, send)
             return
         limite = limite_do_caminho(scope["path"])
-        declarado = Headers(scope=scope).get("content-length")
+        try:
+            declarado = _declarado(Headers(scope=scope).getlist("content-length"))
+        except ValueError as exc:
+            await _recusar(validacao(str(exc), status=400), scope, receive, send)
+            return
         lidas: list[Message] = []
-        total = (
-            int(declarado)
-            if declarado is not None and declarado.isascii() and declarado.isdigit()
-            else 0
-        )
-        if declarado is None:
-            while total <= limite:
+        total = declarado or 0
+        if total <= limite:
+            total = 0
+            while True:
                 mensagem = await receive()
                 lidas.append(mensagem)
                 total += len(mensagem.get("body", b""))
-                if not mensagem.get("more_body", False):
+                if total > limite or not mensagem.get("more_body", False):
                     break
         if total > limite:
             corpo = problema(
@@ -69,13 +95,21 @@ class LimiteDoCorpo:
                 detalhe=f"o corpo passa do limite de {limite} bytes desta rota",
                 instancia=scope["path"],
             )
-            recusa = JSONResponse(
-                corpo.para_dict(), status_code=corpo.status, media_type="application/problem+json"
-            )
-            await recusa(scope, receive, send)
+            await _recusar(corpo, scope, receive, send)
             return
 
         async def repetir() -> Message:
             return lidas.pop(0) if lidas else await receive()
 
         await self.app(scope, repetir, send)
+
+
+def declarar_413(esquema: dict[str, Any]) -> dict[str, Any]:
+    """Toda operação com corpo responde 413: o middleware vem antes das rotas, que não o declaram."""
+    for caminho in esquema["paths"].values():
+        for operacao in caminho.values():
+            if "requestBody" in operacao:
+                operacao["responses"].setdefault(
+                    "413", {"description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"}
+                )
+    return esquema
