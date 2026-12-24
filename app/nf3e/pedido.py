@@ -19,16 +19,11 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 
-Centavos = Annotated[int, Field(ge=0, le=10**15)]
-Ppm = Annotated[int, Field(ge=0, le=1_000_000)]
 Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
-
-
-class Estrito(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class EnderecoNF3eIn(Estrito):

@@ -719,3 +719,98 @@ class TestVinculado:
         assert registrada.status_code == 201, registrada.text
         lida = await cliente.get(f"/v2/vendas/{corpo['referencia']}", headers=tenant["cab"])
         assert lida.json()["estado"] == "aguardando_gatilho"
+
+
+async def _gravar_como_antes(cliente, cab: dict, corpo: dict, monkeypatch) -> None:
+    """Registra a venda como quando `_cents` aceitava texto: o corpo cru e a impressão dele ficam no banco."""
+    from app.api.v2 import vendas as rota
+    from app.contrato_v2.tipos import lendo_texto
+
+    original = rota._validar_corpos
+
+    def lendo(registrada) -> None:
+        with lendo_texto():
+            original(registrada)
+
+    with monkeypatch.context() as antes:
+        antes.setattr(rota, "_validar_corpos", lendo)
+        antes.setattr(rota, "exigir_inteiros", lambda _venda: None)
+        gravada = await _registrar(cliente, cab, corpo)
+    assert gravada.status_code == 201, gravada.text
+
+
+def _em_texto(corpo: dict, forma=str) -> dict:
+    novo = copy.deepcopy(corpo)
+    novo["valor_total_cents"] = forma(novo["valor_total_cents"])
+    item = novo["mercadoria"]["itens"][0]
+    item["vProd_cents"] = forma(item["vProd_cents"])
+    return novo
+
+
+@pytest.mark.parametrize("valor", ["25000", "250.00", 25000.0, True])
+async def test_valor_da_venda_nova_que_nao_e_inteiro_e_422_e_nao_escolhe_outro_documento(
+    cliente, tenant_pronto, sessao_db, valor
+) -> None:
+    """R$ 250,00 em reais virava R$ 2,50, e a regra por valor escolhia a NFC-e em vez da NF-e."""
+    cab = tenant_pronto["cabecalho"]
+    alta = {
+        "nome": "de R$ 200,00 para cima sai NF-e",
+        "gatilho": "venda_registrada",
+        "condicoes": [_condicao("valor_total_cents", 20000, "maior_ou_igual")],
+        "acao": "emitir_nfe",
+    }
+    await _regras(cliente, cab, alta, REGRA_BALCAO)
+    corpo = venda(valor=25000)
+
+    recusada = await _registrar(cliente, cab, {**corpo, "valor_total_cents": valor})
+
+    assert recusada.status_code == 422, recusada.text
+    assert [e["loc"] for e in recusada.json()["detail"]] == [["body", "valor_total_cents"]]
+    assert await _contar(sessao_db, Venda) == await _contar(sessao_db, DocumentoV2) == 0
+    certa = await _registrar(cliente, cab, corpo)
+    assert certa.status_code == 201 and certa.json()["documento"]["modelo"] == "nfe", certa.text
+
+
+async def test_centavos_em_texto_no_corpo_da_venda_nova_e_422(cliente, tenant_pronto) -> None:
+    corpo = venda()
+    corpo["mercadoria"]["itens"][0]["vProd_cents"] = "10000"
+    recusada = await _registrar(cliente, tenant_pronto["cabecalho"], corpo)
+    assert recusada.status_code == 422, recusada.text
+    assert [d["campo"] for d in recusada.json()["detalhes"]] == ["mercadoria.itens.0.vProd_cents"]
+
+
+@pytest.mark.parametrize("gravada_em_texto", [True, False], ids=["texto", "inteiro"])
+async def test_a_mesma_venda_em_texto_ou_inteiro_repete_a_gravada_e_emite_uma_vez(
+    cliente, tenant_pronto, sessao_db, monkeypatch, gravada_em_texto
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    await _regras(cliente, cab, REGRA_NFE_PAGAMENTO)
+    inteiro = venda()
+    texto = _em_texto(inteiro)
+    await _gravar_como_antes(cliente, cab, texto if gravada_em_texto else inteiro, monkeypatch)
+
+    for repetida in (texto, inteiro, _em_texto(inteiro, lambda v: f"{v}.00")):
+        resposta = await _registrar(cliente, cab, repetida)
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["ja_existia"] is True
+    # Outro valor, em qualquer forma, é outro corpo.
+    for outra in (_em_texto(inteiro, lambda v: str(v + 1)), {**inteiro, "valor_total_cents": 1}):
+        conflito = await _registrar(cliente, cab, outra)
+        assert conflito.status_code == 409, conflito.text
+        assert conflito.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    paga = await _pagar(cliente, cab, inteiro["referencia"])
+    assert paga.status_code == 200 and paga.json()["documento"]["estado"] == "autorizado", paga.text
+    assert await _contar(sessao_db, DocumentoV2) == 1
+
+
+def test_comparacao_da_venda_so_converte_os_campos_de_valor() -> None:
+    from app.contrato_v2.repeticao import com_inteiros
+
+    cru = {"a_cents": "7.00", "p_ppm": True, "n": "7", "l": [{"b_cents": 7.0}, "8"], "x_cents": "z"}
+    assert com_inteiros(cru) == {
+        "a_cents": 7,
+        "p_ppm": 1,
+        "n": "7",
+        "l": [{"b_cents": 7}, "8"],
+        "x_cents": "z",
+    }

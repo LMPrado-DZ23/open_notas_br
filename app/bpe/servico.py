@@ -50,6 +50,7 @@ from app.bpe.qrcode import SemFonteOficial
 from app.bpe.variante import COMUM, TA, Variante, da_raiz
 from app.certificates import service as certificados
 from app.contingencia import servico as contingencia_servico
+from app.contrato_v2.tipos import lendo_texto
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -751,9 +752,11 @@ async def registrar_evento(
     try:
         agora = datetime.now(UTC)
         evento.exigir_vigencia(definicao, tp_amb=_ambiente(documento), momento=agora)
-        pedidos = definicao.campos(dados)
-        if definicao.conferir is not None:
-            definicao.conferir(dados, agora)
+        # Texto em `_cents` só se lê para achar o evento já gravado; o evento novo o recusa, adiante.
+        with lendo_texto():
+            pedidos = definicao.campos(dados)
+            if definicao.conferir is not None:
+                definicao.conferir(dados, agora)
     except ErroBPe as exc:
         raise recusa_de_leiaute(exc) from exc
     linhas = await _linhas(db, documento, definicao.codigo)
@@ -809,6 +812,10 @@ async def registrar_evento(
         registro, sequencia = pendente, pendente.sequencia
         assinado = (pendente.xml_evento or "").encode("utf-8")
     else:
+        try:
+            definicao.campos(dados)
+        except ErroBPe as exc:
+            raise recusa_de_leiaute(exc) from exc
         sequencia = max((linha.sequencia for linha in registrados), default=0) + 1
         if sequencia > definicao.sequencia_maxima:
             raise ErroDeCliente(

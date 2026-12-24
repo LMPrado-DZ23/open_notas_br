@@ -5517,7 +5517,7 @@ export class Rotas {
     return this.#chamar("GET", `/v1/version`, opcoes);
   }
 
-  /** `POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe-ta/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeTaDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe-ta/documentos`, opcoes);
   }
@@ -5562,7 +5562,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/bpe-ta/documentos/${encodeURIComponent(referencia)}/xml-assinado`, opcoes);
   }
 
-  /** `POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe-tm/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeTmDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe-tm/documentos`, opcoes);
   }
@@ -5597,7 +5597,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/bpe-tm/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/bpe/documentos` — Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2BpeDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/bpe/documentos`, opcoes);
   }
@@ -5777,7 +5777,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/cteos/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/dce/documentos` — Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) */
   postV2DceDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/dce/documentos`, opcoes);
   }
@@ -5917,7 +5917,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nf3e/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
-  /** `POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/nfag/documentos` — Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) */
   postV2NfagDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfag/documentos`, opcoes);
   }
@@ -6027,7 +6027,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/nfcom/status-servico`, opcoes);
   }
 
-  /** `POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) */
+  /** `POST /v2/nfgas/documentos` — Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200) */
   postV2NfgasDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nfgas/documentos`, opcoes);
   }

@@ -35,6 +35,7 @@ from app.api.v1.nfe_emissao import MODO_DE_EMISSAO
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -363,6 +364,8 @@ async def emitir(
     anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, assinatura)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
         return await _repeticao(perfil, db, tenant, anterior[1])
+    if anterior is None:
+        exigir_inteiros(pedido)
     # Daqui em diante é emissão: conta na cota (a mesma do /v2 e da NF-e) e passa pela trava de produção, também o
     # reenvio do que nunca saiu. A repetição que só devolve o gravado (acima) não gasta nem é barrada.
     await exigir_cota(cota, str(tenant.id))

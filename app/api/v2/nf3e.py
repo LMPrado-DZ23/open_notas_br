@@ -57,6 +57,7 @@ from app.api.v2.documentos import (
 from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -170,6 +171,7 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=201,
     summary="Emite a NF3e: confere, monta, assina, valida no XSD e transmite",
@@ -207,6 +209,7 @@ async def emitir_nf3e(
             )
         response.status_code = 200
         return _saida(existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:

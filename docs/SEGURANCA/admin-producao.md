@@ -25,7 +25,8 @@ Código: `app/core/config.py::validar_ambiente_de_execucao` (arranque), `app/api
    uma vez por quem opera o banco — papel de plataforma só `SUPER_ADMIN` concede pela API
    (`app/rbac/autorizacao.py::pode_conceder`).
 4. **Administrar**: chame as rotas de plataforma com `Authorization: Bearer <token>` — replay de DLQ, revogar chave,
-   habilitar produção por modelo (`PUT /v1/admin/tenants/{id}/producao`), credenciais e situação de consumidores,
+   habilitar produção por modelo (`PUT /v1/admin/tenants/{id}/producao`), papéis do tenant na DC-e
+   (`PUT /v1/admin/tenants/{id}/papeis-dce`), credenciais e situação de consumidores,
    criar e listar empresas. Token sem `SUPER_ADMIN` ativo recebe 403 `ESCOPO_INSUFICIENTE`; o `TENANT_ADMIN` também,
    inclusive para ligar a produção da própria empresa.
    - **MFA recente** (ADR-014, `docs/DECISOES.md`): toda rota de plataforma grava ou lê dado de outras empresas, então

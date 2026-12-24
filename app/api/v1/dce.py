@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -220,7 +221,11 @@ async def _gerar(
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(
-        pedido.emissor, pedido.documento, dh_emissao=momento, ambiente=tp_amb(ambiente)
+        pedido.emissor,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=tp_amb(ambiente),
+        papeis=tenant.papeis_dce,
     )
     certificado = await servico.certificado_do_assinante(
         db, tenant, cnpj_assinante(pedido.emissor, pedido.documento.emit)
@@ -320,6 +325,7 @@ async def gerar_dce(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DCeOut,
     summary="Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     description=APLICABILIDADE,
@@ -353,6 +359,7 @@ async def emitir_dce(
     existente = await _ja_emitida(db, tenant, idempotency_key, assinatura)
     if existente is not None:
         return _saida(existente)
+    exigir_inteiros(pedido)
     # Depois da repetição, que só devolve o gravado (não gasta cota nem é barrada por ela, como no /v2), e antes da
     # trava de produção, do certificado e do número, como na NF-e.
     await exigir_cota(cota, str(tenant.id))

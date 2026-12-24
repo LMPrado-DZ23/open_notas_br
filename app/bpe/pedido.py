@@ -1,4 +1,4 @@
-"""Pedido do BP-e com tributos e valores **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-190).
+"""Pedido do BP-e com tributos e valores **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-210).
 
 Os nomes de campo são as tags do leiaute (MOC BP-e 1.00b Anexo I, `bpeTiposBasico_v1.00.xsd`) com o sufixo da
 unidade (ONB-011/012): `_cents` centavos, `_ppm` partes por milhão (1 % = 10 000). O mesmo corpo serve à rota v1 e ao

@@ -70,6 +70,7 @@ from app.contrato_v2.modelos import (
 )
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import CAPACIDADES, PedidoConvertido, converter, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.simulador import URL_SIMULADOR, SefazSimulada
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -667,6 +668,8 @@ async def capacidades(
                 "eventos_recebidos": [
                     _evento_declarado(evento) for evento in EVENTOS_DO_RECEBIDO.get(cfg.slug, ())
                 ],
+                # ONB-181: os papéis do tenant na DC-e; `null`, o operador não declarou.
+                **({"papeis": tenant.papeis_dce} if cfg.slug is ModeloV2.DCE else {}),
             }
             for cfg in MODELOS.values()
         ],
@@ -678,6 +681,7 @@ async def capacidades(
 
 @router.post(
     "/{modelo}/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
     summary="Emite o documento: valida, monta, assina, valida no XSD e transmite",
@@ -720,6 +724,7 @@ async def emitir_documento(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     numeracao_v2.conferir_numero_explicito(pedido)
     _conferir_tp_emis(pedido, str(cfg.codigo))

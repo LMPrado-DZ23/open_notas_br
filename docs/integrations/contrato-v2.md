@@ -7,7 +7,7 @@
 
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
-| `POST` | `/v2/bpe-ta/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe-ta/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -16,14 +16,14 @@
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/protocolo` | protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-ta/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-ta/documentos/{referencia}/xml-assinado` | BPeTA assinado, como foi transmitido | `referencia` (path, obrigatório) |
-| `POST` | `/v2/bpe-tm/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe-tm/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoBPe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `POST` | `/v2/bpe-tm/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe-tm/documentos/{referencia}/xml` | XML autorizado com o protocolo (bpeTMProc) | `referencia` (path, obrigatório) |
-| `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -59,7 +59,7 @@
 | `GET` | `/v2/cteos/documentos/{referencia}/pdf` | Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/cteos/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/cteos/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteOSProc); em contingência, o assinado | `referencia` (path, obrigatório) |
-| `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/dce/documentos` | Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}` | Estado da DC-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/dce/documentos/{referencia}/eventos` | Linha do tempo de eventos da DC-e com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/dce/documentos/{referencia}/eventos` | Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -87,7 +87,7 @@
 | `GET` | `/v2/nf3e/documentos/{referencia}/pdf` | DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nf3e/documentos/{referencia}/reconsultar` | Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nf3e/documentos/{referencia}/xml` | XML autorizado com o protocolo (nf3eProc) | `referencia` (path, obrigatório) |
-| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}` | Estado da NFAg com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFAg com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfag/documentos/{referencia}/eventos` | Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
@@ -109,7 +109,7 @@
 | `POST` | `/v2/nfcom/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfcomProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/status-servico` | Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
-| `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}` | Estado da NFGás com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfgas/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFGás com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfgas/documentos/{referencia}/eventos` | Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |

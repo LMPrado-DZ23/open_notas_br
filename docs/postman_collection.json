@@ -101,6 +101,56 @@
           }
         },
         {
+          "name": "Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/papeis-dce",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "papeis-dce"
+              ]
+            },
+            "description": "O manual não exige credenciamento formal: o papel é declaração do operador, não consulta ao fisco.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"papeis\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
           "request": {
             "method": "PUT",
@@ -2756,7 +2806,7 @@
       "name": "contrato-v2",
       "item": [
         {
-          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
           "request": {
             "method": "POST",
             "header": [
@@ -3073,7 +3123,7 @@
           }
         },
         {
-          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
           "request": {
             "method": "POST",
             "header": [
@@ -3323,7 +3373,7 @@
           }
         },
         {
-          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
           "request": {
             "method": "POST",
             "header": [
@@ -4594,7 +4644,7 @@
           }
         },
         {
-          "name": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)",
           "request": {
             "method": "POST",
             "header": [
@@ -5575,7 +5625,7 @@
           }
         },
         {
-          "name": "Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
           "request": {
             "method": "POST",
             "header": [
@@ -6336,7 +6386,7 @@
           }
         },
         {
-          "name": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+          "name": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)",
           "request": {
             "method": "POST",
             "header": [

@@ -25,7 +25,7 @@ from pydantic import Field
 
 from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.rtc import regras
+from app.rtc import regras, tabelas
 from app.rtc.grupos import (
     CbsSnIn,
     DevTribIn,
@@ -205,9 +205,11 @@ def conferir_item(
     contexto: regras.Contexto,
     rotulos: regras.Rotulos,
     cbs_zero_cclass: bool | None = None,
+    exige_gibscbs: bool = False,
 ) -> None:
     """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
-    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item."""
+    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `exige_gibscbs`:
+    o CRT do emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(
         erros.add,
@@ -227,6 +229,15 @@ def conferir_item(
         regras.conferir_gibscbs(
             erros.add, item, g, contexto, rotulos, cst=ibscbs.CST, cbs_zero_cclass=cbs_zero_cclass
         )
+    elif exige_gibscbs:
+        cst = tabelas.cst(ibscbs.CST, contexto.emissao)
+        if cst is not None and cst.exige_gibscbs:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=item,
+                grupo="gIBSCBS",
+                regra=rotulos.regra["cst_exige_gibscbs"],
+            )
 
 
 def _par(valores: Iterable[tuple[int, int]]) -> tuple[int, int] | None:

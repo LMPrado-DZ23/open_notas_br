@@ -62,6 +62,21 @@ Corpo: `application/json`: ProducaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `PUT /v1/admin/tenants/{tenant_id}/papeis-dce`
+
+Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: PapeisDCeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## apuracao
 
 ### `POST /v1/apuracoes`
@@ -956,7 +971,7 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG, DANFGas 
 
 ### `POST /v2/bpe/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1058,7 +1073,7 @@ XML do evento com o protocolo (procEventoBPe, ONB-052)
 
 ### `POST /v2/bpe-tm/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1145,7 +1160,7 @@ XML do evento com o protocolo (procEventoBPe, ONB-052)
 
 ### `POST /v2/bpe-ta/documentos`
 
-Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2119,7 +2134,7 @@ Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulaç�
 
 ### `POST /v2/nfag/documentos`
 
-Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2244,7 +2259,7 @@ Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simula
 
 ### `POST /v2/nfgas/documentos`
 
-Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2357,7 +2372,7 @@ XML do evento com o protocolo (procEventoNFGas, ONB-052)
 
 ### `POST /v2/dce/documentos`
 
-Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

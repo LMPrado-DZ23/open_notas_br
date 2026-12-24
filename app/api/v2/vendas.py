@@ -33,6 +33,8 @@ from app.api.v2 import documentos
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
+from app.contrato_v2.repeticao import com_inteiros, exigir_inteiros, tolerar_texto
+from app.contrato_v2.tipos import lendo_texto
 from app.contrato_v2.vendas import (
     CORPO_DO_MODELO,
     MODELO_DA_ACAO,
@@ -314,9 +316,11 @@ async def _emitir(
         )
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
-    pedido = PedidoV2NumeradoIn.model_validate(
-        {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
-    )
+    # O corpo foi conferido ao registrar; o gravado com texto em `_cents` emite o que foi registrado.
+    with lendo_texto():
+        pedido = PedidoV2NumeradoIn.model_validate(
+            {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
+        )
     await documentos.emitir_documento(
         modelo=ModeloV2(modelo),
         pedido=pedido,
@@ -393,6 +397,7 @@ async def _disparar(
 
 @router.post(
     "/vendas",
+    dependencies=[Depends(tolerar_texto)],
     response_model=VendaOut,
     status_code=201,
     summary="Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir",
@@ -414,13 +419,18 @@ async def registrar_venda(
 ) -> VendaOut:
     if idempotency_key != venda.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _validar_corpos(venda)
+    # A repetição de venda gravada quando `_cents` aceitava texto devolve a gravada; a venda nova só com inteiro.
+    with lendo_texto():
+        _validar_corpos(venda)
     dados = venda.model_dump(mode="json")
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, _trava(venda.referencia))
     existente = await _venda(db, tenant, venda.referencia)
     if existente is not None:
-        if existente.hash_pedido != hash_pedido:
+        # `mercadoria` é guardada como veio: `"10000"` e `10000` são a mesma venda, não outro corpo.
+        if existente.hash_pedido != hash_pedido and com_inteiros(existente.corpo) != com_inteiros(
+            dados
+        ):
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_CONFLITO,
                 hash_guardado=existente.hash_pedido,
@@ -429,6 +439,8 @@ async def registrar_venda(
         response.status_code = HTTP_200
         return await _saida(db, tenant, existente, ja_existia=True)
 
+    exigir_inteiros(venda)
+    _validar_corpos(venda)
     _conferir_competencia(venda)
     registro = Venda(
         tenant_id=tenant.id,

@@ -74,7 +74,7 @@ def _autorizador(estado, resposta):
 
 
 class TestEmissaoComProva:
-    async def test_onb_190_onb_031_simulacao_autoriza_com_prova_de_15_digitos(
+    async def test_onb_210_onb_031_simulacao_autoriza_com_prova_de_15_digitos(
         self, cliente, tenant, sessao_db
     ) -> None:
         corpo = pedido()

@@ -61,6 +61,7 @@ from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -316,6 +317,7 @@ async def emitir(
         return await saida(
             db, motor, existente, await documento_do_registro(db, existente), ja_existia=True
         )
+    exigir_inteiros(pedido)
 
     # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
