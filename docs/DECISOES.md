@@ -1995,8 +1995,8 @@ pedido v1 nasce `None`: um padrão não nulo entraria no hash.
 | `xMun*` no CT-e | o cliente não envia | obrigatório | nome da tabela do IBGE (`data/ibge_municipios.json`) pelo código |
 | `cPais` | o cliente envia a sigla do país | 1 a 4 algarismos | 422 |
 | endereço do tomador do CT-e OS no exterior | o cliente envia `cPais` | `TEndereco` tem `cPais` e `xPais` | 409: o motor não monta |
-| `rodo` e `rodoOS` vazios | o cliente conta com o RNTRC e o TAF do cofre (ONB-073) | obrigatórios | 422 até o cofre guardá-los |
-| `indCarregaPosterior` | o cliente envia no carregamento posterior | F27 dispensa os documentos | 409: o motor exige documento por município (F26) |
+| `rodo` e `rodoOS` vazios | o cliente conta com o RNTRC e o TAF do cofre (ONB-073) | obrigatórios | vale o do cofre (decisão de 2026-12-23) |
+| `indCarregaPosterior` | o cliente envia no carregamento posterior | F27 dispensa os documentos | montado (decisão de 2026-12-23) |
 | `qCTe`, `qNFe`, `IBSCBSTot` | vêm prontos | contagem e soma | o motor soma, confere e escreve; divergência é `TOTAL_DIVERGENTE` |
 
 **Totais do Simplificado.** `vTPrest` e `vTRec` têm de ser a soma das entregas (ONB-013, item 2). A NT CT-e 2024.002 não traz
@@ -2009,7 +2009,7 @@ comum e continuam a aceitar o texto inteiro: mudar lá quebraria a repetição d
 **`verProc`.** O leiaute o define como a versão do aplicativo emissor. O do pedido vai ao XML; sem ele, vai `open-notas-br`.
 
 **`ICMSUFFim` no CT-e OS.** MOC CT-e 4.00, Anexo I, CT-e OS, item 124: prestação interestadual a consumidor final não
-contribuinte. Mesma classe, mesma ordem e mesma recusa do CT-e 57 (item 236). O DACTE OS ainda não o imprime.
+contribuinte. Mesma classe, mesma ordem e mesma recusa do CT-e 57 (item 236).
 
 **Unidade da carga do MDF-e.** `cUnid` obrigatório no corpo novo (01 KG, 02 TON). Na v1 e no corpo antigo o campo
 `unidade_carga` é opcional, e sem ele continua 01: era o que o motor declarava, e quem já integra envia quilo.
@@ -2057,3 +2057,51 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-23 — Registro do transportador no cofre e o conteúdo que faltava no CT-e OS e no MDF-e (ONB-073, 150, 170, 172, 173)
+
+**RNTRC, TAF e registro estadual no cofre.** `PUT /v2/transportador/credenciais`, um número por CNPJ e tipo, selado como o CSC
+e nunca devolvido. O RNTRC é público na ANTT; o requisito o trata como credencial, e o cliente conta só com o "sim" de
+`/v2/capacidades`.
+
+- **O TAF e o registro estadual entram também.** A ONB-073 só nomeia o RNTRC, mas o CT-e OS não tem RNTRC no leiaute, e o
+  cliente envia `rodoOS` vazio contando com o cofre.
+- **O CNPJ é o inteiro, não a base.** O número é do estabelecimento emitente. Usar o da matriz numa filial seria palpite.
+- **Qual vai ao CT-e OS.** Registro estadual na prestação interna e TAF na interestadual (Anexo I, 839 e 840). O registro é de
+  um estado: o do cofre só vale na UF do emitente, e fora dela o pedido precisa trazê-lo.
+- **MDF-e.** Só para `tpEmit` 1 e 3. Na operação interna o RNTRC é opcional (F108): entra quando há cadastro e não se cobra
+  quando não há. A interestadual sem ele era `REGRA_LEIAUTE` e passa a `RNTRC_AUSENTE`.
+- **Validade.** O requisito a pede na leitura, e não há fonte em `sources/` para calculá-la: é a data que o dono informa. O
+  serviço não recusa por ela; a situação do registro é conferida pelo autorizador (681 a 687).
+- **A repetição não muda.** O hash é o do corpo recebido, sem o número do cofre: trocar o cadastro não vira conflito.
+
+**CT-e OS complementar e de substituição.** `infCTeNorm` é escolha do XSD com `infCteComp`, então `descricao_servico` aceita
+nulo (o contrato da v1 o mantém obrigatório) e a falta dele é cobrada pela regra 458. Três regras passam a olhar o tipo, como no texto do MOC: 838 (viagem
+depois da emissão) só no normal, 650 (limite de valor) só no normal e na substituição, 754 e 798 não no complementar. A
+existência, a situação, o tomador e as UFs do documento referenciado ficam com o autorizador.
+
+**`refCTeCanc`.** A H038 (815) só o recusa no transporte de pessoas; o XSD diz "Somente para Transporte de Valores". Vale o mais
+restrito: excesso de bagagem também é 422.
+
+**GTV-e.** `infGTVe` referencia a chave do modelo 64 e confere os valores (881, 882, 886, 887, 898 e 899). A GTV-e em si continua
+sem motor.
+
+**DACTE OS.** O Anexo II, item 4, não prevê a partilha do ICMS. O quadro é o do DACTE, só quando o XML tem o grupo. Todos os
+`seg` são impressos; antes saía só o primeiro.
+
+**Carregamento posterior do MDF-e.** MOC 3.00b, F21, F22, F24 e F27 conferidas aqui. A 712 (outro MDF-e sem inclusão há mais de
+168 h) é do autorizador. O município de descarga sem documento passou a ser conferido no pedido inteiro, e a recusa diz a
+posição dele.
+
+**Prestação parcial de CT-e Simplificado.** NT MDF-e 2024.002: 525, 526 e 527 aqui. A chave não diz o `tpCTe`, então a 524 (só
+para CT-e Simplificado) é do autorizador. "Duplicada na prestação parcial" foi lido dentro do mesmo CT-e: a mesma nota em dois
+CT-e não é recusada por esta regra.
+
+**UF do MDF-e no corpo antigo.** `emitente.uf`, `uf_inicio` e `uf_fim` aceitavam qualquer par de letras, e a do emitente quebrava
+ao compor a chave (500). Agora é 422 com o campo.
+
+**MDF-e não encerrados.** O requisito não nomeia a rota: `GET /v2/mdfe/nao-encerrados`, sobre o mesmo serviço da v1. O simulador
+não guarda manifestos e responde 112; a lista de verdade só existe no autorizador.
+
+**Vários A1 por tenant (ONB-072) não entrou.** A escolha pelo CNPJ-base exige que quem pede o certificado diga o emitente, e um
+desses pontos é a emissão da NF-e no v2, que outro lote altera agora.

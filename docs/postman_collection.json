@@ -5232,6 +5232,35 @@
           }
         },
         {
+          "name": "MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/mdfe/nao-encerrados",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "mdfe",
+                "nao-encerrados"
+              ]
+            },
+            "description": "ONB-172. O serviço da rota v1, com o `ambiente` no vocabulário do contrato. A simulação não guarda base: responde\nsempre 112 (`nenhum`)."
+          }
+        },
+        {
           "name": "Emite a NF3e: confere, monta, assina, valida no XSD e transmite",
           "request": {
             "method": "POST",
@@ -7227,6 +7256,73 @@
                 "recebidos",
                 "{chave}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/transportador/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "transportador",
+                "credenciais"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cnpj\": \"\",\n  \"tipo\": \"\",\n  \"numero\": \"\",\n  \"validade\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "RNTRC, TAF e registro estadual configurados por CNPJ: só metadados",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/transportador/credenciais",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "transportador",
+                "credenciais"
               ]
             },
             "description": ""
@@ -13969,7 +14065,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"tipo_cte\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"chave_substituido\": \"\",\n  \"chave_cancelado\": \"\",\n  \"seguros\": [\n    {}\n  ],\n  \"cobranca\": {},\n  \"gtves\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14014,7 +14110,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_servico\": {},\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"formato_impressao\": \"1\",\n  \"emitente\": {},\n  \"tomador\": {},\n  \"inicio\": {},\n  \"fim\": {},\n  \"percurso\": [\n    \"\"\n  ],\n  \"valor_total\": 0,\n  \"valor_receber\": 0,\n  \"componentes\": [\n    {}\n  ],\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"tributos_federais\": {},\n  \"ibscbs\": {},\n  \"valor_total_dfe\": 0,\n  \"valor_liquido\": 0,\n  \"descricao_servico\": \"\",\n  \"quantidade\": 0,\n  \"modal\": {},\n  \"documentos_referenciados\": [\n    {}\n  ],\n  \"observacoes\": \"\",\n  \"versao_processo\": \"\",\n  \"tipo_cte\": \"\",\n  \"chaves_complementadas\": [\n    \"\"\n  ],\n  \"chave_substituido\": \"\",\n  \"chave_cancelado\": \"\",\n  \"seguros\": [\n    {}\n  ],\n  \"cobranca\": {},\n  \"gtves\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14815,7 +14911,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"carregamento_posterior\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -14962,7 +15058,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"emitente\": {},\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"municipios_carregamento\": [\n    {}\n  ],\n  \"valor_carga\": 0,\n  \"peso\": 0,\n  \"unidade_carga\": \"\",\n  \"data_emissao\": \"\",\n  \"descargas\": [\n    {}\n  ],\n  \"modal_rodoviario\": {},\n  \"tipo_emitente\": \"\",\n  \"tipo_transportador\": \"\",\n  \"ufs_percurso\": [],\n  \"seguros\": [],\n  \"produto_predominante\": {},\n  \"lacres\": [\n    \"\"\n  ],\n  \"carregamento_posterior\": false,\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

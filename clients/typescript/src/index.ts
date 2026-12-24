@@ -379,6 +379,8 @@ export type CodigoErro =
   | "CAPACIDADE_INDISPONIVEL"
   | "CERTIFICADO_AUSENTE"
   | "CSC_AUSENTE"
+  | "RNTRC_AUSENTE"
+  | "TAF_AUSENTE"
   | "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
   | "CERTIFICADO_CPF_DIVERGENTE"
   | "CNPJ_ALFANUMERICO_NAO_ACEITO"
@@ -3895,7 +3897,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 451 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 454 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5767,6 +5769,11 @@ export class Rotas {
     return this.#chamar("GET", `/v2/mdfe/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
 
+  /** `GET /v2/mdfe/nao-encerrados` — MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura) */
+  getV2MdfeNaoEncerrados(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/mdfe/nao-encerrados`, opcoes);
+  }
+
   /** `POST /v2/nf3e/documentos` — Emite a NF3e: confere, monta, assina, valida no XSD e transmite */
   postV2Nf3eDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/nf3e/documentos`, opcoes);
@@ -6060,6 +6067,16 @@ export class Rotas {
   /** `GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 */
   getV2RecebidosPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/transportador/credenciais` — RNTRC, TAF e registro estadual configurados por CNPJ: só metadados */
+  getV2TransportadorCredenciais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/transportador/credenciais`, opcoes);
+  }
+
+  /** `PUT /v2/transportador/credenciais` — Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta */
+  putV2TransportadorCredenciais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v2/transportador/credenciais`, opcoes);
   }
 
   /** `POST /v2/vendas` — Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir */

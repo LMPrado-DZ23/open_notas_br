@@ -2201,7 +2201,7 @@ _CELULAS_MDFE = (
         nota=(
             "rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação "
             "tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) "
-            "em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e "
+            "em /v1/transportes/mdfe/nao-encerrados e /v2/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e "
             "retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado"
         ),
     ),
@@ -3032,8 +3032,9 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
         "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
         "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
-        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; sem complementar, "
-        "substituição e GTV-e",
+        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e "
+        "substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H "
+        "(tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite",
     ),
     "validação XSD": (
         Implementacao.IMPLEMENTED,
@@ -3106,7 +3107,7 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "DACTE OS (formato dacte_os de POST /v1/representacoes): golden conferido contra o Anexo II do MOC "
         "4.00, item 4 (correlação XML do CT-e OS x DACTE OS: emitente, modal, tipo do CT-e e do serviço, "
         "CFOP, início/percurso/término, tomador, serviço e quantidade, componentes, ICMS, observações, "
-        "seguro, modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
+        "todos os seguros, a partilha com a UF de término (fora do anexo, como no DACTE), modal rodoviário com TAF, veículo e proprietário, uso livre), chave em 11 blocos, "
         "protocolo com data, folhas numeradas, QR Code do qrCodCTe e marca de homologação; ponta a ponta a "
         "partir do cteOSProc guardado em tests/test_cteos_armazenamento.py; fora: medidas exatas dos "
         "quadros (o anexo só tem figura)",
@@ -5774,8 +5775,9 @@ _NOTA_V2_TRANSPORTE = (
     "da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. "
     "Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em "
     "tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em "
-    "texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que "
-    "respondem CAPACIDADE_INDISPONIVEL"
+    "texto decimal, segue aceito como obsoleto. RNTRC, TAF e registro estadual do cofre quando o pedido não "
+    "os traz (tests/test_onb_073_transportador.py). Pendente: pgtoVinc (409) e os grupos que respondem "
+    "CAPACIDADE_INDISPONIVEL"
 )
 _CELULAS_CONTRATO_V2 = (
     *(

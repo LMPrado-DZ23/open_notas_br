@@ -3,8 +3,8 @@
 > Gerado por `python -m scripts.gerar_mapa_onb`. Não editar à mão: o `--check` reprova id atendido sem teste,
 > citação de id inexistente e esta página desatualizada.
 
-81 requisitos: 27 atendidos, 33 parciais, 18 faltando, 2 em construção e 1 externos.
-44 ids citados por algum teste.
+81 requisitos: 33 atendidos, 29 parciais, 16 faltando, 2 em construção e 1 externos.
+50 ids citados por algum teste.
 
 ## Mapa
 
@@ -38,9 +38,9 @@
 | ONB-070 | parcial | `tests/test_bpe_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_contrato_v2_nfse.py::test_onb_070_simulacao_usa_o_duble_mesmo_com_a_sefin_real_configurada`<br>`tests/test_contrato_v2_transportes.py::test_onb_070_cenarios_da_simulacao`<br>`tests/test_contrato_v2_transportes.py::test_onb_070_simulacao_sem_rede_com_marca_e_eventos`<br>`tests/test_dce_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_nf3e_contrato_v2.py::TestEmissao::test_onb_070_producao_recusada`<br>`tests/test_nf3e_contrato_v2.py::TestEmissao::test_onb_070_simulacao_roda_o_caminho_real`<br>`tests/test_nf3e_contrato_v2.py::TestEmissao::test_onb_070_simulacao_sem_resposta_e_reconsulta_nao_consta`<br>`tests/test_nf3e_contrato_v2.py::TestEventos::test_onb_070_cancelamento_em_simulacao`<br>`tests/test_nfcom_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_v2_contingencia_nfe.py::test_onb_070_a_contingencia_simulada_nunca_vai_ao_autorizador_real`<br>`tests/test_v2_contingencia_nfe.py::test_onb_070_contingencia_em_producao_passa_pela_mesma_trava`<br>`tests/test_v2_contingencia_nfe.py::test_onb_070_epec_simulado_repetido_pela_v1_vai_ao_simulador`<br>`tests/test_v2_contingencia_nfe.py::test_onb_070_simulacao_sem_desfecho_e_consultada_no_simulador`<br>`tests/test_v2_contingencia_servicos.py::test_onb_070_051_offline_simulado_nao_fala_com_o_autorizador`<br>`tests/test_v2_contingencia_worker.py::test_onb_070_documento_simulado_nao_entra_em_fila_nenhuma`<br>`tests/test_v2_contingencia_worker.py::test_onb_070_worker_nao_transmite_o_que_a_rota_recusaria` | produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL` |
 | ONB-071 | atendido | `tests/test_nf3e_contrato_v2.py::TestLeitura::test_onb_071_outro_tenant_nao_ve` | — |
 | ONB-072 | parcial | `tests/test_onb_requisitos_pela_rota.py::test_onb_072_cnpj_base_diferente_do_certificado_e_422_antes_de_transmitir`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_072_filial_do_mesmo_cnpj_base_e_aceita`<br>`tests/test_onb_requisitos_pela_rota.py::test_onb_072_o_cofre_so_devolve_metadados_nunca_o_pfx_nem_a_senha` | o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe |
-| ONB-073 | parcial | — | o CSC nunca é usado; não há RNTRC no cofre |
+| ONB-073 | atendido | `tests/test_onb_073_transportador.py::test_onb_073_080_sem_rntrc_nos_dois_lugares_e_rntrc_ausente`<br>`tests/test_onb_073_transportador.py::test_onb_073_150_cteos_leva_taf_ou_registro_estadual_do_cofre`<br>`tests/test_onb_073_transportador.py::test_onb_073_capacidades_dizem_so_sim_por_cnpj_com_rntrc`<br>`tests/test_onb_073_transportador.py::test_onb_073_corpo_obsoleto_e_rota_v1_tambem_usam_o_cofre`<br>`tests/test_onb_073_transportador.py::test_onb_073_cteos_com_taf_e_registro_estadual_e_422`<br>`tests/test_onb_073_transportador.py::test_onb_073_mdfe_interno_de_prestador_leva_o_do_cofre_e_dispensa_quando_nao_ha`<br>`tests/test_onb_073_transportador.py::test_onb_073_outro_tenant_nao_ve_nem_usa`<br>`tests/test_onb_073_transportador.py::test_onb_073_recusa_o_formato_sem_ecoar_o_numero`<br>`tests/test_onb_073_transportador.py::test_onb_073_registro_estadual_do_cofre_so_vale_na_uf_do_emitente`<br>`tests/test_onb_073_transportador.py::test_onb_073_registro_vai_selado_e_so_metadados_voltam`<br>`tests/test_onb_073_transportador.py::test_onb_073_rntrc_do_cofre_nao_entra_onde_o_leiaute_nao_o_pede`<br>`tests/test_onb_073_transportador.py::test_onb_073_rntrc_do_cofre_vai_ao_xml_quando_o_pedido_nao_o_traz`<br>`tests/test_onb_073_transportador.py::test_onb_073_rntrc_do_pedido_prevalece_sobre_o_do_cofre`<br>`tests/test_onb_073_transportador.py::test_onb_073_trocar_atualiza_a_linha_e_cnpj_e_tipo_separam` | CSC, credencial municipal, RNTRC, TAF e registro estadual; a validade do registro é a que o dono informa |
 | ONB-074 | atendido | `tests/test_bpe_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_contrato_v2_nfse.py::test_onb_074_106_producao_travada`<br>`tests/test_contrato_v2_transportes.py::test_onb_074_106_producao_travada_por_modelo`<br>`tests/test_dce_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_nfcom_v2.py::TestAmbientes::test_onb_070_onb_074_producao_recusada_ate_a_homologacao_real`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_documento_de_producao_passa_pela_trava_do_modelo`<br>`tests/test_v2_contingencia_nfe.py::test_onb_074_regularizar_respeita_tenant_escopo_e_documento` | — |
-| ONB-080 | parcial | — | faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER` |
+| ONB-080 | parcial | — | faltam `LEIAUTE_INDISPONIVEL_NA_DATA` e `MUNICIPIO_SEM_DRIVER` |
 | ONB-090 | parcial | — | não há `?data=` |
 | ONB-091 | parcial | — | o pacote declarado é `PL_010h` |
 | ONB-100 | parcial | — | goldens do conteúdo pronto; falta remessa |
@@ -66,19 +66,19 @@
 | ONB-131 | falta | — | — |
 | ONB-132 | falta | — | — |
 | ONB-133 | falta | — | — |
-| ONB-140 | atendido | `tests/test_contrato_v2_tags_rotas.py::test_onb_140_150_160_170_combinacoes_do_leiaute_passam_pelas_regras_e_pelo_xsd` | corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00; o RNTRC vem no pedido (ONB-073) |
-| ONB-141 | parcial | — | só no `/v1` |
-| ONB-142 | falta | `tests/test_contrato_v2_tags_rotas.py::test_onb_142_offline_do_corpo_do_contrato_pelas_tags_tpemis_dhcont_xjust`<br>`tests/test_contrato_v2_transportes.py::test_onb_142_eventos_da_prestacao_do_cte` | comprovante de entrega 110180/181 e multimodal 110160 |
+| ONB-140 | atendido | `tests/test_contrato_v2_tags_rotas.py::test_onb_140_150_160_170_combinacoes_do_leiaute_passam_pelas_regras_e_pelo_xsd` | corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00 |
+| ONB-141 | atendido | `tests/test_onb_transportes_conteudo.py::test_onb_141_174_tentativa_viva_nao_e_substituida` | CT-e, CT-e OS e CT-e Simplificado |
+| ONB-142 | parcial | `tests/test_contrato_v2_tags_rotas.py::test_onb_142_offline_do_corpo_do_contrato_pelas_tags_tpemis_dhcont_xjust`<br>`tests/test_contrato_v2_transportes.py::test_onb_142_eventos_da_prestacao_do_cte`<br>`tests/test_onb_transportes_conteudo.py::test_onb_142_registro_do_multimodal_no_cte_multimodal`<br>`tests/test_onb_transportes_conteudo.py::test_onb_142_svc_em_operacao_autoriza_e_fora_dela_nada_sai` | falta o desacordo do tomador (610110/610111) no `/v2`; o EPEC foi eliminado pela NT CT-e 2026.004 v1.02 §6 |
 | ONB-143 | parcial | — | só no `/v1` |
 | ONB-144 | falta | — | — |
-| ONB-150 | parcial | `tests/test_contrato_v2_tags_rotas.py::test_onb_150_icms_de_partilha_no_cteos_vai_ao_xml_na_ordem_do_xsd`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_fora_da_prestacao_interestadual_a_nao_contribuinte_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_sem_inicio_e_fim_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_pgtovinc_e_capacidade_indisponivel` | corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3 |
-| ONB-151 | falta | — | GTV 110170 |
-| ONB-160 | parcial | `tests/test_contrato_v2_tags.py::test_onb_160_ibscbstot_informado_e_conferido_campo_a_campo`<br>`tests/test_contrato_v2_tags.py::test_onb_160_totais_do_simplificado_sao_a_soma_das_entregas` | corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`) |
-| ONB-170 | atendido | `tests/test_contrato_v2_tags.py::test_onb_170_cuf_do_mdfe_e_conferida_com_o_emitente`<br>`tests/test_contrato_v2_tags.py::test_onb_170_totais_do_mdfe_contam_os_documentos`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_carregamento_posterior_e_capacidade_indisponivel`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_corpo_obsoleto_sem_unidade_continua_em_quilo`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_uf_do_emitente_que_nao_existe_e_422`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_da_carga_vem_do_pedido`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_fora_do_xsd_ou_ausente_e_422` | corpo em tags, unidade da carga no pedido; `indCarregaPosterior` é 409, fora da lista do requisito |
-| ONB-171 | parcial | `tests/test_contrato_v2_transportes.py::test_onb_171_encerramento_incerto_provado_pela_consulta` | falta o 110116 |
-| ONB-172 | parcial | — | só no `/v1` |
-| ONB-173 | parcial | — | falta o MDF-e com CT-e Simplificado |
-| ONB-174 | parcial | — | só no `/v1` |
+| ONB-150 | parcial | `tests/test_contrato_v2_tags_rotas.py::test_onb_150_icms_de_partilha_no_cteos_vai_ao_xml_na_ordem_do_xsd`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_fora_da_prestacao_interestadual_a_nao_contribuinte_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_partilha_sem_inicio_e_fim_e_recusada`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_150_pgtovinc_e_capacidade_indisponivel`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_campo_novo_nao_entra_no_xml_de_quem_nao_o_informa`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_dacte_os_imprime_a_partilha_e_todos_os_seguros`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_gtve_tolera_dez_centavos`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_limites_do_xsd_param_na_entrada`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_regra_do_moc_recusa_antes_de_numerar_e_enviar`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_substituto_e_complementar_dispensam_o_que_o_moc_so_exige_do_normal`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_svc_e_offline_por_tipo`<br>`tests/test_onb_150_cteos_grupos.py::test_onb_150_tipos_e_grupos_autorizam_e_vao_inteiros_ao_xml` | falta o `pgtoVinc` (ONB-144) |
+| ONB-151 | parcial | `tests/test_onb_transportes_conteudo.py::test_onb_151_informacoes_da_gtv_no_cteos_de_valores` | falta o desacordo do tomador (610110/610111) no `/v2` |
+| ONB-160 | parcial | `tests/test_contrato_v2_tags.py::test_onb_160_ibscbstot_informado_e_conferido_campo_a_campo`<br>`tests/test_contrato_v2_tags.py::test_onb_160_totais_do_simplificado_sao_a_soma_das_entregas`<br>`tests/test_onb_transportes_conteudo.py::test_onb_160_entregas_no_xml_e_comprovante_da_nfe_de_uma_delas` | corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`) |
+| ONB-170 | atendido | `tests/test_contrato_v2_tags.py::test_onb_170_cuf_do_mdfe_e_conferida_com_o_emitente`<br>`tests/test_contrato_v2_tags.py::test_onb_170_totais_do_mdfe_contam_os_documentos`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_corpo_obsoleto_sem_unidade_continua_em_quilo`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_uf_do_emitente_que_nao_existe_e_422`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_uf_que_nao_existe_no_corpo_obsoleto_e_na_v1_e_422`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_da_carga_vem_do_pedido`<br>`tests/test_contrato_v2_tags_rotas.py::test_onb_170_unidade_fora_do_xsd_ou_ausente_e_422`<br>`tests/test_onb_transportes_conteudo.py::test_onb_170_carregamento_posterior_autoriza_sem_documento_e_recebe_a_inclusao`<br>`tests/test_onb_transportes_conteudo.py::test_onb_170_regras_do_carregamento_posterior`<br>`tests/test_onb_transportes_conteudo.py::test_onb_170_sem_o_indicador_o_municipio_sem_documento_continua_recusado` | corpo em tags, unidade da carga no pedido e carregamento posterior |
+| ONB-171 | atendido | `tests/test_contrato_v2_transportes.py::test_onb_171_encerramento_incerto_provado_pela_consulta`<br>`tests/test_onb_transportes_conteudo.py::test_onb_171_pagamento_da_operacao_do_tac_agregado` | o prazo de 24 h do cancelamento é conferido pelo autorizador (220) |
+| ONB-172 | atendido | `tests/test_onb_transportes_conteudo.py::test_onb_172_nao_encerrados_do_emitente_no_vocabulario_do_v2`<br>`tests/test_onb_transportes_conteudo.py::test_onb_172_recusas_sem_ir_a_rede_e_simulacao` | a simulação responde sempre `nenhum` |
+| ONB-173 | atendido | `tests/test_onb_transportes_conteudo.py::test_onb_173_prestacao_parcial_de_cte_simplificado_vai_ao_xml_e_nao_conta_como_nfe`<br>`tests/test_onb_transportes_conteudo.py::test_onb_173_regras_da_prestacao_parcial` | que o CT-e parcial é do tipo Simplificado (524) só o autorizador confere |
+| ONB-174 | atendido | `tests/test_onb_transportes_conteudo.py::test_onb_174_evento_do_mdfe_com_outro_corpo_na_mesma_idempotencia_e_conflito` | — |
 | ONB-180 | atendido | `tests/test_v2_contingencia_servicos.py::test_onb_043_onb_050_onb_060_onb_180_onb_191_onb_201_offline_nasce_em_contingencia_e_e_regularizado` | DC-e |
 | ONB-181 | em_construcao | — | DC-e |
 | ONB-190 | parcial | `tests/test_bpe_v2.py::TestEmissaoComProva::test_onb_190_onb_031_simulacao_autoriza_com_prova_de_15_digitos`<br>`tests/test_dce_v2.py::TestEmissaoComProva::test_onb_190_onb_031_simulacao_autoriza_com_prova_de_16_digitos`<br>`tests/test_nfag_v2.py::TestEmissao::test_onb_190_031_simulacao_autoriza_com_prova_e_xml_pdf`<br>`tests/test_nfcom_v2.py::TestEmissaoComProva::test_onb_190_onb_031_simulacao_autoriza_com_prova_de_16_digitos`<br>`tests/test_nfgas_v2.py::TestEmissao::test_onb_190_031_simulacao_autoriza_com_prova_e_xml_pdf` | NFCom não integrada |
@@ -107,8 +107,7 @@
 - ONB-060 (parcial): `servico.degradado` só nasce na emissão de NF-e e NFC-e
 - ONB-070 (parcial): produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`
 - ONB-072 (parcial): o tenant tem um A1 ativo e a emissão o confere pelo CNPJ-base (422 antes de transmitir); escolher entre vários A1 pelo CNPJ-base não existe
-- ONB-073 (parcial): o CSC nunca é usado; não há RNTRC no cofre
-- ONB-080 (parcial): faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER`
+- ONB-080 (parcial): faltam `LEIAUTE_INDISPONIVEL_NA_DATA` e `MUNICIPIO_SEM_DRIVER`
 - ONB-090 (parcial): não há `?data=`
 - ONB-091 (parcial): o pacote declarado é `PL_010h`
 - ONB-100 (parcial): goldens do conteúdo pronto; falta remessa
@@ -131,17 +130,12 @@
 - ONB-131 (falta)
 - ONB-132 (falta)
 - ONB-133 (falta)
-- ONB-141 (parcial): só no `/v1`
-- ONB-142 (falta): comprovante de entrega 110180/181 e multimodal 110160
+- ONB-142 (parcial): falta o desacordo do tomador (610110/610111) no `/v2`; o EPEC foi eliminado pela NT CT-e 2026.004 v1.02 §6
 - ONB-143 (parcial): só no `/v1`
 - ONB-144 (falta)
-- ONB-150 (parcial): corpo em tags com `ICMSUFFim`; faltam `pgtoVinc` (ONB-144), `seg`, `cobr`, `autXML`, `infGTVe` e `tpCTe` 1 e 3
-- ONB-151 (falta): GTV 110170
+- ONB-150 (parcial): falta o `pgtoVinc` (ONB-144)
+- ONB-151 (parcial): falta o desacordo do tomador (610110/610111) no `/v2`
 - ONB-160 (parcial): corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)
-- ONB-171 (parcial): falta o 110116
-- ONB-172 (parcial): só no `/v1`
-- ONB-173 (parcial): falta o MDF-e com CT-e Simplificado
-- ONB-174 (parcial): só no `/v1`
 - ONB-181 (em_construcao): DC-e
 - ONB-190 (parcial): NFCom não integrada
 - ONB-200 (em_construcao): NFAg
