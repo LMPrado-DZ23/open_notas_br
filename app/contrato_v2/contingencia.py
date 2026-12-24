@@ -45,7 +45,7 @@ TPEMIS_NORMAL = "1"
 TPEMIS_EPEC = "4"
 XJUST_MIN = 15
 XJUST_MAX = 256
-#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NFC-e de SP).
+#: O EPEC já está no autorizador, mas a resposta não trouxe o protocolo: 573 (NF-e) e 485 (NF-e e NFC-e de SP).
 CSTAT_EPEC_JA_REGISTRADO = frozenset({"573", "485"})
 
 ModalidadeV2 = Literal["svc", "epec", "fs_da", "offline"]
