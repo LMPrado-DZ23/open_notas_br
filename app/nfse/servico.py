@@ -1129,11 +1129,14 @@ async def _retomar(
 
 
 def _conferir_previa(previa: DpsInput) -> None:
-    """A DPS da configuração com número provisório: regra do Anexo I violada é recusa certa, antes da reserva."""
+    """A DPS da configuração com número provisório: regra do Anexo I violada ou forma que a montagem não aceita é
+    recusa certa, antes da reserva (a mesma recusa local que a montagem daria depois dela)."""
     try:
         construir_dps(previa)
     except ErroRegraDps as exc:
         raise RegraDpsRecusada(str(exc), regra=exc.regra, campo=exc.campo) from exc
+    except ErroDps as exc:
+        raise ErroDeEmissao(str(exc)) from exc
 
 
 async def _conferir_grupos(

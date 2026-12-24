@@ -1052,6 +1052,24 @@ async def test_regra_do_conteudo_recusa_a_v1_antes_do_numero(
     assert tags(dps_enviadas(sefin)[0])["nDPS"] == "1"
 
 
+async def test_forma_que_a_montagem_recusa_e_recusa_local_antes_do_numero(
+    cliente, pronto, sefin, sessao_db
+) -> None:
+    """`regEspTrib` fora do domínio na configuração: `ErroDps` da prévia é a recusa local da v1, sem gastar número."""
+    await sessao_db.execute(update(TenantFiscalConfig).values(extra={"reg_esp_trib": "8"}))
+    await sessao_db.commit()
+    recusada = await cliente.post(
+        "/v1/emissoes",
+        json={"valor": "100.00", "descricao": "Servico"},
+        headers={**cabecalho(pronto), "Idempotency-Key": f"v1-{referencia()}"},
+    )
+    assert recusada.status_code == 422, recusada.text
+    assert "regEspTrib inválido" in recusada.text
+    sessao_db.expire_all()
+    assert await sessao_db.scalar(select(TenantFiscalConfig.proximo_numero_dps)) == 1
+    assert dps_enviadas(sefin) == []
+
+
 async def test_regime_na_competencia_desconhecido_recusa_com_orientacao(
     cliente, pronto, sefin, sessao_db
 ) -> None:
