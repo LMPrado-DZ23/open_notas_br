@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
@@ -33,10 +34,11 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import select
 
+from tests.contrato_v2_tags_comum import chave_impossivel
 from tests.nfe_comum import habilitar_producao
 from tests.test_mdfe_evento import ret_evento
 from tests.test_mdfe_transmissao import payload, ret_mdfe
-from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_MDFE
+from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_DOC_2, CHAVE_MDFE
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 NS_SERVICO = "http://www.portalfiscal.inf.br/mdfe/wsdl/MDFeRecepcaoEvento"
@@ -62,7 +64,7 @@ INCLUSAO_DFE = {
         {
             "municipio_descarga_ibge": "5201108",
             "municipio_descarga": "ANAPOLIS",
-            "chave_nfe": "52" + "2" * 42,
+            "chave_nfe": CHAVE_DOC_2,
         },
     ],
 }
@@ -920,6 +922,20 @@ class TestInclusaoDeCondutor:
 
 
 class TestInclusaoDeDFe:
+    @pytest.mark.parametrize(
+        "defeito", ["dv", "modelo", "ano", "mes", "uf", "cnpj", "numero", "tp_emis"]
+    )
+    async def test_709_chave_invalida_nao_vai_ao_autorizador(
+        self, defeito, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        """MOC MDF-e 3.00b, Visão Geral, K10 (p. 58)."""
+        _, enviados = capturar
+        corpo = copy.deepcopy(INCLUSAO_DFE)
+        corpo["documentos"][1]["chave_nfe"] = chave_impossivel(defeito)
+        retorno = await cliente.post(f"{BASE}/dfe", json=corpo, headers=tenant_pronto["cabecalho"])
+        assert retorno.status_code == 422 and "rejeição 709" in retorno.text, retorno.text
+        assert enviados == []
+
     async def test_135_registra_com_os_documentos(
         self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
     ) -> None:
@@ -941,7 +957,7 @@ class TestInclusaoDeDFe:
         assert dados.findtext(f"{{{NS}}}nProt") == PROTOCOLO_MDFE
         assert dados.findtext(f"{{{NS}}}cMunCarrega") == "5208707"
         chaves = [item.findtext(f"{{{NS}}}chNFe") for item in dados.findall(f"{{{NS}}}infDoc")]
-        assert chaves == [CHAVE_DOC, "52" + "2" * 42]
+        assert chaves == [CHAVE_DOC, CHAVE_DOC_2]
 
         eventos = await _eventos(sessao_db)
         assert [(e.tipo_evento, e.sequencia, e.cstat) for e in eventos] == [("110115", 1, "135")]

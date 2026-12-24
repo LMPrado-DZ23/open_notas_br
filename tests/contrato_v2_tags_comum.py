@@ -10,15 +10,17 @@ import copy
 import types
 import typing
 from collections.abc import Iterator
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from app.contrato_v2 import exemplos_transporte as exemplos
 from app.contrato_v2.tags_base import Conferido, Indisponivel, PedidoEmTags, destinos
+from app.core.fiscal import FUSO_BRASILIA
 from lxml import etree
 from pydantic import BaseModel
 
-from notasbr.chave import montar_chave
+from notasbr.chave import calcular_dv, montar_chave
 
 CNPJ = exemplos.CNPJ_EMITENTE
 CNPJ_2 = exemplos.CNPJ_TOMADOR
@@ -38,6 +40,39 @@ def chave(modelo: str, numero: int) -> str:
         tp_emis="1",
         c_nf="12345678",
     )
+
+
+def ano_futuro() -> str:
+    """`AAMM` de dezembro do ano que vem: "ano maior que o atual" é o do relógio, em qualquer dia em que o teste rode."""
+    return f"{(datetime.now(FUSO_BRASILIA).year + 1) % 100:02d}12"
+
+
+def chave_impossivel(defeito: str, modelo: str = "55") -> str:
+    """Chave com um só dos defeitos que as regras de chave referenciada do MOC citam; nos outros, o DV confere."""
+    partes = {
+        "uf": "52",
+        "aamm": "2611",
+        "cnpj": CNPJ,
+        "modelo": modelo,
+        "numero": "3",
+        "tp_emis": "1",
+    }
+    partes |= {
+        "dv": {},
+        "modelo": {"modelo": "65"},
+        "ano": {"aamm": ano_futuro()},
+        "mes": {"aamm": "2613"},
+        "uf": {"uf": "99"},
+        "cnpj": {"cnpj": "0" * 14},
+        "numero": {"numero": "0"},
+        "tp_emis": {"tp_emis": "0"},
+    }[defeito]
+    base = (
+        f"{partes['uf']}{partes['aamm']}{partes['cnpj']}{partes['modelo']}001{int(partes['numero']):09d}"
+        f"{partes['tp_emis']}12345678"
+    )
+    dv = calcular_dv(base)
+    return base + (str((int(dv) + 1) % 10) if defeito == "dv" else dv)
 
 
 def com(corpo: dict[str, Any], caminho: str, valor: Any) -> dict[str, Any]:

@@ -22,6 +22,7 @@ from app.cte.comum import (
     MESES_DO_COMPLEMENTADO,
     chave_antiga,
     conferir_chaves,
+    conferir_periodo_dos_complementados,
     dinheiro,
     dinheiro_opcional,
     opcional,
@@ -36,9 +37,6 @@ if TYPE_CHECKING:
 #: `tpCTe` do `TCTeOS`: 0 normal, 1 complementar, 3 substituição.
 NORMAL, COMPLEMENTAR, SUBSTITUICAO = ("0", "1", "3")
 MODELO_GTVE = "64"
-#: `CRT` 3 e `tpRegimeIBSCBS` 2 (optante pendente do Simples): NT CT-e 2026.005 v1.01, §2.1 e §10.
-REGIME_NORMAL = "3"
-OPTANTE_PENDENTE = "2"
 #: `tpComp` 6 (outros): o nome é obrigatório (H052).
 COMPONENTE_OUTROS = "6"
 #: H053: "deverá ser tolerada uma diferença de R$ 0,10".
@@ -137,13 +135,11 @@ def _conferir_complementar(dados: DadosCTeOS) -> None:
             MESES_DO_COMPLEMENTADO,
             "rejeição 933: chave de acesso do CT-e complementado muito antiga",
         )
-    emitente = dados.emitente
-    simples = emitente.crt != REGIME_NORMAL or emitente.regime_ibscbs == OPTANTE_PENDENTE
-    if simples and len({chave[2:6] for chave in dados.chaves_complementadas}) > 1:
-        raise ValueError(
-            "rejeição 909: as chaves de acesso de todos os CT-e complementados devem corresponder ao mesmo período "
-            "(ano e mês) quando o emitente é do Simples Nacional (NT CT-e 2026.005 §10)"
-        )
+    conferir_periodo_dos_complementados(
+        dados.chaves_complementadas,
+        crt=dados.emitente.crt,
+        regime_ibscbs=dados.emitente.regime_ibscbs,
+    )
 
 
 def _conferir_substituicao(dados: DadosCTeOS) -> None:

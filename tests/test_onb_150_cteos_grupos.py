@@ -16,7 +16,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from lxml import etree
 
 from notasbr.chave import montar_chave
-from tests.contrato_v2_tags_comum import CNPJ_3, CPF_2, chave, com
+from tests.contrato_v2_tags_comum import CNPJ_3, CPF_2, ano_futuro, chave, com
 from tests.contrato_v2_transportes_comum import contar, emitir, ler, preparar
 from tests.golden_pdf import colapsar, texto_normalizado
 from tests.test_contrato_v2_tags_rotas import _confere_com_o_pedido, _nao_contribuinte, _xml, novo
@@ -270,7 +270,7 @@ async def test_onb_150_idade_da_chave_referenciada_nos_dois_lados_do_limite(
     assert resposta.status_code == 201, resposta.text
 
 
-@pytest.mark.parametrize("aamm", ["2712", "2613", "2600"])
+@pytest.mark.parametrize("aamm", ["ano que vem", "2613", "2600"])
 @pytest.mark.parametrize(
     ("montar", "caminho", "modelo", "rejeicao"),
     [
@@ -283,14 +283,22 @@ async def test_onb_150_idade_da_chave_referenciada_nos_dois_lados_do_limite(
 async def test_onb_150_chave_referenciada_de_ano_futuro_ou_mes_impossivel(
     montar, caminho, modelo, rejeicao, aamm, cliente, tenant_pronto, sefaz
 ) -> None:
-    corpo = com(montar(), caminho, de(modelo, aamm))
+    # O ano futuro sai do relógio na hora do teste: ano fixo vira o corrente na virada.
+    corpo = com(montar(), caminho, de(modelo, ano_futuro() if aamm == "ano que vem" else aamm))
     resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
     assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
 
 
 @pytest.mark.parametrize(
     ("crt", "regime", "recusa"),
-    [("1", None, True), ("2", None, True), ("4", None, True), ("3", "2", True), ("3", None, False)],
+    [
+        ("1", None, True),
+        ("2", None, True),
+        ("4", None, True),
+        ("3", "2", True),
+        ("3", "3", False),
+        ("3", None, False),
+    ],
 )
 async def test_onb_150_complementar_do_simples_so_de_um_mes(
     crt, regime, recusa, cliente, tenant_pronto, sefaz
