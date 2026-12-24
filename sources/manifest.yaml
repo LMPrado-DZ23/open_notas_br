@@ -6058,7 +6058,48 @@ fontes:
     uso: >
       Altera o Ato Conjunto RFB/CGIBS nº 4/2026: alíneas e, f e g do inciso III do art. 1º em 01/03/2027 e, no § 1º, a
       obrigatoriedade do Simples Nacional não optante pelo regime regular a partir de 01/03/2027.
-    limitacao: "Os Atos Conjuntos nº 4 e nº 7/2026, que ele altera, não estão versionados."
+  - id: F-ADIAMENTO-RTC-ATO-CONJUNTO-4-2026
+    requisito: [ADIAMENTO-RTC]
+    orgao: "Secretaria Especial da Receita Federal do Brasil e Comitê Gestor do IBS"
+    titulo: "Ato Conjunto RFB/CGIBS nº 4, de 30 de julho de 2026"
+    url_pagina: "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/orientacoes-da-reforma-tributaria/cronograma"
+    url_arquivo: "https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf"
+    arquivo: sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-4-2026.pdf
+    bytes: 867240
+    sha256: 4a76f0afbf30655716d7488314f736dd17188c0ac7955720eb9ebf17cd771c0e
+    data_acesso: "2026-12-24"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Datas de início da obrigatoriedade de emissão por documento, na redação original.
+  - id: F-ADIAMENTO-RTC-ATO-CONJUNTO-7-2026
+    requisito: [ADIAMENTO-RTC]
+    orgao: "Secretaria Especial da Receita Federal do Brasil e Comitê Gestor do IBS"
+    titulo: "Ato Conjunto RFB/CGIBS nº 7, de 11 de novembro de 2026"
+    url_pagina: "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/orientacoes-da-reforma-tributaria/cronograma"
+    url_arquivo: "https://cgibs.gov.br/upload/arquivos/202611/13061456-ato-conjunto-7-rfb-cgibs-alteracao-ato-4.pdf"
+    arquivo: sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-7-2026.pdf
+    bytes: 360573
+    sha256: 6a8c6a2605435333685af3112744eb78b6cd50e3afc10a8005db2699b72484b6
+    data_acesso: "2026-12-24"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera o Ato Conjunto nº 4/2026: NFS-e, BP-e, NFGás, NFAg, DeRE, NF-e ABI e Simples Nacional.
+  - id: F-ADIAMENTO-RTC-ATO-CONJUNTO-5-2026
+    requisito: [ADIAMENTO-RTC]
+    orgao: "Secretaria Especial da Receita Federal do Brasil e Comitê Gestor do IBS"
+    titulo: "Ato Conjunto RFB/CGIBS nº 5, de 12 de agosto de 2026"
+    url_pagina: "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/orientacoes-da-reforma-tributaria/cronograma"
+    url_arquivo: "https://www.cgibs.gov.br/upload/arquivos/202608/13065932-ato-conjunto-rfb-cgibs-n-c2-ba-5-2026-regulamenta-o-programa-nacional-de-conformidade-tributaria-docx-assinado.pdf"
+    arquivo: sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-5-2026.pdf
+    bytes: 378457
+    sha256: 251f7a8d886b70f86448fb93db9aa9da8b08e92ccf7d0ce9abdd2aa511a1d82e
+    data_acesso: "2026-12-24"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Programa Nacional de Conformidade Tributária de 2026. O comunicado anuncia a prorrogação até 28/02/2027, que não está publicada.
   - id: F-ADIAMENTO-RTC-CRONOGRAMA-RFB-20261224
     requisito: [ADIAMENTO-RTC]
     orgao: rfb
