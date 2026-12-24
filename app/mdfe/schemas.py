@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.contrato_v2.tipos import Estrito
 from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado
+from app.cte.pedido_comum import UF as SiglaUf
 from app.mdfe import documento, rodoviario
 from app.mdfe.gerador import DadosMDFe, Descarga, Emitente, MunicipioCarregamento
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave, normalizar_chave
@@ -374,7 +375,8 @@ class EmitenteIn(Estrito):
     ie: str = Field(min_length=2, max_length=14)
     municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     municipio: str = Field(min_length=1, max_length=60)
-    uf: str = Field(min_length=2, max_length=2)
+    #: Entra na chave (`cUF`) antes de o XSD conferir o documento.
+    uf: SiglaUf
     logradouro: str = Field(default="RUA A", max_length=60)
     numero: str = Field(default="S/N", max_length=60)
     bairro: str = Field(default="CENTRO", max_length=60)
@@ -411,9 +413,32 @@ class MunicipioCarregamentoIn(Estrito):
         return MunicipioCarregamento(codigo_ibge=self.codigo_ibge, nome=self.nome)
 
 
+class ConhecimentoIn(Estrito):
+    """`infCTe` com a prestação parcial de um CT-e Simplificado (NT MDF-e 2024.002 v1.01)."""
+
+    chave: ChaveDeAcesso
+    prestacao_parcial: bool = Field(
+        default=False,
+        description="indPrestacaoParcial: exige nfes_parciais; só para CT-e Simplificado (524)",
+    )
+    nfes_parciais: tuple[ChaveDeAcesso, ...] = Field(
+        default=(), description="infNFePrestParcial/chNFe: NF-e do CT-e entregues nesta prestação"
+    )
+
+    @model_validator(mode="after")
+    def _juntos(self) -> ConhecimentoIn:
+        if self.prestacao_parcial != bool(self.nfes_parciais):
+            raise ValueError("prestacao_parcial e nfes_parciais vão juntos (mesmo grupo do XSD)")
+        return self
+
+    def para_dominio(self) -> documento.Conhecimento:
+        return documento.Conhecimento(chave=self.chave, nfes_parciais=self.nfes_parciais)
+
+
 class DescargaIn(Estrito):
     """`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga
-    própria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."""
+    própria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26), salvo no
+    carregamento posterior."""
 
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     nome: str = Field(min_length=1, max_length=60)
@@ -422,6 +447,12 @@ class DescargaIn(Estrito):
         default=(),
         max_length=20_000,
         description="chaves de CT-e (infCTe): documentos do prestador de serviço de transporte (tipo_emitente 1)",
+    )
+    #: Sem padrão vazio: entraria no hash da idempotência dos pedidos gravados antes do campo.
+    conhecimentos: tuple[ConhecimentoIn, ...] | None = Field(
+        default=None,
+        max_length=20_000,
+        description="infCTe com prestação parcial; o CT-e sem ela pode vir aqui ou em chaves_cte",
     )
 
     @field_validator("chaves_nfe", "chaves_cte")
@@ -433,20 +464,13 @@ class DescargaIn(Estrito):
                 raise ValueError(f"cada chave de CT-e ou NF-e: {MENSAGEM_CHAVE_INVALIDA}")
         return canonicas
 
-    @model_validator(mode="after")
-    def _ao_menos_um_documento(self) -> DescargaIn:
-        if not self.chaves_nfe and not self.chaves_cte:
-            raise ValueError(
-                "informe ao menos uma chave de CT-e ou de NF-e no município de descarga (MOC, regra F26)"
-            )
-        return self
-
     def para_dominio(self) -> Descarga:
         return Descarga(
             codigo_ibge=self.codigo_ibge,
             nome=self.nome,
             chaves_nfe=self.chaves_nfe,
             chaves_cte=self.chaves_cte,
+            conhecimentos=tuple(c.para_dominio() for c in self.conhecimentos or ()),
         )
 
 
@@ -575,8 +599,8 @@ class MDFeIn(Estrito):
     serie: int = Field(ge=0, le=999)
     chave: ChaveDeAcesso | None = None
     emitente: EmitenteIn
-    uf_inicio: str = Field(min_length=2, max_length=2)
-    uf_fim: str = Field(min_length=2, max_length=2)
+    uf_inicio: UF
+    uf_fim: UF
     municipios_carregamento: tuple[MunicipioCarregamentoIn, ...] = Field(min_length=1)
     valor_carga: Decimal = Field(gt=0)
     peso: Decimal = Field(gt=0)
@@ -624,6 +648,28 @@ class MDFeIn(Estrito):
         description="lacres/nLacre do MDF-e; os do veículo vão em modal_rodoviario.lacres",
     )
 
+    carregamento_posterior: Literal[True] | None = Field(
+        default=None,
+        description=(
+            "indCarregaPosterior: carga própria em operação interna, sem documentos; as NF-e entram pelo evento de "
+            "inclusão de DF-e (110115) (MOC, F21 a F27)"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _documento_por_municipio(self) -> MDFeIn:
+        vazios = [
+            f"descargas[{n}]"
+            for n, d in enumerate(self.descargas, start=1)
+            if not (d.chaves_nfe or d.chaves_cte or d.conhecimentos)
+        ]
+        if vazios and not self.carregamento_posterior:
+            raise ValueError(
+                "informe ao menos uma chave de CT-e ou de NF-e em cada município de descarga (MOC, regra F26): "
+                + ", ".join(vazios)
+            )
+        return self
+
     def para_dominio(self, *, ambiente: str) -> DadosMDFe:
         """Domínio do gerador. `ambiente` ("1"/"2") vem de quem escolhe o endpoint e grava o documento."""
         if self.numero is None or self.chave is None:
@@ -640,6 +686,7 @@ class MDFeIn(Estrito):
             peso=self.peso,
             unidade_carga=self.unidade_carga or "01",
             lacres=self.lacres or (),
+            carregamento_posterior=bool(self.carregamento_posterior),
             data_emissao=self.data_emissao,
             descargas=tuple(d.para_dominio() for d in self.descargas),
             ambiente=ambiente,

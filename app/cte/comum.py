@@ -21,6 +21,7 @@ from typing import Literal
 
 from lxml import etree
 
+from app.core.fiscal import em_brasilia
 from app.cte import EMISSAO_OFFLINE
 from app.danfse.localidades import municipio
 from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
@@ -175,6 +176,20 @@ def conferir_chaves(
         if chave in vistas:
             raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
         vistas.add(chave)
+
+
+#: Chave "anterior a 6 meses da Data de Autorização" (NT CT-e 2024.002, G021, G028 e G037; NT MDF-e 2024.002, F36b).
+MESES_DA_CHAVE = 6
+
+
+def chave_antiga(chave: str, emissao: datetime) -> bool:
+    """O mês da chave (`AAMM`) é de mais de 6 meses antes do da emissão, na hora de Brasília.
+
+    A emissão vem antes da autorização, então o que é antigo para ela é antigo para o autorizador: a conferência local
+    não recusa nada que ele aceitaria."""
+    emissao = em_brasilia(emissao)
+    meses = (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
+    return meses < emissao.year * 12 + emissao.month - MESES_DA_CHAVE
 
 
 def conferir_cnpj_vigente(
@@ -580,6 +595,7 @@ __all__ = [
     "IcmsSN",
     "IcmsUFFim",
     "Local",
+    "chave_antiga",
     "codigo_da_uf",
     "conferir_autorizados",
     "conferir_cfop",
