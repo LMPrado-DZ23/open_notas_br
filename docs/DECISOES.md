@@ -1806,8 +1806,8 @@ prestação do serviço". ABRASF 2.04 (`nfse-v2-04-errata.xsd`): `Competencia` �
 - Em `/v1` e `/v2` a recusa vem antes de criar a fatura: a chave de idempotência continua livre. Em parceiro nada é
   gravado, e o mesmo `evento_id` volta com a data. No CSV a linha recusada continua inteira no relatório. Fatura antiga,
   nunca transmitida e sem a data, é completada pelo reenvio; o resto do payload guardado não muda.
-- Venda: conferida ao registrar, porque o corpo não muda depois. A venda do mês corrente sem data e paga no mês seguinte
-  é recusada no pagamento se declarou `competencia`; quem vende para receber depois deve mandar `data_competencia`.
+- Venda: conferida ao registrar, porque o corpo não muda depois. A emissão adiada (nenhuma regra emite no registro) é
+  tratada na seção "Venda adiada: o corpo gravado tem de servir no mês do pagamento", logo abaixo.
 - **Sem migration.** A data fica em `Invoice.payload`, já persistido. A retomada e a reconciliação reenviam ou consultam o
   XML assinado, que já a tem. Campo nulo não entra na comparação da repetição: fatura e lote antigos continuam iguais.
 
@@ -1989,3 +1989,31 @@ adulteração, mesmo com a ordem errada.
   código.
 - **Prazo.** Rever até 2027-01-31 ou quando sair Pillow corrigido, o que vier antes: sobe a versão e a exceção sai.
 
+
+## 2026-12-24 — Venda adiada: o corpo gravado tem de servir no mês do pagamento
+
+**Defeito (P2, revisão do PR #247).** A venda de serviço que só emite no pagamento guardava `competencia` do mês corrente
+sem a data. Se o pagamento vinha no mês seguinte, a emissão recusava (o mês já não era o corrente), o corpo da venda é
+imutável e registrar a mesma referência com a data dava conflito de idempotência: a venda ficava sem saída.
+
+**Como o gatilho é resolvido.** O pedido não escolhe o gatilho: as regras do tenant (`PUT /v1/me/regras-documento`) são
+avaliadas no registro com o gatilho `venda_registrada` e na confirmação com `pagamento_confirmado`. A venda é adiada quando
+nenhuma regra emite no registro.
+
+**Decisão.**
+
+- Venda de serviço adiada com `competencia` e sem `data_competencia`: 422 `PEDIDO_INVALIDO` no registro, campo
+  `servico.data_competencia`, com a orientação de informar a data ou omitir `competencia`. Nada é gravado. Se uma regra
+  emite no registro, nada muda.
+- Sem `competencia` nem data, a nota sai com o dia da emissão em Brasília, no mês em que o pagamento for confirmado.
+- Venda adiada gravada antes desta regra (só o mês) e paga em outro mês: `POST /v2/vendas/{referencia}/pagamento-confirmado`
+  aceita o corpo opcional `{"data_competencia": "AAAA-MM-DD"}`, do mesmo mês gravado. Sem ele, 422 com `proxima_acao`
+  dizendo o que mandar; a venda continua aguardando. A data entra no corpo guardado; a impressão do pedido original não
+  muda. No mesmo mês a confirmação dispensa a data, como antes. A data na confirmação só vale para venda de serviço sem
+  ela; nas outras, 422.
+
+**Mesmo padrão em outros caminhos (corpo gravado agora, emitido depois).** Só a venda tinha o defeito. O lote CSV emite
+cada linha no processamento e, sem a data, a recusa deixa a linha inteira no relatório e a chave livre. DZ23 e Brizu emitem
+na hora e o mesmo `evento_id` volta com a data (a fatura nunca transmitida é completada). O lote de RPS, a substituição e
+o `/v2/nfse-nacional` emitem na hora. A retomada e a reconciliação reusam o XML assinado, que já tem a competência. O
+worker de lote só reidrata as linhas gravadas.
