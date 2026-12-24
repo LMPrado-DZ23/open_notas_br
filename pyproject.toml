@@ -59,7 +59,7 @@ app = [
   "lxml>=5.2",
   # Assina a NFS-e Nacional (SHA-256) e confere XMLDSig; o RSA-SHA1 dos DF-e sai de `app/core/xmldsig_sha1.py`. A faixa é
   # a que os testes de assinatura provaram (docs/DECISOES.md, 2026-12-23): subir o teto exige rodá-los na versão nova.
-  "signxml>=5.4,<5.6",
+  "signxml>=5.4,<5.7",
   # DANFSe local (Fase 4). ReportLab e Python puro: roda em Linux e Windows sem
   # dependencia nativa, diferente de WeasyPrint (pango/cairo).
   "reportlab>=4.2",
@@ -82,7 +82,7 @@ pdf = [
 ]
 # Verificação e geração de XMLDSig (Fase 2).
 assinatura = [
-  "signxml>=5.4,<5.6",
+  "signxml>=5.4,<5.7",
   "cryptography>=42",
 ]
 dev = [
