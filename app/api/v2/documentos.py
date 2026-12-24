@@ -96,6 +96,7 @@ from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemov
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
+from app.tributario.aviso_total_dfe import ComAvisos
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -150,7 +151,7 @@ class ProvaOut(BaseModel):
     digVal: str | None = None
 
 
-class DocumentoV2Out(BaseModel):
+class DocumentoV2Out(ComAvisos):
     modelo: str
     referencia: str
     estado: str = Field(description="vocabulário da ONB-030")

@@ -592,6 +592,13 @@ export type ModeloV2 =
   | "bpe-ta";
 
 /** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
+/** Aviso da resposta de um documento: código estável, texto e o ato oficial que o sustenta. */
+export interface AvisoDeDocumento {
+  codigo: string;
+  mensagem: string;
+  fonte: string;
+}
+
 export interface DocumentoV2 {
   modelo: string;
   referencia: string;
@@ -621,6 +628,8 @@ export interface DocumentoV2 {
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
   sequencia_aviso: number;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos: AvisoDeDocumento[];
 }
 
 /** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */

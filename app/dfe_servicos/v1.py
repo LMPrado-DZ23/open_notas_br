@@ -55,6 +55,7 @@ from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml, cabecalho_do_xml
 from notasbr.chave import normalizar_chave
 
 MEDIA_XML = "application/xml"
@@ -144,6 +145,7 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
         "proxima_acao": (
             f"POST /v1/{perfil.slug}/{documento.chave}/consultar" if sem_confirmacao else None
         ),
+        "avisos": avisos_do_xml(documento.xml_assinado),
     }
 
 
@@ -245,7 +247,11 @@ async def gerar_xml(motor: Motor, pedido: Any, *, tenant: Tenant, db: AsyncSessi
     """Gera e assina em homologação, sem transmitir; devolve o XML."""
     gerado = await gerar(motor, db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO, momento(pedido))
     await db.commit()
-    return Response(content=(gerado.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(gerado.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(gerado.xml_assinado),
+    )
 
 
 @dataclass(frozen=True, slots=True)

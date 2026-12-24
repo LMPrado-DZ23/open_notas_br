@@ -65,6 +65,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import numeracao
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.tributario.aviso_total_dfe import cabecalho_do_xml
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +156,9 @@ async def gerar_cte_simplificado(
     )
     if idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
@@ -195,7 +198,7 @@ async def gerar_cte_simplificado(
         "CT-e Simplificado gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(

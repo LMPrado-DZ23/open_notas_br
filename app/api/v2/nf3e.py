@@ -85,6 +85,7 @@ from app.nf3e.pedido import NF3eIn
 from app.nf3e.simulador import URL_SIMULADOR, AutorizadorSimulado
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 from notasbr.chave import cnpj_da_chave
 
@@ -127,6 +128,7 @@ def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 

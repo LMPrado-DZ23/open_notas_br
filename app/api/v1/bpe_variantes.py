@@ -52,6 +52,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import cabecalho_do_xml
 
 MEDIA_XML = "application/xml"
 
@@ -180,7 +181,9 @@ def montar_router(
         documento = await gerar_documento(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
         await db.commit()
         return Response(
-            content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(documento.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(documento.xml_assinado),
         )
 
     @router.post(

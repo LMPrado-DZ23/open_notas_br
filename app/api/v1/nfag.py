@@ -43,6 +43,7 @@ from app.nfag import servico
 from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, conferir
 from app.nfag.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
 #: `POST /v1/nfag` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
@@ -71,7 +72,7 @@ class NFAgEmitirIn(NFAgIn, EmissaoV1):
     """Emissão: o pedido da NFAg com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFAgOut(BaseModel):
+class NFAgOut(ComAvisos):
     chave: str
     numero: int
     serie: int

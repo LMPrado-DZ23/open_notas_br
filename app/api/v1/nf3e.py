@@ -60,6 +60,7 @@ from app.nf3e.pedido import NF3eIn
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml
 from notasbr.chave import cnpj_da_chave
 
 router = APIRouter(prefix="/nf3e", tags=["nf3e"])
@@ -111,7 +112,7 @@ class EventoNF3eOut(BaseModel):
     )
 
 
-class NF3eOut(BaseModel):
+class NF3eOut(ComAvisos):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -203,6 +204,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
         ],
         proxima_acao=_proxima_acao(documento, situacao),
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 

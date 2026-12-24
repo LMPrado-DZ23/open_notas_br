@@ -53,6 +53,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml, cabecalho_do_xml
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
 MEDIA_XML = "application/xml"
@@ -81,7 +82,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(BaseModel):
+class BPeOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -128,7 +129,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(BaseModel):
+class EventoBPeOut(ComAvisos):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -177,6 +178,7 @@ def saida(
         substituido=substituido,
         proxima_acao=proxima_acao,
         ja_existia=ja_existia,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 
@@ -253,7 +255,11 @@ async def gerar_bpe(
 ) -> Response:
     documento = await _gerar(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
     await db.commit()
-    return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(documento.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(documento.xml_assinado),
+    )
 
 
 async def transmitir_gravado(
@@ -699,6 +705,7 @@ def evento_saida(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bo
         aceito=aceito,
         duplicado=duplicado,
         comprovado=registro.proc_evento is not None,
+        avisos=avisos_do_xml(registro.xml_evento),
     )
 
 
