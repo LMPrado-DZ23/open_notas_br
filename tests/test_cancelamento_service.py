@@ -51,6 +51,9 @@ class SessaoFalsa:
     async def execute(self, consulta: object) -> ResultadoFalso:
         return ResultadoFalso(self._documento)
 
+    async def scalar(self, consulta: object) -> None:
+        """Nenhum evento vinculado que impeça o cancelamento (E0840, `tests/test_nfse_cancelamento_regras.py`)."""
+
 
 TENANT = SimpleNamespace(id=uuid.uuid4())
 #: O adaptador real configurado (caminho de produção): o cliente é o `ClienteFalso` trocado na fábrica.

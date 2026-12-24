@@ -23,6 +23,7 @@ from app.nfse.dps import (
     ComercioExterior,
     DpsInput,
     EnderecoExterior,
+    Ibscbs,
     Prestador,
     Tomador,
     dps_para_bytes,
@@ -84,10 +85,9 @@ class TestSchemaDps:
         ]
 
     def test_com_ibscbs_valida(self, schema_dps: etree.XMLSchema, certificado) -> None:
-        from app.nfse.dps import Ibscbs
 
         com_ibs = entrada(
-            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789")
+            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100")
         )
         doc = etree.fromstring(dps_para_bytes(com_ibs))
         assert schema_dps.validate(doc), [
@@ -126,6 +126,8 @@ class TestSchemaDps:
             intermediario=Tomador(nome="Intermediário sintético", documento="11144477735"),
             c_pais_prestacao="US",
             comercio_exterior=comercio,
+            # E0318 (Anexo I v1.02, linha 380): exportação emitida pelo prestador exige um item da NBS.
+            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100"),
         )
 
         doc = etree.fromstring(dps_para_bytes(dps))

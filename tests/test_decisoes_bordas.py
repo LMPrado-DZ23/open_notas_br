@@ -40,6 +40,7 @@ async def _fatura(sessao, tenant, chave: str, status=StatusFatura.PROCESSANDO) -
         valor_servico="10.00",
         descricao_servico="Servico",
         competencia="2026-11",
+        payload={"data_competencia": "2026-11-28"},
         ambiente="homologacao",
     )
     sessao.add(fatura)

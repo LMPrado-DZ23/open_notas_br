@@ -127,16 +127,21 @@ PRESTADOR = IdentificacaoPessoa(CpfCnpj(cnpj="11222333000181"))
 
 
 class TestItem01Competencia:
-    """Não procede: a competência segue a DPS nacional (`dCompet = dh_emi.date()`, app/nfse/dps.py)."""
+    """Procedia: o RPS saía com a competência no dia da emissão, qualquer que fosse a pedida
+    (tests/test_nfse_competencia.py). As duas datas do RPS são independentes."""
 
-    def test_competencia_e_a_data_de_emissao_como_no_nacional(self) -> None:
+    def test_competencia_nao_e_a_data_de_emissao(self) -> None:
         agora = datetime(2026, 12, 10, 9, 30, tzinfo=FUSO_BR)
         rps = emissao_municipal.rps_da_fatura(
-            _fatura_falsa(competencia="2026-10"), _config_falsa(), prestador=PRESTADOR, agora=agora
+            _fatura_falsa(competencia="2026-10"),
+            _config_falsa(),
+            prestador=PRESTADOR,
+            agora=agora,
+            competencia=date(2026, 10, 30),
         )
-        assert rps.competencia == rps.data_emissao == date(2026, 12, 10)
+        assert (rps.competencia, rps.data_emissao) == (date(2026, 10, 30), date(2026, 12, 10))
 
-    def test_dps_nacional_declara_a_mesma_competencia(self) -> None:
+    def test_dps_nacional_sem_competencia_usa_o_dia_da_emissao(self) -> None:
         from app.nfse.dps import (
             DpsInput,
             Prestador,

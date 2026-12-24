@@ -21,9 +21,9 @@ from app.nfse import servico as emissao_service
 from sqlalchemy import func, select
 
 CSV = (
-    b"idempotency_key,valor,descricao,competencia\n"
-    b"lote-parcial-0001,10.00,Servico ok,2026-11\n"
-    b"lote-parcial-0002,20.00,Servico com erro,2026-11\n"
+    b"idempotency_key,valor,descricao,data_competencia\n"
+    b"lote-parcial-0001,10.00,Servico ok,2026-11-28\n"
+    b"lote-parcial-0002,20.00,Servico com erro,2026-11-28\n"
 )
 
 

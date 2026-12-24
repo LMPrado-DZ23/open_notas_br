@@ -1190,7 +1190,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado"""
+        """`GET /v1/emissoes/{invoice_id}/danfse` — DANFSe (PDF) gerado do XML autorizado"""
         return self._chamar(
             "GET",
             f"/v1/emissoes/{_p(invoice_id)}/danfse",
@@ -6061,12 +6061,14 @@ class Rotas:
         self,
         referencia: str | int,
         *,
+        corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`POST /v2/vendas/{referencia}/pagamento-confirmado` — Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)"""
         return self._chamar(
             "POST",
             f"/v2/vendas/{_p(referencia)}/pagamento-confirmado",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

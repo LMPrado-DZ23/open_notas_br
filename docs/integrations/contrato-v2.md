@@ -504,6 +504,7 @@
 | `valor` | number ou string | sim |
 | `descricao` | string | sim |
 | `competencia` | string ou null | não |
+| `data_competencia` | string ou null | não |
 | `tomador_documento` | string ou null | não |
 | `tomador_nome` | string ou null | não |
 | `tomador_email` | string ou null | não |
@@ -545,6 +546,12 @@
 | `mercadoria` | object ou null | não |
 | `nfce` | NfceV2In ou null | não |
 | `servico` | object ou null | não |
+
+### `PagamentoConfirmadoIn` — `POST /v2/vendas/{referencia}/pagamento-confirmado`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `data_competencia` | string ou null | não |
 
 ### `PedidoV2NumeradoIn` — `POST /v2/{modelo}/documentos`
 

@@ -18,6 +18,7 @@ CORPO = {
     "valor": "10.00",
     "descricao": "Servico para teste de laudo",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "municipio_ibge": "5200258",
 }
 

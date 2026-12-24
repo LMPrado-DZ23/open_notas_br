@@ -33,6 +33,10 @@ a chave como segredo de nível de tenant (não compartilhar entre sistemas do cl
 O CNPJ do emitente vem do **certificado** (extraído do A1 no upload) — não é digitado à mão, o que
 evita divergência entre certificado e emitente.
 
+**ME/EPP na NFS-e nacional:** grave `p_tot_trib_sn` em `tenant_fiscal_configs.extra` com a alíquota **nominal** da faixa do
+Simples Nacional (FAQ NFS-e v1.5, assunto 20.5), de 0 a 99,99 com até 2 casas. Sem ele, os percentuais aproximados de
+tributos saem `0.00` e a nota informa carga tributária zero ao consumidor (Lei 12.741/2012). Ainda não há campo na API.
+
 - **Lacuna:** um tenant tem **uma** configuração fiscal. Múltiplos estabelecimentos do mesmo cliente
   exigem hoje múltiplos tenants.
 

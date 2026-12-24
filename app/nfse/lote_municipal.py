@@ -32,13 +32,12 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.assessment.service import competencia_de
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings
@@ -55,6 +54,7 @@ from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
 from app.nfse.abrasf204.modelo import IdentificacaoPessoa, IdentificacaoRps, Lote, TipoRps
 from app.nfse.abrasf204.retorno import Mensagem, NfseRetornada, RetornoAbrasf, SituacaoLote
 from app.nfse.abrasf204.roteamento import emissor_do_registro
+from app.nfse.competencia import mes_pedido
 from app.nfse.constants import FUSO_BR
 from app.nfse.drivers import ResultadoDriver
 from app.nfse.emissao_municipal import (
@@ -79,6 +79,7 @@ from app.nfse.servico import (
     _registrar_evento,
     _registrar_falha,
     _reservar_numero_dps_no_banco,
+    data_da_competencia,
 )
 from notasbr.cadastros import normalizar_cnpj
 
@@ -96,7 +97,9 @@ _RESOLVIVEIS_PELA_RESPOSTA = (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.
 _RESOLVIVEIS_PELA_AMBIGUA = (StatusLoteMunicipal.ENVIANDO,)
 
 
-def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID) -> Invoice:
+def _fatura(
+    tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID, hoje: date
+) -> Invoice:
     item = dados.itens[indice]
     return Invoice(
         tenant_id=tenant.id,
@@ -106,7 +109,7 @@ def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID) -
         ambiente=dados.ambiente,
         valor_servico=item.valor,
         descricao_servico=item.descricao,
-        competencia=item.competencia or competencia_de(),
+        competencia=mes_pedido(item.competencia, item.data_competencia, hoje),
         tomador_documento=item.tomador_documento,
         tomador_nome=item.tomador_nome,
         tomador_email=str(item.tomador_email) if item.tomador_email else None,
@@ -376,7 +379,14 @@ async def enviar(
     """
     lote_id = uuid.uuid4()
     config = await _config_do_tenant(sessao, tenant.id, dados.ambiente, dados.municipio_ibge)
-    faturas = [_fatura(tenant, dados, i, lote_id) for i in range(len(dados.itens))]
+    agora = datetime.now(FUSO_BR)
+    faturas = [_fatura(tenant, dados, i, lote_id, agora.date()) for i in range(len(dados.itens))]
+    competencias = []
+    for numero, fatura in enumerate(faturas, start=1):
+        try:
+            competencias.append(data_da_competencia(fatura, agora.date()))
+        except ErroDeEmissao as exc:
+            raise ErroDeEmissao(f"item {numero}: {exc}") from exc
 
     decisoes = [
         decidir_rota(
@@ -417,13 +427,19 @@ async def enviar(
             situacao="MUNICIPAL_SEM_PROCURACAO",
         )
 
-    agora = datetime.now(FUSO_BR)
     rascunhos = []
-    for numero, fatura in enumerate(faturas, start=1):
+    for numero, (fatura, competencia) in enumerate(
+        zip(faturas, competencias, strict=True), start=1
+    ):
         try:
             rascunhos.append(
                 emissao_municipal.preparar(
-                    fatura, config, emissor=emissor, prestador_cnpj=prestador_cnpj, agora=agora
+                    fatura,
+                    config,
+                    emissor=emissor,
+                    prestador_cnpj=prestador_cnpj,
+                    agora=agora,
+                    competencia=competencia,
                 )
             )
         except ErroDeEmissao as exc:

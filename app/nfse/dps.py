@@ -40,6 +40,7 @@ from app.nfse.constants import (
     leiaute,
 )
 from app.nfse.leiaute import perfil, versao_para_emissao
+from app.tax import nbs as tabela_nbs
 from notasbr.cadastros import apenas_digitos, normalizar_cnpj, normalizar_documento
 
 ET.register_namespace("", NS_NFSE)
@@ -97,6 +98,19 @@ MAX_DESCONTOS_CONDOMINIO = 10
 
 class ErroDps(Exception):
     """DPS inválida para montagem (falha de forma, não de negócio)."""
+
+
+class ErroRegraDps(ErroDps):
+    """A DPS violaria uma regra do Anexo I que se decide com os dados da própria entrada.
+
+    Carrega `regra` (o código, ex.: `E0202`) e `campo` (o caminho na entrada). A mensagem nunca ecoa o valor recusado:
+    quem corrige precisa do campo e da regra, e o valor pode ser dado pessoal (e-mail, documento).
+    """
+
+    def __init__(self, regra: str, campo: str, motivo: str) -> None:
+        super().__init__(f"{regra} (Anexo I v1.02): {motivo} [campo `{campo}`]")
+        self.regra = regra
+        self.campo = campo
 
 
 @dataclass(slots=True)
@@ -432,7 +446,7 @@ class DpsInput:
     atv_evento: AtividadeEvento | None = None
     #: NFS-e substituída por esta DPS (`subst`).
     substituicao: Substituicao | None = None
-    #: `dCompet`. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
+    #: `dCompet`: a data da prestação do serviço. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
     #: E0064 do Anexo I: a data de competência não muda na substituição).
     d_compet: date | None = None
 
@@ -505,9 +519,12 @@ def _validar(entrada: DpsInput) -> None:
 
     serie = int(entrada.serie)
     if not SERIE_API_MIN <= serie <= SERIE_API_MAX:
-        raise ErroDps(
-            f"série {serie} fora da faixa permitida para emissão por sistema próprio "
-            f"({SERIE_API_MIN}-{SERIE_API_MAX}); a série 70000 é do Emissor Web"
+        # Aba "RN DPS_NFS-e 1.02", linha 161 (observação): "00001 a 49999 - Emissão com aplicativo próprio".
+        raise ErroRegraDps(
+            "E0010",
+            "serie",
+            f"série fora da faixa da emissão por aplicativo próprio ({SERIE_API_MIN} a {SERIE_API_MAX}); "
+            "50000 a 69999 é do Emissor Móvel, 70000 a 79999 do Emissor Web e 80000 a 89999 da transcrição manual",
         )
     if entrada.n_dps < 1:
         raise ErroDps("número da DPS deve ser maior que zero")
@@ -546,6 +563,15 @@ def _validar(entrada: DpsInput) -> None:
         raise ErroDps("informe cPaisPrestacao ou cLocPrestacao, não ambos")
     if entrada.c_pais_prestacao and not _RE_PAIS_ISO.fullmatch(entrada.c_pais_prestacao):
         raise ErroDps("cPaisPrestacao deve ser código de país ISO 3166-1 alfa-2")
+    if entrada.c_pais_prestacao == PAIS_BRASIL_ISO3166_1:
+        # Aba "RN DPS_NFS-e 1.02", linha 371: "deve existir na tabela de país ISO2 e ser diferente de Brasil (BR)". O
+        # XSD aceita (`TSCodPaisISO`), a regra não. Recusado aqui, cPaisPrestacao adiante é sempre exterior.
+        raise ErroRegraDps(
+            "E0304",
+            "c_pais_prestacao",
+            "o país da prestação tem de ser diferente do Brasil; serviço prestado no Brasil informa o município "
+            "(cLocPrestacao)",
+        )
 
     if (
         trib.tp_ret_issqn == "2"
@@ -613,6 +639,243 @@ def _validar(entrada: DpsInput) -> None:
             if not (ibs.destinatario.nome or "").strip():
                 raise ErroDps("nome do destinatário é obrigatório quando informado (dest/xNome)")
             _validar_endereco(ibs.destinatario.endereco, "destinatário")
+
+    _validar_regras_anexo_i(entrada)
+
+
+#: Subitens que exigem o grupo `obra` (E0370, aba "RN DPS_NFS-e 1.02", linha 401). O texto da regra escreve "07.05,01"
+#: e, na mensagem, "1414.03": são 07.05.01 e 14.14.03, os únicos códigos da lista nacional com esses dígitos.
+SUBITENS_COM_OBRA = frozenset(
+    {
+        "070201",
+        "070202",
+        "070401",
+        "070501",
+        "070502",
+        "070601",
+        "070602",
+        "070701",
+        "070801",
+        "071701",
+        "071901",
+        "141403",
+        "141404",
+    }
+)
+#: País que o sistema próprio do município usa quando não sabe o país (E0246, observações 1 e 2): proibido na DPS
+#: enviada à Sefin Nacional, que é o único destino desta biblioteca.
+PAIS_DESCONHECIDO = "ZZ"
+#: E0850 (Anexo I v1.02, linha 606): IBS/CBS "somente a partir da data de competência 01/01/2026".
+INICIO_IBSCBS = date(2026, 1, 1)
+_RE_EMAIL_ESTRUTURA = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+#: Serviços com o ISSQN devido no local da prestação: aba "MUN.INCID_INFO.SERV_ISSQN" do Anexo I v1.02 (igual no v1.01),
+#: coluna "Local da Prestação (LP)". Os demais seguem a regra geral da aba, o estabelecimento do prestador.
+INCIDENCIA_NO_LOCAL_DA_PRESTACAO = frozenset(
+    [
+        "030401",
+        "030402",
+        "030403",
+        "030501",
+        "070201",
+        "070202",
+        "070401",
+        "070501",
+        "070502",
+        "070901",
+        "070902",
+        "071001",
+        "071002",
+        "071101",
+        "071102",
+        "071201",
+        "071601",
+        "071701",
+        "071801",
+        "071901",
+        "110101",
+        "110102",
+        "110201",
+        "110401",
+        "110402",
+        "120101",
+        "120201",
+        "120301",
+        "120401",
+        "120501",
+        "120601",
+        "120701",
+        "120801",
+        "120901",
+        "120902",
+        "120903",
+        "121001",
+        "121101",
+        "121201",
+        "121401",
+        "121501",
+        "121601",
+        "121701",
+        "141401",
+        "141402",
+        "141403",
+        "141404",
+        "160101",
+        "160102",
+        "160103",
+        "160104",
+        "160201",
+        "171001",
+        "171002",
+        "200101",
+        "200201",
+        "200301",
+        "220101",
+    ]
+)
+#: Mesma aba, coluna "Estabelecimento / Domicílio do Tomador (ET)".
+INCIDENCIA_NO_TOMADOR = frozenset({"170501"})
+#: `cLocPrestacao` de "Águas Marítimas": a incidência volta ao prestador, menos no 20.01.01 (nota * da mesma aba).
+AGUAS_MARITIMAS = "0000000"
+
+
+def _exportacao_vedada(entrada: DpsInput) -> bool:
+    """Se, com prestação no Brasil, o cenário é dos que a E0529 recusa (os outros são da E0590).
+
+    Incidência no local da prestação: sempre. Incidência no tomador: só com endereço dele no Brasil; no exterior ou não
+    informado, a linha 532 (E0590) é que se aplica.
+    """
+    codigo = entrada.c_trib_nac
+    if codigo in INCIDENCIA_NO_TOMADOR:
+        return entrada.tomador is not None and isinstance(entrada.tomador.endereco, Endereco)
+    return codigo in INCIDENCIA_NO_LOCAL_DA_PRESTACAO and (
+        entrada.c_loc_prestacao != AGUAS_MARITIMAS or codigo == "200101"
+    )
+
+
+def _endereco_no_exterior(pessoa: Tomador | None) -> bool:
+    return pessoa is not None and isinstance(pessoa.endereco, EnderecoExterior)
+
+
+def _validar_regras_anexo_i(entrada: DpsInput) -> None:
+    """Regras do Anexo I v1.02 que se decidem só com a entrada, citadas pela linha da aba "RN DPS_NFS-e 1.02".
+
+    Ficam de fora as que dependem de cadastro ou parametrização do Sistema Nacional (convênio, CNC, CNPJ, Simples,
+    parâmetros do município): essas a SEFIN decide, e `app/nfse/errors.py` orienta.
+    """
+    trib = entrada.tributacao
+    tomador = entrada.tomador
+    exportacao = (
+        _endereco_no_exterior(tomador)
+        or _endereco_no_exterior(entrada.intermediario)
+        or bool(entrada.c_pais_prestacao)
+    )
+
+    d_compet = entrada.d_compet or entrada.dh_emi.date()
+    # E0015, linha 164: a competência "deve ser anterior ou igual à data de emissão (dhEmi) da DPS".
+    if d_compet > entrada.dh_emi.date():
+        raise ErroRegraDps(
+            "E0015", "d_compet", "a data de competência não pode ser posterior à data de emissão"
+        )
+    # E0850, linha 606.
+    if entrada.ibscbs is not None and d_compet < INICIO_IBSCBS:
+        raise ErroRegraDps(
+            "E0850", "ibscbs", "o grupo IBS/CBS só é aceito a partir da competência 01/01/2026"
+        )
+
+    # E0202, linha 263: "CNPJ do tomador é igual ao CNPJ do prestador. Para efeitos desta regra comparar o CNPJ
+    # completo."
+    documento_tomador = normalizar_cnpj(tomador.documento or "") if tomador is not None else ""
+    if len(documento_tomador) == 14 and documento_tomador == normalizar_cnpj(
+        entrada.prestador.documento
+    ):
+        raise ErroRegraDps(
+            "E0202", "tomador.documento", "o tomador do serviço não pode ser o próprio prestador"
+        )
+
+    # E0247, linha 301: "Email deve ser informado conforme estrutura (conter @, ponto etc.)."
+    if tomador is not None and tomador.email and not _RE_EMAIL_ESTRUTURA.fullmatch(tomador.email):
+        raise ErroRegraDps(
+            "E0247",
+            "tomador.email",
+            "e-mail do tomador fora da estrutura exigida (endereço com @ e domínio com ponto)",
+        )
+
+    # E0246, linha 292, observação 2: cPais = ZZ "não é permitido na DPS enviada para a Sefin Nacional NFS-e".
+    if _endereco_no_exterior(tomador):
+        assert tomador is not None and isinstance(tomador.endereco, EnderecoExterior)
+        if tomador.endereco.codigo_pais == PAIS_DESCONHECIDO:
+            raise ErroRegraDps(
+                "E0246",
+                "tomador.endereco.codigo_pais",
+                "o país desconhecido (ZZ) é só do compartilhamento pelo sistema próprio do município; na DPS "
+                "enviada à Sefin Nacional o país do tomador no exterior tem de existir",
+            )
+
+    c_nbs = entrada.ibscbs.c_nbs if entrada.ibscbs is not None else None
+    # E0316, linha 379: o NBS informado tem de existir na tabela do Anexo B (NBS 2.0), versionada no pacote.
+    if c_nbs is not None and not tabela_nbs.valido_para_dps(c_nbs):
+        raise ErroRegraDps(
+            "E0316",
+            "ibscbs.c_nbs",
+            "código NBS inexistente na tabela NBS do Anexo B (NBS 2.0) do Sistema Nacional",
+        )
+    # E0318, linha 380: emitente prestador com tomador ou intermediário no exterior, ou com cPaisPrestacao, "então é
+    # obrigatório informar na DPS um item da NBS". O NBS desta biblioteca vem do grupo IBS/CBS.
+    if entrada.tp_emit == "1" and exportacao and c_nbs is None:
+        raise ErroRegraDps(
+            "E0318",
+            "ibscbs.c_nbs",
+            "exportação de serviço exige um item da NBS na DPS (informe o grupo IBS/CBS com o NBS)",
+        )
+
+    c_trib_nac = entrada.c_trib_nac
+    # E0532, linha 528: serviço 99.XX.XX "não há incidência do ISSQN (tribISSQN = 4)".
+    if c_trib_nac.startswith("99") and trib.trib_issqn != "4":
+        raise ErroRegraDps(
+            "E0532",
+            "tributacao.trib_issqn",
+            "o serviço 99.XX.XX (sem incidência de ISSQN e ICMS) exige tribISSQN = 4 (não incidência)",
+        )
+
+    # Prestador emitindo, exportação (tribISSQN = 3) e local da prestação no Brasil: os doze cenários possíveis da aba
+    # "EXPORTACAO_EMISSÃO_NFS-e" são recusa certa, cada um por uma das duas regras, conforme o local de incidência.
+    if entrada.tp_emit == "1" and trib.trib_issqn == "3" and not entrada.c_pais_prestacao:
+        if _exportacao_vedada(entrada):
+            # E0529, linha 525: cenários 6, 10, 34, 38, 66 e 80.
+            raise ErroRegraDps(
+                "E0529",
+                "tributacao.trib_issqn",
+                "com o local da prestação no Brasil e a incidência deste serviço no local da prestação ou no do "
+                "tomador no Brasil, a operação é tributável e não exportação (tribISSQN = 3)",
+            )
+        # E0590, linha 532: cenários 2, 30, 58, 62, 72 e 76.
+        raise ErroRegraDps(
+            "E0590",
+            "tributacao.trib_issqn",
+            "exportação (tribISSQN = 3) com o local da prestação no Brasil exige o país do resultado do serviço "
+            "(cPaisResult), que esta biblioteca não informa; serviço com incidência no local da prestação seria "
+            "recusado pela E0529",
+        )
+
+    # E0370, linha 401: os subitens de obra exigem o grupo `obra`, que esta biblioteca não monta.
+    if c_trib_nac in SUBITENS_COM_OBRA:
+        raise ErroRegraDps(
+            "E0370",
+            "c_trib_nac",
+            "o subitem exige o grupo de informações de obra (serv/obra), que esta biblioteca não monta",
+        )
+
+    # E0390, linha 418: item 12 ou subitem 17.10 exigem o grupo `atvEvento`.
+    if (
+        c_trib_nac.startswith("12") or c_trib_nac.startswith("1710")
+    ) and entrada.atv_evento is None:
+        raise ErroRegraDps(
+            "E0390",
+            "atv_evento",
+            "o item 12 e o subitem 17.10 exigem o grupo de informações de atividade/evento (serv/atvEvento)",
+        )
 
 
 def _validar_substituicao(subst: Substituicao, versao: VersaoLeiaute) -> None:
@@ -1074,8 +1337,13 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
         _sub(municipal, "pAliq", aliquota)
 
     total = _sub(grupo, "totTrib")
-    if entrada.prestador.op_simp_nac == "1":
-        # Não optante do Simples: pTotTribSN e indTotTrib são proibidos.
+    op_simp_nac = entrada.prestador.op_simp_nac
+    if op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
+        _sub(total, "pTotTribSN", formatar_decimal(_decimal(trib.p_tot_trib_sn)))
+    elif op_simp_nac in ("1", "3"):
+        # Não optante: E0713 (aba "RN DPS_NFS-e 1.02", linha 603) proíbe indTotTrib e pTotTribSN. ME/EPP sem
+        # pTotTribSN: E0712 (linha 602) diz que "indTotTrib nunca poderá ser informado" — sobram vTotTrib e pTotTrib
+        # (`TCTribTotal` é xs:choice obrigatório). Os dois seguem o mesmo grupo de percentuais por esfera.
         percentuais = _sub(total, "pTotTrib")
         _sub(
             percentuais,
@@ -1092,10 +1360,8 @@ def _tributos(pai: ET.Element, entrada: DpsInput) -> None:
             "pTotTribMun",
             formatar_decimal(_decimal(trib.p_tot_trib_mun) or Decimal(0)) or "0.00",
         )
-    elif entrada.prestador.op_simp_nac == "3" and trib.p_tot_trib_sn is not None:
-        _sub(total, "pTotTribSN", formatar_decimal(_decimal(trib.p_tot_trib_sn)))
     else:
-        # MEI não pode informar pTotTribSN; ME/EPP sem percentual usa indTotTrib.
+        # Só o MEI chega aqui: ele não pode informar pTotTribSN (E0710) e pode optar por não informar valor.
         _sub(total, "indTotTrib", "0")
 
 
