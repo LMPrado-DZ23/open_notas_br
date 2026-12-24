@@ -2169,3 +2169,14 @@ Fecha as duas pendências de 2026-12-19.
   CI passa o commit e confere o valor dentro da imagem.
 - **Continua sem trava.** As imagens de serviço da CI (PostgreSQL e Redis) e os pacotes `apt` seguem por etiqueta. As que
   montam a nossa imagem (BuildKit e QEMU) vão por digest, atualizado à mão: o Dependabot não as acompanha.
+## 2026-12-23 — Conferência do PGDAS-D por receita e qualificação
+
+- **O que mudou.** Cada `receitasAtividade` é uma parcela, com a sua qualificação. As atividades 2 e 5 conferem com ST,
+  monofásica e antecipação tributo a tributo. Atividade com retenção ou substituição em que só parte das receitas declara a
+  qualificação é recusa: antes o tributo saía do total.
+- **`idDeclaracao` (M066).** Só conclui a operação com 17 dígitos. Antes, `null` virava o número "None" numa operação
+  concluída, e a consulta por ele nunca acharia a declaração.
+- **Tabela, fontes e pendências:** ADR 0044, "Conferência por receita e qualificação".
+- **Depois da revisão.** Conferência só com `previa.sublimite_excedido` declarado, e recusa quando RBT12 + receita do PA
+  pode passar do sublimite. IPI e ISS simultâneos com o ISS acima do teto é recusa também com o ISS fora do DAS, na
+  apuração e na conferência. Número de declaração e de DAS com 17 dígitos na resposta e no índice.

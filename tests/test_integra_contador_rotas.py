@@ -24,6 +24,8 @@ from typing import Any
 import httpx
 import pytest
 from app.api.v1 import integra_contador as rotas
+from app.api.v1.integra_contador import DeclaracaoIn
+from app.contrato_v2.pedido import hash_canonico
 from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.db.models.auditoria import AuditoriaEvento
@@ -32,7 +34,8 @@ from app.db.models.tenant import Tenant
 from app.integra_contador import servico as integra
 from app.integra_contador.cliente import Credencial, RecusaDefinitiva
 from app.integra_contador.simulador import SimuladorIntegraContador
-from sqlalchemy import select
+from app.integra_contador.simulador_base import PDF_SIMULADO
+from sqlalchemy import select, update
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -132,7 +135,8 @@ def _declaracao(
             ],
             **campos,
         },
-        "conferencia": conferencia or {"previa": {"rbt12": "100000.00", "anexos": {"1": "I"}}},
+        "conferencia": conferencia
+        or {"previa": {"sublimite_excedido": False, "rbt12": "100000.00", "anexos": {"1": "I"}}},
     }
     if confirmar:
         corpo["confirmacao"] = {"contribuinte": CONTRIBUINTE, "periodo_apuracao": pa}
@@ -482,7 +486,7 @@ async def test_conferencia_pela_previa_recusa_o_que_nao_cobre(
     [
         {},
         {
-            "previa": {"rbt12": "1000.00", "anexos": {"1": "I"}},
+            "previa": {"sublimite_excedido": False, "rbt12": "1000.00", "anexos": {"1": "I"}},
             "valores": [{"codigoTributo": 1001, "valor": "1.00"}],
         },
     ],
@@ -506,7 +510,15 @@ async def test_conferencia_de_2027_recusa_cbs_e_ibs_sem_codigo_e_erro_do_motor(
         cliente,
         tenant,
         "f-3",
-        _declaracao(conferencia={"previa": {"rbt12": "99000000.00", "anexos": {"1": "I"}}}),
+        _declaracao(
+            conferencia={
+                "previa": {
+                    "sublimite_excedido": False,
+                    "rbt12": "99000000.00",
+                    "anexos": {"1": "I"},
+                }
+            }
+        ),
     )
     assert teto.json()["codigo"] == "SIMPLES_NAO_SUPORTADO"
 
@@ -522,12 +534,68 @@ async def test_atividade_com_substituicao_recusa_a_conferencia_e_nada_sai(
         {"idAtividade": 1, "valorAtividade": "600.00", "receitasAtividade": [{"valor": "600.00"}]},
         {"idAtividade": 2, "valorAtividade": "400.00", "receitasAtividade": [{"valor": "400.00"}]},
     ]
-    corpo["conferencia"] = {"previa": {"rbt12": "100000.00", "anexos": {"1": "I", "2": "I"}}}
+    corpo["conferencia"] = {
+        "previa": {
+            "sublimite_excedido": False,
+            "rbt12": "100000.00",
+            "anexos": {"1": "I", "2": "I"},
+        }
+    }
     recusa = await _declarar(cliente, tenant, "st-1", corpo)
     assert recusa.status_code == 422
     assert recusa.json()["codigo"] == "SIMPLES_NAO_SUPORTADO"
     assert recusa.json()["motivo"] == "SIMPLES_ST_NAO_SUPORTADA"
     assert _simulador(tenant).chamadas == []
+
+
+async def test_receitas_mistas_da_atividade_2_transmitem_com_o_valor_de_cada_uma(
+    cliente, configuracao
+) -> None:
+    """RBT12 100.000 (1ª faixa, 4%): 600,00 com ST do ICMS e 400,00 com PIS e Cofins monofásicos.
+
+    IRPJ 5,5% de 4% = 0,22%: 1,32 + 0,88; CSLL 0,14%: 0,84 + 0,56; Cofins 0,5096% só de 600: 3,06; PIS 0,1104% só de
+    600: 0,66; CPP 1,66%: 9,96 + 6,64; ICMS 1,36% só de 400: 5,44.
+    """
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    corpo = _declaracao(
+        conferencia={
+            "previa": {"sublimite_excedido": False, "rbt12": "100000.00", "anexos": {"2": "I"}}
+        }
+    )
+    atividade = {
+        "idAtividade": 2,
+        "valorAtividade": "1000.00",
+        "receitasAtividade": [
+            {"valor": "600.00", "qualificacoesTributarias": [{"codigoTributo": 1007, "id": 8}]},
+            {
+                "valor": "400.00",
+                "qualificacoesTributarias": [
+                    {"codigoTributo": 1004, "id": 9},
+                    {"codigoTributo": 1005, "id": 9},
+                ],
+            },
+        ],
+    }
+    corpo["declaracao"]["estabelecimentos"][0]["atividades"] = [atividade]
+    aceita = await _declarar(cliente, tenant, "st-2", corpo)
+    assert aceita.status_code == 200, aceita.text
+    devidos = aceita.json()["dados"]["valoresDevidos"]
+    assert {devido["codigoTributo"]: devido["valor"] for devido in devidos} == {
+        1001: 2.20,
+        1002: 1.40,
+        1004: 3.06,
+        1005: 0.66,
+        1006: 16.60,
+        1007: 5.44,
+    }
+    # A segunda receita sem qualificação: nada sai.
+    del atividade["receitasAtividade"][1]["qualificacoesTributarias"]
+    recusa = await _declarar(cliente, tenant, "st-3", corpo)
+    assert recusa.status_code == 422
+    assert recusa.json()["motivo"] == "SIMPLES_ST_NAO_SUPORTADA"
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
 
 
 async def test_valores_informados_divergentes_sao_recusa_da_receita_gravada(
@@ -546,6 +614,92 @@ async def test_valores_informados_divergentes_sao_recusa_da_receita_gravada(
     assert de_novo.json()["mensagens"] == recusa.json()["mensagens"]
     assert _envios(simulador, "TRANSDECLARACAO11") == 1
     assert not simulador.declaracoes
+
+
+async def test_receita_que_arredonda_a_atividade_inteira_recusa_e_nada_e_transmitido(
+    cliente, configuracao
+) -> None:
+    """Duas receitas de 101,00 (4%). Cofins 0,514696 cada: 0,51 + 0,51 = 1,02 no motor, e 1,029392 -> 1,03 somando antes;
+    CPP 1,68 + 1,68 = 3,36 contra 3,35; ICMS 1,37 + 1,37 = 2,74 contra 2,75."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    # A Receita simulada soma as receitas da atividade antes de arredondar: 202,00 x 4% x a repartição da 1ª faixa.
+    simulador.calcular = lambda _: [
+        {"codigoTributo": codigo, "valor": Decimal(valor)}
+        for codigo, valor in (
+            (1001, "0.44"),
+            (1002, "0.28"),
+            (1004, "1.03"),
+            (1005, "0.22"),
+            (1006, "3.35"),
+            (1007, "2.75"),
+        )
+    ]
+    corpo = _declaracao(receitaPaCompetenciaInterno="202.00")
+    corpo["declaracao"]["estabelecimentos"][0]["atividades"] = [
+        {
+            "idAtividade": 1,
+            "valorAtividade": "202.00",
+            "receitasAtividade": [{"valor": "101.00"}, {"valor": "101.00"}],
+        }
+    ]
+    recusa = await _declarar(cliente, tenant, "arred-1", corpo)
+    assert recusa.status_code == 422, recusa.text
+    mensagem = recusa.json()["mensagens"][0]
+    assert mensagem["codigo"] == "EntradaIncorreta-PGDASD-MSG_ISN_035"
+    enviados, calculados = mensagem["texto"].split("Valores Calculados")
+    assert "1004:1.02" in enviados
+    assert "1004:1.03" in calculados
+    assert not simulador.declaracoes
+
+
+@pytest.mark.parametrize(
+    ("previa", "motivo"),
+    [
+        ({}, "SUBLIMITE_NAO_INFORMADO"),
+        ({"sublimite_excedido": None}, "SUBLIMITE_NAO_INFORMADO"),
+        ({"sublimite_excedido": True}, "SUBLIMITE_EXCEDIDO"),
+        ({"sublimite_excedido": False, "rbt12": "3599000.01"}, "SUBLIMITE_EXCEDIDO"),
+    ],
+)
+async def test_conferencia_sem_o_sublimite_resolvido_nao_envia(
+    cliente, configuracao, previa, motivo
+) -> None:
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    corpo = _declaracao(
+        conferencia={"previa": {"rbt12": "100000.00", "anexos": {"1": "I"}, **previa}}
+    )
+    recusa = await _declarar(cliente, tenant, "sub-1", corpo)
+    assert recusa.status_code == 422, recusa.text
+    assert recusa.json()["motivo"] == motivo
+    assert _simulador(tenant).chamadas == []
+
+
+async def test_entrega_gravada_antes_do_campo_do_sublimite_responde_pela_mesma_chave(
+    cliente, configuracao, sessao_db
+) -> None:
+    """O reenvio idêntico de uma entrega concluída devolve a operação, embora a conferência de hoje o recusasse."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    feita = await _declarar(cliente, tenant, "antiga-1")
+    assert feita.status_code == 200, feita.text
+    antigo = _declaracao(conferencia={"previa": {"rbt12": "100000.00", "anexos": {"1": "I"}}})
+    gravado = DeclaracaoIn.model_validate(antigo).model_dump(mode="json")
+    del gravado["conferencia"]["previa"]["sublimite_excedido"]  # como o esquema anterior gravava
+    await sessao_db.execute(
+        update(OperacaoIntegraContador)
+        .where(OperacaoIntegraContador.id == uuid.UUID(feita.json()["operacao_id"]))
+        .values(hash_pedido=hash_canonico(gravado))
+    )
+    await sessao_db.commit()
+    repetida = await _declarar(cliente, tenant, "antiga-1", antigo)
+    assert repetida.status_code == 200, repetida.text
+    assert repetida.json() == feita.json()
+    outro = _declaracao(tipo="retificadora", conferencia=antigo["conferencia"])
+    assert (await _declarar(cliente, tenant, "antiga-1", outro)).status_code == 409
+    assert _envios(_simulador(tenant), "TRANSDECLARACAO11") == 1
 
 
 # -- resposta perdida -------------------------------------------------------------------------------------------
@@ -600,6 +754,151 @@ async def test_resposta_perdida_consulta_e_nunca_declara_de_novo(
     )
     assert de_novo.json()["situacao"] == "concluida"
     assert _envios(simulador, "CONSDECREC15") == 1
+
+
+@pytest.mark.parametrize(
+    ("estranho", "forma_esperada"),
+    [
+        (None, ""),
+        ("", ""),
+        ("1234567890123456", "9" * 16),
+        ("123456789012345678", "9" * 18),
+        ("x" * 17, "A" * 17),
+        ("52998224725-é ٣" + "7" * 40, "99999999999-A A" + "9" * 25),
+    ],
+)
+async def test_id_declaracao_fora_das_17_posicoes_nao_conclui_e_a_consulta_decide(
+    cliente, configuracao, sessao_db, monkeypatch, estranho, forma_esperada
+) -> None:
+    """A coluna guarda o número que a consulta aceita (`numeroDeclaracao`, String 17). Outro valor em `idDeclaracao`
+    deixa a operação indeterminada, sem reenvio, e o índice do período traz o número certo."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    transmitir = simulador._transmitir
+
+    def trocado(contribuinte: str, dados: dict[str, Any]) -> tuple[Any, Any]:
+        mensagens, saida = transmitir(contribuinte, dados)
+        return mensagens, {**saida, "idDeclaracao": estranho}
+
+    monkeypatch.setattr(simulador, "_transmitir", trocado)
+    resposta = await _declarar(cliente, tenant, "id-1")
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["codigo"] == "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+    url = f"/v1/integra-contador/operacoes/{resposta.json()['operacao_id']}"
+    aberta = (await cliente.get(url, headers=_cab(tenant))).json()
+    assert (aberta["situacao"], aberta["prova"], aberta["dados"]) == ("indeterminada", None, None)
+    linha = await sessao_db.get(OperacaoIntegraContador, uuid.UUID(resposta.json()["operacao_id"]))
+    forma = json.loads(linha.resposta)
+    assert forma["idDeclaracao"] == (
+        None if estranho is None else f"str({len(estranho)}): {forma_esperada}"
+    )
+    assert forma["valoresDevidos"][0]["codigoTributo"].endswith("(4): 9999")
+    assert forma["recibo"].startswith("str(")
+    assert linha.resposta_sha256 is not None
+    for proibido in filter(None, (CONTRIBUINTE, PDF_SIMULADO, estranho)):
+        assert proibido not in linha.resposta
+    conferida = await cliente.post(
+        f"/v1/integra-contador/operacoes/{resposta.json()['operacao_id']}/reconciliar",
+        headers=_cab(tenant),
+    )
+    assert conferida.json()["situacao"] == "concluida"
+    assert conferida.json()["numero_declaracao"] == f"{CONTRIBUINTE[:8]}{PA}001"
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+
+def test_forma_da_resposta_guarda_a_estrutura_e_nao_o_conteudo() -> None:
+    recebido = {
+        "id": 52998224725,
+        "nome": "José da Silva",
+        "ok": True,
+        "nulo": None,
+        "l": ["a-1", False],
+    }
+    assert integra._forma(recebido) == {
+        "id": "int(11): 99999999999",
+        "nome": "str(13): AAAA AA AAAAA",
+        "ok": True,
+        "nulo": None,
+        "l": ["str(3): A-9", False],
+    }
+
+
+@pytest.mark.parametrize("estranho", ["123", "123456789012345678", 12345678901234567])
+@pytest.mark.parametrize("campo", ["numeroDeclaracao", "numeroDas"])
+async def test_indice_com_numero_fora_das_17_posicoes_nao_conclui(
+    cliente, configuracao, monkeypatch, campo, estranho
+) -> None:
+    """Achado M3: pelo índice, "123" concluía a operação e 18 dígitos estouravam a coluna sem erro do catálogo."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    simulador = _simulador(tenant)
+    if campo == "numeroDas":
+        assert (await _declarar(cliente, tenant, "d-0")).status_code == 200
+        servico, enviar = (
+            "GERARDAS12",
+            _das(cliente, tenant, "i-1", tipo="mensal", periodo_apuracao=PA),
+        )
+    else:
+        servico, enviar = "TRANSDECLARACAO11", _declarar(cliente, tenant, "i-1")
+    simulador.falhar(servico, 504, depois=True)
+    perdida = await enviar
+    assert perdida.status_code == 504, perdida.text
+    operacoes = simulador._operacoes
+    grupo = {"numeroDeclaracao": "indiceDeclaracao", "numeroDas": "indiceDas"}[campo]
+
+    def trocadas(contribuinte: str, pa: str) -> list[dict[str, Any]]:
+        return [
+            {**o, grupo: {**o[grupo], campo: estranho}} if o.get(grupo) else o
+            for o in operacoes(contribuinte, pa)
+        ]
+
+    url = f"/v1/integra-contador/operacoes/{perdida.json()['operacao_id']}"
+    with monkeypatch.context() as troca:
+        troca.setattr(simulador, "_operacoes", trocadas)
+        erro = await cliente.post(f"{url}/reconciliar", headers=_cab(tenant))
+        assert erro.json()["codigo"] == "INTEGRA_CONTADOR_INACESSIVEL", erro.text
+        assert str(estranho) not in erro.text
+        aberta = (await cliente.get(url, headers=_cab(tenant))).json()
+        assert aberta["situacao"] == "indeterminada"
+    certa = await cliente.post(f"{url}/reconciliar", headers=_cab(tenant))
+    assert certa.json()["situacao"] == "concluida", certa.text
+    assert _envios(simulador, servico) == 1
+
+
+@pytest.mark.parametrize("indice", [{"numeroDeclaracao": ""}, {"numeroDeclaracao": None}, {}, None])
+async def test_original_nao_sai_por_cima_de_declaracao_sem_numero_no_indice(
+    cliente, configuracao, monkeypatch, indice
+) -> None:
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    assert (await _declarar(cliente, tenant, "o-1")).status_code == 200
+    simulador = _simulador(tenant)
+    operacao = {"tipoOperacao": "Original", "indiceDeclaracao": indice, "indiceDas": None}
+    monkeypatch.setattr(simulador, "_operacoes", lambda *_: [operacao])
+    segunda = await _declarar(cliente, tenant, "o-2")
+    assert segunda.json()["codigo"] == "INTEGRA_CONTADOR_INACESSIVEL", segunda.text
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+
+async def test_das_com_numero_fora_das_17_posicoes_fica_indeterminado(
+    cliente, configuracao, monkeypatch
+) -> None:
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    assert (await _declarar(cliente, tenant, "d-0")).status_code == 200
+    simulador = _simulador(tenant)
+    gerar = simulador._gerar_das
+
+    def trocado(contribuinte: str, dados: dict[str, Any]) -> tuple[Any, Any]:
+        mensagens, saida = gerar(contribuinte, dados)
+        detalhe = {**saida[0]["detalhamento"], "numeroDocumento": "070000000000000012"}
+        return mensagens, [{**saida[0], "detalhamento": detalhe}]
+
+    monkeypatch.setattr(simulador, "_gerar_das", trocado)
+    das = await _das(cliente, tenant, "das-1", tipo="mensal", periodo_apuracao=PA)
+    assert das.status_code == 504, das.text
+    assert das.json()["codigo"] == "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
 
 
 async def test_consulta_sem_numero_novo_nao_libera_o_reenvio_sozinha(cliente, configuracao) -> None:

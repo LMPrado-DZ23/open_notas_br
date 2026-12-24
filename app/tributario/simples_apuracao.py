@@ -612,9 +612,8 @@ def _compor(
         outro, entra = "I", "ICMS"
     else:
         return principal
-    if entra not in exigidos:
-        return principal
     complemento = do_anexo(outro)
+    # Também com o ISS fora do DAS: o excedente dele não tem destino no Anexo II.
     if entra == "ISS" and complemento.iss_excedente:
         raise _sem_fonte(
             "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS",
@@ -622,6 +621,8 @@ def _compor(
             "regra de redistribuição do excedente entre os tributos do Anexo II: nem a LC 123/2006 nem a Res. CGSN 140/2018, "
             "com as alterações da 190 e da 196/2026, dizem como repartir",
         )
+    if entra not in exigidos:
+        return principal
     principal.tributos[entra] = complemento.tributos[entra]
     return Percentuais(
         principal.faixa,

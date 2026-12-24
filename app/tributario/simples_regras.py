@@ -216,6 +216,14 @@ def sublimite_da_uf(uf: str, ano: int) -> Decimal:
     return SUBLIMITE_FACULTATIVO if uf in adotantes else SUBLIMITE_OBRIGATORIO
 
 
+def menor_sublimite(ano: int) -> Decimal:
+    """Menor sublimite que alguma UF pode ter no ano, para quem não sabe a UF. Ano sem fonte: o facultativo, que é o
+    menor que a norma admite (Res. CGSN 140/2018, art. 9º, §1º)."""
+    if ano < REFORMA.year and UFS_COM_SUBLIMITE_FACULTATIVO.get(ano) != frozenset():
+        return SUBLIMITE_FACULTATIVO
+    return SUBLIMITE_OBRIGATORIO
+
+
 @dataclass(frozen=True, slots=True)
 class Situacao:
     """Receita acumulada diante de um teto anual (limite ou sublimite), num mercado."""

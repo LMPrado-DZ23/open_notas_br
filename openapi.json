@@ -43579,7 +43579,7 @@
                 "type": "null"
               }
             ],
-            "description": "calcular pelo motor do Simples, atividade por atividade (apuração segregada, arredondada por tributo); o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
+            "description": "calcular pelo motor do Simples, uma parcela por item de `receitasAtividade` (apuração segregada, arredondada por tributo); nas atividades 2 e 5 cada receita traz em `qualificacoesTributarias` a substituição (8), a monofásica (9) ou a antecipação (10) de cada tributo; o lançamento de ofício (3) só cabe com auto de infração da receita, e o motor não o confere; nas atividades com retenção do ISS, envie a qualificação 11 em todas as receitas; o que a fonte não resolve com os dados do pedido não é conferido, e a recusa diz o motivo"
           },
           "valores": {
             "anyOf": [
@@ -43631,6 +43631,18 @@
             "type": "object",
             "title": "Anexos",
             "description": "anexo de cada `idAtividade` declarada; se não for o da atividade no PGDAS-D, a conferência recusa com ANEXO_DIVERGENTE. No Fator R (10, 11 e 12) é III ou V, fato do contribuinte"
+          },
+          "sublimite_excedido": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sublimite Excedido",
+            "description": "obrigatório para calcular: `false` declara que nem a receita do ano anterior nem a acumulada neste ano passou do sublimite de ICMS e ISS da UF de nenhum estabelecimento (no ano de início de atividade, o proporcional). Sem ele a recusa é SUBLIMITE_NAO_INFORMADO; com `true`, ou com RBT12 mais a receita do PA acima do menor sublimite do ano, SUBLIMITE_EXCEDIDO: informe `conferencia.valores`"
           }
         },
         "additionalProperties": false,
