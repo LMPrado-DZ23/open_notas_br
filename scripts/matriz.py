@@ -1162,9 +1162,10 @@ _CELULAS_NFE = (
         nota=(
             "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do "
             "ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o "
-            "mesmo pedido grava tudo; 137 e 656 gravam uma hora e barram distNSU e consNSU sem tocar o "
-            "transporte (o ultNSU do 656 não é adotado); duas instâncias da aplicação ao mesmo tempo, a segunda "
-            "parada na trava (evento observado, sem relógio), sem NSU em dobro nem regresso. consChNFe e o "
+            "mesmo pedido grava tudo; 137 grava a espera e 656 barra distNSU e consNSU sem tocar o transporte; o "
+            "656 de um distNSU retoma do ultNSU dele e registra o intervalo pulado (NT 2014.002 §3.11.4.1); duas "
+            "instâncias da aplicação ao mesmo tempo, a segunda esperando a vez (evento observado, sem relógio), "
+            "sem NSU em dobro nem regresso. consChNFe e o "
             "docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro "
             "corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         ),

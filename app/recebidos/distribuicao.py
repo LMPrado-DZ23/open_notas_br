@@ -25,7 +25,8 @@ lugar de §3.4 a §3.6):
    `ultNSU == maxNSU` grava `proxima_consulta_em = agora + 1 h`, motivo `sem_documentos`, que barra o próximo
    `distNSU` sem tocar o transporte (o `consNSU` de lacuna continua livre: a regra é da distribuição). O consumo
    indevido (`Motor.cstat_consumo_indevido`) grava `Motor.espera_consumo_indevido`, motivo `consumo_indevido`,
-   e barra os dois modos. O `ultNSU` que ele devolve **não** é adotado: saltar para ele perderia o intervalo.
+   e barra os dois modos. Na NF-e, o `ultNSU` que o 656 de um `distNSU` devolve é o da retomada (§3.11.4.1, p. 15): o
+   controle o adota e registra o intervalo pulado (`app.recebidos.intervalos`); nos outros documentos, não.
 5. **Retomada** — documentos, visão por chave, avisos de webhook e controle vão numa transação: falha no meio do
    lote não deixa nada, o `ultimo_nsu` não anda e o mesmo pedido grava tudo uma vez só.
 6. **Concorrência** — uma trava por escopo (`pg_advisory_xact_lock`) serializa duas sincronizações do mesmo
@@ -67,6 +68,7 @@ from app.recebidos.conteudo import (
     NotaRecebida,
     schema,
 )
+from app.recebidos.intervalos import retomar_do_an, sem_nsu
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
@@ -132,6 +134,8 @@ class Motor:
     leiaute_cnpj_numerico: str | None = None
     #: Consultas por NSU ou chave que a NT do documento admite por hora (`None`: a NT não fixa).
     consultas_pontuais_por_hora: int | None = None
+    #: A NT do documento diz que o 656 do `distNSU` traz o `ultNSU` de onde retomar.
+    retoma_do_656: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +158,9 @@ class ResumoSincronizacao:
     lacunas: tuple[str, ...]
     proxima_consulta_em: datetime | None
     motivo_espera: str | None
+    #: `ultNSU` que veio no consumo indevido, adotado ou não.
+    ultimo_nsu_do_an: str | None
+    intervalos_pulados: tuple[dict[str, str], ...]
 
     @property
     def deve_continuar(self) -> bool:
@@ -184,7 +191,7 @@ async def ler_controle(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeC
     )
 
 
-async def _controle_ou_novo(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeControle:
+async def controle_ou_novo(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeControle:
     """Controle do escopo, criado no zero na primeira consulta (sem passo de onboarding)."""
     atual = await ler_controle(sessao, escopo)
     if atual is not None:
@@ -413,7 +420,7 @@ async def _na_vez(
         if por_nsu is None and resultado.cstat == CSTAT_SEM_DOCUMENTO
         else None,
     )
-    estado = await _controle_ou_novo(sessao, escopo)
+    estado = await controle_ou_novo(sessao, escopo)
     estado.ultimo_cstat = resultado.cstat
 
     gravados = repetidos = atualizados = 0
@@ -422,6 +429,18 @@ async def _na_vez(
     if consumo_indevido:
         estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
+        if por_nsu is None and motor.retoma_do_656:
+            await retomar_do_an(
+                sessao,
+                estado,
+                do_an=resultado.ultimo_nsu,
+                max_do_an=resultado.max_nsu,
+                pedido=NSU_ZERO,
+                tenant_id=escopo.tenant_id,
+                modelo=escopo.modelo,
+                interessado=escopo.cnpj,
+                ambiente=escopo.ambiente,
+            )
     elif resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO):
         inicio, ultimo = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
         aceitos, recusados = _validar_documentos(motor, resultado)
@@ -435,6 +454,7 @@ async def _na_vez(
             # voltou ilegível ou fora do XSD continua pendente.
             if por_nsu not in recusados:
                 lacunas.discard(por_nsu)
+                estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, por_nsu)
         else:
             # Os dois têm 15 dígitos (`TNSU`, já conferido no XSD): comparar o texto é comparar o número.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
@@ -466,6 +486,8 @@ async def _na_vez(
         lacunas=tuple(estado.lacunas),
         proxima_consulta_em=estado.proxima_consulta_em,
         motivo_espera=estado.motivo_espera,
+        ultimo_nsu_do_an=resultado.ultimo_nsu if consumo_indevido else None,
+        intervalos_pulados=tuple(estado.intervalos_pulados),
     )
 
 

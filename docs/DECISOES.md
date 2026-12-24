@@ -2090,14 +2090,34 @@ adulteração, mesmo com a ordem errada.
 - **Esperas do 656 e do 137.** Por documento, interessado e ambiente, entre tenants, respeitadas por `/v1` e `/v2`
   (§3.11.4.1 e §3.11.4.2). O 656 barra todo tipo de consulta; o 137 (ou o lote que entrega o último NSU) barra só a
   contínua. Contam de **depois da resposta**, mais os 2 minutos de folga: retomar antes da hora zera o prazo. O 656 e o 137
-  são gravados antes de qualquer conferência do lote, e o `ultNSU` do 656 não é adotado.
-- **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso, confirmada
-  antes da rede; a seguinte espera até 5 s e, sem a vez, recebe 429 `consulta_em_andamento`. A marca de um processo morto
-  vence em 90 s. O A1 é aberto e conferido antes, para certificado vencido ou revogado não gastar a cota do CNPJ.
+  são gravados antes de qualquer conferência do lote.
+- **Retomada pelo `ultNSU` do 656 (NF-e).** A observação do §3.11.4.1 (p. 15) diz que o 656 de um `distNSU` traz o
+  número da última consulta do CNPJ e que quem não conhece o `ultNSU` "pode realizar a consulta a partir deste número".
+  O controle adota esse número quando está adiante do que tem e do que foi pedido (nunca volta), em `/v1` e `/v2`,
+  registra o intervalo que ficou sem buscar (`intervalos_pulados`, nas respostas e no `GET .../controle`), avisa por
+  `recebido.nsu_pulado` e orienta a buscá-lo por `consNSU` (20 por hora e até 90 dias, §3.11.4.2, p. 15). `consNSU`
+  respondido encurta o intervalo. O `ultNSU` do 656 também vai na resposta (`ultimo_nsu_do_an`). As NT do MDF-e
+  (2015.002 v1.03) e do CT-e (2015.002) não têm essa observação: neles o `ultNSU` do 656/678 não é adotado.
+- **NSU inicial.** `POST /v2/recebidos/configurar` grava, uma vez e com trilha, o último NSU que o cliente já recebeu em
+  outro sistema; só antes de a distribuição andar (409 `DISTRIBUICAO_JA_CONFIGURADA` depois). Sem ele, o primeiro
+  `distNSU` sai do zero e, se o AN responder 656, retoma pelo número da NT.
+- **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
+  identificador, confirmada antes da rede; só a dona devolve a vez. A chamada inteira (abrir o A1 e transmitir) tem teto
+  de 45 s, porque o limite de 30 s do SOAP vale por operação de rede; a marca vale 90 s. A seguinte espera até 5 s e, sem
+  a vez, recebe 429 `consulta_em_andamento`.
+- **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
+  gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
+  e a marca, liberada.
+- **Controle diz o motivo.** `GET /v2/recebidos/controle` lista as esperas do interessado, causadas por quem for, sem
+  identificar o outro tenant, só para quem tem A1 ativo e válido daquele CNPJ. Os prazos devolvidos são arredondados ao
+  segundo.
 - **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
   contagem de consultas a copiar, porque no esquema 0068 nada a guardava; as esperas em curso nos controles são copiadas.
 - **Pendente: NSU por tenant.** A sequência de NSU continua por tenant. Dois tenants com o mesmo CNPJ pedem `distNSU` a
-  partir de pontos diferentes, o que o AN trata como fora de sequência; a espera comum reduz, mas não elimina, esse caso.
+  partir de pontos diferentes, o que o AN trata como fora de sequência (§3.11.4.1, p. 14 e 15), e a espera comum de um
+  137 barra o outro sem lhe entregar os documentos. Depende de guardar o que o AN entrega por CNPJ e não por tenant.
+- **Pendente: descarte das linhas por interessado.** `dfe_uso_por_interessado` não tem rotina de descarte; no CPF, a
+  linha fica depois de o tenant sair.
 - **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
   essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
 - **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422

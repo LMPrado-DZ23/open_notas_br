@@ -3,7 +3,7 @@
 O que se prova, contra respostas sintéticas validadas no XSD oficial (`tests/recebidos_comum.py`):
 
 - **NSU contínuo**: o `distNSU` sai do `ultimo_nsu` gravado; o controle só anda para frente — `ultNSU` menor que
-  o pedido (o 137 do Exemplo 2 da NT) não o faz voltar;
+  o pedido (o 137 do Exemplo 2 da NT) não o faz voltar; o `ultNSU` do 656, adiante, é o ponto de retomada;
 - **espera persistida** (NT 2014.002 v1.40 §3.5 e §3.11.4): 137, `ultNSU == maxNSU` e 656 gravam uma hora; a
   chamada dentro da espera é recusada **sem tocar o transporte**; o `consNSU` de lacuna só passa na espera de
   "sem documentos";
@@ -207,7 +207,7 @@ class TestEsperaPersistida:
         assert resumo.proxima_consulta_em is None and resumo.motivo_espera is None
         assert resumo.deve_continuar
 
-    async def test_656_barra_todos_os_modos_e_nao_adota_o_ultnsu_dele(
+    async def test_656_barra_todos_os_modos_e_retoma_do_ultnsu_dele(
         self, sessao_db, tenant_id
     ) -> None:
         duble = _Duble(
@@ -216,7 +216,13 @@ class TestEsperaPersistida:
         )
         await _sincronizar(sessao_db, _escopo(tenant_id), duble)
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble)
-        assert (resumo.cstat, resumo.ultimo_nsu) == ("656", f"{1:015d}")
+        # NT 2014.002 §3.11.4.1: o ultNSU do 656 é o ponto de retomada; o intervalo 2-7 fica registrado.
+        assert (resumo.cstat, resumo.ultimo_nsu, resumo.ultimo_nsu_do_an) == (
+            "656",
+            f"{7:015d}",
+            f"{7:015d}",
+        )
+        assert resumo.intervalos_pulados == ({"de": f"{2:015d}", "ate": f"{7:015d}"},)
         assert resumo.motivo_espera == servico.CONSUMO_INDEVIDO
 
         for nsu in (None, "5"):

@@ -98,7 +98,8 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
             # Dois tenants no 656: um bloqueio só, o mais longo.
             ("11444777000161", "[]", None, True, None),
         ]
-        assert _controles() == antes
+        # O que existia não muda; a coluna nova (a última) nasce vazia.
+        assert _controles() == [(*linha, "[]") for linha in antes]
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr

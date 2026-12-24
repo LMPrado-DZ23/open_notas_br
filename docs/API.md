@@ -2733,6 +2733,16 @@ Corpo: `application/json`: SincronizarRecebidosIn
 - `422`: Validation Error
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
 
+### `POST /v2/recebidos/configurar`
+
+Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema
+
+Corpo: `application/json`: ConfigurarDistribuicaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `GET /v2/recebidos`
 
 Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas

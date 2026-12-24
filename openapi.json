@@ -31253,6 +31253,70 @@
         }
       }
     },
+    "/v2/recebidos/configurar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema",
+        "operationId": "configurar_v2_recebidos_configurar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurarDistribuicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControleRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
     "/v2/recebidos": {
       "get": {
         "tags": [
@@ -44077,6 +44141,50 @@
         ],
         "title": "ConferenciaPrevia"
       },
+      "ConfigurarDistribuicaoIn": {
+        "properties": {
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloV2",
+            "default": "nfe"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "default": "homologacao"
+          },
+          "interessado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interessado",
+            "description": "como em `/v2/recebidos/sincronizar`"
+          },
+          "nsu_inicial": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^0*[1-9][0-9]*$",
+            "title": "Nsu Inicial",
+            "description": "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nsu_inicial"
+        ],
+        "title": "ConfigurarDistribuicaoIn"
+      },
       "Confirmacao": {
         "properties": {
           "contribuinte": {
@@ -44437,6 +44545,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu; num `distNSU`, retome a partir dele"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",
@@ -46119,6 +46246,13 @@
             "type": "boolean",
             "title": "Lacunas Truncadas",
             "description": "true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",
@@ -46201,6 +46335,20 @@
           "completo": {
             "type": "boolean",
             "title": "Completo"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
+          },
+          "esperas": {
+            "items": {
+              "$ref": "#/components/schemas/EsperaOut"
+            },
+            "type": "array",
+            "title": "Esperas"
           }
         },
         "type": "object",
@@ -46213,7 +46361,9 @@
           "proxima_consulta_em",
           "motivo_espera",
           "ultimo_cstat",
-          "completo"
+          "completo",
+          "intervalos_pulados",
+          "esperas"
         ],
         "title": "ControleRecebidosOut"
       },
@@ -56700,6 +56850,32 @@
           "tipo"
         ],
         "title": "EspecieGTVIn"
+      },
+      "EsperaOut": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "consumo_indevido",
+              "sem_documentos",
+              "limite_consultas",
+              "consulta_em_andamento"
+            ],
+            "title": "Motivo",
+            "description": "`consumo_indevido` barra toda consulta; `sem_documentos`, a sem `nsu`; `limite_consultas`, a com `nsu`"
+          },
+          "ate": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo",
+          "ate"
+        ],
+        "title": "EsperaOut"
       },
       "Estabelecimento": {
         "properties": {
@@ -71748,6 +71924,29 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IntervaloData"
+      },
+      "IntervaloPuladoOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "orientacao": {
+            "type": "string",
+            "title": "Orientacao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "orientacao"
+        ],
+        "title": "IntervaloPuladoOut"
       },
       "IntervaloValor": {
         "properties": {
@@ -89344,6 +89543,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu (na NF-e, é dele que o controle retoma)"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",

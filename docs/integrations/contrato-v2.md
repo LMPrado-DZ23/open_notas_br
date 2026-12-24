@@ -130,6 +130,7 @@
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
+| `POST` | `/v2/recebidos/configurar` | Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema | — |
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
 | `POST` | `/v2/recebidos/sincronizar` | Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio | — |
 | `GET` | `/v2/recebidos/{chave}` | Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave | `chave` (path, obrigatório), `ambiente` (query), `interessado` (query) |
@@ -1045,6 +1046,15 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `substitui_referencia` | string ou null | não |
 
+### `ConfigurarDistribuicaoIn` — `POST /v2/recebidos/configurar`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `modelo` | ModeloV2 | não |
+| `ambiente` | `homologacao` \| `producao` | não |
+| `interessado` | string ou null | não |
+| `nsu_inicial` | string | sim |
+
 ### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
 
 | Campo | Tipo | Obrigatório |
@@ -1140,7 +1150,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `recebido.nsu_pulado`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
@@ -1157,6 +1167,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `DISTRIBUICAO_JA_CONFIGURADA` | 409 | não | consulte GET /v2/recebidos/controle e siga com POST /v2/recebidos/sincronizar |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | não | liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant |

@@ -138,6 +138,8 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
+    #: O NSU inicial só é informado uma vez, antes de a distribuição andar.
+    DISTRIBUICAO_JA_CONFIGURADA = "DISTRIBUICAO_JA_CONFIGURADA"
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
@@ -1042,6 +1044,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e)"
         ),
         retryable=True,
+    ),
+    CodigoErro.DISTRIBUICAO_JA_CONFIGURADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Distribuição DF-e já configurada",
+        mensagem="o NSU inicial só pode ser informado uma vez, antes de a distribuição andar",
+        proxima_acao="consulte GET /v2/recebidos/controle e siga com POST /v2/recebidos/sincronizar",
     ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,

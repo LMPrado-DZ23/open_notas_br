@@ -375,6 +375,10 @@ class DfeControle(Base, MixinId, MixinTimestamps):
     max_nsu: Mapped[str] = mapped_column(
         String(15), nullable=False, server_default="000000000000000"
     )
+    #: Intervalos de NSU (`{de, ate}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    intervalos_pulados: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
 
     __table_args__ = (UniqueConstraint("tenant_id", name="uq_dfe_controle_tenant"),)
 

@@ -86,6 +86,10 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     lacunas: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    #: Intervalos de NSU (`{de, ate}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    intervalos_pulados: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
     #: Antes disto o autorizador não deve ser consultado de novo (NT §3.5 e §3.11).
     proxima_consulta_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_espera: Mapped[str | None] = mapped_column(String(20))

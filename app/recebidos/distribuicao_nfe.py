@@ -38,6 +38,7 @@ MOTOR = Motor(
     cstat_consumo_indevido=dfe.CSTAT_CONSUMO_INDEVIDO,
     espera_consumo_indevido=ESPERA_CONSUMO_INDEVIDO,
     consultas_pontuais_por_hora=CONSULTAS_PONTUAIS_POR_HORA,
+    retoma_do_656=True,
 )
 
 __all__ = ["CONSULTAS_PONTUAIS_POR_HORA", "DOCUMENTO", "ESPERA_CONSUMO_INDEVIDO", "MOTOR"]

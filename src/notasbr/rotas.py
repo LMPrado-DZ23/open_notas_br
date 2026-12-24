@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """451 rotas públicas do contrato, uma por método."""
+    """452 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -5949,6 +5949,20 @@ class Rotas:
             "GET",
             "/v2/recebidos",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_configurar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/configurar` — Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema"""
+        return self._chamar(
+            "POST",
+            "/v2/recebidos/configurar",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

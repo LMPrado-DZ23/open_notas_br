@@ -423,6 +423,7 @@ export type CodigoErro =
   | "MUNICIPIO_NAO_ADERENTE"
   | "MUNICIPIO_SEM_DRIVER"
   | "CORPO_GRANDE_DEMAIS"
+  | "DISTRIBUICAO_JA_CONFIGURADA"
   | "NFCE_NAO_SUPORTADA"
   | "NFE_REFORMA_SEM_FONTE"
   | "NUMERO_EM_USO"
@@ -737,6 +738,35 @@ export interface SincronizacaoRecebidos {
   proxima_consulta_em: string | null;
   motivo_espera: "sem_documentos" | "consumo_indevido" | null;
   deve_continuar: boolean;
+  /** Só no consumo indevido (656): o `ultNSU` que o Ambiente Nacional devolveu. */
+  ultimo_nsu_do_an: string | null;
+  intervalos_pulados: IntervaloPulado[];
+}
+
+/** NSUs que a retomada pelo `ultNSU` de um 656 deixou sem buscar: peça cada um com `nsu`. */
+export interface IntervaloPulado {
+  de: string;
+  ate: string;
+  orientacao: string;
+}
+
+/** Controle de NSU de um interessado e ambiente. */
+export interface ControleRecebidos {
+  interessado: string;
+  ambiente: AmbienteRecebido;
+  ultimo_nsu: string;
+  max_nsu: string;
+  lacunas: string[];
+  proxima_consulta_em: string | null;
+  motivo_espera: "sem_documentos" | "consumo_indevido" | null;
+  ultimo_cstat: string | null;
+  completo: boolean;
+  intervalos_pulados: IntervaloPulado[];
+  /** O que barraria uma consulta agora, seja de quem for a consulta que o causou. */
+  esperas: Array<{
+    motivo: "consumo_indevido" | "sem_documentos" | "limite_consultas" | "consulta_em_andamento";
+    ate: string;
+  }>;
 }
 
 /**
@@ -3496,6 +3526,23 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v2/recebidos/configurar` — informa, uma vez, o último NSU que o interessado já recebeu em outro sistema;
+   * a distribuição contínua parte dele. Depois de ela andar, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+   */
+  configurarRecebidos(pedido: {
+    nsu_inicial: string;
+    modelo?: ModeloRecebido;
+    ambiente?: AmbienteRecebido;
+    interessado?: string;
+  }): Promise<ControleRecebidos> {
+    return this.pedir<ControleRecebidos>("/v2/recebidos/configurar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
    * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
    * `estado` e `rejeicao`.
@@ -3665,17 +3712,7 @@ export class ClienteNotas {
 
   /** `GET /v2/recebidos/controle` — último NSU, maior NSU, lacunas e espera por interessado e ambiente. */
   controleRecebidos(filtros: { modelo?: ModeloRecebido } & EscopoRecebido = {}): Promise<{
-    controles: Array<{
-      interessado: string;
-      ambiente: AmbienteRecebido;
-      ultimo_nsu: string;
-      max_nsu: string;
-      lacunas: string[];
-      proxima_consulta_em: string | null;
-      motivo_espera: "sem_documentos" | "consumo_indevido" | null;
-      ultimo_cstat: string | null;
-      completo: boolean;
-    }>;
+    controles: ControleRecebidos[];
   }> {
     const parametros = new URLSearchParams(filtros as Record<string, string>);
     const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
@@ -3897,7 +3934,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 451 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 452 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6032,6 +6069,11 @@ export class Rotas {
   /** `GET /v2/recebidos` — Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas */
   getV2Recebidos(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/recebidos`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/configurar` — Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema */
+  postV2RecebidosConfigurar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/configurar`, opcoes);
   }
 
   /** `GET /v2/recebidos/controle` — Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente */

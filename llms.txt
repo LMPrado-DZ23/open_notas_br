@@ -268,6 +268,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `PUT /v2/nfce/credenciais/csc`: Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta
 - `GET /v2/nfce/credenciais/csc`: CSC configurados da NFC-e: só metadados (existe, idToken, datas)
 - `POST /v2/recebidos/sincronizar`: Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
+- `POST /v2/recebidos/configurar`: Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema
 - `GET /v2/recebidos`: Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
 - `GET /v2/recebidos/controle`: Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
 - `GET /v2/recebidos/{chave}`: Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave

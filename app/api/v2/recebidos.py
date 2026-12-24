@@ -45,15 +45,18 @@ from app.api.v1.transportes_mdfe_nao_encerrados import MODELO_MDFE
 from app.api.v2.documentos import _exigir_producao
 from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.tipos import Estrito
+from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.erro_seguro import cnpj_recebido
+from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
-from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
+from app.db.models.distribuicao_dfe import NSU_ZERO, DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant, TenantCertificate
@@ -69,13 +72,16 @@ from app.recebidos import (
     distribuicao_cte,
     distribuicao_mdfe,
     distribuicao_nfe,
+    intervalos,
     leitura_cte,
     repositorio,
+    uso_do_an,
 )
 from app.recebidos.distribuicao import Motor
+from app.recebidos.intervalos import IntervaloPuladoOut
 from app.recebidos.manifestacao_nfe import manifestar_recebido
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
-from app.recebidos.uso_do_an import recusa_da_espera
+from app.recebidos.uso_do_an import Interessado, recusa_da_espera
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, mesma_raiz, normalizar_cnpj
 
 router = APIRouter(prefix="/recebidos", tags=["contrato-v2"])
@@ -205,6 +211,17 @@ class ListaRecebidosOut(BaseModel):
     )
 
 
+class EsperaOut(BaseModel):
+    motivo: Literal[
+        "consumo_indevido", "sem_documentos", "limite_consultas", "consulta_em_andamento"
+    ] = Field(
+        description=(
+            "`consumo_indevido` barra toda consulta; `sem_documentos`, a sem `nsu`; `limite_consultas`, a com `nsu`"
+        )
+    )
+    ate: datetime
+
+
 class ControleRecebidosOut(BaseModel):
     interessado: str
     ambiente: AmbienteV2
@@ -215,6 +232,10 @@ class ControleRecebidosOut(BaseModel):
     motivo_espera: Literal["sem_documentos", "consumo_indevido"] | None
     ultimo_cstat: str | None
     completo: bool
+    #: O que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    intervalos_pulados: list[IntervaloPuladoOut]
+    #: O que barraria uma consulta deste interessado agora, seja de quem for a consulta que o causou.
+    esperas: list[EsperaOut]
 
 
 class ControlesRecebidosOut(BaseModel):
@@ -282,6 +303,13 @@ class SincronizacaoRecebidosOut(BaseModel):
     proxima_consulta_em: datetime | None
     motivo_espera: Literal["sem_documentos", "consumo_indevido"] | None
     deve_continuar: bool
+    ultimo_nsu_do_an: str | None = Field(
+        default=None,
+        description=(
+            "só no consumo indevido (656): o `ultNSU` que o AN devolveu (na NF-e, é dele que o controle retoma)"
+        ),
+    )
+    intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
 
 
 class ManifestacaoRecebidoIn(BaseModel):
@@ -369,7 +397,11 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
 
 
 def _completo(controle: DistribuicaoDfeControle) -> bool:
-    return not controle.lacunas and controle.ultimo_nsu == controle.max_nsu
+    return (
+        not controle.lacunas
+        and not controle.intervalos_pulados
+        and controle.ultimo_nsu == controle.max_nsu
+    )
 
 
 def _cpf_do_certificado(registro: TenantCertificate) -> str | None:
@@ -690,7 +722,95 @@ async def sincronizar(
         proxima_consulta_em=resumo.proxima_consulta_em,
         motivo_espera=_motivo(resumo.motivo_espera),
         deve_continuar=resumo.deve_continuar,
+        ultimo_nsu_do_an=resumo.ultimo_nsu_do_an,
+        intervalos_pulados=intervalos.saida(list(resumo.intervalos_pulados)),
     )
+
+
+class ConfigurarDistribuicaoIn(Estrito):
+    modelo: ModeloV2 = ModeloV2.NFE
+    ambiente: AmbienteV2 = "homologacao"
+    interessado: CnpjOuCpf | None = Field(
+        default=None, description="como em `/v2/recebidos/sincronizar`"
+    )
+    nsu_inicial: str = Field(
+        pattern=r"^0*[1-9][0-9]*$",
+        max_length=15,
+        description="último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele",
+    )
+
+
+@router.post(
+    "/configurar",
+    response_model=ControleRecebidosOut,
+    summary="Informa, uma vez, o último NSU que o interessado já recebeu em outro sistema",
+)
+async def configurar(
+    pedido: ConfigurarDistribuicaoIn,
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    relogio: Annotated[datetime, Depends(agora)],
+) -> ControleRecebidosOut:
+    motor = _modelo_com_motor(pedido.modelo)
+    if pedido.ambiente == "producao":
+        _exigir_producao(tenant, pedido.modelo)
+    codigo = tp_amb_do_contrato_v2(pedido.ambiente)
+    interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado, motor=motor)
+    escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
+    await travar(sessao, tenant.id, f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}")
+    estado = await distribuicao.controle_ou_novo(sessao, escopo)
+    if int(estado.ultimo_nsu) > 0:
+        raise ErroDeCliente(
+            CodigoErro.DISTRIBUICAO_JA_CONFIGURADA,
+            detalhe=f"a distribuição deste interessado já está no NSU {estado.ultimo_nsu}",
+        )
+    estado.ultimo_nsu = estado.max_nsu = pedido.nsu_inicial.zfill(15)
+    await auditoria.registrar(
+        sessao,
+        acao="configurar_nsu_inicial",
+        recurso_tipo="distribuicao_dfe",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado="configurado",
+        detalhe={"modelo": motor.documento, "ambiente": codigo, "numero": estado.ultimo_nsu},
+    )
+    await sessao.commit()
+    await sessao.refresh(estado)
+    return await _controle_out(sessao, estado, relogio=relogio, pode_ver_esperas=True)
+
+
+async def _controle_out(
+    sessao: AsyncSession,
+    controle: DistribuicaoDfeControle,
+    *,
+    relogio: datetime,
+    pode_ver_esperas: bool,
+) -> ControleRecebidosOut:
+    quem = Interessado(controle.documento, controle.cnpj, controle.ambiente)
+    esperas = await uso_do_an.esperas(sessao, quem, agora=relogio) if pode_ver_esperas else []
+    return ControleRecebidosOut(
+        interessado=mascarar(controle.cnpj),
+        ambiente=_nome_ambiente(controle.ambiente),
+        ultimo_nsu=controle.ultimo_nsu,
+        max_nsu=controle.max_nsu,
+        lacunas=list(controle.lacunas),
+        proxima_consulta_em=controle.proxima_consulta_em,
+        motivo_espera=_motivo(controle.motivo_espera),
+        ultimo_cstat=controle.ultimo_cstat,
+        completo=_completo(controle),
+        intervalos_pulados=intervalos.saida(controle.intervalos_pulados),
+        esperas=[EsperaOut.model_validate({"motivo": e.motivo, "ate": e.ate}) for e in esperas],
+    )
+
+
+def _do_certificado(registro: TenantCertificate | None, interessado: str, agora_: datetime) -> bool:
+    """O A1 ativo e válido do tenant alcança o interessado (mesma base; no e-CPF, o próprio CPF)."""
+    if registro is None or (registro.valido_ate is not None and registro.valido_ate <= agora_):
+        return False
+    if not registro.cnpj:
+        # Só o titular: outro CPF mostraria a quem não tem o certificado dele que alguém o consulta.
+        return len(interessado) == 11 and interessado == _cpf_do_certificado(registro)
+    return mesma_raiz(interessado, normalizar_cnpj(registro.cnpj))
 
 
 def _motivo(valor: str | None) -> Literal["sem_documentos", "consumo_indevido"] | None:
@@ -780,6 +900,7 @@ async def listar(
 async def controle(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
+    relogio: Annotated[datetime, Depends(agora)],
     modelo: Annotated[ModeloV2, Query()] = ModeloV2.NFE,
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
     interessado: Annotated[CnpjOuCpf | None, Query()] = None,
@@ -791,22 +912,37 @@ async def controle(
         ambiente=_codigo(ambiente),
         interessado=interessado,
     )
-    return ControlesRecebidosOut(
-        controles=[
-            ControleRecebidosOut(
-                interessado=mascarar(item.cnpj),
-                ambiente=_nome_ambiente(item.ambiente),
-                ultimo_nsu=item.ultimo_nsu,
-                max_nsu=item.max_nsu,
-                lacunas=list(item.lacunas),
-                proxima_consulta_em=item.proxima_consulta_em,
-                motivo_espera=_motivo(item.motivo_espera),
-                ultimo_cstat=item.ultimo_cstat,
-                completo=_completo(item),
+    registro = await certificados.ativo(sessao, tenant.id)
+    saida = [
+        await _controle_out(
+            sessao,
+            item,
+            relogio=relogio,
+            pode_ver_esperas=_do_certificado(registro, item.cnpj, relogio),
+        )
+        for item in controles
+    ]
+    # Sem linha própria o tenant também precisa saber por que está barrado: o CNPJ do certificado dele, nos ambientes
+    # pedidos, entra quando há espera.
+    titular = interessado or normalizar_cnpj(registro.cnpj if registro else None)
+    if titular and _do_certificado(registro, titular, relogio):
+        documento = _modelo_com_motor(modelo).documento
+        for codigo in (_codigo(ambiente),) if ambiente else ("1", "2"):
+            if any(c.cnpj == titular and c.ambiente == codigo for c in controles):
+                continue
+            vazio = DistribuicaoDfeControle(
+                documento=documento,
+                cnpj=titular,
+                ambiente=codigo,
+                ultimo_nsu=NSU_ZERO,
+                max_nsu=NSU_ZERO,
+                lacunas=[],
+                intervalos_pulados=[],
             )
-            for item in controles
-        ]
-    )
+            item = await _controle_out(sessao, vazio, relogio=relogio, pode_ver_esperas=True)
+            if item.esperas:
+                saida.append(item.model_copy(update={"completo": False}))
+    return ControlesRecebidosOut(controles=saida)
 
 
 ChaveRecebida = Annotated[

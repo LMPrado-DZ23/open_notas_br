@@ -8,7 +8,8 @@ Rota HTTP `/v2/recebidos`, PostgreSQL real, transporte falso com respostas monta
 2. **retomada após falha no meio do lote**: a gravação cai no terceiro de quatro documentos; a rota não deixa
    nada (nem documento, nem visão por chave, nem controle), e o mesmo pedido grava os quatro uma vez;
 3. **espera persistida**: 137 grava uma hora e a próxima chamada é `429` sem tocar o transporte; 656 barra o
-   `distNSU` e o `consNSU`, não adota o `ultNSU` dele e, passada a hora, o pedido sai do NSU de antes;
+   `distNSU` e o `consNSU`, retoma do `ultNSU` dele registrando o intervalo pulado (NT 2014.002 §3.11.4.1) e, passada a
+   hora, o pedido sai desse NSU;
 4. **dois workers**: duas instâncias da aplicação, cada uma com o seu cliente e a sua conexão de banco,
    sincronizam o mesmo interessado ao mesmo tempo. A segunda encontra a vez ocupada (evento observado, sem
    relógio), espera, e pede a partir do que a primeira gravou: nenhum NSU em dobro, nenhum regresso;
@@ -273,7 +274,7 @@ class TestEsperaPersistida:
         assert (await _sincronizar(cliente, cab)).status_code == 200
         assert len(an.pedidos) == 2
 
-    async def test_656_barra_distnsu_e_consnsu_e_nao_adota_o_ultnsu_dele(
+    async def test_656_barra_distnsu_e_consnsu_e_retoma_do_ultnsu_dele(
         self, cliente, app_teste, destinatario, relogio
     ) -> None:
         base = {numero: res_nfe(chave(numero)) for numero in range(1, 4)}
@@ -285,20 +286,27 @@ class TestEsperaPersistida:
         an.roteiro.append(ret_dist("656", ult=9, maximo=9, motivo="Rejeicao: Consumo Indevido"))
         indevido = await _sincronizar(cliente, cab)
         assert indevido.status_code == 200, indevido.text
-        assert indevido.json()["motivo_espera"] == "consumo_indevido"
-        assert indevido.json()["ultimo_nsu"] == f"{2:015d}", "o ultNSU do 656 não é adotado"
+        corpo = indevido.json()
+        assert corpo["motivo_espera"] == "consumo_indevido"
+        # NT 2014.002 §3.11.4.1, p. 15: o ultNSU do 656 é o ponto de retomada; o que ficou para trás é registrado.
+        assert (corpo["ultimo_nsu"], corpo["ultimo_nsu_do_an"]) == (f"{9:015d}", f"{9:015d}")
+        (pulado,) = corpo["intervalos_pulados"]
+        assert (pulado["de"], pulado["ate"]) == (f"{3:015d}", f"{9:015d}")
+        assert "consNSU" in pulado["orientacao"]
 
         relogio["agora"] = AGORA + timedelta(minutes=30)
-        for corpo in ({}, {"nsu": "1"}):
-            barrada = await _sincronizar(cliente, cab, **corpo)
+        for pedido in ({}, {"nsu": "1"}):
+            barrada = await _sincronizar(cliente, cab, **pedido)
             assert barrada.status_code == 429, barrada.text
             assert barrada.json()["motivo_espera"] == "consumo_indevido"
         assert len(an.pedidos) == 2
 
         relogio["agora"] = AGORA + ESPERA
         depois = await _sincronizar(cliente, cab)
-        assert depois.status_code == 200 and depois.json()["ultimo_nsu"] == f"{3:015d}"
-        assert an.ult_nsu_pedidos() == _n(0, 2, 2)
+        assert depois.status_code == 200 and depois.json()["ultimo_nsu"] == f"{9:015d}"
+        assert an.ult_nsu_pedidos() == _n(0, 2, 9)
+        controle = await _controle(cliente, cab)
+        assert controle["completo"] is False, "com intervalo pulado a lista não está completa"
 
 
 class TestDoisWorkers:

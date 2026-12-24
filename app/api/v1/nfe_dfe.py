@@ -40,12 +40,13 @@ from app.nfe.dfe_repositorio import (
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos import distribuicao_nfe
+from app.recebidos import distribuicao_nfe, intervalos
 from app.recebidos.distribuicao import (
     CSTAT_COM_DOCUMENTO,
     CSTAT_SEM_DOCUMENTO,
     ESPERA_SEM_DOCUMENTOS,
 )
+from app.recebidos.intervalos import IntervaloPuladoOut
 from app.recebidos.uso_do_an import (
     EmEspera,
     Interessado,
@@ -94,6 +95,7 @@ class ControleOut(BaseModel):
     lacunas_truncadas: bool = Field(
         description="true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
     )
+    intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
 
 
 async def obter_transporte(
@@ -137,6 +139,13 @@ class ConsultaOut(BaseModel):
     )
     consumo_indevido: bool
     deve_continuar: bool
+    ultimo_nsu_do_an: str | None = Field(
+        default=None,
+        description=(
+            "só no consumo indevido (656): o `ultNSU` que o AN devolveu; num `distNSU`, retome a partir dele"
+        ),
+    )
+    intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
 
 
 async def _url_distribuicao(db: AsyncSession, *, ambiente: str) -> str:
@@ -282,6 +291,10 @@ async def consultar_dfe(
         lacunas_truncadas=resumo.persistencia.lacunas_truncadas,
         consumo_indevido=resumo.consumo_indevido,
         deve_continuar=resumo.deve_continuar,
+        ultimo_nsu_do_an=resumo.resultado.ultimo_nsu if resumo.consumo_indevido else None,
+        intervalos_pulados=intervalos.saida(
+            (await controle_do_tenant(db, tenant_id, persistir=False)).intervalos_pulados or []
+        ),
     )
 
 
@@ -337,6 +350,7 @@ async def consultar_controle(
         lacunas=list(faltando),
         lacunas_total=total,
         lacunas_truncadas=total > len(faltando),
+        intervalos_pulados=intervalos.saida(controle.intervalos_pulados or []),
     )
 
 

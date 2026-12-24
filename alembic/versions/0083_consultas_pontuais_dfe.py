@@ -1,7 +1,8 @@
 """Cota e bloqueio da distribuição DF-e por interessado no Ambiente Nacional (ONB-221).
 
 `dfe_uso_por_interessado`: por documento, interessado e ambiente, sem tenant (NT NF-e 2014.002 v1.40
-§3.11.4: o limite e as esperas são do CNPJ). As esperas ainda em curso nos controles por tenant são copiadas. Não há
+§3.11.4: o limite e as esperas são do CNPJ). Os controles de NSU ganham `intervalos_pulados`, o que a retomada pelo
+`ultNSU` de um 656 deixou sem buscar (p. 15). As esperas ainda em curso nos controles por tenant são copiadas. Não há
 contagem de consultas a copiar: no esquema 0068 nada a guardava.
 
 Revision ID: 0083
@@ -18,6 +19,8 @@ revision: str = "0083"
 down_revision: str | None = "0068"
 branch_labels: str | None = None
 depends_on: str | None = None
+
+CONTROLES = ("dfe_distribuicao_controle", "dfe_controle")
 
 
 def upgrade() -> None:
@@ -46,6 +49,16 @@ def upgrade() -> None:
             "documento", "interessado", "ambiente", name=op.f("pk_dfe_uso_por_interessado")
         ),
     )
+    for tabela in CONTROLES:
+        op.add_column(
+            tabela,
+            sa.Column(
+                "intervalos_pulados",
+                postgresql.JSONB(astext_type=sa.Text()),
+                nullable=False,
+                server_default=sa.text("'[]'::jsonb"),
+            ),
+        )
     op.execute(
         "INSERT INTO dfe_uso_por_interessado (documento, interessado, ambiente, bloqueado_ate, sem_documentos_ate) "
         "SELECT documento, cnpj, ambiente, "
@@ -61,3 +74,6 @@ def downgrade() -> None:
     # Perde a contagem da última hora e as esperas que só a tabela guarda: as recebidas pelo `/v1` da NF-e, que não
     # grava controle por tenant. As do `/v2` e do MDF-e continuam em `dfe_distribuicao_controle`.
     op.drop_table("dfe_uso_por_interessado")
+    # Perde também o registro dos intervalos pulados.
+    for tabela in CONTROLES:
+        op.drop_column(tabela, "intervalos_pulados")

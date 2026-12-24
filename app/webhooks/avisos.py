@@ -13,6 +13,9 @@
   nem um segundo enfileiramento do mesmo documento vira outra entrega. O corpo tem só chave, modelo, direção,
   ambiente, interessado e tipo de conteúdo (resumo ou completo): nada do XML nem do emitente.
 
+- `recebido.nsu_pulado` — a distribuição retomou pelo `ultNSU` de um 656 e deixou um intervalo de NSU sem buscar
+  (`app/recebidos/intervalos.py`).
+
 Corpo mínimo e sem dado sensível, como o de documento: quem recebe consulta a API para saber o resto. A entrega,
 a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webhook (`app/webhooks/service.py`).
 """
@@ -98,6 +101,40 @@ async def avisar_circuito(
     )
 
 
+async def avisar_nsu_pulado(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    controle_id: uuid.UUID,
+    modelo: str,
+    interessado: str,
+    ambiente: str,
+    de: str,
+    ate: str,
+    orientacao: str,
+) -> None:
+    """`recebido.nsu_pulado`: a retomada pelo `ultNSU` do 656 deixou o intervalo de `de` a `ate` sem buscar."""
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None, "o controle pertence a um tenant que existe (FK)"
+    nome = ambiente_fiscal(ambiente).value
+    await webhooks.enfileirar(
+        sessao,
+        tenant,
+        tipo_evento="recebido.nsu_pulado",
+        payload={
+            "modelo": modelo,
+            "ambiente": nome,
+            "interessado": mascarar(interessado),
+            "de": de,
+            "ate": ate,
+            "orientacao": orientacao,
+            "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
+        },
+        # O identificador do controle no lugar do documento: o CPF não entra na chave do fato.
+        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{de}-{ate}:recebido.nsu_pulado",
+    )
+
+
 def _escopo_do_aviso(linha: DocumentoRecebido) -> str:
     """Parte da chave de idempotência do aviso: o CNPJ como antes; o CPF não entra (a chave fica em banco e pode
     aparecer em log de entrega), o id da linha é único por (tipo, documento, modelo, ambiente, chave)."""
@@ -142,6 +179,7 @@ __all__ = [
     "LIMIARES_DIAS",
     "avisar_certificados_vencendo",
     "avisar_circuito",
+    "avisar_nsu_pulado",
     "avisar_recebidos_novos",
     "limiar_alcancado",
 ]

@@ -29,7 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.nfe import dfe_repositorio
 from app.nfe.dfe import (
+    CSTAT_COM_DOCUMENTO,
     CSTAT_CONSUMO_INDEVIDO,
+    CSTAT_SEM_DOCUMENTO,
     ResultadoDistDFe,
     interpretar_retorno,
     montar_cons_chave,
@@ -37,6 +39,7 @@ from app.nfe.dfe import (
     montar_dist_nsu,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.recebidos.intervalos import retomar_do_an, sem_nsu
 from app.recebidos.uso_do_an import no_prazo
 
 #: Envelope de dois níveis, action e retorno: entrada do registro único (`app.core.servicos_soap`).
@@ -103,7 +106,8 @@ async def consultar(
     """Monta o pedido, envia ao autorizador, interpreta o retorno e persiste o que veio.
 
     `ao_responder` vê o retorno antes de qualquer conferência do lote. No consumo indevido (656) nada do lote é
-    gravado e o `ultNSU` não é adotado: ele é o da última consulta do CNPJ, não o que este controle já recebeu.
+    gravado; o `ultNSU` de um `distNSU` é o ponto de retomada (NT 2014.002 §3.11.4.1, p. 15) e o controle o adota,
+    registrando o intervalo pulado (`app.recebidos.intervalos`).
     """
     xml = montar_pedido(cnpj=cnpj, pedido=pedido, ambiente=ambiente, uf=uf)
     resposta: RespostaSefaz = await no_prazo(
@@ -116,6 +120,18 @@ async def consultar(
     if resultado.cstat == CSTAT_CONSUMO_INDEVIDO and persistir:
         # A tentativa arma o intervalo mínimo entre consultas.
         await dfe_repositorio.registrar_tentativa(sessao, tenant_id)
+        if pedido.ult_nsu is not None:
+            await retomar_do_an(
+                sessao,
+                await dfe_repositorio.controle_do_tenant(sessao, tenant_id),
+                do_an=resultado.ultimo_nsu,
+                max_do_an=resultado.max_nsu,
+                pedido=pedido.ult_nsu,
+                tenant_id=tenant_id,
+                modelo="nfe",
+                interessado=cnpj,
+                ambiente=ambiente,
+            )
         await sessao.commit()
         persistir = False
 
@@ -123,6 +139,11 @@ async def consultar(
         resumo = await dfe_repositorio.guardar(
             sessao, tenant_id=tenant_id, resultado=resultado, nsu_pedido=pedido.ult_nsu
         )
+        if pedido.nsu is not None and resultado.cstat in (CSTAT_SEM_DOCUMENTO, CSTAT_COM_DOCUMENTO):
+            controle_atual = await dfe_repositorio.controle_do_tenant(sessao, tenant_id)
+            controle_atual.intervalos_pulados = sem_nsu(
+                controle_atual.intervalos_pulados, pedido.nsu
+            )
         # `guardar` só faz `flush`; sem commit a consulta responderia 200 e o documento sumiria ao fechar a
         # sessão. Custou um teste para aparecer: a rota dizia "1 documento gravado" e a listagem vinha vazia.
         await sessao.commit()
