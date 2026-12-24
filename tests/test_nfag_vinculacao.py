@@ -178,8 +178,9 @@ async def test_falha_de_rede_deixa_so_a_intencao_que_pode_ter_chegado(
     )
 
     assert resposta.status_code in (502, 504), resposta.text
-    if falha != "timeout":
-        # Circuito aberto e SOAP Fault: o evento certamente não está no autorizador, e a intenção desta tentativa sai.
+    if falha == "circuito":
+        # Circuito aberto: o evento certamente não está no autorizador, e a intenção desta tentativa sai. O Fault, como
+        # o timeout, não garante isso: a intenção fica, e a consulta completa a prova.
         assert (await sessao_db.scalars(select(NfeEvento))).all() == []
         return
     registro = (await sessao_db.scalars(select(NfeEvento))).one()
@@ -200,3 +201,58 @@ async def test_falha_de_rede_deixa_so_a_intencao_que_pode_ter_chegado(
     sessao_db.expire_all()
     registro = (await sessao_db.scalars(select(NfeEvento))).one()
     assert registro.cstat == "135" and registro.proc_evento is not None
+
+
+async def test_fault_depois_do_registro_nao_repete_a_sequencia_com_outro_conteudo(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    """O autorizador registra a vinculação e responde SOAP Fault `soap:Receiver`. A intenção fica: a vinculação seguinte,
+    com outro conteúdo, sai na sequência 2 (não repete a 1 com outro conteúdo, que daria 631), e a consulta prova a 1."""
+    from tests.test_contingencia_nfe import FAULT
+
+    chave = await _autorizada(cliente, tenant, transporte_falso)
+    registrados: dict[tuple[str, str], str] = {}
+
+    def autorizador(corpo: bytes) -> bytes:
+        evento = etree.fromstring(corpo).find(f".//{NS}eventoNFAg")
+        inf = evento.find(f"{NS}infEvento")
+        chave_evento = (inf.findtext(f"{NS}tpEvento"), inf.findtext(f"{NS}nSeqEvento"))
+        if chave_evento in registrados:
+            return c.ret_do_evento_enviado(corpo, cstat="631")
+        registrados[chave_evento] = etree.tostring(evento).decode()
+        return FAULT if len(registrados) == 1 else c.ret_do_evento_enviado(corpo)
+
+    def proc(tipo: str, seq: str, evento: str) -> str:
+        retorno = (
+            c.ret_evento(chave, tpEvento=tipo, nSeqEvento=seq)
+            .decode()
+            .split("<nfagResultMsg", 1)[1]
+            .split(">", 1)[1]
+            .rsplit("</nfagResultMsg>", 1)[0]
+        )
+        return f'<procEventoNFAg xmlns="{c.NS}" versao="1.00">{evento}{retorno}</procEventoNFAg>'
+
+    _autorizador(
+        transporte_falso,
+        evento=autorizador,
+        consulta=lambda corpo: c.ret_cons_sit(
+            chave, eventos="".join(proc(t, s, e) for (t, s), e in registrados.items())
+        ),
+    )
+    primeira = await cliente.post(
+        f"/v1/nfag/{chave}/vincular-pagamento", json={"pgto": PGTO}, headers=tenant["cabecalho"]
+    )
+    assert primeira.status_code == 502, primeira.text
+    segunda = await cliente.post(
+        f"/v1/nfag/{chave}/vincular-pagamento",
+        json={"pgto": {**PGTO, "idTransacao": "BOLETO-0002"}},
+        headers=tenant["cabecalho"],
+    )
+    assert (segunda.json()["sequencia"], segunda.json()["cstat"]) == (2, "135"), segunda.text
+    await cliente.post(f"/v1/nfag/{chave}/consultar", headers=tenant["cabecalho"])
+    sessao_db.expire_all()
+    gravados = {
+        e.sequencia: (e.cstat, e.proc_evento is not None)
+        for e in await sessao_db.scalars(select(NfeEvento))
+    }
+    assert gravados == {1: ("135", True), 2: ("135", True)}

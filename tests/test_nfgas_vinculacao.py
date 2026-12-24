@@ -178,8 +178,9 @@ async def test_falha_de_rede_deixa_so_a_intencao_que_pode_ter_chegado(
     )
 
     assert resposta.status_code in (502, 504), resposta.text
-    if falha != "timeout":
-        # Circuito aberto e SOAP Fault: o evento certamente não está no autorizador, e a intenção desta tentativa sai.
+    if falha == "circuito":
+        # Circuito aberto: o evento certamente não está no autorizador, e a intenção desta tentativa sai. O Fault, como
+        # o timeout, não garante isso: a intenção fica, e a consulta completa a prova.
         assert (await sessao_db.scalars(select(NfeEvento))).all() == []
         return
     registro = (await sessao_db.scalars(select(NfeEvento))).one()

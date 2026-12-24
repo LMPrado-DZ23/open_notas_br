@@ -570,13 +570,13 @@ async def _sem_certificado_no_transporte() -> None:
     )
 
 
-@pytest.mark.parametrize("como", ["circuito", "fault", "a1", "recusa_local"])
+@pytest.mark.parametrize("como", ["circuito", "a1", "recusa_local"])
 @pytest.mark.parametrize("modelo", sorted(PEDIDOS))
 async def test_onb_040_o_que_certamente_nao_saiu_nao_prende_o_proximo_cancelamento(
     modelo, como, cliente, tenant_pronto, sessao_db, transporte_falso, rede
 ) -> None:
-    """Circuito aberto, SOAP Fault, A1 que não abre e recusa do serviço ao abrir o transporte: o evento certamente não está
-    no autorizador. A intenção que a tentativa gravou sai com ela, e outro cancelamento, com outro texto, é registrado."""
+    """Circuito aberto, A1 que não abre e recusa do serviço ao abrir o transporte: o evento certamente não está no
+    autorizador. A intenção que a tentativa gravou sai com ela, e outro cancelamento, com outro texto, é registrado."""
     documento = _Documento(cliente, tenant_pronto, modelo)
     await documento.emitir()
     rede.durante = {
@@ -584,10 +584,9 @@ async def test_onb_040_o_que_certamente_nao_saiu_nao_prende_o_proximo_cancelamen
         "a1": _a1_nao_abre,
         "recusa_local": _sem_certificado_no_transporte,
     }.get(como)
-    rede.fault = como == "fault"
     falhou = await documento.pedir()
-    assert falhou.status_code in (422, 502, 504), falhou.text
-    rede.durante, rede.fault = None, False
+    assert falhou.status_code in (422, 504), falhou.text
+    rede.durante = None
     outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
     resposta = await documento.pedir(idempotencia="cancela-0002", dados=outra)
     assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado"), resposta.text
@@ -678,3 +677,70 @@ async def test_onb_040_vinculacao_que_o_a1_barra_nao_deixa_intencao(
     assert (await sessao_db.scalars(select(NfeEvento))).all() == []
     vinculada = await documento.pedir("vinculacao_pagamento", dados, "vinc-0002")
     assert (vinculada.status_code, vinculada.json()["sequencia"]) == (201, 1), vinculada.text
+
+
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas", "bpe"])
+async def test_onb_040_soap_fault_no_cancelamento_guarda_a_intencao(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O SOAP Fault não garante que o cancelamento ficou de fora (`soap:Receiver` acusa o servidor): a intenção fica, sem
+    reserva, e o documento segue `cancelamento_pendente` até a consulta."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.fault = True
+    assert (await documento.pedir()).status_code == 502
+    rede.fault = False
+    linhas = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert len(linhas) == 1 and linhas[0].cstat is None and linhas[0].reservado_ate is None
+    pedidos = (await sessao_db.scalars(select(EventoV2))).all()
+    assert len(pedidos) == 1  # o pedido do `/v2` também fica: a intenção foi gravada
+
+
+@pytest.mark.parametrize("coluna", ["cstat", "proc_evento"])
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas"])
+async def test_onb_040_intencao_com_desfecho_gravado_no_meio_nao_e_apagada(
+    modelo, coluna, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Com o pedido na rede, outra requisição grava o desfecho na linha (o `cStat`, a prova); depois a falha desta é das
+    que garantem que nada saiu. A linha não é apagada: só sai a intenção sem desfecho."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+
+    async def outra_grava_e_o_circuito_abre() -> None:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                update(NfeEvento).values(**{coluna: "135" if coluna == "cstat" else "<prova/>"})
+            )
+            await outra.commit()
+        await _circuito_aberto()
+
+    rede.durante = outra_grava_e_o_circuito_abre
+    resposta = await documento.pedir()
+    rede.durante = None
+    linhas = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert len(linhas) == 1 and getattr(linhas[0], coluna) is not None
+    if coluna == "proc_evento":
+        # A prova que a outra gravou encerra este pedido como registrado.
+        assert resposta.status_code == 201, resposta.text
+
+
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas"])
+async def test_onb_040_retorno_que_nao_confere_depois_da_intencao_guarda_o_pedido(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede, monkeypatch
+) -> None:
+    """O retorno do evento não corresponde ao enviado (recusa do serviço depois da rede, com a intenção gravada): o
+    evento pode estar no autorizador, e o pedido do `/v2` fica sem desfecho; só a recusa antes da intenção o desfaz."""
+    from app.dfe_servicos import servico
+
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    monkeypatch.setattr(servico, "confere", lambda *args, **kwargs: False)
+    resposta = await documento.pedir()
+    assert (resposta.status_code, resposta.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+    pedidos = (await sessao_db.scalars(select(EventoV2))).all()
+    assert len(pedidos) == 1, resposta.text
+    assert await documento.estado() == "cancelamento_pendente"

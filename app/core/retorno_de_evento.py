@@ -86,14 +86,14 @@ RECUSAS_ANTES_DA_REDE = frozenset(
 
 def nada_saiu(erro: BaseException) -> bool:
     """A falha do envio garante que o evento não está no autorizador: o A1 não abriu a conexão (`ErroCertificado`), o
-    circuito estava aberto, o autorizador recusou o envelope (SOAP Fault) ou o serviço recusou antes da rede
-    (`RECUSAS_ANTES_DA_REDE`). Queda, timeout e resposta ilegível não entram: o evento pode ter chegado."""
-    # Na chamada: os certificados e o transporte da NF-e dependem do núcleo.
+    circuito estava aberto ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Queda, timeout, resposta
+    ilegível e SOAP Fault não entram: o evento pode ter chegado. O Fault `soap:Receiver` acusa o processamento no
+    servidor e não diz se o evento foi gravado (SOAP 1.2, parte 1, §5.4.6), e a DC-e já decidiu assim."""
+    # Na chamada: os certificados dependem do núcleo.
     from app.certificates.cofre import ErroCertificado
     from app.core.circuit import CircuitoAberto
-    from app.nfe.transporte import ErroSefazDefinitivo
 
-    if isinstance(erro, ErroCertificado | CircuitoAberto | ErroSefazDefinitivo):
+    if isinstance(erro, ErroCertificado | CircuitoAberto):
         return True
     return isinstance(erro, ErroDeCliente) and erro.codigo in RECUSAS_ANTES_DA_REDE
 
