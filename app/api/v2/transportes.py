@@ -1144,11 +1144,11 @@ async def _falha_do_evento(
 ) -> ErroDeCliente:
     """A tentativa saiu (a intenção foi confirmada antes da rede) e terminou em erro: o que fica do pedido."""
     if (
-        falha.codigo in (CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO)
+        falha.codigo is CodigoErro.EVENTO_SEQUENCIA_EM_USO
         or falha.extras.get("pode_ter_sido_processada") is False
     ):
-        # SOAP Fault (não recebido), circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este
-        # pedido não foi registrado, e a mesma `idempotencia` pode ir de novo.
+        # Circuito aberto (nada saiu) ou sequência ocupada por evento de outra origem: este pedido não foi registrado, e
+        # a mesma `idempotencia` pode ir de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
         await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
         return falha
     await _acompanhar(db, tenant, registro_id)

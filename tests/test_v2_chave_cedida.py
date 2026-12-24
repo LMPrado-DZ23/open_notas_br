@@ -1426,3 +1426,254 @@ async def test_reconsulta_217_nao_rebaixa_a_linha_que_outro_caminho_autorizou(
     from tests.test_v2_contingencia_nfe import _linha
 
     assert (await _linha(sessao_db)).status == "autorizada"
+
+
+# ---------------------------------------------------------------- def8: o SOAP Fault no evento da NF-e; a linha da SVC
+
+
+@pytest.mark.parametrize("tipo", ["carta_correcao", "cancelamento"])
+async def test_fault_no_evento_da_nfe_guarda_a_intencao_e_a_reconsulta_decide(
+    tipo, cliente, tenant_pronto, sefaz, sessao_db
+):
+    """O autorizador registra o evento e responde SOAP Fault `soap:Receiver`. A intenção fica (o Fault não prova que o
+    evento ficou de fora), o pedido do `/v2` fica sem desfecho, e a reconsulta, que acha o evento na consulta, o
+    encerra `registrado`. Na carta de correção, outro texto sai na sequência seguinte, nunca na mesma com outro
+    conteúdo."""
+    from tests.contingencia_v2_comum import NS, retorno_evento
+    from tests.contrato_v2_comum import evento_enviado, situacao
+    from tests.test_contingencia_nfe import FAULT
+
+    sefaz.envio = Autoridade().envio
+    corpo = _corpo_cedente("nfe", "1")
+    chave = (await emitir(cliente, tenant_pronto, "nfe", corpo)).json()["chave"]
+    registrados: dict[tuple[str, str], str] = {}
+
+    def autorizador(enviado: bytes) -> bytes:
+        raiz = etree.fromstring(enviado)
+        chave_evento = (
+            raiz.findtext(f".//{{{NS}}}tpEvento"),
+            raiz.findtext(f".//{{{NS}}}nSeqEvento"),
+        )
+        if chave_evento in registrados:
+            return retorno_evento(
+                chave=chave, tipo=chave_evento[0], cstat="573", motivo="Duplicidade de evento"
+            )
+        retorno = etree.fromstring(retorno_evento(chave=chave, tipo=chave_evento[0])).find(
+            f".//{{{NS}}}retEvento"
+        )
+        registrados[chave_evento] = evento_enviado(enviado) + etree.tostring(
+            retorno, encoding="unicode"
+        )
+        return FAULT
+
+    sefaz.evento = autorizador
+    sefaz.consulta = lambda _corpo: situacao(
+        chave, protocolo=prot_nfe(chave, "A" * 27 + "="), eventos=tuple(registrados.values())
+    )
+    campo = "correcao" if tipo == "carta_correcao" else "justificativa"
+    pedido = {
+        "tipo": tipo,
+        "idempotencia": "evento-0001",
+        "dados": {campo: "Texto numero um para o evento fiscal"},
+    }
+    falhou = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/eventos", json=pedido)
+    assert falhou.json()["pode_ter_sido_processada"] is True, falhou.text
+    from app.db.models.invoice import NfeEvento
+
+    [intencao] = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert intencao.cstat is None and intencao.reservado_ate is None
+    await sessao_db.rollback()
+    base = f"/v2/nfe/documentos/{corpo['referencia']}/eventos"
+    eventos = (await cliente.get(base, headers=tenant_pronto["cabecalho"])).json()
+    assert [e["estado"] for e in eventos] == ["situacao_incerta"]
+    decidido = await cliente.post(
+        f"{base}/evento-0001/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+    assert decidido.json()["estado"] == "registrado", decidido.text
+    if tipo == "carta_correcao":
+        outra = {
+            **pedido,
+            "idempotencia": "evento-0002",
+            "dados": {campo: "Texto numero dois, bem diferente do outro"},
+        }
+        await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/eventos", json=outra)
+        assert sorted(registrados) == [("110110", "1"), ("110110", "2")]
+
+
+#: Retorno do envio da NF-e pela SVC com a prova gravada pela v1 no meio, e o que a linha da contingência tem no fim:
+#: sempre autorizada, com a tentativa contada (e o cStat, quando a resposta tem um).
+RETORNOS_DO_ENVIO = [("normal", "100"), ("queda", None), ("fault", None), ("105", "105")]
+
+
+@pytest.mark.parametrize(("fim", "cstat"), RETORNOS_DO_ENVIO)
+async def test_linha_da_svc_termina_coerente_com_a_prova_em_todo_retorno_do_envio(
+    fim, cstat, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+):
+    from tests.contingencia_v2_comum import retorno_nfe
+    from tests.test_contingencia_nfe import FAULT
+    from tests.test_v2_contingencia_nfe import _linha
+
+    corpo = _corpo_cedente("nfe", "7")
+    autoriza = Autoridade().envio
+
+    async def v1(chave: str) -> None:
+        resposta = await cliente.post(
+            f"/v1/nfe/{chave}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.json()["autorizada"] is True, resposta.text
+
+    async def impl(*, url, corpo, timeout_s):
+        if b"<enviNFe" not in corpo:
+            return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+        chave = chave_de(corpo)
+        sefaz.recebidas[chave] = corpo
+        if fim == "105":
+            return retorno_nfe("<cStat>105</cStat><xMotivo>Lote em processamento</xMotivo>")
+        await v1(chave)
+        if fim == "queda":
+            raise TimeoutError("caiu")
+        return FAULT if fim == "fault" else autoriza(corpo)
+
+    transporte_falso["impl"] = impl
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    if fim == "105":
+        await v1((await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()["chave"])
+    lida = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
+    assert (lida["estado"], lida["contingencia"]["situacao"]) == ("autorizado", "autorizada")
+    linha = await _linha(sessao_db)
+    assert (linha.status, linha.tentativas, linha.ultimo_cstat) == ("autorizada", 1, cstat)
+    assert linha.transmitido_em is not None
+
+
+@pytest.mark.parametrize("cstat_epec", ["573", "136"])
+async def test_epec_regularizado_guarda_a_transmissao_na_linha(
+    cliente, tenant_pronto, sefaz, sessao_db, cstat_epec
+):
+    """EPEC incerto (573 sem protocolo) ou registrado, depois regularizado: a linha termina autorizada com a tentativa,
+    o cStat e o horário da transmissão (a anotação vai ao banco antes de a prova reler a linha)."""
+    from tests.contingencia_v2_comum import epec
+    from tests.test_v2_contingencia_nfe import _linha
+
+    sefaz.evento = epec(cstat_epec, None if cstat_epec == "573" else "891260000000001")
+    corpo = corpo_em_contingencia("nfe", "4")
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    sefaz.envio = Autoridade().envio
+    regularizada = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/regularizar")
+    assert regularizada.json()["estado"] == "autorizado", regularizada.text
+    linha = await _linha(sessao_db)
+    assert (linha.status, linha.tentativas, linha.ultimo_cstat) == ("autorizada", 1, "100")
+    assert linha.transmitido_em is not None
+
+
+# ---------------------------------------------------------------- def8: a venda inteira
+
+
+@pytest.mark.parametrize("tp_emis", ["1", "5"])
+async def test_reconferencia_olha_a_venda_inteira_e_nao_so_a_anterior(
+    tp_emis, cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """Cadeia R, A, B: R em `erro_envio`, A a substitui (pela SVC) e é rejeitada, B substitui A. A prova de R chega
+    durante o certificado de B: a reconferência parte da raiz da venda, vê R autorizada e barra B (partindo de A, B
+    sairia, e a venda teria duas notas)."""
+    raiz, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.envio = recusa("225", "Falha no schema")
+    a = _corpo_cedente("nfe", "7", substitui_referencia=raiz["referencia"], natOp="A")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).json()["estado"] == "rejeitado"
+    sefaz.recebidas.update(atrasado)
+    sefaz.envio = Autoridade().envio
+    certificado, vez = documentos._certificado_ativo, []
+
+    async def com_a_prova_da_raiz(db, tenant):
+        if not vez:
+            vez.append(1)
+            v1 = await cliente.post(
+                f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+            )
+            assert v1.json()["autorizada"] is True, v1.text
+        return await certificado(db, tenant)
+
+    monkeypatch.setattr(documentos, "_certificado_ativo", com_a_prova_da_raiz)
+    b = _corpo_cedente("nfe", tp_emis, substitui_referencia=a["referencia"], natOp="B")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", b)
+    assert vez == [1]
+    assert (barrada.status_code, barrada.json()["codigo"]) == (409, "TENTATIVA_ANTERIOR_NAO_FINAL")
+    assert raiz["referencia"] in barrada.json()["detail"]
+    assert await _autorizados(sessao_db) == 1
+
+
+@pytest.mark.parametrize("mais_antiga", [0, 1])
+async def test_a_venda_cita_a_tentativa_mais_antiga_que_barra(
+    mais_antiga, cliente, tenant_pronto, sefaz, sessao_db
+):
+    """Duas irmãs sem desfecho barram a venda: o 409 cita a que nasceu primeiro (`created_at`), seja qual for a ordem
+    em que as linhas estão gravadas. Nos dois casos as irmãs são gravadas na mesma ordem; só a mais antiga muda."""
+    sefaz.envio = recusa("225", "Falha no schema")
+    raiz = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant_pronto, "nfe", raiz)).json()["estado"] == "rejeitado"
+    irmas = []
+    for nome in ("S1", "S2"):
+        irma = _corpo_cedente("nfe", "1", substitui_referencia=raiz["referencia"], natOp=nome)
+        assert (await emitir(cliente, tenant_pronto, "nfe", irma)).json()["estado"] == "rejeitado"
+        irmas.append(irma["referencia"])
+    for referencia in irmas:
+        await _executar(
+            update(DocumentoV2)
+            .where(DocumentoV2.referencia == referencia)
+            .values(estado="situacao_incerta")
+        )
+    await _executar(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == irmas[mais_antiga])
+        .values(created_at=datetime.now(UTC) - timedelta(hours=1))
+    )
+    c = _corpo_cedente("nfe", "1", substitui_referencia=raiz["referencia"], natOp="C")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", c)
+    assert barrada.status_code == 409, barrada.text
+    assert barrada.json()["referencia"] == irmas[mais_antiga], barrada.text
+
+
+@pytest.mark.parametrize("tp_emis", ["5", "4"])
+async def test_contingencia_trava_os_documentos_antes_da_trilha(
+    tp_emis, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, monkeypatch
+):
+    """O envio de A ainda está vivo depois do prazo de emissão ativa (a reconsulta já o deu por `erro_envio`), e B a
+    substitui em contingência. A resposta de A chega quando B vai reconferir a venda: B trava os documentos da cadeia
+    antes da cabeça da trilha (ordem única), e as duas terminam sem impasse nem 500."""
+    solta, na_rede, primeira = asyncio.Event(), asyncio.Event(), []
+    autoriza = Autoridade().envio
+
+    async def impl(*, url, corpo, timeout_s):
+        if b"<enviNFe" in corpo and not primeira:
+            primeira.append(chave_de(corpo))
+            na_rede.set()
+            await solta.wait()
+            return autoriza(corpo)
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = impl
+    sefaz.envio = autoriza
+    a = _corpo_cedente("nfe", "1")
+    envio_a = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", a))
+    await asyncio.wait_for(na_rede.wait(), 20)
+    await _executar(
+        update(DocumentoV2).values(updated_at=datetime.now(UTC) - timedelta(minutes=11))
+    )
+    reconsulta = await rota(cliente, tenant_pronto, "nfe", a["referencia"], "/reconsultar")
+    assert reconsulta.json()["estado"] == "erro_envio", reconsulta.text
+    conferir = documentos.conferir_venda
+
+    async def a_volta_na_reconferencia(*args, **kwargs):
+        if kwargs.get("travar"):
+            solta.set()
+            await asyncio.sleep(1.0)
+        return await conferir(*args, **kwargs)
+
+    monkeypatch.setattr(documentos, "conferir_venda", a_volta_na_reconferencia)
+    b = _corpo_cedente("nfe", tp_emis, substitui_referencia=a["referencia"], natOp="B")
+    resposta_b = await emitir(cliente, tenant_pronto, "nfe", b)
+    solta.set()
+    resposta_a = await envio_a
+    assert resposta_b.status_code in (201, 409), resposta_b.text
+    assert resposta_a.status_code < 500, resposta_a.text

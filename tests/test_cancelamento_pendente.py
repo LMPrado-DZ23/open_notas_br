@@ -464,10 +464,10 @@ async def test_onb_040_reserva_tomada_por_outra_tentativa_no_meio_do_envio_nao_v
     rede.durante, rede.cai, rede.fault = perder_a_reserva, falha == "queda", falha == "fault"
     resposta = await documento.pedir()
     rede.durante, rede.cai, rede.fault = None, False, False
-    # Queda: pode ter chegado, e só a consulta decide. SOAP Fault: o autorizador recusou o envelope, nada foi recebido.
+    # Queda e SOAP Fault: podem ter chegado (o Fault não prova o contrário), e só a consulta decide.
     http, codigo, estado = {
         "queda": (504, "AUTORIZADOR_TIMEOUT", "cancelamento_pendente"),
-        "fault": (502, "AUTORIZADOR_RECUSOU", "autorizado"),
+        "fault": (504, "AUTORIZADOR_TIMEOUT", "cancelamento_pendente"),
     }[falha]
     assert (resposta.status_code, resposta.json()["codigo"]) == (http, codigo), resposta.text
     assert await documento.estado() == estado
@@ -688,8 +688,9 @@ async def test_onb_040_soap_fault_no_cancelamento_guarda_a_intencao(
     documento = _Documento(cliente, tenant_pronto, modelo)
     await documento.emitir()
     rede.fault = True
-    assert (await documento.pedir()).status_code == 502
+    assert (await documento.pedir()).status_code == 504
     rede.fault = False
+    assert await documento.estado() == "cancelamento_pendente"
     linhas = (
         await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
     ).all()
@@ -744,3 +745,57 @@ async def test_onb_040_retorno_que_nao_confere_depois_da_intencao_guarda_o_pedid
     pedidos = (await sessao_db.scalars(select(EventoV2))).all()
     assert len(pedidos) == 1, resposta.text
     assert await documento.estado() == "cancelamento_pendente"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_soap_fault_deixa_o_cancelamento_sem_desfecho_ate_a_reconsulta(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """Regra única do Fault: ele não prova que o autorizador não registrou. Nenhuma camada grava desfecho: o pedido fica
+    sem desfecho e o documento `cancelamento_pendente`. A reconsulta que não acha o evento o libera (`nao_registrado`),
+    e outro cancelamento, com outro texto, sai."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.fault = True
+    falhou = await documento.pedir()
+    rede.fault = False
+    assert falhou.status_code in (502, 504) and falhou.json()["pode_ter_sido_processada"] is True
+    assert await documento.estado() == "cancelamento_pendente"
+    [intencao] = (
+        await sessao_db.scalars(select(NfeEvento).execution_options(populate_existing=True))
+    ).all()
+    assert intencao.cstat is None and intencao.reservado_ate is None  # a intenção fica
+    assert await documento.pendentes() == ["cancelamento_pendente"]
+    eventos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert [e["estado"] for e in eventos] == ["situacao_incerta"]
+    await _envelhecer(sessao_db)
+    await sessao_db.execute(
+        update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1))
+    )
+    await sessao_db.commit()
+    assert await documento.reconsultar() == "autorizado"
+    eventos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert [e["estado"] for e in eventos] == ["nao_registrado"]
+    outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
+    resposta = await documento.pedir(idempotencia="cancela-0002", dados=outra)
+    assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado"), resposta.text
+    assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", ["nfcom", "nfag", "nfgas", "bpe"])
+async def test_onb_040_soap_fault_e_reconsulta_que_acha_o_evento_registrado(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O autorizador registrou o cancelamento e respondeu Fault. A prova chega pela consulta (aqui gravada como a consulta
+    a grava): a reconsulta encerra o pedido `registrado` e o documento `cancelado`."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.fault = True
+    await documento.pedir()
+    rede.fault = False
+    await sessao_db.execute(update(NfeEvento).values(cstat="135", proc_evento="<prova/>"))
+    await sessao_db.execute(update(FiscalDocument).values(cancelado_em=datetime.now(UTC)))
+    await sessao_db.commit()
+    assert await documento.reconsultar() == "cancelado"
+    eventos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
+    assert [e["estado"] for e in eventos] == ["registrado"]

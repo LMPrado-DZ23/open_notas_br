@@ -801,9 +801,10 @@ class TestManifestacao:
         recusada_no_envelope = await self._manifestar(
             cliente, tenant_pronto, chave_nfe, tipo="ciencia"
         )
-        assert recusada_no_envelope.status_code == 502, recusada_no_envelope.text
-        assert recusada_no_envelope.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert recusada_no_envelope.json()["retryable"] is False
+        # O Fault não prova que a manifestação ficou de fora: 504, repita a mesma.
+        assert recusada_no_envelope.status_code == 504, recusada_no_envelope.text
+        assert recusada_no_envelope.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert recusada_no_envelope.json()["pode_ter_sido_processada"] is True
         detalhe = (
             await cliente.get(f"/v2/recebidos/{chave_nfe}", headers=tenant_pronto["cabecalho"])
         ).json()

@@ -1115,19 +1115,23 @@ async def test_onb_040_sequencia_ocupada_por_outra_origem_nao_prende_o_pedido(
     assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2)
 
 
-async def test_onb_040_soap_fault_no_evento_libera_a_chave(cliente, tenant_pronto, sefaz) -> None:
+async def test_onb_040_soap_fault_no_evento_fica_sem_desfecho(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O Fault não prova que o evento ficou de fora: o pedido fica sem desfecho, e a repetição do mesmo pedido devolve o
+    pedido gravado, sem reenviar (a reconsulta decide)."""
     doc = await autorizado(cliente, tenant_pronto, "cteos")
     sefaz.fault_no_evento = True
-    recusado = await pedir(
+    incerto = await pedir(
         cliente, tenant_pronto, "cteos", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert recusado.status_code == 502 and recusado.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    assert await contar(EventoV2) == 0
+    assert incerto.status_code == 504 and incerto.json()["pode_ter_sido_processada"] is True
+    assert (await linha(EventoV2)).estado == "situacao_incerta"
     sefaz.fault_no_evento = False
-    feito = await pedir(
+    repetido = await pedir(
         cliente, tenant_pronto, "cteos", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert feito.json()["estado"] == "registrado"
+    assert repetido.json()["estado"] == "situacao_incerta", repetido.text
 
 
 async def test_onb_040_evento_ja_registrado_pela_v1_nao_e_reenviado(
@@ -1312,7 +1316,7 @@ async def test_onb_040_resposta_que_chega_depois_da_decisao_nao_a_muda(
     resposta = await pedir(
         cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert resposta.status_code == (502 if fault else 201), resposta.text
+    assert resposta.status_code == (504 if fault else 201), resposta.text
     assert (await linha(EventoV2)).estado == "nao_registrado"
 
 

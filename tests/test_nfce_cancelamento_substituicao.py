@@ -356,7 +356,7 @@ async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
     assert len(sefaz.eventos) == len(no_meio) == 1
 
 
-async def test_soap_fault_e_502_e_nada_fica_registrado(
+async def test_soap_fault_fica_sem_desfecho_como_a_queda(
     cliente, tenant_pronto, endpoints, sefaz, transporte_falso
 ) -> None:
     from tests.test_nfce_regularizacao_worker import FAULT
@@ -368,8 +368,10 @@ async def test_soap_fault_e_502_e_nada_fica_registrado(
 
     transporte_falso["impl"] = fault
     resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
-    assert resposta.status_code == 502, resposta.text
-    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    # O Fault não prova que o cancelamento por substituição ficou de fora: 504, pode ter sido processado.
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert resposta.json()["pode_ter_sido_processada"] is True
 
 
 async def test_recusa_local_pelas_regras_da_nt_nao_envia_nada(

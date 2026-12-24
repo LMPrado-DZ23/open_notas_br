@@ -1005,7 +1005,16 @@ async def manifestar(
             orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise _recusou("manifestação", exc) from None
+        # O SOAP Fault não prova que a manifestação ficou de fora: a repetição da mesma recebe 573 se ela foi registrada.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "manifestação: o Ambiente Nacional respondeu SOAP Fault, que não prova que ela ficou de fora; repita a "
+                "mesma manifestação (se já estiver registrada, a resposta é 573 e ela é gravada)"
+            ),
+            motivo=str(exc),
+            pode_ter_sido_processada=True,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"

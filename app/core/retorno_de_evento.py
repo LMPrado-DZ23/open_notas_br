@@ -98,6 +98,22 @@ def nada_saiu(erro: BaseException) -> bool:
     return isinstance(erro, ErroDeCliente) and erro.codigo in RECUSAS_ANTES_DA_REDE
 
 
+def fault_no_evento(erro: BaseException, **extras: object) -> ErroDeCliente:
+    """O SOAP Fault no envio de um evento: não prova que o autorizador deixou de registrá-lo (`soap:Receiver` acusa o
+    servidor), então o evento fica sem desfecho, com a intenção guardada, como na queda. Regra única do Fault em evento."""
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            "o autorizador respondeu SOAP Fault ao evento, e o Fault não prova que ele ficou de fora: o evento ficou "
+            "sem desfecho. Repita o MESMO pedido (reenvia a mesma intenção) ou consulte o documento antes de pedir "
+            "outro texto"
+        ),
+        motivo=str(erro),
+        pode_ter_sido_processada=True,
+        **extras,
+    )
+
+
 class _Linha(Protocol):
     cstat: str | None
     motivo: str | None

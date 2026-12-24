@@ -202,8 +202,11 @@ class DocumentoV2Out(BaseModel):
         description=(
             "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no "
             "autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do "
-            "prazo de cancelamento. O serviço mostra as duas e não escolhe. Preenchido só na NF-e e na NFC-e; nos outros "
-            "modelos é sempre nulo, mesmo com duas notas"
+            "prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; "
+            "com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior, e na NFC-e o cancelamento é por "
+            "substituição (evento 110112, referenciando a de contingência, em até 168 h da autorização; MOC 7.0 §3.5, "
+            "NT 2018.004 §2). Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois "
+            "lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
         ),
     )
     sequencia_aviso: int
@@ -429,6 +432,14 @@ async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) 
     return registro.estado == "rejeitado" and await _chave_devolvida(db, registro)
 
 
+def _anotar_transmissao_sobre_a_prova(linhas: list[DocumentoContingencia], *, motivo: str) -> None:
+    """O envio terminou sem resposta legível, e outra requisição já fechou o registro: a prova (da v1 no meio do envio)
+    ou a devolução da chave, que fecha a linha autorizada com a dona (`_fechar_svc`). A tentativa conta, sem mexer no
+    desfecho da linha."""
+    for linha in linhas:
+        contingencia.anotar_transmissao(linha, cstat="", motivo=motivo)
+
+
 async def _travar_linhas(db: AsyncSession, linhas: list[DocumentoContingencia]) -> None:
     """As linhas da contingência, relidas com trava: na ordem única, antes do documento e do registro."""
     for linha in linhas:
@@ -481,7 +492,8 @@ async def travar_cadeia(db: AsyncSession, tenant: Tenant, modelo: ModeloV2, refe
     1. consultivas: a venda (`v2cadeia`), as referências (`v2:<modelo>:<ref>`: a nova, a anterior, a dona da
        assinatura), a contingência e o número;
     2. de linha: a linha da contingência, o contador da numeração, os documentos fiscais (os da cadeia na ordem de
-       `tentativas_da_cadeia`), os registros do `/v2`, a fatura.
+       `tentativas_da_cadeia`), os registros do `/v2`, a fatura e, por último, a cabeça da trilha de auditoria
+       (`app.core.auditoria.registrar`).
 
     Quem grava a prova (`app.nfe.reconciliacao.registrar_autorizacao`) chega com o documento travado por
     `reler_com_trava`, que trava a linha da contingência antes dele, e leva o registro e a linha junto. A devolução da
@@ -1397,6 +1409,8 @@ async def emitir_documento(
                 registro, {"cStat": None, "xMotivo": str(exc)[:255]}
             )
             await avisar(db, tenant, registro)
+        else:
+            _anotar_transmissao_sobre_a_prova(linhas_svc, motivo=str(exc))
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -1413,6 +1427,8 @@ async def emitir_documento(
                 contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
+        else:
+            _anotar_transmissao_sobre_a_prova(linhas_svc, motivo=str(exc) or "sem resposta")
         await avisar_circuito()
         await db.commit()
         raise ErroDeCliente(
@@ -1441,8 +1457,14 @@ async def emitir_documento(
             registro.rejeicao = sem_apagar_divergencia(
                 registro, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
             )
+    # As linhas foram lidas antes da rede: relidas (já travadas pelo serviço, antes do documento), mostram se a prova
+    # (da v1 no meio do envio, ou a do próprio retorno) já as fechou.
+    await _travar_linhas(db, linhas_svc)
     for linha in linhas_svc:
-        if resultado.cstat in provas.CSTAT_INCERTA:
+        if linha.status == STATUS_AUTORIZADA:
+            # A prova fechou a linha antes desta resposta (no próprio envio ou pela v1 no meio dele).
+            contingencia.anotar_transmissao(linha, cstat=resultado.cstat, motivo=resultado.motivo)
+        elif resultado.cstat in provas.CSTAT_INCERTA:
             contingencia.anotar_duplicidade(linha, cstat=resultado.cstat, motivo=resultado.motivo)
         else:
             contingencia.anotar_tentativa(
@@ -1527,8 +1549,9 @@ async def _emitir_sem_autorizacao(
 ) -> DocumentoV2Out:
     """Off-line (NFC-e), FS-DA e EPEC: gera, assina e grava com o prazo da regularização, sem transmitir a nota.
 
-    `antes_de_confirmar` roda na transação que grava o documento, antes do primeiro commit (e, no EPEC, antes do
-    envio do evento): a venda conferida de novo (`reconferir_venda`). O que ela recusar desfaz o documento e o número.
+    `antes_de_confirmar` roda na transação que grava o documento, antes da trilha e do primeiro commit (e, no EPEC,
+    antes do envio do evento): a venda conferida de novo (`reconferir_venda`), com os documentos da cadeia travados
+    antes da cabeça da trilha (ordem única das travas). O que ela recusar desfaz o documento e o número.
 
     O EPEC sai logo depois, com o documento já confirmado; sem resposta, o documento fica em `situacao_incerta` e a
     regularização (rota ou worker) o repete. A nota refeita de um EPEC registrado leva a chave dele, e o EPEC não sai
@@ -1546,6 +1569,7 @@ async def _emitir_sem_autorizacao(
             ator=tenant.api_key_prefix,
             ajustar_nota=ajustar_nota,
             refeita=linha_refeita(),
+            antes_de_auditar=antes_de_confirmar,
         )
     except ErroValidacaoNFe as exc:
         raise ErroDeCliente(
@@ -1563,7 +1587,6 @@ async def _emitir_sem_autorizacao(
             ),
         )
     registro.fiscal_document_id = emitido.documento.id
-    await antes_de_confirmar()
     estado = contingencia_v2.estado_da_linha(linha)
     assert estado is not None  # linha recém-criada, do autorizador normal
     registro.estado = estado
@@ -1880,6 +1903,9 @@ async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) 
     `app.nfe.reconciliacao.registrar_autorizacao`, na transação dela, com o documento já travado: o registro vem depois
     dele, relido com trava (o aviso numera sobre o valor gravado, não sobre o da sessão). A linha da contingência vai
     junto: quem travou o documento já a travou antes dele (`reler_com_trava`, a ordem de `travar_cadeia`)."""
+    # O que quem chama anotou e ainda não gravou (a tentativa na linha da contingência, na regularização) vai ao banco
+    # antes das releituras abaixo, que trocam os objetos da sessão pelo que está gravado.
+    await db.flush()
     registro = await db.scalar(
         select(DocumentoV2)
         .where(
@@ -1893,13 +1919,11 @@ async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) 
     )
     if registro is None or estado_provado(documento, registro) == registro.estado:
         return
-    em_envio = registro.estado == "processando"
     registro.estado = estado_provado(documento, registro)
     registro.rejeicao = None
-    if not em_envio:
-        # Em `processando`, quem grava a prova é o retorno do próprio envio (ou a reconsulta, que fecha a linha
-        # depois): ele anota a transmissão na linha da SVC (tentativas, cStat, horário), que fechar aqui apagaria.
-        await _fechar_svc(db, registro, documento, cstat="100")
+    # A linha da SVC fecha com a prova, em qualquer estado; o retorno do envio que chegar depois só anota a transmissão
+    # (`contingencia.anotar_transmissao`), sem reabrir a linha.
+    await _fechar_svc(db, registro, documento, cstat="100")
     tenant = await db.get(Tenant, registro.tenant_id)
     assert tenant is not None
     await avisar(db, tenant, registro)
@@ -2579,17 +2603,8 @@ async def pedir_evento(
             pode_ter_sido_processada=False,
             referencia=referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
-        await desfazer_pedido(db, evento, anterior)
-        await fechar_cancelamento(db, tenant, registro, antes=antes)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o autorizador não registrou (`soap:Receiver`), e o evento fica sem desfecho até a consulta.
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(

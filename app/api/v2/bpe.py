@@ -877,24 +877,8 @@ def montar_router(
                 pode_ter_sido_processada=False,
                 referencia=referencia,
             ) from exc
-        except ErroSefazDefinitivo as exc:
-            # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
-            # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
-            if primeira:
-                await _retomar_evento(db, tenant, registro, item)
-                item.estado = "rejeitado"
-                item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-                await fechar_cancelamento(db, tenant, registro, antes=antes)
-                await avisar(
-                    db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo
-                )
-                await db.commit()
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
-                motivo=str(exc),
-            ) from None
-        except ErroTransporte as exc:
+        except (ErroSefazDefinitivo, ErroTransporte) as exc:
+            # SOAP Fault como a queda: o Fault não prova que o autorizador não registrou (`soap:Receiver`), e o evento fica sem desfecho até a consulta.
             await _retomar_evento(db, tenant, registro, item)
             await fechar_cancelamento(db, tenant, registro, antes=antes)
             await db.commit()

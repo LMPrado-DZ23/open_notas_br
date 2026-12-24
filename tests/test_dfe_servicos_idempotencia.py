@@ -651,7 +651,7 @@ async def test_v2_evento_provado_pela_consulta_durante_a_rede(
     assert [e.estado for e in await _todos(EventoV2)] == ["registrado"]
 
 
-@pytest.mark.parametrize(("desfecho", "status"), [("fault", 502), ("queda", 504)])
+@pytest.mark.parametrize(("desfecho", "status"), [("fault", 504), ("queda", 504)])
 @pytest.mark.parametrize("versao", ["v1", "v2"])
 async def test_falha_com_a_reserva_de_outra_tentativa_responde_o_erro_dela(
     cliente, sessao_db, transporte_falso, doc, versao, desfecho, status

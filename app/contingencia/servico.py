@@ -232,6 +232,15 @@ def anotar_tentativa(
         linha.status = STATUS_REJEITADA
 
 
+def anotar_transmissao(linha: DocumentoContingencia, *, cstat: str, motivo: str | None) -> None:
+    """A transmissão cuja resposta chegou depois de a linha fechar autorizada (a prova veio por outro caminho, a v1, no
+    meio do envio): registra a tentativa (quantas, quando, `cStat`) sem mexer no desfecho."""
+    linha.tentativas += 1
+    linha.transmitido_em = datetime.now(UTC)
+    linha.ultimo_cstat = cstat[:4] or None
+    linha.ultimo_motivo = (motivo or "")[:500] or None
+
+
 def anotar_duplicidade(linha: DocumentoContingencia, *, cstat: str, motivo: str | None) -> None:
     """O autorizador já tem a chave (204): desfecho por consulta, nunca `rejeitada`."""
     linha.tentativas += 1

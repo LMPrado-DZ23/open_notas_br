@@ -770,22 +770,8 @@ async def pedir_evento_nf3e(
             pode_ter_sido_processada=False,
             referencia=referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
-        await desfazer_pedido(db, evento, antes_do_pedido)
-        await db.refresh(
-            documento
-        )  # o serviço pode ter desfeito a transação, e o rollback expira os objetos
-        await _travar_documento_e_registro(db, registro, documento)
-        await fechar_cancelamento(db, tenant, registro, antes=antes)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
-            motivo=str(exc),
-            referencia=referencia,
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o autorizador não registrou (`soap:Receiver`), e o evento fica sem desfecho até a consulta.
         await db.refresh(documento)
         await _travar_documento_e_registro(db, registro, documento)
         await fechar_cancelamento(db, tenant, registro, antes=antes)

@@ -242,7 +242,7 @@ async def test_fault_depois_do_registro_nao_repete_a_sequencia_com_outro_conteud
     primeira = await cliente.post(
         f"/v1/nfag/{chave}/vincular-pagamento", json={"pgto": PGTO}, headers=tenant["cabecalho"]
     )
-    assert primeira.status_code == 502, primeira.text
+    assert primeira.status_code == 504, primeira.text  # o Fault é como a queda
     segunda = await cliente.post(
         f"/v1/nfag/{chave}/vincular-pagamento",
         json={"pgto": {**PGTO, "idTransacao": "BOLETO-0002"}},

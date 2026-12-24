@@ -37,6 +37,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.db.documento_travado import reler_com_trava
@@ -277,12 +278,8 @@ async def cancelar_por_substituicao(
             ),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
+        # SOAP Fault: não prova que o evento ficou de fora; a intenção fica, sem desfecho, até a consulta.
+        raise fault_no_evento(exc) from None
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
             db,
