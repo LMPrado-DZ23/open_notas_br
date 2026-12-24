@@ -480,6 +480,34 @@ def cteos(icms: str = "ICMS20", registro: str = "TAF") -> dict[str, Any]:
                     },
                     {"chBPe": chave("63", 1)},
                 ],
+                "seg": [
+                    {"respSeg": "4", "xSeg": "SEGURADORA UM", "nApol": "AP-1"},
+                    {"respSeg": "5", "xSeg": "SEGURADORA DOIS", "nApol": "AP-2"},
+                ],
+                "infCteSub": {"chCte": chave("67", 5)},
+                "refCTeCanc": chave("67", 6),
+                "cobr": {
+                    "fat": {
+                        "nFat": "FAT-1",
+                        "vOrig_cents": 10001,
+                        "vDesc_cents": 101,
+                        "vLiq_cents": 9900,
+                    },
+                    "dup": [
+                        {"nDup": "001", "dVenc": "2026-12-20", "vDup_cents": 5000},
+                        {"nDup": "002", "dVenc": "2027-01-20", "vDup_cents": 4900},
+                    ],
+                },
+                "infGTVe": [
+                    {
+                        "chCTe": chave("64", 1),
+                        "Comp": [
+                            {"tpComp": "1", "vComp_cents": 7001},
+                            {"tpComp": "6", "vComp_cents": 1000, "xComp": "AGENDAMENTO"},
+                        ],
+                    },
+                    {"chCTe": chave("64", 2), "Comp": [{"tpComp": "5", "vComp_cents": 2000}]},
+                ],
                 "infModal": {
                     "versaoModal": "4.00",
                     "rodoOS": {
@@ -494,7 +522,15 @@ def cteos(icms: str = "ICMS20", registro: str = "TAF") -> dict[str, Any]:
             },
         },
     )
+    corpo["documento"]["autXML"] = [{"CNPJ": CNPJ_3}, {"CPF": CPF_2}]
     del corpo["emitente"]["IEST"]  # o CT-e OS não monta
+    return corpo
+
+
+def cteos_complementar() -> dict[str, Any]:
+    corpo = com(cteos(), "documento.infCTeNorm", ...)
+    corpo["documento"]["ide"]["tpCTe"] = "1"
+    corpo["documento"]["infCteComp"] = [{"chCTe": chave("67", 7)}, {"chCTe": chave("67", 8)}]
     return corpo
 
 
@@ -719,7 +755,17 @@ def mdfe(local: dict[str, str] | None = None) -> dict[str, Any]:
                 {
                     "cMunDescarga": "5300108",
                     "xMunDescarga": "BRASILIA",
-                    "infCTe": [{"chCTe": chave("57", 1)}, {"chCTe": chave("57", 2)}],
+                    "infCTe": [
+                        {"chCTe": chave("57", 1)},
+                        {
+                            "chCTe": chave("57", 2),
+                            "indPrestacaoParcial": "1",
+                            "infNFePrestParcial": [
+                                {"chNFe": chave("55", 4)},
+                                {"chNFe": chave("55", 5)},
+                            ],
+                        },
+                    ],
                     "infNFe": [{"chNFe": chave("55", 3)}],
                 }
             ]
@@ -858,6 +904,7 @@ __all__ = [
     "cte_complementar",
     "cte_simplificado",
     "cteos",
+    "cteos_complementar",
     "do_xml",
     "mdfe",
     "normal",
