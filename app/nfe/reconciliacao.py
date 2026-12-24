@@ -17,7 +17,6 @@ espera a rede. Por isso o documento é relido com trava depois da resposta, e pr
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 
@@ -27,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import rejeicoes, servicos_soap
 from app.core.ambiente import tp_amb
+from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -45,6 +45,7 @@ from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 TIPOS_TRANSPORTE = frozenset({TipoDocumento.CTE, TipoDocumento.CTE_OS, TipoDocumento.MDFE})
 MODELO_DO_TIPO: dict[str, str] = {
     TipoDocumento.NFE: "55",
@@ -81,12 +82,34 @@ class ProtocoloDeOutraAssinatura(NfeProcInvalido):
 
 
 def digest_assinado(xml_assinado: str | None) -> str | None:
-    """`DigestValue` da assinatura do XML gravado, comparável ao `digVal` do protocolo."""
-    achado = re.search(r"<(?:\w+:)?DigestValue>([^<]+)</", xml_assinado or "")
-    return achado.group(1) if achado else None
+    """`DigestValue` da assinatura do XML gravado, comparável ao `digVal` do protocolo: lido pelo parser endurecido, no
+    namespace XMLDSig (prefixo e atributos do elemento são os que o XML tiver)."""
+    raiz = etree.fromstring((xml_assinado or "<x/>").encode("utf-8"), parser_endurecido())
+    return raiz.findtext(
+        f".//{{{NS_DSIG}}}SignedInfo/{{{NS_DSIG}}}Reference/{{{NS_DSIG}}}DigestValue"
+    )
 
 
-def gravar_autorizacao(
+async def registrar_autorizacao(
+    sessao: AsyncSession, documento: FiscalDocument, *, protocolo: str | None, xml_autorizado: str
+) -> None:
+    """O único ponto que grava a prova de autorização no documento fiscal: o processado (`nfeProc` e afins) e o
+    protocolo. Sem commit, na transação de quem chama, que já travou o documento.
+
+    O registro do `/v2` da NF-e ou NFC-e que terminara sem nota acompanha na mesma transação
+    (`app.api.v2.documentos.registro_acompanha_prova`): recibo da v1, reconciliação, consulta, retorno do envio, SVC e
+    regularização da contingência passam por aqui. `tests/test_prova_gravada_inventario.py` recusa outro ponto.
+    """
+    documento.protocolo = protocolo
+    documento.xml_autorizado = xml_autorizado
+    # Importado na chamada: o `/v2` depende deste módulo.
+    from app.api.v2.documentos import registro_acompanha_prova
+
+    await registro_acompanha_prova(sessao, documento)
+
+
+async def gravar_autorizacao(
+    sessao: AsyncSession,
     documento: FiscalDocument,
     *,
     chave: str,
@@ -104,8 +127,9 @@ def gravar_autorizacao(
     ).xml_original
     documento.codigo_status = "AUTORIZADA"
     documento.mensagem_status = (motivo or "")[:500] or None
-    documento.protocolo = protocolo
-    documento.xml_autorizado = xml_autorizado.decode("utf-8")
+    await registrar_autorizacao(
+        sessao, documento, protocolo=protocolo, xml_autorizado=xml_autorizado.decode("utf-8")
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,8 +379,12 @@ async def reconciliar(
         )
         documento.mensagem_status = (situacao.motivo or "")[:500] or None
     if xml_autorizado:
-        documento.protocolo = situacao.protocolo
-        documento.xml_autorizado = xml_autorizado.decode("utf-8")
+        await registrar_autorizacao(
+            sessao,
+            documento,
+            protocolo=situacao.protocolo,
+            xml_autorizado=xml_autorizado.decode("utf-8"),
+        )
     await sessao.commit()
 
     return ResultadoReconciliacao(
@@ -387,6 +415,7 @@ __all__ = [
     "montar_procnfe",
     "motivo_gravado",
     "reconciliar",
+    "registrar_autorizacao",
     "tem_autorizacao",
     "veredito_gravado",
 ]
@@ -445,8 +474,12 @@ async def aplicar_recibo(
         )
         documento.mensagem_status = (item.motivo or "")[:500] or None
         if xml_autorizado:
-            documento.protocolo = item.protocolo
-            documento.xml_autorizado = xml_autorizado.decode("utf-8")
+            await registrar_autorizacao(
+                sessao,
+                documento,
+                protocolo=item.protocolo,
+                xml_autorizado=xml_autorizado.decode("utf-8"),
+            )
             autorizados.append(documento.id)
         # A mesma chave pode vir de novo no lote, e reler descarta o que não foi enviado ao banco.
         await sessao.flush()

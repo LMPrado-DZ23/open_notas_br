@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.v2 import documentos
@@ -15,10 +16,15 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import obter_sessionmaker
+from lxml import etree
 from sqlalchemy import func, select, update
 
 from tests.contingencia_v2_comum import (
+    NS,
+    NS_DSIG,
+    URL_NORMAL,
     Autoridade,
     avisos,
     cadastrar_endpoints,
@@ -27,9 +33,11 @@ from tests.contingencia_v2_comum import (
     com_webhook,
     corpo_em_contingencia,
     emitir,
+    prot_nfe,
     recusa,
     rota,
 )
+from tests.contrato_v2_comum import _envelope, pedido
 from tests.test_v2_contingencia_nfe import (
     CANCELAMENTO,
     _autorizados,
@@ -93,7 +101,7 @@ async def test_depois_da_devolucao_a_venda_nao_aceita_outra_nota(cliente, tenant
         barrada = await emitir(cliente, tenant_pronto, "nfe", corpo)
         assert barrada.status_code == 409, barrada.text
         assert barrada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
-        assert "autorizado" in barrada.json()["detail"]
+        assert "autorizad" in barrada.json()["detail"]
         # B está `rejeitado`: quem barra é A, autorizada na mesma venda, e a resposta diz qual.
         assert substituida == ref_a or ref_a in barrada.json()["detail"]
     assert sefaz.quantas("envio") == 2  # A e B; nenhuma outra saiu
@@ -206,6 +214,16 @@ async def test_substituta_pela_svc_com_outra_chave_nao_esconde_a_autorizacao_da_
     sefaz.recebidas.update(atrasado)
     a = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")).json()
     assert (a["estado"], a["chave"]) == ("autorizado", lido["chave"])
+    # Duas notas reais da mesma venda: cada leitura aponta a outra, e o emitente cancela uma no prazo.
+    assert a["outra_nota_da_venda"] == b["referencia"]
+    lida_b = (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()
+    assert lida_b["outra_nota_da_venda"] == corpo["referencia"]
+    sefaz.evento = cancelamento
+    assert (
+        await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/eventos", json=CANCELAMENTO)
+    ).json()["estado"] == "registrado"
+    depois = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
+    assert depois["outra_nota_da_venda"] is None
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
@@ -525,3 +543,286 @@ async def test_protocolo_que_nao_prova_e_504_e_nada_muda(caso, cliente, tenant_p
     resposta = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
     assert (resposta.status_code, resposta.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
     assert (await rota(cliente, tenant_pronto, "nfe", ref_b)).json()["estado"] == "situacao_incerta"
+
+
+# ---------------------------------------------------------------- def5: a prova no documento decide a venda
+
+
+async def _recibo_autoriza(cliente, tenant, sefaz, sessao_db, transporte_falso):
+    """A recebe 103 (lote em processamento), passa do prazo e recebe 217: `erro_envio`. O recibo consultado pela v1
+    traz a autorização."""
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="GO",
+            modelo="55",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_RET_AUTORIZACAO,
+            url=URL_NORMAL,
+            versao_soap="1.2",
+            versao_layout="4.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+            autorizador="GO",
+        )
+    )
+    await sessao_db.commit()
+    guardado: dict[str, bytes] = {}
+
+    def lote(corpo: bytes) -> bytes:
+        guardado[chave_de(corpo)] = corpo
+        return _envelope(
+            f'<retEnviNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic><cStat>103</cStat>'
+            "<xMotivo>Lote recebido</xMotivo><cUF>52</cUF><dhRecbto>2026-12-12T10:00:00-03:00</dhRecbto>"
+            "<infRec><nRec>521234567890123</nRec><tMed>1</tMed></infRec></retEnviNFe>"
+        )
+
+    sefaz.envio = lote
+    a = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant, "nfe", a)).json()["estado"] == "processando"
+    await _executar(
+        update(DocumentoV2).values(updated_at=datetime.now(UTC) - timedelta(minutes=20))
+    )
+    assert (await rota(cliente, tenant, "nfe", a["referencia"], "/reconsultar")).json()[
+        "estado"
+    ] == "erro_envio"
+    chave, xml = next(iter(guardado.items()))
+    digest = etree.fromstring(xml).findtext(f".//{{{NS_DSIG}}}DigestValue")
+
+    async def com_recibo(*, url, corpo, timeout_s):
+        if b"<consReciNFe" in corpo:
+            return _envelope(
+                f'<retConsReciNFe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>GO</verAplic>'
+                "<nRec>521234567890123</nRec><cStat>104</cStat><xMotivo>Lote processado</xMotivo><cUF>52</cUF>"
+                f"<dhRecbto>2026-12-12T10:00:00-03:00</dhRecbto>{prot_nfe(chave, digest)}</retConsReciNFe>"
+            )
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = com_recibo
+    recibo = await cliente.post(
+        "/v1/nfe/recibos/521234567890123?uf=GO", headers=tenant["cabecalho"]
+    )
+    assert recibo.status_code == 200 and recibo.json()["autorizadas"] == 1, recibo.text
+    transporte_falso["impl"] = sefaz
+    return a
+
+
+@pytest.mark.parametrize("tp_emis", ["1", "7"])
+async def test_recibo_da_v1_leva_o_v2_junto_e_a_venda_nao_aceita_outra_nota(
+    tp_emis, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+):
+    await com_webhook(cliente, tenant_pronto)
+    a = await _recibo_autoriza(cliente, tenant_pronto, sefaz, sessao_db, transporte_falso)
+    assert (await rota(cliente, tenant_pronto, "nfe", a["referencia"])).json()[
+        "estado"
+    ] == "autorizado"
+    assert (await avisos(sessao_db, a["referencia"]))[-1] == (
+        "documento.estado_alterado",
+        "autorizado",
+    )
+    sefaz.envio = Autoridade().envio
+    b = _corpo_cedente("nfe", tp_emis, substitui_referencia=a["referencia"], natOp="B")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", b)
+    assert barrada.status_code == 409 and barrada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert await _autorizados(sessao_db) == 1
+
+
+async def test_prova_no_documento_barra_a_venda_mesmo_com_o_registro_atrasado(
+    cliente, tenant_pronto, sefaz, sessao_db
+):
+    """O registro ficou `erro_envio` com a prova já no documento (o que versões anteriores deixavam): quem decide a
+    venda é a prova, e a substituta é barrada citando a tentativa autorizada."""
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.recebidas.update(atrasado)
+    await cliente.post(
+        f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+    )
+    await _executar(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(estado="erro_envio")
+    )
+    sefaz.envio = Autoridade().envio
+    c = _corpo_cedente("nfe", "7", substitui_referencia=corpo["referencia"], natOp="C")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", c)
+    assert barrada.status_code == 409 and "está autorizada" in barrada.json()["detail"], (
+        barrada.text
+    )
+    assert await _autorizados(sessao_db) == 1
+
+
+async def test_substituta_entre_a_prova_e_a_gravacao_do_estado_e_barrada(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """A reconsulta de A gravou a prova (commit da consulta) e ainda não gravou o estado; B chega nesse meio: a prova
+    já basta para barrar."""
+    corpo, atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.recebidas.update(atrasado)
+    sefaz.envio = Autoridade().envio
+    original = documentos.fechado_por_outra_requisicao
+    respostas = []
+
+    async def b_no_meio(db, registro):
+        if not respostas:
+            b = _corpo_cedente("nfe", "7", substitui_referencia=corpo["referencia"], natOp="B")
+            respostas.append(await emitir(cliente, tenant_pronto, "nfe", b))
+        return await original(db, registro)
+
+    monkeypatch.setattr(documentos, "fechado_por_outra_requisicao", b_no_meio)
+    a = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+    assert a.json()["estado"] == "autorizado"
+    assert respostas[0].status_code == 409, respostas[0].text
+    assert await _autorizados(sessao_db) == 1
+
+
+@pytest.mark.parametrize("com_substituta", [True, False])
+async def test_divergencia_conhecida_barra_a_venda_e_para_de_perguntar(
+    com_substituta, cliente, tenant_pronto, sefaz, sessao_db
+):
+    corpo, atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    ultima = corpo["referencia"]
+    if com_substituta:
+        sefaz.envio = recusa("225", "Falha no schema")
+        b = _corpo_cedente("nfe", "1", substitui_referencia=ultima, natOp="B")
+        assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["estado"] == "rejeitado"
+        ultima = b["referencia"]
+    sefaz.recebidas.update({chave: _xml_estranho(xml) for chave, xml in atrasado.items()})
+    primeira = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+    assert primeira.json()["codigo"] == "AUTORIZACAO_DE_OUTRO_XML"
+    consultas = sefaz.quantas("consulta")
+    for _ in range(2):
+        assert (
+            await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+        ).status_code == 200
+    assert sefaz.quantas("consulta") == consultas
+    sefaz.envio = Autoridade().envio
+    c = _corpo_cedente("nfe", "7", substitui_referencia=ultima, natOp="C")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", c)
+    assert barrada.status_code == 409 and "autorizada para outro XML" in barrada.json()["detail"], (
+        barrada.text
+    )
+
+
+async def test_cancelada_e_outro_ambiente_nao_barram_a_venda(
+    cliente, tenant_pronto, sefaz, sessao_db
+):
+    ref_a, ref_b, _ = await _cedeu_e_chegou_tarde(cliente, tenant_pronto, sefaz, "nfe", "1")
+    await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
+    sefaz.evento = cancelamento
+    assert (await rota(cliente, tenant_pronto, "nfe", ref_a, "/eventos", json=CANCELAMENTO)).json()[
+        "estado"
+    ] == "registrado"
+    sefaz.envio = Autoridade().envio
+    c = await emitir(
+        cliente, tenant_pronto, "nfe", _corpo_cedente("nfe", "1", substitui_referencia=ref_b)
+    )
+    assert (c.status_code, c.json()["estado"]) == (201, "autorizado"), c.text
+
+    a = pedido(cenario_simulacao="rejeitar")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).json()["estado"] == "rejeitado"
+    simulada = pedido(substitui_referencia=a["referencia"])
+    assert (await emitir(cliente, tenant_pronto, "nfe", simulada)).json()["estado"] == "autorizado"
+    homologada = pedido(ambiente="homologacao", substitui_referencia=a["referencia"])
+    resposta = await emitir(cliente, tenant_pronto, "nfe", homologada)
+    assert (resposta.status_code, resposta.json()["estado"]) == (201, "autorizado"), resposta.text
+
+
+async def test_devolucao_e_envio_da_substituta_com_a_ordem_de_travas_forcada(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, monkeypatch
+):
+    """A devolução da chave começa com o envio de B na rede. Logo antes de travar as linhas, B volta: o serviço trava o
+    documento de B e a emissão para antes de travar o registro. Documento antes do registro nos dois caminhos: a
+    devolução espera o documento, a emissão pega o registro, e ninguém recebe 500 (na ordem inversa, deadlock)."""
+    corpo, atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.recebidas.update(atrasado)
+    na_rede, solta, voltou = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def segura(*, url, corpo, timeout_s):
+        if b"<enviNFe" in corpo:
+            na_rede.set()
+            await solta.wait()
+            return recusa("204", "Duplicidade de NF-e")(corpo)
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = segura
+    b = _corpo_cedente("nfe", "1", substitui_referencia=corpo["referencia"], natOp="B")
+    envio = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", b))
+    await asyncio.wait_for(na_rede.wait(), 20)
+
+    fechado_original, travar_original = documentos.fechado_por_outra_requisicao, documentos.travar
+    travas_de_b = []
+
+    async def emissao_para_com_o_documento_travado(db, registro):
+        if registro.referencia == b["referencia"] and not voltou.is_set():
+            voltou.set()
+            await asyncio.sleep(0.5)  # a devolução segue e trava o que conseguir antes desta
+        return await fechado_original(db, registro)
+
+    async def b_volta_no_meio_da_devolucao(db, tenant_id, recurso):
+        await travar_original(db, tenant_id, recurso)
+        if recurso == f"v2:nfe:{b['referencia']}":
+            travas_de_b.append(recurso)
+            if (
+                len(travas_de_b) == 2
+            ):  # a segunda é a da devolução (a primeira abre a reconsulta de B)
+                solta.set()
+                await asyncio.wait_for(voltou.wait(), 20)
+
+    monkeypatch.setattr(
+        documentos, "fechado_por_outra_requisicao", emissao_para_com_o_documento_travado
+    )
+    monkeypatch.setattr(documentos, "travar", b_volta_no_meio_da_devolucao)
+    a = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+    resposta_b = await envio
+    assert len(travas_de_b) == 2 and voltou.is_set()
+    assert (a.status_code, a.json()["estado"]) == (200, "autorizado"), a.text
+    assert resposta_b.status_code == 201, resposta_b.text
+    assert (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()[
+        "estado"
+    ] == "rejeitado"
+
+
+def test_digest_assinado_le_o_xmldsig_pelo_namespace_com_prefixo_e_atributos() -> None:
+    from app.nfe.reconciliacao import digest_assinado
+
+    ds = "http://www.w3.org/2000/09/xmldsig#"
+    com_prefixo = (
+        f'<NFe xmlns="{NS}"><infNFe Id="NFe1"/><ds-x:Signature xmlns:ds-x="{ds}"><ds-x:SignedInfo>'
+        '<ds-x:Reference URI="#NFe1"><ds-x:DigestValue Id="d1">abc=</ds-x:DigestValue></ds-x:Reference>'
+        "</ds-x:SignedInfo></ds-x:Signature></NFe>"
+    )
+    assert digest_assinado(com_prefixo) == "abc="
+    # Outro namespace com o mesmo nome local não é a assinatura; sem XML, nada.
+    assert digest_assinado(com_prefixo.replace(ds, "urn:outro")) is None
+    assert digest_assinado(None) is None
+
+
+def test_cnf_nao_passa_para_outro_ambiente() -> None:
+    """Mesmo emitente, série, número, `tpEmis` e mês: em outro ambiente a sequência é outra, e a chave não passa."""
+    from app.api.v2.documentos import _cnf_da_mesma_chave
+
+    from notasbr.chave import ChaveAcesso, montar_chave
+
+    agora = datetime.now(UTC)
+    chave = montar_chave(
+        c_uf="52",
+        aamm=f"{agora.astimezone(documentos.FUSO_BRASILIA):%y%m}",
+        cnpj="11222333000181",
+        modelo="55",
+        serie=1,
+        numero=7,
+        tp_emis="1",
+        c_nf="12345670",
+    )
+    anterior = FiscalDocument(chave=chave)
+    campos = {
+        "numero": 7,
+        "serie": 1,
+        "emitente": "11222333000181",
+        "modelo": "55",
+        "tp_emis": "1",
+        "emissao": agora,
+    }
+    assert (
+        _cnf_da_mesma_chave(anterior, **campos, mesmo_ambiente=True)
+        == ChaveAcesso.parse(chave).c_nf
+    )
+    assert _cnf_da_mesma_chave(anterior, **campos, mesmo_ambiente=False) is None

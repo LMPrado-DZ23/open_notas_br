@@ -1983,21 +1983,32 @@ preso por 205, 206, 218 ou 539 continua preso.
   nada é autorizado: o documento fica como está, a causa e o protocolo recebido vão para `rejeicao`, a trilha registra, o
   primeiro caso avisa (`documento.autorizacao_divergente`), e a resposta é `409 AUTORIZACAO_DE_OUTRO_XML`. A mensagem
   distingue "ninguém assinou" de "a tentativa X assinou, mas o `nfeProc` dela não confere".
-- **Uma venda, uma nota.** A substituição confere a cadeia inteira de `substitui_referencia` (antecessoras, substitutas e
-  irmãs), sob a trava da venda (`v2cadeia:<modelo>:<raiz>`), que vem antes da trava de qualquer referência dela em todo
-  caminho que muda um desfecho depois da rede. Tentativa autorizada, ou sem desfecho, em qualquer ponto da cadeia é 409
-  `TENTATIVA_ANTERIOR_NAO_FINAL` com a referência dela. Duas substitutas simultâneas da mesma rejeitada: uma sai, a outra
-  recebe 409.
+- **Uma venda, uma nota, pela prova.** A substituição confere a cadeia inteira de `substitui_referencia` (antecessoras,
+  substitutas e irmãs) sob a trava da venda (`v2cadeia:<modelo>:<raiz>`). Quem decide é a fonte da verdade, lida ali: a
+  prova de autorização gravada no documento fiscal de cada tentativa, venha de que rota vier, e não o estado do registro.
+  Barra outra nota a tentativa autorizada e não cancelada, a sem desfecho e a de chave autorizada para outro XML, no mesmo
+  ambiente; a cancelada e a de outro ambiente (simulação contra homologação, por exemplo) não barram. O 409 é `TENTATIVA_ANTERIOR_NAO_FINAL`, com a
+  referência de quem barra. Duas substitutas simultâneas da mesma venda: uma sai, a outra recebe 409.
+- **Ordem das travas.** As consultivas primeiro (venda, depois referência), as de linha depois (documento fiscal, depois
+  registro), em todo caminho (comentário em `travar_cadeia`).
+- **Um ponto grava a prova.** `app.nfe.reconciliacao.registrar_autorizacao` é o único que grava o processado e o protocolo no
+  documento fiscal: retorno do envio (SVC inclusive), consulta, reconciliação e recibo da v1, devolução da chave,
+  conclusão da prova pela reconsulta e regularização da contingência. Ele leva junto, na mesma transação, o registro do
+  `/v2` da NF-e ou NFC-e que terminara sem nota. Os outros modelos gravam a prova nos serviços deles, que têm a leitura do
+  `/v2` própria; `tests/test_prova_gravada_inventario.py` lista cada ponto e recusa um novo.
 - **O "não consta" não é definitivo.** O 217 que encerra a tentativa em `erro_envio` pode ser desmentido pelo lote que
   ainda estava na fila. A reconsulta de `erro_envio` volta a perguntar, pela chave própria ou, se a cedeu, pela da
-  substituta que a tem (sem protocolo, com desfecho ou não), e resolve com a prova. Deixa de perguntar com o número
-  inutilizado ou com a chave autorizada para outro XML. A reconciliação da v1 leva o registro do v2 junto, com aviso; a
-  contingência em curso continua com quem a conduz.
+  substituta que a tem (sem protocolo, com desfecho ou não), e resolve com a prova. Para de perguntar com o número
+  inutilizado ou com a chave já autorizada para outro XML (a divergência gravada, que também barra a venda).
 - **Corridas.** A resposta atrasada do envio da substituta, depois da devolução, não mexe no registro nem na linha da SVC
   (`fechado_por_outra_requisicao` reconhece a chave devolvida), e o 204 que chega depois responde o estado gravado em vez
   de 404. Reconsulta que perde a corrida (a chave mudou de documento enquanto ela perguntava) responde o estado gravado; 404
   só quando o documento não existe mais. Protocolo que não prova a chave (sem `digVal`, outro ambiente) é 504
   `AUTORIZADOR_INACESSIVEL`, sem gravar nada, nunca 500.
+- **Duas notas reais da mesma venda (pendente do dono).** A anterior chega tarde ao autorizador depois de a substituta sair
+  com outra chave (pela SVC, por exemplo): o autorizador tem as duas. O serviço mostra as duas autorizadas, não escolhe, e a
+  leitura de cada uma traz `outra_nota_da_venda`: o emitente cancela uma dentro do prazo. Se o serviço deve fazer mais (aviso
+  próprio, prazo, recusa de qualquer substituição de `erro_envio` com outra chave), a decisão é do dono.
 
 **Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
 transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o

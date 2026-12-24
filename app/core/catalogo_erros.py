@@ -607,9 +607,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
-        titulo="Tentativa anterior não terminou sem nota",
-        mensagem="`substitui_referencia` só vale para documento rejeitado ou com erro de envio",
-        proxima_acao="reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir",
+        titulo="A venda já tem nota, ou tentativa sem desfecho",
+        mensagem=(
+            "`substitui_referencia` só vale para documento rejeitado ou com erro de envio, e só se nenhuma tentativa da "
+            "mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, sem desfecho ou com a "
+            "chave autorizada para outro XML. Duas substitutas simultâneas: uma sai, a outra recebe este 409"
+        ),
+        proxima_acao=(
+            "reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda "
+            "já tem nota e não há o que substituir"
+        ),
     ),
     CodigoErro.TOTAL_DIVERGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,

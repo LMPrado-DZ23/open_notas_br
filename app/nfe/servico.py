@@ -40,7 +40,12 @@ from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.lote import montar_enviNFe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
-from app.nfe.reconciliacao import cstat_gravado, foi_cancelada, tem_autorizacao
+from app.nfe.reconciliacao import (
+    cstat_gravado,
+    foi_cancelada,
+    registrar_autorizacao,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -276,8 +281,9 @@ async def emitir(
     if cstat in CSTAT_EM_PROCESSAMENTO and recibo:
         documento.recibo = recibo[:15]
     if procnfe is not None:
-        documento.protocolo = protocolo
-        documento.xml_autorizado = procnfe.decode("utf-8")
+        await registrar_autorizacao(
+            sessao, documento, protocolo=protocolo, xml_autorizado=procnfe.decode("utf-8")
+        )
         documento.emitido_em = datetime.now(UTC)
         return ResultadoEmissao(
             chave=chave,
