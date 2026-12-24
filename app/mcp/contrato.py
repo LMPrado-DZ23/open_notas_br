@@ -35,7 +35,11 @@ RECUSAS_DO_SERVIDOR: Final = {
 
 
 def _nome(esquema: dict[str, Any]) -> str | None:
-    """Nome do componente do OpenAPI (`DocumentoV2Out`), também em lista (`lista de EventoV2Out`)."""
+    """Nome do componente do OpenAPI (`DocumentoV2Out`), também em lista (`lista de EventoV2Out`).
+
+    Corpo com alternativas (`oneOf`): a primeira, que é a do contrato atual.
+    """
+    esquema = esquema.get("oneOf", [esquema])[0]
     if referencia := esquema.get("$ref"):
         return str(referencia).rsplit("/", 1)[-1]
     if esquema.get("type") == "array" and (item := _nome(esquema.get("items", {}))):

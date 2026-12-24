@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from app.db.models.enums import AmbienteFiscal
-from app.nfse import dps
+from app.nfse import dps, regras_conteudo
 from app.nfse import errors as erros_nfse
 from app.nfse import servico as emissao_service
 from app.nfse.constants import FUSO_BR, SERIE_API_MAX, VersaoLeiaute
@@ -223,7 +223,8 @@ class TestE0246PaisDesconhecido:
     def test_pais_existente_passa(self) -> None:
         bruto = dps_para_bytes(
             _entrada(
-                tomador=Tomador(nome="Estrangeiro", endereco=_exterior("US")),
+                # Tomador no exterior é identificado por NIF ou cNaoNIF (E0223, linha 270).
+                tomador=Tomador(nome="Estrangeiro", nif="US1", endereco=_exterior("US")),
                 comercio_exterior=_comex(),
                 ibscbs=_ibscbs(),
             )
@@ -292,7 +293,7 @@ class TestE0532Codigo99:
             config=config_servico(
                 codigo_tributacao_nacional=c_trib_nac,
                 simples_nacional=True,
-                extra={"p_tot_trib_sn": "6"},
+                extra={"p_tot_trib_sn": "6", "reg_ap_trib_sn": "2"},
             ),
             numero_dps=1,
             certificado_cnpj="11222333000181",
@@ -481,6 +482,21 @@ REMOTAS = (
     "E0207",
     "E0310",
     "E0540",
+    "E0541",
+    "E0239",
+    "E0243",
+    "E0919",
+    "E0425",
+    "E0433",
+    "E0434",
+    "E0443",
+    "E0617",
+    "E0619",
+    "E0635",
+    "E0640",
+    "E0655",
+    "E0859",
+    "E0860",
     "E0855",
     "E1270",
 )
@@ -511,7 +527,8 @@ class TestRegrasRemotas:
         assert erro.tipo is TipoErroFiscal.REJEICAO
         assert erro.transitorio is False
         assert erro.codigos == [codigo]
-        assert erro.mensagens[0].descricao == texto
+        # O texto do autorizador é guardado até `LIMITE_MENSAGEM` caracteres, com a marca do corte.
+        assert erro.mensagens[0].descricao == erros_nfse._resumir(str(texto))
 
     @pytest.mark.usefixtures("leiaute")
     @pytest.mark.parametrize(
@@ -537,6 +554,7 @@ class TestRegrasRemotas:
         assert locais == {
             "E0010",
             "E0015",
+            "E0166",
             "E0202",
             "E0246",
             "E0247",
@@ -548,7 +566,9 @@ class TestRegrasRemotas:
             "E0529",
             "E0532",
             "E0590",
+            "E0591",
             "E0850",
         }
+        locais |= set(re.findall(r'"(E[0-9]{4})', inspect.getsource(regras_conteudo)))
         assert set(REMOTAS) <= set(erros_nfse.REGRAS_REMOTAS)
         assert locais.isdisjoint(erros_nfse.REGRAS_REMOTAS)

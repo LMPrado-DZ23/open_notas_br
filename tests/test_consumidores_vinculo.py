@@ -856,6 +856,7 @@ _OPERACOES = [
     "GET /v2/recebidos/{chave}/eventos",
     "POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar",
     "GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml",
+    "POST /v2/nfse-nacional/documentos/{referencia}/substituicao",
     "POST /v2/vendas",
     "GET /v2/vendas/{referencia}",
     "POST /v2/vendas/{referencia}/pagamento-confirmado",

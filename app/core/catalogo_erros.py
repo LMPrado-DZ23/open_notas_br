@@ -107,6 +107,7 @@ class CodigoErro(StrEnum):
     #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, base negativa, alíquota fora de 0..1,
     #: só uma das duas alíquotas). Aparece em `pendencias` da apuração, por fatura.
     CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
+    ISS_NAO_APURADO = "ISS_NAO_APURADO"
     #: Guia pedida para apuração pendente (fatura cujo IBS/CBS não foi calculado); `pendencias` diz quais.
     APURACAO_PENDENTE = "APURACAO_PENDENTE"
     #: Alíquota de IBS/CBS informada para ano que tem referência oficial: a tabela oficial vence e não é sobreposta.
@@ -578,6 +579,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "corrija o dado de origem e consolide a competência de novo. Não há valor zero no lugar"
         ),
     ),
+    CodigoErro.ISS_NAO_APURADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="ISS da nota não apurado pela SEFIN",
+        mensagem=(
+            "a NFS-e foi emitida com os tributos do pedido, e o ISS dela é o que a SEFIN apurou; a nota autorizada "
+            "guardada não traz `vISSQN` e é tributável, então o ISS da fatura é indeterminado"
+        ),
+        proxima_acao=(
+            "reconsulte a nota em POST /v2/nfse-nacional/documentos/{referencia}/reconsultar para guardar a NFS-e "
+            "que a SEFIN gerou e consolide de novo em POST /v1/apuracoes. A alíquota da configuração fiscal não "
+            "entra no lugar"
+        ),
+    ),
     CodigoErro.APURACAO_PENDENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
@@ -591,7 +606,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: grave as alíquotas de CBS e IBS do "
             "ano, com o ato que as sustenta, em PUT /v1/me/aliquotas-ibscbs/{ano}; "
             "ALIQUOTA_ISS_AUSENTE: informe `aliquota_iss` em PUT /v1/me/config-fiscal, no ambiente da "
-            "apuração; CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada"
+            "apuração; CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada; ISS_NAO_APURADO: "
+            "reconsulte a NFS-e citada"
         ),
     ),
     CodigoErro.ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: Definicao(

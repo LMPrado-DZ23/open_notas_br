@@ -374,6 +374,7 @@ async def emitir_nfse(
         origem=dados.origem,
         ambiente=dados.ambiente,
         valor_servico=dados.valor,
+        valor_desconto=dados.desconto(),
         descricao_servico=dados.descricao,
         # Sem competência explícita, usa o mês corrente: apuração consolida
         # por competência e fatura sem essa informação ficaria fora da apuração.

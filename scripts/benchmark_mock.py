@@ -105,6 +105,7 @@ async def _executar(n: int, aquecimento: int) -> int:
                 "codigo_tributacao_nacional": "010701",
                 "serie_dps": "1",
                 "aliquota_iss": 0.05,
+                "regime_inicio": "2020-01-01",
             },
             headers=cabecalho,
         )

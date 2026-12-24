@@ -169,6 +169,7 @@ class TestEntrega:
             "/v1/me/config-fiscal",
             json={
                 "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
                 "uf": "SP",
                 "ambiente": "homologacao",
                 "codigo_tributacao_nacional": "010701",

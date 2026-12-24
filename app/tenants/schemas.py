@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from itertools import pairwise
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.contrato_v2.tipos import Estrito
+from app.core.fiscal import hoje_em_brasilia
 from app.db.models.enums import (
     AmbienteFiscal,
     ProvedorFiscal,
@@ -123,6 +125,21 @@ class TenantKeyRotacionadaOut(BaseModel):
     api_key_escopos: list[str] | None = None
 
 
+class RegimeAnterior(Estrito):
+    """Um regime que o prestador já teve, com o primeiro e o último dia."""
+
+    inicio: date
+    fim: date
+    simples_nacional: bool
+    optante_mei: bool = False
+
+    @model_validator(mode="after")
+    def _na_ordem(self) -> Self:
+        if self.fim < self.inicio:
+            raise ValueError("o fim do regime anterior é antes do início")
+        return self
+
+
 class TenantFiscalConfigIn(Estrito):
     """Configuração fiscal de um município para o tenant."""
 
@@ -143,6 +160,22 @@ class TenantFiscalConfigIn(Estrito):
         ),
     )
     optante_mei: bool = False
+    regime_inicio: date | None = Field(
+        default=None,
+        description=(
+            "Desde quando vale o regime atual (`simples_nacional` e `optante_mei`). Sem ela, ele só é conhecido no mês "
+            "corrente e a NFS-e com competência de mês anterior é recusada: o motor não presume o regime do passado. "
+            "Omitida numa atualização, continua como está, a não ser que o regime mude: aí volta a ser desconhecida."
+        ),
+    )
+    regimes_anteriores: list[RegimeAnterior] | None = Field(
+        default=None,
+        max_length=50,
+        description=(
+            "Regimes que o prestador já teve, sem sobreposição, para a NFS-e de competência retroativa. Omitidos numa "
+            "atualização, continuam como estão."
+        ),
+    )
     aliquota_iss: Decimal | None = Field(default=None, ge=0, le=1)
     serie_dps: str = Field(default="1", max_length=5)
     proximo_numero_dps: int = Field(default=1, ge=1)
@@ -167,6 +200,18 @@ class TenantFiscalConfigIn(Estrito):
                 f"cnpj_prestador: {MENSAGEM_CNPJ_INVALIDO} (dígito verificador não confere)"
             )
         return canonico
+
+    @model_validator(mode="after")
+    def _vigencias_do_regime(self) -> Self:
+        hoje = hoje_em_brasilia()
+        if self.regime_inicio is not None and self.regime_inicio > hoje:
+            raise ValueError("regime_inicio é de um regime que já vale: não pode ser data futura")
+        anteriores = sorted(self.regimes_anteriores or [], key=lambda periodo: periodo.inicio)
+        if any(seguinte.inicio <= periodo.fim for periodo, seguinte in pairwise(anteriores)):
+            raise ValueError("regimes_anteriores com períodos sobrepostos")
+        if anteriores and anteriores[-1].fim >= (self.regime_inicio or hoje):
+            raise ValueError("regimes_anteriores têm de terminar antes do regime atual")
+        return self
 
     @field_validator("uf")
     @classmethod

@@ -93,7 +93,7 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
             if not corpo:
                 continue
             raiz = corpo["content"]["application/json"]["schema"]
-            for parte in raiz.get("anyOf") or [raiz]:
+            for parte in raiz.get("oneOf") or raiz.get("anyOf") or [raiz]:
                 nome = _tipo(spec, parte)
                 if nome not in vistos:
                     vistos.add(nome)
@@ -107,7 +107,7 @@ def _corpo(spec: dict[str, Any], nome: str, rota: str) -> list[str]:
     obrigatorios = set(schema.get("required", []))
     linhas = ["", f"### `{nome}` — `{rota}`", ""]
     if schema.get("deprecated"):
-        linhas += [f"{schema['description']}.", ""]
+        linhas += [f"{schema.get('description', 'Formato obsoleto, ainda aceito')}.", ""]
     linhas += ["| Campo | Tipo | Obrigatório |", "|---|---|---|"]
     for campo, propriedade in schema.get("properties", {}).items():
         obrigatorio = "sim" if campo in obrigatorios else "não"

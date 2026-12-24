@@ -127,6 +127,7 @@
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento da NFS-e como a SEFIN o devolveu | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/pdf` | DANFSe gerado do XML autorizado | `referencia` (path, obrigatório), `If-None-Match` (header) |
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-nacional/documentos/{referencia}/substituicao` | Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) | `referencia` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
@@ -804,7 +805,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `chave_substituido` | string ou null | não |
 | `chave_cancelado` | string ou null | não |
 | `seguros` | lista de app__cteos__schemas__SeguroIn ou null | não |
-| `cobranca` | CobrancaIn ou null | não |
+| `cobranca` | app__cteos__schemas__CobrancaIn ou null | não |
 | `gtves` | lista de GTVeIn ou null | não |
 | `autorizados_xml` | lista de string ou null | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
@@ -1036,7 +1037,21 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `documento` | DocumentoNFGasIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
+### `PedidoNfseV2In` — `POST /v2/nfse-nacional/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `emitente` | EmitenteNfseIn | sim |
+| `documento` | InfDpsIn | sim |
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+
 ### `NfseNacionalV2In` — `POST /v2/nfse-nacional/documentos`
+
+Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use o corpo com `emitente` e `documento`..
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -1060,6 +1075,18 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `referencia` | string | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `substitui_referencia` | string ou null | não |
+
+### `SubstituicaoNfseV2In` — `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `emitente` | EmitenteNfseIn | sim |
+| `documento` | InfDpsIn | sim |
+| `referencia` | string | sim |
+| `cMotivo` | string | sim |
+| `xMotivo` | string ou null | não |
 
 ### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
 

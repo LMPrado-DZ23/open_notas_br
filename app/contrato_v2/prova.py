@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
 from lxml import etree
 
@@ -118,6 +120,53 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
     return prova
 
 
+#: `TSDec*V2` do leiaute da NFS-e: até 15 inteiros e 2 casas.
+_DECIMAL_NFSE = re.compile(r"[0-9]{1,15}(\.[0-9]{2})?")
+
+
+def apurado_pela_autoridade_nfse(xml_autorizado: str | None) -> dict[str, Any] | None:
+    """O que a SEFIN calculou e devolveu (ONB-014 e ONB-123): `infNFSe/valores` e `infNFSe/IBSCBS`, fora da DPS.
+
+    Cada campo tem o nome da tag e o sufixo da unidade: `v*` em `_cents`, `p*` em `_ppm`, e o resto (código, nome) como
+    veio. Valor fora do tipo do leiaute não é interpretado: o campo some, e o estado da nota não muda.
+    """
+    if not xml_autorizado:
+        return None
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # XML gravado ilegível: não se declara o que não se leu, como o `leiaute` da mesma resposta.
+        return None
+    inf = next(raiz.iter("{*}infNFSe"), None)
+    if inf is None:
+        return None
+    apurado: dict[str, Any] = {}
+    municipio = (inf.findtext("{*}cLocIncid") or "").strip()
+    if municipio:
+        apurado["cLocIncid"] = municipio
+    valores, ibscbs = inf.find("{*}valores"), inf.find("{*}IBSCBS")
+    if valores is not None:
+        apurado |= _com_unidades(valores)
+    if ibscbs is not None:
+        apurado["IBSCBS"] = _com_unidades(ibscbs)
+    return apurado or None
+
+
+def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
+    campos: dict[str, Any] = {}
+    for filho in grupo.iterchildren(tag=etree.Element):
+        nome = etree.QName(filho).localname
+        texto = (filho.text or "").strip()
+        if len(filho):
+            campos[nome] = _com_unidades(filho)
+        elif not re.match(r"[vp][A-Z]", nome):
+            campos[nome] = texto
+        elif _DECIMAL_NFSE.fullmatch(texto):
+            casas, sufixo = (2, "_cents") if nome[0] == "v" else (4, "_ppm")
+            campos[nome + sufixo] = int(Decimal(texto).scaleb(casas))
+    return campos
+
+
 def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb: str) -> bool:
     """Chave no padrão `TSChaveNFSe` da versão do XML, situação de nota gerada, número, `dhProc` e o ambiente pedido."""
     try:
@@ -175,6 +224,7 @@ def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
 
 __all__ = [
     "CAMPOS_PROVA",
+    "apurado_pela_autoridade_nfse",
     "chave_valida",
     "denegada",
     "estado_do_desfecho",

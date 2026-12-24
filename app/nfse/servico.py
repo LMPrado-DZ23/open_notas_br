@@ -53,7 +53,8 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse import competencia as competencia_nfse
-from app.nfse import grupos_nt009, tentativa
+from app.nfse import grupos_nt009, pedido_v2, tentativa
+from app.nfse import regime as regimes
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
@@ -64,6 +65,7 @@ from app.nfse.dps import (
     VER_APLIC_PADRAO,
     DpsInput,
     ErroDps,
+    ErroRegraDps,
     Ibscbs,
     Prestador,
     Tomador,
@@ -172,6 +174,14 @@ def data_da_competencia(invoice: Invoice, hoje: date) -> date:
         raise RegraDpsRecusada(str(exc), regra="dCompet", campo=competencia_nfse.CAMPO) from exc
 
 
+def regime_na_competencia(config: TenantFiscalConfig, data: date, hoje: date) -> regimes.Regime:
+    """O regime do prestador na data de competência; data que o cadastro não cobre é recusada, com a orientação."""
+    try:
+        return regimes.na_competencia(config, data, hoje)
+    except regimes.RegimeDesconhecido as exc:
+        raise RegraDpsRecusada(str(exc), regra="opSimpNac", campo="regime_inicio") from exc
+
+
 def _conferir_regras_da_competencia(config: TenantFiscalConfig, data: date, hoje: date) -> None:
     """E0015 e E0850, as regras de `dCompet` que se decidem sem cadastro, antes do certificado e do número."""
     if data > hoje:
@@ -232,18 +242,18 @@ async def _config_do_tenant(
     return configs[0]
 
 
-def rota_da_configuracao(config: TenantFiscalConfig, competencia: str | None) -> DecisaoRota:
-    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração e competência.
+def rota_da_configuracao(
+    config: TenantFiscalConfig, competencia: str | None, regime: regimes.Regime
+) -> DecisaoRota:
+    """A rota (nacional ou municipal) que a emissão vai seguir com esta configuração, competência e regime.
 
-    **Limite:** `optante_mei` e `simples_nacional` são o regime **atual** do cadastro, que não guarda histórico. A E0039
-    olha o regime "na data de competência": em nota retroativa a uma troca de regime, a decisão (e o `opSimpNac` da DPS)
-    usa o de hoje, e a SEFIN confere com o cadastro do Simples Nacional (E0160).
+    `regime` é o da data de competência, que a E0039 pede (`regime_na_competencia`), e não o de hoje.
     """
     return decidir_rota(
         aderente_emissor_nacional=config.aderente_emissor_nacional,
         aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=config.simples_nacional,
-        optante_mei=config.optante_mei,
+        simples_nacional=regime.simples_nacional,
+        optante_mei=regime.optante_mei,
         competencia=competencia,
         ambiente=str(config.ambiente),
     )
@@ -383,15 +393,14 @@ def _ibscbs_da_config(config: TenantFiscalConfig) -> Ibscbs | None:
     )
 
 
-def _conferir_indicador_operacao(config: TenantFiscalConfig, quando: date) -> None:
+def _conferir_indicador_operacao(c_ind_op: str | None, quando: date) -> None:
     """Recusa `c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data de competência.
 
     Roda antes de abrir certificado e de reservar número: a recusa é local e não gasta DPS. A data é a
     de `dCompet`, a que a calculadora oficial usa na consulta (Anexo I v1.02, linhas 610 e 611). Sem
-    `c_ind_op` na configuração não há grupo IBS/CBS a conferir — completude do grupo continua sendo
-    decidida em `_ibscbs_da_config`.
+    `c_ind_op` (do pedido v2 ou da configuração) não há o que conferir — completude do grupo da configuração
+    continua sendo decidida em `_ibscbs_da_config`.
     """
-    c_ind_op = str((config.extra or {}).get("c_ind_op") or "")
     if not c_ind_op:
         return
     situacao = indicadores_operacao.situacao(c_ind_op, quando=quando)
@@ -446,10 +455,51 @@ def _p_tot_trib_sn(config: TenantFiscalConfig) -> Decimal | None:
     return valor
 
 
-def _conferir_tot_trib(config: TenantFiscalConfig) -> None:
-    """Confere `p_tot_trib_sn` da ME/EPP antes do certificado e do número: valor fora do XSD não vira DPS."""
-    if config.simples_nacional and not config.optante_mei:
+def _conferir_configuracao(
+    config: TenantFiscalConfig, regime: regimes.Regime, d_compet: date, hoje: date
+) -> None:
+    """O que a configuração fiscal põe na DPS, conferido antes do certificado e do número."""
+    _conferir_regras_da_competencia(config, d_compet, hoje)
+    _conferir_indicador_operacao(str((config.extra or {}).get("c_ind_op") or ""), d_compet)
+    if regime.op_simp_nac == "3":
+        # Valor de `p_tot_trib_sn` fora do XSD seria rejeição certa.
         _p_tot_trib_sn(config)
+
+
+def entrada_da_dps(
+    invoice: Invoice,
+    config: TenantFiscalConfig,
+    *,
+    numero_dps: int,
+    prestador_cnpj: str,
+    settings: Settings,
+    agora: datetime,
+    versao_leiaute: VersaoLeiaute,
+    d_compet: date,
+    regime: regimes.Regime,
+) -> DpsInput:
+    """A DPS da fatura: do pedido v2 gravado nela ou, sem ele, da configuração fiscal. As duas fontes não se misturam."""
+    conteudo = pedido_v2.do_payload(invoice.payload)
+    if conteudo is None:
+        return _montar_entrada(
+            invoice=invoice,
+            config=config,
+            numero_dps=numero_dps,
+            certificado_cnpj=prestador_cnpj,
+            settings=settings,
+            agora=agora,
+            versao_leiaute=versao_leiaute,
+            d_compet=d_compet,
+            regime=regime,
+        )
+    if normalizar_cnpj(conteudo.emitente.CNPJ) != normalizar_cnpj(prestador_cnpj):
+        raise ErroDeEmissao(
+            "emitente.CNPJ não é o prestador da configuração fiscal deste município: cadastre o `cnpj_prestador` em PUT "
+            "/v1/me/config-fiscal ou corrija o pedido"
+        )
+    return pedido_v2.montar(
+        conteudo, config, numero_dps=numero_dps, enviada_em=agora, versao_leiaute=versao_leiaute
+    )
 
 
 def _montar_entrada(
@@ -462,8 +512,9 @@ def _montar_entrada(
     agora: datetime | None = None,
     versao_leiaute: VersaoLeiaute | None = None,
     d_compet: date | None = None,
+    regime: regimes.Regime | None = None,
 ) -> DpsInput:
-    """Converte fatura + configuração em `DpsInput`. `d_compet`: ver `data_da_competencia`."""
+    """Converte fatura + configuração em `DpsInput`. `d_compet`: ver `data_da_competencia`; `regime`: o daquela data."""
     if not config.codigo_tributacao_nacional:
         raise ConfiguracaoFiscalAusente(
             "configuração fiscal sem código de tributação nacional (cTribNac). "
@@ -485,11 +536,6 @@ def _montar_entrada(
             email=invoice.tomador_email,
         )
 
-    # O grupo IBS/CBS declara se o tomador é o destinatário. Sem tomador, é 0.
-    ibscbs = _ibscbs_da_config(config)
-    if ibscbs is not None:
-        ibscbs.ind_dest = "1" if tomador is not None else "0"
-
     valor = Decimal(invoice.valor_servico)
     desconto = Decimal(invoice.valor_desconto or 0)
     if desconto and desconto >= valor:
@@ -497,8 +543,12 @@ def _montar_entrada(
             "desconto maior ou igual ao valor do serviço: a DPS ficaria com valor não positivo"
         )
 
-    # Regime do Simples: CRT 1/2/4 -> 3 (ME/EPP), MEI -> 2, regime normal -> 1.
-    op_simp_nac = "2" if config.optante_mei else ("3" if config.simples_nacional else "1")
+    op_simp_nac = (regime or regimes.atual(config)).op_simp_nac
+    reg_ap_trib_sn = str((config.extra or {}).get("reg_ap_trib_sn") or "1")
+    mei = op_simp_nac == "2"
+    # A configuração é a de hoje e a competência pode ser da época de MEI: o MEI não tem regime especial (E0174, linha
+    # 253) nem código de tributação municipal (E0313, linha 376).
+    reg_esp_trib = "0" if mei else str((config.extra or {}).get("reg_esp_trib") or "0")
     sem_incidencia = config.codigo_tributacao_nacional.startswith("99")
 
     return DpsInput(
@@ -512,15 +562,13 @@ def _montar_entrada(
         prestador=Prestador(
             documento=documento_prestador,
             op_simp_nac=op_simp_nac,
-            reg_esp_trib=str((config.extra or {}).get("reg_esp_trib") or "0"),
-            reg_ap_trib_sn=str((config.extra or {}).get("reg_ap_trib_sn") or "1")
-            if op_simp_nac == "3"
-            else None,
+            reg_esp_trib=reg_esp_trib,
+            reg_ap_trib_sn=reg_ap_trib_sn if op_simp_nac == "3" else None,
             inscricao_municipal=config.inscricao_municipal,
         ),
         tomador=tomador,
         c_trib_nac=config.codigo_tributacao_nacional,
-        c_trib_mun=str((config.extra or {}).get("c_trib_mun") or "") or None,
+        c_trib_mun=None if mei else str((config.extra or {}).get("c_trib_mun") or "") or None,
         c_loc_prestacao=config.municipio_ibge,
         x_desc_serv=invoice.descricao_servico,
         valor=valor,
@@ -532,16 +580,21 @@ def _montar_entrada(
             # E0617 (observado em produção restrita): prestador NÃO optante do
             # Simples (opSimpNac = 1) em município ATIVO no padrão nacional não
             # pode informar alíquota — quem calcula é o município. Informar a
-            # alíquota nesse caso é recusa certa. E0602 (linha 567): sem incidência, alíquota nunca.
+            # alíquota nesse caso é recusa certa. E0602 (linha 567): sem incidência, alíquota nunca. E0600 (linha
+            # 566): o MEI nunca. E0625 e E0631 (linhas 573 e 575): ME/EPP que apura pelo Simples só com retenção, e
+            # daqui a nota sai sem ela. Sobra quem apura o ISSQN fora do Simples, sem regime especial (E0604, linha 568).
             p_aliq=(
-                None
-                if op_simp_nac == "1" or sem_incidencia
-                else _aliquota_em_percentual(config.aliquota_iss)
+                _aliquota_em_percentual(config.aliquota_iss)
+                if op_simp_nac == "3"
+                and reg_ap_trib_sn != "1"
+                and reg_esp_trib == "0"
+                and not sem_incidencia
+                else None
             ),
             # E0712/E0710/E0713: só a ME/EPP leva pTotTribSN; o gerador escolhe o grupo de `totTrib` pelo regime.
             p_tot_trib_sn=_p_tot_trib_sn(config) if op_simp_nac == "3" else None,
         ),
-        ibscbs=ibscbs,
+        ibscbs=_ibscbs_da_config(config),
         ver_aplic=VER_APLIC_PADRAO,
         versao_leiaute=versao_leiaute,
         d_compet=d_compet,
@@ -591,9 +644,16 @@ async def emitir(
 
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente, municipio_ibge)
 
-    # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS.
+    # Um instante só para a emissão inteira: competência, vigência do cIndOp, versão do leiaute, `dhEmi` e RPS. O
+    # `dhEmi` do pedido v2 vai só no campo: versão, endpoint e estrutura são do instante real do envio.
     agora = datetime.now(FUSO_BR)
+    conteudo = pedido_v2.do_payload(invoice.payload)
     d_compet = data_da_competencia(invoice, agora.date())
+    regime = (
+        pedido_v2.regime(conteudo)
+        if conteudo is not None
+        else regime_na_competencia(config, d_compet, agora.date())
+    )
     # Parceiro pode não mandar a competência: sem ela a nota ficaria fora da apuração.
     invoice.competencia = invoice.competencia or competencia_nfse.mes(d_compet)
 
@@ -602,7 +662,7 @@ async def emitir(
     # Antes disto o sistema sempre tentava o Emissor Nacional: para município cujo parâmetro oficial
     # diz "não aderente", o erro só aparecia como rejeição E0312 depois de gerar, assinar e enviar.
     # Bloquear aqui evita transmissão fadada e diz qual pré-requisito falta.
-    decisao = rota_da_configuracao(config, invoice.competencia)
+    decisao = rota_da_configuracao(config, invoice.competencia, regime)
     # 1a) Produção é flag desligada por padrão, por tenant e documento (E9): a recusa vem antes de resolver o
     # município, abrir o certificado, reservar número ou transmitir. Homologação não passa por aqui.
     exigir_producao_habilitada(
@@ -627,6 +687,12 @@ async def emitir(
             },
         )
         raise RotaNaoPermitida(decisao.motivo, pendencia=decisao.pendencia)
+    if emissor is not None and regime != regimes.atual(config):
+        # O RPS declara o Simples pela configuração, que é a de hoje: a nota sairia com o regime de outra data.
+        raise ErroDeEmissao(
+            "rota municipal ABRASF 2.04: o prestador tinha outro regime na data de competência, e o RPS só sai com o "
+            "regime atual"
+        )
     if not decisao.confirmado:
         logger.info(
             "rota_nao_confirmada",
@@ -648,17 +714,17 @@ async def emitir(
         versao = versao_para_emissao(
             config.ambiente, agora, preferencia_producao=conf.nfse_versao_leiaute_producao
         )
-        _conferir_regras_da_competencia(config, d_compet, agora.date())
         try:
-            _conferir_indicador_operacao(config, d_compet)
+            if conteudo is None:
+                _conferir_configuracao(config, regime, d_compet, agora.date())
+            else:
+                _conferir_indicador_operacao(pedido_v2.c_ind_op(conteudo), d_compet)
         except IndicadorOperacaoRecusado as exc:
             logger.warning(
                 "emissao_bloqueada_por_cindop",
                 extra={"invoice_id": str(invoice.id), "situacao": exc.situacao},
             )
             raise
-        # `p_tot_trib_sn` fora do XSD seria rejeição certa: recusa antes do certificado e do número.
-        _conferir_tot_trib(config)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -715,7 +781,22 @@ async def emitir(
     if emissor is None and grupos.tem_grupos():
         # Grupos da NT 009 conferidos na montagem ANTES da reserva: recusa local não gasta número de DPS.
         await _conferir_grupos(
-            sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao, d_compet
+            sessao, invoice, config, grupos, prestador_cnpj, conf, agora, versao, d_compet, regime
+        )
+    elif emissor is None and conteudo is None:
+        # As regras do conteúdo também antes da reserva: a DPS da configuração recusada não gasta número nem a chave.
+        _conferir_previa(
+            _montar_entrada(
+                invoice=invoice,
+                config=config,
+                numero_dps=1,
+                certificado_cnpj=prestador_cnpj,
+                settings=conf,
+                agora=agora,
+                versao_leiaute=versao,
+                d_compet=d_compet,
+                regime=regime,
+            )
         )
 
     numero_dps = await _reservar_numero_dps_no_banco(sessao, config)
@@ -737,15 +818,16 @@ async def emitir(
         )
     assert versao is not None  # rota nacional: decidida acima, antes do certificado e do número
 
-    entrada = _montar_entrada(
-        invoice=invoice,
-        config=config,
+    entrada = entrada_da_dps(
+        invoice,
+        config,
         numero_dps=numero_dps,
-        certificado_cnpj=prestador_cnpj,
+        prestador_cnpj=prestador_cnpj,
         settings=conf,
         agora=agora,
         versao_leiaute=versao,
         d_compet=d_compet,
+        regime=regime,
     )
     grupos_nt009.aplicar(entrada, grupos)
 
@@ -1046,6 +1128,17 @@ async def _retomar(
     raise erro
 
 
+def _conferir_previa(previa: DpsInput) -> None:
+    """A DPS da configuração com número provisório: regra do Anexo I violada ou forma que a montagem não aceita é
+    recusa certa, antes da reserva (a mesma recusa local que a montagem daria depois dela)."""
+    try:
+        construir_dps(previa)
+    except ErroRegraDps as exc:
+        raise RegraDpsRecusada(str(exc), regra=exc.regra, campo=exc.campo) from exc
+    except ErroDps as exc:
+        raise ErroDeEmissao(str(exc)) from exc
+
+
 async def _conferir_grupos(
     sessao: AsyncSession,
     invoice: Invoice,
@@ -1056,6 +1149,7 @@ async def _conferir_grupos(
     agora: datetime,
     versao: VersaoLeiaute | None,
     d_compet: date,
+    regime: regimes.Regime,
 ) -> None:
     """Monta a DPS com número provisório só para conferir os grupos da NT 009; falha vira `erro_local`."""
     previa = _montar_entrada(
@@ -1067,6 +1161,7 @@ async def _conferir_grupos(
         agora=agora,
         versao_leiaute=versao,
         d_compet=d_compet,
+        regime=regime,
     )
     try:
         grupos_nt009.aplicar(previa, grupos)

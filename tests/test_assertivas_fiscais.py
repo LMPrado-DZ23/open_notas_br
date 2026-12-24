@@ -199,4 +199,4 @@ def test_dps_nt009_emite_finnfse_e_inddest() -> None:
     assert fin_nfse is not None, "leiaute NT 009 exige finNFSe dentro de infDPS"
     assert fin_nfse.text == "0"
     assert ind_dest is not None, "grupo IBS/CBS exige indDest"
-    assert ind_dest.text == "1"
+    assert ind_dest.text == "0", "sem o grupo dest, o destinatário é o próprio tomador"

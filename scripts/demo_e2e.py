@@ -199,6 +199,7 @@ def main() -> int:
                 "codigo_tributacao_nacional": "010701",
                 "serie_dps": "1",
                 "aliquota_iss": 0.05,
+                "regime_inicio": "2020-01-01",
             },
         )
         checar(config.status_code == 200, f"PUT /v1/me/config-fiscal -> {config.status_code}")

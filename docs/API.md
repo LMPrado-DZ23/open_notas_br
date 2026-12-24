@@ -1855,13 +1855,30 @@ Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite �
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: NfseNacionalV2In
+Corpo: `application/json`: PedidoNfseV2In ou NfseNacionalV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
 - `409`: Referência com outro corpo, ou tentativa anterior não final
 - `422`: Pedido inválido, configuração fiscal ou certificado ausente
 - `504`: SEFIN sem resposta: reconsulte antes de qualquer reenvio
+
+### `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`
+
+Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoNfseV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência nova e mesmo corpo: a mesma substituta, sem reenviar
+- `409`: Referência com outro corpo, ou nota que não pode ser substituída no estado em que está
+- `422`: Conteúdo inválido, ou campo que a substituição não deixa mudar (E0059 a E0064)
+- `504`: SEFIN sem resposta: reconsulte a referência nova antes de repetir
 
 ### `GET /v2/nfse-nacional/documentos/{referencia}`
 

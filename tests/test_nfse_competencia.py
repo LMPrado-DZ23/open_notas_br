@@ -811,6 +811,35 @@ class TestMunicipal:
         assert rps.findtext(f".//{N}DataEmissao") == hoje_em_brasilia().isoformat()
         assert (await _faturas(sessao_db))[0].competencia == mes(data)
 
+    async def test_regime_de_outra_data_nao_sai_no_rps(
+        self, cliente, prestador, transporte, sessao_db
+    ) -> None:
+        """O RPS declara o Simples pela configuração, que é a de hoje: com outro regime na competência, recusa."""
+        data = no_mes_anterior()
+        await sessao_db.execute(
+            update(TenantFiscalConfig).values(
+                simples_nacional=True,
+                regime_inicio=hoje_em_brasilia().replace(day=1),
+                regimes_anteriores=[
+                    {
+                        "inicio": "2020-01-01",
+                        "fim": data.isoformat(),
+                        "simples_nacional": False,
+                        "optante_mei": False,
+                    }
+                ],
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await self._emitir(
+            cliente, prestador, "municipal-regime", data_competencia=data.isoformat()
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert "outro regime na data de competência" in resposta.text
+        assert transporte.operacoes() == []
+
     async def test_lote_leva_a_data_de_cada_item(
         self, cliente, prestador, transporte, sessao_db
     ) -> None:

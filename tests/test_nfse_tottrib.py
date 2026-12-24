@@ -21,7 +21,7 @@ número, sem ecoar o valor.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -36,12 +36,14 @@ from app.nfse import servico as emissao_service
 from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
     DpsInput,
+    ErroRegraDps,
     Prestador,
     Tomador,
     Tributacao,
     dps_para_bytes,
 )
 from app.nfse.leiaute import perfil
+from app.nfse.regime import Regime
 from app.nfse.resiliencia import registro_padrao
 from lxml import etree
 from sqlalchemy import select, update
@@ -141,18 +143,22 @@ class TestGerador:
 
         assert _tot_trib(bruto) == ["pTotTribSN"]
 
+    @pytest.mark.parametrize("proibido", [{"p_tot_trib_sn": Decimal("6")}, {"ind_tot_trib": "0"}])
     def test_nao_optante_nunca_leva_indtottrib_nem_ptottribsn_e0713(
-        self, schema_dps, versao
+        self, schema_dps, versao, proibido
     ) -> None:
-        bruto = dps_para_bytes(_entrada("1", versao=versao, p_tot_trib_sn=Decimal("6")))
+        with pytest.raises(ErroRegraDps, match="E0713"):
+            dps_para_bytes(_entrada("1", versao=versao, **proibido))
 
+        bruto = dps_para_bytes(_entrada("1", versao=versao))
         assert _tot_trib(bruto) == ["pTotTrib"]
-        assert b"pTotTribSN" not in bruto
         _valida_no_xsd(schema_dps, bruto)
 
     def test_mei_continua_com_indtottrib_e_nunca_ptottribsn_e0710(self, schema_dps, versao) -> None:
-        bruto = dps_para_bytes(_entrada("2", versao=versao, p_tot_trib_sn=Decimal("6")))
+        with pytest.raises(ErroRegraDps, match="E0710"):
+            dps_para_bytes(_entrada("2", versao=versao, p_tot_trib_sn=Decimal("6")))
 
+        bruto = dps_para_bytes(_entrada("2", versao=versao))
         assert _tot_trib(bruto) == ["indTotTrib"]
         _valida_no_xsd(schema_dps, bruto)
 
@@ -267,10 +273,9 @@ class TestServico:
         ("mei", "simples"), [(False, False), (True, True)], ids=["nao-optante", "mei"]
     )
     def test_outros_regimes_ignoram_o_percentual(self, mei: bool, simples: bool) -> None:
-        emissao_service._conferir_tot_trib(
-            config_servico(
-                optante_mei=mei, simples_nacional=simples, extra={"p_tot_trib_sn": "abc"}
-            )
+        dia = date(2026, 12, 12)
+        emissao_service._conferir_configuracao(
+            config_servico(extra={"p_tot_trib_sn": "abc"}), Regime(simples, mei), dia, dia
         )
 
     @pytest.mark.parametrize(

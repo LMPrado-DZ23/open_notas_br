@@ -32,6 +32,7 @@ async def _preparar(cliente, slug: str, ibge: str, uf: str) -> dict[str, Any]:
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": ibge,
+            "regime_inicio": "2020-01-01",
             "uf": uf,
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",

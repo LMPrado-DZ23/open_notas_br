@@ -50,6 +50,7 @@ from sqlalchemy import select
 
 from notasbr.chave import montar_chave
 from tests import dce_comum
+from tests.contrato_v2_nfse_comum import corpo
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -104,6 +105,11 @@ _EVENTO_V2 = {
 }
 
 _EVENTO_NFSE = {**_EVENTO_V2, "dados": {"c_motivo": "1", "x_motivo": _JUSTIFICATIVA}}
+_SUBSTITUTA_NFSE = {
+    **{campo: valor for campo, valor in corpo().items() if campo != "ambiente"},
+    "cMotivo": "99",
+    "xMotivo": _JUSTIFICATIVA,
+}
 #: Modelos do v2 com rotas literais que nasceram juntas (`app/api/v2/transportes.py` e `nfse.py`).
 MODELOS_V2_LITERAIS = ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
 
@@ -385,6 +391,11 @@ CASOS.update(
                 ),
             )
         },
+        "POST /v2/nfse-nacional/documentos/{referencia}/substituicao": Caso(
+            "referencia_nfse-nacional",
+            json=_SUBSTITUTA_NFSE,
+            cabecalhos={"Idempotency-Key": _SUBSTITUTA_NFSE["referencia"]},
+        ),
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),

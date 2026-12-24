@@ -52,12 +52,13 @@ from app.core.xml_seguro import XmlComDtd, ler_xml_externo
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import evento_em_voo
+from app.nfse import evento_em_voo, pedido_v2
 from app.nfse.adapter import RespostaEmissao, SefinAdapter
 from app.nfse.competencia import mes
 from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
+    DpsInput,
     ErroDps,
     Substituicao,
     dps_para_bytes,
@@ -68,19 +69,16 @@ from app.nfse.errors import ErroSefin
 from app.nfse.executor import em_thread
 from app.nfse.factory import cliente_sefin
 from app.nfse.leiaute import perfil, versao_para_emissao
-from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import SubstituicaoIn
 from app.nfse.servico import (
     ErroDeEmissao,
     RepresentacaoNaoAutorizada,
     RotaNaoPermitida,
+    _conferir_configuracao,
     _conferir_indicador_operacao,
-    _conferir_regras_da_competencia,
-    _conferir_tot_trib,
     _config_do_tenant,
     _data_da_emissao,
     _decidir_procuracao,
-    _montar_entrada,
     _notificar_autorizacao,
     _persistir_autorizacao,
     _registrar_evento,
@@ -89,6 +87,9 @@ from app.nfse.servico import (
     _reservar_numero_dps_no_banco,
     _tentar_recuperar,
     como_ambiguo,
+    entrada_da_dps,
+    regime_na_competencia,
+    rota_da_configuracao,
     sem_veredito_da_sefin,
 )
 from app.nfse.signer import ErroAssinatura, assinar_dps
@@ -200,6 +201,12 @@ def _documento(valor: str | None) -> str:
     return normalizar_cnpj(valor or "")
 
 
+def tomador_da_dps(entrada: DpsInput) -> str | None:
+    """Como a DPS identifica o tomador (CNPJ, CPF ou NIF), que é o que E0060, E0061 e E0063 comparam."""
+    tomador = entrada.tomador
+    return None if tomador is None else (tomador.documento or tomador.nif)
+
+
 def conferir_campos_fixos(
     original: NotaOriginal,
     *,
@@ -208,7 +215,7 @@ def conferir_campos_fixos(
     valor: Decimal,
     c_trib_nac: str,
     c_trib_mun: str | None,
-    c_loc_prestacao: str,
+    c_loc_prestacao: str | None,
 ) -> None:
     """Regras E0059 a E0064: o que não pode mudar depende do regime da nota antiga e do da substituta.
 
@@ -417,19 +424,19 @@ async def substituir(
     chave_original = documento.chave
     validar_motivo(dados)
     nota = ler_original(documento)
+    # Prazo, versão e estrutura pelo instante real; o `dhEmi` do pedido v2 só vai no campo.
     agora = _agora()
+    conteudo = dados.dps if isinstance(dados, pedido_v2.SubstituicaoDoPedidoIn) else None
     await _conferir_estado(sessao, tenant, original, agora, nota, dados.codigo_cancelamento)
     competencia = _competencia(nota, dados)
 
     config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
-    decisao = decidir_rota(
-        aderente_emissor_nacional=config.aderente_emissor_nacional,
-        aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=config.simples_nacional,
-        optante_mei=config.optante_mei,
-        competencia=competencia,
-        ambiente=str(config.ambiente),
+    regime = (
+        pedido_v2.regime(conteudo)
+        if conteudo is not None
+        else regime_na_competencia(config, nota.d_compet, agora.date())
     )
+    decisao = rota_da_configuracao(config, competencia, regime)
     if decisao.rota != "nacional" or not decisao.permitido:
         raise RotaNaoPermitida(
             f"a substituição nacional exige a rota nacional para o município {config.municipio_ibge}: "
@@ -445,10 +452,10 @@ async def substituir(
             f"a NFS-e substituída tem chave do leiaute 1.02 e a DPS sairia no {versao.value}, cujo chSubstda não a "
             "aceita (TSChaveNFSe)"
         )
-    _conferir_regras_da_competencia(config, nota.d_compet, agora.date())
-    _conferir_indicador_operacao(config, nota.d_compet)
-    # `p_tot_trib_sn` da ME/EPP conferido antes do certificado, como na emissão.
-    _conferir_tot_trib(config)
+    if conteudo is None:
+        _conferir_configuracao(config, regime, nota.d_compet, agora.date())
+    else:
+        _conferir_indicador_operacao(pedido_v2.c_ind_op(conteudo), nota.d_compet)
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -466,6 +473,7 @@ async def substituir(
         tipo_documento=TipoDocumento.NFSE,
         ambiente=documento.ambiente,
         valor_servico=dados.valor,
+        valor_desconto=dados.desconto(),
         descricao_servico=dados.descricao,
         competencia=competencia,
         tomador_documento=dados.tomador_documento,
@@ -494,15 +502,16 @@ async def substituir(
     await auditoria_service.registrar(sessao, tenant_id=tenant.id, laudo=laudo, invoice_id=nova.id)
 
     numero = await _reservar_numero_dps_no_banco(sessao, config)
-    entrada = _montar_entrada(
-        invoice=nova,
-        config=config,
+    entrada = entrada_da_dps(
+        nova,
+        config,
         numero_dps=numero,
-        certificado_cnpj=prestador,
+        prestador_cnpj=prestador,
         settings=settings,
         agora=agora,
         versao_leiaute=versao,
         d_compet=nota.d_compet,
+        regime=regime,
     )
     entrada.substituicao = Substituicao(
         chave=chave_original, c_motivo=dados.codigo_cancelamento, x_motivo=dados.motivo
@@ -510,11 +519,11 @@ async def substituir(
     conferir_campos_fixos(
         nota,
         op_simp_nac=entrada.prestador.op_simp_nac,
-        tomador=nova.tomador_documento,
+        tomador=tomador_da_dps(entrada),
         valor=Decimal(nova.valor_servico),
         c_trib_nac=entrada.c_trib_nac,
         c_trib_mun=entrada.c_trib_mun,
-        c_loc_prestacao=entrada.c_loc_prestacao or config.municipio_ibge,
+        c_loc_prestacao=entrada.c_loc_prestacao,
     )
     try:
         dps_assinada = assinar_dps(dps_para_bytes(entrada), certificado)

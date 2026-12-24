@@ -202,6 +202,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoMDFe)
 - `GET /v2/mdfe/nao-encerrados`: MDF-e não encerrados do emitente, perguntados ao autorizador (só leitura)
 - `POST /v2/nfse-nacional/documentos`: Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN
+- `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`: Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)
 - `GET /v2/nfse-nacional/documentos/{referencia}`: Estado da NFS-e com prova, sem ir à autoridade
 - `POST /v2/nfse-nacional/documentos/{referencia}/reconsultar`: Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)
 - `GET /v2/nfse-nacional/documentos/{referencia}/xml`: XML da NFS-e autorizada

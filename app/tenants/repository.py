@@ -93,7 +93,11 @@ async def listar_configs(
 async def upsert_config(
     sessao: AsyncSession, tenant_id: uuid.UUID, dados: dict[str, object]
 ) -> TenantFiscalConfig:
-    """Cria ou atualiza a configuração de um município/ambiente."""
+    """Cria ou atualiza a configuração de um município/ambiente.
+
+    Na atualização, campo ausente de `dados` fica como está. `regime_inicio` é do regime gravado: se o regime muda e a
+    data dele não veio, ela é apagada, para o regime novo não valer no passado do antigo.
+    """
     existente = await config_do_municipio(
         sessao,
         tenant_id,
@@ -106,6 +110,9 @@ async def upsert_config(
         await sessao.flush()
         return config
 
+    regime = ("simples_nacional", "optante_mei")
+    if any(getattr(existente, campo) != dados.get(campo) for campo in regime):
+        existente.regime_inicio = None
     for campo, valor in dados.items():
         setattr(existente, campo, valor)
     await sessao.flush()

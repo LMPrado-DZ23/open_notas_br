@@ -39,6 +39,7 @@ async def _tenant_com_certificado(cliente, slug: str, ibge: str, uf: str) -> dic
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": ibge,
+            "regime_inicio": "2020-01-01",
             "uf": uf,
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
@@ -234,6 +235,7 @@ class TestSobrescrita:
             "/v1/me/config-fiscal",
             json={
                 "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
                 "uf": "SP",
                 "ambiente": "homologacao",
                 "codigo_tributacao_nacional": "010701",

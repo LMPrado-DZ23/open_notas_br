@@ -40,6 +40,7 @@ ABERTOS = {
     "app.contrato_v2.grupos.IbsCbsIn.gIBSCBSMono": _LEIAUTE,
     "app.contrato_v2.grupos.IbsCbsIn.gCredPresIBSZFM": _LEIAUTE,
     "app.contrato_v2.pedido.TotalV2In.IBSCBSTot": _LEIAUTE,
+    "app.contrato_v2.nfse.ServIn.obra": _NAO_MONTADO,
     "app.contrato_v2.vendas.VendaIn.mercadoria": "validado como PedidoV2NumeradoIn (fechado) antes de gravar",
     "app.contrato_v2.vendas.VendaIn.servico": "validado como EmissaoIn (fechado) antes de gravar",
     **{

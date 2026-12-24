@@ -11,26 +11,34 @@ A emissão é a de `POST /v1/emissoes` (`emitir_nfse`), a consulta é a da recon
   número da NFS-e, `dhProc` e `tpAmb`; a reconsulta pergunta pela DPS e nunca reenvia. Rejeição da SEFIN é estado do
   documento, com o código e o texto literais (ONB-033);
 - **xml / pdf** — ONB-050/051: a NFS-e autorizada com `ETag` e `X-Sha256`; DANFSe;
+- **substituição** — ONB-122: a nota nova, com referência própria, no lugar de uma autorizada, pelo serviço de `POST
+  /v1/emissoes/{id}/substituicao` (`app.nfse.substituicao`); o vínculo aparece nas duas pontas;
 - **eventos** — ONB-040/041/052/122: cancelamento (101101) e confirmação/rejeição do prestador (202201/202205),
   idempotentes por `idempotencia`, com o XML do evento por rota; o incerto é reconsultado pelo evento na SEFIN;
 - **avisos** — ONB-060.
 
-Limites declarados: código do serviço e tributos vêm da configuração fiscal do tenant, não do pedido (a ONB-120 pede no
-pedido); a substituição da NFS-e (105102) e a rota municipal ABRASF seguem só na v1.
+**Dois corpos, sem mistura** (ONB-010 e ONB-120). O do contrato (`PedidoNfseV2In`) traz o conteúdo fiscal da DPS, e nada
+dele é completado pela configuração do tenant. O anterior (`NfseNacionalV2In`), com os campos de `POST /v1/emissoes` e os
+tributos da configuração, continua aceito e está obsoleto. Quem tem `emitente` ou `documento` é o primeiro, e campo do
+outro formato nele é recusado.
+
+`apurado_pela_autoridade` (ONB-014 e ONB-123) é o que a SEFIN calculou, lido da NFS-e autorizada: não muda o estado.
+
+Limite declarado: a rota municipal ABRASF segue só na v1.
 """
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Awaitable, Collection
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1 import emissoes, nfe_emissao
+from app.api.v1 import emissoes, emissoes_substituicao, nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
@@ -61,6 +69,7 @@ from app.api.v2.transportes import (
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, ModeloV2
+from app.contrato_v2.nfse import ConteudoNfseV2In, PedidoNfseV2In
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
@@ -75,19 +84,28 @@ from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
-from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
+from app.nfse import (
+    cancelamento,
+    cancelamento_em_voo,
+    evento_em_voo,
+    pedido_v2,
+    substituicao,
+    tentativa,
+)
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
-from app.nfse.competencia import mes_pedido
+from app.nfse.competencia import mes, mes_pedido
+from app.nfse.constants import FUSO_BR
 from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
-from app.nfse.leiaute import versao_do_xml
+from app.nfse.leiaute import versao_do_xml, versao_para_emissao
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
+BASE = "/v2/nfse-nacional/documentos"
 
 MODELO = ModeloV2.NFSE_NACIONAL
 CONFIG = MODELOS[MODELO]
@@ -98,6 +116,10 @@ HTTP_502 = 502
 
 
 class NfseNacionalV2In(EmissaoIn):
+    """Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use o corpo com `emitente` e `documento`."""
+
+    model_config = ConfigDict(json_schema_extra={"deprecated": True})
+
     referencia: str = Field(pattern=REFERENCIA)
     ambiente: Literal["simulacao", "homologacao", "producao"]  # type: ignore[assignment]
     calculo: CalculoIn
@@ -105,6 +127,44 @@ class NfseNacionalV2In(EmissaoIn):
     idempotency_key: None = Field(
         default=None, description="a chave é a `referencia`, no cabeçalho `Idempotency-Key`"
     )
+
+
+def _formato(corpo: Any) -> str:
+    """`dps` para o corpo do contrato, `obsoleto` para o anterior."""
+    do_contrato = isinstance(corpo, dict) and {"emitente", "documento"} & corpo.keys()
+    return "dps" if do_contrato else "obsoleto"
+
+
+CorpoDaEmissao = Annotated[
+    Annotated[PedidoNfseV2In, Tag("dps")] | Annotated[NfseNacionalV2In, Tag("obsoleto")],
+    Discriminator(_formato),
+]
+
+
+class SubstituicaoNfseV2In(ConteudoNfseV2In):
+    """A nota que entra no lugar de uma NFS-e autorizada. `documento.dCompet` é a data de competência da substituída."""
+
+    referencia: str = Field(pattern=REFERENCIA, description="a da nota nova")
+    cMotivo: str = Field(
+        pattern=r"^(0[1-5]|99)$",
+        description=(
+            "01 desenquadramento e 02 enquadramento no Simples Nacional, 03 inclusão e 04 exclusão retroativa de "
+            "imunidade ou isenção, 05 rejeição pelo tomador ou intermediário, 99 outros"
+        ),
+    )
+    xMotivo: str | None = Field(
+        default=None, min_length=15, max_length=255, description="obrigatório com cMotivo 99"
+    )
+
+
+class VinculoNfseV2Out(BaseModel):
+    """As duas pontas de uma substituição, vistas de qualquer uma delas."""
+
+    substitui_referencia: str | None = None
+    substitui_chave: str | None = None
+    substituida_por_referencia: str | None = None
+    substituida_por_chave: str | None = None
+    situacao: Literal["substituida", "a_confirmar", "aguardando_autorizador", "nao_substituida"]
 
 
 class ProvaNfseOut(ProvaOut):
@@ -120,6 +180,15 @@ class DocumentoNfseV2Out(DocumentoV2Out):
     leiaute: dict[str, str] | None = Field(  # type: ignore[assignment]
         description="lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
     )
+    apurado_pela_autoridade: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e "
+            "`_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o "
+            "emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+        ),
+    )
+    substituicao: VinculoNfseV2Out | None = None
 
 
 # ---------------------------------------------------------------------------- estado e saída
@@ -257,12 +326,39 @@ async def _leiaute_usado(
         return None
 
 
+async def _vinculo(db: AsyncSession, fatura: Invoice | None) -> VinculoNfseV2Out | None:
+    """As pontas da substituição pelas referências do v2 (a ponta criada pela v1 só tem a chave)."""
+    achado = None if fatura is None else await substituicao.vinculo(db, fatura)
+    if achado is None:
+        return None
+    ids = {achado["substitui_invoice_id"], achado["substituida_por_invoice_id"]} - {None}
+    chaves = dict(
+        (
+            await db.execute(select(Invoice.id, Invoice.idempotency_key).where(Invoice.id.in_(ids)))
+        ).all()
+    )
+    prefixo = _chave_da_fatura("")
+
+    def referencia(ponta: str) -> str | None:
+        chave = chaves.get(achado[ponta]) or ""
+        return chave.removeprefix(prefixo) if chave.startswith(prefixo) else None
+
+    return VinculoNfseV2Out(
+        substitui_referencia=referencia("substitui_invoice_id"),
+        substitui_chave=achado["substitui_chave"],
+        substituida_por_referencia=referencia("substituida_por_invoice_id"),
+        substituida_por_chave=achado["substituida_por_chave"],
+        situacao=achado["situacao"],
+    )
+
+
 async def _saida(
     db: AsyncSession, registro: DocumentoV2, *, ja_existia: bool = False
 ) -> DocumentoNfseV2Out:
     fatura, documento = await _fatura(db, registro)
     estado = await _estado(db, registro, fatura, documento)
-    prova = provas.extrair_prova_nfse(documento.xml_autorizado if documento else None)
+    xml = documento.xml_autorizado if documento else None
+    prova = provas.extrair_prova_nfse(xml)
     return DocumentoNfseV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
@@ -276,6 +372,8 @@ async def _saida(
         prova=ProvaNfseOut(**prova),
         rejeicao=registro.rejeicao if estado in ("rejeitado", "erro_envio") else None,
         leiaute=await _leiaute_usado(db, fatura, documento),
+        apurado_pela_autoridade=provas.apurado_pela_autoridade_nfse(xml),
+        substituicao=await _vinculo(db, fatura),
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
@@ -296,6 +394,23 @@ async def _gravar_estado(
         registro.rejeicao = rejeicao
         await avisar(db, tenant, registro)
     return fatura, documento
+
+
+async def _acompanhar_substituida(db: AsyncSession, tenant: Tenant, fatura: Invoice | None) -> None:
+    """A nota que esta substituta cancelou muda de estado, com aviso."""
+    original_id = (fatura.payload or {}).get("substitui_invoice_id") if fatura else None
+    if original_id is None:
+        return
+    chave = await db.scalar(
+        select(Invoice.idempotency_key).where(
+            Invoice.tenant_id == tenant.id, Invoice.id == uuid.UUID(str(original_id))
+        )
+    )
+    registro = await buscar_registro(
+        db, tenant, MODELO, str(chave).removeprefix(_chave_da_fatura(""))
+    )
+    assert registro is not None  # a substituição pelo v2 parte da referência da substituída
+    await _gravar_estado(db, tenant, registro)
 
 
 def _recusa(detalhe: Any) -> dict[str, Any] | None:
@@ -342,17 +457,27 @@ def _adaptador(settings: Settings, fatura: Invoice) -> SefinAdapter | None:
 # ---------------------------------------------------------------------------- emissão
 
 
-async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV2In) -> None:
-    """O município do tenant tem de ser do padrão nacional: aqui nunca sai RPS municipal."""
-    try:
-        config = await nfse._config_do_tenant(
-            db, tenant.id, ambiente_do_contrato_v2(pedido.ambiente), pedido.municipio_ibge
-        )
-    except nfse.ErroDeEmissao as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    decisao = nfse.rota_da_configuracao(
-        config, mes_pedido(pedido.competencia, pedido.data_competencia, hoje_em_brasilia())
-    )
+async def _conferir_rota(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfseV2In | NfseNacionalV2In, settings: Settings
+) -> None:
+    """O município do tenant tem de ser do padrão nacional: aqui nunca sai RPS municipal.
+
+    Com o conteúdo no pedido, ele também é conferido inteiro aqui, antes de gravar, abrir o certificado e numerar.
+    """
+    ambiente = ambiente_do_contrato_v2(pedido.ambiente)
+    if isinstance(pedido, PedidoNfseV2In):
+        config = await _conferir_conteudo(db, tenant, pedido, pedido.ambiente, settings)
+        competencia = mes(pedido.documento.dCompet)
+        regime = pedido_v2.regime(pedido)
+    else:
+        hoje = hoje_em_brasilia()
+        competencia = mes_pedido(pedido.competencia, pedido.data_competencia, hoje)
+        try:
+            config = await nfse._config_do_tenant(db, tenant.id, ambiente, pedido.municipio_ibge)
+            regime = nfse.regime_na_competencia(config, pedido.data_competencia or hoje, hoje)
+        except nfse.ErroDeEmissao as exc:
+            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    decisao = nfse.rota_da_configuracao(config, competencia, regime)
     if decisao.rota == "municipal":
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -363,6 +488,28 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
         )
 
 
+async def _conferir_conteudo(
+    db: AsyncSession,
+    tenant: Tenant,
+    conteudo: ConteudoNfseV2In,
+    ambiente: str,
+    settings: Settings,
+) -> TenantFiscalConfig:
+    """A configuração do município emissor e o conteúdo do pedido, sem nada gravado nem reservado."""
+    try:
+        config = await nfse._config_do_tenant(
+            db, tenant.id, ambiente_do_contrato_v2(ambiente), conteudo.documento.cLocEmi
+        )
+    except nfse.ErroDeEmissao as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    agora = datetime.now(FUSO_BR)
+    versao = versao_para_emissao(
+        config.ambiente, agora, preferencia_producao=settings.nfse_versao_leiaute_producao
+    )
+    pedido_v2.conferir(conteudo, config, agora=agora, versao=versao)
+    return config
+
+
 async def _conferir_anterior(db: AsyncSession, tenant: Tenant, substitui: str) -> None:
     """ONB-021/121: só tentativa terminada sem nota e ainda não substituída."""
     await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
@@ -371,7 +518,17 @@ async def _conferir_anterior(db: AsyncSession, tenant: Tenant, substitui: str) -
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
         )
-    estado = await _estado(db, anterior, *await _fatura(db, anterior))
+    fatura, documento = await _fatura(db, anterior)
+    if fatura is not None and (fatura.payload or {}).get("substitui_invoice_id") is not None:
+        # A nota comum emitida no lugar de uma substituição deixaria a original autorizada: duas notas do mesmo serviço.
+        raise ErroDeCliente(
+            CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+            detalhe=(
+                f"a referência {substitui} era uma substituição: repita POST {BASE}/{{original}}/substituicao com "
+                "nova referência"
+            ),
+        )
+    estado = await _estado(db, anterior, fatura, documento)
     ja_substituida = await db.scalar(
         select(DocumentoV2.referencia).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -403,7 +560,7 @@ async def _conferir_anterior(db: AsyncSession, tenant: Tenant, substitui: str) -
     },
 )
 async def emitir_nfse_v2(
-    pedido: NfseNacionalV2In,
+    pedido: CorpoDaEmissao,
     response: Response,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
     tenant: Tenant = Depends(tenant_atual),
@@ -425,7 +582,7 @@ async def emitir_nfse_v2(
     if pedido.substitui_referencia is not None:
         await _conferir_anterior(db, tenant, pedido.substitui_referencia)
     await verificar_cota(cota, tenant)
-    await _conferir_rota(db, tenant, pedido)
+    await _conferir_rota(db, tenant, pedido, settings)
     # Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e da DPS assinada.
     db.add(
         DocumentoV2(
@@ -441,27 +598,66 @@ async def emitir_nfse_v2(
         )
     )
     await db.flush()
-    dados = EmissaoIn.model_validate(
-        {
-            **pedido.model_dump(
-                exclude={"referencia", "calculo", "substitui_referencia", "idempotency_key"},
-                exclude_unset=True,
-            ),
-            "ambiente": ambiente_do_contrato_v2(pedido.ambiente),
-        }
-    )
-    falha: Exception | None = None
-    recusa: dict[str, Any] | None = None
-    try:
-        await emissoes.emitir_nfse(
-            dados,
+    return await _enviar(
+        db,
+        tenant,
+        pedido.referencia,
+        "emitir",
+        emissoes.emitir_nfse(
+            _dados_da_emissao(pedido),
             _chave_da_fatura(pedido.referencia),
             tenant=tenant,
             db=db,
             settings=_settings(settings, pedido.ambiente),
             transporte_municipal=emissoes.obter_transporte_municipal(tenant, db),
             confirmar_falha_local=False,
+        ),
+    )
+
+
+def _dados_da_emissao(pedido: PedidoNfseV2In | NfseNacionalV2In) -> EmissaoIn:
+    """O pedido na forma que o serviço da v1 recebe; com o conteúdo fiscal, a DPS sai dele (`Invoice.payload`)."""
+    ambiente = ambiente_do_contrato_v2(pedido.ambiente)
+    if isinstance(pedido, PedidoNfseV2In):
+        return pedido_v2.EmissaoDoPedidoIn(
+            ambiente=ambiente,
+            municipio_ibge=pedido.documento.cLocEmi,
+            **pedido_v2.campos_da_fatura(_conteudo(pedido)),
         )
+    return EmissaoIn.model_validate(
+        {
+            **pedido.model_dump(
+                exclude={"referencia", "calculo", "substitui_referencia", "idempotency_key"},
+                exclude_unset=True,
+            ),
+            "ambiente": ambiente,
+        }
+    )
+
+
+def _conteudo(pedido: ConteudoNfseV2In) -> ConteudoNfseV2In:
+    """Só os campos do conteúdo: é o que a fatura guarda."""
+    return ConteudoNfseV2In.model_construct(
+        **{campo: getattr(pedido, campo) for campo in ConteudoNfseV2In.model_fields}
+    )
+
+
+async def _enviar(
+    db: AsyncSession,
+    tenant: Tenant,
+    referencia: str,
+    acao: str,
+    envio: Awaitable[object],
+    repetir: str = "emita com nova referência e `substitui_referencia`",
+) -> DocumentoNfseV2Out:
+    """Espera o envio pelo serviço da v1 e responde pelo que ficou gravado do `DocumentoV2` desta referência.
+
+    `repetir` é o que o cliente faz quando a SEFIN não recebeu a DPS.
+    """
+    falha: Exception | None = None
+    recusa: dict[str, Any] | None = None
+    try:
+        await envio
     except HTTPException as exc:
         falha, recusa = exc, _recusa(exc.detail)
     except ErroDeCliente as exc:
@@ -471,27 +667,32 @@ async def emitir_nfse_v2(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para a SEFIN; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
-            referencia=pedido.referencia,
+            referencia=referencia,
         )
     if falha is not None:
         # Recusa local volta inteira (número e registro); o que foi confirmado antes da rede continua gravado.
         await db.rollback()
         await db.refresh(tenant)
-    registro = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    registro = await buscar_registro(db, tenant, MODELO, referencia)
     if registro is None:
         assert falha is not None
+        if isinstance(falha.__cause__, substituicao.SubstituicaoInvalida):
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO, detalhe=str(falha.__cause__)
+            ) from falha
         if isinstance(falha, HTTPException) and falha.status_code == HTTP_422:
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(falha.detail)) from falha
         raise falha
-    _, documento = await _gravar_estado(db, tenant, registro, recusa)
+    fatura, documento = await _gravar_estado(db, tenant, registro, recusa)
+    await _acompanhar_substituida(db, tenant, fatura)
     await _auditar(
         db,
         tenant,
-        acao="emitir",
+        acao=acao,
         recurso_tipo="documento_v2",
         chave=documento.chave if documento else None,
         resultado=registro.estado,
-        idempotencia=pedido.referencia,
+        idempotencia=referencia,
     )
     await db.commit()
     if falha is not None and registro.estado in ("situacao_incerta", "processando"):
@@ -499,16 +700,105 @@ async def emitir_nfse_v2(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe="a SEFIN não confirmou o desfecho; reconsulte antes de qualquer reenvio",
             pode_ter_sido_processada=True,
-            referencia=pedido.referencia,
+            referencia=referencia,
         ) from falha
     if falha is not None and registro.estado == "erro_envio":
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="a SEFIN não recebeu a DPS; emita com nova referência e `substitui_referencia`",
+            detalhe=f"a SEFIN não recebeu a DPS; {repetir}",
             pode_ter_sido_processada=False,
-            referencia=pedido.referencia,
+            referencia=referencia,
         ) from falha
     return await _saida(db, registro)
+
+
+@router.post(
+    "/documentos/{referencia}/substituicao",
+    response_model=DocumentoNfseV2Out,
+    status_code=HTTP_201,
+    summary="Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`)",
+    responses={
+        200: {
+            "description": "Mesma referência nova e mesmo corpo: a mesma substituta, sem reenviar"
+        },
+        409: {
+            "description": "Referência com outro corpo, ou nota que não pode ser substituída no estado em que está"
+        },
+        422: {
+            "description": "Conteúdo inválido, ou campo que a substituição não deixa mudar (E0059 a E0064)"
+        },
+        504: {"description": "SEFIN sem resposta: reconsulte a referência nova antes de repetir"},
+    },
+)
+async def substituir_nfse_v2(
+    referencia: str,
+    pedido: SubstituicaoNfseV2In,
+    response: Response,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    cota: EmissaoCota = Depends(nfe_emissao.obter_cota),
+) -> DocumentoNfseV2Out:
+    """ONB-122. A antiga só fica `cancelado` quando a SEFIN confirma a troca na nota nova; o evento 105102 é dela, e o
+    XML dele, quando ela o devolve, sai em `/eventos/cancelamento_substituicao/1/xml` da antiga."""
+    if idempotency_key != pedido.referencia:
+        raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
+    exigir_escopo_de_transmissao(tenant)
+    original = await registro_obrigatorio(db, tenant, MODELO, referencia)
+    ambiente = original.ambiente
+    exigir_ambiente(ambiente, settings, tenant, MODELO)
+    hash_pedido = hash_canonico(
+        {"substitui": referencia, **pedido.model_dump(mode="json", exclude_none=True)}
+    )
+    await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
+    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
+    if existente is not None:
+        conferir_hash(existente.hash_pedido, hash_pedido)
+        response.status_code = HTTP_200
+        return await _saida(db, existente, ja_existia=True)
+    await verificar_cota(cota, tenant)
+    fatura, documento = await _fatura(db, original)
+    estado = await _estado(db, original, fatura, documento)
+    if estado != "autorizado" or fatura is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"a substituição pede uma NFS-e autorizada; estado atual: {estado}",
+        )
+    await _conferir_conteudo(db, tenant, pedido, ambiente, settings)
+    db.add(
+        DocumentoV2(
+            tenant_id=tenant.id,
+            modelo=str(MODELO),
+            referencia=pedido.referencia,
+            hash_pedido=hash_pedido,
+            ambiente=ambiente,
+            estado="processando",
+            calculo=pedido.calculo.model_dump(mode="json"),
+            sequencia_aviso=0,
+        )
+    )
+    await db.flush()
+    return await _enviar(
+        db,
+        tenant,
+        pedido.referencia,
+        "substituir",
+        emissoes_substituicao.substituir_nfse(
+            fatura.id,
+            pedido_v2.SubstituicaoDoPedidoIn(
+                codigo_cancelamento=pedido.cMotivo,
+                motivo=pedido.xMotivo,
+                **pedido_v2.campos_da_fatura(_conteudo(pedido)),
+            ),
+            idempotency_key=_chave_da_fatura(pedido.referencia),
+            tenant=tenant,
+            db=db,
+            settings=_settings(settings, ambiente),
+            transporte_municipal=emissoes.obter_transporte_municipal(tenant, db),
+        ),
+        repetir=f"repita POST {BASE}/{referencia}/substituicao com nova referência",
+    )
 
 
 # ---------------------------------------------------------------------------- consulta
@@ -541,10 +831,9 @@ async def reconsultar_nfse_v2(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, documento = await _gravar_estado(db, tenant, registro)
-    if (
-        registro.estado not in A_RECONSULTAR
-        or fatura is None
-        or fatura.status is not StatusFatura.PROCESSANDO
+    if fatura is None or not (
+        (registro.estado in A_RECONSULTAR and fatura.status is StatusFatura.PROCESSANDO)
+        or await _troca_a_confirmar(db, fatura)
     ):
         await db.commit()
         return await _saida(db, registro)
@@ -579,7 +868,8 @@ async def reconsultar_nfse_v2(
             fatura.status = StatusFatura.ERRO
             fatura.erro = rejeicao["xMotivo"]
             await db.flush()
-    _, documento = await _gravar_estado(db, tenant, registro, rejeicao)
+    fatura, documento = await _gravar_estado(db, tenant, registro, rejeicao)
+    await _acompanhar_substituida(db, tenant, fatura)
     await _auditar(
         db,
         tenant,
@@ -591,6 +881,16 @@ async def reconsultar_nfse_v2(
     )
     await db.commit()
     return await _saida(db, registro)
+
+
+async def _troca_a_confirmar(db: AsyncSession, fatura: Invoice) -> bool:
+    """A substituta foi autorizada sem a prova de que a antiga foi cancelada: a reconsulta pergunta pela troca."""
+    achado = await substituicao.vinculo(db, fatura)
+    return (
+        achado is not None
+        and achado["substitui_invoice_id"] is not None
+        and achado["situacao"] == "a_confirmar"
+    )
 
 
 async def _autorizado(
@@ -881,6 +1181,9 @@ async def pedir_evento_nfse_v2(
 def _passos(codigo: str) -> evento_em_voo.Passos:
     if codigo == cancelamento.TIPO_CANCELAMENTO:
         return cancelamento_em_voo.PASSOS
+    if codigo == substituicao.EVENTO_CANCELAMENTO_POR_SUBSTITUICAO:
+        # Quem registra é a SEFIN, e a trilha o guarda com o nome da troca.
+        return evento_em_voo.Passos("", "", "substituicao", "o cancelamento por substituição")
     return evento_em_voo.do_evento(codigo)
 
 
