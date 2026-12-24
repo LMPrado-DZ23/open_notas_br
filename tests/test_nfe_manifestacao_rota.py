@@ -393,4 +393,5 @@ class TestServico:
                 ambiente="2",
                 certificado=None,
                 transporte=None,  # type: ignore[arg-type]
+                ator="teste",
             )

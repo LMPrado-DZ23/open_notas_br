@@ -136,6 +136,15 @@ class EventoDoRecebidoOut(BaseModel):
     tipo_evento: str = Field(description="`tpEvento` do leiaute")
     sequencia: int
     estado: Literal["registrado", "rejeitado", "situacao_incerta", "nao_registrado"]
+    cstat: str | None = Field(
+        description=(
+            "último `cStat` do evento; nulo é tentativa sem resposta. 573 (NF-e) e 631 (CT-e) dizem que o evento está "
+            "no autorizador, sem a prova"
+        )
+    )
+    nova_sequencia_declarada: bool = Field(
+        default=False, description="manifestação pedida com `registrar_nova_sequencia`"
+    )
     prova_evento: ProvaEventoRecebidoOut
 
 
@@ -467,7 +476,7 @@ async def _registros(
                     NfeManifestacao.chave == linha.chave,
                     NfeManifestacao.ambiente == linha.ambiente,
                 )
-                .order_by(NfeManifestacao.created_at, NfeManifestacao.id)
+                .order_by(NfeManifestacao.enviado_em, NfeManifestacao.id)
             )
         )
     return list(
@@ -522,6 +531,9 @@ def _item(
         tipo_evento=registro.tipo_evento,
         sequencia=registro.sequencia,
         estado=estado,
+        cstat=registro.cstat,
+        nova_sequencia_declarada=isinstance(registro, NfeManifestacao)
+        and registro.sequencia_declarada,
         prova_evento=prova,
     )
 

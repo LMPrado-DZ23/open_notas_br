@@ -112,6 +112,16 @@ def test_migrations_0081_e_0082_preservam_o_dado_e_recusam_apagar_prova() -> Non
         assert _alembic("upgrade", "head").returncode == 0
         assert _tem_coluna() and _tem_tabela()
         assert _manifestacao() == antes
+        # A ordem do que já existia é a da gravação, e a mesma sequência cabe em cada ambiente.
+        assert _rodar(_valor("select bool_and(enviado_em = created_at) from nfe_manifestacoes"))
+        outra = (
+            "insert into nfe_manifestacoes (id, tenant_id, chave, tipo_evento, sequencia, ambiente, cstat, xml_evento) "
+            "values ($1, $2, $3, '210200', 1, '1', '135', '<x/>')"
+        )
+        _rodar(_executar((outra, (EVENTO, TENANT, CHAVE))))
+        assert _alembic("downgrade", ANTERIOR).returncode != 0
+        _rodar(_executar(("delete from nfe_manifestacoes where ambiente = '1'", ())))
+        assert _alembic("upgrade", "head").returncode == 0
         conferencia = _alembic("check")
         assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
 

@@ -191,7 +191,9 @@ async def transmitir[R: _Resultado](
         retomar_trava,
         prova=bool(resultado.registrado and proc is not None),
     )
-    linha.reservado_ate = None
+    if linha.reservado_ate == dono:
+        # Vencida e já de outra tentativa, a reserva continua dela: a linha ainda está em uso na rede.
+        linha.reservado_ate = None
     return resultado, proc
 
 

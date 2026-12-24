@@ -63,7 +63,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import exigir_cpf_cadastrado, mascarar
 from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
-from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, ManifestacaoRecusada
+from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, ManifestacaoRecusada, proxima_acao
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.recebidos import (
@@ -297,6 +297,16 @@ class ManifestacaoRecebidoIn(BaseModel):
         max_length=255,
         description="15 a 255: obrigatória em nao_realizada, opcional em desconhecimento e proibida nas outras",
     )
+    registrar_nova_sequencia: bool = Field(
+        default=False,
+        description=(
+            "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na "
+            "sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. "
+            "Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de "
+            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), "
+            "retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)"
+        ),
+    )
 
 
 class ProvaEventoRecebidoOut(ProvaEventoOut):
@@ -320,8 +330,15 @@ class ManifestacaoRecebidoOut(BaseModel):
     estado: Literal["registrado", "situacao_incerta"] = Field(
         description=(
             "situacao_incerta: o autorizador respondeu 573, ou seja, já há evento deste tipo nesta sequência, e "
-            "não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes"
+            "não devolve o protocolo dele. Repetir o pedido não envia nada: seria o mesmo evento duas vezes. A saída "
+            "está em `proxima_acao`"
         )
+    )
+    proxima_acao: str | None = Field(
+        description="com 573, como registrar outra sequência por decisão declarada (`registrar_nova_sequencia`)"
+    )
+    nova_sequencia_declarada: bool = Field(
+        description="esta sequência saiu com `registrar_nova_sequencia`, com a anterior em 573"
     )
     prova_evento: ProvaEventoRecebidoOut
     documento: RecebidoOut
@@ -975,6 +992,11 @@ async def pdf_recebido(
     response_model=ManifestacaoRecebidoOut,
     summary="Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, "
     "não realizada)",
+    description=(
+        "Até 2 eventos de cada tipo por NF-e, e vale a última conclusiva. Repetir a que vale não envia nada. Repetir uma "
+        "que tem outra depois dela envia de novo e gasta a segunda sequência do tipo, mesmo que a outra esteja sem "
+        "resposta e nunca tenha chegado: só assim a pedida volta a ser a mais recente."
+    ),
 )
 async def manifestar(
     chave: ChaveRecebida,
@@ -1032,6 +1054,8 @@ async def manifestar(
             certificado=certificado,
             transporte=transporte,
             quando=relogio,
+            ator=tenant.api_key_prefix,
+            nova_sequencia=pedido.registrar_nova_sequencia,
         )
     except ErroManifestacaoCnpjAlfa as exc:
         raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
@@ -1050,7 +1074,7 @@ async def manifestar(
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"manifestação: {exc}; repita o mesmo pedido, que nada é registrado em dobro",
+            detalhe=f"manifestação: {exc}; repita o mesmo pedido, que sai na mesma sequência",
             pode_ter_sido_processada=True,
         ) from exc
     return ManifestacaoRecebidoOut(
@@ -1065,6 +1089,8 @@ async def manifestar(
         registrada_em=registrada_em(manifestada),
         ja_estava_registrada=ja_estava,
         estado="registrado" if manifestada.cstat in CSTAT_REGISTRADO else "situacao_incerta",
+        proxima_acao=proxima_acao(manifestada),
+        nova_sequencia_declarada=manifestada.sequencia_declarada,
         prova_evento=prova_do_evento(manifestada.proc_evento, manifestacao=manifestada),
         documento=_saida(linha, incerta=bool(await incertas(sessao, [linha]))),
     )

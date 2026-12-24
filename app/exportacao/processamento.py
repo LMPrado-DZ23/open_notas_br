@@ -585,7 +585,7 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
                     NfeManifestacao.ambiente == recebido.ambiente,
                     NfeManifestacao.chave == recebido.chave,
                 )
-                .order_by(NfeManifestacao.created_at, NfeManifestacao.id)
+                .order_by(NfeManifestacao.enviado_em, NfeManifestacao.id)
             )
         ).scalars():
             situacao = _situacao_evento(manifestacao.cstat in CSTAT_EVENTO_REGISTRADO)

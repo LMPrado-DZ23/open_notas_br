@@ -68,6 +68,7 @@ async def _manifestar(sessao, tenant: Tenant, tipo: str, autorizador):
         ambiente="2",
         certificado=_certificado(),
         transporte=autorizador,
+        ator="teste",
     )
 
 
@@ -162,5 +163,7 @@ async def test_intencao_retomada_por_outra_requisicao_nao_e_apagada(
     for reservado, resta in ((agora(), 1), (None, 0)):
         linha.reservado_ate = reservado
         await sessao_db.commit()
-        await manifestacao_servico._desistir(sessao_db, tenant_manifesto.id, CHAVE, linha.id)
+        await manifestacao_servico._desistir(
+            sessao_db, tenant_manifesto.id, CHAVE, linha.id, anterior=None
+        )
         assert len((await sessao_db.scalars(select(NfeManifestacao.id))).all()) == resta

@@ -267,6 +267,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoManifestacao:
                 "tipo_evento": texto(inf, "./nfe:tpEvento"),
                 "sequencia": texto(inf, "./nfe:nSeqEvento"),
                 "protocolo": texto(inf, "./nfe:nProt"),
+                "ambiente": texto(inf, "./nfe:tpAmb"),
             }
         )
 
