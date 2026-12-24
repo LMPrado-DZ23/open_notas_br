@@ -15711,6 +15711,45 @@
           }
         },
         {
+          "name": "Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tributario/simples/apuracao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tributario",
+                "simples",
+                "apuracao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"competencia\": \"\",\n  \"inicio_atividade\": \"\",\n  \"receita_interna\": 0,\n  \"receita_externa\": 0,\n  \"estabelecimentos\": [\n    {}\n  ],\n  \"historico\": [\n    {}\n  ],\n  \"folha_do_mes\": {},\n  \"regime\": \"competencia\",\n  \"recebida_interna\": 0,\n  \"recebida_externa\": 0,\n  \"a_receber_integrado\": false,\n  \"valor_fixo_icms\": 0,\n  \"valor_fixo_iss\": 0,\n  \"ibs_cbs_regime_regular\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
           "request": {
             "method": "POST",
@@ -15740,7 +15779,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"sublimite_excedido\": false,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
+              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"receita_acumulada_ano\": 0,\n  \"sublimite_excedido\": false,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

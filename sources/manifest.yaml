@@ -4100,6 +4100,334 @@ fontes:
       base x (1 + MVA) x aliquota interna - deducao pela aliquota interna ou interestadual), DIFAL do optante na
       aquisicao de outra UF (art. 5º, XII, h), MEI sem atribuicao de substituto (art. 103, V) e MEI sujeito ao
       art. 5º (art. 103, §2º). Usado por app/tributario/regimes.py.
+  - id: F-SN-RES-CGSN-196-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, de 16/11/2026 (DOU 24/11/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json
+    bytes: 156234
+    sha256: b6e06ae2661e0e61004021c25c3aa4c76c7afd9d7df5c7e1f4141b3ae2c098f0
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera as Resolucoes CGSN 140/2018 e 190/2026 para a reforma: Anexos I a V e regras de 2027 em diante.
+    limitacao: >
+      O texto consolidado, com a data de inicio de cada alteracao (190, 191, 195 e 196), e a F-MT2-RES-CGSN-140-2018, conferida de novo em 2026-12-17: mesmos bytes.
+  - id: F-SN-RES-CGSN-190-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, de 4/8/2026 (DOU 10/8/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json
+    bytes: 350138
+    sha256: edef1d8b544426c98d8f7859e5fde66fa6cc746dbc6373e002bb026a3977aeee
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Adapta a Resolucao CGSN 140 a reforma: texto das regras de 2027 (receita bruta, limites, sublimite com IBS, segregacao, aliquotas e IBS/CBS).
+  - id: F-SN-RES-CGSN-191-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 191/2026, de 4/8/2026 (DOU 10/8/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152781"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152781/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-191-2026-vigente.json
+    bytes: 22016
+    sha256: e901ba6d5639f9e919cb140f2d96f3f1782143e6f1ba528dd5c59c63beae8ca7
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera a Resolucao CGSN 140/2018.
+  - id: F-SN-RES-CGSN-195-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 195/2026, de 21/10/2026 (DOU 22/10/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154194"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154194/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-195-2026-vigente.json
+    bytes: 12003
+    sha256: f6bcf64a183ff64e5101db57d9d22e944cd9574e9fcc437884b246286b947a8e
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera a Resolucao CGSN 140/2018.
+  - id: F-SN-RES-CGSN-198-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 198/2026, de 16/11/2026 (DOU 25/11/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154765"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154765/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-198-2026-vigente.json
+    bytes: 35075
+    sha256: 5b002b81a90eba7d3c00dc4daee01ea5a83678501e304c292c80384874566cb3
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera a Resolucao CGSN 140/2018: limites do MEI e da dispensa do empresario individual.
+  - id: F-SN-SUBLIMITE-2025
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Noticia Sublimite para 2025 (Portaria CGSN 49, de 25/11/2024, DOU 27/11/2024)"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=24d7bd11-494d-4ed4-8e28-bb59a8d480e7"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=24d7bd11-494d-4ed4-8e28-bb59a8d480e7"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2025.html
+    bytes: 28423
+    sha256: 5e9a7aab46e7a702f86f7a0c8fefef755720c62edcd0fc597b33e065560a636a
+    data_acesso: "2026-12-17"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Sublimite de 2025 para ICMS e ISS: R$ 3.600.000,00 em todos os Estados e no Distrito Federal.
+  - id: F-LC-227-2026
+    requisito: [EM03-A0]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Lei Complementar 227, de 13/1/2026"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/leis/lcp/Lcp227.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/leis/lcp/Lcp227.htm"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/lcp227-2026.htm
+    bytes: 1332530
+    sha256: 25cb77d5ef243b67c25c9e54d57791b9295ddf75c16877c46f06aa39d4937c77
+    data_acesso: "2026-12-17"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Alteracoes na LC 123/2006 e na LC 214/2025 sobre o Simples Nacional a partir de 2027.
+  - id: F-SN-RES-CGSN-196-ANEXO-I
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, Anexo I"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/anexo/87477"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-I.pdf
+    bytes: 179552
+    sha256: 1d5a2e01b55d1572b603db227d875cec7afd78e93bb28ccda49d8bd8114d8da3
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-RES-CGSN-196-ANEXO-II
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, Anexo II"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/anexo/87478"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-II.pdf
+    bytes: 193084
+    sha256: bbc0358064d0ab67109e77d49900dd64481885c525fa50687ba8bf6380dd0f99
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-RES-CGSN-196-ANEXO-III
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, Anexo III"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/anexo/87479"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-III.pdf
+    bytes: 218684
+    sha256: 6f69ff8f9ad48b1c06aead505e0333e11859a1ca98c9bffe5e7deb19739af53a
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-RES-CGSN-196-ANEXO-IV
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, Anexo IV"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/anexo/87480"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-IV.pdf
+    bytes: 193568
+    sha256: f43abf935606d16a3728d91eb967e8a8266c916aa8d60baba52431d01707b84e
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-RES-CGSN-196-ANEXO-V
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, Anexo V"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/anexo/87481"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-196-V.pdf
+    bytes: 179706
+    sha256: c5bad9145121eed320d1077eed135ae43cf47e5cbad46af6db83ccaf4b671538
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-ANEXOS-CGSN-196-JSON
+    requisito: [EM03-A0]
+    orgao: "Derivado dos PDF dos Anexos I a V da Resolucao CGSN 196/2026"
+    titulo: "Aliquotas, valor a deduzir, partilha, redistribuicao do ISS e formulas da 6a faixa do Simples de 2027 em diante"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/simples-anexos-cgsn-196.json
+    bytes: 102390
+    sha256: b488e28c08bddbae2568980e1ba7d3f0c1f983f2f5e8633e11056311b1163076
+    data_acesso: "2026-12-17"
+    tipo: "JSON gerado por scripts/extrair_simples_cgsn196.py (--check confere com os PDF)"
+    status_coleta: coletado
+    uso: >
+      Calculo do DAS de 2027 em diante (previa e apuracao do Simples). tests/test_simples_cgsn196.py compara com a LC 214, celula a celula.
+  - id: F-SN-RES-CGSN-190-ANEXO-I
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo I"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85769"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-I.pdf
+    bytes: 182819
+    sha256: ebaafdc46750043969d998b259d33101a2d0e7f7494cb2e554fb0424a7069c12
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante. Redacao de agosto de 2026, depois alterada pela Resolucao 196/2026.
+  - id: F-SN-RES-CGSN-190-ANEXO-II
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo II"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85770"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-II.pdf
+    bytes: 197438
+    sha256: 397d24f5d285cbe60c16e70afd688e37e1e31f8c5c805a07c6d8588ebbef16ab
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante. Redacao de agosto de 2026, depois alterada pela Resolucao 196/2026.
+  - id: F-SN-RES-CGSN-190-ANEXO-III
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo III"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85771"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-III.pdf
+    bytes: 221743
+    sha256: 0e6535b469f737eceea4b4ba812a45dc0ca63463632aa12b1678a3d50a92a4f6
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante. Redacao de agosto de 2026, depois alterada pela Resolucao 196/2026.
+  - id: F-SN-RES-CGSN-190-ANEXO-IV
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo IV"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85775"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-IV.pdf
+    bytes: 195278
+    sha256: 11aad0a339cf319abce522a4badfb3c5d1f803b7ad17b31fe1b1d67110f67a8b
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante. Redacao de agosto de 2026, depois alterada pela Resolucao 196/2026.
+  - id: F-SN-RES-CGSN-190-ANEXO-V
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo V"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85773"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-V.pdf
+    bytes: 182731
+    sha256: 9e2e6bbc1b67cdbf624132ebeaa9eec475e5512f66ce603435dd1568a5b9b38e
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante. Redacao de agosto de 2026, depois alterada pela Resolucao 196/2026.
+  - id: F-SN-RES-CGSN-190-ANEXO-UNICO
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 190/2026, Anexo Unico"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/152832"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/152832/anexo/85784"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-190-unico.pdf
+    bytes: 61418
+    sha256: 6a7e99859482d0b2d202dfb68f89aea2dd72ced2a01c4be95bdf8c086c50c1c5
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Anexo Unico da Resolucao 190/2026.
+  - id: F-SN-RES-CGSN-140-ANEXO-XII
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 140/2018, Anexo XII"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/92278"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/92278/anexo/58339"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-140-XII.pdf
+    bytes: 33322
+    sha256: 6c612853ebb78bc26e3001781b8c3b296ab17ff4e089777ed3f4605702424d4a
+    data_acesso: "2026-12-17"
+    tipo: "PDF (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Sublimites por UF de 2007 a 2020.
+  - id: F-SN-MANUAL-PGDASD-20261113
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Manual do PGDAS-D e DEFIS, versao de 13/11/2026 (periodos de apuracao de 2018 a 2026)"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/Documentos/Pagina.aspx?id=3"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/manual_pgdas-d_2018_v4.pdf"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf
+    bytes: 6853300
+    sha256: 1786a9badcd6676567b8a2ce27c6f11466b3abaf1ea1330a27eef31ec013119f
+    data_acesso: "2026-12-17"
+    tipo: "PDF, 138 paginas"
+    status_coleta: coletado
+    uso: >
+      Segregacao de receitas, Fator R, inicio de atividade, sublimites, excesso e exemplos de calculo.
+    limitacao: >
+      Vale ate o PA 12/2026. O proprio manual avisa que o de 2027 ainda sera publicado.
+  - id: F-SN-PERGUNTAS
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Perguntas e Respostas do Simples Nacional"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/perguntaosn.pdf"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf
+    bytes: 1759275
+    sha256: 08667b6c34527f12bce5db5391b377e3ed84f8dff6ba37b142427bb05a50d73f
+    data_acesso: "2026-12-17"
+    tipo: "PDF, 106 paginas"
+    status_coleta: coletado
+    uso: >
+      Calculo da aliquota efetiva, receita acumulada, sublimites (capitulo 4) e segregacao.
+    limitacao: >
+      O documento avisa que esta em atualizacao por causa da reforma: em divergencia, vale a resolucao.
+  - id: F-SN-SUBLIMITE-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Noticia Sublimite para 2026 (Portaria CGSN 54, de 17/11/2025, DOU 19/11/2025)"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=94c10cc2-7eb5-4ef0-bfb2-5479e72caff8"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=94c10cc2-7eb5-4ef0-bfb2-5479e72caff8"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html
+    bytes: 28756
+    sha256: 57f5d04490b934017f0191a6ccea0001b7dc0dc49fa11984dd4fddb58e5c8444
+    data_acesso: "2026-12-17"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Sublimite de 2026 para ICMS e ISS: R$ 3.600.000,00 em todos os Estados e no Distrito Federal.
+    limitacao: >
+      Noticia oficial que resume a portaria; o texto da portaria no DOU nao foi baixado. Sublimites de 2021 a 2024 nao estao no repositorio.
   - id: F-MT2-EC31-2000
     requisito: [REQ-2]
     orgao: "Presidencia da Republica - Planalto"
@@ -4994,7 +5322,7 @@ fontes:
     data_acesso: "2026-12-14"
     tipo: "JSON gerado por scripts/extrair_simples_lc214.py (--check confere com o HTML)"
     status_coleta: coletado
-    uso: "Previa do DAS de 2027 em diante, com CBS e IBS na partilha (POST /v1/tributario/simples/previa)."
+    uso: "Comparacao com os Anexos I a V da Resolucao CGSN 196/2026, que o calculo usa (tests/test_simples_cgsn196.py)."
   # --- Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e NT 008 v1.03 do DANFSe --------------------
   # Coletados pelo dono em 14/12/2026 (commit 24bc62c) nas páginas "Documentação Atual" e "RTC" do portal. O commit
   # registra que os arquivos homônimos da seção de produção restrita (08/12 e 10/12) têm o mesmo sha256. O link

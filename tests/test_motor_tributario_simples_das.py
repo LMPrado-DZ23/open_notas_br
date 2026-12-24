@@ -67,13 +67,14 @@ async def test_anexo_iii_iss_no_das(cliente, tenant_pronto) -> None:
 
 
 @pytest.mark.parametrize(
-    ("mudanca", "motivo"),
+    ("mudanca", "fora", "devido"),
     [
-        ({"substituicao_tributaria": True}, "SIMPLES_ST_NAO_SUPORTADA"),
-        ({"monofasico": True}, "SIMPLES_MONOFASICO_NAO_SUPORTADO"),
+        # 20.000 x 4,5% = 900,00; sem ICMS (32%) sobram 68% = 612,00; sem PIS e Cofins (14%), 86% = 774,00.
+        ({"substituicao_tributaria": True}, {"ICMS"}, "612.00"),
+        ({"monofasico": True}, {"PIS/Pasep", "Cofins"}, "774.00"),
     ],
 )
-async def test_fora_do_das_e_recusa_estavel(cliente, tenant_pronto, mudanca, motivo) -> None:
+async def test_st_e_monofasica_saem_do_das(cliente, tenant_pronto, mudanca, fora, devido) -> None:
     resposta = await cliente.post(
         ROTA,
         json={
@@ -85,10 +86,12 @@ async def test_fora_do_das_e_recusa_estavel(cliente, tenant_pronto, mudanca, mot
         },
         headers=tenant_pronto["cabecalho"],
     )
-    assert resposta.status_code == 422
-    assert resposta.json()["codigo"] == "SIMPLES_NAO_SUPORTADO"
-    assert resposta.json()["motivo"] == motivo
-    assert resposta.json()["fonte_faltante"]
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert corpo["valor_devido"] == devido
+    nomes = {parte["tributo"] for parte in corpo["partilha"]}
+    assert nomes == {"IRPJ", "CSLL", "Cofins", "PIS/Pasep", "CPP", "IPI", "ICMS"} - fora
+    assert any("art. 18, §4º-A, I" in passo for passo in corpo["passos"])
 
 
 async def test_receita_ausente_e_422_sem_valor(cliente, tenant_pronto) -> None:

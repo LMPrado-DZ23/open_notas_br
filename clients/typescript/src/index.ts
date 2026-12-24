@@ -179,6 +179,24 @@ export interface DocumentoRecebido {
 }
 
 /** Resultado da simulação: valores por item, totais e o critério de arredondamento. */
+/** Resposta de `POST /v1/tributario/simples/apuracao`: o essencial; o OpenAPI traz todos os campos. */
+export interface ApuracaoSimples {
+  competencia: string;
+  /** `calculada` ou `pendente` (totais nulos). */
+  situacao: string;
+  valor_devido: string | null;
+  valor_suspenso: string | null;
+  total_por_tributo: { tributo: string; devido: string; suspenso: string }[];
+  pendencias: {
+    codigo: string;
+    motivo: string;
+    estabelecimento: string;
+  }[];
+  avisos: string[];
+  versao_regra: string;
+  [campo: string]: unknown;
+}
+
 /** Resposta de `POST /v1/tributario/simples/previa`: valores em texto decimal, nunca number. */
 export interface PreviaSimples {
   anexo: string;
@@ -193,8 +211,13 @@ export interface PreviaSimples {
     valor_a_deduzir: string;
     texto_original: string[];
   };
+  /** Alíquota efetiva da faixa (LC 123/2006, art. 18, §1º-A); pode diferir da aplicada. */
   aliquota_efetiva: string;
   aliquota_efetiva_exata: string;
+  /** Soma dos percentuais efetivos dos tributos no DAS: a que multiplica a receita. */
+  aliquota_aplicada: string;
+  /** 28 algarismos, para conferência; o valor que vale é `valor_devido`, calculado com a fração exata. */
+  aliquota_aplicada_exata: string;
   valor_devido: string;
   partilha: Array<{
     tributo: string;
@@ -203,6 +226,8 @@ export interface PreviaSimples {
     valor: string;
     ajuste_residuo: string;
   }>;
+  /** Leitura da norma sem confirmação em fonte oficial que entrou no valor; vazio quando não há. */
+  avisos: string[];
   passos: string[];
   formula: string;
   fonte_formula: string;
@@ -402,6 +427,7 @@ export type CodigoErro =
   | "PEDIDO_INVALIDO"
   | "REGRA_LEIAUTE"
   | "REPRESENTACAO_BLOQUEADA"
+  | "SIMPLES_DIVERGENCIA_DE_FONTES"
   | "SIMPLES_NAO_SUPORTADO"
   | "SIMPLES_SEM_TABELA_VIGENTE"
   | "SIMULACAO_FISCAL_DESABILITADA"
@@ -3226,6 +3252,20 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/tributario/simples/apuracao` — o mês do Simples com a receita segregada por estabelecimento,
+   * atividade e qualificação de cada tributo.
+   *
+   * Valores em texto decimal. Sem a folha que o Fator R pede, `situacao` é `pendente` e os totais são `null`.
+   */
+  apurarSimples(pedido: Record<string, unknown>): Promise<ApuracaoSimples> {
+    return this.pedir<ApuracaoSimples>("/v1/tributario/simples/apuracao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
    *
    * Valores e alíquotas em texto decimal (alíquota em percentual: `"18"` = 18%). Cada tributo volta
@@ -3852,7 +3892,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 449 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 450 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5352,6 +5392,11 @@ export class Rotas {
   /** `POST /v1/tributario/regime/calcular` — Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes */
   postV1TributarioRegimeCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/tributario/regime/calcular`, opcoes);
+  }
+
+  /** `POST /v1/tributario/simples/apuracao` — Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo */
+  postV1TributarioSimplesApuracao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/simples/apuracao`, opcoes);
   }
 
   /** `POST /v1/tributario/simples/previa` — Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes */

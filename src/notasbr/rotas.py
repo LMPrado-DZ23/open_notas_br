@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """449 rotas públicas do contrato, uma por método."""
+    """450 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -4180,6 +4180,20 @@ class Rotas:
         return self._chamar(
             "POST",
             "/v1/tributario/regime/calcular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_simples_apuracao(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/simples/apuracao` — Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/simples/apuracao",
             corpo=corpo,
             cabecalhos=cabecalhos,
         )
