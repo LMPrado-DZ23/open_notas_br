@@ -298,9 +298,10 @@ async def linha_da_anterior(
 
 def numero_volta(documento: FiscalDocument, *, tp_emis: str) -> bool:
     """O número da tentativa anterior pode ir na nova? Sim no mesmo `tpEmis`, no que não chegou a ser transmitido e na
-    emissão normal que refaz a nota sem autorização prévia; não no transmitido em outro `tpEmis`."""
+    emissão normal que refaz a nota sem autorização prévia; não no transmitido em outro `tpEmis`. O documento que já
+    cedeu o número fica sem chave: quem responde por ele é `numeracao.numero_reaproveitavel`."""
     anterior = (documento.chave or "")[34:35]
-    if anterior == tp_emis or documento.codigo_status is None:
+    if not anterior or anterior == tp_emis or documento.codigo_status is None:
         return True
     modelo = (documento.chave or "")[20:22]
     regra = regras.MODALIDADES.get((modelo, anterior))
