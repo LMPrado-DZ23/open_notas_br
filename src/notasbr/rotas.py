@@ -3716,7 +3716,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO"""
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado"""
         return self._chamar(
             "POST",
             f"/v1/transportes/cte-os/{_p(chave)}/gtv",

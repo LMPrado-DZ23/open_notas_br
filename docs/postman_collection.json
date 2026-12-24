@@ -14311,7 +14311,7 @@
           }
         },
         {
-          "name": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
+          "name": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado",
           "request": {
             "method": "POST",
             "header": [

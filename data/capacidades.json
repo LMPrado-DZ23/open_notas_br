@@ -975,7 +975,19 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
           "fonte": "NT CT-e 2023.001 v1.03 §5 (p. 7): revoga o evento 110170 nas versões 3.00 e 4.00 e exige infGTVe (H045a, 927); produção em 26/06/2023 (p. 4)",
-          "nota": "a v1 e o /v2 respondem EVENTO_REVOGADO; o que foi registrado antes continua legível"
+          "nota": "a v1 e o /v2 respondem EVENTO_REVOGADO; a repetição do que foi registrado antes devolve o gravado"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "rejeição 909 no complementar"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_onb_150_cteos_grupos.py",
+          "fonte": "",
+          "nota": "interpretação, conferir em homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa também no 67 o complementar do Simples com chaves de meses diferentes"
         },
         {
           "capacidade": "transmissão",
@@ -1224,6 +1236,18 @@
     "58": {
       "nome": "MDF-e (58)",
       "operacoes": [
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "rejeição 668 com CT-e Simplificado em dois municípios"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_onb_transportes_conteudo.py",
+          "fonte": "",
+          "nota": "conferir em homologação: a F28 (MOC MDF-e 3.00b, Anexo I, p. 8) veda o mesmo CT-e duas vezes no MDF-e interestadual, e a NT MDF-e 2024.002 v1.01 não abre exceção para o CT-e Simplificado entregue em dois municípios"
+        },
         {
           "capacidade": "transmissão",
           "escopo": {

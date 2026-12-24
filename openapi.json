@@ -17095,7 +17095,7 @@
         "tags": [
           "transporte"
         ],
-        "summary": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
+        "summary": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado",
         "operationId": "gtv_cteos_v1_transportes_cte_os__chave__gtv_post",
         "deprecated": true,
         "parameters": [
@@ -61063,7 +61063,7 @@
           "guias"
         ],
         "title": "GTVIn",
-        "description": "Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado no `/v2`."
+        "description": "Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado."
       },
       "GTVeIn": {
         "properties": {
@@ -88779,7 +88779,15 @@
             },
             "type": "array",
             "title": "Variantes",
-            "description": "outras mensagens que o Anexo dá ao mesmo código"
+            "description": "outras mensagens que a fonte dá ao mesmo código"
+          },
+          "notas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notas",
+            "description": "notas técnicas do CT-e e do MDF-e que trazem o código, com a página"
           },
           "acao": {
             "type": "string",
@@ -88809,6 +88817,7 @@
           "regra",
           "regras",
           "variantes",
+          "notas",
           "acao",
           "retentavel",
           "classe",

@@ -1737,10 +1737,32 @@ _CELULAS_EVENTOS_CTE = (
         "transmissão",
         Implementacao.NOT_APPLICABLE,
         evidencia="tests/test_cte_eventos_prestacao_rotas.py",
-        nota="a v1 e o /v2 respondem EVENTO_REVOGADO; o que foi registrado antes continua legível",
+        nota="a v1 e o /v2 respondem EVENTO_REVOGADO; a repetição do que foi registrado antes devolve o gravado",
         fonte="NT CT-e 2023.001 v1.03 §5 (p. 7): revoga o evento 110170 nas versões 3.00 e 4.00 e exige infGTVe (H045a, 927); "
         "produção em 26/06/2023 (p. 4)",
         escopo=Escopo(operacao="evento 110170 (informações da GTV)"),
+    ),
+    _c(
+        "CT-e OS (67)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_150_cteos_grupos.py",
+        nota="interpretação, conferir em homologação: a NT CT-e 2026.005 v1.01 §10 (p. 12) diz CTe, sem o modelo; o motor recusa "
+        "também no 67 o complementar do Simples com chaves de meses diferentes",
+        escopo=Escopo(operacao="rejeição 909 no complementar"),
+    ),
+    _c(
+        "MDF-e (58)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_transportes_conteudo.py",
+        nota="conferir em homologação: a F28 (MOC MDF-e 3.00b, Anexo I, p. 8) veda o mesmo CT-e duas vezes no MDF-e interestadual, e a "
+        "NT MDF-e 2024.002 v1.01 não abre exceção para o CT-e Simplificado entregue em dois municípios",
+        escopo=Escopo(operacao="rejeição 668 com CT-e Simplificado em dois municípios"),
     ),
     *tuple(
         _c(
@@ -4629,7 +4651,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_rejeicoes.py",
             "GET /v1/rejeicoes e GET /v1/rejeicoes/{modelo}/{codigo}: código, mensagem literal, causa (condição "
             "da regra no Anexo I), ação e se repetir adianta, extraídos dos Anexos I oficiais de NF-e e NFC-e, "
-            "CT-e e CT-e OS, MDF-e e NFS-e nacional (data/rejeicoes.json, SHA-256 de cada fonte conferido "
+            "CT-e e CT-e OS, MDF-e e NFS-e nacional, e das notas técnicas de CT-e e MDF-e (data/rejeicoes.json, SHA-256 de cada fonte conferido "
             "contra o manifesto; extrair_rejeicoes --check no gate). A orientação vai nas recusas do /v2 "
             "(documento, evento, inutilização) e na manifestação do destinatário. Fora, por falta de fonte "
             "oficial versionada: resultados cStat de CT-e e MDF-e (só rejeições), NFS-e municipal por padrão "

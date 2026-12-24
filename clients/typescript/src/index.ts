@@ -5240,7 +5240,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar`, opcoes);
   }
 
-  /** `POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO */
+  /** `POST /v1/transportes/cte-os/{chave}/gtv` — Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do que já foi registrado devolve o gravado */
   postV1TransportesCteOsPorChaveGtv(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv`, opcoes);
   }

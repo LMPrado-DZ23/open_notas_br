@@ -123,7 +123,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     **{f"{n}": (FALTA, "") for n in range(130, 134)},
     "140": (
         ATENDIDO,
-        "corpo em tags com as unidades; `tpCTe` 2 (anulação) não existe no XSD 4.00",
+        "corpo em tags com as unidades; idade das chaves (930 a 933) e 909; `tpCTe` 2 (anulação) não existe no XSD 4.00",
     ),
     "141": (ATENDIDO, "CT-e, CT-e OS e CT-e Simplificado"),
     "142": (
@@ -134,7 +134,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "144": (FALTA, ""),
     "150": (
         PARCIAL,
-        "falta o `pgtoVinc` (ONB-144)",
+        "falta o `pgtoVinc` (ONB-144); a 909 no modelo 67 é interpretação, a conferir em homologação",
     ),
     "151": (
         PARCIAL,
