@@ -20,6 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
@@ -364,11 +365,21 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
             "aderente_confirmado_em = now()"
         )
     )
+    sessao_db.add(
+        MunicipioNFSe(
+            codigo_ibge=await sessao_db.scalar(select(TenantFiscalConfig.municipio_ibge)),
+            nome="Municipio de Teste",
+            uf="GO",
+            provedor="abrasf_2_04",
+            url_homologacao="https://prefeitura.example/ws",
+            fonte_url="https://prefeitura.example/manual",
+        )
+    )
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
     assert resposta.status_code == 422, resposta.text
-    assert resposta.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
-    assert await contar(Invoice) == 0
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+    assert "/v1/emissoes" in resposta.json()["detail"] and await contar(Invoice) == 0
 
 
 async def test_cota_depois_da_repeticao(cliente, pronto, sefin, app_teste) -> None:

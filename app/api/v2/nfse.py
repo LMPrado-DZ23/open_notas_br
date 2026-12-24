@@ -79,10 +79,15 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
+from app.nfse import cancelamento, cancelamento_em_voo, emissao_municipal, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
-from app.nfse.abrasf204.roteamento import PROVEDOR_ABRASF_204
+from app.nfse.abrasf204.roteamento import (
+    PROVEDOR_ABRASF_204,
+    ErroRotaMunicipal,
+    conferir_mecanismo_de_credencial,
+    configuracao_do_registro,
+)
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.competencia import mes_pedido
 from app.nfse.errors import ErroSefin
@@ -341,11 +346,21 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
             CodigoErro.MUNICIPIO_SEM_DRIVER,
             detalhe=f"o município {config.municipio_ibge} não tem driver municipal ({decisao.motivo})",
         )
+    # Só manda ao `/v1` o município que o registro deixa emitir lá: a mesma conferência do roteamento.
+    try:
+        configuracao_do_registro(registro, ambiente=config.ambiente.value)
+        conferir_mecanismo_de_credencial(
+            registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+        )
+    except ErroRotaMunicipal as exc:
+        saida = f"o /v1 também não o atende ainda: {exc.pendencia}"
+    else:
+        saida = "use POST /v1/emissoes"
     raise ErroDeCliente(
         CodigoErro.MUNICIPIO_NAO_ADERENTE,
         detalhe=(
-            f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem: "
-            f"use POST /v1/emissoes ({decisao.motivo})"
+            f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem; "
+            f"{saida} ({decisao.motivo})"
         ),
     )
 
