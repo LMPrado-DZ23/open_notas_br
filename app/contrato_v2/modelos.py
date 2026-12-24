@@ -100,17 +100,20 @@ _EVENTOS_CTE = (
     EventoModelo("epec", "110113", False),
 )
 LEIAUTE_CTE = {"versao": "4.00", "pacote": "PL_CTe_400 NT 2026.005 RTC SN 1.01"}
+#: ONB-011/012. O corpo anterior (campos da v1 em texto decimal) continua aceito, como obsoleto.
+VALORES_DO_CONTRATO = "centavos (_cents), partes por milhão (_ppm) e texto decimal (_dec)"
+CAMPOS_DO_CONTRATO = "dhEmi, emitente e documento, com as tags do leiaute"
 CONTEUDO_CTE = ConteudoFiscal(
     tributos="pedido",
-    valores="texto decimal, como na v1",
-    campos="os da rota v1 do documento",
+    valores=VALORES_DO_CONTRATO,
+    campos=CAMPOS_DO_CONTRATO,
     contingencia=("offline", "svc_rs", "svc_sp"),
 )
 LEIAUTE_MDFE = {"versao": "3.00", "pacote": "MDF-e 3.00b"}
 CONTEUDO_MDFE = ConteudoFiscal(
     tributos="pedido",
-    valores="texto decimal, como na v1",
-    campos="os da rota v1 do documento",
+    valores=VALORES_DO_CONTRATO,
+    campos=CAMPOS_DO_CONTRATO,
     contingencia=("offline",),
 )
 LEIAUTE_NFSE = {

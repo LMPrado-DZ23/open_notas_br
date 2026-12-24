@@ -303,6 +303,8 @@ class DadosCTe:
     justificativa: str | None = None
     #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
     responsavel_tecnico: ResponsavelTecnico | None = None
+    #: `verProc`: sem valor, a deste serviço.
+    versao_processo: str | None = None
 
     @property
     def todos_documentos_nfe(self) -> tuple[DocumentoNFe, ...]:
@@ -735,7 +737,7 @@ def _ide(inf: etree._Element, dados: DadosCTe, chave: ChaveAcesso) -> None:
     sub(ide, "tpAmb", dados.ambiente)
     sub(ide, "tpCTe", dados.tipo_cte)
     sub(ide, "procEmi", "0")
-    sub(ide, "verProc", "open-notas-br")
+    sub(ide, "verProc", dados.versao_processo or "open-notas-br")
     # Município de envio = o do emitente (de onde o documento é transmitido), como no CT-e OS.
     sub(ide, "cMunEnv", dados.emitente.endereco.municipio_ibge)
     sub(ide, "xMunEnv", dados.emitente.endereco.municipio)

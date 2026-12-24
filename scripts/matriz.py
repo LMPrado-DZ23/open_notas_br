@@ -5755,7 +5755,10 @@ _NOTA_V2_TRANSPORTE = (
     "reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, "
     "reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes "
     "da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. "
-    "Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+    "Corpo com as tags do leiaute e _cents/_ppm/_dec (ONB-011/012), lido de volta do XML campo a campo em "
+    "tests/test_contrato_v2_tags.py e pela rota em tests/test_contrato_v2_tags_rotas.py; o anterior, com os campos da v1 em "
+    "texto decimal, segue aceito como obsoleto. Pendente: pgtoVinc (409), RNTRC e TAF do cofre (ONB-073) e os grupos que "
+    "respondem CAPACIDADE_INDISPONIVEL"
 )
 _CELULAS_CONTRATO_V2 = (
     *(

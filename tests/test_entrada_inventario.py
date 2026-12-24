@@ -14,13 +14,17 @@ from typing import Any
 import pytest
 from app.api.v2.dce import _justificativa as justificativa_dce
 from app.api.v2.documentos import _texto_do_evento
+from app.api.v2.transportes import DOCUMENTOS
 from app.bpe import ErroBPe, evento
+from app.contrato_v2.tags_base import Indisponivel, destinos
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.rtc.grupos import TribCompraGovIn
 from fastapi.datastructures import UploadFile
 from fastapi.routing import iter_route_contexts
 from pydantic import BaseModel
 
 from tests import cte_comum, cteos_comum
+from tests.contrato_v2_tags_comum import classes
 
 _NAO_MONTADO = "grupo que o motor não monta: informado, é 409 CAPACIDADE_INDISPONIVEL"
 _LEIAUTE = "árvore com as tags do leiaute: a conferência do leiaute recusa a tag que sobra"
@@ -49,6 +53,14 @@ ABERTOS = {
         for campo in (
             "comb", "veicProd", "med", "arma", "rastro", "detExport", "gCred", "DFeReferenciado", "vProdLiq_cents",
         )
+    },
+    # Transportes em tags: o motivo é o da marca `Indisponivel`, e test_contrato_v2_tags.py prova a recusa de cada uma.
+    **{
+        f"{classe.__module__}.{classe.__qualname__}.{campo}": marca.motivo
+        for documento in DOCUMENTOS
+        for classe in classes(documento.em_tags)
+        for campo, marca in destinos(classe).items()
+        if isinstance(marca, Indisponivel) and classe.model_fields[campo].annotation != TribCompraGovIn | None
     },
     "/v1/integracoes/dz23/vendas": "payload do parceiro, guardado inteiro em `origem_payload`",
     "/v1/integracoes/brizu/atendimentos": "payload do parceiro, guardado inteiro em `origem_payload`",
