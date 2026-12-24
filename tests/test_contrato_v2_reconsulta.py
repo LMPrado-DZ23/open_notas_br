@@ -449,6 +449,20 @@ async def test_reconsulta_completa_a_prova_incompleta(
     assert xml.status_code == 200 and b"152260000000003" in xml.content
 
 
+async def test_envio_com_prova_incompleta_avisa_uma_vez(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """O retorno do envio traz protocolo com prova incompleta: a gravação da prova já leva o registro a `situacao_incerta`
+    com aviso, e o fim da emissão não avisa de novo."""
+    from tests.contingencia_v2_comum import avisos, com_webhook
+
+    await com_webhook(cliente, tenant_pronto)
+    corpo, _doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    assert await avisos(sessao_db, corpo["referencia"]) == [
+        ("documento.estado_alterado", "situacao_incerta")
+    ]
+
+
 @pytest.mark.parametrize("estado", ["situacao_incerta", "erro_envio"])
 async def test_prova_completada_avisa_uma_vez(
     estado, cliente, tenant_pronto, transporte_falso, sessao_db

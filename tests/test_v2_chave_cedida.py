@@ -1026,25 +1026,39 @@ async def test_rejeitada_sem_chave_herdada_nao_pergunta(cliente, tenant_pronto, 
 # ---------------------------------------------------------------- def6 ALTO-1: a prova que chega durante a substituição
 
 
-@pytest.mark.parametrize("onde", ["certificado", "status_da_svc"])
+#: Cada caminho que grava a substituta na NF-e e na NFC-e do `/v2`: envio normal, SVC (prova no certificado e no status
+#: da SVC), EPEC, FS-DA e NFC-e off-line. A simulação usa o caminho do envio normal com o autorizador simulado.
+CAMINHOS_DA_SUBSTITUTA = [
+    ("nfe", "1", "certificado"),
+    ("nfce", "1", "certificado"),
+    ("nfe", "7", "certificado"),
+    ("nfe", "7", "status_da_svc"),
+    ("nfe", "4", "certificado"),
+    ("nfe", "5", "certificado"),
+    ("nfce", "9", "certificado"),
+]
+
+
+@pytest.mark.parametrize(("modelo", "tp_emis", "onde"), CAMINHOS_DA_SUBSTITUTA)
 async def test_prova_gravada_depois_da_checagem_barra_a_substituta_antes_do_envio(
-    onde, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, monkeypatch
+    modelo, tp_emis, onde, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, monkeypatch
 ):
     """B já passou pela checagem da venda e espera a rede (certificado; status da SVC) quando a v1 grava a prova de A.
-    A cadeia é conferida de novo, com os documentos travados, na transação que grava B: B não sai, 409, e o número
-    reservado volta."""
-    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    A cadeia é conferida de novo, com os documentos travados, na transação que grava B, em todo caminho (o envio e a
+    contingência que grava antes de transmitir): B não sai, 409, nenhum evento EPEC, e o número reservado volta."""
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz, modelo)
     sefaz.recebidas.update(atrasado)
     sefaz.envio = Autoridade().envio
 
     async def prova_de_a() -> None:
         v1 = await cliente.post(
-            f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+            f"/v1/{modelo}/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
         )
         assert v1.json()["autorizada"] is True, v1.text
 
+    vez: list[int] = []
     if onde == "certificado":
-        tp_emis, certificado, vez = "1", documentos._certificado_ativo, []
+        certificado = documentos._certificado_ativo
 
         async def com_a_prova(db, tenant):
             if not vez:
@@ -1054,7 +1068,6 @@ async def test_prova_gravada_depois_da_checagem_barra_a_substituta_antes_do_envi
 
         monkeypatch.setattr(documentos, "_certificado_ativo", com_a_prova)
     else:
-        tp_emis, vez = "7", []
 
         async def impl(*, url, corpo, timeout_s):
             if b"<consStatServ" in corpo and not vez:
@@ -1063,18 +1076,22 @@ async def test_prova_gravada_depois_da_checagem_barra_a_substituta_antes_do_envi
             return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
 
         transporte_falso["impl"] = impl
-    envios = sefaz.quantas("envio")
-    b = _corpo_cedente("nfe", tp_emis, substitui_referencia=corpo["referencia"], natOp="B")
-    barrada = await emitir(cliente, tenant_pronto, "nfe", b)
+    envios, eventos = sefaz.quantas("envio"), sefaz.quantas("evento")
+    b = _corpo_cedente(modelo, tp_emis, substitui_referencia=corpo["referencia"], natOp="B")
+    barrada = await emitir(cliente, tenant_pronto, modelo, b)
+    assert vez == [1]
     assert barrada.status_code == 409, barrada.text
     assert barrada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
     assert corpo["referencia"] in barrada.json()["detail"]
-    assert sefaz.quantas("envio") == envios
+    assert (sefaz.quantas("envio"), sefaz.quantas("evento")) == (envios, eventos)
     assert await _autorizados(sessao_db) == 1
     documentos_de_b = await sessao_db.scalar(
         select(func.count()).select_from(FiscalDocument).where(FiscalDocument.numero != "1")
     )
     assert documentos_de_b == 0
+    # O número reservado volta: a próxima nota da série recebe o 2.
+    proxima = await emitir(cliente, tenant_pronto, modelo, _corpo_cedente(modelo, "1", natOp="Z"))
+    assert proxima.json()["numero"] == 2, proxima.text
 
 
 async def test_divergencia_guarda_a_rejeicao_anterior(cliente, tenant_pronto, sefaz):
@@ -1215,3 +1232,197 @@ async def test_a_venda_le_a_prova_no_banco_e_nao_na_sessao(
     await documentos.conferir_venda(
         sessao_db, tenant, ModeloV2.NFE, a["referencia"], ambiente=a["ambiente"]
     )
+
+
+async def test_reconferencia_espera_a_prova_que_ainda_nao_teve_commit(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """A v1 já gravou a prova de A e ainda não fez commit quando B reconfere a venda. A reconferência trava os documentos:
+    espera a v1 terminar, vê a prova e recusa B (lida sem trava, B sairia: duas notas)."""
+    from app.nfe import reconciliacao
+
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.recebidas.update(atrasado)
+    sefaz.envio = Autoridade().envio
+    gravou, registrar, certificado = (
+        asyncio.Event(),
+        reconciliacao.registrar_autorizacao,
+        documentos._certificado_ativo,
+    )
+    tarefas: list[asyncio.Task] = []
+
+    async def lenta(sessao, *args, **kwargs):
+        await registrar(sessao, *args, **kwargs)
+        await sessao.flush()
+        gravou.set()
+        await asyncio.sleep(2.0)  # a prova está na transação da v1, sem commit
+
+    async def v1_antes(db, tenant):
+        if not tarefas:
+            tarefas.append(
+                asyncio.create_task(
+                    cliente.post(
+                        f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO",
+                        headers=tenant_pronto["cabecalho"],
+                    )
+                )
+            )
+            await asyncio.wait_for(gravou.wait(), 10)
+            monkeypatch.setattr(reconciliacao, "registrar_autorizacao", registrar)
+        return await certificado(db, tenant)
+
+    monkeypatch.setattr(reconciliacao, "registrar_autorizacao", lenta)
+    monkeypatch.setattr(documentos, "_certificado_ativo", v1_antes)
+    b = _corpo_cedente("nfe", "7", substitui_referencia=corpo["referencia"], natOp="B")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", b)
+    v1 = await tarefas[0]
+    assert v1.json()["autorizada"] is True, v1.text
+    assert (barrada.status_code, barrada.json()["codigo"]) == (409, "TENTATIVA_ANTERIOR_NAO_FINAL")
+    assert await _autorizados(sessao_db) == 1
+
+
+async def test_substituta_espera_a_anterior_que_ainda_esta_sendo_criada(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """B substitui A enquanto a transação que cria A ainda não terminou. A trava da referência anterior faz B esperar A
+    (sem ela, B não acha A e recebe 422 "não existe")."""
+    certificado, dentro, vai, vez = (
+        documentos._certificado_ativo,
+        asyncio.Event(),
+        asyncio.Event(),
+        [],
+    )
+
+    async def segura_a(db, tenant):
+        if not vez:
+            vez.append(1)
+            dentro.set()
+            await vai.wait()
+        return await certificado(db, tenant)
+
+    monkeypatch.setattr(documentos, "_certificado_ativo", segura_a)
+    sefaz.envio = recusa("225", "Falha no schema")
+    a = _corpo_cedente("nfe", "1")
+    b = _corpo_cedente("nfe", "1", substitui_referencia=a["referencia"], natOp="B")
+    emissao_a = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", a))
+    await asyncio.wait_for(dentro.wait(), 20)
+    emissao_b = asyncio.create_task(emitir(cliente, tenant_pronto, "nfe", b))
+    await asyncio.sleep(0.6)  # B chega à trava da referência de A
+    vai.set()
+    resposta_a, resposta_b = await asyncio.gather(emissao_a, emissao_b)
+    assert resposta_a.json()["estado"] == "rejeitado"
+    # B achou A: ou a pegou ainda na rede (`processando`, 409) ou já rejeitada (201, com o número dela). Nunca 422.
+    if resposta_b.status_code == 409:
+        assert resposta_b.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL", resposta_b.text
+    else:
+        assert resposta_b.status_code == 201, resposta_b.text
+        assert resposta_b.json()["numero"] == resposta_a.json()["numero"]
+
+
+async def test_svc_autorizada_no_envio_guarda_a_transmissao_na_linha(
+    cliente, tenant_pronto, sefaz, sessao_db
+):
+    """NF-e autorizada pela SVC no envio: a linha da contingência registra a transmissão (uma tentativa, cStat 100,
+    horário), e não só que está autorizada."""
+    from tests.test_v2_contingencia_nfe import _linha
+
+    sefaz.envio = Autoridade().envio
+    autorizada = await emitir(cliente, tenant_pronto, "nfe", _corpo_cedente("nfe", "7"))
+    assert autorizada.json()["estado"] == "autorizado", autorizada.text
+    linha = await _linha(sessao_db)
+    assert (linha.status, linha.tentativas, linha.ultimo_cstat) == ("autorizada", 1, "100")
+    assert linha.transmitido_em is not None
+
+
+async def _quem_segue_a_ordem(referencia: str, pegou: asyncio.Event, terminou: list[bool]) -> None:
+    """Outra transação na ordem única: a linha da contingência, depois o registro (como quem grava a prova)."""
+    from app.db.models.contingencia import DocumentoContingencia
+
+    async with obter_sessionmaker()() as outra:
+        pegou.set()
+        await outra.execute(select(DocumentoContingencia.id).with_for_update())
+        await asyncio.sleep(0.3)
+        await outra.execute(
+            select(DocumentoV2.id).where(DocumentoV2.referencia == referencia).with_for_update()
+        )
+        await outra.commit()
+        terminou.append(True)
+
+
+@pytest.mark.parametrize("caminho", ["envio_sem_resposta", "reconsulta_217"])
+async def test_linha_da_svc_vem_antes_do_registro_em_quem_a_anota(
+    caminho, cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """A emissão pela SVC que cai sem resposta e a reconsulta que recebe 217 anotam a linha da contingência e o registro.
+    Travam a linha antes do registro: outra transação na mesma ordem espera e termina, sem impasse (na ordem inversa,
+    deadlock e 500)."""
+    if caminho == "reconsulta_217":
+        corpo, _atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz, tp_emis="7")
+    else:
+        corpo = _corpo_cedente("nfe", "7")
+        sefaz.envio = sefaz.recebe_e_cai
+    fechado, pegou, terminou, tarefas = (
+        documentos.fechado_por_outra_requisicao,
+        asyncio.Event(),
+        [],
+        [],
+    )
+
+    async def com_o_registro_travado(db, registro):
+        resposta = await fechado(db, registro)
+        if not tarefas:
+            tarefas.append(
+                asyncio.create_task(_quem_segue_a_ordem(corpo["referencia"], pegou, terminou))
+            )
+            await asyncio.wait_for(pegou.wait(), 10)
+            await asyncio.sleep(0.5)  # a outra tenta a linha
+        return resposta
+
+    monkeypatch.setattr(documentos, "fechado_por_outra_requisicao", com_o_registro_travado)
+    if caminho == "reconsulta_217":
+        resposta = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+        assert resposta.json()["estado"] == "erro_envio", resposta.text
+    else:
+        resposta = await emitir(cliente, tenant_pronto, "nfe", corpo)
+        assert resposta.status_code == 504, resposta.text
+    await asyncio.gather(*tarefas)
+    assert terminou == [True]
+
+
+async def test_divergencia_sobrevive_ao_217_seguinte(cliente, tenant_pronto, sefaz):
+    """B, sem desfecho, tem a chave autorizada para outro XML (divergência). A consulta seguinte responde 217: a
+    divergência continua em `rejeicao` e a venda continua barrada."""
+    ref_a, ref_b, chave = await _cedeu_e_chegou_tarde(cliente, tenant_pronto, sefaz, "nfe", "1")
+    sefaz.recebidas[chave] = _xml_estranho(sefaz.recebidas[chave])
+    assert (await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")).status_code == 409
+    sefaz.recebidas.pop(chave)
+    await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
+    lida = (await rota(cliente, tenant_pronto, "nfe", ref_b)).json()
+    assert (lida["rejeicao"] or {}).get("codigo") == "AUTORIZACAO_DE_OUTRO_XML", lida
+    sefaz.envio = Autoridade().envio
+    c = _corpo_cedente("nfe", "1", substitui_referencia=ref_a, natOp="C")
+    assert (await emitir(cliente, tenant_pronto, "nfe", c)).status_code == 409
+
+
+async def test_reconsulta_217_nao_rebaixa_a_linha_que_outro_caminho_autorizou(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+):
+    """A foi pela SVC e terminou em `erro_envio`. Com a consulta na rede, outro caminho fecha a linha como autorizada; a
+    resposta é 217. A reconsulta relê a linha com trava e não a rebaixa para rejeitada."""
+    from app.db.models.contingencia import DocumentoContingencia
+
+    corpo, _atrasado, _lido = await _erro_envio(cliente, tenant_pronto, sefaz, tp_emis="7")
+    vez: list[int] = []
+
+    async def consulta_com_a_linha_fechada(*, url, corpo, timeout_s):
+        if b"<consSitNFe" in corpo and not vez:
+            vez.append(1)
+            await _executar(update(DocumentoContingencia).values(status="autorizada"))
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = consulta_com_a_linha_fechada
+    await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/reconsultar")
+    assert vez == [1]
+    from tests.test_v2_contingencia_nfe import _linha
+
+    assert (await _linha(sessao_db)).status == "autorizada"

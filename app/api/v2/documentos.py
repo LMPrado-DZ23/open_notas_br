@@ -202,7 +202,8 @@ class DocumentoV2Out(BaseModel):
         description=(
             "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no "
             "autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do "
-            "prazo de cancelamento. O serviço mostra as duas e não escolhe"
+            "prazo de cancelamento. O serviço mostra as duas e não escolhe. Preenchido só na NF-e e na NFC-e; nos outros "
+            "modelos é sempre nulo, mesmo com duas notas"
         ),
     )
     sequencia_aviso: int
@@ -1283,6 +1284,19 @@ async def emitir_documento(
                 documento_anterior.chave = None
                 await db.flush()
 
+    async def reconferir_venda() -> None:
+        """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
+        SVC): a cadeia é conferida de novo na transação que grava esta, logo antes do commit que a confirma, com os
+        documentos travados (quem grava a prova trava o documento). Roda em todo caminho que grava a substituta: o envio
+        (`tpEmis` 1, 6 e 7, simulação inclusive, por `app.nfe.servico.emitir`) e a contingência que grava antes de
+        transmitir (EPEC, FS-DA, NFC-e off-line, por `_emitir_sem_autorizacao`). Barrada, a transação é desfeita, e o
+        número volta."""
+        if raiz is not None:
+            await db.flush()
+            await conferir_venda(
+                db, tenant, modelo, raiz, ambiente=pedido.ambiente, exceto=registro.id, travar=True
+            )
+
     if posterior:
         return await _emitir_sem_autorizacao(
             db,
@@ -1294,6 +1308,7 @@ async def emitir_documento(
             preparar_numero=preparar_numero,
             ajustar_nota=ajustar,
             linha_refeita=linha_refeita,
+            antes_de_confirmar=reconferir_venda,
             chave_do_epec=(
                 refeita.chave
                 if refeita is not None and contingencia.epec_registro(refeita)
@@ -1317,16 +1332,6 @@ async def emitir_documento(
             ao_persistir=ao_persistir,
             antes_do_envio=reconferir_venda,
         )
-
-    async def reconferir_venda() -> None:
-        """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
-        SVC): a cadeia é conferida de novo na transação que grava esta, logo antes do envio, com os documentos travados
-        (quem grava a prova trava o documento). Barrada, a transação é desfeita, e o número volta."""
-        if raiz is not None:
-            await db.flush()
-            await conferir_venda(
-                db, tenant, modelo, raiz, ambiente=pedido.ambiente, exceto=registro.id, travar=True
-            )
 
     chave_circuito = _circuito(
         pedido.ambiente,
@@ -1517,9 +1522,13 @@ async def _emitir_sem_autorizacao(
     preparar_numero: Callable[[], Awaitable[None]],
     ajustar_nota: Callable[[NotaFiscal], None],
     linha_refeita: Callable[[], DocumentoContingencia | None],
+    antes_de_confirmar: Callable[[], Awaitable[None]],
     chave_do_epec: str | None,
 ) -> DocumentoV2Out:
     """Off-line (NFC-e), FS-DA e EPEC: gera, assina e grava com o prazo da regularização, sem transmitir a nota.
+
+    `antes_de_confirmar` roda na transação que grava o documento, antes do primeiro commit (e, no EPEC, antes do
+    envio do evento): a venda conferida de novo (`reconferir_venda`). O que ela recusar desfaz o documento e o número.
 
     O EPEC sai logo depois, com o documento já confirmado; sem resposta, o documento fica em `situacao_incerta` e a
     regularização (rota ou worker) o repete. A nota refeita de um EPEC registrado leva a chave dele, e o EPEC não sai
@@ -1554,6 +1563,7 @@ async def _emitir_sem_autorizacao(
             ),
         )
     registro.fiscal_document_id = emitido.documento.id
+    await antes_de_confirmar()
     estado = contingencia_v2.estado_da_linha(linha)
     assert estado is not None  # linha recém-criada, do autorizador normal
     registro.estado = estado
@@ -1883,9 +1893,13 @@ async def registro_acompanha_prova(db: AsyncSession, documento: FiscalDocument) 
     )
     if registro is None or estado_provado(documento, registro) == registro.estado:
         return
+    em_envio = registro.estado == "processando"
     registro.estado = estado_provado(documento, registro)
     registro.rejeicao = None
-    await _fechar_svc(db, registro, documento, cstat="100")
+    if not em_envio:
+        # Em `processando`, quem grava a prova é o retorno do próprio envio (ou a reconsulta, que fecha a linha
+        # depois): ele anota a transmissão na linha da SVC (tentativas, cStat, horário), que fechar aqui apagaria.
+        await _fechar_svc(db, registro, documento, cstat="100")
     tenant = await db.get(Tenant, registro.tenant_id)
     assert tenant is not None
     await avisar(db, tenant, registro)
