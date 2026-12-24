@@ -5290,7 +5290,7 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
 ### `POST /v1/transportes/cte-os/{chave}/gtv`
 
-Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

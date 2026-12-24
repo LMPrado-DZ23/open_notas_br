@@ -136,7 +136,11 @@ ESTADOS: dict[str, tuple[str, str]] = {
         PARCIAL,
         "falta o `pgtoVinc` (ONB-144)",
     ),
-    "151": (PARCIAL, "falta o desacordo do tomador (610110/610111) no `/v2`"),
+    "151": (
+        PARCIAL,
+        "falta o desacordo do tomador (610110/610111) no `/v2`; o 110170 (GTV) foi revogado pela NT CT-e 2023.001 v1.03 §5 e "
+        "é recusado",
+    ),
     "160": (PARCIAL, "corpo em tags com várias entregas; falta o que a ONB-144 pede (`pgtoVinc`)"),
     "170": (
         ATENDIDO,

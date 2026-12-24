@@ -5,6 +5,7 @@ Números sintéticos. PostgreSQL real e autorizador falso.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from typing import Any
@@ -12,6 +13,7 @@ from typing import Any
 import pytest
 from app.contrato_v2 import exemplos_transporte as exemplos
 from app.core import resiliencia
+from app.core.crypto import ErroDeCriptografia
 from app.core.vault import obter_cofre
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
@@ -21,7 +23,7 @@ from lxml import etree
 from sqlalchemy import func, select
 
 from tests.contrato_v2_tags_comum import com
-from tests.contrato_v2_transportes_comum import contar, emitir, ler, pedido, preparar
+from tests.contrato_v2_transportes_comum import contar, emitir, ler, na_svc, pedido, preparar
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_contrato_v2_tags_rotas import _complementar, _prestador, novo
 from tests.test_transportes_repeticao import ROTAS
@@ -92,7 +94,7 @@ async def test_onb_073_registro_vai_selado_e_so_metadados_voltam(
         registro.aad(tenant_id, EMITENTE, "x"),
         registro.aad(uuid.uuid4(), EMITENTE, tipo),
     ):
-        with pytest.raises(Exception) as erro:
+        with pytest.raises(ErroDeCriptografia) as erro:
             obter_cofre().abrir(linha.numero_selado, aad=errado)
         assert numero not in str(erro.value)
     trilha = await sessao_db.scalar(
@@ -343,3 +345,98 @@ async def test_onb_073_corpo_obsoleto_e_rota_v1_tambem_usam_o_cofre(
     assert na_v1.status_code == 422 and na_v1.json()["codigo"] == "RNTRC_AUSENTE"
     await _gravado(cliente, tenant_pronto, "rntrc")
     assert (await emitir(cliente, tenant_pronto, "cte", antigo)).status_code == 201
+
+
+# ------------------------------------------------------------------ precedência fora do caminho normal
+
+
+@pytest.mark.parametrize("no_pedido", [True, False])
+@pytest.mark.parametrize("modelo", ["cte", "cte-simplificado", "cteos"])
+async def test_onb_073_142_precedencia_pela_svc_e_a_do_caminho_normal(
+    modelo, no_pedido, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+) -> None:
+    """O número do pedido prevalece e o do cofre completa, no XML que a SVC recebe."""
+    tipo, tag = ("taf", "TAF") if modelo == "cteos" else ("rntrc", "RNTRC")
+    urls = await na_svc(sessao_db, transporte_falso, sefaz, modelo)
+    await _gravado(cliente, tenant_pronto, tipo)
+    if no_pedido:
+        corpo = novo(modelo)
+    else:
+        corpo = _passageiros(interna=False) if modelo == "cteos" else _sem_rntrc(modelo)
+    corpo = com(corpo, "documento.ide.tpEmis", "8")
+    resposta = await emitir(cliente, tenant_pronto, modelo, corpo)
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["estado"] == "autorizado" and len(urls) == 2
+    achados = await _texto(cliente, tenant_pronto, modelo, corpo["referencia"], tag)
+    do_pedido = {"taf": "123456789012", "rntrc": "12345678"}[tipo]
+    assert achados == [do_pedido if no_pedido else NUMEROS[tipo]]
+
+
+async def test_onb_073_na_svc_sem_o_numero_nada_sai_nem_para_o_status(
+    cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+) -> None:
+    urls = await na_svc(sessao_db, transporte_falso, sefaz, "cte")
+    corpo = com(_sem_rntrc("cte"), "documento.ide.tpEmis", "8")
+    resposta = await emitir(cliente, tenant_pronto, "cte", corpo)
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "RNTRC_AUSENTE"
+    assert urls == [] and await contar(DocumentoV2) == 0
+
+
+async def test_onb_073_nova_tentativa_usa_o_cofre_de_agora_e_o_mesmo_numero(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    await _gravado(cliente, tenant_pronto, "rntrc")
+    sefaz.cstat = "203"
+    primeira = _sem_rntrc("cte")
+    assert (await emitir(cliente, tenant_pronto, "cte", primeira)).json()["estado"] == "rejeitado"
+    await _gravado(cliente, tenant_pronto, "rntrc", numero="11112222")
+    sefaz.cstat = "100"
+    nova = {**_sem_rntrc("cte"), "substitui_referencia": primeira["referencia"]}
+    resposta = await emitir(cliente, tenant_pronto, "cte", nova)
+    assert resposta.status_code == 201 and resposta.json()["numero"] == 1, resposta.text
+    achados = await _texto(cliente, tenant_pronto, "cte", nova["referencia"], "RNTRC")
+    assert achados == ["11112222"]
+
+
+async def test_onb_073_offline_regulariza_o_xml_assinado_mesmo_com_o_cofre_trocado(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    await _gravado(cliente, tenant_pronto, "rntrc")
+    corpo = _sem_rntrc("cte")
+    corpo["documento"]["ide"] |= {
+        "tpEmis": "2",
+        "dhCont": "2026-12-10T14:00:00-03:00",
+        "xJust": "SEM COMUNICACAO COM O AUTORIZADOR",
+    }
+    emitido = await emitir(cliente, tenant_pronto, "cte", corpo)
+    assert emitido.json()["estado"] == "em_contingencia", emitido.text
+    await _gravado(cliente, tenant_pronto, "rntrc", numero="11112222")
+    enviado = await cliente.post(
+        f"/v1/contingencia/{emitido.json()['chave']}/transmitir",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert enviado.status_code == 200, enviado.text
+    achados = await _texto(cliente, tenant_pronto, "cte", corpo["referencia"], "RNTRC")
+    assert achados == [NUMEROS["rntrc"]]
+
+
+async def test_onb_073_gravacoes_simultaneas_deixam_uma_linha(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    respostas = await asyncio.gather(
+        *(gravar(cliente, tenant_pronto, numero=f"1111222{n}") for n in range(4))
+    )
+    assert [r.status_code for r in respostas] == [200] * 4, [r.text for r in respostas]
+    assert await sessao_db.scalar(select(func.count()).select_from(CredencialTransportador)) == 1
+
+
+async def test_onb_073_credencial_ilegivel_e_422_que_diz_o_que_recadastrar(
+    cliente, tenant_pronto, sefaz, sessao_db
+) -> None:
+    await _gravado(cliente, tenant_pronto, "rntrc")
+    linha = (await sessao_db.scalars(select(CredencialTransportador))).one()
+    linha.numero_selado = linha.numero_selado[:-1] + bytes([linha.numero_selado[-1] ^ 1])
+    await sessao_db.commit()
+    resposta = await emitir(cliente, tenant_pronto, "cte", _sem_rntrc("cte"))
+    assert resposta.status_code == 422 and "registro do transportador" in resposta.text
+    assert sefaz.envios["documento"] == 0 and await contar(DocumentoV2) == 0

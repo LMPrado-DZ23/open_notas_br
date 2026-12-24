@@ -566,7 +566,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/transportes/cte-os/emitir`: Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
 - `POST /v1/transportes/cte-os/{chave}/cancelar`: Cancela um CT-e OS autorizado (evento 110111)
 - `POST /v1/transportes/cte-os/{chave}/carta-correcao`: Registra carta de correção de um CT-e OS autorizado (evento 110110)
-- `POST /v1/transportes/cte-os/{chave}/gtv`: Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+- `POST /v1/transportes/cte-os/{chave}/gtv`: Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO
 - `GET /v1/transportes/cte-os/{chave}`: Situação do CT-e OS gravado neste tenant, com os eventos
 - `GET /v1/transportes/cte-os/{chave}/xml`: XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `POST /v1/transportes/cte-simplificado`: Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)

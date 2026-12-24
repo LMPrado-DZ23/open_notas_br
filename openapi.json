@@ -17095,8 +17095,9 @@
         "tags": [
           "transporte"
         ],
-        "summary": "Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+        "summary": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
         "operationId": "gtv_cteos_v1_transportes_cte_os__chave__gtv_post",
+        "deprecated": true,
         "parameters": [
           {
             "name": "chave",
@@ -36430,7 +36431,7 @@
               }
             ],
             "title": "Gtves",
-            "description": "infGTVe: só no transporte de valores (MOC, H045 a H053)"
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
           },
           "autorizados_xml": {
             "anyOf": [
@@ -37090,7 +37091,7 @@
               }
             ],
             "title": "Gtves",
-            "description": "infGTVe: só no transporte de valores (MOC, H045 a H053)"
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
           },
           "autorizados_xml": {
             "anyOf": [
@@ -37621,7 +37622,7 @@
               }
             ],
             "title": "Gtves",
-            "description": "infGTVe: só no transporte de valores (MOC, H045 a H053)"
+            "description": "infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)"
           },
           "autorizados_xml": {
             "anyOf": [
@@ -61061,7 +61062,8 @@
         "required": [
           "guias"
         ],
-        "title": "GTVIn"
+        "title": "GTVIn",
+        "description": "Corpo do evento 110170, revogado: fica pelo contrato e por reconhecer o pedido já registrado no `/v2`."
       },
       "GTVeIn": {
         "properties": {
@@ -69949,7 +69951,7 @@
               }
             ],
             "title": "Infgtve",
-            "description": "GTV-e do mesmo emitente; só no transporte de valores"
+            "description": "GTV-e do mesmo emitente: obrigatório com tpServ 7 (927), e só com ele (881)"
           }
         },
         "additionalProperties": false,

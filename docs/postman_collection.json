@@ -14311,7 +14311,7 @@
           }
         },
         {
-          "name": "Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+          "name": "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: responde sempre EVENTO_REVOGADO",
           "request": {
             "method": "POST",
             "header": [

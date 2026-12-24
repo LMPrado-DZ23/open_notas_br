@@ -2083,7 +2083,8 @@ existência, a situação, o tomador e as UFs do documento referenciado ficam co
 **`refCTeCanc`.** A H038 (815) só o recusa no transporte de pessoas; o XSD diz "Somente para Transporte de Valores". Vale o mais
 restrito: excesso de bagagem também é 422.
 
-**GTV-e.** `infGTVe` referencia a chave do modelo 64 e confere os valores (881, 882, 886, 887, 898 e 899). A GTV-e em si continua
+**GTV-e.** `infGTVe` é obrigatório no transporte de valores, no normal e na substituição (927), referencia a chave do modelo 64 e
+confere os valores (881, 882, 886, 887, 898, 899 e 936). A GTV-e em si continua
 sem motor.
 
 **DACTE OS.** O Anexo II, item 4, não prevê a partilha do ICMS. O quadro é o do DACTE, só quando o XML tem o grupo. Todos os
@@ -2105,3 +2106,43 @@ não guarda manifestos e responde 112; a lista de verdade só existe no autoriza
 
 **Vários A1 por tenant (ONB-072) não entrou.** A escolha pelo CNPJ-base exige que quem pede o certificado diga o emitente, e um
 desses pontos é a emissão da NF-e no v2, que outro lote altera agora.
+
+## 2026-12-24 — CT-e OS e MDF-e pelas notas técnicas posteriores ao MOC (ONB-150, 151, 170, 173)
+
+**Causa.** As regras do lote saíram do MOC CT-e 4.00 e do MOC MDF-e 3.00b sem conferir as notas que os alteraram depois. A
+varredura cobriu todas as NT de CT-e e de MDF-e em `sources/oficiais/`:
+
+| Nota | O que muda nas regras deste lote | Onde ficou |
+|---|---|---|
+| CT-e 2023.001 v1.03 | §5: H045a (927) exige `infGTVe`; evento 110170 revogado; 758 revogada. §6: H025 (841) só no normal e na substituição. §2 e §4: inutilização e versão 3.00 | 927 e a recusa do evento; a 841 já era assim |
+| CT-e 2023.002 v1.01 | insucesso na entrega: só modelo 57 | nada |
+| CT-e 2024.001 v1.04 | p. 6: H029a (934), H038a (935), H046a (936), 6 meses; H102a (933), 12 meses. FS-DA vedado | as quatro; FS-DA nunca foi aceito |
+| CT-e 2024.001 v1.10 (IBS/CBS) | grupo de tributos, já coberto por `app.cte.ibscbs` | nada |
+| CT-e 2024.002 v1.05 | CT-e Simplificado: sem regra de CT-e OS | nada |
+| CT-e 2025.001 v1.14b | §11: 739 dispensada para tomador no exterior (autorizador). §12: H102a, exceção de 24 meses só em modal que o CT-e OS não tem. §14: H020a (380). §15: UFs da H093 | a 380 e a 617 já estavam |
+| CT-e 2026.001 v1.01 | `pgtoVinc` | fora do lote (ONB-144) |
+| CT-e 2026.002 v1.01 | IBS/CBS, ALC e antecipação: grupos que o motor não monta | nada |
+| CT-e 2026.004 v1.02 | §6: off-line no lugar de FS-DA e EPEC. §2: `gMultaJuros`, não montado | já estava |
+| CT-e 2026.005 v1.01 | §10: 909, complementar do Simples só de um mês | 909 no CT-e OS |
+| MDF-e 2024.001 v1.02 | F30a (518) e F37a (519), 6 meses; F89c (523), reboque com cavalo mecânico; F45a não se aplica (sem `infMDFeTransp`) | 518 e 519; a 523 é do modal e segue com o autorizador |
+| MDF-e 2024.002 v1.01 | F36a a F36g | 525 a 527 já estavam |
+| MDF-e 2025.001 v1.03 | F55a e F55b; F113a e F113b dependem do cadastro da ANTT | já estava |
+| MDF-e 2026.001 v1.00 | CIOT (684) | já estava |
+
+**Evento 110170 (GTV).** Revogado em produção desde 26/06/2023. O XSD `evGTV_v4.00.xsd` ainda vem nos pacotes oficiais, até no da
+NT 2026.005, e isso não o restabelece. As duas rotas respondem 422 `EVENTO_REVOGADO`, com a nota e o que o substitui. A
+montagem saiu do código. No `/v2`, a repetição de um pedido registrado antes continua devolvendo o gravado. A ONB-151 pede
+o evento: esse trecho do requisito está incorreto, como o EPEC na ONB-142.
+
+**909 no CT-e OS.** O §10 diz "CTe" sem citar o modelo, e a nota altera os leiautes dos dois. Vale também para o 67: recusar
+aqui custa separar o complementar por mês; deixar passar custa a rejeição.
+
+**Ano e mês da chave referenciada.** As regras de chave inválida citam ano maior que o atual e mês fora de 1 a 12. A
+conferência comum passou a olhar os dois, e vale também para o CT-e e o Simplificado.
+
+**CT-e e NF-e do MDF-e.** Chave inválida (601 e 604), antiga (518 e 519) e repetida (668 e 669): na interestadual a repetição
+conta no MDF-e inteiro, e na interna, no município de descarga. Quem mandava chave fora disso recebia a rejeição do
+autorizador; agora é 422 antes de numerar.
+
+**`cUF` dos não encerrados na simulação.** Fica 43. O MOC MDF-e 3.00b (§4.4.2, ER07) o define como a "UF que atendeu à
+solicitação", e não a consultada; quem atende o MDF-e é a SVRS.

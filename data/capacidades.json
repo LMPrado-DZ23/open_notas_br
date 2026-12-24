@@ -970,12 +970,12 @@
           "escopo": {
             "operacao": "evento 110170 (informações da GTV)"
           },
-          "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_INTEGRATION",
-          "dependencia": "CREDENCIAMENTO",
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
           "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
-          "fonte": "",
-          "nota": "POST /v1/transportes/cte-os/{chave}/gtv: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evGTV_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+          "fonte": "NT CT-e 2023.001 v1.03 §5 (p. 7): revoga o evento 110170 nas versões 3.00 e 4.00 e exige infGTVe (H045a, 927); produção em 26/06/2023 (p. 4)",
+          "nota": "a v1 e o /v2 respondem EVENTO_REVOGADO; o que foi registrado antes continua legível"
         },
         {
           "capacidade": "transmissão",
@@ -1009,7 +1009,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H (tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite"
+          "nota": "POST /v1/transportes/cte-os: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; tpServ 6 (pessoas, rodoOS com TAF), 7 (valores, sem modal) e 8 (excesso de bagagem, BP-e referenciado) pela rota, cada um no XSD do documento e do modal, com infCTeSupl/qrCodCTe (H128) conferido no XML que sai; IBS/CBS opcional (gIBSCBS, gTribSN, estorno, vTotDFe, tpRegimeIBSCBS) com as contas, o cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H, inclusive as das NT 2023.001 (927), 2024.001 (933 a 936) e 2026.005 (909) (tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite"
         },
         {
           "capacidade": "validação XSD",
@@ -1118,7 +1118,7 @@
           "validacao": "NONE",
           "dependencia": "NONE",
           "evidencia": "tests/test_cteos_nao_aplicavel.py",
-          "fonte": "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170, 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS",
+          "fonte": "MOC CT-e 4.00, Visão Geral, §3.7.1 (relação dos tipos de evento): para o modelo 67 só 110110, 110111, 110170 (revogado pela NT CT-e 2023.001 §5), 240130, 240131, 240140, 240170, 610110 e 610111; o tomador tem a prestação em desacordo (610110), e manifestação do destinatário não existe no CT-e OS",
           "nota": ""
         },
         {

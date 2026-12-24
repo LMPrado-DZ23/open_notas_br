@@ -10,18 +10,23 @@ from typing import Any
 
 import pytest
 from app.api.v1 import transportes_mdfe_nao_encerrados
+from app.api.v2.transportes import EventoTransporteV2In
+from app.contrato_v2.pedido import hash_canonico
 from app.core import resiliencia
-from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.webservice_sefaz import ServicoSefaz
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.session import obter_sessionmaker
 from lxml import etree
 
 from notasbr.chave import montar_chave
 from tests.contrato_v2_tags_comum import CNPJ, chave, com
 from tests.contrato_v2_transportes_comum import (
     MODELOS,
+    RECEPCAO_SVC,
     contar,
     emitir,
     ler,
+    linha,
+    na_svc,
     pedido,
     pedir,
     preparar,
@@ -29,7 +34,6 @@ from tests.contrato_v2_transportes_comum import (
 )
 from tests.mdfe_consultas_comum import autorizador_falso, catalogo_mdfe, envelope
 from tests.nfe_comum import tenant_com_escopo
-from tests.test_contingencia_cte import URL_SVSP, _linha_ws, ret_status
 from tests.test_contrato_v2_tags_rotas import (
     _confere_com_o_pedido,
     _prestador,
@@ -40,6 +44,7 @@ from tests.test_contrato_v2_tags_rotas import (
 from tests.test_cte_eventos_prestacao_rotas import COMPROVANTE, GTV, MULTIMODAL
 from tests.test_mdfe_evento_rotas import PAGAMENTO
 from tests.test_mdfe_nao_encerrados import CHAVE_1, LOCALIZADOS, NENHUM
+from tests.test_onb_150_cteos_grupos import valores
 
 __all__ = ["autorizador_falso", "catalogo_mdfe"]
 
@@ -229,6 +234,94 @@ async def test_onb_173_regras_da_prestacao_parcial(
     assert sefaz.envios["documento"] == 0 and await contar(DocumentoV2) == 0
 
 
+# ------------------------------------------------------------------ CT-e e NF-e relacionados (ONB-170)
+
+
+def _cte(aamm: str, modelo: str = "57") -> str:
+    return montar_chave(
+        c_uf="52", aamm=aamm, cnpj=CNPJ, modelo=modelo, serie="1", numero="1", tp_emis="1",
+        c_nf="12345678",
+    )  # fmt: skip
+
+
+VINCULADO = {
+    "cte": (_prestador, "documento.infDoc.infMunDescarga.0.infCTe.0.chCTe", "57"),
+    "nfe": (lambda: novo("mdfe"), "documento.infDoc.infMunDescarga.0.infNFe.0.chNFe", "55"),
+}
+
+
+@pytest.mark.parametrize(
+    ("documento", "aamm", "modelo", "rejeicao"),
+    [
+        ("cte", "2606", None, None),
+        ("cte", "2605", None, "518"),
+        ("cte", "2611", "67", "601"),
+        ("cte", "2712", None, "601"),
+        ("cte", "2613", None, "601"),
+        ("nfe", "2606", None, None),
+        ("nfe", "2605", None, "519"),
+        ("nfe", "2611", "65", "604"),
+    ],
+)
+async def test_onb_170_173_chave_relacionada_valida_e_de_ate_seis_meses(
+    documento, aamm, modelo, rejeicao, cliente, tenant_pronto, sefaz
+) -> None:
+    """MOC MDF-e F30 e F37; NT MDF-e 2024.001, F30a e F37a. Emissão em dezembro de 2026."""
+    montar, caminho, padrao = VINCULADO[documento]
+    corpo = com(montar(), caminho, _cte(aamm, modelo or padrao))
+    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    if rejeicao is None:
+        assert resposta.status_code == 201, resposta.text
+        return
+    assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
+    assert resposta.json()["codigo"] == "REGRA_LEIAUTE" and sefaz.envios["documento"] == 0
+
+
+@pytest.mark.parametrize(("documento", "rejeicao"), [("cte", "668"), ("nfe", "669")])
+async def test_onb_170_173_chave_repetida_no_mdfe_interestadual_ou_no_municipio(
+    documento, rejeicao, cliente, tenant_pronto, sefaz
+) -> None:
+    """F28 e F29: na interestadual conta o MDF-e inteiro; na interna, só o município de descarregamento."""
+    montar, caminho, _ = VINCULADO[documento]
+    corpo = montar()
+    municipio = corpo["documento"]["infDoc"]["infMunDescarga"][0]
+    lista = caminho.split(".")[4]
+    municipio[lista] = [municipio[lista][0]]
+    outro = {**municipio, "cMunDescarga": "5201405"}
+    outro.pop("xMunDescarga", None)
+    corpo["documento"]["infDoc"]["infMunDescarga"].append(outro)
+    corpo["documento"]["tot"] |= {"qCTe" if documento == "cte" else "qNFe": 2}
+    interestadual = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    assert interestadual.status_code == 422, interestadual.text
+    assert f"rejeição {rejeicao}" in interestadual.text
+    interna = com(corpo, "documento.ide.UFFim", "GO")
+    interna["documento"]["ide"].pop("infPercurso", None)
+    interna["documento"]["infDoc"]["infMunDescarga"][0] |= {"cMunDescarga": GOIANIA}
+    interna["documento"]["infDoc"]["infMunDescarga"][0].pop("xMunDescarga", None)
+    assert (await emitir(cliente, tenant_pronto, "mdfe", interna)).status_code == 201
+    no_mesmo = com(interna, "referencia", referencia())
+    descargas = no_mesmo["documento"]["infDoc"]["infMunDescarga"]
+    descargas[0][lista] = descargas[0][lista] * 2
+    no_mesmo["documento"]["tot"] |= {"qCTe" if documento == "cte" else "qNFe": 3}
+    recusada = await emitir(cliente, tenant_pronto, "mdfe", no_mesmo)
+    assert recusada.status_code == 422 and f"rejeição {rejeicao}" in recusada.text
+
+
+async def test_onb_173_mesmo_cte_em_chaves_cte_e_em_conhecimentos_e_repetido(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O corpo obsoleto e a v1 têm os dois caminhos: a mesma chave neles é uma repetição só."""
+    corpo = pedido("mdfe", tipo_emitente="1")
+    corpo["descargas"][0] = {
+        **corpo["descargas"][0],
+        "chaves_nfe": [],
+        "chaves_cte": [_cte("2611")],
+        "conhecimentos": [{"chave": _cte("2611")}],
+    }
+    resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
+    assert resposta.status_code == 422 and "rejeição 668" in resposta.text, resposta.text
+
+
 # ------------------------------------------------------------------ não encerrados (ONB-172)
 
 NAO_ENCERRADOS = "/v2/mdfe/nao-encerrados"
@@ -307,23 +400,36 @@ async def test_onb_172_recusas_sem_ir_a_rede_e_simulacao(
 # ------------------------------------------------------------------ eventos (ONB-142, 151, 160, 171)
 
 
-async def test_onb_151_informacoes_da_gtv_no_cteos_de_valores(
+async def test_onb_151_evento_da_gtv_e_recusado_como_revogado_e_o_ja_registrado_responde(
     cliente, tenant_pronto, sefaz
 ) -> None:
-    corpo = com(novo("cteos"), "documento.ide.tpServ", "7")
-    corpo["documento"]["infCTeNorm"] = {"infServico": {"xDescServ": "TRANSPORTE DE VALORES"}}
-    doc = await _emitido(cliente, tenant_pronto, "cteos", corpo)
-    detalhe = await _evento(
-        cliente, tenant_pronto, "cteos", doc["referencia"], "gtv", "110170", GTV
-    )
-    assert [e.text for e in detalhe.iter("{*}nDoc")] == ["1001"]
+    """O 110170 foi revogado (NT CT-e 2023.001 §5). A repetição do que foi registrado antes não vira recusa."""
+    doc = await _emitido(cliente, tenant_pronto, "cteos", valores())
+    recusado = await pedir(cliente, tenant_pronto, "cteos", doc["referencia"], "gtv", GTV)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "EVENTO_REVOGADO"
+    assert "NT CT-e 2023.001 v1.03 §5" in recusado.json()["detail"]
+    assert sefaz.envios["evento"] == 0 and await contar(EventoV2) == 0
 
-    pessoas = await _emitido(cliente, tenant_pronto, "cteos", novo("cteos"))
-    antes = sefaz.envios["evento"]
-    recusada = await pedir(cliente, tenant_pronto, "cteos", pessoas["referencia"], "gtv", GTV)
-    assert recusada.status_code == 409, recusada.text
-    assert recusada.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
-    assert sefaz.envios["evento"] == antes
+    registro = await linha(DocumentoV2)
+    corpo = EventoTransporteV2In(tipo="gtv", idempotencia="evento-0001", dados=GTV)
+    async with obter_sessionmaker()() as sessao:
+        sessao.add(
+            EventoV2(
+                tenant_id=registro.tenant_id,
+                documento_id=registro.id,
+                tipo="gtv",
+                idempotencia="evento-0001",
+                hash_pedido=hash_canonico(corpo.model_dump(mode="json")),
+                estado="registrado",
+            )
+        )
+        await sessao.commit()
+    repetido = await pedir(cliente, tenant_pronto, "cteos", doc["referencia"], "gtv", GTV)
+    assert repetido.status_code == 200 and repetido.json()["estado"] == "registrado"
+    capacidades = await cliente.get("/v2/capacidades", headers=tenant_pronto["cabecalho"])
+    cteos = next(m for m in capacidades.json()["modelos"] if m["modelo"] == "cteos")
+    assert {e["tipo"]: e["implementado"] for e in cteos["eventos"]}["gtv"] is False
 
 
 async def test_onb_142_registro_do_multimodal_no_cte_multimodal(
@@ -398,43 +504,28 @@ async def test_onb_171_pagamento_da_operacao_do_tac_agregado(cliente, tenant_pro
 # ------------------------------------------------------------------ SVC (ONB-142)
 
 
-@pytest.mark.parametrize(
-    ("modelo", "codigo", "servico", "metodo"),
-    [
-        ("cte", "57", ServicoSefaz.CTE_RECEPCAO_SINC, "CTeRecepcaoSincV4"),
-        ("cteos", "67", ServicoSefaz.CTE_RECEPCAO_OS, "CTeRecepcaoOSV4"),
-        ("cte-simplificado", "57", ServicoSefaz.CTE_RECEPCAO_SIMP, "CTeRecepcaoSimpV4"),
-    ],
-)
+@pytest.mark.parametrize("modelo", RECEPCAO_SVC)
+@pytest.mark.parametrize("situacao", ["114", "113"])
 async def test_onb_142_svc_em_operacao_autoriza_e_fora_dela_nada_sai(
-    modelo, codigo, servico, metodo, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
+    situacao, modelo, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso
 ) -> None:
-    status = f"{URL_SVSP}CTeStatusServicoV4"
-    sessao_db.add(_linha_ws(codigo, "SP", servico, URL_SVSP + metodo, "SVSP"))
-    sessao_db.add(_linha_ws(codigo, "SP", ServicoSefaz.CTE_STATUS, status, "SVSP"))
-    await sessao_db.commit()
-    urls: list[str] = []
-    situacao = "114"
-
-    async def roteado(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        urls.append(url)
-        if url == status:
-            return ret_status(situacao)
-        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
-
-    transporte_falso["impl"] = roteado
+    urls = await na_svc(sessao_db, transporte_falso, sefaz, modelo, situacao)
     corpo = com(novo(modelo), "documento.ide.tpEmis", "8")
-    fora = await emitir(cliente, tenant_pronto, modelo, corpo)
-    assert fora.status_code >= 400, fora.text
-    assert urls == [status] and sefaz.envios["documento"] == 0
-
-    situacao = "113"
-    urls.clear()
-    outro = {**corpo, "referencia": referencia()}
-    doc = await _emitido(cliente, tenant_pronto, modelo, outro)
-    assert urls == [status, URL_SVSP + metodo] and doc["chave"][34] == "8"
+    resposta = await emitir(cliente, tenant_pronto, modelo, corpo)
+    metodos = [url.rpartition("/")[2] for url in urls]
+    if situacao == "114":
+        assert (resposta.status_code, resposta.json()["codigo"]) == (
+            502,
+            "AUTORIZADOR_RECUSOU",
+        ), resposta.text
+        assert metodos == ["CTeStatusServicoV4"] and sefaz.envios["documento"] == 0
+        return
+    assert resposta.status_code == 201, resposta.text
+    doc = resposta.json()
+    assert (doc["estado"], doc["chave"][34]) == ("autorizado", "8")
+    assert metodos == ["CTeStatusServicoV4", RECEPCAO_SVC[modelo][2]]
     assert doc["contingencia"]["modalidade"] == "svc"
-    inf = await _xml(cliente, tenant_pronto, modelo, outro["referencia"])
+    inf = await _xml(cliente, tenant_pronto, modelo, corpo["referencia"])
     assert inf.findtext("{*}ide/{*}tpEmis") == "8"
 
 
