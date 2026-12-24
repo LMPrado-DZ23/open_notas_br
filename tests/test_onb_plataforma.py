@@ -1793,11 +1793,11 @@ async def test_onb_221_controle_do_v1_tambem_diz_que_nao_consultou(
     async def controle(cab) -> dict:
         return (await cliente.get("/v1/nfe/dfe/controle", headers=cab)).json()
 
-    assert (await controle(cab_a))["completo"] is False, "nunca consultou"
+    assert (await controle(cab_a))["ultima_consulta_em"] is None, "nunca consultou"
     an.distribuicao.append(_sem_documento(0))
     assert (await _consultar_v1(cliente, cab_a, ult_nsu="0")).status_code == 200
     a = await controle(cab_a)
-    assert (a["completo"], a["barrado_desde"]) == (True, None)
+    assert a["barrado_desde"] is None
     assert a["ultima_consulta_em"] is not None
     await _envelhecer_v1(sessao_db)
     assert (await _consultar_v1(cliente, cab_a, ult_nsu="0")).status_code == 429
@@ -1805,11 +1805,7 @@ async def test_onb_221_controle_do_v1_tambem_diz_que_nao_consultou(
 
     assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 429
     b = await controle(cab_b)
-    assert (b["completo"], b["ultima_consulta_em"], b["barrado_motivo"]) == (
-        False,
-        None,
-        "sem_documentos",
-    )
+    assert (b["ultima_consulta_em"], b["barrado_motivo"]) == (None, "sem_documentos")
     primeiro = b["barrado_desde"]
     # A recusa não arma o intervalo mínimo entre consultas: continua 429, não 422.
     assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 429
@@ -1819,8 +1815,7 @@ async def test_onb_221_controle_do_v1_tambem_diz_que_nao_consultou(
     an.distribuicao.append(_sem_documento(0))
     assert (await _consultar_v1(cliente, cab_b, ult_nsu="0")).status_code == 200
     b = await controle(cab_b)
-    assert (b["completo"], b["barrado_desde"]) == (True, None)
-    assert (await controle(cab_a))["completo"] is False, "B consultou depois de A"
+    assert b["barrado_desde"] is None and b["ultima_consulta_em"] is not None
 
 
 async def test_onb_221_mdfe_anota_a_recusa_no_controle(
@@ -1963,8 +1958,10 @@ async def test_onb_221_cota_gasta_por_outro_tira_o_completo_de_quem_foi_recusado
     an.relogio["agora"] = datetime.now(UTC)
 
     async def completo() -> bool:
+        """No `/v1`, que não afirma `completo`, o que há a ver é a recusa anotada."""
         if via == "v1":
-            return (await cliente.get("/v1/nfe/dfe/controle", headers=cab_a)).json()["completo"]
+            corpo = (await cliente.get("/v1/nfe/dfe/controle", headers=cab_a)).json()
+            return corpo["barrado_desde"] is None
         (controle,) = await _controle_v2(cliente, cab_a, ambiente="homologacao")
         return controle["completo"]
 

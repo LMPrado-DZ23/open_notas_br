@@ -118,6 +118,8 @@ async def consultar(
     resultado = interpretar_retorno(resposta.elemento)
     if ao_responder is not None:
         await ao_responder(resultado)
+    if persistir:
+        await dfe_repositorio.travar_controle(sessao, tenant_id)
 
     if resultado.cstat == CSTAT_CONSUMO_INDEVIDO and persistir:
         # A tentativa arma o intervalo mínimo entre consultas.

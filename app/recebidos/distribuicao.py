@@ -183,14 +183,17 @@ def validar_retorno(motor: Motor, elemento: etree._Element) -> etree._Element:
 
 
 async def ler_controle(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeControle | None:
+    # Relido do banco: uma recusa pode ter anotado o controle enquanto a consulta estava na rede.
     return await sessao.scalar(
-        select(DistribuicaoDfeControle).where(
+        select(DistribuicaoDfeControle)
+        .where(
             DistribuicaoDfeControle.tenant_id == escopo.tenant_id,
             DistribuicaoDfeControle.documento == escopo.modelo,
             DistribuicaoDfeControle.tipo_interessado == escopo.tipo,
             DistribuicaoDfeControle.cnpj == escopo.cnpj,
             DistribuicaoDfeControle.ambiente == escopo.ambiente,
         )
+        .execution_options(populate_existing=True)
     )
 
 
@@ -425,6 +428,15 @@ async def _retomar(
     )
 
 
+def comprova(estado: DistribuicaoDfeControle, max_do_an: str) -> bool:
+    """A resposta serve de prova do que o controle tem?
+
+    Não serve quando o NSU ainda é o **declarado** e o `maxNSU` do AN está atrás dele: o AN não conhece o que o cliente
+    disse ter (NT 2014.002 §3.11.4.1: `ultNSU` igual ao `maxNSU` é que quer dizer que não há mais documentos).
+    """
+    return estado.nsu_informado is None or int(max_do_an) >= int(estado.ultimo_nsu)
+
+
 async def anotar_recusa(sessao: AsyncSession, escopo: Escopo, espera: EmEspera) -> None:
     """O pedido foi recusado sem sair: fica no controle desde quando e por quê, se a espera não é a dele mesmo.
 
@@ -531,8 +543,8 @@ async def _na_vez(
         }
         for numero in entregues:
             estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, numero)
-        if aceitos:
-            # Chegou documento: o NSU declarado deixa de ser corrigível.
+        if aceitos and por_nsu is None:
+            # Chegou documento pela fila: o cursor está confirmado. O de um `consNSU` não diz nada sobre ele.
             estado.nsu_informado = None
         if por_nsu is not None:
             # O NSU só se fecha gravado, ou quando o AN diz que não há documento (137, §3.6). O que voltou ilegível ou
@@ -546,7 +558,7 @@ async def _na_vez(
             # Os dois têm 15 dígitos (`TNSU`, já conferido no XSD): comparar o texto é comparar o número.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
-            estado.consultado_em = instante
+            estado.consultado_em = instante if comprova(estado, resultado.max_nsu) else None
             estado.barrado_desde = estado.barrado_motivo = None
             if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
                 espera_ate = await vez.fila_esgotada(

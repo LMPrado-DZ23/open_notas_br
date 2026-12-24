@@ -46255,12 +46255,6 @@
             "type": "array",
             "title": "Intervalos Pulados"
           },
-          "completo": {
-            "type": "boolean",
-            "title": "Completo",
-            "description": "true só com resposta do AN a um `distNSU` deste tenant que o comprove, sem lacuna, sem intervalo pulado e sem consulta posterior do mesmo interessado",
-            "default": false
-          },
           "ultima_consulta_em": {
             "anyOf": [
               {

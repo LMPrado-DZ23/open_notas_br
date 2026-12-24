@@ -165,7 +165,8 @@ async def avisar_nsu_corrigido(
             "para": para,
             "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
         },
-        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{de}-{para}:recebido.nsu_corrigido",
+        # Com o instante: o dono pode declarar o mesmo número errado de novo, e é outro fato.
+        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{de}-{para}-{datetime.now(UTC).isoformat()}",
     )
 
 

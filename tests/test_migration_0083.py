@@ -80,14 +80,6 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
             (outro, "11222333000181", "30 minutes", "sem_documentos"),
         ):
             _rodar(_executar(CONTROLE, *argumentos))
-        # Um deles já tinha resposta 137 do AN: não pode passar a parecer que nunca consultou.
-        _rodar(
-            _executar(
-                "update dfe_distribuicao_controle set ultimo_cstat = '137' "
-                "where tenant_id = $1 and cnpj = '11222333000181'",
-                um,
-            )
-        )
         antes = _controles()
 
         subida = _alembic("upgrade", "head")
@@ -106,12 +98,11 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
             # Dois tenants no 656: um bloqueio só, o mais longo.
             ("11444777000161", "[]", None, True, None),
         ]
-        # O que existia não muda; as colunas novas (as últimas) nascem vazias, salvo `consultado_em` de quem tinha 137.
+        # O que existia não muda; as colunas novas (as últimas) nascem vazias.
         depois = _controles()
         assert [linha[: len(antes[0])] for linha in depois] == antes
         novas = [linha[len(antes[0]) :] for linha in depois]
-        assert [(n[0], n[1], n[3], n[4]) for n in novas] == [("[]", None, None, None)] * len(antes)
-        assert [n[2] is not None for n in novas] == [True, False, False, False]
+        assert novas == [("[]", None, None, None, None)] * len(antes)
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr

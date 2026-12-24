@@ -2099,13 +2099,18 @@ adulteração, mesmo com a ordem errada.
   respondido encurta o intervalo. O `ultNSU` do 656 também vai na resposta (`ultimo_nsu_do_an`). As NT do MDF-e
   (2015.002 v1.03) e do CT-e (2015.002) não têm essa observação: neles o `ultNSU` do 656/678 não é adotado.
 - **NSU inicial é declaração, não fato.** `POST /v2/recebidos/configurar` grava, com trilha a cada troca, o último NSU
-  que o cliente diz já ter recebido. Enquanto nenhum documento chegar depois, o dono pode trocá-lo, e, na NF-e, um 656
-  com `ultNSU` menor que o declarado faz a distribuição adotar o do AN, com trilha e aviso `recebido.nsu_corrigido`. É o
-  único caso em que o cursor recua. Depois do primeiro documento, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
-- **`completo` só com prova.** Exige resposta 137 ou 138 do AN a um `distNSU` do próprio tenant, sem lacuna, sem
-  intervalo pulado e sem consulta posterior do mesmo interessado, de quem for. O pedido recusado (429) por consulta que
-  não é do tenant fica no controle: `barrado_desde` e `barrado_motivo`, sem identificar o outro. Vale no `/v2`, no MDF-e
-  e no `/v1` da NF-e.
+  que o cliente diz já ter recebido. A declaração só se encerra com documento que chegue pela **fila** (`distNSU`); o de
+  um `consNSU` não diz nada sobre o cursor. Enquanto aberta, o dono pode trocá-la, e, na NF-e, um 656 com `ultNSU` menor
+  que o declarado faz a distribuição adotar o do AN, com trilha e aviso `recebido.nsu_corrigido` (um por recuo). É o
+  único caso em que o cursor recua. Depois do primeiro documento da fila, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+- **`completo` só com prova, e só no `/v2`.** Exige resposta 137 ou 138 do AN a um `distNSU` do próprio tenant, sem
+  lacuna, sem intervalo pulado e sem consulta posterior do mesmo interessado, de quem for. Com a declaração aberta, a
+  resposta só prova se o `maxNSU` alcançar o declarado: a NT 2014.002 §3.11.4.1 (p. 14 e 15) lê "não há mais
+  documentos" em `ultNSU` igual a `maxNSU`; um 137 com `maxNSU` menor, ou zerado como no Exemplo 2 do `distNSU` (p. 17),
+  não diz que o AN tem o que o cliente declarou. O cursor não recua por 137: nada na NT diz que o número dele é ponto de
+  retomada. O pedido recusado (429) por consulta que não é a própria espera fica no controle (`barrado_desde`,
+  `barrado_motivo`), sem identificar o outro. **O `/v1` da NF-e não afirma `completo`:** o controle dele é um só para os
+  dois ambientes e não guarda o que faltou em cada lote.
 - **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
   para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
@@ -2114,6 +2119,12 @@ adulteração, mesmo com a ordem errada.
   cancelamento, em qualquer ponto, devolve a vez por uma sessão nova. Consulta cortada depois de o AN processá-la custa o
   lote: o `distNSU` seguinte recebe 656 e o lote vira intervalo pulado. A seguinte espera até 5 s e, sem a vez, recebe
   429 `consulta_em_andamento`.
+- **`/v1` em dois ambientes ao mesmo tempo.** A linha de controle é uma só; depois da resposta ela é travada e relida
+  antes de gravar.
+- **Limites conhecidos deste controle.** A recusa por cota de `consNSU` gasta pelo próprio tenant, ou por consulta dele
+  em curso, também é anotada em `barrado_*` (o contador e a vez são do CNPJ, sem dono): erra para o lado de não afirmar,
+  e o `distNSU` seguinte limpa. Declarar um número menor depois de um intervalo registrado pode sobrepor intervalos: só
+  repete `consNSU`. No MDF-e e no CT-e não há recuo automático; a saída de um NSU declarado errado é declarar de novo.
 - **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
   gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
   e a marca, liberada.

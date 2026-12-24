@@ -85,6 +85,20 @@ async def controle_do_tenant(
     return controle
 
 
+async def travar_controle(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+    """Trava o controle do tenant até o commit e o relê.
+
+    Chamar **depois** da rede: a linha é uma só para os dois ambientes, e outra consulta pode tê-la gravado desde a
+    leitura que esta fez antes de sair.
+    """
+    await travar(db, tenant_id, "dfe:consulta")
+    await db.scalar(
+        select(DfeControle)
+        .where(DfeControle.tenant_id == tenant_id)
+        .execution_options(populate_existing=True)
+    )
+
+
 def chave_do_xml(xml: bytes) -> str | None:
     """Extrai a chave de acesso do XML recebido, quando ele traz uma.
 

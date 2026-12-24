@@ -39,11 +39,12 @@ from app.nfe.dfe_repositorio import (
     controle_do_tenant,
     documentos_do_tenant,
     registrar_tentativa,
+    travar_controle,
 )
 from app.nfe.dfe_servico import ConsultaDFeInvalida, PedidoDFe, consultar, par
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos import distribuicao_nfe, intervalos, uso_do_an
+from app.recebidos import distribuicao_nfe, intervalos
 from app.recebidos.distribuicao import (
     CSTAT_COM_DOCUMENTO,
     CSTAT_SEM_DOCUMENTO,
@@ -100,13 +101,6 @@ class ControleOut(BaseModel):
         description="true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
     )
     intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
-    completo: bool = Field(
-        default=False,
-        description=(
-            "true só com resposta do AN a um `distNSU` deste tenant que o comprove, sem lacuna, sem intervalo pulado e "
-            "sem consulta posterior do mesmo interessado"
-        ),
-    )
     ultima_consulta_em: datetime | None = Field(
         default=None, description="quando o AN respondeu o último `distNSU` deste tenant"
     )
@@ -285,10 +279,9 @@ async def consultar_dfe(
                 espera_ate = await vez.fila_esgotada(
                     instante=datetime.now(UTC), espera=ESPERA_SEM_DOCUMENTOS
                 )
+            await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
             if alvo.ult_nsu is not None:
-                await vez.distribuiu(
-                    await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
-                )
+                await vez.distribuiu(datetime.now(UTC))
         await db.commit()
     except EmEspera as exc:
         await _anotar_recusa(db, tenant_id, cnpj, pedido.ambiente, exc)
@@ -327,15 +320,19 @@ async def consultar_dfe(
 
 async def _anotar_espera(
     db: AsyncSession, tenant_id: uuid.UUID, cnpj: str, ambiente: str, ate: datetime | None
-) -> datetime:
-    """Guarda a espera que a resposta deste tenant criou e devolve o instante dela (ou o de agora, se não houve)."""
+) -> None:
+    """Guarda a espera que a resposta deste tenant criou: a recusa que ela causar não é por consulta alheia.
+
+    Vale para qualquer resposta que crie espera, mesmo que ela não comprove consulta nenhuma (656 no primeiro
+    `distNSU`, ou num `consNSU`).
+    """
+    if ate is None:
+        return
+    await travar_controle(db, tenant_id)
     controle = await controle_do_tenant(db, tenant_id, persistir=False)
-    cursor = dict((controle.cursores or {}).get(par(ambiente, cnpj), {}))
-    if "em" not in cursor:
-        return datetime.now(UTC)
-    cursor["espera_ate"] = None if ate is None else ate.isoformat()
-    controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
-    return datetime.fromisoformat(cursor["em"])
+    chave = par(ambiente, cnpj)
+    cursor = {**(controle.cursores or {}).get(chave, {}), "espera_ate": ate.isoformat()}
+    controle.cursores = {**(controle.cursores or {}), chave: cursor}
 
 
 async def _anotar_recusa(
@@ -372,20 +369,6 @@ async def _anotar_recusa(
         )
     )
     await db.commit()
-
-
-async def _completo(db: AsyncSession, controle: DfeControle, *, sem_lacunas: bool) -> bool:
-    cursores = controle.cursores or {}
-    if not sem_lacunas or controle.intervalos_pulados or controle.barrado_desde or not cursores:
-        return False
-    for chave, cursor in cursores.items():
-        ambiente, cnpj = chave.split(":", 1)
-        outra = await uso_do_an.respondida_em(
-            db, Interessado(distribuicao_nfe.DOCUMENTO, cnpj, ambiente)
-        )
-        if "em" not in cursor or (outra and outra > datetime.fromisoformat(cursor["em"])):
-            return False
-    return True
 
 
 @router.get(
@@ -441,9 +424,6 @@ async def consultar_controle(
         lacunas_total=total,
         lacunas_truncadas=total > len(faltando),
         intervalos_pulados=intervalos.saida(controle.intervalos_pulados or []),
-        completo=await _completo(
-            db, controle, sem_lacunas=total == 0 and controle.ultimo_nsu == controle.max_nsu
-        ),
         ultima_consulta_em=max(
             (
                 datetime.fromisoformat(c["em"])

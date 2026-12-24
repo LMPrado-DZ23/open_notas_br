@@ -63,7 +63,7 @@ from app.mdfe import dfe
 from app.nfe.transporte import ClienteSefaz
 from app.recebidos import leitura_mdfe
 from app.recebidos.conteudo import DocumentoRecebidoInvalido
-from app.recebidos.distribuicao import Conteudo, projetar
+from app.recebidos.distribuicao import Conteudo, comprova, projetar
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
@@ -102,14 +102,19 @@ class ResumoDistribuicao:
 async def ler_controle(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, cnpj: str, ambiente: str
 ) -> DistribuicaoDfeControle | None:
-    """Controle do escopo, se já houve consulta."""
+    """Controle do escopo, se já houve consulta.
+
+    Relido do banco: uma recusa pode ter anotado o controle enquanto a consulta estava na rede.
+    """
     return await sessao.scalar(
-        select(DistribuicaoDfeControle).where(
+        select(DistribuicaoDfeControle)
+        .where(
             DistribuicaoDfeControle.tenant_id == tenant_id,
             DistribuicaoDfeControle.documento == DOCUMENTO,
             DistribuicaoDfeControle.cnpj == cnpj,
             DistribuicaoDfeControle.ambiente == ambiente,
         )
+        .execution_options(populate_existing=True)
     )
 
 
@@ -326,13 +331,16 @@ async def _na_vez(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         lacunas = set(estado.lacunas) | set(novas)
+        if por_nsu is None and (gravados or repetidos):
+            # Como no `/v2`: documento da fila confirma o cursor declarado.
+            estado.nsu_informado = None
         if por_nsu is not None:
             lacunas.discard(por_nsu)
         else:
             # Os dois têm 15 dígitos (`nsu_15`): comparar o texto é comparar o número. O controle só anda para frente.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
-            estado.consultado_em = instante
+            estado.consultado_em = instante if comprova(estado, resultado.max_nsu) else None
             estado.barrado_desde = estado.barrado_motivo = None
             if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
                 espera_ate = await vez.fila_esgotada(

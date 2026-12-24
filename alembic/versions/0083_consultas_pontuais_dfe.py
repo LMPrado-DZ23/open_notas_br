@@ -79,11 +79,7 @@ def upgrade() -> None:
     for tabela in CONTROLES:
         op.add_column(tabela, sa.Column("barrado_desde", sa.DateTime(timezone=True), nullable=True))
         op.add_column(tabela, sa.Column("barrado_motivo", sa.String(length=32), nullable=True))
-    # Quem já tinha resposta 137 ou 138 não passa a parecer que nunca consultou.
-    op.execute(
-        "UPDATE dfe_distribuicao_controle SET consultado_em = updated_at "
-        "WHERE ultimo_cstat IN ('137', '138')"
-    )
+    # `consultado_em` nasce vazio: o `ultimo_cstat` antigo não distingue `distNSU` de `consNSU`, e não serve de prova.
     op.execute(
         "INSERT INTO dfe_uso_por_interessado (documento, interessado, ambiente, bloqueado_ate, sem_documentos_ate) "
         "SELECT documento, cnpj, ambiente, "
