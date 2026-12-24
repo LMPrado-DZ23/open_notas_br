@@ -224,6 +224,9 @@ async def test_substituta_pela_svc_com_outra_chave_nao_esconde_a_autorizacao_da_
     ).json()["estado"] == "registrado"
     depois = (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()
     assert depois["outra_nota_da_venda"] is None
+    # A cancelada também não aponta mais a outra: a venda tem uma nota só.
+    lida_b = (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()
+    assert (lida_b["estado"], lida_b["outra_nota_da_venda"]) == ("cancelado", None)
 
 
 @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
@@ -1072,3 +1075,143 @@ async def test_prova_gravada_depois_da_checagem_barra_a_substituta_antes_do_envi
         select(func.count()).select_from(FiscalDocument).where(FiscalDocument.numero != "1")
     )
     assert documentos_de_b == 0
+
+
+async def test_divergencia_guarda_a_rejeicao_anterior(cliente, tenant_pronto, sefaz):
+    """B herdou a chave e foi rejeitada (225); o lote de A chega com outro XML na chave. A divergência gravada em B
+    acrescenta a autorização alheia sem apagar a rejeição que B já tinha."""
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.envio = recusa("225", "Falha no schema")
+    b = _corpo_cedente("nfe", "1", substitui_referencia=corpo["referencia"], natOp="B")
+    assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["chave"] == lido["chave"]
+    sefaz.recebidas.update({chave: _xml_estranho(xml) for chave, xml in atrasado.items()})
+    divergente = await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
+    assert divergente.json()["codigo"] == "AUTORIZACAO_DE_OUTRO_XML", divergente.text
+    rejeicao = (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()["rejeicao"]
+    assert (rejeicao["cStat"], rejeicao["codigo"]) == ("225", "AUTORIZACAO_DE_OUTRO_XML")
+
+
+async def test_devolucao_trava_o_documento_da_dona_antes_do_registro(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """Outra transação trava o documento de A (a dona) e depois o registro dela, como quem grava a prova. A devolução da
+    chave espera o documento de A sem segurar o registro: as duas terminam (na ordem inversa, deadlock e 500)."""
+    ref_a, ref_b, chave = await _cedeu_e_chegou_tarde(cliente, tenant_pronto, sefaz, "nfe", "1")
+    id_documento_a = await sessao_db.scalar(
+        select(DocumentoV2.fiscal_document_id).where(DocumentoV2.referencia == ref_a)
+    )
+    await sessao_db.rollback()
+    documento_preso, terminou = asyncio.Event(), []
+
+    async def quem_grava_a_prova_de_a() -> None:
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(
+                select(FiscalDocument.id)
+                .where(FiscalDocument.id == id_documento_a)
+                .with_for_update()
+            )
+            documento_preso.set()
+            await asyncio.sleep(0.5)  # a devolução chega ao documento de A e espera
+            await outra.execute(
+                select(DocumentoV2.id).where(DocumentoV2.referencia == ref_a).with_for_update()
+            )
+            await outra.commit()
+            terminou.append(True)
+
+    travar_original, tarefas = documentos.travar, []
+
+    async def na_trava_da_dona(db, tenant_id, recurso):
+        await travar_original(db, tenant_id, recurso)
+        if recurso == f"v2:nfe:{ref_a}" and not tarefas:
+            tarefas.append(asyncio.create_task(quem_grava_a_prova_de_a()))
+            await asyncio.wait_for(documento_preso.wait(), 20)
+
+    monkeypatch.setattr(documentos, "travar", na_trava_da_dona)
+    b = await rota(cliente, tenant_pronto, "nfe", ref_b, "/reconsultar")
+    await asyncio.gather(*tarefas)
+    assert terminou == [True]
+    assert (b.status_code, b.json()["estado"], b.json()["chave"]) == (200, "rejeitado", None)
+    a = (await rota(cliente, tenant_pronto, "nfe", ref_a)).json()
+    assert (a["estado"], a["chave"]) == ("autorizado", chave)
+
+
+async def test_prova_da_v1_espera_o_registro_que_a_emissao_esta_gravando(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+):
+    """O envio de A cai sem resposta, e a emissão trava o registro para gravar `situacao_incerta` (aviso 1). No meio, a
+    v1 grava a prova: o registro é relido com trava, espera a emissão, e o aviso da prova é o seguinte ao dela."""
+    await com_webhook(cliente, tenant_pronto)
+    sefaz.envio = sefaz.recebe_e_cai
+    fechado_original, tarefas = documentos.fechado_por_outra_requisicao, []
+
+    async def v1_no_meio(db, registro):
+        resposta = await fechado_original(db, registro)
+        if not tarefas:
+            chave = next(iter(sefaz.recebidas))
+            tarefas.append(
+                asyncio.create_task(
+                    cliente.post(
+                        f"/v1/nfe/{chave}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+                    )
+                )
+            )
+            await asyncio.sleep(0.5)  # a v1 grava a prova e chega ao registro, travado por esta
+        return resposta
+
+    monkeypatch.setattr(documentos, "fechado_por_outra_requisicao", v1_no_meio)
+    a = _corpo_cedente("nfe", "1")
+    assert (await emitir(cliente, tenant_pronto, "nfe", a)).status_code == 504
+    [v1] = await asyncio.gather(*tarefas)
+    assert v1.json()["autorizada"] is True, v1.text
+    assert [estado for _tipo, estado in await avisos(sessao_db, a["referencia"])] == [
+        "situacao_incerta",
+        "autorizado",
+    ]
+    assert (await rota(cliente, tenant_pronto, "nfe", a["referencia"])).json()[
+        "estado"
+    ] == "autorizado"
+
+
+async def test_prova_da_v1_leva_a_linha_da_svc_junto(cliente, tenant_pronto, sefaz, sessao_db):
+    """A foi pela SVC e terminou em `erro_envio`; a v1 grava a prova. A linha da contingência fecha autorizada na mesma
+    transação, com o registro: não fica pendente para a regularização."""
+    from tests.test_v2_contingencia_nfe import _linha
+
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz, tp_emis="7")
+    assert (await _linha(sessao_db)).status != "autorizada"
+    await sessao_db.rollback()
+    sefaz.recebidas.update(atrasado)
+    v1 = await cliente.post(
+        f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+    )
+    assert v1.json()["autorizada"] is True, v1.text
+    assert (await _linha(sessao_db)).status == "autorizada"
+    assert (await rota(cliente, tenant_pronto, "nfe", corpo["referencia"])).json()[
+        "estado"
+    ] == "autorizado"
+
+
+async def test_a_venda_le_a_prova_no_banco_e_nao_na_sessao(
+    cliente, tenant_pronto, sefaz, sessao_db
+):
+    """A sessão leu o documento de A autorizado; outra transação o cancela. A conferência da venda relê o documento no
+    banco: a nota cancelada não barra outra (a lida da sessão barraria)."""
+    from app.contrato_v2.modelos import ModeloV2
+
+    a = _corpo_cedente("nfe", "1")
+    autorizada = (await emitir(cliente, tenant_pronto, "nfe", a)).json()
+    assert autorizada["estado"] == "autorizado"
+    tenant = await sessao_db.scalar(select(Tenant))
+    documento_a = await sessao_db.scalar(
+        select(FiscalDocument).where(FiscalDocument.chave == autorizada["chave"])
+    )
+    assert documento_a is not None and documento_a.cancelado_em is None
+    assert documento_a.codigo_status != "CANCELADA"
+    sefaz.evento = cancelamento
+    cancelado = await rota(
+        cliente, tenant_pronto, "nfe", a["referencia"], "/eventos", json=CANCELAMENTO
+    )
+    assert cancelado.json()["estado"] == "registrado", cancelado.text
+    await documentos.conferir_venda(
+        sessao_db, tenant, ModeloV2.NFE, a["referencia"], ambiente=a["ambiente"]
+    )

@@ -373,6 +373,7 @@ export type CodigoErro =
   | "APURACAO_PENDENTE"
   | "AUTORIZADOR_INACESSIVEL"
   | "AUTORIZADOR_RECUSOU"
+  | "AUTORIZACAO_DE_OUTRO_XML"
   | "AUTORIZADOR_TIMEOUT"
   | "CALCULO_TRIBUTARIO_INVALIDO"
   | "CANCELAMENTO_NFCE_CONFLITO"
@@ -620,6 +621,9 @@ export interface DocumentoV2 {
   leiaute: Record<string, string>;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
+  /** Outra tentativa da mesma venda que também tem nota autorizada (NF-e e NFC-e): o emitente cancela uma no prazo.
+   * `null` quando não há, e nos outros modelos. */
+  outra_nota_da_venda: string | null;
   sequencia_aviso: number;
 }
 
