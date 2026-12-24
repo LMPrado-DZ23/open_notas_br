@@ -187,9 +187,38 @@ A causa é a imagem velha sem `alembic/versions`, não o banco. Diagnóstico: `a
 do container da API** (se responde `0011 (head)`, o banco está certo e o problema é imagem).
 
 ```bash
-docker compose build api worker migrate
+GIT_COMMIT=$(git rev-parse HEAD) docker compose build api worker migrate
 docker compose up -d
 ```
 
-Regra prática: depois de qualquer mudança em `app/`, `alembic/` ou `pyproject.toml`, rebuilde as
+`GIT_COMMIT` é o que `GET /v2/version` devolve em `commit`. Sem ele a imagem funciona e o campo sai nulo. No `docker build`
+direto: `--build-arg GIT_COMMIT=$(git rev-parse HEAD)`.
+
+Regra prática: depois de qualquer mudança em `app/`, `alembic/`, `pyproject.toml` ou `uv.lock`, rebuilde as
 **três**.
+
+## 10. Atualizar as dependências travadas
+
+As versões e os hashes de tudo o que a CI e a imagem instalam estão em `uv.lock`. O `pyproject.toml` diz as faixas; a trava
+diz a versão exata. A instalação usa `uv sync --locked`, que confere o hash e falha se os dois não corresponderem.
+
+| Situação | Comando |
+|---|---|
+| Mudou uma faixa ou um pacote no `pyproject.toml` | `uv lock` |
+| Subir um pacote dentro da faixa | `uv lock --upgrade-package <nome>` |
+| Subir todos | `uv lock --upgrade` |
+| Conferir sem mudar nada | `uv lock --check` |
+
+Faça o commit de `pyproject.toml` e `uv.lock` juntos: `tests/test_trava_de_dependencias.py` reprova um sem o outro. Mudou o
+FastAPI, regenere o `openapi.json` no mesmo PR.
+
+- **Dependabot.** O ecossistema `uv` abre os PRs semanais e os de segurança, com os dois arquivos.
+- **Release.** O release-please atualiza a versão do projeto também em `uv.lock` (`extra-files`).
+- **O próprio `uv`.** A versão e os hashes ficam em `ops/uv-requirements.txt`; o comando que o regera está no topo do arquivo.
+- **Imagem base.** O digest no `Dockerfile` é o do índice multi-arquitetura
+  (`docker buildx imagetools inspect python:3.12-slim`). O Dependabot (`docker`) também o atualiza.
+- **BuildKit e QEMU da CI.** Os dois digests ficam em `.github/workflows/ci.yml` e sobem à mão:
+  `docker buildx imagetools inspect mirror.gcr.io/moby/buildkit:buildx-stable-1` e o mesmo com `tonistiigi/binfmt:latest`.
+- **`signxml`.** O teto da faixa só sobe depois de rodar os testes de assinatura na versão nova (DECISOES, 2026-12-23).
+
+Para montar um ambiente local igual ao da CI: `scripts/bootstrap_dev.sh`, ou só as dependências com `uv sync --locked --extra app --extra dev --group construcao`.

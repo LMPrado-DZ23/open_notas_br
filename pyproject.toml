@@ -57,8 +57,9 @@ app = [
   # XMLDSig: assinatura da DPS. `lxml` entrega C14N correto; implementar
   # canonicalizacao a mao e a causa mais comum de assinatura recusada.
   "lxml>=5.2",
-  # Teto: a 5.5.1 recusa assinar com SHA-1, e RSA-SHA1 é o que o leiaute de NF-e, CT-e, MDF-e e ABRASF 2.04 exige.
-  "signxml>=3.2,<5.5.1",
+  # Assina a NFS-e Nacional (SHA-256) e confere XMLDSig; o RSA-SHA1 dos DF-e sai de `app/core/xmldsig_sha1.py`. A faixa é
+  # a que os testes de assinatura provaram (docs/DECISOES.md, 2026-12-23): subir o teto exige rodá-los na versão nova.
+  "signxml>=5.4,<5.6",
   # DANFSe local (Fase 4). ReportLab e Python puro: roda em Linux e Windows sem
   # dependencia nativa, diferente de WeasyPrint (pango/cairo).
   "reportlab>=4.2",
@@ -81,7 +82,7 @@ pdf = [
 ]
 # Verificação e geração de XMLDSig (Fase 2).
 assinatura = [
-  "signxml>=3.2,<5.5.1",
+  "signxml>=5.4,<5.6",
   "cryptography>=42",
 ]
 dev = [
@@ -103,6 +104,19 @@ dev = [
   "opentelemetry-sdk>=1.45.2,<1.47",
   "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.47",
 ]
+
+# O que constrói o pacote (`[build-system]`), travado em `uv.lock` como o resto: CI e imagem instalam este grupo e
+# constroem sem isolamento, que baixaria a versão do dia.
+[dependency-groups]
+construcao = [
+  "hatchling>=1.24",
+  "editables>=0.5",
+  "build>=1.2",
+]
+
+[tool.uv]
+default-groups = []
+no-build-isolation-package = ["notasbr"]
 
 [project.urls]
 Homepage = "https://github.com/LMPrado-DZ23/open_notas_br"
