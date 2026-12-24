@@ -2025,8 +2025,11 @@ preso por 205, 206, 218 ou 539 continua preso.
   mediu 19 casos em 120 rodadas de estresse, todos com `outra_nota_da_venda` preenchido nos dois lados. Não se fecha sem
   segurar a trava da venda durante a rede (certificado, status da SVC, envio), que bloquearia a reconsulta e a v1 da
   mesma venda pelo tempo da rede. Na contingência que grava antes de transmitir (FS-DA, off-line), o documento de B já
-  existe desde o commit. O integrador que lê `outra_nota_da_venda` preenchido cancela uma das duas dentro do prazo de
-  cancelamento (a que não foi entregue ao destinatário, quando for o caso) e não emite outra.
+  existe desde o commit. O integrador que lê `outra_nota_da_venda` preenchido cancela a que não acobertou a operação e
+  não emite outra: com a substituta em contingência (4, 5, 9), a anterior, e na NFC-e por substituição (110112,
+  referenciando a de contingência, até 168 h; MOC 7.0 §3.5, NT 2018.004 §2); com as duas emitidas na hora, a que não foi
+  entregue. O campo só aparece com as duas autorizadas: enquanto a substituta está `em_contingencia`, os dois lados vêm
+  nulos.
 - **Duas notas reais da mesma venda (pendente do dono).** A anterior chega tarde ao autorizador depois de a substituta sair
   com outra chave (pela SVC, por exemplo): o autorizador tem as duas. O serviço mostra as duas autorizadas, não escolhe, e a
   leitura de cada uma traz `outra_nota_da_venda`: o emitente cancela uma dentro do prazo. Se o serviço deve fazer mais (aviso
@@ -2048,8 +2051,8 @@ mesma conferência do primeiro: com o documento já cancelado por outro caminho,
 sair (circuito aberto, A1 que não abre a conexão mTLS, recusa local), o pedido volta ao que era, com a ligação ao evento
 anterior; só some o pedido criado na própria requisição. Recusa local é a que o serviço faz antes da rede: sem certificado
 ativo, trava de produção, estado, leiaute ou texto diferente do pedido sem desfecho (`RECUSAS_ANTES_DA_REDE`); em nenhum
-modelo ela deixa o documento `cancelamento_pendente`. O SOAP Fault na repetição volta a `nao_registrado` na NF-e, na NF3e
-e no transporte; na NFCom, NFAg, NFGás, BP-e e DC-e grava `rejeitado`, como no primeiro pedido.
+modelo ela deixa o documento `cancelamento_pendente`. O SOAP Fault, na primeira tentativa ou
+na repetição, deixa o pedido sem desfecho em todo modelo (regra única do Fault no evento, abaixo).
 
 Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
 antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
@@ -2071,8 +2074,30 @@ meio. Desfecho do envio do evento, e o que acontece com a intenção:
   | Repetição (intenção que já existia), qualquer falha | fica | pode ser de uma tentativa que chegou |
   | Prova gravada pela consulta durante a rede | fica | só sai a linha sem desfecho |
 
-  O evento da NF-e e da NFC-e (`app.nfe.evento_servico`) continua tratando o Fault como recusa (decisão anterior,
-  seção de 2026-12-18); levar a ele a regra acima é decisão pendente. A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
+  **Regra única do SOAP Fault no evento (todo modelo, toda camada):** o Fault não prova que o autorizador não registrou
+  (`soap:Receiver` acusa o servidor). A intenção fica, a reserva é solta, e nenhuma camada grava desfecho definitivo
+  (`rejeitado`, `registrado`, nem apaga o pedido) por causa dele: o pedido fica `situacao_incerta`, o documento
+  `cancelamento_pendente` (no cancelamento), e a resposta traz `pode_ter_sido_processada: true`, como na queda. A
+  reconsulta decide: achou o evento, `registrado`; não achou, `nao_registrado`, e outro texto pode sair. Isso revoga, para
+  eventos, a leitura de "Fault = nada recebido" das seções anteriores (DC-e, NF3e, transporte, NF-e de 2026-12-18).
+
+  Inventário dos pontos que tratam o Fault (`except ErroSefazDefinitivo`, `nada_saiu`, `desistir`, `desfazer_pedido`):
+
+  | Ponto | Operação | No Fault |
+  |---|---|---|
+  | `app/core/retorno_de_evento.py` (`nada_saiu`, `transmitir`) | evento NFCom, NFAg, NFGás, BP-e, vinculação | intenção fica, reserva solta |
+  | `app/dfe_servicos/servico.py` (`enviar_evento`) | idem | relê; a prova da consulta, se houver, vale |
+  | `app/dfe_servicos/v2.py`, `app/api/v2/bpe.py`, `app/api/v2/dce.py`, `app/api/v2/nf3e.py` (eventos) | `/v2` | como a queda: `situacao_incerta`, 504 |
+  | `app/dce/servico.py`, `app/nf3e/servico.py` (evento) | serviço | intenção fica (só o circuito aberto a apaga) |
+  | `app/nfe/evento_servico.py` | evento NF-e e NFC-e | `soltar` (fica); recusa local e A1 apagam |
+  | `app/api/v2/documentos.py` (eventos) | `/v2` NF-e e NFC-e | como a queda |
+  | `app/cte/evento_registro.py`, `app/mdfe/evento_servico.py`, `app/api/v2/transportes.py` (`_falha_do_evento`) | evento do transporte | como a queda: tentativa pendente, pedido sem desfecho |
+  | `app/api/v1/nfe_eventos.py`, `nfce_substituicao.py`, `bpe.py`, `dce.py`, `nf3e.py`, `app/dfe_servicos/v1.py` (eventos) | v1 | 504, pode ter sido registrado, repita o mesmo pedido |
+  | `app/api/v2/recebidos.py` (manifestação) | manifestação do destinatário | 504, pode ter sido registrada; a repetição recebe 573 e grava |
+  | `app/contingencia/nfe.py` (`registrar_epec_da_nfe`) | EPEC | como a queda: linha sem desfecho, a regularização repete |
+  | `app/api/v2/nfse.py` (eventos da NFS-e nacional) | REST da SEFIN, sem SOAP Fault | desfaz o pedido só na recusa local e no circuito aberto |
+  | consultas e status (`nfe_consulta`, `transportes_consulta`, `transportes_status`, distribuição DF-e, `reconsultar` dos `/v2`, status da SVC) | leitura | 502, nada gravado (não há intenção) |
+  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | **pendência `onb-fault-emissao`**: o Fault ainda vale como "não recebido" (`erro_envio`, número livre) | A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
 pedido nenhum no `/v2`.
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
@@ -2280,8 +2305,10 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
   arrisca impasse com a devolução; a correção fica para o lote `onb-venda-modelos`, com a trava na entrada.
 - **Resposta tardia do envio descartada.** Se a reconsulta encerra a emissão com 217 depois do prazo de emissão ativa, a
   rejeição que o envio traz depois não é gravada no registro (os dois estados são substituíveis; a prova sempre passa).
-- **SOAP Fault nas camadas do `/v2`.** O serviço guarda a intenção no Fault (tabela acima), mas a camada do `/v2` da
-  NFCom, NFAg, NFGás e BP-e ainda grava o pedido como `rejeitado` no Fault da primeira tentativa, e o evento da NF-e e da
-  NFC-e apaga a intenção. Levar a regra do Fault a essas camadas é decisão pendente.
+- **SOAP Fault na emissão (lote `onb-fault-emissao`).** A regra única do Fault vale para eventos. Na autorização do
+  documento (tabela acima, última linha), o Fault ainda é lido como "não recebido": o registro vai a `erro_envio` e o
+  número pode ser reaproveitado. Se o autorizador tiver autorizado antes do Fault, a substituta com o mesmo número sai
+  com a mesma chave (204 e devolução, na NF-e) ou com outra (`outra_nota_da_venda`). Levar a regra à emissão muda o
+  número e a substituição de todo modelo e fica para esse lote.
 - **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
   para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
