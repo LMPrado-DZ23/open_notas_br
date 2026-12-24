@@ -26,11 +26,14 @@ logger = logging.getLogger(__name__)
 
 #: SQLSTATE em que o banco deixa de gravar por estado dele, não por erro nosso: conexão (08), credencial e banco
 #: (28, 3D), somente leitura e transação ociosa derrubada (25006, 25P03), impasse e serialização (40), recurso (53),
-#: trava não obtida (55P03), cancelamento ou desligamento (57), sistema (58) e erro interno do servidor (XX).
+#: trava não obtida (55P03), cancelamento ou desligamento (57), sistema (58), erro interno do servidor (XX), teto da
+#: transação (25P04) e plano em cache invalidado por migração (0A000, `InvalidCachedStatementError`).
 SQLSTATES_DE_INDISPONIBILIDADE = (
     "08",
+    "0A000",
     "25006",
     "25P03",
+    "25P04",
     "28",
     "3D",
     "40",
