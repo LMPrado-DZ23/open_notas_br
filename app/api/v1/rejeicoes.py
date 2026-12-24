@@ -3,7 +3,8 @@
 `GET /v1/erros` explica o que o **motor** devolveu; esta rota explica o que a **SEFAZ** devolveu (`cStat`). A
 tela do consumidor consulta antes de mostrar a recusa e decide se oferece "tentar de novo" ou "corrigir".
 
-Só entra código que consta do Anexo I oficial do modelo (NF-e/NFC-e, CT-e/CT-e OS, MDF-e, NFCom, DC-e e NFS-e nacional) (`sources/`, com SHA-256 em cada fonte). `mensagem` e
+Só entra código que consta do Anexo I oficial do modelo (NF-e/NFC-e, CT-e/CT-e OS, MDF-e, NFCom, DC-e e NFS-e nacional) ou,
+no CT-e e no MDF-e, das notas técnicas (`sources/`, com SHA-256 em cada fonte). `mensagem` e
 `causa` são do autorizador; `acao`, `retentavel` e `classe` são orientação do motor (`app.core.rejeicoes`).
 Somente leitura, sem dado do tenant.
 """
@@ -50,7 +51,10 @@ class RejeicaoOut(BaseModel):
     regras: list[RegraOut] = Field(
         description="toda regra do Anexo I que aponta este código (a primeira é `regra` e `causa`)"
     )
-    variantes: list[str] = Field(description="outras mensagens que o Anexo dá ao mesmo código")
+    variantes: list[str] = Field(description="outras mensagens que a fonte dá ao mesmo código")
+    notas: list[str] = Field(
+        description="notas técnicas do CT-e e do MDF-e que trazem o código, com a página"
+    )
     acao: str = Field(description="o que fazer agora (orientação do motor)")
     retentavel: bool = Field(
         description="repetir o mesmo pedido, sem mudar nada, pode dar outro resultado"
@@ -75,6 +79,7 @@ def _saida(item: rejeicoes.Rejeicao) -> RejeicaoOut:
         regra=item.regra,
         regras=[RegraOut(regra=regra, condicao=condicao) for regra, condicao in item.regras],
         variantes=list(item.variantes),
+        notas=list(item.notas),
         acao=item.acao,
         retentavel=item.retentavel,
         classe=item.classe.nome,

@@ -12,6 +12,8 @@ motor não escreve código, mensagem nem regra: o que não está no PDF oficial 
   layout do `pypdf` a reproduzem (as linhas de continuação das mensagens de duas linhas saem agrupadas no fim da
   página); ela é lida pela **posição** de cada trecho na página: a linha é o `y`, o código está na primeira coluna e
   a mensagem (com a continuação) na segunda. A contagem é conferida com a do layout do `pypdf`.
+- **Notas técnicas do CT-e e do MDF-e** (`notas` da fonte): os códigos que elas criaram depois do Anexo I. O
+  Anexo prevalece no código que ele já traz; em todos, `notas` diz a nota e a página do PDF.
 
 Uso::
 
@@ -38,6 +40,49 @@ RAIZ = Path(__file__).resolve().parent.parent
 SAIDA = RAIZ / "data" / "rejeicoes.json"
 _BASE = "sources/oficiais/insumos-2026-12-03"
 
+_NTS_CTE = "sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica"
+#: Notas técnicas que criam ou mudam código de rejeição: (nome citado em cada registro, PDF). A primeira que traz o código dá
+#: a mensagem e a causa. Por isso, onde duas dão sentidos diferentes ao mesmo número, vem antes a da emissão: 909
+#: (complementar do Simples, e não o PAA, que o motor não usa) e, no MDF-e, 524 e 525 (NF-e da carga, e não o encerramento).
+NOTAS_CTE: tuple[tuple[str, str], ...] = (
+    (
+        "NT CT-e 2023.001 v1.03",
+        "sources/oficiais/insumos-2026-12-06/cte/notas-tecnicas/CT-e-NT-2023.001-v1.03.pdf",
+    ),
+    (
+        "NT CT-e 2023.002 v1.01",
+        f"{_NTS_CTE}_2023_002_v1.01-Evento-de-Insucesso-da-Entrega.pdf",
+    ),
+    ("NT CT-e 2024.001 v1.04", f"{_NTS_CTE}_2024_001_v1.04.pdf"),
+    ("NT CT-e 2026.005 v1.01", f"{_NTS_CTE}_2026_005_SN_v1.01.pdf"),
+    ("NT CT-e 2024.002 v1.05", f"{_NTS_CTE}_2024_002_CTeSimplificado_v1.05.pdf"),
+    (
+        "NT CT-e 2025.001 v1.14b",
+        f"{_BASE}/cte/notas-tecnicas/CT-e-NT-CT-e-2025.001-v.1.14b.pdf",
+    ),
+    (
+        "NT CT-e 2026.001 v1.01",
+        f"{_BASE}/cte/notas-tecnicas/CT-e-NT-CT-e-NT-2026-001-RTC-v1.01.pdf",
+    ),
+    ("NT CT-e 2026.002 v1.01", f"{_BASE}/cte/notas-tecnicas/CT-e-NT-CT-e-2026.002-v.1.01.pdf"),
+    ("NT CT-e 2026.004 v1.02", f"{_NTS_CTE}_2026_004_v1.02.pdf"),
+)
+NOTAS_MDFE: tuple[tuple[str, str], ...] = (
+    (
+        "NT MDF-e 2024.002 v1.01",
+        f"{_BASE}/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-002-v1.01.pdf",
+    ),
+    (
+        "NT MDF-e 2024.001 v1.02",
+        f"{_BASE}/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2024-001-v1.02.pdf",
+    ),
+    (
+        "NT MDF-e 2025.001 v1.03",
+        f"{_BASE}/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-NT-2025-001-v1.03.pdf",
+    ),
+    ("NT MDF-e 2026.001 v1.00", f"{_BASE}/mdfe/notas-tecnicas/MDF-e-NT-MDF-e-2026.001-v.1.00.pdf"),
+)
+
 FONTES: tuple[dict[str, Any], ...] = (
     {
         "id": "nfe",
@@ -50,12 +95,14 @@ FONTES: tuple[dict[str, Any], ...] = (
         "modelos": ["57", "67"],
         "titulo": "MOC CT-e 4.00, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/cte/manuais/CTe-Anexo-I-Leiaute-RV.pdf",
+        "notas": NOTAS_CTE,
     },
     {
         "id": "mdfe",
         "modelos": ["58"],
         "titulo": "MOC MDF-e 3.00b, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
+        "notas": NOTAS_MDFE,
     },
     {
         "id": "bpe",
@@ -288,6 +335,91 @@ def extrair_regras(texto: str) -> list[dict[str, Any]]:
     return itens
 
 
+#: Código e efeito numa linha de regra de nota técnica: "Obrig. 1083 Rej.", "524. Rej.", "526 Rej;" e, no Anexo I do CT-e,
+#: "Rej. 891 Obrig." depois de um ano da condição ("Ano < 2017").
+_CODIGO_NOTA = re.compile(
+    r"(?<![0-9])(?<!< )(?P<cod>[0-9]{3,4})[.,;]?\s+Rej\b[.,;]?|Rej\.\s+(?P<trocado>[0-9]{3})\s+Obrig\."
+)
+_APLICACAO_NOTA = re.compile(r"\s{2,}(?:Obrig|Facult?|Futura)\b[.,]?\s*$")
+_REGRA_NOTA = re.compile(r"^\s*(?P<id>[A-Z]{1,3}[0-9]{1,4}[a-z]?)(?=\s{2,}\S)")
+#: A mensagem centrada na célula começa até tantas linhas antes ou depois da linha do código.
+_ALCANCE_MENSAGEM = 3
+#: Espaços que separam as colunas; menos que isso é o espaçamento de um parágrafo justificado.
+_VAO_DA_COLUNA = 5
+#: Identificador (`G040a`) ou número de ordem (`01`) da regra, que não faz parte da condição.
+_ITEM_NOTA = re.compile(r"^(?:[A-Z]{1,3}[0-9]{1,4}[a-z]?|[0-9]{1,3})\s+")
+
+
+def _colunas_da_nota(linha: str, corte: int) -> tuple[str, str] | None:
+    """Texto à esquerda e à direita de `corte`, a posição do código da regra; `None` no fim da célula.
+
+    A célula acaba na linha vazia e no parágrafo que segue a tabela sem linha vazia: nele não há o vão entre as colunas.
+    """
+    trechos = [
+        (m.start(), m.end(), m.group())
+        for m in re.finditer(r"\S+(?: \S+)*", linha)
+        if m.group() != "."
+    ]
+    antes = [t for t in trechos if t[0] < corte]
+    depois = [t for t in trechos if t[0] >= corte]
+    if not trechos or (antes and depois and depois[0][0] - antes[-1][1] < _VAO_DA_COLUNA):
+        return None
+    return " ".join(t[2] for t in antes), " ".join(t[2] for t in depois)
+
+
+def extrair_regras_da_nota(texto: str, nota: str) -> list[dict[str, Any]]:
+    """Regras de uma nota técnica, com `nota` (nome e página do PDF) em cada uma.
+
+    As notas não têm o leiaute regular do Anexo I: código de 3 ou 4 dígitos, pontuação trocada, `Rejeição:` ausente e
+    mensagem centrada na célula, que começa antes ou depois da linha do código. A mensagem é a coluna da direita, da
+    linha em que começa até o fim da célula, o complemento `[...]`, o próximo código ou a próxima `Rejeição`.
+    """
+    itens: list[dict[str, Any]] = []
+    for pagina, conteudo in enumerate(texto.split(_QUEBRA), start=1):
+        linhas = conteudo.split("\n")
+        codigos = {i: m for i, linha in enumerate(linhas) if (m := _CODIGO_NOTA.search(linha))}
+        for i, casou in codigos.items():
+            codigo = casou["cod"] or casou["trocado"]
+            corte = casou.start() + 1
+            colunas = [_colunas_da_nota(linha, corte) for linha in linhas]
+            colunas[i] = (
+                _APLICACAO_NOTA.sub("", linhas[i][: casou.start()]),
+                linhas[i][casou.end() :].strip(),
+            )
+            inicio = i
+            if not linhas[i][casou.end() :].strip().startswith("Rejei"):
+                candidatos = [
+                    j
+                    for j in range(max(0, i - _ALCANCE_MENSAGEM), i + _ALCANCE_MENSAGEM)
+                    if j not in codigos and (celula := colunas[j]) and celula[1].startswith("Rejei")
+                ]
+                inicio = min(candidatos, key=lambda j: abs(j - i), default=i)
+            mensagem: list[str] = []
+            for j, celula in enumerate(colunas[inicio:], start=inicio):
+                if celula is None or (j in codigos and j != i):
+                    break
+                if j > inicio and celula[1].startswith(("Rejei", "[")):
+                    break
+                mensagem.append(celula[1])
+            condicao: list[str] = []
+            for j, celula in enumerate(colunas[i:], start=i):
+                if celula is None or (j in codigos and j != i):
+                    break
+                condicao.append(celula[0])
+            regra = _REGRA_NOTA.match(linhas[i])
+            itens.append(
+                {
+                    "codigo": codigo,
+                    "tipo": "rejeicao",
+                    "mensagem": _REJEICAO.sub("", _limpar(" ".join(mensagem)), count=1),
+                    "regra": regra["id"] if regra else None,
+                    "condicao": _ITEM_NOTA.sub("", _limpar(" ".join(condicao)), count=1),
+                    "nota": f"{nota}, p. {pagina}",
+                }
+            )
+    return itens
+
+
 _INICIO_BPE = "Tabela de códigos de erros e descrições das mensagens de erro específicas do BP-e"
 _FIM_BPE = re.compile(r"^8\.3\s")
 _CODIGO_BPE = re.compile(r"^[0-9]{3}$")
@@ -367,10 +499,19 @@ def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     primeira que traz regra (a primeira pura pode não ter, e então o campo primário ficaria vazio com `regras` cheia).
 
     As outras mensagens ficam em `variantes` e toda regra (identificador e condição) que aponta o código fica em
-    `regras`, sem repetir o par.
+    `regras`, sem repetir o par. Item de nota técnica (com `nota`) só entra no código que o Anexo I não traz; a nota e a
+    página vão para `notas` nos dois casos.
     """
     por_codigo: dict[str, dict[str, Any]] = {}
+    do_anexo = {item["codigo"] for item in itens if "nota" not in item}
+    notas: dict[str, list[str]] = {}
     for item in itens:
+        if "nota" in item:
+            citadas = notas.setdefault(item["codigo"], [])
+            if item["nota"] not in citadas:
+                citadas.append(item["nota"])
+            if item["codigo"] in do_anexo:
+                continue
         mensagem = _limpar(item["mensagem"])
         atual = por_codigo.setdefault(
             item["codigo"],
@@ -384,14 +525,20 @@ def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "variantes": [],
             },
         )
+        if mensagem != atual["mensagem"] and mensagem not in atual["variantes"]:
+            atual["variantes"].append(mensagem)
+        if "nota" in item and atual["regra"] is None and mensagem != atual["mensagem"]:
+            # A mensagem primária veio de regra sem identificador: a causa dela não é a desta outra.
+            continue
         regra = {"regra": item["regra"], "condicao": item["condicao"]}
         if item["regra"] is not None and regra not in atual["regras"]:
             atual["regras"].append(regra)
         if atual["regra"] is None and item["regra"] is not None:
             atual["regra"], atual["condicao"] = item["regra"], item["condicao"]
-        if mensagem != atual["mensagem"] and mensagem not in atual["variantes"]:
-            atual["variantes"].append(mensagem)
-    return [por_codigo[codigo] for codigo in sorted(por_codigo)]
+    return [
+        {**por_codigo[codigo], **({"notas": notas[codigo]} if codigo in notas else {})}
+        for codigo in sorted(por_codigo)
+    ]
 
 
 def montar() -> dict[str, Any]:
@@ -412,7 +559,22 @@ def montar() -> dict[str, Any]:
         complementos = [RAIZ / caminho for caminho in fonte.get("complementos", ())]
         for complemento in complementos:
             itens += extrair_regras(_texto(complemento, layout=True))
+        if "notas" in fonte:
+            # As linhas do Anexo I que fogem do leiaute regular, com a leitura tolerante das notas.
+            lidos = {item["codigo"] for item in itens}
+            itens += [
+                {chave: valor for chave, valor in item.items() if chave != "nota"}
+                for item in extrair_regras_da_nota(_texto(arquivo, layout=True), "Anexo I")
+                if item["codigo"] not in lidos
+            ]
+        for nota, caminho in fonte.get("notas", ()):
+            itens += extrair_regras_da_nota(_texto(RAIZ / caminho, layout=True), nota)
         registro = {**fonte, "sha256": sha256(arquivo)}
+        if "notas" in fonte:
+            registro["notas"] = [
+                {"nota": nota, "arquivo": caminho, "sha256": sha256(RAIZ / caminho)}
+                for nota, caminho in fonte["notas"]
+            ]
         if complementos:
             registro["complementos"] = [
                 {"arquivo": caminho.relative_to(RAIZ).as_posix(), "sha256": sha256(caminho)}
@@ -423,7 +585,7 @@ def montar() -> dict[str, Any]:
     return {
         "gerado_por": "scripts/extrair_rejeicoes.py",
         "aviso": (
-            "Códigos e mensagens literais dos Anexos I oficiais. O motor não acrescenta código: o que não "
+            "Códigos e mensagens literais dos Anexos I oficiais e das notas técnicas que os alteram. O motor não acrescenta código: o que não "
             "está nas fontes abaixo não consta. A orientação (ação e se repetir adianta) é do motor e vem "
             "de app.rejeicoes, não deste arquivo."
         ),

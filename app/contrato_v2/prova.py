@@ -21,6 +21,8 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Uso denegado (NF-e/NFC-e): MOC 7.0, tabela de códigos de retorno.
 CSTAT_DENEGADA = frozenset({"110", "301", "302", "303"})
+#: No transporte os mesmos números são rejeição (NT CT-e 2025.001 e NT MDF-e 2025.001), e não há mais denegação.
+MODELOS_SEM_DENEGACAO = frozenset({"57", "58", "67"})
 #: Duplicidade: a nota pode existir na autoridade. Não é rejeição nem autorização (ONB-030).
 CSTAT_INCERTA = frozenset({"204", "539"})
 CSTAT_PROCESSANDO = frozenset({"103", "105"})
@@ -149,6 +151,10 @@ def instante(texto: str | None) -> datetime | None:
     return valor if valor.tzinfo is not None else None
 
 
+def denegada(modelo: str, cstat: str | None) -> bool:
+    return modelo not in MODELOS_SEM_DENEGACAO and cstat in CSTAT_DENEGADA
+
+
 def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
     """Traduz o desfecho da autorização para o vocabulário da ONB-030."""
     if autorizada:
@@ -165,6 +171,7 @@ def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
 __all__ = [
     "CAMPOS_PROVA",
     "chave_valida",
+    "denegada",
     "estado_do_desfecho",
     "extrair_prova",
     "extrair_prova_de_transporte",

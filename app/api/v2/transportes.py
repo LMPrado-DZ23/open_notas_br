@@ -132,9 +132,9 @@ TIPO_ENCERRAMENTO = "110112"
 COM_XML = frozenset(
     {"autorizado", "cancelado", "cancelamento_pendente", "encerrado", "em_contingencia"}
 )
-#: Documento já cancelado (218), número de outro documento (539) e MDF-e já encerrado (609): o autorizador tem o número
-#: e ele não volta (`data/rejeicoes.json`, fontes `cte` e `mdfe`).
-CSTAT_NUMERO_OCUPADO = frozenset({"218", "539", "609"})
+#: Documento já denegado (205), cancelado (218) ou substituído (224), número de outro documento (539) e MDF-e já encerrado
+#: (609): o autorizador tem o número e ele não volta (`data/rejeicoes.json`, fontes `cte` e `mdfe`).
+CSTAT_NUMERO_OCUPADO = frozenset({"205", "218", "224", "539", "609"})
 CSTAT_NAO_CONSTA = "217"
 #: Campos do envelope que não são do documento fiscal.
 ENVELOPE = frozenset(

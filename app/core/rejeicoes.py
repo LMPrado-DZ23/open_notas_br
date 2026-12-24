@@ -1,8 +1,9 @@
 """Catálogo de rejeições do autorizador: código, causa, ação e se repetir adianta (V7 §10.5).
 
 `app/core/catalogo_erros.py` cobre o que o **motor** devolve; este módulo cobre o que o **autorizador** devolve
-(`cStat` e `xMotivo`). Os códigos e as mensagens vêm de `data/rejeicoes.json`, extraído dos Anexos I oficiais por
-`scripts/extrair_rejeicoes.py` com o SHA-256 de cada PDF. Código que a fonte não traz não existe aqui.
+(`cStat` e `xMotivo`). Os códigos e as mensagens vêm de `data/rejeicoes.json`, extraído dos Anexos I oficiais e das
+notas técnicas do CT-e e do MDF-e por `scripts/extrair_rejeicoes.py`, com o SHA-256 de cada PDF. Código que a fonte
+não traz não existe aqui.
 
 O que é oficial e o que é do motor:
 
@@ -34,6 +35,8 @@ CSTAT_NAO_CATALOGADO: Final = "999"
 #: cancelada"): consultar a chave (ADR 0030).
 ESPERA_DCE: Final = frozenset({"108", "109"})
 INCERTA_DCE: Final = frozenset({"451", "452", "453"})
+#: CT-e: serviço paralisado e SVC desabilitada pela SEFAZ de origem (NT CT-e 2024.002 v1.05, B03, B04 e C09).
+ESPERA_CTE: Final = frozenset({"108", "109", "114"})
 #: "Não consta na base de dados": resposta da consulta (NF-e 217), nunca veredito sobre o documento.
 CSTAT_NAO_CONSTA: Final = "217"
 
@@ -99,7 +102,7 @@ def classe_de(fonte: str, codigo: str, tipo: str) -> Classe:
         return NAO_CATALOGADO
     if nfe and codigo in CSTAT_PROCESSANDO:
         return PROCESSANDO
-    if fonte == "dce" and codigo in ESPERA_DCE:
+    if (fonte == "dce" and codigo in ESPERA_DCE) or (fonte == "cte" and codigo in ESPERA_CTE):
         return ESPERAR
     if codigo in CSTAT_INCERTA or (fonte == "dce" and codigo in INCERTA_DCE):
         return CONSULTAR
@@ -138,6 +141,8 @@ class Rejeicao:
     regra: str | None
     regras: tuple[tuple[str, str], ...]
     variantes: tuple[str, ...]
+    #: Notas técnicas que trazem o código, com a página do PDF.
+    notas: tuple[str, ...]
     classe: Classe
 
     @property
@@ -169,6 +174,7 @@ def _catalogo() -> dict[tuple[str, str], Rejeicao]:
             regra=item["regra"],
             regras=tuple((r["regra"], r["condicao"]) for r in item["regras"]),
             variantes=tuple(item["variantes"]),
+            notas=tuple(item.get("notas", ())),
             classe=classe_de(item["fonte"], item["codigo"], item["tipo"]),
         )
         for item in _dados()["rejeicoes"]
