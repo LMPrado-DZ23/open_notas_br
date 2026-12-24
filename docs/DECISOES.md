@@ -1988,9 +1988,15 @@ preso por 205, 206, 218 ou 539 continua preso.
   prova de autorização gravada no documento fiscal de cada tentativa, venha de que rota vier, e não o estado do registro.
   Barra outra nota a tentativa autorizada e não cancelada, a sem desfecho e a de chave autorizada para outro XML, no mesmo
   ambiente; a cancelada e a de outro ambiente (simulação contra homologação, por exemplo) não barram. O 409 é `TENTATIVA_ANTERIOR_NAO_FINAL`, com a
-  referência de quem barra. Duas substitutas simultâneas da mesma venda: uma sai, a outra recebe 409.
-- **Ordem das travas.** As consultivas primeiro (venda, depois referência), as de linha depois (documento fiscal, depois
-  registro), em todo caminho (comentário em `travar_cadeia`).
+  referência de quem barra. Duas substitutas simultâneas da mesma venda: uma sai, a outra recebe 409. Quem grava a prova
+  por outra rota (v1, recibo) não toma a trava da venda, e a substituta espera a rede (certificado, status da SVC) depois
+  da checagem: por isso a cadeia é conferida de novo na transação que grava a substituta, logo antes do commit que
+  antecede o envio, com os documentos travados (`reconferir_venda`, gancho `antes_do_envio` de `app.nfe.servico.emitir`).
+  Barrada ali, a transação é desfeita: nada sai, e o número reservado volta.
+- **Ordem das travas.** As consultivas primeiro (venda, referências, contingência, número), as de linha depois (linha da
+  contingência, contador, documentos fiscais, registros, fatura), em todo caminho (comentário em `travar_cadeia`).
+  `reler_com_trava` trava a linha da contingência antes do documento, e quem grava a prova chega por ele: a v1 que
+  reconcilia a anterior e a substituta pela SVC, que travou a linha primeiro, não se cruzam.
 - **Um ponto grava a prova.** `app.nfe.reconciliacao.registrar_autorizacao` é o único que grava o processado e o protocolo no
   documento fiscal: retorno do envio (SVC inclusive), consulta, reconciliação e recibo da v1, devolução da chave,
   conclusão da prova pela reconsulta e regularização da contingência. Ele leva junto, na mesma transação, o registro do

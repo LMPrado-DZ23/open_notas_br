@@ -20,7 +20,7 @@ depois de reler a linha com trava, e nunca por cima de uma autorização.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -159,8 +159,12 @@ async def emitir(
     serie: int = 1,
     ajustar_nota: Callable[[NotaFiscal], None] | None = None,
     ao_persistir: Callable[[FiscalDocument], None] | None = None,
+    antes_do_envio: Callable[[], Awaitable[None]] | None = None,
 ) -> ResultadoEmissao:
     """Uma NF-e/NFC-e, do pedido ao protocolo, com transporte injetável.
+
+    `antes_do_envio` roda na transação que grava o documento, depois de tudo o que espera a rede e logo antes do commit
+    que antecede o envio: o que ela recusar (levantando) desfaz o documento e o número, e nada sai.
 
     `ajustar_nota` recebe a nota já montada e antes do XML (o contrato v2 põe ali os tributos prontos e o
     `dhEmi`). `ao_persistir` recebe o documento com `id` antes do commit que antecede o envio: é o que
@@ -217,6 +221,8 @@ async def emitir(
     if ao_persistir is not None:
         await sessao.flush()
         ao_persistir(documento)
+    if antes_do_envio is not None:
+        await antes_do_envio()
     # Commit ANTES de enviar: se o timeout acontecer no meio do envio, o registro já existe e a
     # reconciliação consegue consultar a situação. Sem isso, o rollback apagaria a intenção de emitir.
     await sessao.commit()

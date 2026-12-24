@@ -1018,3 +1018,57 @@ async def test_rejeitada_sem_chave_herdada_nao_pergunta(cliente, tenant_pronto, 
         lida = await rota(cliente, tenant_pronto, "nfe", referencia, "/reconsultar")
         assert lida.json()["estado"] == "rejeitado"
     assert sefaz.quantas("consulta") == consultas
+
+
+# ---------------------------------------------------------------- def6 ALTO-1: a prova que chega durante a substituição
+
+
+@pytest.mark.parametrize("onde", ["certificado", "status_da_svc"])
+async def test_prova_gravada_depois_da_checagem_barra_a_substituta_antes_do_envio(
+    onde, cliente, tenant_pronto, sefaz, sessao_db, transporte_falso, monkeypatch
+):
+    """B já passou pela checagem da venda e espera a rede (certificado; status da SVC) quando a v1 grava a prova de A.
+    A cadeia é conferida de novo, com os documentos travados, na transação que grava B: B não sai, 409, e o número
+    reservado volta."""
+    corpo, atrasado, lido = await _erro_envio(cliente, tenant_pronto, sefaz)
+    sefaz.recebidas.update(atrasado)
+    sefaz.envio = Autoridade().envio
+
+    async def prova_de_a() -> None:
+        v1 = await cliente.post(
+            f"/v1/nfe/{lido['chave']}/reconciliar?uf=GO", headers=tenant_pronto["cabecalho"]
+        )
+        assert v1.json()["autorizada"] is True, v1.text
+
+    if onde == "certificado":
+        tp_emis, certificado, vez = "1", documentos._certificado_ativo, []
+
+        async def com_a_prova(db, tenant):
+            if not vez:
+                vez.append(1)
+                await prova_de_a()
+            return await certificado(db, tenant)
+
+        monkeypatch.setattr(documentos, "_certificado_ativo", com_a_prova)
+    else:
+        tp_emis, vez = "7", []
+
+        async def impl(*, url, corpo, timeout_s):
+            if b"<consStatServ" in corpo and not vez:
+                vez.append(1)
+                await prova_de_a()
+            return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+        transporte_falso["impl"] = impl
+    envios = sefaz.quantas("envio")
+    b = _corpo_cedente("nfe", tp_emis, substitui_referencia=corpo["referencia"], natOp="B")
+    barrada = await emitir(cliente, tenant_pronto, "nfe", b)
+    assert barrada.status_code == 409, barrada.text
+    assert barrada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert corpo["referencia"] in barrada.json()["detail"]
+    assert sefaz.quantas("envio") == envios
+    assert await _autorizados(sessao_db) == 1
+    documentos_de_b = await sessao_db.scalar(
+        select(func.count()).select_from(FiscalDocument).where(FiscalDocument.numero != "1")
+    )
+    assert documentos_de_b == 0

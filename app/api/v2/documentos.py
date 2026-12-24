@@ -505,9 +505,16 @@ async def tentativas_da_cadeia(
         )
 
     tentativas = list(await db.scalars(da_venda(DocumentoV2.referencia == raiz)))
+    # Ordem estável: quem trava os documentos da cadeia (`conferir_venda`) os trava sempre na mesma ordem.
     nivel = [raiz]
     while nivel:
-        lidas = list(await db.scalars(da_venda(DocumentoV2.substitui_referencia.in_(nivel))))
+        lidas = list(
+            await db.scalars(
+                da_venda(DocumentoV2.substitui_referencia.in_(nivel)).order_by(
+                    DocumentoV2.created_at, DocumentoV2.id
+                )
+            )
+        )
         tentativas += lidas
         nivel = [tentativa.referencia for tentativa in lidas]
     return tentativas
@@ -516,8 +523,37 @@ async def tentativas_da_cadeia(
 AUTORIZADA_NA_VENDA = "está autorizada"
 
 
+async def conferir_venda(
+    db: AsyncSession,
+    tenant: Tenant,
+    modelo: ModeloV2,
+    raiz: str,
+    *,
+    ambiente: str,
+    exceto: uuid.UUID | None = None,
+    travar: bool = False,
+) -> None:
+    """Uma venda, uma nota: 409 `TENTATIVA_ANTERIOR_NAO_FINAL`, com a referência, se alguma tentativa da cadeia (salvo
+    `exceto`, a que está nascendo) barra outra nota. `travar`: os documentos lidos com trava."""
+    for outra in await tentativas_da_cadeia(db, tenant.id, modelo, raiz):
+        situacao = (
+            None
+            if outra.id == exceto
+            else await _situacao_na_venda(db, outra, ambiente=ambiente, travar=travar)
+        )
+        if situacao is not None:
+            raise ErroDeCliente(
+                CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
+                detalhe=(
+                    f"a tentativa {outra.referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
+                    "outra nota daria duas à mesma venda"
+                ),
+                referencia=outra.referencia,
+            )
+
+
 async def _situacao_na_venda(
-    db: AsyncSession, tentativa: DocumentoV2, *, ambiente: str
+    db: AsyncSession, tentativa: DocumentoV2, *, ambiente: str, travar: bool = False
 ) -> str | None:
     """Por que a tentativa barra outra nota da mesma venda, ou `None`. Uma venda, uma nota, decidido pela fonte da
     verdade: a prova gravada no documento fiscal (de qualquer rota, a v1 inclusive), lida agora, sob a trava da venda.
@@ -525,11 +561,12 @@ async def _situacao_na_venda(
     tentativa de outro ambiente (a de simulação não barra a de homologação, nem o contrário: são sequências à parte)."""
     if tentativa.ambiente != ambiente:
         return None
-    documento = await db.scalar(
+    consulta = (
         select(FiscalDocument)
         .where(FiscalDocument.id == tentativa.fiscal_document_id)
         .execution_options(populate_existing=True)
     )
+    documento = await db.scalar(consulta.with_for_update() if travar else consulta)
     if documento is not None and tem_autorizacao(documento):
         return None if foi_cancelada(documento) else AUTORIZADA_NA_VENDA
     divergente = (tentativa.rejeicao or {}).get(
@@ -1051,12 +1088,15 @@ async def emitir_documento(
             ),
         )
     numero: int | None = pedido.numero
+    raiz: str | None = None
     documento_anterior: FiscalDocument | None = None
     ambiente_anterior: str | None = None
     descartados: tuple[uuid.UUID, ...] = ()
     refeita: DocumentoContingencia | None = None
     if pedido.substitui_referencia is not None:
-        # A trava da venda e a da referência anterior: nenhuma tentativa da cadeia muda de desfecho no meio da checagem.
+        # A trava da venda e a da referência anterior: a devolução da chave, a reconsulta da anterior e outra
+        # substituição da mesma venda esperam. Quem grava a prova por outra rota (v1, recibo) não as toma; por isso a
+        # cadeia é conferida de novo, com os documentos travados, logo antes do envio (`reconferir_venda`).
         raiz = await travar_cadeia(db, tenant, modelo, pedido.substitui_referencia)
         await travar(db, tenant.id, f"v2:{modelo}:{pedido.substitui_referencia}")
         anterior = await buscar_registro(db, tenant, modelo, pedido.substitui_referencia)
@@ -1071,17 +1111,7 @@ async def emitir_documento(
                 CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
                 detalhe=f"a referência anterior está em {anterior.estado}",
             )
-        for outra in await tentativas_da_cadeia(db, tenant.id, modelo, raiz):
-            situacao = await _situacao_na_venda(db, outra, ambiente=pedido.ambiente)
-            if situacao is not None:
-                raise ErroDeCliente(
-                    CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
-                    detalhe=(
-                        f"a tentativa {outra.referencia} da mesma venda (cadeia de substitui_referencia) {situacao}: "
-                        "outra nota daria duas à mesma venda"
-                    ),
-                    referencia=outra.referencia,
-                )
+        await conferir_venda(db, tenant, modelo, raiz, ambiente=pedido.ambiente)
         documento_anterior = await _documento(db, anterior)
         ambiente_anterior = tp_amb_do_contrato_v2(anterior.ambiente)
         refeita = await contingencia_v2.linha_da_anterior(
@@ -1285,7 +1315,18 @@ async def emitir_documento(
             serie=pedido.serie,
             ajustar_nota=ajustar,
             ao_persistir=ao_persistir,
+            antes_do_envio=reconferir_venda,
         )
+
+    async def reconferir_venda() -> None:
+        """A prova de outra tentativa da venda pode ter sido gravada enquanto esta esperava a rede (certificado, status da
+        SVC): a cadeia é conferida de novo na transação que grava esta, logo antes do envio, com os documentos travados
+        (quem grava a prova trava o documento). Barrada, a transação é desfeita, e o número volta."""
+        if raiz is not None:
+            await db.flush()
+            await conferir_venda(
+                db, tenant, modelo, raiz, ambiente=pedido.ambiente, exceto=registro.id, travar=True
+            )
 
     chave_circuito = _circuito(
         pedido.ambiente,
