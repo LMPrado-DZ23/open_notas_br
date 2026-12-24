@@ -544,7 +544,8 @@ def _validar_documentos(dados: DadosCTe) -> None:
         regra="930",
         qual="da NF-e transportada",
     )
-    conferir_chaves(dados.chaves_dce, modelo=None, duplicada="527", invalida="843")
+    # G045b e G045c (NT CT-e 2025.001 v1.14b, p. 19): a DC-e é do modelo 99.
+    conferir_chaves(dados.chaves_dce, modelo="99", duplicada="375", invalida="376")
     interestadual = dados.inicio.uf != dados.fim.uf
     for outro in dados.outros_documentos:
         if interestadual and outro.tipo not in OUTROS_INTERESTADUAIS:

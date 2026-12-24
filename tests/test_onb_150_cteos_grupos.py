@@ -313,6 +313,12 @@ async def test_onb_150_complementar_do_simples_so_de_um_mes(
     resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
     if recusa:
         assert resposta.status_code == 422 and "rejeição 909" in resposta.text, resposta.text
+        # O mesmo mês de outro ano é outro período, e cabe nos 12 meses da 933.
+        outro_ano = com(
+            corpo, "documento.infCteComp", [{"chCTe": de("67", m)} for m in ("2512", "2612")]
+        )
+        resposta = await emitir(cliente, tenant_pronto, "cteos", outro_ano)
+        assert resposta.status_code == 422 and "rejeição 909" in resposta.text, resposta.text
         corpo["documento"]["infCteComp"][1]["chCTe"] = de("67", "2611")
         resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
     assert "rejeição 909" not in resposta.text

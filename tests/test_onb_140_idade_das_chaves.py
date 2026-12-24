@@ -133,5 +133,8 @@ async def test_onb_140_complementar_do_simples_so_de_um_mes(
     if recusa:
         assert resposta.status_code == 422 and "rejeição 909" in resposta.text, resposta.text
         assert sefaz.envios["documento"] == 0
+        # O mesmo mês de outro ano é outro período, e cabe nos 12 meses da 933.
+        outro_ano = await emitir(cliente, tenant_pronto, "cte", montar("2512", "2612"))
+        assert outro_ano.status_code == 422 and "rejeição 909" in outro_ano.text, outro_ano.text
         resposta = await emitir(cliente, tenant_pronto, "cte", montar("2611", "2611"))
     assert resposta.status_code == 201, resposta.text

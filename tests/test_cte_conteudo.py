@@ -31,6 +31,7 @@ from app.danfe.cte import extrair_dacte, gerar_dacte
 from lxml import etree
 from pydantic import ValidationError
 
+from tests.contrato_v2_tags_comum import chave
 from tests.cte_comum import (
     CNPJ,
     CNPJ_DESTINATARIO,
@@ -49,6 +50,7 @@ from tests.golden_pdf import colapsar, texto_normalizado
 
 #: CNPJ válido de terceiro (nem emitente, nem remetente, nem destinatário do caso).
 CNPJ_TERCEIRO = "33444555000181"
+CHAVE_DCE = chave("99", 7)
 
 
 @pytest.fixture(scope="module")
@@ -252,7 +254,7 @@ class TestValoresDoPedido:
                     }
                 ],
             },
-            {"chaves_documentos": [], "chaves_dce": [chave_nfe(7)]},
+            {"chaves_documentos": [], "chaves_dce": [CHAVE_DCE]},
             {
                 "tipo_servico": "1",
                 "documentos_anteriores": [
@@ -699,7 +701,7 @@ class TestServico:
 
 class TestDocumentos:
     def test_um_tipo_so(self) -> None:
-        _rejeita("um tipo só", chaves_dce=(chave_nfe(5),))
+        _rejeita("um tipo só", chaves_dce=(CHAVE_DCE,))
 
     def test_redespacho_intermediario_sem_documentos(self) -> None:
         anterior = EmissorDocumentoAnterior(
@@ -712,6 +714,11 @@ class TestDocumentos:
             recebedor=_pessoa(cnpj=CNPJ_DESTINATARIO),
             documentos_anteriores=(anterior,),
         )
+
+    def test_dce_duplicada_ou_de_outro_modelo(self) -> None:
+        """G045b e G045c, NT CT-e 2025.001 v1.14b, p. 19."""
+        _rejeita("rejeição 375", chaves_documentos=(), chaves_dce=(CHAVE_DCE, CHAVE_DCE))
+        _rejeita("rejeição 376", chaves_documentos=(), chaves_dce=(chave_nfe(7),))
 
     def test_limite_de_2000(self) -> None:
         chaves = tuple(chave_nfe(n) for n in range(1, 2002))
@@ -1291,9 +1298,9 @@ class TestDacte:
         )
         texto = _texto_dacte(doc)
         assert f"CT-e MULTIMODAL VINCULADO {chave_cte(numero=8)}" in texto
-        doc = gerar(_dominio(chaves_documentos=[], chaves_dce=[chave_nfe(7)]))
+        doc = gerar(_dominio(chaves_documentos=[], chaves_dce=[CHAVE_DCE]))
         texto = _texto_dacte(doc)
-        assert f"CHAVES DAS DC-e {chave_nfe(7)}" in texto
+        assert f"CHAVES DAS DC-e {CHAVE_DCE}" in texto
 
     def test_ibscbs_sem_valores_imprime_so_o_que_existe(self) -> None:
         texto = _texto_dacte(
