@@ -10,16 +10,17 @@ são informados pelo chamador; a API não calcula tributo. O IBS/CBS (`ibscbs`, 
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
 from app.contrato_v2.tipos import Estrito
-from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjOuCpf
 from app.cte.pedido_comum import (
     UF_OU_EXTERIOR,
     ComponenteIn,
     Dinheiro,
+    DinheiroPositivo,
     EnderecoIn,
     LocalIn,
     Quantidade,
@@ -27,7 +28,7 @@ from app.cte.pedido_comum import (
 )
 from app.cte.pedido_comum import IcmsOSIn as IcmsIn
 from app.cte.schemas import IbsCbsIn, IcmsUFFimIn
-from app.cteos import MODELO, TipoServicoOS
+from app.cteos import MODELO, TipoServicoOS, grupos
 from app.cteos.gerador import (
     DadosCTeOS,
     DocumentoReferenciado,
@@ -170,8 +171,9 @@ class ModalRodoviarioOSIn(Estrito):
 
     @model_validator(mode="after")
     def _um_registro(self) -> ModalRodoviarioOSIn:
-        if (self.taf is None) == (self.nro_reg_estadual is None):
-            raise ValueError("modal exige exatamente um: taf ou nro_reg_estadual")
+        # Sem nenhum dos dois vale o do cofre (`app.transportes.registro`).
+        if self.taf is not None and self.nro_reg_estadual is not None:
+            raise ValueError("modal leva só um: taf ou nro_reg_estadual")
         return self
 
     def para_dominio(self) -> ModalRodoviarioOS:
@@ -181,6 +183,70 @@ class ModalRodoviarioOSIn(Estrito):
             veiculo=self.veiculo.para_dominio() if self.veiculo else None,
             fretamento=self.fretamento.para_dominio() if self.fretamento else None,
         )
+
+
+class SeguroIn(Estrito):
+    """`seg`: seguro da viagem ou da carga."""
+
+    #: 4 emitente do CT-e, 5 tomador de serviço.
+    responsavel: Literal["4", "5"]
+    seguradora: str | None = Field(default=None, min_length=1, max_length=30)
+    apolice: str | None = Field(default=None, min_length=1, max_length=20)
+
+    def para_dominio(self) -> grupos.Seguro:
+        return grupos.Seguro(self.responsavel, self.seguradora, self.apolice)
+
+
+class FaturaIn(Estrito):
+    numero: str | None = Field(default=None, min_length=1, max_length=60)
+    valor_original: DinheiroPositivo | None = None
+    valor_desconto: DinheiroPositivo | None = None
+    valor_liquido: DinheiroPositivo | None = None
+
+    def para_dominio(self) -> grupos.Fatura:
+        return grupos.Fatura(
+            self.numero, self.valor_original, self.valor_desconto, self.valor_liquido
+        )
+
+
+class DuplicataIn(Estrito):
+    numero: str | None = Field(default=None, min_length=1, max_length=60)
+    vencimento: date | None = None
+    valor: DinheiroPositivo | None = None
+
+    def para_dominio(self) -> grupos.Duplicata:
+        return grupos.Duplicata(self.numero, self.vencimento, self.valor)
+
+
+class CobrancaIn(Estrito):
+    fatura: FaturaIn | None = None
+    duplicatas: list[DuplicataIn] = Field(default_factory=list)
+
+    def para_dominio(self) -> grupos.Cobranca:
+        return grupos.Cobranca(
+            fatura=self.fatura.para_dominio() if self.fatura else None,
+            duplicatas=tuple(d.para_dominio() for d in self.duplicatas),
+        )
+
+
+class ComponenteGTVeIn(Estrito):
+    #: 1 custódia, 2 embarque, 3 tempo de espera, 4 malote, 5 ad valorem, 6 outros (com `nome`).
+    tipo: Literal["1", "2", "3", "4", "5", "6"]
+    valor: Dinheiro
+    nome: str | None = Field(default=None, min_length=1, max_length=15)
+
+    def para_dominio(self) -> grupos.ComponenteGTVe:
+        return grupos.ComponenteGTVe(self.tipo, self.valor, self.nome)
+
+
+class GTVeIn(Estrito):
+    """`infGTVe`: GTV-e (modelo 64) do mesmo emitente, só no transporte de valores."""
+
+    chave: ChaveDeAcesso
+    componentes: list[ComponenteGTVeIn] = Field(min_length=1)
+
+    def para_dominio(self) -> grupos.GTVe:
+        return grupos.GTVe(self.chave, tuple(c.para_dominio() for c in self.componentes))
 
 
 class CTeOSIn(Estrito):
@@ -233,7 +299,11 @@ class CTeOSIn(Estrito):
         default=None,
         description="vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)",
     )
-    descricao_servico: str = Field(min_length=1, max_length=30)
+    descricao_servico: str | None = Field(
+        min_length=1,
+        max_length=30,
+        description="xDescServ; nulo só no complementar (tipo_cte 1), que não tem infCTeNorm",
+    )
     quantidade: Quantidade | None = None
     modal: ModalRodoviarioOSIn | None = None
     documentos_referenciados: list[DocumentoReferenciadoIn] = Field(default_factory=list)
@@ -244,6 +314,31 @@ class CTeOSIn(Estrito):
         max_length=20,
         description="verProc: versão do aplicativo que emite; sem valor, a deste serviço",
     )
+    # Os campos abaixo nascem sem padrão: um valor entraria no hash da idempotência dos pedidos já gravados.
+    tipo_cte: Literal["0", "1", "3"] | None = Field(
+        default=None,
+        description=(
+            "tpCTe: 0 normal (sem valor, este), 1 complementar (chaves_complementadas) e 3 substituição "
+            "(chave_substituido)"
+        ),
+    )
+    chaves_complementadas: list[ChaveDeAcesso] | None = Field(default=None, max_length=10)
+    chave_substituido: ChaveDeAcesso | None = None
+    chave_cancelado: ChaveDeAcesso | None = Field(
+        default=None, description="refCTeCanc: só no transporte de valores"
+    )
+    seguros: list[SeguroIn] | None = None
+    cobranca: CobrancaIn | None = None
+    gtves: list[GTVeIn] | None = Field(
+        default=None, description="infGTVe: só no transporte de valores (MOC, H045 a H053)"
+    )
+    autorizados_xml: list[CnpjOuCpf] | None = Field(default=None, max_length=10)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _descricao_pelo_tipo(cls, dados: Any) -> Any:
+        """O contrato da v1 mantém o campo obrigatório; quem o omite é conferido pelo `tpCTe` (rejeição 458)."""
+        return {"descricao_servico": None, **dados} if isinstance(dados, dict) else dados
 
     @field_validator("chave")
     @classmethod
@@ -298,11 +393,20 @@ class CTeOSIn(Estrito):
             ),
             observacoes=self.observacoes,
             versao_processo=self.versao_processo,
+            tipo_cte=self.tipo_cte or grupos.NORMAL,
+            chaves_complementadas=tuple(self.chaves_complementadas or ()),
+            chave_substituido=self.chave_substituido,
+            chave_cancelado=self.chave_cancelado,
+            seguros=tuple(seguro.para_dominio() for seguro in self.seguros or ()),
+            cobranca=self.cobranca.para_dominio() if self.cobranca else None,
+            gtves=tuple(gtve.para_dominio() for gtve in self.gtves or ()),
+            autorizados_xml=tuple(self.autorizados_xml or ()),
         )
 
 
 __all__ = [
     "CTeOSIn",
+    "CobrancaIn",
     "ComponenteIn",
     "DocumentoReferenciadoIn",
     "EmitenteOSIn",
