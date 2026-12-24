@@ -28,10 +28,8 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import substituicao
 from app.nfse.abrasf204.soap import Operacao
 from app.nfse.adapter import SefinMockAdapter
-from app.nfse.constants import FUSO_BR
 from sqlalchemy import func, select
 
 from tests.apoio_abrasf204 import (
@@ -57,7 +55,6 @@ ESCOPOS_PRODUCAO = ["leitura", "emissao", "eventos", "producao"]
 ESCOPOS_SEM_PRODUCAO = ["leitura", "emissao", "eventos"]
 MOTIVO = "Cliente desistiu do servico antes da execucao"
 #: Relógio da substituição nacional: o prazo de 2 anos (E0050) conta da `dhProc` fixa do dublê.
-AGORA = datetime(2026, 12, 15, 10, 0, tzinfo=FUSO_BR)
 
 
 @pytest.fixture
@@ -389,7 +386,6 @@ class TestNacional:
         assert envios_nacionais == ["emitir", "registrar_evento"]
 
     async def _autorizada_em_producao(self, cliente, sessao_db, monkeypatch) -> tuple[dict, str]:
-        monkeypatch.setattr(substituicao, "_agora", lambda: AGORA)
         tenant = await _tenant(cliente)
         await _configurar_nacional(cliente, sessao_db, tenant, ambiente="producao")
         await _escopos(sessao_db, tenant, ESCOPOS_PRODUCAO)

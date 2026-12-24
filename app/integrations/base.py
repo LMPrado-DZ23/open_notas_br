@@ -13,10 +13,12 @@ nota nova.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from app.core.competencia import competencia_valida
+from app.nfse.competencia import CAMPO, ErroCompetencia, conferir_mes, ler_data
 
 
 class ErroDeIntegracao(Exception):
@@ -36,6 +38,8 @@ class PedidoEmissao:
     valor: Decimal
     descricao: str
     competencia: str | None = None
+    #: Data da prestação do serviço (`data_competencia`).
+    data_competencia: date | None = None
     tomador_nome: str | None = None
     tomador_documento: str | None = None
     tomador_email: str | None = None
@@ -73,6 +77,19 @@ def competencia_opcional(payload: dict[str, Any]) -> str | None:
     if not competencia_valida(valor):
         raise ErroDeIntegracao("campo competencia deve ser AAAA-MM, de um mês do calendário")
     return str(valor)
+
+
+def data_competencia_opcional(payload: dict[str, Any]) -> date | None:
+    """`data_competencia` do parceiro (AAAA-MM-DD): obrigatória só quando `competencia` não é o mês corrente."""
+    valor = payload.get(CAMPO)
+    if valor in (None, ""):
+        return None
+    try:
+        data = ler_data(valor)
+        conferir_mes(competencia_opcional(payload), data)
+    except ErroCompetencia as exc:
+        raise ErroDeIntegracao(str(exc)) from exc
+    return data
 
 
 def para_decimal(valor: Any, campo: str) -> Decimal:

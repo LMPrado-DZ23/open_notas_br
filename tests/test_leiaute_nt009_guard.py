@@ -110,7 +110,7 @@ def test_gerador_emite_indest_fora_do_grupo_ibscbs() -> None:
             c_trib_nac="010701",
             x_desc_serv="Servico de teste",
             valor=Decimal("10.00"),
-            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="123456789"),
+            ibscbs=Ibscbs(c_ind_op="100301", c_class_trib="000001", c_nbs="101011100"),
         )
     )
     raiz = etree.fromstring(xml)

@@ -371,7 +371,10 @@ _CELULAS_NFSE_NACIONAL = (
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
             "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
-            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py). Pendência "
+            "REGIME-NA-COMPETENCIA: a competência pedida (data_competencia) vai ao dCompet, mas rota e opSimpNac usam o "
+            "regime atual do cadastro: em nota retroativa a uma troca de regime a SEFIN confere (E0160); resolve-se com "
+            "regime por vigência no cadastro"
         ),
     ),
     _c(
@@ -524,6 +527,22 @@ _CELULAS_NFSE_NACIONAL = (
             "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
             "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
         ),
+    ),
+    _c(
+        "NFS-e nacional",
+        "representação (PDF)",
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfse_danfse_adn.py",
+        nota=(
+            "PDF oficial do ADN, desligado por padrão: cliente, dublê e rota prontos, e nenhuma chamada sem "
+            "NFSE_DANFSE_BASE_URL_<AMBIENTE> do operador (o DANFSe sai da geração própria, motivo rota-sem-fonte). "
+            "Depende da documentação oficial da API do DANFSe; pesquisa 2026-12-19: o manual do ADN v2.1, seção 1.5.2, "
+            "dá só a rota relativa /danfse/{chaveAcesso}, e a página oficial das APIs "
+            "(F-ADN-APIS-ENDERECOS-20261213) não lista a do DANFSe"
+        ),
+        escopo=Escopo(operacao="DANFSe oficial do ADN"),
     ),
     _c(
         "NFS-e nacional",

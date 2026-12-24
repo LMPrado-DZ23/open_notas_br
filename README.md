@@ -305,6 +305,7 @@ curl -X POST http://127.0.0.1:8081/v1/integracoes/dz23/vendas \
     "valor": 150.00,
     "descricao": "Corte + barba",
     "competencia": "2026-11",
+    "data_competencia": "2026-11-28",
     "cliente": {"nome": "Ana Silva", "documento": "11144477735"},
     "pedido_id": "PED-77"
   }'
@@ -316,6 +317,7 @@ curl -X POST http://127.0.0.1:8081/v1/integracoes/dz23/vendas \
 | `valor` | sim | aceita número ou `"R$ 1.234,56"` |
 | `descricao` | sim | descrição do serviço na nota |
 | `competencia` | não | `AAAA-MM`; padrão é o mês corrente |
+| `data_competencia` | só se `competencia` não for o mês corrente | `AAAA-MM-DD`, a data da prestação do serviço: é a competência que vai na nota. Sem ela, mês anterior é `422` e nada é gravado: reenvie o mesmo `evento_id` com a data |
 | `cliente` | não | `nome`, `documento`, `email` viram tomador |
 | `pedido_id` | não | guardado como `referencia_externa` |
 

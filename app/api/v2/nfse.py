@@ -68,6 +68,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
@@ -80,6 +81,7 @@ from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
+from app.nfse.competencia import mes_pedido
 from app.nfse.errors import ErroSefin
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from app.nfse.schemas import EmissaoIn
@@ -325,7 +327,9 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
         )
     except nfse.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    decisao = nfse.rota_da_configuracao(config, pedido.competencia)
+    decisao = nfse.rota_da_configuracao(
+        config, mes_pedido(pedido.competencia, pedido.data_competencia, hoje_em_brasilia())
+    )
     if decisao.rota == "municipal":
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,

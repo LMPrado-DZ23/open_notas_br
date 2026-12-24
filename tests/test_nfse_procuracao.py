@@ -390,6 +390,7 @@ class TestEmissaoComProcuracao:
             valor_servico="50.00",
             descricao_servico="Servico",
             competencia="2026-11",
+            payload={"data_competencia": "2026-11-28"},
         )
         sessao_db.add(fatura)
         await sessao_db.flush()
@@ -439,6 +440,7 @@ class TestEmissaoComProcuracao:
             valor_servico="50.00",
             descricao_servico="Servico",
             competencia="2026-11",
+            payload={"data_competencia": "2026-11-28"},
         )
         sessao_db.add(fatura)
         await sessao_db.flush()
@@ -466,6 +468,7 @@ class TestEmissaoComProcuracao:
             valor_servico="50.00",
             descricao_servico="Servico",
             competencia="2026-11",
+            payload={"data_competencia": "2026-11-28"},
         )
         sessao_db.add(fatura)
         await sessao_db.commit()
@@ -477,6 +480,7 @@ class TestEmissaoComProcuracao:
                 "valor": "50.00",
                 "descricao": "Servico",
                 "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
             },
             headers={"X-API-Key": dados["api_key"]},
         )

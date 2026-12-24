@@ -170,6 +170,181 @@ ORIENTACAO_POR_CODIGO: dict[str, str] = {
     "E2401": "chave de acesso não encontrada na base nacional.",
 }
 
+#: Regras que dependem de cadastro ou de parametrização que só o Sistema Nacional tem (CNC, cadastro CNPJ/CPF,
+#: Simples Nacional, convênio e parâmetros do município). O motor **não** as decide localmente: decidir sem o
+#: cadastro seria recusar o que a SEFIN aceitaria ou aceitar o que ela recusa. A recusa volta da SEFIN com o código;
+#: aqui ficam a mensagem oficial (coluna "MSG. ERRO" do Anexo I v1.02, aba "RN DPS_NFS-e 1.02", ou do Anexo II
+#: v1.02, aba "RN EVENTO_PED.REG.EVENTO", com a linha da planilha) e a orientação do que conferir.
+REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
+    # Anexo I v1.02, linha 170.
+    "E0025": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data autorizasção de uso do "
+        "emissores, registrada no CNC do município correspondente ao município emissor da DPS (cLocEmi) para o "
+        "contribuinte.",
+        "a competência é anterior à autorização de uso dos emissores nacionais registrada no CNC do município "
+        "emissor. Confira a data de autorização no Painel do Contribuinte/CNC; a emissão só vale a partir da maior "
+        "data entre a autorização individual e a vigência do convênio.",
+    ),
+    # Anexo I v1.02, linha 179.
+    "E0041": (
+        "O município emissor não corresponde ao município do emitente MEI ou ME/EPP no CNPJ.",
+        "para MEI e ME/EPP emitindo como prestador, o município emissor (cLocEmi) tem de ser o do endereço do "
+        "CNPJ na Receita Federal. Confira o município da configuração fiscal contra o cartão CNPJ.",
+    ),
+    # Anexo I v1.02, linha 221.
+    "E0116": (
+        "A IM deve ser informada para o emitente prestador do serviço na DPS, conforme informações complementares "
+        "registradas no CNC NFS-e do município emissor informado na DPS.",
+        "o município emissor tem registro complementar do contribuinte no CNC: informe a inscrição municipal "
+        "registrada lá (`inscricao_municipal` da configuração fiscal).",
+    ),
+    # Anexo I v1.02, linha 222.
+    "E0119": (
+        "IM do emitente prestador não está autorizado a emitir NFS-e, conforme informações complementares "
+        "registradas no CNC NFS-e do município emissor informado na DPS.",
+        "a inscrição municipal informada não está autorizada a emitir no CNC do município emissor. Confira a "
+        "situação da inscrição com a prefeitura.",
+    ),
+    # Anexo I v1.02, linha 247.
+    "E0160": (
+        "No mês de competência da NFS-e, a opção de situação perante o Simples Nacional, do prestador, informada na "
+        "DPS não está de acordo com o cadastro Simples Nacional.",
+        "o regime informado (`simples_nacional`/`optante_mei` da configuração fiscal) diverge do cadastro do "
+        "Simples Nacional na competência. Confira a situação no Portal do Simples e ajuste a configuração.",
+    ),
+    # Anexo I v1.02, linha 261.
+    "E0190": (
+        "CNPJ do tomador não encontrado no cadastro CNPJ.",
+        "o CNPJ do tomador não existe no cadastro da Receita na competência. Confira o documento do tomador.",
+    ),
+    # Anexo I v1.02, linha 267.
+    "E0207": (
+        "CPF do tomador não encontrado no cadastro CPF.",
+        "o CPF do tomador não existe no cadastro da Receita na competência. Confira o documento do tomador.",
+    ),
+    # Anexo I v1.02, linha 373.
+    "E0310": (
+        "O código de tributação nacional informado não existe conforme a lista de serviços nacional do Sistema "
+        "Nacional NFS-e.",
+        "o cTribNac não está na lista de serviços nacional vigente. A lista versionada no projeto (Anexo I, aba "
+        "MUN.INCID_INFO.SERV_ISSQN) termina em 99.01.01 e não traz os códigos 99.02 a 99.05 que o próprio Anexo I "
+        "cita: por isso a conferência é da SEFIN. Confira o código na lista nacional publicada.",
+    ),
+    # Anexo I v1.02, linha 531.
+    "E0540": (
+        "Não há incidência do ISSQN (tribISSQN = 4) pois a parametrização do muncípio de incidência do ISSQN "
+        "indica que o código de serviço prestado, informado na DPS, não é incidente neste município.",
+        "o município de incidência parametrizou o serviço como não incidente: a DPS precisa de tribISSQN = 4. "
+        "Confira a parametrização municipal do código de serviço.",
+    ),
+    # Anexo I v1.02, linha 165.
+    "E0016": (
+        "A data de competência deve ser igual ou posterior à data de ativação do convênio do município emissor "
+        "informado na DPS, exceto quando o emitente for MEI (opSimpNac = 2) ou ME/EPP (opSimpNac = 3) na data de "
+        "competëncia informada.",
+        "a competência é anterior à ativação do convênio do município emissor. A regra só dispensa MEI e ME/EPP "
+        "quando o cTribNac é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+    # Anexo I v1.02, linha 166.
+    "E1270": (
+        "A data de competência deve ser igual ou posterior à data de ativação do convênio do município emissor "
+        "informado na DPS.",
+        "a competência é anterior à ativação do convênio do município emissor, ou o convênio não está ativo. Confira "
+        "`data_competencia` e a data de ativação do convênio.",
+    ),
+    # Anexo I v1.02, linha 167.
+    "E0018": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data de inscrição do CNPJ do emitente "
+        "no cadastro CNPJ.",
+        "a competência é anterior à abertura do CNPJ do prestador. Confira `data_competencia` contra o cartão CNPJ.",
+    ),
+    # Anexo I v1.02, linha 168.
+    "E0020": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data de inscrição do CPF do emitente "
+        "no cadastro CPF.",
+        "a competência é anterior à inscrição do CPF do prestador. Confira `data_competencia`.",
+    ),
+    # Anexo I v1.02, linha 169.
+    "E0023": (
+        "A data de competência informada na DPS deve ser igual ou posterior à data do indicador municipal, registrada "
+        "no CNC do município correspondente ao município emissor da DPS (cLocEmi).",
+        "a competência é anterior ao registro do contribuinte no CNC do município emissor. Confira "
+        "`data_competencia` e o cadastro com a prefeitura.",
+    ),
+    # Anexo I v1.02, linha 608. Não é recusa local: a FAQ NFS-e v1.5, assunto 15.1, diz que até 31/12/2026 a falta do
+    # grupo não rejeita o documento, e a data de obrigatoriedade varia com o serviço e o regime.
+    "E0855": (
+        "É obrigatório declarar informações de IBS/CBS quando a data de competência for igual ou posterior a "
+        "01/10/2026.",
+        "informe o grupo IBS/CBS na configuração fiscal (`c_ind_op` e `c_class_trib`).",
+    ),
+    # Anexo I v1.02, linha 176.
+    "E0037": (
+        "O código do município emissor informado na DPS é inexistente no cadastro de convênio municipal do sistema "
+        "nacional.",
+        "o município emissor não tem convênio com o Sistema Nacional. A regra só dispensa MEI e ME/EPP quando o "
+        "cTribNac é 99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+    # Anexo I v1.02, linha 177.
+    "E0038": (
+        'A situação do convênio do município emissor informado na DPS deve ser "ATIVO" no cadastro de convênio '
+        "municipal do sistema nacional.",
+        "o convênio do município emissor não está ativo. A regra só dispensa MEI e ME/EPP quando o cTribNac é "
+        "99.02.01, 99.03.01 a 99.03.05, 99.04.01 ou 99.05.01.",
+    ),
+    # Anexo II v1.02, linha 33.
+    "E0822": (
+        "O prazo para o cancelamento da NFS-e expirou, conforme parametrização do município emissor da NFS-e.",
+        "o prazo de cancelamento é parametrizado por cada município emissor e não está no Anexo II. Passado o "
+        "prazo, o caminho é a solicitação de análise fiscal (evento 101103) ou a substituição.",
+    ),
+    # Anexo II v1.02, linha 34.
+    "E0823": (
+        "Valor da NFS-e a ser cancelada acima do permitido, conforme parametrização do município emissor da NFS-e.",
+        "o município emissor limita o valor da NFS-e que pode ser cancelada pelo emitente; acima dele, peça a "
+        "análise fiscal (evento 101103).",
+    ),
+    # Anexo II v1.02, linha 35.
+    "E0824": (
+        "NFS-e sem indentificação do tomador do serviço e emitida pelo prestador de serviço não pode ser cancelada, "
+        "conforme parametrização do município emissor da NFS-e.",
+        "o município emissor não permite cancelar NFS-e do prestador sem tomador identificado; peça a análise "
+        "fiscal (evento 101103) ou consulte a prefeitura.",
+    ),
+    # Anexo II v1.02, linha 36.
+    "E0827": (
+        "Não é permitido realizar um Evento de Cancelamento para NFS-e que possua Evento de Tributos Recolhidos "
+        "vinculado, conforme parametrização do município de incidência do ISSQN da NFS-e.",
+        "o município de incidência registrou tributo recolhido para esta NFS-e; o cancelamento depende da "
+        "prefeitura.",
+    ),
+    # Anexo II v1.02, linha 40.
+    "E0840": (
+        "O Sistema Nacional NFS-e não pode recepecionar o EVENTO DE CANCELAMENTO DE NFS-e pois, o evento de "
+        "<nome_evento_vinculado_a_NFS-e> já está vinculado à NFS-e indicada no evento enviado, impedindo sua "
+        "recepção.",
+        "outro evento já vinculado à NFS-e impede o cancelamento (aba RN EVENTOSxEVENTOS do Anexo II): "
+        "cancelamento, substituição, análise fiscal, confirmação ou cancelamento por ofício. Consulte os eventos "
+        "da nota antes de pedir de novo.",
+    ),
+}
+
+#: O lugar que o Anexo II reserva na E0840 para o nome do evento; o Sistema Nacional o preenche na resposta dele.
+_MARCADOR_EVENTO = "<nome_evento_vinculado_a_NFS-e>"
+
+ORIENTACAO_POR_CODIGO.update({codigo: dica for codigo, (_, dica) in REGRAS_REMOTAS.items()})
+
+
+def mensagem_oficial(codigo: str | None, *, evento: str = "outro evento") -> str | None:
+    """Texto da coluna "MSG. ERRO" do Anexo I/II v1.02 para os códigos de `REGRAS_REMOTAS`, quando conhecido.
+
+    `evento` entra no lugar do marcador da E0840: o marcador cru nunca sai daqui.
+    """
+    if not codigo:
+        return None
+    regra = REGRAS_REMOTAS.get(codigo.strip().upper())
+    return regra[0].replace(_MARCADOR_EVENTO, evento) if regra else None
+
 
 def orientacao(codigo: str | None) -> str | None:
     """Dica acionável para um código de erro, quando conhecida."""

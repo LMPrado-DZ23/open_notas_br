@@ -90,7 +90,12 @@ class TestAutenticacao:
         """Sem credencial não há tenant — e sem tenant não há emissão."""
         resposta = await cliente.post(
             "/v1/emissoes",
-            json={"valor": "10.00", "descricao": "sem chave", "competencia": "2026-11"},
+            json={
+                "valor": "10.00",
+                "descricao": "sem chave",
+                "competencia": "2026-11",
+                "data_competencia": "2026-11-28",
+            },
         )
 
         assert resposta.status_code == 401

@@ -857,6 +857,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "valor": "10.00",
             "descricao": "Servico de teste",
             "competencia": COMPETENCIA,
+            "data_competencia": f"{COMPETENCIA}-28",
         },
         headers=cab_a,
     )
