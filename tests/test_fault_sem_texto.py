@@ -112,6 +112,8 @@ TRATADORES: dict[str, int] = {
     "app/mdfe/evento_servico.py": 1,
     "app/nf3e/servico.py": 2,
     "app/nfe/evento_servico.py": 2,
+    # Apaga a intenção que não chegou a registrar nada e repassa a exceção; não lê o texto do Fault.
+    "app/nfe/manifestacao_servico.py": 1,
 }
 
 
