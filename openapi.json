@@ -8471,7 +8471,7 @@
           "tributacao"
         ],
         "summary": "Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
-        "description": "A apuração do ano passa a fechar com estas alíquotas, e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+        "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão do comunicado conjunto RFB/CGIBS de 23/12/2026), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
         "operationId": "definir_v1_me_aliquotas_ibscbs__ano__put",
         "parameters": [
           {
@@ -14553,7 +14553,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
+        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão do mesmo comunicado (10,4% e 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -33234,6 +33234,14 @@
             "type": "integer",
             "title": "Quantidade Documentos"
           },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
+          },
           "pendencias": {
             "items": {
               "$ref": "#/components/schemas/PendenciaApuracaoOut"
@@ -33413,6 +33421,14 @@
           "quantidade_documentos": {
             "type": "integer",
             "title": "Quantidade Documentos"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
           },
           "pendencias": {
             "items": {
@@ -34504,6 +34520,31 @@
         ],
         "title": "AutorizacaoOut"
       },
+      "AvisoOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "identificador estável do aviso"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "ato oficial que sustenta o aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "fonte"
+        ],
+        "title": "AvisoOut"
+      },
       "BPeEmitirIn": {
         "properties": {
           "serie": {
@@ -34601,6 +34642,14 @@
       },
       "BPeOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -35515,6 +35564,14 @@
       },
       "CTeOSGravadoOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -40578,6 +40635,14 @@
           "regra_arredondamento": {
             "type": "string",
             "title": "Regra Arredondamento"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "o que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa"
           }
         },
         "type": "object",
@@ -50597,6 +50662,14 @@
       },
       "DocumentoEmitidoOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -51211,6 +51284,14 @@
       },
       "DocumentoNfseV2Out": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "modelo": {
             "type": "string",
             "title": "Modelo"
@@ -51606,6 +51687,14 @@
       },
       "DocumentoV2Out": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "modelo": {
             "type": "string",
             "title": "Modelo"
@@ -56666,6 +56755,14 @@
       },
       "EventoBPeOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -59309,10 +59406,11 @@
             "type": "string",
             "enum": [
               "oficial",
-              "informada_pelo_contribuinte"
+              "informada_pelo_contribuinte",
+              "padrao_do_comunicado"
             ],
             "title": "Origem",
-            "description": "`oficial`: alíquota do ano publicada pela Receita (calculadora em 2026; comunicado conjunto RFB/CGIBS de 23/12/2026 em 2027). `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. `padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4% e IBS 0,1%, comunicado conjunto RFB/CGIBS de 23/12/2026)."
           },
           "ano": {
             "type": "integer",
@@ -76953,6 +77051,14 @@
       },
       "NF3eOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -77350,6 +77456,14 @@
       },
       "NFAgOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -77585,6 +77699,14 @@
       },
       "NFComOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -77820,6 +77942,14 @@
       },
       "NFGasOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"

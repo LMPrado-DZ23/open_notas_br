@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `eeb7559` (eeb7559d8ed0249b93aaf21e86908cec14161f0c) |
+| Commit | `71f2dc4` (71f2dc44406715a94454a91b29357322bda52928) |
 | Data da medição | 2026-12-24 |
-| Testes coletados | 21967 |
+| Testes coletados | 22066 |
 | Rotas na API | 413 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
-| Escopo fiscal universal V7 | 87.96%; 525 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 380/432, 93 N/A oficiais |
+| Escopo fiscal universal V7 | 87.99%; 526 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 381/433, 93 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -66,7 +66,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 | **Simples completo (Emenda 03, A0)** | 38 | 32 | 3 | 0 | 0 |
-| **Adiamento da CBS, do IBS e do IS (01 e 02/2027)** | 5 | 5 | 0 | 0 | 0 |
+| **Adiamento da CBS, do IBS e do IS (01 e 02/2027)** | 6 | 6 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
 
