@@ -1091,7 +1091,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
         proxima_acao=(
             "não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o "
-            "caso com o suporte; o documento fica `situacao_incerta` com a divergência em `rejeicao`"
+            "caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao`"
         ),
         retryable=False,
     ),

@@ -241,6 +241,28 @@ async def _numero_livre(
     )
     if usado is not None:
         return False
+    return not await numero_inutilizado(
+        db,
+        tenant_id=tenant_id,
+        emitente=emitente,
+        tp_amb=tp_amb,
+        modelo=modelo,
+        serie=serie,
+        numero=numero,
+    )
+
+
+async def numero_inutilizado(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    emitente: str,
+    tp_amb: str,
+    modelo: str,
+    serie: int,
+    numero: int,
+) -> bool:
+    """O número está numa faixa inutilizada pela identidade (homologada ou já existente no autorizador)."""
     inutilizado = await db.scalar(
         select(NfeInutilizacao.id)
         .where(
@@ -254,7 +276,7 @@ async def _numero_livre(
         )
         .limit(1)
     )
-    return inutilizado is None
+    return inutilizado is not None
 
 
 async def preparar(
@@ -321,6 +343,7 @@ __all__ = [
     "PedidoV2NumeradoIn",
     "conferir_numero_explicito",
     "manter_marca_do_numero",
+    "numero_inutilizado",
     "numero_reaproveitavel",
     "preparar",
 ]

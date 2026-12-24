@@ -8,6 +8,7 @@ autoridade real. Os testes de concorrência disparam as requisições ao mesmo t
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import uuid
 
 import pytest
@@ -154,15 +155,32 @@ async def test_numero_tomado_por_outro_documento_nao_e_reaproveitado(
 
 
 async def test_duas_substitutas_simultaneas_da_mesma_rejeitada(cliente, tenant_pronto, sessao_db):
-    """Concorrência (2): um número reaproveitado, o outro novo; nada duplicado, nada perdido."""
+    """Concorrência (2): uma venda, uma nota. A primeira a passar pela trava da venda reaproveita o número e sai; a
+    outra encontra essa tentativa na cadeia e recebe 409 com a referência dela. Nada duplicado, nada perdido."""
     anterior = await _rejeitado(cliente, tenant_pronto, serie=18)
     pedidos = [pedido(serie=18, substitui_referencia=anterior["referencia"]) for _ in range(2)]
 
     respostas = await asyncio.gather(*(_emitir(cliente, tenant_pronto, p) for p in pedidos))
 
-    assert [r.status_code for r in respostas] == [201, 201], [r.text for r in respostas]
-    assert sorted(r.json()["numero"] for r in respostas) == [1, 2]
-    assert await _contador(sessao_db, 18) == 3
+    assert sorted(r.status_code for r in respostas) == [201, 409], [r.text for r in respostas]
+    emitida = next(r for r in respostas if r.status_code == 201).json()
+    barrada = next(r for r in respostas if r.status_code == 409).json()
+    assert emitida["numero"] == 1 and emitida["estado"] == "autorizado"
+    assert barrada["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert emitida["referencia"] in barrada["detail"]
+    assert await _contador(sessao_db, 18) == 2
+
+
+async def test_irma_autorizada_barra_outra_substituta_da_mesma_rejeitada(cliente, tenant_pronto):
+    anterior = await _rejeitado(cliente, tenant_pronto, serie=19)
+    primeira = await _emitir(
+        cliente, tenant_pronto, pedido(serie=19, substitui_referencia=anterior["referencia"])
+    )
+    assert primeira.json()["estado"] == "autorizado"
+    segunda = await _emitir(
+        cliente, tenant_pronto, pedido(serie=19, substitui_referencia=anterior["referencia"])
+    )
+    assert segunda.status_code == 409 and primeira.json()["referencia"] in segunda.json()["detail"]
 
 
 async def test_cinco_emissoes_simultaneas_na_mesma_serie(cliente, tenant_pronto, sessao_db):
@@ -365,7 +383,8 @@ async def test_cadeia_nao_libera_numero_usado_fora_dela(cliente, tenant_pronto, 
 
 
 async def test_duas_substitutas_simultaneas_na_mesma_cadeia(cliente, tenant_pronto, sessao_db):
-    """Concorrência: A → B (ambas rejeitadas); duas substitutas de B ao mesmo tempo, só uma leva o número."""
+    """Concorrência: A → B (ambas rejeitadas); duas substitutas de B ao mesmo tempo. Uma venda, uma nota: uma leva o
+    número, a outra recebe 409 com a referência dela."""
     a = await _rejeitado(cliente, tenant_pronto, serie=43)
     b = pedido(serie=43, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
     await _emitir(cliente, tenant_pronto, b)
@@ -373,9 +392,13 @@ async def test_duas_substitutas_simultaneas_na_mesma_cadeia(cliente, tenant_pron
 
     respostas = await asyncio.gather(*(_emitir(cliente, tenant_pronto, p) for p in pedidos))
 
-    assert [r.status_code for r in respostas] == [201, 201], [r.text for r in respostas]
-    assert sorted(r.json()["numero"] for r in respostas) == [1, 2]
-    assert await _contador(sessao_db, 43) == 3
+    assert sorted(r.status_code for r in respostas) == [201, 409], [r.text for r in respostas]
+    emitida = next(r for r in respostas if r.status_code == 201).json()
+    assert emitida["numero"] == 1
+    assert (
+        emitida["referencia"] in next(r for r in respostas if r.status_code == 409).json()["detail"]
+    )
+    assert await _contador(sessao_db, 43) == 2
 
 
 async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
@@ -578,7 +601,7 @@ async def _chave(cliente, tenant, referencia: str) -> str | None:
 
 async def test_substitutas_com_o_numero_da_rejeitada_saem_com_a_mesma_chave(cliente, tenant_pronto):
     """MOC 7.0 §5.1.6: a rejeitada corrigida sai de novo com a chave dela; quem cedeu a chave fica sem ela. A segunda
-    substituta da mesma rejeitada recebe número novo, e com ele chave nova."""
+    substituta da mesma rejeitada, com C autorizada, é barrada: uma venda, uma nota."""
     a = await _rejeitado(cliente, tenant_pronto, serie=72)
     chave_a = await _chave(cliente, tenant_pronto, a["referencia"])
     b = pedido(serie=72, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
@@ -591,12 +614,11 @@ async def test_substitutas_com_o_numero_da_rejeitada_saem_com_a_mesma_chave(clie
     assert resposta_b["chave"] == c["chave"] == chave_a and c["estado"] == "autorizado"
     assert await _chave(cliente, tenant_pronto, a["referencia"]) is None
     assert await _chave(cliente, tenant_pronto, b["referencia"]) is None
-    d = (
-        await _emitir(
-            cliente, tenant_pronto, pedido(serie=72, substitui_referencia=a["referencia"])
-        )
-    ).json()
-    assert d["numero"] == 2 and d["chave"] not in (None, chave_a)
+    # C autorizada: outra substituta na mesma venda é barrada, com a referência dela.
+    d = await _emitir(
+        cliente, tenant_pronto, pedido(serie=72, substitui_referencia=a["referencia"])
+    )
+    assert d.status_code == 409 and c["referencia"] in d.json()["detail"]
 
 
 async def test_numero_explicito_diferente_na_substituta_nao_tira_a_chave_da_anterior(
@@ -629,3 +651,31 @@ async def test_numero_explicito_diferente_na_substituta_nao_tira_a_chave_da_ante
         cliente, tenant_pronto, pedido(serie=71, numero=1, finalidade_numero="migracao")
     )
     assert de_novo.status_code == 409 and de_novo.json()["codigo"] == "NUMERO_EM_USO"
+
+
+async def test_substitutas_simultaneas_de_pontos_diferentes_da_cadeia(
+    cliente, tenant_pronto, monkeypatch
+):
+    """C substitui B e D substitui A, ao mesmo tempo, na mesma venda (A e B rejeitadas). As travas das referências são
+    outras; a da venda é a mesma, e só uma sai."""
+    from app.api.v2 import documentos
+
+    a = await _rejeitado(cliente, tenant_pronto, serie=20)
+    b = pedido(serie=20, cenario_simulacao="rejeitar", substitui_referencia=a["referencia"])
+    assert (await _emitir(cliente, tenant_pronto, b)).json()["estado"] == "rejeitado"
+    original = documentos.tentativas_da_cadeia
+    barreira = asyncio.Barrier(2)
+
+    async def junto(*args, **kwargs):
+        lidas = await original(*args, **kwargs)
+        # Sem a trava da venda as duas leem a cadeia antes de qualquer uma gravar; com ela, a segunda espera.
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(barreira.wait(), 2)
+        return lidas
+
+    monkeypatch.setattr(documentos, "tentativas_da_cadeia", junto)
+    respostas = await asyncio.gather(
+        _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=b["referencia"])),
+        _emitir(cliente, tenant_pronto, pedido(serie=20, substitui_referencia=a["referencia"])),
+    )
+    assert sorted(r.status_code for r in respostas) == [201, 409], [r.text for r in respostas]

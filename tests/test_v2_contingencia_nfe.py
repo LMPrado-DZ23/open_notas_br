@@ -1175,8 +1175,9 @@ async def test_svc_refeita_com_outro_numero_nao_leva_a_linha_nem_a_chave_da_ante
     assert sorted(linha.chave for linha in linhas) == sorted((primeira["chave"], segunda["chave"]))
 
 
+@pytest.mark.parametrize("quem_pergunta", ["substituta", "primeira"])
 async def test_a_chave_volta_a_quem_assinou_mesmo_duas_tentativas_atras(
-    cliente, tenant_pronto, sefaz
+    quem_pergunta, cliente, tenant_pronto, sefaz
 ):
     """A0 e A1 cederam a chave, uma depois da outra, e o lote que chega é o de A0: é a ela que a autorização volta,
     não à tentativa mais próxima da cadeia."""
@@ -1204,8 +1205,13 @@ async def test_a_chave_volta_a_quem_assinou_mesmo_duas_tentativas_atras(
     sefaz.envio = chega_o_de_a0
     b = pedido(ambiente="homologacao", substitui_referencia=a1["referencia"], natOp="TERCEIRA")
     assert (await emitir(cliente, tenant_pronto, "nfe", b)).json()["chave"] == cedente["chave"]
-    resposta = await rota(cliente, tenant_pronto, "nfe", b["referencia"], "/reconsultar")
-    assert (resposta.status_code, resposta.json()["estado"]) == (200, "rejeitado"), resposta.text
+    # A reconsulta da primeira passa pela segunda, que também cedeu a chave, até a substituta que a tem.
+    perguntada = b["referencia"] if quem_pergunta == "substituta" else a0["referencia"]
+    resposta = await rota(cliente, tenant_pronto, "nfe", perguntada, "/reconsultar")
+    assert resposta.status_code == 200, resposta.text
+    assert (await rota(cliente, tenant_pronto, "nfe", b["referencia"])).json()[
+        "estado"
+    ] == "rejeitado"
     estados = {
         ref: (await rota(cliente, tenant_pronto, "nfe", ref)).json()
         for ref in (a0["referencia"], a1["referencia"])

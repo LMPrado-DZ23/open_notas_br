@@ -412,7 +412,9 @@ async def test_nota_inexistente_e_substituta_de_outro_tenant(
     cliente, tenant_pronto, endpoints, sefaz, sessao_db
 ) -> None:
     chave, substituta = await _par(cliente, tenant_pronto)
-    inexistente = await _cancelar(cliente, tenant_pronto, chave[:-1] + "3", substituta)
+    # Outro dígito verificador: o `cNF` é sorteado, e o dígito pode ser qualquer um.
+    outro_dv = "4" if chave.endswith("3") else "3"
+    inexistente = await _cancelar(cliente, tenant_pronto, chave[:-1] + outro_dv, substituta)
     assert inexistente.status_code == 404, inexistente.text
     nfe = await _cancelar(cliente, tenant_pronto, chave[:20] + "55" + chave[22:], substituta)
     assert nfe.status_code == 422, nfe.text

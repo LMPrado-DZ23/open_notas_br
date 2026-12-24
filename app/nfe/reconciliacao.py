@@ -17,6 +17,7 @@ espera a rede. Por isso o documento é relido com trava depois da resposta, e pr
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 
@@ -81,13 +82,8 @@ class ProtocoloDeOutraAssinatura(NfeProcInvalido):
 
 def digest_assinado(xml_assinado: str | None) -> str | None:
     """`DigestValue` da assinatura do XML gravado, comparável ao `digVal` do protocolo."""
-    if not xml_assinado:
-        return None
-    try:
-        raiz = _parsear_xml_proc(xml_assinado.encode("utf-8"), contexto="NFe")
-    except (ErroValidacaoNFe, NfeProcInvalido, ValueError):
-        return None
-    return raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}DigestValue")
+    achado = re.search(r"<(?:\w+:)?DigestValue>([^<]+)</", xml_assinado or "")
+    return achado.group(1) if achado else None
 
 
 def gravar_autorizacao(
@@ -101,10 +97,8 @@ def gravar_autorizacao(
     """Grava no documento a autorização da `chave` trazida pela consulta, depois de verificar o `nfeProc` inteiro com
     o XML assinado dele: chave do `infNFe`, ambiente, `digVal` e assinatura. Não mexe na coluna `chave` (quem chama a
     transfere); levanta `NfeProcInvalido` sem ter gravado nada se não confere. Sem commit."""
-    if not documento.xml_assinado:
-        raise NfeProcInvalido("estrutura", "NF-e assinada ausente")
     xml_autorizado = verificar_nfeproc(
-        montar_procnfe(documento.xml_assinado.encode("utf-8"), protocolo_xml),
+        montar_procnfe((documento.xml_assinado or "").encode("utf-8"), protocolo_xml),
         chave_esperada=chave,
         tp_amb_esperado=_tp_ambiente_documento(documento),
     ).xml_original

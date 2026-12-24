@@ -326,6 +326,10 @@ async def reconciliar_nfe(
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()
+    # O registro do `/v2` do documento, se houver, acompanha a prova gravada aqui (sem prova, nada muda).
+    from app.api.v2.documentos import acompanhar_documento_v2
+
+    await acompanhar_documento_v2(db, tenant, resultado.documento_id)
 
     return ReconciliacaoOut(
         chave=chave,

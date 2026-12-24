@@ -1980,8 +1980,24 @@ preso por 205, 206, 218 ou 539 continua preso.
   procura na cadeia de `substitui_referencia` quem assinou aquele XML, devolve a chave e a autorização a ela (o `nfeProc`
   verificado contra o XML dela, com prova completa) e encerra a substituta `rejeitado` (204), com aviso de webhook das
   duas. A reconsulta da anterior, que ficou sem chave, pergunta pela substituta. Se ninguém na cadeia assinou aquele XML,
-  nada é autorizado: o documento fica `situacao_incerta`, a divergência vai para `rejeicao`, e a resposta é
-  `409 AUTORIZACAO_DE_OUTRO_XML`.
+  nada é autorizado: o documento fica como está, a causa e o protocolo recebido vão para `rejeicao`, a trilha registra, o
+  primeiro caso avisa (`documento.autorizacao_divergente`), e a resposta é `409 AUTORIZACAO_DE_OUTRO_XML`. A mensagem
+  distingue "ninguém assinou" de "a tentativa X assinou, mas o `nfeProc` dela não confere".
+- **Uma venda, uma nota.** A substituição confere a cadeia inteira de `substitui_referencia` (antecessoras, substitutas e
+  irmãs), sob a trava da venda (`v2cadeia:<modelo>:<raiz>`), que vem antes da trava de qualquer referência dela em todo
+  caminho que muda um desfecho depois da rede. Tentativa autorizada, ou sem desfecho, em qualquer ponto da cadeia é 409
+  `TENTATIVA_ANTERIOR_NAO_FINAL` com a referência dela. Duas substitutas simultâneas da mesma rejeitada: uma sai, a outra
+  recebe 409.
+- **O "não consta" não é definitivo.** O 217 que encerra a tentativa em `erro_envio` pode ser desmentido pelo lote que
+  ainda estava na fila. A reconsulta de `erro_envio` volta a perguntar, pela chave própria ou, se a cedeu, pela da
+  substituta que a tem (sem protocolo, com desfecho ou não), e resolve com a prova. Deixa de perguntar com o número
+  inutilizado ou com a chave autorizada para outro XML. A reconciliação da v1 leva o registro do v2 junto, com aviso; a
+  contingência em curso continua com quem a conduz.
+- **Corridas.** A resposta atrasada do envio da substituta, depois da devolução, não mexe no registro nem na linha da SVC
+  (`fechado_por_outra_requisicao` reconhece a chave devolvida), e o 204 que chega depois responde o estado gravado em vez
+  de 404. Reconsulta que perde a corrida (a chave mudou de documento enquanto ela perguntava) responde o estado gravado; 404
+  só quando o documento não existe mais. Protocolo que não prova a chave (sem `digVal`, outro ambiente) é 504
+  `AUTORIZADOR_INACESSIVEL`, sem gravar nada, nunca 500.
 
 **Inutilização encerrada em AC, BA e SP (ONB-042).** Desde 11/11/2026 (NT 2023.002 v1.02) v1, v2 e MCP recusam antes de
 transmitir, com a fonte; `/v2/capacidades` traz a data por UF. Para o número pulado, a NT não prevê outro procedimento: o
