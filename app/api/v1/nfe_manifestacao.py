@@ -13,9 +13,9 @@ inventar host.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -111,6 +111,9 @@ class ManifestacaoRegistradaOut(BaseModel):
     motivo: str | None
     protocolo: str | None
     registrada_em: datetime
+    ambiente: Literal["1", "2"] = Field(
+        description="`tpAmb`: 1 produção, 2 homologação; a mesma sequência pode existir nos dois"
+    )
 
 
 class HistoricoOut(BaseModel):
@@ -215,6 +218,7 @@ async def manifestar_chave(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"falha de transporte ao manifestar: {exc}",
             pode_ter_sido_processada=True,
+            proxima_acao="repita o mesmo pedido, com a mesma justificativa",
         ) from exc
 
     return ManifestacaoOut(
@@ -238,11 +242,14 @@ async def manifestar_chave(
 )
 async def historico(
     chave: str = Path(min_length=44, max_length=44),
+    ambiente: Annotated[
+        Literal["1", "2"] | None, Query(description="só deste ambiente; omitido, os dois")
+    ] = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoOut:
     chave = _chave_valida(chave)
-    registros = await manifestacoes_da_chave(db, tenant.id, chave)
+    registros = await manifestacoes_da_chave(db, tenant.id, chave, ambiente=ambiente)
     return HistoricoOut(
         chave=chave,
         manifestacoes=[
@@ -254,6 +261,7 @@ async def historico(
                 motivo=registro.motivo,
                 protocolo=registro.protocolo,
                 registrada_em=registrada_em(registro),
+                ambiente=registro.ambiente,
             )
             for registro in registros
         ],

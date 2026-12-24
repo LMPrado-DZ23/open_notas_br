@@ -1076,6 +1076,7 @@ async def manifestar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"manifestação: {exc}; repita o mesmo pedido, que sai na mesma sequência",
             pode_ter_sido_processada=True,
+            proxima_acao="repita o mesmo pedido, com a mesma justificativa",
         ) from exc
     return ManifestacaoRecebidoOut(
         chave=linha.chave,

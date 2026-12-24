@@ -14,20 +14,23 @@ A célula da matriz fica em `TESTED_LOCAL` até haver protocolo real: sem isso, 
 `procEventoNFe` válido no XSD, e 573 é evento **registrado sem prova**: o retorno não traz o protocolo, e nenhuma consulta o
 devolve a quem manifestou. A de situação lista "unicamente" cancelamento, carta de correção e EPEC (MOC 7.0, §5.4.3, p. 83;
 NT 2015.002 v1.41), e a distribuição não entrega a manifestação ao destinatário (MOC 7.0, Tabela 5-25). A recusa não é estado:
-apaga a intenção nova e não resolve a dúvida de um envio anterior sem resposta.
+apaga a intenção nova. Com um envio anterior sem resposta, só a apaga a recusa que o autorizador dá depois de conferir a
+duplicidade (`CSTAT_NAO_REGISTRADO`), porque ela prova que aquele envio não registrou nada; qualquer outra mantém a dúvida.
 
 **Ordem.** Entre as conclusivas vale a mais recente (Ajuste SINIEF 07/05, cláusula 15-C, §2º). `enviado_em` é gravado a cada
 envio, antes da rede, e guarda o último envio que **pode** ter registrado o evento: a resposta que diz que aquele envio nada
 registrou (573 ou recusa) devolve o valor anterior. Só a linha mais recente responde pela nota; sem prova, a nota está em
 dúvida.
 
-**O que cada pedido faz**, pela última linha de mesmo tipo e justificativa:
+**O que cada pedido faz**, pela última linha do tipo. A duplicidade no autorizador é por chave, tipo e sequência, e não olha a
+justificativa: só a registrada com prova distingue um texto do outro.
 
-| Linha | Pedido repetido |
+| Última linha do tipo | Pedido |
 |---|---|
-| registrada, e a mais recente | devolve o registro, nada sai |
-| registrada, com outra depois (registrada ou em dúvida) | evento novo, na sequência seguinte (NT 2020.001, item 3.E) |
-| sem resposta | reenvia na mesma sequência |
+| registrada, de mesmo texto e a mais recente da nota | devolve o registro, nada sai |
+| registrada, de outro texto ou com outra conclusiva depois (registrada ou em dúvida) | evento novo, na sequência seguinte (NT 2020.001, item 3.E) |
+| sem resposta, de mesmo texto | reenvia na mesma sequência |
+| sem resposta, de outro texto | 409: primeiro se resolve a tentativa pendente |
 | 573, sem outra registrada depois | devolve a dúvida, nada sai: a sequência seguinte seria o mesmo evento duas vezes |
 | 573, com outra registrada depois de todo envio dela | evento novo, na sequência seguinte |
 
@@ -40,7 +43,7 @@ import base64
 import hashlib
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from lxml import etree
 from sqlalchemy import delete, select, update
@@ -82,7 +85,15 @@ from app.nfe.validacao import ErroValidacaoNFe
 
 #: 135: registrado e vinculado à NF-e; 136: registrado, com a vinculação prejudicada (NT 2020.001 v1.60, 6.3.9).
 CSTAT_REGISTRADO = frozenset({"135", "136"})
+#: Recusas que a NT 2020.001 v1.60 põe depois da duplicidade (573, regra 3P15-10, p. 15): autor que não é o destinatário
+#: (575, 2P21-10, p. 15), justificativa (595, H01, p. 15), sequência (594, H02), prazo (596, H03), NF-e cancelada ou denegada
+#: (650 e 651, H04 e H05) e ciência depois da conclusiva (655, H06), p. 16. Se o autorizador chegou a elas, não achou evento
+#: deste tipo nesta sequência. A ordem é a da NT; a do autorizador real só se confere em homologação.
+CSTAT_NAO_REGISTRADO = frozenset({"575", "594", "595", "596", "650", "651", "655"})
 NS_ASSINATURA = "http://www.w3.org/2000/09/xmldsig#"
+
+
+SEM_OUTRA_SEQUENCIA = "não há outra sequência deste tipo nesta NF-e; resta uma manifestação de outro tipo, se for o caso"
 
 
 class ManifestacaoRecusada(Exception):
@@ -172,6 +183,7 @@ def _proxima_sequencia(registros: list[NfeManifestacao], tipo: str) -> int:
                 "cada tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º; NT 2020.001 v1.60, H02, rejeição 594); nada foi "
                 "enviado"
             ),
+            proxima_acao=SEM_OUTRA_SEQUENCIA,
         )
     return sequencia
 
@@ -227,10 +239,12 @@ async def manifestar(
     for item in rivais:
         # Com outra na rede não se sabe qual será a mais recente.
         exigir_sem_reserva_vigente(item)
-    if nova_sequencia and not any(
-        item.tipo_evento == tipo and item.cstat in CSTAT_JA_REGISTRADO for item in rivais
-    ):
-        raise ErroDeCliente(
+    texto = " ".join((justificativa or "").split())
+    do_tipo = [item for item in rivais if item.tipo_evento == tipo]
+    atual = do_tipo[-1] if do_tipo else None
+    pendente: NfeManifestacao | None = None
+    indevida = (
+        ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
                 f"registrar_nova_sequencia só vale quando o evento {tipo} ({DESCRICOES[tipo]}) está em 573 (registrado "
@@ -238,28 +252,53 @@ async def manifestar(
             ),
             proxima_acao="repita o pedido sem registrar_nova_sequencia",
         )
-    texto = " ".join((justificativa or "").split())
-    iguais = [
-        item
-        for item in rivais
-        if item.tipo_evento == tipo and _justificativa(item.xml_evento) == texto
-    ]
-    igual = iguais[-1] if iguais else None
-    if igual is not None and igual.cstat is not None:
-        depois = rivais[rivais.index(igual) + 1 :]
-        parada = (
-            not depois
-            if igual.cstat in CSTAT_REGISTRADO
-            else not (nova_sequencia or any(item.cstat in CSTAT_REGISTRADO for item in depois))
-        )
-        if parada:
+        if nova_sequencia and not any(item.cstat in CSTAT_JA_REGISTRADO for item in do_tipo)
+        else None
+    )
+    if atual is not None:
+        mesmo_texto = _justificativa(atual.xml_evento) == texto
+        depois = rivais[rivais.index(atual) + 1 :]
+        #: Outra conclusiva foi registrada depois de todo envio desta: pedi-la de novo é evento novo.
+        substituida = any(item.cstat in CSTAT_REGISTRADO for item in depois)
+        ultima_sequencia = atual.sequencia == SEQUENCIA_MAXIMA
+        if atual.cstat is None:
+            if not mesmo_texto:
+                raise ErroDeCliente(
+                    CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                    detalhe=(
+                        f"há uma tentativa do evento {tipo} ({DESCRICOES[tipo]}) sem resposta, com outra justificativa, na "
+                        f"sequência {atual.sequencia}: ela pode já estar registrada, e o autorizador não distingue os "
+                        "textos. Nada foi enviado"
+                    ),
+                    proxima_acao=(
+                        SEM_OUTRA_SEQUENCIA
+                        if substituida and ultima_sequencia
+                        else "repita a tentativa pendente com a justificativa original para saber o desfecho dela"
+                        + (
+                            "; se ela já tiver chegado, como outra conclusiva veio depois, isso gasta a segunda e última "
+                            "sequência do tipo"
+                            if substituida
+                            else ""
+                        )
+                    ),
+                )
+            pendente = atual
+        elif (
+            mesmo_texto and not depois
+            if atual.cstat in CSTAT_REGISTRADO
+            else not substituida and (ultima_sequencia or not nova_sequencia)
+        ):
+            if indevida is not None:
+                raise indevida
             await sessao.commit()
-            return _resultado(igual, ja_estava=True)
+            return _resultado(atual, ja_estava=True)
+    sequencia = pendente.sequencia if pendente is not None else _proxima_sequencia(gravados, tipo)
+    if indevida is not None:
+        raise indevida
 
-    pendente = igual if igual is not None and igual.cstat is None else None
     momento = quando or datetime.now(UTC)
 
-    def montar(sequencia: int) -> str:
+    def montar() -> str:
         evento = montar_evento(
             chave=chave,
             cnpj=cnpj,
@@ -278,23 +317,25 @@ async def manifestar(
         # se a tentativa anterior chegou, o autorizador responde 573.
         registro, anterior = pendente, pendente.enviado_em
         if not _ainda_serve(registro, autor=cnpj, certificado=certificado):
-            registro.xml_evento = montar(registro.sequencia)
+            registro.xml_evento = montar()
         registro.motivo = None
     else:
-        sequencia = _proxima_sequencia(gravados, tipo)
         registro = NfeManifestacao(
             tenant_id=tenant_id,
             chave=chave,
             tipo_evento=tipo,
             sequencia=sequencia,
             ambiente=ambiente,
-            xml_evento=montar(sequencia),
+            xml_evento=montar(),
             sequencia_declarada=nova_sequencia,
         )
         sessao.add(registro)
-    envelope, sequencia = registro.xml_evento.encode("utf-8"), registro.sequencia
-    # Com a trava na mão: a ordem entre as manifestações é a dos envios.
-    registro.enviado_em = datetime.now(UTC)
+    envelope = registro.xml_evento.encode("utf-8")
+    # Com a trava na mão: a ordem entre as manifestações é a dos envios, mesmo que o relógio recue ou seja o de outro servidor.
+    enviado_em = max(
+        [datetime.now(UTC), *(item.enviado_em + timedelta(microseconds=1) for item in rivais)]
+    )
+    registro.enviado_em = enviado_em
     dono = reservar(registro)
     await sessao.flush()
     registro_id = registro.id
@@ -355,6 +396,7 @@ async def manifestar(
                 elemento=resposta.elemento,
             )
             sem_prova.extras["pode_ter_sido_processada"] = True
+            sem_prova.extras["proxima_acao"] = "repita o mesmo pedido, com a mesma justificativa"
             raise sem_prova from exc
         return desfecho, proc
 
@@ -386,17 +428,19 @@ async def manifestar(
             registro.motivo = desfecho.motivo
             registro.protocolo = desfecho.protocolo
             registro.proc_evento = proc.decode("utf-8")
+            # A hora é a do envio que registrou, e não a de quem retomou a linha depois.
+            registro.enviado_em = enviado_em
         else:
             if not recusada:
                 registro.cstat = desfecho.cstat
                 registro.motivo = desfecho.motivo
             elif anterior is not None:
                 registro.motivo = f"{desfecho.cstat} {desfecho.motivo or ''}".strip()
-            if minha and anterior is not None:
+            if minha and recusada and (anterior is None or desfecho.cstat in CSTAT_NAO_REGISTRADO):
+                await sessao.delete(registro)
+            elif minha and anterior is not None:
                 # Este envio não registrou nada: o que pode ter registrado é o anterior.
                 registro.enviado_em = anterior
-            elif minha and recusada:
-                await sessao.delete(registro)
         await sessao.commit()
     if recusada:
         raise ManifestacaoRecusada(desfecho.cstat, desfecho.motivo)
@@ -455,15 +499,17 @@ def proxima_acao(registro: NfeManifestacao) -> str | None:
 
 
 async def manifestacoes_da_chave(
-    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str, *, ambiente: str | None = None
 ) -> list[NfeManifestacao]:
-    """Histórico da chave, do evento mais recente para o mais antigo. Tentativa sem desfecho não é histórico."""
+    """Histórico da chave, do evento mais recente para o mais antigo, de um ambiente ou dos dois. Tentativa sem desfecho não é
+    histórico."""
     resultado = await sessao.execute(
         select(NfeManifestacao)
         .where(
             NfeManifestacao.tenant_id == tenant_id,
             NfeManifestacao.chave == chave,
             NfeManifestacao.cstat.is_not(None),
+            *(() if ambiente is None else (NfeManifestacao.ambiente == ambiente,)),
         )
         .order_by(NfeManifestacao.enviado_em.desc())
     )
@@ -472,6 +518,7 @@ async def manifestacoes_da_chave(
 
 __all__ = [
     "CSTAT_JA_REGISTRADO",
+    "CSTAT_NAO_REGISTRADO",
     "CSTAT_REGISTRADO",
     "ManifestacaoRecusada",
     "ResultadoManifestacaoRegistrada",

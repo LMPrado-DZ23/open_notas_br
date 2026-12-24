@@ -167,6 +167,9 @@ export interface ManifestacaoRegistrada {
   motivo: string | null;
   protocolo: string | null;
   ja_estava_registrada: boolean;
+  /** Com 573: como registrar outra sequência por decisão declarada. */
+  proxima_acao: string | null;
+  nova_sequencia_declarada: boolean;
 }
 
 /** Documento recebido por distribuição DF-e. */
@@ -3115,11 +3118,16 @@ export class ClienteNotas {
    * `POST /v1/nfe/{chave}/manifestar` — manifestação do destinatário.
    *
    * `210200` confirmação, `210210` **ciência**, `210220` desconhecimento, `210240` não realizada. `justificativa`
-   * é obrigatória só nos dois últimos.
+   * é obrigatória só no último, e opcional no `210220`. `registrar_nova_sequencia` é decisão declarada, só com o tipo em 573.
    */
   manifestar(
     chave: string,
-    pedido: { tipo: "210200" | "210210" | "210220" | "210240"; justificativa?: string; ambiente?: "1" | "2" },
+    pedido: {
+      tipo: "210200" | "210210" | "210220" | "210240";
+      justificativa?: string;
+      ambiente?: "1" | "2";
+      registrar_nova_sequencia?: boolean;
+    },
   ): Promise<ManifestacaoRegistrada> {
     return this.pedir<ManifestacaoRegistrada>(`/v1/nfe/${chave}/manifestar`, {
       method: "POST",
@@ -3176,7 +3184,10 @@ export class ClienteNotas {
   }
 
   /** `GET /v1/nfe/{chave}/manifestacoes` — histórico do que já foi registrado. */
-  manifestacoes(chave: string): Promise<{
+  manifestacoes(
+    chave: string,
+    opcoes: { ambiente?: "1" | "2" } = {},
+  ): Promise<{
     chave: string;
     manifestacoes: Array<{
       chave: string;
@@ -3186,9 +3197,11 @@ export class ClienteNotas {
       motivo: string | null;
       protocolo: string | null;
       registrada_em: string;
+      ambiente: "1" | "2";
     }>;
   }> {
-    return this.pedir(`/v1/nfe/${chave}/manifestacoes`);
+    const sufixo = opcoes.ambiente ? `?ambiente=${opcoes.ambiente}` : "";
+    return this.pedir(`/v1/nfe/${chave}/manifestacoes${sufixo}`);
   }
 
   /**
@@ -3781,6 +3794,7 @@ export class ClienteNotas {
       tipo_evento: string;
       sequencia: number;
       estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+      ambiente: "homologacao" | "producao";
       cstat: string | null;
       nova_sequencia_declarada: boolean;
       prova_evento: Record<string, string | null>;

@@ -17,8 +17,12 @@ from app.api.v2 import recebidos as rota
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
+from app.db.session import obter_sessionmaker
+from app.nfe import manifestacao_servico
+from app.nfe.manifestacao_servico import SEM_OUTRA_SEQUENCIA
+from app.recebidos.manifestacao_nfe import acertar_nota
 from lxml import etree
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, text, update
 
 from tests.recebidos_comum import (
     CNPJ_INTERESSADO,
@@ -138,6 +142,7 @@ async def test_onb_222_prova_do_evento_e_xml_por_rota(
             "tipo": "confirmacao",
             "tipo_evento": "210200",
             "sequencia": 1,
+            "ambiente": "homologacao",
             "estado": "registrado",
             "cstat": "135",
             "nova_sequencia_declarada": False,
@@ -255,14 +260,36 @@ async def test_onb_222_tentativa_que_nao_chegou_sai_na_mesma_sequencia(
 ) -> None:
     base.proximo = "cai"
     assert (await manifestar(cliente, tenant_pronto, recebida, "ciencia")).status_code == 504
-    # A recusa da nova tentativa não diz se a primeira chegou: a intenção fica, e a dúvida também.
-    base.proximo = "596"
+    # O 290 é da assinatura, conferida antes da duplicidade: não diz se a primeira tentativa chegou.
+    base.proximo = "290"
     recusada = await manifestar(cliente, tenant_pronto, recebida, "ciencia")
     assert recusada.json()["codigo"] == "MANIFESTACAO_RECUSADA"
     assert await _eventos(cliente, tenant_pronto, recebida) == [("ciencia", 1, "situacao_incerta")]
     feita = (await manifestar(cliente, tenant_pronto, recebida, "ciencia")).json()
     assert (feita["estado"], feita["sequencia"]) == ("registrado", 1)
     assert base.aceitos == [("210210", 1)]
+
+
+@pytest.mark.parametrize("cstat", ["575", "594", "595", "596", "650", "651", "655"])
+async def test_onb_222_recusa_posterior_a_duplicidade_prova_que_o_envio_anterior_nao_registrou(
+    cliente, tenant_pronto, recebida, base, cstat
+) -> None:
+    """NT 2020.001 v1.60, p. 15 e 16: o autorizador confere a duplicidade (573) antes destas regras."""
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    base.proximo = "cai"
+    await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", True)
+    base.proximo = cstat
+    recusada = await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    assert (recusada.json()["codigo"], recusada.json()["cstat"]) == ("MANIFESTACAO_RECUSADA", cstat)
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", False)
+    assert await _eventos(cliente, tenant_pronto, recebida) == [("confirmacao", 1, "registrado")]
+    # A confirmação voltou a ser a que vale, e a sequência do desconhecimento ficou livre.
+    enviados = len(base.enviados)
+    vale = (await manifestar(cliente, tenant_pronto, recebida, "confirmacao")).json()
+    assert (vale["ja_estava_registrada"], len(base.enviados)) == (True, enviados)
+    outra = (await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")).json()
+    assert (outra["estado"], outra["sequencia"]) == ("registrado", 1)
 
 
 @pytest.mark.parametrize("como", ["596", "fault"])
@@ -399,7 +426,7 @@ async def test_onb_222_reenvio_antigo_que_perde_a_resposta_poe_a_nota_em_duvida(
     assert base.aceitos == [("210200", 1), ("210220", 1), ("210200", 2), ("210220", 2)]
 
 
-@pytest.mark.parametrize("como", ["596", "fault"])
+@pytest.mark.parametrize("como", ["290", "fault"])
 async def test_onb_222_reenvio_que_nao_registrou_nada_nao_muda_a_ordem(
     cliente, tenant_pronto, recebida, base, como
 ) -> None:
@@ -490,12 +517,330 @@ async def test_onb_222_segunda_sequencia_declarada_tambem_em_573_nao_abre_a_terc
         )
         assert (feita.json()["cstat"], feita.json()["sequencia"]) == ("573", esperado)
     assert feita.json()["proxima_acao"] is None, "não há outra sequência a oferecer"
-    terceira = await cliente.post(
+    repetida = await cliente.post(
         f"/v2/recebidos/{recebida}/manifestacao",
         json={**corpo, "registrar_nova_sequencia": True},
         headers=tenant_pronto["cabecalho"],
     )
-    assert (terceira.status_code, len(base.enviados)) == (409, 2)
+    assert repetida.json() == feita.json(), "o mesmo pedido, a mesma resposta"
+    assert len(base.enviados) == 2
+
+
+OUTRO_TEXTO = "Nota de fornecedor que esta empresa nao conhece"
+
+
+@pytest.mark.parametrize("tipo", ["nao_realizada", "desconhecimento"])
+async def test_onb_222_outro_texto_nao_gasta_a_segunda_sequencia_sem_declaracao(
+    cliente, sessao_db, tenant_pronto, recebida, base, tipo
+) -> None:
+    async def pedir(texto: str, **extra):
+        return await cliente.post(
+            f"/v2/recebidos/{recebida}/manifestacao",
+            json={"tipo": tipo, "justificativa": texto, **extra},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    base.proximo = "perde"
+    assert (await pedir(JUSTIFICATIVA)).status_code == 504
+    # Sem resposta: o outro texto espera o desfecho do primeiro.
+    pendente = await pedir(OUTRO_TEXTO)
+    assert (pendente.status_code, pendente.json()["codigo"]) == (
+        409,
+        "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+    )
+    assert "outra justificativa" in pendente.json()["detail"]
+    assert "justificativa original" in pendente.json()["proxima_acao"]
+    assert len(base.enviados) == 1
+    # Em 573: qualquer texto precisa da declaração.
+    assert (await pedir(JUSTIFICATIVA)).json()["cstat"] == "573"
+    parada = (await pedir(OUTRO_TEXTO)).json()
+    assert (parada["estado"], parada["sequencia"]) == ("situacao_incerta", 1)
+    assert "registrar_nova_sequencia=true" in parada["proxima_acao"]
+    assert (len(base.enviados), base.aceitos) == (2, [(CODIGOS[tipo], 1)])
+    declarada = (await pedir(OUTRO_TEXTO, registrar_nova_sequencia=True)).json()
+    assert (declarada["sequencia"], declarada["nova_sequencia_declarada"]) == (2, True)
+
+
+#: Passos de cada história: (tipo, justificativa, o que acontece na rede, declara nova sequência).
+_HISTORIAS: dict[
+    str, tuple[list[tuple[str, int]], list[tuple[str, str | None, str | None, bool]]]
+] = {
+    "resposta_perdida": (
+        [],
+        [
+            ("confirmacao", None, "perde", False),
+            ("confirmacao", None, None, False),
+            ("desconhecimento", None, None, False),
+            ("confirmacao", None, None, False),
+        ],
+    ),
+    "tudo_de_fora": (
+        [("210200", 1), ("210220", 1), ("210240", 1)],
+        [
+            ("confirmacao", None, None, False),
+            ("desconhecimento", None, None, False),
+            ("nao_realizada", JUSTIFICATIVA, None, False),
+            ("confirmacao", None, "perde", True),
+            ("confirmacao", None, None, True),
+            ("confirmacao", None, None, False),
+        ],
+    ),
+    "duas_de_fora": (
+        [("210200", 1), ("210200", 2)],
+        [
+            ("confirmacao", None, None, False),
+            ("confirmacao", None, None, True),
+            ("confirmacao", None, None, True),
+            ("confirmacao", None, None, False),
+        ],
+    ),
+    "textos": (
+        [],
+        [
+            ("nao_realizada", JUSTIFICATIVA, "perde", False),
+            ("nao_realizada", OUTRO_TEXTO, None, False),
+            ("nao_realizada", JUSTIFICATIVA, None, False),
+            ("nao_realizada", OUTRO_TEXTO, "cai", True),
+            ("nao_realizada", JUSTIFICATIVA, None, False),
+            ("nao_realizada", OUTRO_TEXTO, None, False),
+        ],
+    ),
+    "texto_pendente_na_ultima_sequencia_e_substituido": (
+        [],
+        [
+            ("nao_realizada", JUSTIFICATIVA, None, False),
+            ("nao_realizada", OUTRO_TEXTO, "perde", False),
+            ("confirmacao", None, None, False),
+            ("nao_realizada", JUSTIFICATIVA, None, False),
+        ],
+    ),
+    "texto_pendente_substituido": (
+        [],
+        [
+            ("desconhecimento", JUSTIFICATIVA, "perde", False),
+            ("confirmacao", None, None, False),
+            ("desconhecimento", OUTRO_TEXTO, None, False),
+        ],
+    ),
+    "declaracao_indevida": (
+        [],
+        [
+            ("confirmacao", None, None, True),
+            ("confirmacao", None, "cai", False),
+            ("confirmacao", None, None, True),
+            ("confirmacao", None, None, False),
+            ("confirmacao", None, None, True),
+            ("desconhecimento", None, None, False),
+            ("confirmacao", None, None, True),
+        ],
+    ),
+    "limite": (
+        [],
+        [
+            ("confirmacao", None, None, False),
+            ("desconhecimento", None, None, False),
+            ("confirmacao", None, None, False),
+            ("desconhecimento", None, None, False),
+            ("confirmacao", None, None, False),
+            ("confirmacao", None, None, True),
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("historia", _HISTORIAS)
+async def test_onb_222_nenhuma_proxima_acao_leva_a_409(
+    cliente, sessao_db, tenant_pronto, recebida, base, historia
+) -> None:
+    """Refaz a história até cada resposta que oferece um próximo passo, e segue o passo oferecido."""
+    de_fora, passos = _HISTORIAS[historia]
+
+    async def pedir(tipo: str, texto: str | None, declara: bool):
+        corpo = {"tipo": tipo, "registrar_nova_sequencia": declara}
+        return await cliente.post(
+            f"/v2/recebidos/{recebida}/manifestacao",
+            json=corpo | ({"justificativa": texto} if texto else {}),
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    ofertas = 0
+    for ate_aqui in range(1, len(passos) + 1):
+        await sessao_db.execute(delete(NfeManifestacao))
+        await sessao_db.commit()
+        base.aceitos = list(de_fora)
+        for tipo, texto, rede, declara in passos[:ate_aqui]:
+            base.proximo = rede
+            resposta = await pedir(tipo, texto, declara)
+            if rede == "perde" or rede == "cai":
+                assert resposta.status_code == 504, resposta.text
+                pendente = texto
+        base.proximo = None
+        acao = resposta.json().get("proxima_acao")
+        if acao is None:
+            continue
+        ofertas += 1
+        if acao == SEM_OUTRA_SEQUENCIA:
+            assert resposta.status_code == 409
+            continue
+        if "registrar_nova_sequencia=true" in acao:
+            seguida = await pedir(tipo, texto, True)
+        elif "sem registrar_nova_sequencia" in acao:
+            seguida = await pedir(tipo, texto, False)
+        elif "justificativa original" in acao:
+            seguida = await pedir(tipo, pendente, False)
+        else:
+            assert "repita o mesmo pedido" in acao, acao
+            seguida = await pedir(tipo, texto, declara)
+        assert seguida.status_code == 200, (historia, ate_aqui, acao, seguida.text)
+    assert ofertas, "a história não ofereceu nenhum passo"
+
+
+async def test_onb_222_relogio_que_recua_nao_muda_a_ordem(
+    cliente, tenant_pronto, recebida, base, monkeypatch
+) -> None:
+    horas = iter(range(30))
+
+    class Recuando(datetime):
+        @classmethod
+        def now(cls, tz=None):  # cada leitura é um minuto antes da anterior
+            return datetime(2026, 12, 12, 15, 0, tzinfo=tz) - timedelta(minutes=next(horas))
+
+    monkeypatch.setattr(manifestacao_servico, "datetime", Recuando)
+    for tipo in ("confirmacao", "desconhecimento", "confirmacao", "nao_realizada"):
+        texto = JUSTIFICATIVA if tipo == "nao_realizada" else None
+        await manifestar(cliente, tenant_pronto, recebida, tipo, texto)
+        assert await _nota(cliente, tenant_pronto, recebida) == (tipo, False)
+    base.proximo = "perde"
+    await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    assert await _nota(cliente, tenant_pronto, recebida) == ("nao_realizada", True)
+
+
+async def test_onb_222_a_nota_espera_o_registro_de_outra_requisicao(
+    sessao_db, tenant_pronto, recebida
+) -> None:
+    """Quem acerta a nota relê os registros com a linha travada: o que outra comitou nesse meio-tempo entra na conta."""
+    linha = (await sessao_db.scalars(select(DocumentoRecebido))).one()
+
+    def registro(tipo: str, minuto: int) -> NfeManifestacao:
+        return NfeManifestacao(
+            tenant_id=linha.tenant_id,
+            chave=recebida,
+            tipo_evento=CODIGOS[tipo],
+            sequencia=1,
+            cstat="135",
+            xml_evento="<x/>",
+            enviado_em=AGORA + timedelta(minutes=minuto),
+        )
+
+    sessao_db.add(registro("confirmacao", 1))
+    await sessao_db.commit()
+    fabrica = obter_sessionmaker()
+    async with fabrica() as outra, fabrica() as esta:
+        outra.add(registro("desconhecimento", 2))
+        await outra.execute(select(DocumentoRecebido.id).with_for_update())
+        pid = await esta.scalar(text("select pg_backend_pid()"))
+        tarefa = asyncio.create_task(acertar_nota(esta, linha.tenant_id, recebida, "2"))
+        espera = text("select wait_event_type = 'Lock' from pg_stat_activity where pid = :pid")
+        while not tarefa.done() and not await sessao_db.scalar(espera, {"pid": pid}):
+            await sessao_db.rollback()
+        assert not tarefa.done(), "ninguém esperou pela linha"
+        await outra.commit()
+        await tarefa
+    await sessao_db.rollback()
+    await sessao_db.refresh(linha)
+    assert linha.manifestacao == "desconhecimento"
+
+
+async def test_onb_222_recusa_de_quem_perdeu_a_reserva_nao_apaga_o_envio_da_outra(
+    app_teste, cliente, sessao_db, tenant_pronto, recebida, base
+) -> None:
+    base.proximo = "cai"
+    await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    portas = [(asyncio.Event(), asyncio.Event()) for _ in range(2)]
+    vezes: list[int] = []
+
+    class Lento:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            vez = len(vezes)
+            vezes.append(vez)
+            portas[vez][0].set()
+            await portas[vez][1].wait()
+            if vez:
+                raise TimeoutError("resposta perdida")
+            return ret_env_evento(recebida, tipo=CODIGOS["desconhecimento"], cstat="290")
+
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: Lento()
+    a = asyncio.create_task(manifestar(cliente, tenant_pronto, recebida, "desconhecimento"))
+    await ate(portas[0][0], a)
+    vencida = datetime.now(UTC) - timedelta(seconds=1)
+    await sessao_db.execute(
+        update(NfeManifestacao).where(NfeManifestacao.cstat.is_(None)).values(reservado_ate=vencida)
+    )
+    await sessao_db.commit()
+    b = asyncio.create_task(manifestar(cliente, tenant_pronto, recebida, "desconhecimento"))
+    await ate(portas[1][0], b)
+    portas[0][1].set()
+    assert (await a).json()["cstat"] == "290"
+    portas[1][1].set()
+    assert (await b).status_code == 504
+    # O envio da segunda é posterior à confirmação e ficou sem resposta.
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", True)
+
+
+async def test_onb_222_resposta_tardia_fica_com_a_hora_do_proprio_envio(
+    app_teste, cliente, sessao_db, tenant_pronto, recebida
+) -> None:
+    """Desconhecimento na rede, reserva vencida, confirmação registrada, desconhecimento retomado: o primeiro volta com 135."""
+    portas = [(asyncio.Event(), asyncio.Event()) for _ in range(2)]
+    enviados: list[str] = []
+
+    class Lento:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            tipo = etree.fromstring(corpo).findtext(f".//{{{NS}}}tpEvento") or ""
+            if tipo == CODIGOS["confirmacao"]:
+                return ret_env_evento(recebida, tipo=tipo)
+            vez = len(enviados)
+            enviados.append(tipo)
+            portas[vez][0].set()
+            await portas[vez][1].wait()
+            return ret_env_evento(recebida, tipo=tipo, cstat="573" if vez else "135")
+
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: Lento()
+    a = asyncio.create_task(manifestar(cliente, tenant_pronto, recebida, "desconhecimento"))
+    await ate(portas[0][0], a)
+    vencida = datetime.now(UTC) - timedelta(seconds=1)
+    await sessao_db.execute(update(NfeManifestacao).values(reservado_ate=vencida))
+    await sessao_db.commit()
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    b = asyncio.create_task(manifestar(cliente, tenant_pronto, recebida, "desconhecimento"))
+    await ate(portas[1][0], b)
+    portas[0][1].set()
+    await a
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", False)
+    portas[1][1].set()
+    await b
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", False)
+
+
+async def test_onb_222_historico_da_v1_separa_os_ambientes(
+    cliente, sessao_db, tenant_pronto, recebida, base
+) -> None:
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    await sessao_db.execute(update(NfeManifestacao).values(ambiente="1"))
+    await sessao_db.commit()
+    base.aceitos.clear()
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+
+    async def historico(**params) -> list[tuple[str, int]]:
+        resposta = await cliente.get(
+            f"/v1/nfe/{recebida}/manifestacoes", params=params, headers=tenant_pronto["cabecalho"]
+        )
+        return [(item["ambiente"], item["sequencia"]) for item in resposta.json()["manifestacoes"]]
+
+    assert await historico() == [("2", 1), ("1", 1)]
+    assert await historico(ambiente="1") == [("1", 1)]
+    assert await historico(ambiente="2") == [("2", 1)]
 
 
 @pytest.mark.parametrize("antes", ["nada", "sem_resposta", "registrada", "outro_tipo_em_573"])
@@ -670,6 +1015,7 @@ async def test_onb_222_reserva_vencida_nao_tira_a_linha_de_quem_a_retomou(
         (b"<nSeqEvento>1<", b"<nSeqEvento>2<", False),
         (b"<infEvento><tpAmb>2<", b"<infEvento><tpAmb>1<", False),
         (b"<cStat>596</cStat>", b"", False),
+        (b"<tpEvento>210200<", b"<tpEvento>210220<", False),
         (b"<tpEvento>210200</tpEvento>", b"", True),
         (b"<nSeqEvento>1</nSeqEvento>", b"", True),
         (b"<chNFe>{chave}</chNFe>", b"", True),
@@ -756,6 +1102,7 @@ async def test_onb_222_135_fora_do_leiaute_ou_de_outro_evento_nao_e_prova(
     an.eventos.append(trocada)
     duvidosa = await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
     assert (duvidosa.status_code, duvidosa.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+    assert duvidosa.json()["proxima_acao"].startswith("repita o mesmo pedido")
     assert await _eventos(cliente, tenant_pronto, recebida) == [
         ("confirmacao", 1, "situacao_incerta")
     ]

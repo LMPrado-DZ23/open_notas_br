@@ -36,10 +36,12 @@ from app.api.v2 import transportes
 from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO, _exigir_producao
 from app.api.v2.recebidos import (
     AmbienteDaChave,
+    AmbienteV2,
     ChaveRecebida,
     InteressadoDaChave,
     ProvaEventoRecebidoOut,
     _linha,
+    _nome_ambiente,
     _resposta_binaria,
     obter_transporte,
     prova_do_evento,
@@ -135,11 +137,12 @@ class EventoDoRecebidoOut(BaseModel):
     tipo: str
     tipo_evento: str = Field(description="`tpEvento` do leiaute")
     sequencia: int
+    ambiente: AmbienteV2
     estado: Literal["registrado", "rejeitado", "situacao_incerta", "nao_registrado"]
     cstat: str | None = Field(
         description=(
-            "último `cStat` do evento; nulo é tentativa sem resposta. 573 (NF-e) e 631 (CT-e) dizem que o evento está "
-            "no autorizador, sem a prova"
+            "`cStat` do desfecho; nulo é tentativa sem desfecho: um envio ficou sem resposta, e uma recusa posterior não "
+            "o resolveu. 573 (NF-e) e 631 (CT-e) dizem que o evento está no autorizador, sem a prova"
         )
     )
     nova_sequencia_declarada: bool = Field(
@@ -530,6 +533,7 @@ def _item(
         tipo=tipo,
         tipo_evento=registro.tipo_evento,
         sequencia=registro.sequencia,
+        ambiente=_nome_ambiente(linha.ambiente),
         estado=estado,
         cstat=registro.cstat,
         nova_sequencia_declarada=isinstance(registro, NfeManifestacao)
