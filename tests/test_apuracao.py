@@ -314,14 +314,14 @@ class TestGuia:
 
 
 class TestApuracaoPendente:
-    """Competência sem alíquota de referência de IBS/CBS (hoje, 2027): pendência, não fechamento."""
+    """Competência sem alíquota de referência de IBS/CBS (hoje, 2028): pendência, não fechamento."""
 
-    async def _consolidar_2027(self, cliente, tenant, provedor: str) -> dict[str, Any]:
+    async def _consolidar_2028(self, cliente, tenant, provedor: str) -> dict[str, Any]:
         await preparar(cliente, tenant)
-        await _emitir_2027(cliente, tenant, f"apuracao-2027-{provedor}")
+        await _emitir_2028(cliente, tenant, f"apuracao-2028-{provedor}")
         consolidada = await cliente.post(
             "/v1/apuracoes",
-            json={"competencia": "2027-01", "provedor": provedor},
+            json={"competencia": "2028-01", "provedor": provedor},
             headers=cabecalho(tenant),
         )
         assert consolidada.status_code == 200, consolidada.text
@@ -330,7 +330,7 @@ class TestApuracaoPendente:
     async def test_consolida_como_pendente_sem_total_de_tributos(
         self, cliente, tenant, adapter_mock
     ) -> None:
-        corpo = await self._consolidar_2027(cliente, tenant, "man")
+        corpo = await self._consolidar_2028(cliente, tenant, "man")
 
         assert corpo["status"] == "pending"
         assert corpo["total_tributos"] is None
@@ -338,7 +338,7 @@ class TestApuracaoPendente:
         assert corpo["quantidade_documentos"] == 1
         [pendencia] = corpo["pendencias"]
         assert pendencia["codigo"] == "ALIQUOTA_REFERENCIA_AUSENTE"
-        assert "2027" in pendencia["detalhe"]
+        assert "2028" in pendencia["detalhe"]
         uuid.UUID(pendencia["fatura_id"])
 
         listagem = await cliente.get("/v1/apuracoes", headers=cabecalho(tenant))
@@ -355,7 +355,7 @@ class TestApuracaoPendente:
     ) -> None:
         from app.core.catalogo_erros import CATALOGO, CodigoErro
 
-        corpo = await self._consolidar_2027(cliente, tenant, provedor)
+        corpo = await self._consolidar_2028(cliente, tenant, provedor)
 
         resposta = await cliente.post(
             f"/v1/apuracoes/{corpo['id']}/guia", headers=cabecalho(tenant)
@@ -526,31 +526,31 @@ class TestAliquotaIssAusente:
         assert "PUT /v1/me/config-fiscal" in proxima
 
 
-ALIQUOTA_2027 = {
+ALIQUOTA_2028 = {
     "aliquota_cbs": "0.088",
     "aliquota_ibs": "0.001",
     "fonte_ato": "LC 214/2025, art. 294, III, a (IBS 0,1%) e ato que fixar a referência da CBS",
 }
 
 
-async def _emitir_2027(cliente, tenant: dict[str, Any], chave: str) -> None:
-    """Nota emitida em janeiro de 2027: a competência futura não é aceita, então o relógio é que está lá."""
+async def _emitir_2028(cliente, tenant: dict[str, Any], chave: str) -> None:
+    """Nota emitida em janeiro de 2028: a competência futura não é aceita, então o relógio é que está lá."""
     with pytest.MonkeyPatch.context() as relogio:
-        acertar_relogio(relogio, datetime(2027, 1, 15, 12, 0, tzinfo=UTC))
+        acertar_relogio(relogio, datetime(2028, 1, 15, 12, 0, tzinfo=UTC))
         resposta = await cliente.post(
             "/v1/emissoes",
             json={
                 "idempotency_key": chave,
                 "valor": "1000.00",
                 "descricao": "Serviço prestado",
-                "competencia": "2027-01",
+                "competencia": "2028-01",
             },
             headers=cabecalho(tenant),
         )
     assert resposta.status_code == 201, resposta.text
 
 
-async def _consolidar(cliente, tenant: dict[str, Any], competencia: str = "2027-01"):
+async def _consolidar(cliente, tenant: dict[str, Any], competencia: str = "2028-01"):
     return await cliente.post(
         "/v1/apuracoes", json={"competencia": competencia}, headers=cabecalho(tenant)
     )
@@ -563,9 +563,9 @@ class TestAliquotaInformada:
         self, cliente, tenant, adapter_mock
     ) -> None:
         await preparar(cliente, tenant)
-        await _emitir_2027(cliente, tenant, "aliq-2027-1")
+        await _emitir_2028(cliente, tenant, "aliq-2028-1")
         gravada = await cliente.put(
-            "/v1/me/aliquotas-ibscbs/2027", json=ALIQUOTA_2027, headers=cabecalho(tenant)
+            "/v1/me/aliquotas-ibscbs/2028", json=ALIQUOTA_2028, headers=cabecalho(tenant)
         )
         assert gravada.status_code == 200, gravada.text
 
@@ -580,7 +580,7 @@ class TestAliquotaInformada:
         assert corpo["total_tributos"] == "84.55"
         fonte = corpo["fonte_aliquota_ibscbs"]
         assert fonte["origem"] == "informada_pelo_contribuinte"
-        assert fonte["fonte_ato"] == ALIQUOTA_2027["fonte_ato"]
+        assert fonte["fonte_ato"] == ALIQUOTA_2028["fonte_ato"]
         assert (fonte["aliquota_cbs"], fonte["aliquota_ibs"]) == ("0.088", "0.001")
         assert fonte["informado_por"] == tenant["api_key_prefix"]
         assert fonte["informada_em"] == gravada.json()["updated_at"]
@@ -589,13 +589,13 @@ class TestAliquotaInformada:
         self, cliente, tenant, adapter_mock
     ) -> None:
         await preparar(cliente, tenant)
-        await _emitir_2027(cliente, tenant, "aliq-2027-2")
-        rota = "/v1/me/aliquotas-ibscbs/2027"
-        await cliente.put(rota, json=ALIQUOTA_2027, headers=cabecalho(tenant))
+        await _emitir_2028(cliente, tenant, "aliq-2028-2")
+        rota = "/v1/me/aliquotas-ibscbs/2028"
+        await cliente.put(rota, json=ALIQUOTA_2028, headers=cabecalho(tenant))
         primeira = (await _consolidar(cliente, tenant)).json()
 
         await cliente.put(
-            rota, json={**ALIQUOTA_2027, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
+            rota, json={**ALIQUOTA_2028, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
         )
         gravada = await cliente.get(f"/v1/apuracoes/{primeira['id']}", headers=cabecalho(tenant))
         assert gravada.json()["total_tributos"] == "84.55", "a apuração guardada não muda sozinha"
@@ -619,15 +619,15 @@ class TestAliquotaInformada:
         self, cliente, tenant, adapter_mock
     ) -> None:
         await preparar(cliente, tenant)
-        await _emitir_2027(cliente, tenant, "aliq-2027-guia")
-        rota = "/v1/me/aliquotas-ibscbs/2027"
-        await cliente.put(rota, json=ALIQUOTA_2027, headers=cabecalho(tenant))
+        await _emitir_2028(cliente, tenant, "aliq-2028-guia")
+        rota = "/v1/me/aliquotas-ibscbs/2028"
+        await cliente.put(rota, json=ALIQUOTA_2028, headers=cabecalho(tenant))
         apuracao = (await _consolidar(cliente, tenant)).json()
         guia = await cliente.post(f"/v1/apuracoes/{apuracao['id']}/guia", headers=cabecalho(tenant))
         assert guia.status_code == 200, guia.text
 
         await cliente.put(
-            rota, json={**ALIQUOTA_2027, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
+            rota, json={**ALIQUOTA_2028, "aliquota_cbs": "0.09"}, headers=cabecalho(tenant)
         )
         recusada = await _consolidar(cliente, tenant)
 
@@ -640,13 +640,13 @@ class TestAliquotaInformada:
         self, cliente, tenant, adapter_mock
     ) -> None:
         await cliente.put(
-            "/v1/me/aliquotas-ibscbs/2027", json=ALIQUOTA_2027, headers=cabecalho(tenant)
+            "/v1/me/aliquotas-ibscbs/2028", json=ALIQUOTA_2028, headers=cabecalho(tenant)
         )
         outro = (
             await cliente.post("/v1/tenants", json={"slug": "outro-aliq", "nome": "Outro LTDA"})
         ).json()
         await preparar(cliente, outro)
-        await _emitir_2027(cliente, outro, "aliq-2027-outro")
+        await _emitir_2028(cliente, outro, "aliq-2028-outro")
 
         corpo = (await _consolidar(cliente, outro)).json()
 
@@ -669,11 +669,11 @@ class TestAliquotaInformada:
         from app.core.catalogo_erros import CATALOGO, CodigoErro
 
         await preparar(cliente, tenant)
-        await _emitir_2027(cliente, tenant, "aliq-2027-pendente")
+        await _emitir_2028(cliente, tenant, "aliq-2028-pendente")
         corpo = (await _consolidar(cliente, tenant)).json()
 
         [pendencia] = corpo["pendencias"]
-        assert "PUT /v1/me/aliquotas-ibscbs/2027" in pendencia["detalhe"]
+        assert "PUT /v1/me/aliquotas-ibscbs/2028" in pendencia["detalhe"]
         proxima = CATALOGO[CodigoErro.APURACAO_PENDENTE].proxima_acao
         assert "PUT /v1/me/aliquotas-ibscbs/{ano}" in proxima
         assert "ainda não aceita" not in proxima

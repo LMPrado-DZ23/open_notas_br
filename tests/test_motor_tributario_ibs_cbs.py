@@ -6,7 +6,7 @@ Regras (LC 214/2025 em `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm`; NT
 | Ano do fato gerador | IBS estadual | IBS municipal | CBS |
 |---|---|---|---|
 | 2026 | 0,1% (art. 343; UB18-10) | 0% (UB37-10) | 0,9% (art. 346) |
-| 2027 e 2028 | 0,05% (art. 344) | 0,05% (art. 344) | informada: referência do Senado - 0,1 p.p. (art. 347); sem ela, `pendente` |
+| 2027 e 2028 | 0,05% (art. 344) | 0,05% (art. 344) | informada: referência do Senado - 0,1 p.p. (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto de 23/12/2026) e `pendente` em 2028 |
 | 2029 em diante | `pendente` (art. 18, §8º, II) | `pendente` | `pendente` (art. 18, §8º, I) |
 
 Base (art. 12; NT 2025.002, UB16-10): produto + frete + seguro + outras - desconto incondicional - ICMS - FCP -
@@ -19,7 +19,8 @@ Simples e MEI: em 2026 `nao_aplicavel` (art. 348, III, c). De 2027 em diante o M
 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214) e o Simples recolhe no DAS (valor do mês pela
 prévia com os Anexos XVIII a XXII; por item, pendente até o algoritmo do gTribSN da NT 2026.005 ser publicado) ou,
 com a opção do art. 41, §3º, pelo regime regular. IS: as alíquotas são de lei ordinária (arts. 419, 421 e 422);
-a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura: sempre `pendente`.
+a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura: `pendente` desde 01/03/2027 e
+`nao_aplicavel` antes. A transição de 01 e 02/2027 está em `tests/test_adiamento_incidencia.py`.
 """
 
 from __future__ import annotations
@@ -136,8 +137,8 @@ async def test_lucro_presumido_2026_ibs_cbs_com_deducoes_e_xml(cliente, tenant_p
     assert nfe.findtext(f".//{NS}IBSCBS/{NS}cClassTrib") == "000001"
 
 
-async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pronto) -> None:
-    """Lucro Real em 2027-03-10, venda de 2.000,00.
+async def test_lucro_real_2028_ibs_do_art_344_e_cbs_informada(cliente, tenant_pronto) -> None:
+    """Lucro Real em 2028-03-10, venda de 2.000,00.
 
     ICMS 12% = 240,00; PIS não cumulativo (2.000,00 - 240,00) x 1,65% = 29,04; COFINS 1.760,00 x 7,6% = 133,76.
     Base = 2.000,00 - 240,00 - 29,04 - 133,76 = 1.597,20. IBS estadual 0,05% = 0,7986 -> 0,80; municipal 0,80;
@@ -149,7 +150,7 @@ async def test_lucro_real_2027_ibs_do_art_344_e_cbs_informada(cliente, tenant_pr
         "tributos": ["ICMS", "PIS", "COFINS", "IBS", "CBS"],
         "operacao": {"valor_produto": "2000.00"},
         "icms": {"origem": "0", "aliquota": "12"},
-        "ibs_cbs": {"data_fato_gerador": "2027-03-10", "nao_incidentes": ["FCP", "DIFAL"]},
+        "ibs_cbs": {"data_fato_gerador": "2028-03-10", "nao_incidentes": ["FCP", "DIFAL"]},
     }
     corpo = await _calcular(cliente, tenant_pronto, pedido)
     valores = _valores(corpo)
@@ -201,7 +202,7 @@ async def test_2029_em_diante_fica_pendente(cliente, tenant_pronto) -> None:
         ("lucro_presumido", "2025-12-31", "a partir de 2026"),
         ("simples_nacional", "2026-06-30", "art. 348, III, c"),
         ("mei", "2026-01-01", "art. 348, III, c"),
-        ("mei", "2027-02-01", "art. 18-A, §3º, V, d"),
+        ("mei", "2027-03-01", "art. 18-A, §3º, V, d"),
     ],
 )
 async def test_nao_aplicavel_com_o_dispositivo(
@@ -291,7 +292,7 @@ async def test_is_fica_pendente_e_trava_a_base(cliente, tenant_pronto) -> None:
             "regime": "lucro_real",
             "tributos": ["IS", "IBS", "CBS"],
             "operacao": {"valor_produto": "100.00"},
-            "ibs_cbs": {"data_fato_gerador": "2027-01-10", "aliquota_cbs": "8.8"},
+            "ibs_cbs": {"data_fato_gerador": "2027-03-10", "aliquota_cbs": "8.8"},
         },
     )
     linhas = _linhas(corpo)

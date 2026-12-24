@@ -204,7 +204,7 @@ class PreviaSimplesIn(Estrito):
         description=(
             "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do "
             "sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS "
-            "(e o IBS, de 2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com "
+            "(e o IBS, de 03/2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com "
             "SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); "
             "ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
         ),
@@ -214,7 +214,7 @@ class PreviaSimplesIn(Estrito):
     )
     monofasico: bool = Field(
         default=False,
-        description="toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 2027 em diante)",
+        description="toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 03/2027 em diante)",
     )
 
 
@@ -447,7 +447,8 @@ class IbsCbsIn(BaseModel):
     )
     aliquota_cbs: Percentual | None = Field(
         default=None,
-        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347); sem ela, pendente",
+        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do "
+        "comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente",
     )
     simples_regime_regular: bool | None = Field(
         default=None,

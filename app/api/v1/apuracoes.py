@@ -81,7 +81,8 @@ def _saida(apuracao, *, mostrar_guia: bool) -> ApuracaoOut:
     response_model=ApuracaoOut,
     summary="Consolida a competência (só documentos autorizados)",
     description=(
-        "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT "
+        "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de "
+        "23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT "
         "/v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo "
         "IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; "
         "qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com "

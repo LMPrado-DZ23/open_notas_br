@@ -1,6 +1,6 @@
 """Alíquotas de IBS/CBS informadas pelo contribuinte e a origem da alíquota usada na apuração.
 
-A calculadora oficial só tem alíquota de referência para 2026 (`app/tax/rtc.py`). Para os anos seguintes a
+Só há número oficial para 2026 e 2027 (`app/tax/rtc.py`). Para os anos seguintes a
 apuração fica pendente até haver número com fonte; este módulo guarda o número que o contribuinte informa,
 com o ato que o sustenta, e decide qual alíquota vale para um ano:
 

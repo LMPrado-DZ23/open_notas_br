@@ -58,7 +58,8 @@ class FonteAliquotaIbsCbsOut(BaseModel):
     origem: Literal["oficial", "informada_pelo_contribuinte"] = Field(
         ...,
         description=(
-            "`oficial`: tabela de referência da calculadora da Receita para o ano. "
+            "`oficial`: alíquota do ano publicada pela Receita (calculadora em 2026; comunicado conjunto RFB/CGIBS "
+            "de 23/12/2026 em 2027). "
             "`informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
         ),
     )
@@ -152,7 +153,8 @@ class ApuracaoOut(BaseModel):
         ...,
         description=(
             "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver "
-            "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "`pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é "
+            "0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
         ),
     )
     quantidade_documentos: int
@@ -164,7 +166,7 @@ class ApuracaoOut(BaseModel):
         None,
         description=(
             "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com "
-            "o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada "
+            "o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada "
             "antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
         ),
     )

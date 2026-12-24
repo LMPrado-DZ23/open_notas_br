@@ -23,6 +23,7 @@ from fractions import Fraction
 from typing import Final
 
 from app.core.ufs import UfDesconhecida, sigla_de, siglas
+from app.tributario import incidencia
 from app.tributario.simples import (
     CENTAVO,
     NaoSuportado,
@@ -58,13 +59,13 @@ from app.tributario.simples_regras import (
     AVISO_EXCEDENTE_SEM_ISS,
     LIMITE_ANUAL,
     LOCAIS,
-    REFORMA,
     SUBLIMITE_OBRIGATORIO,
     FatorR,
     Percentuais,
     Situacao,
     Trecho,
     anualizar,
+    aviso_da_transicao,
     fator_r,
     fator_r_do_inicio,
     janela_da_receita,
@@ -79,9 +80,12 @@ from app.tributario.simples_regras import (
 PISO_ISS: Final = Fraction(2)
 REDUCAO_MAXIMA_ISS: Final = Decimal("60")
 LIMITE_VALOR_FIXO: Final = Decimal("360000.00")
+#: Fim do regime de caixa: não acompanha o adiamento da incidência. A Res. CGSN 140/2018 (art. 144-C, na redação da
+#: 196/2026) já manda integrar em 12/2026 o que falta receber, e nenhum ato o alterou.
+FIM_DO_CAIXA: Final = date(2027, 1, 1)
 REGRA_ARREDONDAMENTO: Final = (
     "percentual efetivo de cada tributo em fração exata; valor do tributo arredondado ao centavo (ROUND_HALF_UP) por "
-    "trecho da parcela; total é a soma dos tributos (manual do PGDAS-D de 13/11/2026, cap. 12; de 2027 em diante, Res. "
+    "trecho da parcela; total é a soma dos tributos (manual do PGDAS-D de 13/11/2026, cap. 12; com CBS e IBS devidos, Res. "
     "CGSN 140/2018, art. 45-A, que fixa em R$ 0,01 o tributo maior que zero que arredondaria a zero)"
 )
 _T = TipoQualificacao
@@ -217,7 +221,7 @@ class Acompanhamento:
 class ReceitaAcumulada:
     mercado: str
     janela: tuple[str, ...]
-    #: Nula nos dois primeiros meses de atividade de 2027 em diante (1ª faixa, sem RBT12).
+    #: Nula nos dois primeiros meses de atividade com CBS e IBS devidos (1ª faixa, sem RBT12).
     rbt12: Decimal | None
     proporcionalizada: bool
     rba: Decimal
@@ -363,7 +367,7 @@ def _abrir_mes(entrada: Apuracao) -> _Mes:
         pa=pa,
         inicio=inicio,
         tabela=tabela,
-        reforma=pa >= REFORMA,
+        reforma=incidencia.ha_incidencia(pa),
         janela=janela_da_receita(pa, inicio),
         receitas={
             False: dinheiro(entrada.receita_interna, "receita interna do mês"),
@@ -371,7 +375,10 @@ def _abrir_mes(entrada: Apuracao) -> _Mes:
         },
     )
     if entrada.ibs_cbs_regime_regular and not mes.reforma:
-        raise _recusa("SIMPLES_CAMPO_DE_2027", "ibs_cbs_regime_regular só existe de 2027 em diante")
+        raise _recusa(
+            "SIMPLES_CAMPO_DE_2027",
+            f"ibs_cbs_regime_regular só existe de {incidencia.INICIO_DA_INCIDENCIA:%m/%Y} em diante",
+        )
     for anterior in entrada.historico:
         quando = competencia_de(anterior.competencia)
         if quando in mes.historico or not inicio.replace(day=1) <= quando < pa:
@@ -410,10 +417,10 @@ def _base_de_calculo(mes: _Mes) -> dict[bool, Decimal]:
                 "SIMPLES_RECEBIDA_FORA_DO_CAIXA", "receita recebida só vale no regime de caixa"
             )
         return mes.receitas
-    if mes.reforma:
+    if mes.pa >= FIM_DO_CAIXA:
         raise _recusa(
             "SIMPLES_CAIXA_EXTINTO",
-            f"o regime de caixa acabou em 01/01/2027 ({LC123}, art. 18, §3º, na redação da LC 214/2025)",
+            f"o regime de caixa acabou em 01/01/2027 ({LC123}, art. 18, §3º, na redação da LC 214/2025; {R140}, art. 144-C)",
         )
     if entrada.recebida_interna is None or entrada.recebida_externa is None:
         raise _recusa(
@@ -555,7 +562,7 @@ def _fator_r(mes: _Mes) -> FatorR | Pendencia:
 def _anexo(mes: _Mes, parcela: ParcelaReceita, fator: FatorR | None) -> str:
     atividade = parcela.atividade
     if atividade in (AtividadeSimples.INDUSTRIA, AtividadeSimples.BENS_SEM_ICMS):
-        # art. 25, §1º, I, I-A e II: de 2027 em diante, Anexo I, salvo IPI mantido.
+        # art. 25, §1º, I, I-A e II: com CBS e IBS devidos, Anexo I, salvo IPI mantido.
         return "I" if mes.reforma and not parcela.ipi_mantido else "II"
     if atividade is AtividadeSimples.SERVICO_FATOR_R and fator is not None:
         return fator.anexo
@@ -598,7 +605,7 @@ def _compor(
         return percentuais_efetivos(
             mes.tabela,
             qual,
-            # Sem janela (dois primeiros meses, 2027 em diante): 1ª faixa, qualquer receita dela dá a nominal.
+            # Sem janela (dois primeiros meses, com CBS e IBS devidos): 1ª faixa, qualquer receita dela dá a nominal.
             Fraction(1) if rbt12 is None else rbt12,
             trecho=trecho,
             sublimite=sublimite.anual,
@@ -739,8 +746,8 @@ def _conferir_atividade(mes: _Mes, parcela: ParcelaReceita) -> None:
     ):
         raise _recusa(
             "SIMPLES_CAMPO_DE_2027",
-            "ipi_mantido, contratante_publico, exportacao_exceto, bens_sem_icms e servico_sem_iss só existem de 2027 "
-            "em diante",
+            "ipi_mantido, contratante_publico, exportacao_exceto, bens_sem_icms e servico_sem_iss só existem de "
+            f"{incidencia.INICIO_DA_INCIDENCIA:%m/%Y} em diante",
         )
     if parcela.exportacao_exceto and (
         not parcela.exportacao
@@ -933,7 +940,9 @@ def _receitas_acumuladas(mes: _Mes) -> tuple[ReceitaAcumulada, ...]:
 
 
 def _fontes(mes: _Mes) -> tuple[Fonte, ...]:
-    extras: tuple[Fonte, ...] = FONTES_DE_2027 if mes.reforma else ()
+    extras: tuple[Fonte, ...] = (
+        FONTES_DE_2027 if mes.pa >= incidencia.INICIO_PREVISTO_NA_LEI else ()
+    )
     if mes.pa.year in FONTES_DO_SUBLIMITE:
         extras = (FONTES_DO_SUBLIMITE[mes.pa.year],)
     return mes.tabela.fontes + FONTES_DAS_REGRAS + extras
@@ -981,7 +990,7 @@ def apurar_avulsa(
         pa=pa,
         inicio=pa,
         tabela=tabela_vigente(pa),
-        reforma=pa >= REFORMA,
+        reforma=incidencia.ha_incidencia(pa),
         janela=(),
         receitas={False: receita, True: ZERO},
         limite={False: dentro},
@@ -1079,9 +1088,9 @@ def apurar(entrada: Apuracao) -> ResultadoApuracao:
         valor_devido=sum(devido.values(), ZERO) if completa else None,
         valor_suspenso=sum(suspenso.values(), ZERO) if completa else None,
         pendencias=tuple(pendencias),
-        avisos=tuple(mes.avisos),
+        avisos=(*mes.avisos, *aviso_da_transicao(mes.pa)),
         versao_regra=mes.tabela.versao_regra,
-        vigencia_inicio=mes.tabela.inicio,
+        vigencia_inicio=mes.tabela.vigora_desde,
         vigencia_fim_exclusivo=mes.tabela.fim_exclusivo,
         fontes=_fontes(mes),
     )

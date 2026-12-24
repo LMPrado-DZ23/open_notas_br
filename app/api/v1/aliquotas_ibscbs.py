@@ -1,6 +1,6 @@
 """Alíquotas de IBS/CBS informadas pelo contribuinte (`/v1/me/aliquotas-ibscbs/{ano}`).
 
-Existe porque a calculadora oficial só publica referência para 2026: de 2027 em diante a apuração fica
+Existe porque só há número oficial para 2026 (calculadora) e 2027 (comunicado conjunto RFB/CGIBS de 23/12/2026): de 2028 em diante a apuração fica
 pendente até o contribuinte informar as alíquotas do ano **com o ato que as sustenta**. A tabela oficial
 vence sempre — gravar para ano que a tem é recusado com `ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE`.
 

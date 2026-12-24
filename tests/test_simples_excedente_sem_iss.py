@@ -127,8 +127,8 @@ def test_ipi_e_iss_tem_prazo_no_escopo_da_matriz() -> None:
         if c.capacidade == "regra do Simples: IPI e ISS simultâneos"
     }
     assert vigencias == {
-        "até 12/2026": matriz.Implementacao.IMPLEMENTED,
-        "de 01/2027 a 12/2032": matriz.Implementacao.IMPLEMENTED,
+        "até 02/2027": matriz.Implementacao.IMPLEMENTED,
+        "de 03/2027 a 12/2032": matriz.Implementacao.IMPLEMENTED,
         "de 01/2033 em diante": matriz.Implementacao.NOT_APPLICABLE,
     }
 

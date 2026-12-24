@@ -25,8 +25,11 @@ calculadora (B0001 + migrações até V0074, versão 1.7.3, commit 0d4b073), com
 Em 2026 o IBS é **0,10% integralmente estadual**. O B0001 trazia também 2027
 (8,40% / 0,05% / 0,05%), mas a migração V0053 (2026-08-28) apagou todas as
 vigências de CBS/IBS posteriores a 2026-12-31: a calculadora oficial não tem mais
-referência para 2027. Sem fonte, 2027 exige alíquota explícita — a lei delega a
+referência para 2027. Sem ela, 2027 exigia alíquota explícita — a lei delega a
 CBS de 2027 à alíquota de referência (ver `app/tributario/reforma.py`).
+
+A de 2027 veio depois, no comunicado conjunto RFB/CGIBS de 23/12/2026 (CBS 10,4% e IBS 0,1%, este repartido pelo art. 344
+da LC 214/2025). Até o início da incidência (`app/tributario/incidencia.py`) o valor é destaque de teste.
 Os valores do SQL estão em pontos percentuais (0.90 = 0,90%); aqui são
 convertidos para fração (0,009).
 """
@@ -34,7 +37,11 @@ convertidos para fração (0,009).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+
+from app.tributario import incidencia
+from app.tributario.reforma import ibs_por_ente
 
 CENTAVO = Decimal("0.01")
 
@@ -83,6 +90,16 @@ TABELA_ALIQUOTAS: dict[int, AliquotaReferencia] = {
         ibs_uf=Decimal("0.10") * _PCT,
         ibs_mun=Decimal("0.00") * _PCT,
     ),
+    **{
+        ano: AliquotaReferencia(
+            ano=ano,
+            cbs=cbs * _PCT,
+            ibs_uf=ibs_por_ente(ano)["estadual"] * _PCT,
+            ibs_mun=ibs_por_ente(ano)["municipal"] * _PCT,
+            fonte=f"{incidencia.DOCUMENTO}; repartição do IBS: LC 214/2025, art. 344",
+        )
+        for ano, cbs in incidencia.CBS_PUBLICADA.items()
+    },
 }
 
 
@@ -241,6 +258,12 @@ def calcular_ibscbs(
         )
     if optante_pendente:
         avisos.append("optante com opção pelo Simples pendente: cálculo realizado com ressalva")
+
+    if incidencia.em_transicao(date(ano_fato_gerador, 1, 1)):
+        avisos.append(
+            f"fato gerador anterior a {incidencia.inicio_por_extenso()}: destaque de teste, sem incidência nem "
+            f"recolhimento de CBS e IBS ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
+        )
 
     valor_cbs = _q(valor_base * cbs)
     valor_ibs = _q(valor_base * ibs)
