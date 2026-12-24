@@ -285,6 +285,41 @@ async def test_onb_040_a1_que_nao_abre_o_mtls_na_repeticao_guarda_o_pedido_que_j
 
 
 @pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_a1_que_nao_abre_nao_prende_o_proximo_cancelamento_ao_mesmo_texto(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """A intenção que o serviço gravou antes do envio que o A1 barrou sai junto com o pedido: outro cancelamento, com
+    outra justificativa, é registrado em todo modelo."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.durante = _a1_nao_abre
+    assert (await documento.pedir()).status_code == 422
+    rede.durante = None
+    outra = {"justificativa": "Outro motivo de cancelamento, agora correto"}
+    resposta = await documento.pedir(idempotencia="cancela-0002", dados=outra)
+    assert (resposta.status_code, resposta.json()["estado"]) == (201, "registrado"), resposta.text
+    assert await documento.estado() == "cancelado"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_040_a1_que_nao_abre_na_repeticao_do_incerto_mantem_o_pedido_incerto(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O pedido que caiu sem resposta pode ter sido registrado: a repetição que o A1 barra não o desfaz."""
+    documento = _Documento(cliente, tenant_pronto, modelo)
+    await documento.emitir()
+    rede.cai = True
+    await documento.pedir()
+    rede.cai = False
+    rede.durante = _a1_nao_abre
+    repetido = await documento.pedir()
+    rede.durante = None
+    assert repetido.status_code in (200, 422), repetido.text
+    assert (await _evento(sessao_db)).estado == "situacao_incerta"
+    assert await documento.estado() == "cancelamento_pendente"
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
 async def test_onb_040_sem_certificado_ativo_o_cancelamento_nao_deixa_pendencia(
     modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
 ) -> None:

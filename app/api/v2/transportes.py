@@ -1087,8 +1087,8 @@ async def _pedir_evento(
     except ErroCertificado:
         # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
         await db.rollback()
-        if enviado:
-            await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
+        # Sem a intenção gravada (`enviado` falso) não há pedido incerto a desfazer: `_pedido_nao_saiu` não acha.
+        await _pedido_nao_saiu(db, tenant, registro_id, pedido, anterior)
         raise
     except ErroDeCliente as exc:
         await db.rollback()

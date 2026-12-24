@@ -2020,7 +2020,9 @@ e no transporte; na NFCom, NFAg, NFGás, BP-e e DC-e grava `rejeitado`, como no 
 
 Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
 antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
-texto do primeiro.
+texto do primeiro. O mesmo vale para a tentativa que não saiu (A1 que não abre o mTLS, recusa local) na NFCom, NFAg,
+NFGás e BP-e: a intenção gravada nela sai junto com o pedido. No BP-e, a recusa do serviço antes de gravar a intenção
+(outro pedido em voo, por exemplo) também conta como "nada saiu".
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
 gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em
