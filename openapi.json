@@ -88787,7 +88787,7 @@
             },
             "type": "array",
             "title": "Notas",
-            "description": "notas técnicas do CT-e e do MDF-e que trazem o código, com a página"
+            "description": "nota técnica ou Visão Geral do MOC (CT-e e MDF-e) que traz o código, com a página"
           },
           "acao": {
             "type": "string",

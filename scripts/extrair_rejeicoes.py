@@ -14,6 +14,8 @@ motor não escreve código, mensagem nem regra: o que não está no PDF oficial 
   a mensagem (com a continuação) na segunda. A contagem é conferida com a do layout do `pypdf`.
 - **Notas técnicas do CT-e e do MDF-e** (`notas` da fonte): os códigos que elas criaram depois do Anexo I. O
   Anexo prevalece no código que ele já traz; em todos, `notas` diz a nota e a página do PDF.
+- **Visão Geral dos MOC do CT-e e do MDF-e** (`geral` da fonte): as regras gerais da recepção (certificado, schema,
+  assinatura) e o consumo indevido, nos códigos que nem o Anexo I nem as notas trazem.
 
 Uso::
 
@@ -96,6 +98,13 @@ FONTES: tuple[dict[str, Any], ...] = (
         "titulo": "MOC CT-e 4.00, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/cte/manuais/CTe-Anexo-I-Leiaute-RV.pdf",
         "notas": NOTAS_CTE,
+        # Regras gerais da recepção (§4.1) e consumo indevido (§8). O resto da Visão Geral é de consulta e de evento.
+        "geral": (
+            "MOC CT-e 4.00, Visão Geral",
+            f"{_BASE}/cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf",
+            (31, 35),
+            80,
+        ),
     },
     {
         "id": "mdfe",
@@ -103,6 +112,12 @@ FONTES: tuple[dict[str, Any], ...] = (
         "titulo": "MOC MDF-e 3.00b, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
         "notas": NOTAS_MDFE,
+        "geral": (
+            "MOC MDF-e 3.00b, Visão Geral",
+            f"{_BASE}/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf",
+            (32, 35),
+            69,
+        ),
     },
     {
         "id": "bpe",
@@ -336,9 +351,9 @@ def extrair_regras(texto: str) -> list[dict[str, Any]]:
 
 
 #: Código e efeito numa linha de regra de nota técnica: "Obrig. 1083 Rej.", "524. Rej.", "526 Rej;" e, no Anexo I do CT-e,
-#: "Rej. 891 Obrig." depois de um ano da condição ("Ano < 2017").
+#: "Rej. 891 Obrig." depois de um ano da condição ("Ano < 2017"), também com vírgula ("Rej. 892 Obrig,").
 _CODIGO_NOTA = re.compile(
-    r"(?<![0-9])(?<!< )(?P<cod>[0-9]{3,4})[.,;]?\s+Rej\b[.,;]?|Rej\.\s+(?P<trocado>[0-9]{3})\s+Obrig\."
+    r"(?<![0-9])(?<!< )(?P<cod>[0-9]{3,4})[.,;]?\s+Rej\b[.,;]?|Rej\.\s+(?P<trocado>[0-9]{3})\s+Obrig[.,]"
 )
 _APLICACAO_NOTA = re.compile(r"\s{2,}(?:Obrig|Facult?|Futura)\b[.,]?\s*$")
 _REGRA_NOTA = re.compile(r"^\s*(?P<id>[A-Z]{1,3}[0-9]{1,4}[a-z]?)(?=\s{2,}\S)")
@@ -401,12 +416,20 @@ def extrair_regras_da_nota(texto: str, nota: str) -> list[dict[str, Any]]:
                 if j > inicio and celula[1].startswith(("Rejei", "[")):
                     break
                 mensagem.append(celula[1])
+            regra, topo = _REGRA_NOTA.match(linhas[i]), i
+            if regra is None and not _ITEM_NOTA.match(linhas[i].strip()):
+                # Código no meio ou no fim da célula: o identificador e o começo da condição estão acima.
+                for j in range(i - 1, -1, -1):
+                    if colunas[j] is None or j in codigos:
+                        break
+                    if regra := _REGRA_NOTA.match(linhas[j]):
+                        topo = j
+                        break
             condicao: list[str] = []
-            for j, celula in enumerate(colunas[i:], start=i):
-                if celula is None or (j in codigos and j != i):
+            for j, celula in enumerate(colunas[topo:], start=topo):
+                if celula is None or (j > i and (j in codigos or _REGRA_NOTA.match(linhas[j]))):
                     break
                 condicao.append(celula[0])
-            regra = _REGRA_NOTA.match(linhas[i])
             itens.append(
                 {
                     "codigo": codigo,
@@ -418,6 +441,36 @@ def extrair_regras_da_nota(texto: str, nota: str) -> list[dict[str, Any]]:
                 }
             )
     return itens
+
+
+#: Código definido no texto corrido, fora de tabela: o erro "678 (traço) Rejeição: Consumo Indevido", entre aspas curvas.
+_CODIGO_NO_TEXTO = re.compile(r"“(?P<cod>[0-9]{3})\s*[\u2013-]\s*Rejeição:\s*(?P<msg>[^”]+)”")
+
+
+def extrair_geral(
+    caminho: str, nota: str, paginas: tuple[int, int], consumo: int
+) -> list[dict[str, Any]]:
+    """Regras gerais da recepção (§4.1) da Visão Geral, nas `paginas` do PDF, e o consumo indevido (§8), em `consumo`."""
+    primeira, ultima = paginas
+    texto = _texto(RAIZ / caminho, layout=True).split(_QUEBRA)
+    # As outras páginas ficam vazias, para o número da página continuar o do PDF.
+    recepcao = _QUEBRA.join(
+        t if primeira <= n <= ultima else "" for n, t in enumerate(texto, start=1)
+    )
+    return [
+        *extrair_regras_da_nota(recepcao, nota),
+        *(
+            {
+                "codigo": casou["cod"],
+                "tipo": "rejeicao",
+                "mensagem": casou["msg"].strip(),
+                "regra": None,
+                "condicao": None,
+                "nota": f"{nota}, p. {consumo}",
+            }
+            for casou in _CODIGO_NO_TEXTO.finditer(re.sub(r"\s+", " ", texto[consumo - 1]))
+        ),
+    ]
 
 
 _INICIO_BPE = "Tabela de códigos de erros e descrições das mensagens de erro específicas do BP-e"
@@ -569,7 +622,13 @@ def montar() -> dict[str, Any]:
             ]
         for nota, caminho in fonte.get("notas", ()):
             itens += extrair_regras_da_nota(_texto(RAIZ / caminho, layout=True), nota)
+        if "geral" in fonte:
+            nota, caminho, *trechos = fonte["geral"]
+            lidos = {item["codigo"] for item in itens}
+            itens += [i for i in extrair_geral(caminho, nota, *trechos) if i["codigo"] not in lidos]
         registro = {**fonte, "sha256": sha256(arquivo)}
+        if "geral" in fonte:
+            registro["geral"] = {"nota": nota, "arquivo": caminho, "sha256": sha256(RAIZ / caminho)}
         if "notas" in fonte:
             registro["notas"] = [
                 {"nota": nota, "arquivo": caminho, "sha256": sha256(RAIZ / caminho)}

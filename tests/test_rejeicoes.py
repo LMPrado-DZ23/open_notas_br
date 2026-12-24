@@ -51,7 +51,12 @@ class TestFontes:
             "nfse",
         }
         for fonte in fontes:
-            for arquivo in (fonte, *fonte.get("complementos", ()), *fonte.get("notas", ())):
+            for arquivo in (
+                fonte,
+                *fonte.get("complementos", ()),
+                *fonte.get("notas", ()),
+                *filter(None, [fonte.get("geral")]),
+            ):
                 conteudo = (RAIZ / arquivo["arquivo"]).read_bytes()
                 assert hashlib.sha256(conteudo).hexdigest() == arquivo["sha256"]
                 assert por_arquivo[arquivo["arquivo"]]["sha256"] == arquivo["sha256"]
@@ -278,6 +283,11 @@ class TestOrientacao:
             ("57", "108", "ESPERAR", True),
             ("67", "109", "ESPERAR", True),
             ("57", "114", "ESPERAR", True),
+            ("67", "678", "ESPERAR", True),
+            ("58", "108", "ESPERAR", True),
+            ("58", "678", "ESPERAR", True),
+            ("58", "114", None, None),
+            ("58", "215", "CORRIGIR_PEDIDO", False),
             # DC-e (ADR 0030): duplicidade e serviço paralisado pelo manual; o resto, corrigir.
             ("99", "452", "CONSULTAR_SITUACAO", False),
             ("99", "453", "CONSULTAR_SITUACAO", False),
@@ -298,12 +308,13 @@ class TestOrientacao:
     def test_so_nfe_cte_e_dce_tem_espera_e_a_mensagem_justifica(self) -> None:
         esperam: dict[str, set[str]] = {}
         for r in rejeicoes.listar():
-            if r.classe is rejeicoes.ESPERAR:
+            if r.classe.nome == "ESPERAR":
                 esperam.setdefault(r.fonte, set()).add(r.codigo)
-        # A DC-e e o CT-e têm os seus 108/109; o 114 (SVC desabilitada) é só do CT-e, e o 656, da NF-e.
+        # A DC-e e o transporte têm os seus 108/109; o 114 (SVC desabilitada) é só do CT-e. O consumo indevido é 656 na
+        # NF-e e 678 no transporte.
         assert esperam == {
             "nfe": rejeicoes.ESPERA_NFE,
-            "cte": rejeicoes.ESPERA_CTE,
+            **rejeicoes.ESPERA_TRANSPORTE,
             "dce": rejeicoes.ESPERA_DCE,
         }
         assert "desabilitada" in rejeicoes.buscar("57", "114").mensagem  # type: ignore[union-attr]
@@ -381,7 +392,15 @@ class TestRotas:
         espera = (
             await cliente.get("/v1/rejeicoes?retentavel=true&limite=500", headers=cabecalho)
         ).json()
-        assert {i["codigo"] for i in espera["itens"]} == {"103", "105", "108", "109", "114", "656"}
+        assert {i["codigo"] for i in espera["itens"]} == {
+            "103",
+            "105",
+            "108",
+            "109",
+            "114",
+            "656",
+            "678",
+        }
         assert all(i["retentavel"] for i in espera["itens"])
         resultados = (
             await cliente.get("/v1/rejeicoes?modelo=65&tipo=resultado", headers=cabecalho)

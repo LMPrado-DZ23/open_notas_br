@@ -31,6 +31,16 @@ RAIZ = Path(__file__).resolve().parent.parent
 NOTAS = {"cte": extrator.NOTAS_CTE, "mdfe": extrator.NOTAS_MDFE}
 #: Código e efeito no texto corrido: "Obrig. 930 Rej.", "524. Rej.", "526 Rej;".
 CODIGO = re.compile(r"(?<![0-9.])([0-9]{3,4})[.,;]?\s+Rej\b")
+#: No Anexo I do CT-e, H029 a H031 trazem as colunas trocadas: "Rej. 891 Obrig.", "Rej. 892 Obrig,".
+CODIGO_TROCADO = re.compile(r"\bRej[.,;]?\s+([0-9]{3,4})\s+Obrig\b")
+_MOC = "sources/oficiais/insumos-2026-12-03"
+#: Fonte -> (PDF com as regras da autorização, quantos códigos diferentes ele traz). O CT-e OS está no Anexo I do CT-e; o Anexo
+#: I do BP-e é só leiaute, e as regras dele estão na Visão Geral.
+MANUAIS = {
+    "cte": (f"{_MOC}/cte/manuais/CTe-Anexo-I-Leiaute-RV.pdf", 269),
+    "mdfe": (f"{_MOC}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf", 125),
+    "bpe": (f"{_MOC}/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf", 167),
+}
 REGISTROS = {
     (r["fonte"], r["codigo"]): r
     for r in json.loads(extrator.SAIDA.read_text(encoding="utf-8"))["rejeicoes"]
@@ -66,8 +76,36 @@ def test_todo_codigo_da_nota_esta_no_catalogo_com_a_nota_e_a_pagina(fonte, nota,
     assert sem_registro == set()
 
 
+@pytest.mark.parametrize("fonte", MANUAIS)
+def test_todo_codigo_do_manual_esta_no_catalogo_e_a_contagem_confere(fonte) -> None:
+    """Leitura independente do extrator (texto corrido, e não layout): código que ele perder quebra aqui."""
+    arquivo, quantos = MANUAIS[fonte]
+    texto = "\n".join(_paginas(arquivo))
+    no_pdf = {*CODIGO.findall(texto), *CODIGO_TROCADO.findall(texto)}
+    no_catalogo = {c for f, c in REGISTROS if f == fonte}
+    assert no_pdf - no_catalogo == set()
+    assert len(no_pdf) == quantos
+    if fonte != "bpe":
+        # E o contrário: registro sem nota nem Visão Geral veio do Anexo.
+        assert {c for c in no_catalogo if "notas" not in REGISTROS[(fonte, c)]} <= no_pdf
+
+
+@pytest.mark.parametrize("fonte", ["cte", "mdfe"])
+def test_todo_codigo_das_regras_gerais_da_recepcao_esta_no_catalogo(fonte) -> None:
+    """MOC, Visão Geral, §4.1, e o consumo indevido do §8."""
+    _, arquivo, (primeira, ultima), consumo = next(f for f in extrator.FONTES if f["id"] == fonte)[
+        "geral"
+    ]
+    paginas = _paginas(arquivo)
+    recepcao = {c for t in paginas[primeira - 1 : ultima] for c in CODIGO.findall(t)}
+    assert len(recepcao) == {"cte": 41, "mdfe": 38}[fonte]
+    assert "678" in paginas[consumo - 1]
+    assert {c for c in recepcao | {"678"} if (fonte, c) not in REGISTROS} == set()
+
+
 def test_a_nota_e_a_pagina_citadas_trazem_o_codigo() -> None:
     arquivos = {nota: arquivo for notas in NOTAS.values() for nota, arquivo in notas}
+    arquivos |= {f["geral"][0]: f["geral"][1] for f in extrator.FONTES if "geral" in f}
     citadas = 0
     for (_, codigo), registro in REGISTROS.items():
         for citacao in registro.get("notas", ()):
@@ -131,11 +169,31 @@ def test_leitura_da_nota_com_codigo_centrado_pontuacao_trocada_e_paragrafo_colad
     assert {i["nota"] for i in (um, dois, tres)} == {"NT X, p. 1"}
 
 
+def test_codigo_no_meio_da_celula_leva_a_regra_e_a_condicao_de_cima() -> None:
+    texto = "\n".join(
+        (
+            " F96a   Se informado o vale                                    Rejeição: CNPJ inválido",
+            "        pedágio                     Obrig.    732    Rej.",
+            "        e o fornecedor",
+            " F97    Regra seguinte, sem linha   Obrig.    733    Rej.     Rejeição: Outra",
+            " F98    Regra de código embaixo",
+        )
+    )
+    primeira, segunda = extrator.extrair_regras_da_nota(texto, "MOC")
+    assert (primeira["regra"], primeira["condicao"]) == (
+        "F96a",
+        "Se informado o vale pedágio e o fornecedor",
+    )
+    assert (segunda["regra"], segunda["condicao"]) == ("F97", "Regra seguinte, sem linha")
+
+
 def test_linha_irregular_do_anexo_tambem_entra() -> None:
     """Regras do Anexo I fora do leiaute regular, como a do código depois do efeito ("Rej. 891 Obrig.")."""
     por_codigo = {
         ("cte", "837"): "Data e hora da viagem deve ser informada para tipo de fretamento eventual",
         ("cte", "891"): "Chave de acesso do BP-e referenciado inválida",
+        ("cte", "892"): "BP-e referenciado inexistente",
+        ("cte", "893"): "BP-e referenciado com diferença de Chave de Acesso",
         ("mdfe", "732"): "CNPJ do fornecedor do vale pedágio inválido.",
     }
     for chave, mensagem in por_codigo.items():
@@ -207,8 +265,8 @@ async def test_cada_codigo_das_notas_rejeita_e_libera_a_nova_tentativa(
     modelo, fonte, parte, cliente, tenant_pronto, sefaz
 ) -> None:
     """Cada documento substitui o anterior, rejeitado com o código de antes: um pedido prova as duas coisas."""
-    novos = [c for c in _novos(fonte) if c not in rejeicoes.ESPERA_CTE]
-    assert len(novos) > (20 if fonte == "mdfe" else 200)
+    novos = [c for c in _novos(fonte) if c not in rejeicoes.ESPERA_TRANSPORTE[fonte]]
+    assert len(novos) >= (60 if fonte == "mdfe" else 200)
     # A tabela do CT-e é uma só: cada modelo leva um terço dela.
     codigos = novos if parte is None else novos[parte::3]
     anterior, numero = None, None
@@ -233,18 +291,45 @@ async def test_cada_codigo_das_notas_rejeita_e_libera_a_nova_tentativa(
     assert autorizado.json()["estado"] == "autorizado", autorizado.text
 
 
-@pytest.mark.parametrize("codigo", sorted(rejeicoes.ESPERA_CTE))
-async def test_servico_paralisado_do_cte_nao_e_veredito(
-    codigo, cliente, tenant_pronto, sefaz
+@pytest.mark.parametrize(
+    ("modelo", "codigo"),
+    [
+        (modelo, codigo)
+        for modelo, fonte in (("cte", "cte"), ("cteos", "cte"), ("mdfe", "mdfe"))
+        for codigo in sorted(rejeicoes.ESPERA_TRANSPORTE[fonte])
+    ],
+)
+async def test_seguir_a_orientacao_da_espera_nao_da_conflito(
+    modelo, codigo, cliente, tenant_pronto, sefaz
 ) -> None:
+    """Serviço paralisado e consumo indevido não são veredito: a orientação manda reconsultar, e só depois reenviar."""
+    cab = tenant_pronto["cabecalho"]
     sefaz.cstat = codigo
-    corpo = novo("cte")
-    resposta = await emitir(cliente, tenant_pronto, "cte", corpo)
-    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
-    outra = await emitir(
-        cliente, tenant_pronto, "cte", {**novo("cte"), "substitui_referencia": corpo["referencia"]}
+    corpo = novo(modelo)
+    resposta = (await emitir(cliente, tenant_pronto, modelo, corpo)).json()
+    assert resposta["estado"] == "situacao_incerta", resposta
+    orientacao = resposta["rejeicao"]["orientacao"]
+    assert (orientacao["classe"], orientacao["retentavel"]) == ("ESPERAR", True)
+    do_catalogo = await cliente.get(
+        f"/v1/rejeicoes/{'58' if modelo == 'mdfe' else '57'}/{codigo}", headers=cab
     )
-    assert outra.status_code == 409
+    assert do_catalogo.json()["acao"] == orientacao["acao"]
+    acao = orientacao["acao"]
+    passo = re.search(r"`POST (/v2/\S+)`", acao)
+    assert passo is not None and passo.start() < acao.index("substitui_referencia")
+
+    sefaz.cstat = "100"
+    nova = {**novo(modelo), "substitui_referencia": corpo["referencia"]}
+    # Sem o passo indicado, a nova tentativa é o conflito que a orientação evita.
+    assert (await emitir(cliente, tenant_pronto, modelo, nova)).status_code == 409
+    caminho = passo[1].format(modelo=modelo, referencia=corpo["referencia"])
+    reconsulta = await cliente.post(caminho, headers=cab)
+    assert reconsulta.status_code == 200, reconsulta.text
+    estado = reconsulta.json()["estado"]
+    assert estado == "erro_envio" and f"`{estado}`" in acao
+    reenviado = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert reenviado.status_code == 201, reenviado.text
+    assert (reenviado.json()["estado"], reenviado.json()["numero"]) == ("autorizado", 1)
 
 
 @pytest.mark.parametrize(

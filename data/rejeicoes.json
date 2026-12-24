@@ -67,6 +67,11 @@
           "sha256": "15202ce8fce854cb1bc0b5d23e97268ab51844b34a89e06fb74c9294eb7ffc84"
         }
       ],
+      "geral": {
+        "nota": "MOC CT-e 4.00, Visão Geral",
+        "arquivo": "sources/oficiais/insumos-2026-12-03/cte/manuais/CTe-MOC-CT-e-Viso-Geral-Verso-4.0-fevereiro-2023.pdf",
+        "sha256": "aa06733d7b45cac1ab31864a1ac14e9eb376409fb938e5d9065c3ce88356aac4"
+      },
       "sha256": "3ce1914e5171908f5e6b9f311b19ebb8562ce6b2a0084c541e3ad0b0ced65c9b"
     },
     {
@@ -98,6 +103,11 @@
           "sha256": "d256b1bcaf2a67db5eace9ab0142637567122a1ecc93e82d6c00739b7c786599"
         }
       ],
+      "geral": {
+        "nota": "MOC MDF-e 3.00b, Visão Geral",
+        "arquivo": "sources/oficiais/insumos-2026-12-03/mdfe/manuais/MDFe-MOC-MDF-e-Viso-Geral-Verso-3.0b-Agosto-2022.pdf",
+        "sha256": "f8501acf8880c6b6705d286ee56acf59657de491c92e9d45aba7c666119932d7"
+      },
       "sha256": "823ca492144eb928821c8ac6d5440f7625397d7b90a770003256559c6d6abe78"
     },
     {
@@ -7535,11 +7545,11 @@
       "tipo": "rejeicao",
       "mensagem": "CT-e está denegado na base de dados da SEFAZ",
       "regra": "G183",
-      "condicao": "Retornar Protocolo e data de denegação. N106 [nProt:999999999999999][dhDeneg: AAAA-MM- DDTHH:MM:SS TZD]",
+      "condicao": "Retornar Protocolo e data de denegação.",
       "regras": [
         {
           "regra": "G183",
-          "condicao": "Retornar Protocolo e data de denegação. N106 [nProt:999999999999999][dhDeneg: AAAA-MM- DDTHH:MM:SS TZD]"
+          "condicao": "Retornar Protocolo e data de denegação."
         },
         {
           "regra": "O02",
@@ -11990,6 +12000,19 @@
     },
     {
       "fonte": "cte",
+      "codigo": "678",
+      "tipo": "rejeicao",
+      "mensagem": "Consumo Indevido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": [],
+      "notas": [
+        "MOC CT-e 4.00, Visão Geral, p. 80"
+      ]
+    },
+    {
+      "fonte": "cte",
       "codigo": "690",
       "tipo": "rejeicao",
       "mensagem": "CTe multimodal referenciado inexistente na base de dados da SEFAZ",
@@ -14107,9 +14130,44 @@
       "codigo": "891",
       "tipo": "rejeicao",
       "mensagem": "Chave de acesso do BP-e referenciado inválida",
-      "regra": null,
-      "condicao": "Retornar o motivo da rejeição da Chave de Acesso: CNPJ zerado ou inválido, Ano < 2017 ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de 63, Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido) [chBPe: 99999999999999999999999999999999999999999999] [Motivo: XXXXXXXXXXXX] H030 Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): Rej. - O BP-e referenciado deve existir Acesso BD BPE (Chave: UF, CNPJ Emit, Modelo, Série, Nro) H031 Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): - O BP-e referenciado não pode existir com diferença na chave de acesso Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização Rej. do BP-e [chBPe: 99999999999999999999999999999999999999999999] [nProt:999999999999999][dhAut:",
-      "regras": [],
+      "regra": "H029",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada (infDocRef\\chBPe): Validar chave de acesso do BP-e referenciado Retornar o motivo da rejeição da Chave de Acesso: CNPJ zerado ou inválido, Ano < 2017 ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de 63, Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido) [chBPe: 99999999999999999999999999999999999999999999] [Motivo: XXXXXXXXXXXX]",
+      "regras": [
+        {
+          "regra": "H029",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada (infDocRef\\chBPe): Validar chave de acesso do BP-e referenciado Retornar o motivo da rejeição da Chave de Acesso: CNPJ zerado ou inválido, Ano < 2017 ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de 63, Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido) [chBPe: 99999999999999999999999999999999999999999999] [Motivo: XXXXXXXXXXXX]"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "cte",
+      "codigo": "892",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e referenciado inexistente",
+      "regra": "H030",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): - O BP-e referenciado deve existir Acesso BD BPE (Chave: UF, CNPJ Emit, Modelo, Série, Nro)",
+      "regras": [
+        {
+          "regra": "H030",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): - O BP-e referenciado deve existir Acesso BD BPE (Chave: UF, CNPJ Emit, Modelo, Série, Nro)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "cte",
+      "codigo": "893",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e referenciado com diferença de Chave de Acesso",
+      "regra": "H031",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): - O BP-e referenciado não pode existir com diferença na chave de acesso Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização do BP-e [chBPe: 99999999999999999999999999999999999999999999] [nProt:999999999999999][dhAut:",
+      "regras": [
+        {
+          "regra": "H031",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): - O BP-e referenciado não pode existir com diferença na chave de acesso Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização do BP-e [chBPe: 99999999999999999999999999999999999999999999] [nProt:999999999999999][dhAut:"
+        }
+      ],
       "variantes": []
     },
     {
@@ -14117,9 +14175,14 @@
       "codigo": "894",
       "tipo": "rejeicao",
       "mensagem": "O BP-e referenciado não pode estar cancelado / substituído",
-      "regra": null,
-      "condicao": "(infDocRef\\chBPe): O BP-e referenciado não pode estar cancelado ou substituído H033 Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada:",
-      "regras": [],
+      "regra": "H032",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado não pode estar cancelado ou substituído",
+      "regras": [
+        {
+          "regra": "H032",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado não pode estar cancelado ou substituído"
+        }
+      ],
       "variantes": []
     },
     {
@@ -14127,9 +14190,14 @@
       "codigo": "895",
       "tipo": "rejeicao",
       "mensagem": "O BP-e referenciado não pode possuir evento de não embarque",
-      "regra": null,
-      "condicao": "(infDocRef\\chBPe): O BP-e referenciado não pode ter evento de não embarque associado",
-      "regras": [],
+      "regra": "H033",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado não pode ter evento de não embarque associado",
+      "regras": [
+        {
+          "regra": "H033",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado não pode ter evento de não embarque associado"
+        }
+      ],
       "variantes": []
     },
     {
@@ -14137,9 +14205,14 @@
       "codigo": "896",
       "tipo": "rejeicao",
       "mensagem": "O BP-e referenciado deve possuir evento de excesso de bagagem",
-      "regra": null,
-      "condicao": "(infDocRef\\chBPe): O BP-e referenciado deve possuir pelo menos um evento de excesso de bagagem associado H035 Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada:",
-      "regras": [],
+      "regra": "H034",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado deve possuir pelo menos um evento de excesso de bagagem associado",
+      "regras": [
+        {
+          "regra": "H034",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O BP-e referenciado deve possuir pelo menos um evento de excesso de bagagem associado"
+        }
+      ],
       "variantes": []
     },
     {
@@ -14147,9 +14220,14 @@
       "codigo": "897",
       "tipo": "rejeicao",
       "mensagem": "O BP-e referenciado deve ser do mesmo CNPJ emitente do BP-e",
-      "regra": null,
-      "condicao": "(infDocRef\\chBPe): O CNPJ da chave de acesso do BP-e referenciado deve ser do mesmo emitente do CTe OS",
-      "regras": [],
+      "regra": "H035",
+      "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O CNPJ da chave de acesso do BP-e referenciado deve ser do mesmo emitente do CTe OS",
+      "regras": [
+        {
+          "regra": "H035",
+          "condicao": "Se tipo de serviço = Excesso de Bagagem e informada chave de BP-e referenciada: (infDocRef\\chBPe): O CNPJ da chave de acesso do BP-e referenciado deve ser do mesmo emitente do CTe OS"
+        }
+      ],
       "variantes": []
     },
     {
@@ -14234,6 +14312,24 @@
       "variantes": [],
       "notas": [
         "NT CT-e 2024.002 v1.05, p. 20"
+      ]
+    },
+    {
+      "fonte": "cte",
+      "codigo": "904",
+      "tipo": "rejeicao",
+      "mensagem": "Evento de emitente do CTe do Regime Especial da Nota fiscal fácil deve ser transmitido exclusivamente pelo e-CNPJ da SVRS",
+      "regra": "A10",
+      "condicao": "Se a forma de emissão (tpEmis) da chave de acesso do CTe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS para os eventos de emitente (por exemplo: Cancelamento, Comprovante de entrega e Cancelamento do Comprovante de entrega)",
+      "regras": [
+        {
+          "regra": "A10",
+          "condicao": "Se a forma de emissão (tpEmis) da chave de acesso do CTe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS para os eventos de emitente (por exemplo: Cancelamento, Comprovante de entrega e Cancelamento do Comprovante de entrega)"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC CT-e 4.00, Visão Geral, p. 32"
       ]
     },
     {
@@ -14360,6 +14456,24 @@
       "notas": [
         "NT CT-e 2024.002 v1.05, p. 5",
         "NT CT-e 2024.002 v1.05, p. 11"
+      ]
+    },
+    {
+      "fonte": "cte",
+      "codigo": "913",
+      "tipo": "rejeicao",
+      "mensagem": "Chave RSA não corresponde a relação contribuinte x PAA",
+      "regra": "E09",
+      "condicao": "Se CTe (modelo 57) / Evento for gerado por PAA (grupo: infPAA):",
+      "regras": [
+        {
+          "regra": "E09",
+          "condicao": "Se CTe (modelo 57) / Evento for gerado por PAA (grupo: infPAA):"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC CT-e 4.00, Visão Geral, p. 35"
       ]
     },
     {
@@ -14627,7 +14741,7 @@
         },
         {
           "regra": "G008a",
-          "condicao": "Com a mudança de schema impedindo FSDA a regra H004a fica obsoleta: Rejeitar tipo de emissão (tag:tpEmis) igual a 5 (FS- DA) Exceção: A exceção permite-se uso do FS-DA para CTe emitidos da SEFAZ Minas Gerais"
+          "condicao": "Com a mudança de schema impedindo FSDA a regra"
         }
       ],
       "variantes": [],
@@ -14726,7 +14840,7 @@
         },
         {
           "regra": "G161a",
-          "condicao": "Se Tipo do CTe= 1 (Complementar), para cada chave H102a de CTe informado: Verificar se o Ano/Mês da chave de acesso são anteriores a 12 meses da Data de Autorização do CTe Exceção: Em caso de modal ferroviário ou multimodal permitir até 24 meses da Data de Autorização do CTe"
+          "condicao": "Se Tipo do CTe= 1 (Complementar), para cada chave"
         }
       ],
       "variantes": [],
@@ -15200,6 +15314,60 @@
     },
     {
       "fonte": "mdfe",
+      "codigo": "108",
+      "tipo": "rejeicao",
+      "mensagem": "Serviço Paralisado Momentaneamente (curto prazo)",
+      "regra": "B03",
+      "condicao": "Verificar se o Serviço de processamento está Paralisado Momentaneamente",
+      "regras": [
+        {
+          "regra": "B03",
+          "condicao": "Verificar se o Serviço de processamento está Paralisado Momentaneamente"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "109",
+      "tipo": "rejeicao",
+      "mensagem": "Serviço Paralisado sem Previsão",
+      "regra": "B04",
+      "condicao": "Verificar se o Serviço de processamento está Paralisado sem Previsão",
+      "regras": [
+        {
+          "regra": "B04",
+          "condicao": "Verificar se o Serviço de processamento está Paralisado sem Previsão"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "202",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do Emitente difere do CPF do Certificado Digital",
+      "regra": "E04",
+      "condicao": "Se Certificado conter CPF do emitente: CPF do Emitente difere do CPF do Certificado Digital",
+      "regras": [
+        {
+          "regra": "E04",
+          "condicao": "Se Certificado conter CPF do emitente: CPF do Emitente difere do CPF do Certificado Digital"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 35"
+      ]
+    },
+    {
+      "fonte": "mdfe",
       "codigo": "203",
       "tipo": "rejeicao",
       "mensagem": "Emissor não habilitado para emissão do MDFe",
@@ -15291,6 +15459,60 @@
         }
       ],
       "variantes": []
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "213",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base do Emitente difere do CNPJ-Base do Certificado Digital",
+      "regra": "E03",
+      "condicao": "Se Certificado conter CNPJ do emitente: CNPJ-Base do Emitente difere do CNPJ-Base do Certificado Digital",
+      "regras": [
+        {
+          "regra": "E03",
+          "condicao": "Se Certificado conter CNPJ do emitente: CNPJ-Base do Emitente difere do CNPJ-Base do Certificado Digital"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 35"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "214",
+      "tipo": "rejeicao",
+      "mensagem": "Tamanho da mensagem excedeu o limite estabelecido",
+      "regra": "B01",
+      "condicao": "Tamanho do XML de Dados superior ao limite previsto",
+      "regras": [
+        {
+          "regra": "B01",
+          "condicao": "Tamanho do XML de Dados superior ao limite previsto"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "215",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML",
+      "regra": "C01",
+      "condicao": "Verificar Schema XML da Área de Dados",
+      "regras": [
+        {
+          "regra": "C01",
+          "condicao": "Verificar Schema XML da Área de Dados"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
     },
     {
       "fonte": "mdfe",
@@ -15447,6 +15669,60 @@
     },
     {
       "fonte": "mdfe",
+      "codigo": "239",
+      "tipo": "rejeicao",
+      "mensagem": "Versão informada para o MDFe não suportada",
+      "regra": "C06",
+      "condicao": "Verificar se a versão do XML é suportada",
+      "regras": [
+        {
+          "regra": "C06",
+          "condicao": "Verificar se a versão do XML é suportada"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "243",
+      "tipo": "rejeicao",
+      "mensagem": "XML Mal-formado",
+      "regra": "B02",
+      "condicao": "XML de Dados Malformado",
+      "regras": [
+        {
+          "regra": "B02",
+          "condicao": "XML de Dados Malformado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "244",
+      "tipo": "rejeicao",
+      "mensagem": "Falha na descompactação da área de dados",
+      "regra": "B00",
+      "condicao": "Verificar compactação da mensagem da área de dados",
+      "regras": [
+        {
+          "regra": "B00",
+          "condicao": "Verificar compactação da mensagem da área de dados"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
       "codigo": "247",
       "tipo": "rejeicao",
       "mensagem": "Sigla da UF do Emitente diverge da UF autorizadora",
@@ -15489,6 +15765,294 @@
         }
       ],
       "variantes": []
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "280",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor inválido",
+      "regra": "A01",
+      "condicao": "Certificado de Transmissor Inválido: - Certificado de Transmissor inexistente na mensagem - Versão difere \"3\" - Se informado, Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Autenticação Cliente\"",
+      "regras": [
+        {
+          "regra": "A01",
+          "condicao": "Certificado de Transmissor Inválido: - Certificado de Transmissor inexistente na mensagem - Versão difere \"3\" - Se informado, Basic Constraint deve ser true (não pode ser Certificado de AC) - KeyUsage não define \"Autenticação Cliente\""
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "281",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor Data Validade",
+      "regra": "A02",
+      "condicao": "Validade do Certificado (data início e data fim)",
+      "regras": [
+        {
+          "regra": "A02",
+          "condicao": "Validade do Certificado (data início e data fim)"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "282",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor sem CNPJ / CPF",
+      "regra": "A07",
+      "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3) ou a extensão de CPF (OtherName - OID=2.16.76.1.3.1).",
+      "regras": [
+        {
+          "regra": "A07",
+          "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3) ou a extensão de CPF (OtherName - OID=2.16.76.1.3.1)."
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "283",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor - erro Cadeia de Certificação",
+      "regra": "A03",
+      "condicao": "Verificar a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado",
+      "regras": [
+        {
+          "regra": "A03",
+          "condicao": "Verificar a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "284",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor revogado",
+      "regra": "A05",
+      "condicao": "Certificado do Transmissor revogado",
+      "regras": [
+        {
+          "regra": "A05",
+          "condicao": "Certificado do Transmissor revogado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "285",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor difere ICP-Brasil",
+      "regra": "A06",
+      "condicao": "Certificado Raiz difere da \"ICP-Brasil\"",
+      "regras": [
+        {
+          "regra": "A06",
+          "condicao": "Certificado Raiz difere da \"ICP-Brasil\""
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "286",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor erro no acesso a LCR",
+      "regra": "A04",
+      "condicao": "LCR do Certificado de Transmissor - Falta o endereço da LCR (CRL DistributionPoint) - LCR indisponível - LCR inválida",
+      "regras": [
+        {
+          "regra": "A04",
+          "condicao": "LCR do Certificado de Transmissor - Falta o endereço da LCR (CRL DistributionPoint) - LCR indisponível - LCR inválida"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "290",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura inválido",
+      "regra": "D01",
+      "condicao": "Certificado de Assinatura Inválido: - Certificado de Assinatura inexistente na mensagem - Versão difere “3” - Basic Constraint = true (não pode ser Certificado de AC) - KeyUsage não define “Autenticação Cliente”",
+      "regras": [
+        {
+          "regra": "D01",
+          "condicao": "Certificado de Assinatura Inválido: - Certificado de Assinatura inexistente na mensagem - Versão difere “3” - Basic Constraint = true (não pode ser Certificado de AC) - KeyUsage não define “Autenticação Cliente”"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "291",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura Data Validade",
+      "regra": "D02",
+      "condicao": "Validade do Certificado (data início e data fim)",
+      "regras": [
+        {
+          "regra": "D02",
+          "condicao": "Validade do Certificado (data início e data fim)"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "292",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura sem CNPJ / CPF",
+      "regra": "D03",
+      "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3 ou a extensão de CPF (OtherName - OID=2.16.76.1.3.1).",
+      "regras": [
+        {
+          "regra": "D03",
+          "condicao": "Falta a extensão de CNPJ no Certificado (OtherName - OID=2.16.76.1.3.3 ou a extensão de CPF (OtherName - OID=2.16.76.1.3.1)."
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "293",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura - erro Cadeia de Certificação",
+      "regra": "D04",
+      "condicao": "Verificar a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado",
+      "regras": [
+        {
+          "regra": "D04",
+          "condicao": "Verificar a Cadeia de Certificação: - Certificado da AC emissora não cadastrado na SEFAZ - Certificado de AC revogado - Certificado não assinado pela AC emissora do Certificado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "294",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura revogado",
+      "regra": "D06",
+      "condicao": "Certificado de Assinatura revogado",
+      "regras": [
+        {
+          "regra": "D06",
+          "condicao": "Certificado de Assinatura revogado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "295",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura difere ICP-Brasil",
+      "regra": "D07",
+      "condicao": "Certificado Raiz difere da “ICP-Brasil”",
+      "regras": [
+        {
+          "regra": "D07",
+          "condicao": "Certificado Raiz difere da “ICP-Brasil”"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "296",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura erro no acesso a LCR",
+      "regra": "D05",
+      "condicao": "LCR do Certificado de Assinatura - Falta o endereço da LCR (CRL DistributionPoint) - Erro no acesso à LCR",
+      "regras": [
+        {
+          "regra": "D05",
+          "condicao": "LCR do Certificado de Assinatura - Falta o endereço da LCR (CRL DistributionPoint) - Erro no acesso à LCR"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "297",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do calculado",
+      "regra": "E02",
+      "condicao": "Valor da assinatura (SignatureValue) difere do valor calculado",
+      "regras": [
+        {
+          "regra": "E02",
+          "condicao": "Valor da assinatura (SignatureValue) difere do valor calculado"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "298",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do padrão do Projeto",
+      "regra": "E01",
+      "condicao": "Assinatura difere do padrão do Projeto: - Não assinado o atributo “ID” (falta “Reference URI” na assinatura) (*validado também pelo Schema) - Faltam os “Transform Algorithm” previstos na assinatura (“C14N” e “Enveloped”) Estas validações são implementadas pelo Schema XML da Signature",
+      "regras": [
+        {
+          "regra": "E01",
+          "condicao": "Assinatura difere do padrão do Projeto: - Não assinado o atributo “ID” (falta “Reference URI” na assinatura) (*validado também pelo Schema) - Faltam os “Transform Algorithm” previstos na assinatura (“C14N” e “Enveloped”) Estas validações são implementadas pelo Schema XML da Signature"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
     },
     {
       "fonte": "mdfe",
@@ -15560,6 +16124,42 @@
       "variantes": [],
       "notas": [
         "NT MDF-e 2025.001 v1.03, p. 4"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "402",
+      "tipo": "rejeicao",
+      "mensagem": "XML da área de dados com codificação diferente de UTF-8",
+      "regra": "C05",
+      "condicao": "Verificar se o XML utiliza codificação diferente de UTF-8",
+      "regras": [
+        {
+          "regra": "C05",
+          "condicao": "Verificar se o XML utiliza codificação diferente de UTF-8"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "404",
+      "tipo": "rejeicao",
+      "mensagem": "Uso de prefixo de namespace não permitido",
+      "regra": "C04",
+      "condicao": "Verificar o uso de prefixo no namespace",
+      "regras": [
+        {
+          "regra": "C04",
+          "condicao": "Verificar o uso de prefixo no namespace"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 34"
       ]
     },
     {
@@ -16127,6 +16727,42 @@
     },
     {
       "fonte": "mdfe",
+      "codigo": "598",
+      "tipo": "rejeicao",
+      "mensagem": "Usar somente o namespace padrão do MDFe",
+      "regra": "C02",
+      "condicao": "Verificar a existência de qualquer namespace diverso do namespace padrão do projeto (http://www.portalfiscal.inf.br/mdfe)",
+      "regras": [
+        {
+          "regra": "C02",
+          "condicao": "Verificar a existência de qualquer namespace diverso do namespace padrão do projeto (http://www.portalfiscal.inf.br/mdfe)"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "599",
+      "tipo": "rejeicao",
+      "mensagem": "Não é permitida a presença de caracteres de edição no início/fim da mensagem ou entre as tags da mensagem",
+      "regra": "C03",
+      "condicao": "Verificar a existência de caracteres de edição no início ou fim da mensagem ou entre as tags",
+      "regras": [
+        {
+          "regra": "C03",
+          "condicao": "Verificar a existência de caracteres de edição no início ou fim da mensagem ou entre as tags"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
+    },
+    {
+      "fonte": "mdfe",
       "codigo": "601",
       "tipo": "rejeicao",
       "mensagem": "Chave de acesso do CTe informado inválida",
@@ -16685,6 +17321,19 @@
     },
     {
       "fonte": "mdfe",
+      "codigo": "678",
+      "tipo": "rejeicao",
+      "mensagem": "Consumo Indevido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 69"
+      ]
+    },
+    {
+      "fonte": "mdfe",
       "codigo": "680",
       "tipo": "rejeicao",
       "mensagem": "Município de descarregamento duplicado no MDFe",
@@ -17157,9 +17806,14 @@
       "codigo": "731",
       "tipo": "rejeicao",
       "mensagem": "A categoria de combinação veicular deve ser preenchida para o grupo vale pedágio",
-      "regra": null,
-      "condicao": "(infANTT/valePed). A informação da categoria de combinação veicular deverá ser preenchida (tag: categCombVeic) F96 Se modal Rodoviário e informado grupo de informações do vale pedágio",
-      "regras": [],
+      "regra": "F95",
+      "condicao": "Se modal rodoviário e informado o grupo de informações do vale pedágio (infANTT/valePed). A informação da categoria de combinação veicular deverá ser preenchida (tag: categCombVeic)",
+      "regras": [
+        {
+          "regra": "F95",
+          "condicao": "Se modal rodoviário e informado o grupo de informações do vale pedágio (infANTT/valePed). A informação da categoria de combinação veicular deverá ser preenchida (tag: categCombVeic)"
+        }
+      ],
       "variantes": []
     },
     {
@@ -17167,9 +17821,14 @@
       "codigo": "732",
       "tipo": "rejeicao",
       "mensagem": "CNPJ do fornecedor do vale pedágio inválido.",
-      "regra": null,
-      "condicao": "(grupo: valePed):",
-      "regras": [],
+      "regra": "F96",
+      "condicao": "Se modal Rodoviário e informado grupo de informações do vale pedágio (grupo: valePed):",
+      "regras": [
+        {
+          "regra": "F96",
+          "condicao": "Se modal Rodoviário e informado grupo de informações do vale pedágio (grupo: valePed):"
+        }
+      ],
       "variantes": []
     },
     {
@@ -17177,9 +17836,14 @@
       "codigo": "733",
       "tipo": "rejeicao",
       "mensagem": "CNPJ do Fornecedor do Vale Pedágio inexistente na base da ANTT. Em caso de rejeição ligue para Ouvidoria ANTT pelo número 166",
-      "regra": null,
-      "condicao": "Para cada dispositivo deverá ser verificado se o CNPJ do Fornecedor do Vale Pedágio existe na base de dados compartilhada da ANTT. F98 Se modal rodoviário, informado grupo de informações do vale pedágio (grupo:",
-      "regras": [],
+      "regra": "F97",
+      "condicao": "Se modal rodoviário, informado grupo de informações do vale pedágio (grupo: valePed): Para cada dispositivo deverá ser verificado se o CNPJ do Fornecedor do Vale Pedágio existe na base de dados compartilhada da ANTT.",
+      "regras": [
+        {
+          "regra": "F97",
+          "condicao": "Se modal rodoviário, informado grupo de informações do vale pedágio (grupo: valePed): Para cada dispositivo deverá ser verificado se o CNPJ do Fornecedor do Vale Pedágio existe na base de dados compartilhada da ANTT."
+        }
+      ],
       "variantes": []
     },
     {
@@ -17187,9 +17851,14 @@
       "codigo": "734",
       "tipo": "rejeicao",
       "mensagem": "CNPJ / CPF do responsável pelo pagamento do vale pedágio inválido",
-      "regra": null,
-      "condicao": "valePed): Rejeitar se o CPF ou CNPJ do responsável pelo pagamento do vale pedágio informado estiver inválido (dígito de controle, zeros)",
-      "regras": [],
+      "regra": "F98",
+      "condicao": "Se modal rodoviário, informado grupo de informações do vale pedágio (grupo: valePed): Rejeitar se o CPF ou CNPJ do responsável pelo pagamento do vale pedágio informado estiver inválido (dígito de controle, zeros)",
+      "regras": [
+        {
+          "regra": "F98",
+          "condicao": "Se modal rodoviário, informado grupo de informações do vale pedágio (grupo: valePed): Rejeitar se o CPF ou CNPJ do responsável pelo pagamento do vale pedágio informado estiver inválido (dígito de controle, zeros)"
+        }
+      ],
       "variantes": []
     },
     {
@@ -17374,6 +18043,42 @@
     },
     {
       "fonte": "mdfe",
+      "codigo": "900",
+      "tipo": "rejeicao",
+      "mensagem": "MDFe do Regime Especial da Nota fiscal fácil deve ser transmitido exclusivamente pelo e-CNPJ da SVRS",
+      "regra": "A08",
+      "condicao": "Se a forma de emissão (tpEmis) do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS",
+      "regras": [
+        {
+          "regra": "A08",
+          "condicao": "Se a forma de emissão (tpEmis) do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 32"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "901",
+      "tipo": "rejeicao",
+      "mensagem": "MDFe do Regime Especial da Nota fiscal fácil deve ser assinado exclusivamente pelo e-CNPJ da SVRS",
+      "regra": "E05",
+      "condicao": "Se a forma de emissão (tpEmis) do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de assinatura for diferente do certificado da SEFAZ Virtual RS",
+      "regras": [
+        {
+          "regra": "E05",
+          "condicao": "Se a forma de emissão (tpEmis) do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de assinatura for diferente do certificado da SEFAZ Virtual RS"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 35"
+      ]
+    },
+    {
+      "fonte": "mdfe",
       "codigo": "902",
       "tipo": "rejeicao",
       "mensagem": "Grupo de informações do pedido de emissão da NFF deve ser preenchido apenas para forma de emissão NFF",
@@ -17386,6 +18091,24 @@
         }
       ],
       "variantes": []
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "904",
+      "tipo": "rejeicao",
+      "mensagem": "Evento de emitente do MDFe do Regime Especial da Nota fiscal fácil deve ser transmitido exclusivamente pelo e-CNPJ da SVRS",
+      "regra": "A09",
+      "condicao": "Se a forma de emissão (tpEmis) da chave de acesso do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS para os eventos do emissor (por exemplo: Cancelamento, Encerramento)",
+      "regras": [
+        {
+          "regra": "A09",
+          "condicao": "Se a forma de emissão (tpEmis) da chave de acesso do MDFe for Regime Especial da Nota Fiscal Fácil (3): Rejeitar se o certificado de transmissor for diferente do certificado e-CNPJ da SEFAZ Virtual RS para os eventos do emissor (por exemplo: Cancelamento, Encerramento)"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 33"
+      ]
     },
     {
       "fonte": "mdfe",
@@ -17437,6 +18160,24 @@
       "variantes": [],
       "notas": [
         "NT MDF-e 2024.002 v1.01, p. 5"
+      ]
+    },
+    {
+      "fonte": "mdfe",
+      "codigo": "913",
+      "tipo": "rejeicao",
+      "mensagem": "Chave RSA não corresponde a relação contribuinte x PAA",
+      "regra": "E10",
+      "condicao": "Se MDFe / Evento for gerado por PAA (grupo: infPAA): Verificar se a chave pública RSA (grupo: RSAKeyValue) pertence ao vínculo CNPJ do Emitente x CNPJ PAA no banco de dados de Vínculo PAA distribuído pela SVRS",
+      "regras": [
+        {
+          "regra": "E10",
+          "condicao": "Se MDFe / Evento for gerado por PAA (grupo: infPAA): Verificar se a chave pública RSA (grupo: RSAKeyValue) pertence ao vínculo CNPJ do Emitente x CNPJ PAA no banco de dados de Vínculo PAA distribuído pela SVRS"
+        }
+      ],
+      "variantes": [],
+      "notas": [
+        "MOC MDF-e 3.00b, Visão Geral, p. 35"
       ]
     },
     {

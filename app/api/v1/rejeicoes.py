@@ -4,7 +4,7 @@
 tela do consumidor consulta antes de mostrar a recusa e decide se oferece "tentar de novo" ou "corrigir".
 
 Só entra código que consta do Anexo I oficial do modelo (NF-e/NFC-e, CT-e/CT-e OS, MDF-e, NFCom, DC-e e NFS-e nacional) ou,
-no CT-e e no MDF-e, das notas técnicas (`sources/`, com SHA-256 em cada fonte). `mensagem` e
+no CT-e e no MDF-e, das notas técnicas e da Visão Geral do MOC (`sources/`, com SHA-256 em cada fonte). `mensagem` e
 `causa` são do autorizador; `acao`, `retentavel` e `classe` são orientação do motor (`app.core.rejeicoes`).
 Somente leitura, sem dado do tenant.
 """
@@ -53,7 +53,7 @@ class RejeicaoOut(BaseModel):
     )
     variantes: list[str] = Field(description="outras mensagens que a fonte dá ao mesmo código")
     notas: list[str] = Field(
-        description="notas técnicas do CT-e e do MDF-e que trazem o código, com a página"
+        description="nota técnica ou Visão Geral do MOC (CT-e e MDF-e) que traz o código, com a página"
     )
     acao: str = Field(description="o que fazer agora (orientação do motor)")
     retentavel: bool = Field(
