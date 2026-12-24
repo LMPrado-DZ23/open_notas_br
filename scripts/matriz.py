@@ -6130,6 +6130,7 @@ def validar() -> list[str]:
         *CAPACIDADES_OPERACAO,
         *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
+        *_REGRAS_SEM_AJUSTE,
     )
 
     for celula in CELULAS:

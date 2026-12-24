@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `b2f3d45` (b2f3d45837e0323dc712b8135209398a81817742) |
+| Commit | `4bcf7cb` (4bcf7cb9630f5078407ede9a76e9e0b68dee0b99) |
 | Data da medição | 2026-12-24 |
-| Testes coletados | 21797 |
+| Testes coletados | 21967 |
 | Rotas na API | 413 |
 | Tabelas ORM | 66 |
 | Migrations | 64 (head `0068`) |
-| Escopo fiscal universal V7 | 88.99%; 520 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 380/427, 93 N/A oficiais |
+| Escopo fiscal universal V7 | 87.96%; 525 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 380/432, 93 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -66,6 +66,7 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 | **Integra Contador** | 59 | 48 | 0 | 11 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 9 | 0 | 0 | 0 |
 | **Simples completo (Emenda 03, A0)** | 38 | 32 | 3 | 0 | 0 |
+| **Adiamento da CBS, do IBS e do IS (01 e 02/2027)** | 5 | 5 | 0 | 0 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -102,7 +103,8 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
 `app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS 0,1% estadual em 2026, art. 343, e 0,05% + 0,05% em
-2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
+2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). A CBS de 2027 (10,4%) e o início
+da incidência (01/03/2027) vêm do comunicado conjunto RFB/CGIBS de 23/12/2026, em `app/tributario/incidencia.py`. O cálculo por item sai em
 `POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
 são códigos de tabela da NT 2025.002 e vêm do chamador. O XSD só valida o formato; o motor os confere nas tabelas

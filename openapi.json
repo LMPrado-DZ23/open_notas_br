@@ -14553,7 +14553,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
+        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -33228,7 +33228,7 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é 0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
           },
           "quantidade_documentos": {
             "type": "integer",
@@ -33251,7 +33251,7 @@
                 "type": "null"
               }
             ],
-            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -33408,7 +33408,7 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é 0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
           },
           "quantidade_documentos": {
             "type": "integer",
@@ -33431,7 +33431,7 @@
                 "type": "null"
               }
             ],
-            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -33562,7 +33562,7 @@
             "type": "array",
             "maxItems": 24,
             "title": "Historico",
-            "description": "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; de 2027 em diante, a competência de janeiro pede também o dezembro de dois anos antes"
+            "description": "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; quando a competência é janeiro de 2028 em diante, também o dezembro de dois anos antes"
           },
           "folha_do_mes": {
             "anyOf": [
@@ -33650,7 +33650,7 @@
           "ibs_cbs_regime_regular": {
             "type": "boolean",
             "title": "Ibs Cbs Regime Regular",
-            "description": "IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 2027 em diante",
+            "description": "IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 03/2027 em diante",
             "default": false
           }
         },
@@ -59312,7 +59312,7 @@
               "informada_pelo_contribuinte"
             ],
             "title": "Origem",
-            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+            "description": "`oficial`: alíquota do ano publicada pela Receita (calculadora em 2026; comunicado conjunto RFB/CGIBS de 23/12/2026 em 2027). `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
           },
           "ano": {
             "type": "integer",
@@ -80431,7 +80431,7 @@
             "type": "array",
             "maxItems": 5,
             "title": "Exportacao Exceto",
-            "description": "exportação de serviço, de 2027 em diante: tributos cuja lei não a reconhece, que continuam devidos (Res. CGSN 140/2018, art. 25, §4º-B)"
+            "description": "exportação de serviço, de 03/2027 em diante: tributos cuja lei não a reconhece, que continuam devidos (Res. CGSN 140/2018, art. 25, §4º-B)"
           },
           "qualificacoes": {
             "items": {
@@ -80485,13 +80485,13 @@
           "ipi_mantido": {
             "type": "boolean",
             "title": "Ipi Mantido",
-            "description": "produto com IPI mantido (Anexo II) de 2027 em diante",
+            "description": "produto com IPI mantido (Anexo II) de 03/2027 em diante",
             "default": false
           },
           "contratante_publico": {
             "type": "boolean",
             "title": "Contratante Publico",
-            "description": "contratação pública (Res. CGSN 196/2026, art. 25-A), de 2027 em diante",
+            "description": "contratação pública (Res. CGSN 196/2026, art. 25-A), de 03/2027 em diante",
             "default": false
           }
         },
@@ -83412,7 +83412,7 @@
               }
             ],
             "title": "Sublimite Excedido",
-            "description": "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS (e o IBS, de 2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
+            "description": "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS (e o IBS, de 03/2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
           },
           "substituicao_tributaria": {
             "type": "boolean",
@@ -83423,7 +83423,7 @@
           "monofasico": {
             "type": "boolean",
             "title": "Monofasico",
-            "description": "toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 2027 em diante)",
+            "description": "toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 03/2027 em diante)",
             "default": false
           }
         },
@@ -86162,7 +86162,7 @@
               }
             ],
             "title": "Rbt12",
-            "description": "null nos dois primeiros meses de atividade de 2027 em diante (1ª faixa)"
+            "description": "null nos dois primeiros meses de atividade de 03/2027 em diante (1ª faixa)"
           },
           "proporcionalizada": {
             "type": "boolean",
@@ -96439,7 +96439,7 @@
               }
             ],
             "title": "Aliquota Cbs",
-            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347); sem ela, pendente"
+            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente"
           },
           "simples_regime_regular": {
             "anyOf": [
