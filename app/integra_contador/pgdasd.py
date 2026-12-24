@@ -177,7 +177,18 @@ def dados_da_entrega(
 
 
 class NumeroForaDoFormato(ValueError):
-    """Número de declaração ou de DAS fora das 17 posições; a mensagem não traz o valor recebido."""
+    """Número de declaração ou de DAS fora das 17 posições, ou que falta; a mensagem não traz o valor recebido."""
+
+
+#: Objeto que cada `tipoOperacao` sempre traz no exemplo oficial do CONSDECLARACAO13; as declarações também na grafia da
+#: tabela da página. DAS Avulso, Medida Judicial e Cobrança só têm o nome na tabela, sem exemplo: ficam de fora.
+_OBJETO_DO_TIPO: Final[dict[str, str]] = {
+    "Original": "indiceDeclaracao",
+    "Declaração Original": "indiceDeclaracao",
+    "Retificadora": "indiceDeclaracao",
+    "Declaração Retificadora": "indiceDeclaracao",
+    "Geração de DAS": "indiceDas",
+}
 
 
 def numero_de_17(valor: Any) -> str | None:
@@ -188,7 +199,7 @@ def numero_de_17(valor: Any) -> str | None:
 def _numeros(operacao: dict[str, Any], grupo: str, campo: str) -> set[str]:
     """Número do objeto `grupo` da operação. Sem declaração (ou sem DAS) o exemplo oficial traz `null`, nunca `{}`."""
     objeto = operacao.get(grupo)
-    if objeto is None:
+    if objeto is None and _OBJETO_DO_TIPO.get(operacao.get("tipoOperacao", "")) != grupo:
         return set()
     numero = numero_de_17(objeto.get(campo)) if isinstance(objeto, dict) else None
     if numero is None:
@@ -200,8 +211,8 @@ def _numeros(operacao: dict[str, Any], grupo: str, campo: str) -> set[str]:
 def numeros_do_indice(dados: Any) -> tuple[set[str], set[str]]:
     """Números de declaração e de DAS do índice do CONSDECLARACAO13 (`periodo` ou `periodos`).
 
-    Objeto presente sem número de 17 dígitos é `NumeroForaDoFormato`: o índice inteiro não serve de prova nem de linha
-    de base.
+    Objeto presente sem número de 17 dígitos, ou que falta na operação do seu tipo, é `NumeroForaDoFormato`: o índice
+    inteiro não serve de prova nem de linha de base.
     """
     if not isinstance(dados, dict):
         return set(), set()

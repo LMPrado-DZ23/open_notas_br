@@ -866,7 +866,7 @@ async def test_indice_com_numero_fora_das_17_posicoes_nao_conclui(
     assert _envios(simulador, servico) == 1
 
 
-@pytest.mark.parametrize("indice", [{"numeroDeclaracao": ""}, {"numeroDeclaracao": None}, {}])
+@pytest.mark.parametrize("indice", [{"numeroDeclaracao": ""}, {"numeroDeclaracao": None}, {}, None])
 async def test_original_nao_sai_por_cima_de_declaracao_sem_numero_no_indice(
     cliente, configuracao, monkeypatch, indice
 ) -> None:

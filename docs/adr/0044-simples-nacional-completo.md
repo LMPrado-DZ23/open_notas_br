@@ -279,7 +279,9 @@ apuração, com a sua qualificação.
 - **Números de 17 posições**: `numeroDeclaracao` e `numeroDas` (String 17) têm a mesma conferência na resposta e no
   índice. Sem declaração ou sem DAS, o exemplo oficial do índice traz `null`, nunca `{}`: objeto presente sem
   número válido (vazio, nulo, ausente) invalida o índice inteiro, que não serve de prova nem de linha de base. Pular o
-  item faria o período parecer sem declaração, e a original sairia por cima dela.
+  item faria o período parecer sem declaração, e a original sairia por cima dela. O mesmo vale para a operação sem o
+  objeto do seu tipo: no exemplo, `Original` e `Retificadora` sempre trazem `indiceDeclaracao`, e `Geração de DAS`,
+  `indiceDas`. Tipo que o exemplo não mostra (DAS Avulso, Medida Judicial, Cobrança ou desconhecido) não é recusado por isso.
 - **Resposta 200 sem prova de conclusão**: a operação indeterminada guarda a forma dos `dados` (dígito vira 9, letra vira
   A) e o sha256 do corpo. O conteúdo não fica, porque traz PDF com dado pessoal. A rota não o mostra como prova.
 - **Pedido repetido**: a entrega já registrada responde pela chave antes da conferência, e o campo novo ausente não

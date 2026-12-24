@@ -181,7 +181,8 @@ def test_dados_da_entrega_seguem_o_leiaute() -> None:
                     "operacoes": [
                         {"indiceDeclaracao": {"numeroDeclaracao": "1" * 17}, "indiceDas": None},
                         {"indiceDeclaracao": None, "indiceDas": {"numeroDas": "9" * 17}},
-                        {"tipoOperacao": "Original"},
+                        {"tipoOperacao": "DAS Avulso", "indiceDas": None},
+                        {"tipoOperacao": "Tipo que a fonte não mostra"},
                     ]
                 }
             },
@@ -246,6 +247,61 @@ def test_objeto_do_indice_presente_sem_numero_e_erro(grupo: str, campo: str, cas
     operacoes = [boa, {grupo: objeto, outro: None}]
     with pytest.raises(pgdasd.NumeroForaDoFormato):
         pgdasd.numeros_do_indice({"periodo": {"operacoes": operacoes}})
+
+
+def _tipos_do_exemplo_oficial() -> dict[str, set[tuple[bool, bool]]]:
+    """tipoOperacao -> {(tem indiceDeclaracao, tem indiceDas)} no JSON formatado da página."""
+    pagina = _paginas()[PAGINA.format("exemplos__retorno_consultar_declaracao_por_ac_pa")]
+    texto = html.unescape(re.sub(r"<[^>]+>", "", pagina.decode("utf-8")))
+    formatado = texto[texto.index('Json do campo "dados" Nesse') :]
+    tipos: dict[str, set[tuple[bool, bool]]] = {}
+    for operacao in formatado.split('"tipoOperacao": "')[1:]:
+        tipo = operacao[: operacao.index('"')]
+        tem = [
+            re.search(rf'"{grupo}": (null|\{{)', operacao)[1] == "{"  # type: ignore[index]
+            for grupo in ("indiceDeclaracao", "indiceDas")
+        ]
+        tipos.setdefault(tipo, set()).add((tem[0], tem[1]))
+    return tipos
+
+
+def test_no_exemplo_oficial_cada_tipo_traz_sempre_o_seu_objeto() -> None:
+    assert _tipos_do_exemplo_oficial() == {
+        "Original": {(True, False)},
+        "Retificadora": {(True, False)},
+        "Geração de DAS": {(False, True)},
+    }
+    pagina = _paginas()[PAGINA.format("servicos__consultar_declaracao_por_ano_pa")].decode("utf-8")
+    descricao = next(
+        linha[1]
+        for _, tabela in _estrutura(pagina).tabelas
+        for linha in tabela
+        if linha[0] == "tipoOperacao"
+    )
+    assert "(Declaração Original; Declaração Retificadora; Geração de DAS;" in descricao
+
+
+@pytest.mark.parametrize("ausencia", [{}, {"indiceDeclaracao": None, "indiceDas": None}])
+def test_operacao_sem_o_objeto_do_seu_tipo_e_indice_contraditorio(
+    ausencia: dict[str, None],
+) -> None:
+    for tipo in (*_tipos_do_exemplo_oficial(), "Declaração Original", "Declaração Retificadora"):
+        with pytest.raises(pgdasd.NumeroForaDoFormato):
+            pgdasd.numeros_do_indice(
+                {"periodo": {"operacoes": [{"tipoOperacao": tipo, **ausencia}]}}
+            )
+
+
+@pytest.mark.parametrize(
+    "operacao",
+    [
+        {"tipoOperacao": "Original", "indiceDas": {"numeroDas": "9" * 17}},
+        {"tipoOperacao": "Geração de DAS", "indiceDeclaracao": {"numeroDeclaracao": "1" * 17}},
+    ],
+)
+def test_o_objeto_do_outro_tipo_nao_serve(operacao: dict[str, object]) -> None:
+    with pytest.raises(pgdasd.NumeroForaDoFormato):
+        pgdasd.numeros_do_indice({"periodo": {"operacoes": [operacao]}})
 
 
 def test_exemplo_oficial_diz_que_nao_ha_com_null_e_nunca_com_objeto_vazio() -> None:
