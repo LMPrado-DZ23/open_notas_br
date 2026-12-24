@@ -44,6 +44,14 @@ def de_outro(modelo: str) -> str:
     )  # fmt: skip
 
 
+def de(modelo: str, aamm: str, numero: int = 5) -> str:
+    """Chave do emitente do mês `aamm`. A emissão dos corpos é de dezembro de 2026."""
+    return montar_chave(
+        c_uf="52", aamm=aamm, cnpj=exemplos.CNPJ_EMITENTE, modelo=modelo, serie="1",
+        numero=str(numero), tp_emis="1", c_nf="12345678",
+    )  # fmt: skip
+
+
 def complementar(tp_serv: str = "6") -> dict[str, Any]:
     corpo = com(novo("cteos"), NORM, ...)
     corpo["documento"]["ide"] |= {"tpCTe": "1", "tpServ": tp_serv}
@@ -212,6 +220,97 @@ async def test_onb_150_regra_do_moc_recusa_antes_de_numerar_e_enviar(
     assert sefaz.envios["documento"] == 0 and await contar(DocumentoV2) == 0
 
 
+@pytest.mark.parametrize("tp_cte", ["0", "3"])
+async def test_onb_150_transporte_de_valores_exige_a_gtve(
+    tp_cte, cliente, tenant_pronto, sefaz
+) -> None:
+    """NT CT-e 2023.001 v1.03 §5, H045a (927): no normal e na substituição, não no complementar."""
+    corpo = com(valores(), "documento.ide.tpCTe", tp_cte)
+    if tp_cte == "3":
+        corpo["documento"]["infCTeNorm"]["infCteSub"] = {"chCte": chave("67", 5)}
+    sem = com(corpo, f"{NORM}.infGTVe", ...)
+    recusada = await emitir(cliente, tenant_pronto, "cteos", sem)
+    assert recusada.status_code == 422, recusada.text
+    assert "rejeição 927" in recusada.text and "NT CT-e 2023.001" in recusada.text
+    assert sefaz.envios["documento"] == 0 and await contar(DocumentoV2) == 0
+    aceita = await emitir(cliente, tenant_pronto, "cteos", corpo)
+    assert aceita.status_code == 201 and aceita.json()["numero"] == 1, aceita.text
+
+
+def _com_bpe(aamm: str) -> dict[str, Any]:
+    corpo = com(novo("cteos"), "documento.ide.tpServ", "8")
+    corpo["documento"]["infCTeNorm"]["infDocRef"] = [{"chBPe": de("63", aamm)}]
+    del corpo["documento"]["infCTeNorm"]["infModal"]["rodoOS"]["infFretamento"]
+    return corpo
+
+
+#: Regra -> (corpo com a chave do mês, último mês aceito, primeiro recusado), com emissão em 12/2026.
+IDADE: dict[str, tuple[Callable[[str], dict[str, Any]], str, str]] = {
+    "933": (
+        lambda m: com(complementar(), "documento.infCteComp", [{"chCTe": de("67", m)}]),
+        "2512",
+        "2511",
+    ),
+    "934": (_com_bpe, "2606", "2605"),
+    "935": (lambda m: com(valores(), f"{NORM}.refCTeCanc", de("67", m)), "2606", "2605"),
+    "936": (lambda m: com(valores(), f"{NORM}.infGTVe.1.chCTe", de("64", m)), "2606", "2605"),
+}
+
+
+@pytest.mark.parametrize("rejeicao", IDADE)
+async def test_onb_150_idade_da_chave_referenciada_nos_dois_lados_do_limite(
+    rejeicao, cliente, tenant_pronto, sefaz
+) -> None:
+    """NT CT-e 2024.001 v1.04, p. 6: H102a (12 meses), H029a, H038a e H046a (6 meses)."""
+    montar, aceito, recusado = IDADE[rejeicao]
+    resposta = await emitir(cliente, tenant_pronto, "cteos", montar(recusado))
+    assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
+    assert await contar(DocumentoV2) == 0
+    resposta = await emitir(cliente, tenant_pronto, "cteos", montar(aceito))
+    assert resposta.status_code == 201, resposta.text
+
+
+@pytest.mark.parametrize("aamm", ["2712", "2613", "2600"])
+@pytest.mark.parametrize(
+    ("montar", "caminho", "modelo", "rejeicao"),
+    [
+        (complementar, "documento.infCteComp.0.chCTe", "67", "859"),
+        (substituto, f"{NORM}.infCteSub.chCte", "67", "858"),
+        (valores, f"{NORM}.refCTeCanc", "67", "856"),
+        (valores, f"{NORM}.infGTVe.0.chCTe", "64", "882"),
+    ],
+)
+async def test_onb_150_chave_referenciada_de_ano_futuro_ou_mes_impossivel(
+    montar, caminho, modelo, rejeicao, aamm, cliente, tenant_pronto, sefaz
+) -> None:
+    corpo = com(montar(), caminho, de(modelo, aamm))
+    resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
+    assert resposta.status_code == 422 and f"rejeição {rejeicao}" in resposta.text, resposta.text
+
+
+@pytest.mark.parametrize(
+    ("crt", "regime", "recusa"),
+    [("1", None, True), ("2", None, True), ("4", None, True), ("3", "2", True), ("3", None, False)],
+)
+async def test_onb_150_complementar_do_simples_so_de_um_mes(
+    crt, regime, recusa, cliente, tenant_pronto, sefaz
+) -> None:
+    """NT CT-e 2026.005 v1.01 §10 (909)."""
+    corpo = com(complementar(), "emitente.CRT", crt)
+    if regime is not None:
+        corpo["emitente"]["tpRegimeIBSCBS"] = regime
+    if crt != "3":
+        corpo["documento"]["imp"]["ICMS"] = {"ICMSSN": {"CST": "90", "indSN": "1"}}
+    corpo["documento"]["infCteComp"][1]["chCTe"] = de("67", "2610")
+    resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
+    if recusa:
+        assert resposta.status_code == 422 and "rejeição 909" in resposta.text, resposta.text
+        corpo["documento"]["infCteComp"][1]["chCTe"] = de("67", "2611")
+        resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
+    assert "rejeição 909" not in resposta.text
+    assert resposta.status_code == 201, resposta.text
+
+
 async def test_onb_150_limites_do_xsd_param_na_entrada(cliente, tenant_pronto, sefaz) -> None:
     onze = [{"chCTe": chave("67", n)} for n in range(1, 12)]
     for corpo in (
@@ -221,7 +320,8 @@ async def test_onb_150_limites_do_xsd_param_na_entrada(cliente, tenant_pronto, s
         com(valores(), f"{NORM}.seg.0.respSeg", "1"),
     ):
         resposta = await emitir(cliente, tenant_pronto, "cteos", corpo)
-        assert resposta.status_code == 422, resposta.text
+        assert (resposta.status_code, resposta.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+        assert len(resposta.json()["detalhes"]) == 1, resposta.text
     so_duplicata = com(valores(), f"{NORM}.cobr.fat", ...)
     assert (await emitir(cliente, tenant_pronto, "cteos", so_duplicata)).status_code == 201
 

@@ -44,6 +44,7 @@ from app.cte import EMISSAO_OFFLINE, NS, PapelTomador, conferir_dhcont_xjust, mo
 from app.cte import ibscbs as reforma
 from app.cte.comum import (
     LIMITE_VALOR_PRESTACAO,
+    MESES_DA_CHAVE,
     SERIES_RESERVADAS,
     Componente,
     Icms,
@@ -205,7 +206,7 @@ def _item(numero: int) -> str:
 
 def _conferir_antiga(chave: str, emissao: datetime, *, regra: str, item: int) -> None:
     """G021, G028 e G037 (943, 945 e 950)."""
-    if chave_antiga(chave, emissao):
+    if chave_antiga(chave, emissao, meses=MESES_DA_CHAVE):
         raise ValueError(
             f"rejeição {regra}: chave de acesso muito antiga (mais de 6 meses antes da emissão) "
             f"[chave: {chave}] {_item(item)}"

@@ -208,7 +208,8 @@ class InfCTeNormOsTag(Estrito):
     )
     cobr: Annotated[CobrTag | None, V1("cobranca")] = None
     infGTVe: Annotated[list[InfGTVeTag] | None, V1("gtves")] = Field(
-        default=None, description="GTV-e do mesmo emitente; só no transporte de valores"
+        default=None,
+        description="GTV-e do mesmo emitente: obrigatório com tpServ 7 (927), e só com ele (881)",
     )
 
 

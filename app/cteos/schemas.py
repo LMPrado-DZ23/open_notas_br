@@ -330,7 +330,8 @@ class CTeOSIn(Estrito):
     seguros: list[SeguroIn] | None = None
     cobranca: CobrancaIn | None = None
     gtves: list[GTVeIn] | None = Field(
-        default=None, description="infGTVe: só no transporte de valores (MOC, H045 a H053)"
+        default=None,
+        description="infGTVe: obrigatório no transporte de valores, normal ou de substituição (927), e só nele (881)",
     )
     autorizados_xml: list[CnpjOuCpf] | None = Field(default=None, max_length=10)
 

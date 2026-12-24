@@ -1,6 +1,8 @@
 """Grupos do CT-e OS ligados ao tipo (`tpCTe`) e ao serviço: complementado, substituído, cancelado, seguro, cobrança e GTV-e.
 
-Fontes: `TCTeOS` em `cteTiposBasico_v4.00.xsd` (ordem, tamanhos e escolhas) e MOC CT-e 4.00, Anexo I, item 2.2. O que a
+Fontes: `TCTeOS` em `cteTiposBasico_v4.00.xsd` (ordem, tamanhos e escolhas); MOC CT-e 4.00, Anexo I, item 2.2; e as notas
+posteriores que mudam essas regras: NT CT-e 2023.001 v1.03 §5 (H045a, 927), 2024.001 v1.04 p. 6 (H038a, H046a e H102a: 935,
+936 e 933), 2025.001 v1.14b §12 (H102a) e 2026.005 v1.01 §10 (909). O que a
 regra confere com o próprio pedido está aqui; o que pede a base da SEFAZ (existência, situação, tipo, tomador e UF do
 documento referenciado, prazo de 60 dias, evento de desacordo) é do autorizador. A GTV-e (modelo 64) é só referenciada: este
 serviço não a emite.
@@ -15,7 +17,16 @@ from typing import TYPE_CHECKING
 
 from lxml import etree
 
-from app.cte.comum import conferir_chaves, dinheiro, dinheiro_opcional, opcional, sub
+from app.cte.comum import (
+    MESES_DA_CHAVE,
+    MESES_DO_COMPLEMENTADO,
+    chave_antiga,
+    conferir_chaves,
+    dinheiro,
+    dinheiro_opcional,
+    opcional,
+    sub,
+)
 from app.cteos import MODELO, TipoServicoOS
 from notasbr.chave import ChaveAcesso
 
@@ -25,6 +36,9 @@ if TYPE_CHECKING:
 #: `tpCTe` do `TCTeOS`: 0 normal, 1 complementar, 3 substituição.
 NORMAL, COMPLEMENTAR, SUBSTITUICAO = ("0", "1", "3")
 MODELO_GTVE = "64"
+#: `CRT` 3 e `tpRegimeIBSCBS` 2 (optante pendente do Simples): NT CT-e 2026.005 v1.01, §2.1 e §10.
+REGIME_NORMAL = "3"
+OPTANTE_PENDENTE = "2"
 #: `tpComp` 6 (outros): o nome é obrigatório (H052).
 COMPONENTE_OUTROS = "6"
 #: H053: "deverá ser tolerada uma diferença de R$ 0,10".
@@ -93,6 +107,11 @@ def _do_emitente(chave: str, cnpj: str, recusa: str) -> None:
         raise ValueError(recusa)
 
 
+def _recente(chave: str, dados: DadosCTeOS, meses: int, recusa: str) -> None:
+    if chave_antiga(chave, dados.data_emissao, meses=meses):
+        raise ValueError(f"{recusa}, de mais de {meses} meses antes da emissão [chave: {chave}]")
+
+
 def _conferir_complementar(dados: DadosCTeOS) -> None:
     sobra = [tag for atributo, tag in DO_NORMAL.items() if getattr(dados, atributo)]
     if sobra:
@@ -111,6 +130,19 @@ def _conferir_complementar(dados: DadosCTeOS) -> None:
             chave,
             dados.emitente.cnpj,
             "rejeição 269: CNPJ do emitente do CT-e complementar difere do CNPJ do CT-e complementado",
+        )
+        _recente(
+            chave,
+            dados,
+            MESES_DO_COMPLEMENTADO,
+            "rejeição 933: chave de acesso do CT-e complementado muito antiga",
+        )
+    emitente = dados.emitente
+    simples = emitente.crt != REGIME_NORMAL or emitente.regime_ibscbs == OPTANTE_PENDENTE
+    if simples and len({chave[2:6] for chave in dados.chaves_complementadas}) > 1:
+        raise ValueError(
+            "rejeição 909: as chaves de acesso de todos os CT-e complementados devem corresponder ao mesmo período "
+            "(ano e mês) quando o emitente é do Simples Nacional (NT CT-e 2026.005 §10)"
         )
 
 
@@ -134,7 +166,8 @@ def _conferir_substituicao(dados: DadosCTeOS) -> None:
 
 
 def _conferir_transporte_de_valores(dados: DadosCTeOS) -> None:
-    """`refCTeCanc` (H038, H039, H042) e `infGTVe` (H045, H046, H050 a H053): só no transporte de valores."""
+    """`refCTeCanc` (H038 a H039, H042) e `infGTVe` (H045 a H046a, H050 a H053): só no transporte de valores, que exige o
+    segundo."""
     valores = dados.tipo_servico is TipoServicoOS.VALORES
     if dados.chave_cancelado is not None:
         if not valores:
@@ -150,7 +183,18 @@ def _conferir_transporte_de_valores(dados: DadosCTeOS) -> None:
             dados.emitente.cnpj,
             "rejeição 827: CT-e referenciado deve ser do mesmo emitente do CT-e",
         )
+        _recente(
+            dados.chave_cancelado,
+            dados,
+            MESES_DA_CHAVE,
+            "rejeição 935: chave de acesso do CT-e referenciado muito antiga",
+        )
     if not dados.gtves:
+        if valores:
+            raise ValueError(
+                "rejeição 927: informações da GTV-e (infGTVe) devem ser preenchidas para CT-e OS de transporte de "
+                "valores (NT CT-e 2023.001 v1.03 §5, H045a)"
+            )
         return
     if not valores:
         raise ValueError(
@@ -165,6 +209,12 @@ def _conferir_transporte_de_valores(dados: DadosCTeOS) -> None:
             gtve.chave,
             dados.emitente.cnpj,
             "rejeição 886: GTV-e referenciada deve ser do mesmo emitente do CT-e OS",
+        )
+        _recente(
+            gtve.chave,
+            dados,
+            MESES_DA_CHAVE,
+            "rejeição 936: chave de acesso da GTV-e muito antiga",
         )
     componentes = [c for gtve in dados.gtves for c in gtve.componentes]
     if any(c.tipo == COMPONENTE_OUTROS and not c.nome for c in componentes):

@@ -21,7 +21,7 @@ from typing import Literal
 
 from lxml import etree
 
-from app.core.fiscal import em_brasilia
+from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.cte import EMISSAO_OFFLINE
 from app.danfse.localidades import municipio
 from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
@@ -162,34 +162,48 @@ def conferir_ie_do_tomador(
             )
 
 
+def chave_possivel(chave: str, modelo: str | None) -> bool:
+    """DV válido, do `modelo` (quando dado), com mês de 1 a 12 e ano até o atual ("Ano [...] maior que atual, Mês
+    inválido" nas regras de chave referenciada do MOC)."""
+    return (
+        chave_valida(chave)
+        and modelo in (None, chave[20:22])
+        and 2000 + int(chave[2:4]) <= datetime.now(FUSO_BRASILIA).year
+        and 1 <= int(chave[4:6]) <= 12
+    )
+
+
 def conferir_chaves(
     chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
 ) -> None:
-    """Chave com DV válido e, quando `modelo` é dado, desse modelo; sem repetição."""
+    """Cada chave é `chave_possivel`; sem repetição."""
     vistas: set[str] = set()
     for chave in chaves:
-        if not chave_valida(chave) or modelo not in (None, chave[20:22]):
+        if not chave_possivel(chave, modelo):
             raise ValueError(
-                f"rejeição {invalida}: chave de acesso inválida (dígito verificador ou modelo diferente de "
-                f"{modelo}) [chave: {chave}]"
+                f"rejeição {invalida}: chave de acesso inválida (dígito verificador, ano ou mês impossível, ou modelo "
+                f"diferente de {modelo}) [chave: {chave}]"
             )
         if chave in vistas:
             raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
         vistas.add(chave)
 
 
-#: Chave "anterior a 6 meses da Data de Autorização" (NT CT-e 2024.002, G021, G028 e G037; NT MDF-e 2024.002, F36b).
+#: Chave "anterior a 6 meses da Data de Autorização": NT CT-e 2024.001 (H029a, H038a, H046a) e 2024.002 (G021, G028,
+#: G037); NT MDF-e 2024.001 (F30a, F37a) e 2024.002 (F36b).
 MESES_DA_CHAVE = 6
+#: NT CT-e 2024.001 e 2025.001 §12, H102a: 12 meses no complementado (24 só em modal que o CT-e OS não tem).
+MESES_DO_COMPLEMENTADO = 12
 
 
-def chave_antiga(chave: str, emissao: datetime) -> bool:
-    """O mês da chave (`AAMM`) é de mais de 6 meses antes do da emissão, na hora de Brasília.
+def chave_antiga(chave: str, emissao: datetime, *, meses: int) -> bool:
+    """O mês da chave (`AAMM`) é de mais de `meses` antes do da emissão, na hora de Brasília.
 
     A emissão vem antes da autorização, então o que é antigo para ela é antigo para o autorizador: a conferência local
     não recusa nada que ele aceitaria."""
     emissao = em_brasilia(emissao)
-    meses = (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
-    return meses < emissao.year * 12 + emissao.month - MESES_DA_CHAVE
+    da_chave = (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
+    return da_chave < emissao.year * 12 + emissao.month - meses
 
 
 def conferir_cnpj_vigente(
@@ -596,6 +610,7 @@ __all__ = [
     "IcmsUFFim",
     "Local",
     "chave_antiga",
+    "chave_possivel",
     "codigo_da_uf",
     "conferir_autorizados",
     "conferir_cfop",
