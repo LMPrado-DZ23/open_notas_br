@@ -2086,10 +2086,18 @@ adulteração, mesmo com a ordem errada.
   ambiente **entre tenants** (`dfe_uso_por_interessado`): o limite da SEFAZ é do CNPJ, e dois tenants com o mesmo
   CNPJ dividem a cota, como dividem no Ambiente Nacional. A recusa não diz quem consultou. Janela deslizante de 1 h mais
   2 minutos de folga (o instante é gravado antes da rede, e o AN conta quando recebe). A consulta que falha no transporte
-  conta. Só a NF-e tem o número; as NT do CT-e e do MDF-e não o trazem.
-- **Espera do 656.** Uma só, por documento, interessado e ambiente, entre tenants, respeitada por `/v1` e `/v2` e por todo
-  tipo de consulta: a observação do §3.11.4.2 diz que, nos três tipos, retomar antes de uma hora zera o prazo. A espera
-  de "sem documentos" (137) continua por tenant.
+  conta, depois de o certificado abrir. Só a NF-e tem o número; as NT do CT-e e do MDF-e não o trazem.
+- **Esperas do 656 e do 137.** Por documento, interessado e ambiente, entre tenants, respeitadas por `/v1` e `/v2`
+  (§3.11.4.1 e §3.11.4.2). O 656 barra todo tipo de consulta; o 137 (ou o lote que entrega o último NSU) barra só a
+  contínua. Contam de **depois da resposta**, mais os 2 minutos de folga: retomar antes da hora zera o prazo. O 656 e o 137
+  são gravados antes de qualquer conferência do lote, e o `ultNSU` do 656 não é adotado.
+- **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso, confirmada
+  antes da rede; a seguinte espera até 5 s e, sem a vez, recebe 429 `consulta_em_andamento`. A marca de um processo morto
+  vence em 90 s. O A1 é aberto e conferido antes, para certificado vencido ou revogado não gastar a cota do CNPJ.
+- **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
+  contagem de consultas a copiar, porque no esquema 0068 nada a guardava; as esperas em curso nos controles são copiadas.
+- **Pendente: NSU por tenant.** A sequência de NSU continua por tenant. Dois tenants com o mesmo CNPJ pedem `distNSU` a
+  partir de pontos diferentes, o que o AN trata como fora de sequência; a espera comum reduz, mas não elimina, esse caso.
 - **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
   essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
 - **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422
