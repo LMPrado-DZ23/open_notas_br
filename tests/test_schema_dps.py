@@ -108,9 +108,10 @@ class TestSchemaDps:
             n_fatura="12345",
             v_fatura=Decimal("10.00"),
         )
+        # No exterior, o tomador é identificado por NIF (E0223, Anexo I v1.02, linha 270).
         tomador = Tomador(
             nome="Tomador sintético",
-            documento="11144477735",
+            nif="US123456",
             endereco=EnderecoExterior(
                 logradouro="Main Street",
                 numero="10",
