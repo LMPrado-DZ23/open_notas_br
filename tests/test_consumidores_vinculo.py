@@ -636,6 +636,7 @@ _OPERACOES = [
     "POST /v1/contingencia/{chave}/epec",
     "GET /v1/contingencia/{chave}/representacao",
     "POST /v1/tributario/simples/previa",
+    "POST /v1/tributario/simples/apuracao",
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",
     "POST /v1/tributario/regime/calcular",
@@ -937,6 +938,8 @@ CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
     **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
+    # Regularização da contingência (`app/api/v2/contingencia.py`): só a rota genérica, sem par nos motores próprios.
+    "POST /v2/{modelo}/documentos/{referencia}/regularizar": OPERACAO,
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
 }
 

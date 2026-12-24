@@ -49,6 +49,7 @@ from app.cte.comum import (
     Icms90,
     IcmsOutraUF,
     IcmsSN,
+    IcmsUFFim,
     Local,
     dinheiro,
     dinheiro_opcional,
@@ -194,6 +195,10 @@ class DadosCTeOS:
     sign_qrcode: str | None = None
     #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
     responsavel_tecnico: ResponsavelTecnico | None = None
+    #: `verProc`: sem valor, a deste serviço.
+    versao_processo: str | None = None
+    #: `imp/ICMSUFFim`: partilha com a UF de término (Anexo I, CT-e OS, item 124).
+    icms_uf_fim: IcmsUFFim | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -313,6 +318,16 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
             "rejeição 650: valor total do serviço superior ao limite de R$ 9.999.999,99"
         )
     validar_icms(dados.icms)
+    if dados.icms_uf_fim is not None and (
+        dados.inicio is None
+        or dados.fim is None
+        or dados.inicio.uf == dados.fim.uf
+        or dados.ind_ie_tomador != "9"
+    ):
+        raise ValueError(
+            "ICMSUFFim (partilha com a UF de término) só na prestação interestadual a tomador não contribuinte "
+            "(indIEToma 9): Anexo I, CT-e OS, item 124"
+        )
 
     servico = dados.tipo_servico
     tomador = dados.tomador
@@ -411,7 +426,7 @@ def _ide(inf: etree._Element, dados: DadosCTeOS, chave: ChaveAcesso) -> None:
     sub(ide, "tpAmb", dados.ambiente)
     sub(ide, "tpCTe", "0")
     sub(ide, "procEmi", "0")
-    sub(ide, "verProc", "open-notas-br")
+    sub(ide, "verProc", dados.versao_processo or "open-notas-br")
     # Município de envio = o do emitente, como no CT-e 57 deste projeto.
     sub(ide, "cMunEnv", dados.emitente.endereco.municipio_ibge)
     sub(ide, "xMunEnv", dados.emitente.endereco.municipio)
@@ -463,6 +478,8 @@ def _impostos(inf: etree._Element, dados: DadosCTeOS) -> None:
     icms_xml(imp, dados.icms)
     opcional(imp, "vTotTrib", dinheiro_opcional(dados.valor_total_tributos, "vTotTrib"))
     opcional(imp, "infAdFisco", dados.informacoes_fisco)
+    if dados.icms_uf_fim is not None:
+        dados.icms_uf_fim.xml(imp)
     federais = dados.tributos_federais
     if federais is not None:
         trib = sub(imp, "infTribFed")

@@ -42,3 +42,10 @@ das genéricas, porque o corpo é do modelo. `Modelo.motor_proprio` faz a rota g
 tem (409 `CAPACIDADE_INDISPONIVEL`). A emissão, os eventos e a consulta são os serviços da v1: o v2 só acrescenta
 referência, estado com prova e avisos, e lê o estado do documento fiscal em vez de guardar uma segunda verdade. O item 2
 (centavos, ppm e nomes de tag) não vale para eles: o corpo é o da v1, com valores em texto decimal.
+
+## Emenda (2026-12-19) — o item 2 passa a valer nos transportes
+
+CT-e, CT-e OS, CT-e Simplificado e MDF-e aceitam o corpo com as tags e as unidades da ONB-011/012
+(`app/contrato_v2/tags_*.py`), convertido para o pedido v1 antes do fluxo, que não mudou. O corpo da emenda anterior
+continua aceito, como obsoleto. O item 2 segue sem valer na NFS-e nacional. Detalhes e divergências em `docs/DECISOES.md`,
+2026-12-19.

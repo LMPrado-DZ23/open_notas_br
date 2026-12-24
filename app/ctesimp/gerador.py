@@ -186,6 +186,8 @@ class DadosCTeSimp:
     #: `infRespTec` do tenant, só com o contato: o CSRT do CT-e é "implementação futura" (NT 2024.002 §3, itens
     #: 228 e 229; MOC CT-e 4.00 Anexo I, regra 868).
     responsavel_tecnico: ResponsavelTecnico | None = None
+    #: `verProc`: sem valor, a deste serviço.
+    versao_processo: str | None = None
     formato_impressao: str = "1"
     tipo_emissao: str = "1"
     sign_qrcode: str | None = None
@@ -554,7 +556,7 @@ def _ide(inf: etree._Element, dados: DadosCTeSimp, chave: ChaveAcesso) -> None:
     sub(ide, "tpAmb", dados.ambiente)
     sub(ide, "tpCTe", dados.tipo_cte)
     sub(ide, "procEmi", "0")
-    sub(ide, "verProc", "open-notas-br")
+    sub(ide, "verProc", dados.versao_processo or "open-notas-br")
     # Município de envio = o do emitente (de onde o documento é transmitido), como no CT-e e no CT-e OS.
     sub(ide, "cMunEnv", dados.emitente.endereco.municipio_ibge)
     sub(ide, "xMunEnv", dados.emitente.endereco.municipio)

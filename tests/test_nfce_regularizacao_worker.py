@@ -696,7 +696,7 @@ async def test_a_rodada_para_no_limite_e_o_resto_fica_na_fila(
 def test_o_transporte_padrao_e_o_mtls_do_tenant() -> None:
     from app.nfe.transporte_tenant import TransporteDoTenant
 
-    assert isinstance(worker._transporte_do_tenant(object(), uuid.uuid4()), TransporteDoTenant)
+    assert isinstance(worker.transporte_do_tenant(object(), uuid.uuid4()), TransporteDoTenant)
 
 
 # ------------------------------------------------------------------ POST /v1/nfce/{chave}/regularizacao

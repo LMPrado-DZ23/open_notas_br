@@ -378,6 +378,11 @@ class EmitenteIn(Estrito):
     logradouro: str = Field(default="RUA A", max_length=60)
     numero: str = Field(default="S/N", max_length=60)
     bairro: str = Field(default="CENTRO", max_length=60)
+    nome_fantasia: str | None = Field(default=None, min_length=1, max_length=60)
+    complemento: str | None = Field(default=None, min_length=1, max_length=60)
+    cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
+    email: str | None = Field(default=None, min_length=1, max_length=60)
 
     def para_dominio(self) -> Emitente:
         return Emitente(
@@ -390,6 +395,11 @@ class EmitenteIn(Estrito):
             logradouro=self.logradouro,
             numero=self.numero,
             bairro=self.bairro,
+            nome_fantasia=self.nome_fantasia,
+            complemento=self.complemento,
+            cep=self.cep,
+            fone=self.fone,
+            email=self.email,
         )
 
 
@@ -570,6 +580,10 @@ class MDFeIn(Estrito):
     municipios_carregamento: tuple[MunicipioCarregamentoIn, ...] = Field(min_length=1)
     valor_carga: Decimal = Field(gt=0)
     peso: Decimal = Field(gt=0)
+    unidade_carga: Literal["01", "02"] | None = Field(
+        default=None,
+        description="cUnid do `peso`: 01 KG, 02 TON (MOC MDF-e 3.00b, Anexo I); sem valor, 01, como antes do campo",
+    )
     data_emissao: datetime
     descargas: tuple[DescargaIn, ...] = Field(min_length=1)
     #: Obrigatório: sem veículo de tração e condutor o XSD do modal (e o autorizador) recusa o MDF-e.
@@ -604,6 +618,12 @@ class MDFeIn(Estrito):
         ),
     )
 
+    #: Sem padrão vazio: ele entraria no hash da idempotência, e o documento gravado antes do campo viraria conflito.
+    lacres: tuple[Annotated[str, Field(min_length=1, max_length=60)], ...] | None = Field(
+        default=None,
+        description="lacres/nLacre do MDF-e; os do veículo vão em modal_rodoviario.lacres",
+    )
+
     def para_dominio(self, *, ambiente: str) -> DadosMDFe:
         """Domínio do gerador. `ambiente` ("1"/"2") vem de quem escolhe o endpoint e grava o documento."""
         if self.numero is None or self.chave is None:
@@ -618,6 +638,8 @@ class MDFeIn(Estrito):
             municipios_carregamento=tuple(m.para_dominio() for m in self.municipios_carregamento),
             valor_carga=self.valor_carga,
             peso=self.peso,
+            unidade_carga=self.unidade_carga or "01",
+            lacres=self.lacres or (),
             data_emissao=self.data_emissao,
             descargas=tuple(d.para_dominio() for d in self.descargas),
             ambiente=ambiente,

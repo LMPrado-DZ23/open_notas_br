@@ -112,6 +112,11 @@ TEXTO_EPEC_NFCE = (
 )
 #: Rótulo do campo 2 do DANFE com EPEC (MOC 7.0 Anexo II §3.9.3).
 ROTULO_PROTOCOLO_EPEC = "PROTOCOLO DE AUTORIZAÇÃO DO EPEC"
+#: FS-DA da NF-e (`tpEmis` 5): expressão do corpo do DANFE (MOC 7.0 Anexo III §2.1.2).
+TIPO_EMISSAO_FSDA = "5"
+TEXTO_FSDA = "DANFE em Contingência - impresso em decorrência de problemas técnicos"
+#: Rótulo do campo 2 do DANFE em FS-DA (MOC 7.0 Anexo II §3.9.2).
+ROTULO_DADOS_DA_NFE = "DADOS DA NF-E"
 #: MDF-e off-line (`tpEmis` 2): "no local destinado a impressão do Protocolo de Autorização" (MOC MDF-e 3.00b
 #: Anexo II §2.4; Visão Geral §11.2).
 TIPO_EMISSAO_MDFE_OFFLINE = "2"
@@ -225,6 +230,11 @@ def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     )
 
 
+def fsda_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """NF-e emitida em FS-DA e ainda sem protocolo de autorização."""
+    return documento == "nfe" and tipo_emissao == TIPO_EMISSAO_FSDA and not protocolo
+
+
 def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     """CT-e ou CT-e OS emitido off-line e ainda sem protocolo de autorização."""
     return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
@@ -283,6 +293,8 @@ def avisos_sem_valor_fiscal(
         avisos.extend(TEXTO_CONTINGENCIA)
     elif epec_registrado(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_EPEC_NFCE if documento == "nfce" else TEXTO_EPEC)
+    elif fsda_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_FSDA)
     elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):

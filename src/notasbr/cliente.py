@@ -450,12 +450,24 @@ class Cliente:
             )
         )
 
+    def apurar_simples(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/simples/apuracao` — o mês do Simples com a receita segregada.
+
+        Vai o mês (receita por estabelecimento, atividade e qualificação de cada tributo) e o histórico mensal de
+        receita e folha, em **texto decimal**. Volta o valor por tributo e parcela, com Fator R, sublimite, limite,
+        memória e fontes. Sem a folha que o Fator R pede, `situacao` é `pendente` e os totais são nulos, nunca zero.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/simples/apuracao", corpo=pedido))
+
     def calcular_por_regime(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
+        """`POST /v1/tributario/regime/calcular` — tributos do item por regime (Presumido, Real, Simples e MEI).
 
         Valores e alíquotas em **texto decimal** (alíquota em percentual: `"18"` = 18%). Cada tributo volta
         `calculado` (com memória, fundamento e fontes) ou `pendente` (com `motivo` e `fonte_faltante`), nunca
-        zero no lugar do dado que falta. Simples Nacional e MEI voltam 422 `TRIBUTO_NAO_SUPORTADO`.
+        zero no lugar do dado que falta. No Simples Nacional a rota calcula o que fica fora do DAS: ICMS-ST do
+        substituto, FCP-ST, DIFAL na entrada de outra UF, IBS e CBS. No MEI, o DIFAL na entrada, com o FCP do
+        destino. Voltam 422 `TRIBUTO_NAO_SUPORTADO` o tributo que o regime recolhe no DAS (ICMS, IPI, PIS,
+        COFINS e ISS) e, no MEI, também ICMS-ST e FCP pedido fora do DIFAL.
         """
         return self._json(self._pedir("POST", "/v1/tributario/regime/calcular", corpo=pedido))
 
@@ -1259,6 +1271,10 @@ class Cliente:
         `nfcom`, `nfag`, `nfgas`, `nf3e`, `dce`, `bpe`, `bpe-tm`, `bpe-ta`). A
         `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
         mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
+
+        O pedido usa as tags do leiaute com a unidade no nome: centavos e partes por milhão inteiros, quantidade em
+        texto. O OpenAPI (`components.schemas.*.example`) traz um exemplo completo de cada transporte. Os campos da v1 em
+        texto decimal, que os transportes usavam, continuam aceitos, mas estão obsoletos.
         """
         if not referencia:
             raise ValueError("referencia é obrigatória: é o que impede emissão duplicada")

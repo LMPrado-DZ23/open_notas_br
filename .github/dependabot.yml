@@ -9,7 +9,8 @@
 version: 2
 
 updates:
-  - package-ecosystem: "pip"
+  # `uv`: atualiza `pyproject.toml` e `uv.lock` no mesmo PR, com a resolução inteira refeita.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"

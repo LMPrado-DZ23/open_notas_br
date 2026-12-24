@@ -6,12 +6,13 @@ Três fontes oficiais, três níveis de certeza — e o código não mistura:
 |---|---|---|
 | códigos de `tpEmis` e o texto de cada um | `leiauteNFe_v4.00.xsd` (enumeration comentada) | **oficial**, conferida por teste |
 | UF → SVC-AN ou SVC-RS | página do portal NF-e, seção "Autorizadores em contingência" | **oficial**, extraída do HTML salvo (sha256 registrado) |
-| emissão em contingência funcionando | `app.contingencia` e as rotas de emissão | normal, SVC-AN/SVC-RS, EPEC (NF-e) e off-line (NFC-e) |
+| emissão em contingência funcionando | `app.contingencia` e as rotas de emissão | normal, SVC-AN/SVC-RS, EPEC e FS-DA (NF-e) e off-line (NFC-e) |
 
 Disponível quer dizer: a rota emite nesse modo e a regularização existe (`/v1/contingencia`). SVC (6/7): status 107
 da SVC e autorização imediata (MOC 7.0 Anexo III §2.1.3). EPEC (4): evento 110140 no AN e transmissão posterior com
 a mesma chave (§3.3). Off-line (9): NFC-e com `dhCont`/`xJust` e transmissão até o fim do 1º dia útil (Anexo IV).
-FS (2), FS-DA (5) e NFF (3) continuam fora, com o motivo escrito.
+FS-DA (5): DANFE em formulário de segurança e transmissão posterior com a mesma chave (Anexo III §2.1.2).
+FS (2) e NFF (3) continuam fora, com o motivo escrito.
 
 `classificar` devolve o motivo em texto para a tela poder explicar ao usuário, em vez de dizer só "não suportado".
 """
@@ -82,8 +83,15 @@ _DISPONIBILIDADE: dict[ModoEmissao, tuple[bool, str]] = {
         "off-line (NFC-e): POST /v1/nfce/emitir com tipo_emissao 9; transmissão até o fim do 1º dia útil por "
         "POST /v1/contingencia/{chave}/transmitir (MOC 7.0 Anexo IV)",
     ),
-    ModoEmissao.CONTINGENCIA_FS: (False, "FS (tpEmis 2): não implementado"),
-    ModoEmissao.CONTINGENCIA_FSDA: (False, "FSDA (tpEmis 5): não implementado"),
+    ModoEmissao.CONTINGENCIA_FSDA: (
+        True,
+        "FS-DA: POST /v1/nfe/emitir com tipo_emissao 5 gera sem transmitir, com DANFE para o formulário de segurança; "
+        "a NF-e vai depois à SEFAZ de origem por POST /v1/contingencia/{chave}/transmitir (MOC 7.0 Anexo III §2.1.2)",
+    ),
+    ModoEmissao.CONTINGENCIA_FS: (
+        False,
+        "FS (tpEmis 2): só para o estoque de FS-IA do Convênio ICMS 58/95 (MOC 7.0 Anexo III §2.1.2, nota 1)",
+    ),
     ModoEmissao.REGIME_ESPECIAL_NFF: (False, "Regime Especial NFF (tpEmis 3): não implementado"),
 }
 
@@ -99,7 +107,7 @@ def classificar(modo: str) -> Modo:
 
 
 def disponiveis() -> tuple[ModoEmissao, ...]:
-    """Modos que o motor emite hoje: normal, EPEC, SVC-AN, SVC-RS e off-line da NFC-e."""
+    """Modos que o motor emite hoje: normal, EPEC, FS-DA, SVC-AN, SVC-RS e off-line da NFC-e."""
     return tuple(codigo for codigo, (ok, _) in _DISPONIBILIDADE.items() if ok)
 
 

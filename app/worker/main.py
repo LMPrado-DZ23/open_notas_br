@@ -14,6 +14,8 @@ Jobs:
   registro (`proxima_tentativa`); o cron só define a granularidade.
 - `regularizar_nfce_offline` — transmite as NFC-e emitidas em contingência off-line, com reserva por prazo e espera
   crescente (`app.contingencia.regularizacao_nfce`); consulta a chave antes de reenviar o que ficou sem desfecho.
+- `regularizar_contingencia_v2` — o mesmo para o resto do que o `/v2` emitiu em contingência: EPEC e FS-DA da NF-e e o
+  off-line dos outros modelos (`app.contingencia.regularizacao_v2`).
 - `processar_lote` — processa um lote já criado.
 - `processar_exportacoes` — exportação de XML em lote (ADR 0025): pega da fila no banco os pedidos livres, com
   trava com dono; a coleta retoma do cursor e a montagem recomeça se o worker cair.
@@ -83,6 +85,18 @@ async def regularizar_nfce_offline(ctx: dict[str, Any]) -> dict[str, int]:
     async with obter_sessionmaker_worker()() as sessao:
         contagem = await processar_pendentes(sessao)
     logger.info("job_regularizacao_nfce", extra={"contagem": contagem})
+    return contagem
+
+
+@rastreamento.job
+async def regularizar_contingencia_v2(ctx: dict[str, Any]) -> dict[str, int]:
+    """Regulariza o que o `/v2` emitiu em contingência com transmissão posterior, fora a NFC-e off-line (ONB-043)."""
+    from app.contingencia.regularizacao_v2 import processar_pendentes
+    from app.db.session import obter_sessionmaker_worker
+
+    async with obter_sessionmaker_worker()() as sessao:
+        contagem = await processar_pendentes(sessao)
+    logger.info("job_regularizacao_v2", extra={"contagem": contagem})
     return contagem
 
 
@@ -217,6 +231,7 @@ class WorkerSettings:
         ping,
         entregar_webhooks,
         regularizar_nfce_offline,
+        regularizar_contingencia_v2,
         processar_lote,
         reconciliar_emissao_pendentes,
         avisar_certificados_vencendo,
@@ -231,6 +246,8 @@ class WorkerSettings:
         cron(entregar_webhooks, second=set(range(0, 60, 15)), run_at_startup=True),
         # NFC-e off-line: a cada minuto. A espera real (1, 5, 15, 60 min) e a reserva estão na linha.
         cron(regularizar_nfce_offline, second={20}, run_at_startup=True),
+        # Contingência do /v2 (EPEC, FS-DA e off-line dos outros modelos): a cada minuto; espera e reserva na linha.
+        cron(regularizar_contingencia_v2, second={40}, run_at_startup=True),
         # A cada 5 minutos: fatura em `PROCESSANDO` acima de 15 min é interrogada na SEFAZ pelo
         # `id_dps` gravado. Antes disso a DPS pode ainda estar em processamento do outro lado.
         cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),

@@ -481,3 +481,71 @@ class TestCamposQueChegaramComAJuncao:
             json={"contribuinte": {"numero": "1234\x005678", "tipo": 2}},
         )
         _recusado(resposta, "corpo.contribuinte.numero", sem="1234\x005678")
+
+    @pytest.mark.parametrize(
+        ("rota", "campo"),
+        [
+            ("/v1/tributario/simples/previa", ("anexo",)),
+            ("/v1/tributario/simples/previa", ("competencia",)),
+            ("/v1/tributario/simples/apuracao", ("estabelecimentos", 0, "identificador")),
+            ("/v1/tributario/simples/apuracao", ("estabelecimentos", 0, "municipio")),
+            (
+                "/v1/tributario/simples/apuracao",
+                ("estabelecimentos", 0, "parcelas", 0, "subitem_lc116"),
+            ),
+            (
+                "/v1/tributario/simples/apuracao",
+                ("estabelecimentos", 0, "parcelas", 0, "municipio_iss"),
+            ),
+            (
+                "/v1/tributario/simples/apuracao",
+                ("estabelecimentos", 0, "parcelas", 0, "qualificacoes", 0, "tributo"),
+            ),
+            ("/v1/tributario/simples/apuracao", ("historico", 0, "competencia")),
+        ],
+    )
+    async def test_simples_completo(self, emissor, rota: str, campo: tuple[str | int, ...]) -> None:
+        """Os campos de texto que o Simples completo trouxe passam pela mesma recusa, antes do motor."""
+        previa = {
+            "anexo": "I",
+            "competencia": "2026-11",
+            "rbt12": "300000.00",
+            "receita_mes": "25000.00",
+        }
+        apuracao = {
+            "competencia": "2026-11",
+            "inicio_atividade": "2015-03-02",
+            "receita_interna": "1000.00",
+            "receita_externa": "0",
+            "estabelecimentos": [
+                {
+                    "identificador": "matriz",
+                    "uf": "SP",
+                    "municipio": "3509502",
+                    "parcelas": [
+                        {
+                            "atividade": "revenda",
+                            "receita": "1000.00",
+                            "subitem_lc116": "1.01",
+                            "municipio_iss": "3509502",
+                            "qualificacoes": [
+                                {"tributo": "ICMS", "tipo": "substituicao_tributaria"}
+                            ],
+                        }
+                    ],
+                }
+            ],
+            "historico": [
+                {"competencia": "2026-10", "receita_interna": "1000.00", "receita_externa": "0"}
+            ],
+        }
+        corpo = previa if rota.endswith("previa") else apuracao
+        resposta = await emissor["cliente"].post(rota, json=_com(corpo, campo, RUIM))
+        caminho = "corpo" + "".join(
+            f"[{parte}]" if isinstance(parte, int) else f".{parte}" for parte in campo
+        )
+        _recusado(resposta, caminho)
+        # Controle: sem o caractere, o mesmo pedido chega ao motor (que pode recusar o valor, mas por outro motivo).
+        controle = await emissor["cliente"].post(rota, json=_com(corpo, campo, "Texto livre"))
+        assert controle.status_code != 500, controle.text
+        assert controle.json().get("detalhes") != resposta.json()["detalhes"], controle.text

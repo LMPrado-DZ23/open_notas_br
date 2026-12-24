@@ -6,7 +6,7 @@ RTC SN 1.01 (`src/notasbr/schemas/nfcom-1.00/`).
 
 Escopo desta entrega, e por quê:
 
-- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, só na rota v1), NFCom
+- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11), NFCom
   **normal**, de **substituição** e de **ajuste** (`finNFCom` 0, 3 e 4) com **faturamento normal** (`tpFat` 0). O
   cofaturamento e o faturamento centralizado (`tpFat` 1/2) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
 - só o serviço de **um** autorizador por UF publicado na página oficial (MG, MS, MT e RS): para as demais UFs não há
@@ -36,7 +36,7 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFCOM_1.00 NT2026.005 RTC SN 1.01"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFCom 0, 3 ou 4, tpFat 0; indPrePago, "
+        "ide (tpEmis 1, e 2 com dhCont/xJust; finNFCom 0, 3 ou 4, tpFat 0; indPrePago, "
         "indCessaoMeiosRede)",
         "gSub (chNFCom ou gNF, motSub 01 a 06) e det/chNFComAnt + nItemAnt (NFCom de substituição e de ajuste)",
         "emit, dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
@@ -47,10 +47,6 @@ CAPACIDADES = {
         "total com vTotDFe (NT 2026.004), gFat com gPIX, infAdic",
     ],
     "indisponiveis": [
-        {
-            "capacidade": "tpEmis=2 no /v2",
-            "motivo": "contingência off-line (MOC §11) só por POST /v1/nfcom/emitir e /v1/contingencia",
-        },
         {"capacidade": "tpFat=1/2", "motivo": "faturamento centralizado e cofaturamento ainda não"},
         {"capacidade": "ICMSUFDest", "motivo": "partilha do ICMS com a UF do assinante ainda não"},
         {

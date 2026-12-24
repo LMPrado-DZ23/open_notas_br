@@ -356,6 +356,7 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0030-dce-pacote-xsd-emissor-e-responsabilidade`](adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md) | DC-e: pacote de XSD vigente, quem emite e quem responde pela declaração | 2026-12-15 | aceita |
 | [`0035-nfag-nfgas-pacotes-e-vigencia`](adr/0035-nfag-nfgas-pacotes-e-vigencia.md) | NFAg e NFGás: PL NT2026.004 RTC 1.02, regras por data, SVRS para as 27 UFs e núcleo comum dos DF-e da SVRS | 2026-12-15 | aceita e implementada |
 | [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
+| [`0044-simples-nacional-completo`](adr/0044-simples-nacional-completo.md) | Simples Nacional completo: regras com vigência e fonte, receita segregada, arredondamento por tributo e o que segue recusado | 2026-12-17 | aceita (Emenda 03, A0) |
 | [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 | [`0042-conector-integra-contador`](adr/0042-conector-integra-contador.md) | Conector comum do Integra Contador (Serpro): autenticação, envelope, erros, cofre | 2026-12-13 | aceita; conector e PGDAS-D implementados em 2026-12-15 contra o simulador |
 | [`0043-bpe-pacote-xsd-e-vigencias`](adr/0043-bpe-pacote-xsd-e-vigencias.md) | BP-e: pacote de XSD vigente e sobreposição das notas técnicas | 2026-12-15 | aceita |
@@ -1801,8 +1802,8 @@ prestação do serviço". ABRASF 2.04 (`nfse-v2-04-errata.xsd`): `Competencia` �
 - Em `/v1` e `/v2` a recusa vem antes de criar a fatura: a chave de idempotência continua livre. Em parceiro nada é
   gravado, e o mesmo `evento_id` volta com a data. No CSV a linha recusada continua inteira no relatório. Fatura antiga,
   nunca transmitida e sem a data, é completada pelo reenvio; o resto do payload guardado não muda.
-- Venda: conferida ao registrar, porque o corpo não muda depois. A venda do mês corrente sem data e paga no mês seguinte
-  é recusada no pagamento se declarou `competencia`; quem vende para receber depois deve mandar `data_competencia`.
+- Venda: conferida ao registrar, porque o corpo não muda depois. A emissão adiada (nenhuma regra emite no registro) é
+  tratada na seção "Venda adiada: o corpo gravado tem de servir no mês do pagamento", logo abaixo.
 - **Sem migration.** A data fica em `Invoice.payload`, já persistido. A retomada e a reconciliação reenviam ou consultam o
   XML assinado, que já a tem. Campo nulo não entra na comparação da repetição: fatura e lote antigos continuam iguais.
 
@@ -1922,6 +1923,91 @@ mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
 
 **Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
 `dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
+
+## 2026-12-19 — Contingência pelo `/v2` e os avisos (ONB-043, 050, 060, 104, 112, 180, 191 e 201)
+
+**O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
+da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-e continua fora (NT CT-e 2026.004 v1.02 §6).
+
+- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). A fonte manda observar "o prazo
+  limite de transmissão na legislação" e não dá número: `prazo_transmissao` sai nulo. O papel (formulário de segurança) é do
+  emitente. O DANFE Simplificado é recusado para EPEC e FS-DA sem autorização (Anexo II §3.11).
+- **Nomes no pedido:** `tpEmis`, `dhCont` e `xJust`, as tags do leiaute (ONB-011). Na emissão normal eles não entram no hash:
+  as referências já gravadas repetem como antes.
+- **Quem entra em contingência é o cliente.** A ONB-T03 (a confirmar) supõe que o serviço troque a forma de emissão
+  sozinho. Não troca: depois de uma queda ele não sabe se a nota normal foi recebida, e trocar criaria a segunda nota.
+- **A SVC não passa por `em_contingencia`.** A ONB-043 diz que o documento fica nesse estado "até a autoridade normal
+  autorizar", o que nunca acontece na SVC: ela autoriza, e a nota não vai à SEFAZ de origem (Anexo III §2.3.1). Vale a fonte.
+  Por isso também não há `contingencia.entrou` nem `contingencia.saiu` na SVC.
+- **O 217 não encerra a contingência.** O documento off-line já circula. Se o 217 da consulta o levasse a `erro_envio`, a
+  venda poderia ser refeita enquanto a regularização transmitia o primeiro. O transporte tinha esse defeito (a queda na
+  transmissão posterior virava `situacao_incerta`, e o 217, `erro_envio`) e passou à mesma regra.
+- **Contingência depois de queda na normal:** 409 `TENTATIVA_ANTERIOR_NAO_FINAL` até o autorizador responder 217 (ONB-021).
+  O MOC deixa emitir a contingência antes e cancelar ou inutilizar a pendente depois; a leitura mais segura é a do contrato.
+- **Número.** A contingência não reutiliza o número transmitido em outro `tpEmis` (Anexo IV §5; §3.3.1; Anexo III
+  §2.1.3.5). Nos DF-e de serviço e na DC-e o manual só recomenda avançar o número, e vale a mesma regra. A rejeitada na
+  regularização é refeita "com a mesma numeração e série" (Anexo IV §5). Na NF-e e na NFC-e a chave também é a mesma (o `cNF`
+  sai do número), e a linha de `documentos_contingencia`, com o EPEC, passa ao documento novo.
+- **EPEC registrado prende a venda:** a nota refeita é `tpEmis` 4 com a mesma chave; outra forma é 409, porque o EPEC sem a
+  nota fica pendente e bloqueia o emitente (§3.3.8). Sem registro confirmado o estado é `situacao_incerta`, sem DANFE; a
+  reconsulta lê o protocolo no 124, e o 573 sem protocolo segue para a transmissão (468 se o EPEC não existir).
+- **Tentativa substituída não sai mais**, nem pela v1: 409 na transmissão e no EPEC, e fora das filas.
+- **Documento simulado** é gravado com `tpAmb` 2, e a transmissão posterior da v1 o mandaria à SEFAZ de homologação. Agora ele
+  vai sempre ao simulador, e as filas do worker não o veem.
+- **Worker do `/v2`** (`app/contingencia/regularizacao_v2.py`): transmite o que o `/v2` emitiu em contingência, menos a NFC-e,
+  que já tinha fila. O documento da v1 continua com quem o emitiu. Sem migration: a consulta usa os índices que existem.
+- **PDF sem prova da NF-e, da NFC-e e do transporte** saía quase vazio no `/v2`, porque o gerador espera o processado e
+  recebia o documento puro. Corrigido para todo documento sem autorização.
+- **SOAP Fault na emissão da NF-e e da NFC-e pelo `/v2`** era 500; agora é 502 `AUTORIZADOR_RECUSOU`, com `erro_envio`.
+
+**Webhook por 72 h.** Doze tentativas, com a espera gravada em `proxima_tentativa`; a última sai 72 h depois da primeira, e
+daí o aviso vai à fila morta. A assinatura não mudou. Um destino que não responde custa um timeout por rodada, porque com
+72 h de reenvio a fila de um endpoint morto cresceria e atrasaria a dos outros.
+
+## 2026-12-19 — CT-e, CT-e OS, CT-e Simplificado e MDF-e com as tags e as unidades do contrato (ONB-010 a 012, 140, 150, 160, 170)
+
+**Corpo.** `{referencia, ambiente, calculo, substitui_referencia, cenario_simulacao, dhEmi, emitente, documento}`. `documento`
+é o `infCte`/`infMDFe` sem `emit`. O requisito só fixa nome e unidade dos campos; o agrupamento em `emitente` e `documento`
+é o que o cliente já monta, e na NF-e os grupos seguem no primeiro nível. Cada campo traz a marca do lugar dele no pedido
+v1 (`V1`), e a conversão de unidade é a da NF-e (`app.contrato_v2.pedido._valor`). O fluxo de emissão, os geradores e as
+regras do MOC são os mesmos: não há segunda regra de dinheiro.
+
+**Compatibilidade.** O corpo antigo (campos da v1, texto decimal) continua aceito e sai `deprecated` no OpenAPI. É antigo o
+pedido que traz campo que só ele tem e não traz `documento` nem `dhEmi`; em qualquer outro caso vale o novo, e os dois
+recusam campo desconhecido, então a mistura é 422. O hash da idempotência é o do corpo recebido, antes da conversão: o
+documento já gravado responde ao corpo que o criou. A mesma `referencia` no outro formato é conflito, e não repetição, porque
+provar que os dois corpos são a mesma coisa pediria converter o gravado, que não é guardado. Por isso todo campo novo no
+pedido v1 nasce `None`: um padrão não nulo entraria no hash.
+
+**Onde requisito, cliente e XSD divergem (vale o XSD):**
+
+| Ponto | Requisito ou cliente | XSD ou MOC | O que o serviço faz |
+|---|---|---|---|
+| `tpCTe` 2 | a ONB-140 pede "anulação" | `TFinCTe` 4.00 só tem 0, 1 e 3 | 422 |
+| alíquota do ICMS | `_ppm` tem 4 casas de percentual | `TDec_0302`, 2 casas | aceita o que cabe em 2 casas; `120001` é 422, sem arredondar |
+| `vTar` do dutoviário | dinheiro em `_cents` | `TDec_0906Opc`, 6 casas | `vTar_dec` |
+| `xFant` em `exped`, `receb`, `dest` e no `toma` do Simplificado | o cliente envia quando o cadastro tem nome fantasia | não existe nesses grupos | 422 |
+| `xMun*` no CT-e | o cliente não envia | obrigatório | nome da tabela do IBGE (`data/ibge_municipios.json`) pelo código |
+| `cPais` | o cliente envia a sigla do país | 1 a 4 algarismos | 422 |
+| endereço do tomador do CT-e OS no exterior | o cliente envia `cPais` | `TEndereco` tem `cPais` e `xPais` | 409: o motor não monta |
+| `rodo` e `rodoOS` vazios | o cliente conta com o RNTRC e o TAF do cofre (ONB-073) | obrigatórios | 422 até o cofre guardá-los |
+| `indCarregaPosterior` | o cliente envia no carregamento posterior | F27 dispensa os documentos | 409: o motor exige documento por município (F26) |
+| `qCTe`, `qNFe`, `IBSCBSTot` | vêm prontos | contagem e soma | o motor soma, confere e escreve; divergência é `TOTAL_DIVERGENTE` |
+
+**Totais do Simplificado.** `vTPrest` e `vTRec` têm de ser a soma das entregas (ONB-013, item 2). A NT CT-e 2024.002 não traz
+rejeição para isso, então a conferência vale só no corpo novo; a v1 e o corpo antigo seguem como estavam.
+
+**`_cents` e `_ppm` em texto.** O Pydantic lê `"100.00"` como o inteiro 100, e o pedido em reais de quem migra do corpo
+antigo sairia cem vezes menor. No corpo novo, valor que não é inteiro JSON é 422. A NF-e e os outros modelos usam o tipo
+comum e continuam a aceitar o texto inteiro: mudar lá quebraria a repetição de pedido já gravado, e fica para decisão própria.
+
+**`verProc`.** O leiaute o define como a versão do aplicativo emissor. O do pedido vai ao XML; sem ele, vai `open-notas-br`.
+
+**`ICMSUFFim` no CT-e OS.** MOC CT-e 4.00, Anexo I, CT-e OS, item 124: prestação interestadual a consumidor final não
+contribuinte. Mesma classe, mesma ordem e mesma recusa do CT-e 57 (item 236). O DACTE OS ainda não o imprime.
+
+**Unidade da carga do MDF-e.** `cUnid` obrigatório no corpo novo (01 KG, 02 TON). Na v1 e no corpo antigo o campo
+`unidade_carga` é opcional, e sem ele continua 01: era o que o motor declarava, e quem já integra envia quilo.
 
 ## 2026-12-19 — Trilha à parte com pool próprio, proxy por URL e número de RPS sem uso
 
@@ -2066,3 +2152,86 @@ opcional), a própria nota autorizada decide: `tribISSQN` diferente de 1 é ISS 
 `ISS_NAO_APURADO`, e a apuração não fecha. As notas da v1 e as anteriores seguem pela alíquota da configuração.
 
 **Versão do leiaute.** `leiaute.versao` é a da DPS enviada, gravada com a tentativa, inclusive na nota recusada ou incerta.
+
+## 2026-12-23 — Aviso do Pillow sem versão corrigida: risco aceito com prazo
+
+- **O que aconteceu.** O `pip-audit` do main (run 51404768606) reprovou o Pillow 13.0.0 pelo aviso
+  `GHSA-rr9w-vmjp-9cg9`, que a base também lista como `CVE-2026-137940`. O commit não tocava no Pillow: o aviso foi
+  publicado depois do último CI verde. Não há versão corrigida publicada; a 13.0.0 é a mais nova e as anteriores têm
+  outros avisos.
+- **O que o aviso diz.** A divisão e o resto inteiros do `ImageMath` não tratam `INT32_MIN` com divisor `-1`, e o processo
+  cai. Só é alcançável por quem chama `ImageMath` com imagem de modo `I` vinda de fora.
+- **Por que não atinge o motor.** O Pillow entra só como dependência do `reportlab`. O motor não importa `ImageMath`, o
+  `reportlab` instalado também não, e a única imagem que o motor desenha é o QR Code que ele mesmo gera. Nenhuma rota
+  recebe imagem de cliente.
+- **Decisão.** Esse aviso, e só ele, é ignorado no passo do `pip-audit`, pelos dois códigos, porque a ferramenta ora
+  o apresenta por um, ora por outro (ADR 0006: registrar o risco com prazo, nunca desligar a checagem).
+  `tests/test_auditoria_de_dependencias.py` reprova aviso ignorado que não esteja aqui e qualquer uso de `ImageMath` no
+  código.
+- **Prazo.** Rever até 2027-01-31 ou quando sair Pillow corrigido, o que vier antes: sobe a versão e a exceção sai.
+
+
+## 2026-12-24 — Venda adiada: o corpo gravado tem de servir no mês do pagamento
+
+**Defeito (P2, revisão do PR #247).** A venda de serviço que só emite no pagamento guardava `competencia` do mês corrente
+sem a data. Se o pagamento vinha no mês seguinte, a emissão recusava (o mês já não era o corrente), o corpo da venda é
+imutável e registrar a mesma referência com a data dava conflito de idempotência: a venda ficava sem saída.
+
+**Como o gatilho é resolvido.** O pedido não escolhe o gatilho: as regras do tenant (`PUT /v1/me/regras-documento`) são
+avaliadas no registro com o gatilho `venda_registrada` e na confirmação com `pagamento_confirmado`. A venda é adiada quando
+nenhuma regra emite no registro.
+
+**Decisão.**
+
+- Venda de serviço adiada com `competencia` e sem `data_competencia`: 422 `PEDIDO_INVALIDO` no registro, campo
+  `servico.data_competencia`, com a orientação de informar a data ou omitir `competencia`. Nada é gravado. Se uma regra
+  emite no registro, nada muda.
+- Sem `competencia` nem data, a nota sai com o dia da emissão em Brasília, no mês em que o pagamento for confirmado.
+- Venda adiada gravada antes desta regra (só o mês) e paga em outro mês: `POST /v2/vendas/{referencia}/pagamento-confirmado`
+  aceita o corpo opcional `{"data_competencia": "AAAA-MM-DD"}`, do mesmo mês gravado. Sem ele, 422 com `proxima_acao`
+  dizendo o que mandar; a venda continua aguardando. A data entra no corpo guardado; a impressão do pedido original não
+  muda. No mesmo mês a confirmação dispensa a data, como antes. A data na confirmação só vale para venda de serviço sem
+  ela; nas outras, 422.
+
+**Mesmo padrão em outros caminhos (corpo gravado agora, emitido depois).** Só a venda tinha o defeito. O lote CSV emite
+cada linha no processamento e, sem a data, a recusa deixa a linha inteira no relatório e a chave livre. DZ23 e Brizu emitem
+na hora e o mesmo `evento_id` volta com a data (a fatura nunca transmitida é completada). O lote de RPS, a substituição e
+o `/v2/nfse-nacional` emitem na hora. A retomada e a reconciliação reusam o XML assinado, que já tem a competência. O
+worker de lote só reidrata as linhas gravadas.
+## 2026-12-23 — Versões travadas em `uv.lock` e RSA-SHA1 sem o `signxml`
+
+Fecha as duas pendências de 2026-12-19.
+
+- **Trava.** `uv.lock`, gerado do `pyproject.toml`, com SHA-256 de cada arquivo. CI, imagem e publicação instalam por
+  `uv sync --locked`; o `uv` entra com versão e hash (`ops/uv-requirements.txt`). O que constrói o pacote (hatchling) está no
+  grupo `construcao` e a construção é sem isolamento, que baixaria a versão do dia. Escolhido no lugar de
+  `uv pip compile` porque o Dependabot refaz a resolução inteira da trava; num `requirements.txt` ele troca um pino por vez.
+- **Assinatura RSA-SHA1.** A 5.5.1 e a 5.5.2 recusam SHA-1 ao assinar dentro do próprio `sign()`, sem opção pública. A
+  montagem passou para `app/core/xmldsig_sha1.py` (`lxml` e `cryptography`), comum aos DF-e e ao ABRASF 2.04 e sem parâmetro
+  de algoritmo. Os bytes saem iguais aos que o `signxml` 5.4.0 gerava, menos as quebras de linha do `X509Certificate`
+  (abaixo). Não se sobrescreveu função privada da biblioteca: seria depender de um
+  detalhe que muda sem aviso. A NFS-e Nacional (SHA-256) continua no `signxml`.
+- **`X509Certificate` em uma linha.** O MOC NF-e 7.0 (item 4.2.1.3, p. 51) manda não incluir line-feed no XML, e o exemplo
+  da p. 54 traz o certificado corrido. O `signxml` quebrava em linhas de 64 colunas. O `KeyInfo` não entra no digest nem na
+  assinatura. Não há no repositório NF-e, CT-e ou MDF-e autorizado por SEFAZ para comparar: conferir em homologação. A NFS-e
+  Nacional continua com as quebras, formato que a Produção Restrita aceitou.
+- **Verificação.** Toda chamada declara os algoritmos aceitos, sem herdar o padrão da biblioteca. `procNFe` e ASSIN-004: só
+  RSA-SHA1, digest SHA-1 e C14N inclusiva, que o XSD de NF-e e CT-e fixa. NFS-e Nacional: só RSA-SHA256 com SHA-256, o que o
+  motor assina. Isso é escolha do projeto: o XSD da NFS-e deixa o algoritmo livre, e a função só é usada em teste e
+  diagnóstico. Rever antes de conferir NFS-e assinada por terceiro.
+- **Validade do certificado na data do documento.** O `signxml` compara com o relógio de hoje, e o A1 vale no máximo um
+  ano: nota arquivada saía como "assinatura NÃO confere", e nota autorizada não era gravada se o A1 vencesse antes da
+  reconciliação. Vale agora o `dhRecbto` do protocolo ou, sem protocolo, a `dhEmi`. Sem nenhum dos dois legível, vale hoje.
+  Fora da validade tem mensagem própria na ASSIN-004 e motivo próprio (`certificado`) em `verificar_nfeproc`. Cadeia e
+  revogação continuam fora da conferência, e o protocolo não é assinado pelo emitente: isto não prova quando se assinou.
+- **O que a assinatura cobre.** A ASSIN-004 exige que o elemento assinado seja o corpo que as outras regras leem, pelo `Id`.
+  Antes, um original escondido em outro ponto do XML bastava para "assinatura íntegra".
+- **Mudança de comportamento na auditoria.** A ASSIN-004 herdava o padrão, que recusa SHA-1: acusava toda NF-e e CT-e
+  assinada como manda o leiaute, e aceitava SHA-256, que ele não permite. Agora confere a que segue o leiaute, com o
+  certificado vigente na data do documento.
+- **Faixa do `signxml`.** `>=5.4,<5.6`: os testes de assinatura passam com 5.4.0, 5.5.0, 5.5.1 e 5.5.2. O piso subiu de 3.2
+  porque as anteriores não foram provadas.
+- **Commit da imagem (ONB-002).** `GET /v2/version` já lia `GIT_COMMIT`, que nada preenchia. O `Dockerfile` ganhou o `ARG`, e a
+  CI passa o commit e confere o valor dentro da imagem.
+- **Continua sem trava.** As imagens de serviço da CI (PostgreSQL e Redis) e os pacotes `apt` seguem por etiqueta. As que
+  montam a nossa imagem (BuildKit e QEMU) vão por digest, atualizado à mão: o Dependabot não as acompanha.

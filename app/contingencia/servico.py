@@ -144,25 +144,30 @@ def registrar(
     autorizador: str = regras.AUTORIZADOR_NORMAL,
     dh_cont: datetime | None = None,
     justificativa: str | None = None,
+    refeita: DocumentoContingencia | None = None,
 ) -> DocumentoContingencia:
-    """Cria a linha do documento (sem commit: o chamador grava junto com o documento)."""
+    """Cria a linha do documento (sem commit: o chamador grava junto com o documento).
+
+    `refeita` é a linha da nota rejeitada na transmissão posterior que este documento corrige: "gerar novamente o arquivo
+    com a mesma numeração e série, sanando a irregularidade e transmitir novamente" (MOC 7.0 Anexo IV §5). A chave pode ser
+    a mesma, e o EPEC registrado é dela: a linha continua, com o documento novo.
+    """
     regras.modalidade(modelo, tp_emis)  # recusa combinação que o manual não prevê
-    linha = DocumentoContingencia(
-        tenant_id=documento.tenant_id,
-        fiscal_document_id=documento.id,
-        modelo=modelo,
-        chave=documento.chave or "",
-        tp_emis=tp_emis,
-        uf=uf.upper(),
-        ambiente=ambiente,
-        autorizador=autorizador,
-        dh_cont=dh_cont,
-        justificativa=justificativa,
-        emitido_em=emitido_em,
-        prazo_transmissao=regras.prazo_de(modelo, tp_emis, emitido_em),
-        status=STATUS_PENDENTE,
-        tentativas=0,
-    )
+    linha = refeita or DocumentoContingencia(tenant_id=documento.tenant_id, tentativas=0)
+    linha.fiscal_document_id = documento.id
+    linha.modelo = modelo
+    linha.chave = documento.chave or ""
+    linha.tp_emis = tp_emis
+    linha.uf = uf.upper()
+    linha.ambiente = ambiente
+    linha.autorizador = autorizador
+    linha.dh_cont = dh_cont
+    linha.justificativa = justificativa
+    linha.emitido_em = emitido_em
+    linha.prazo_transmissao = regras.prazo_de(modelo, tp_emis, emitido_em)
+    linha.status = STATUS_PENDENTE
+    linha.ultimo_cstat = linha.ultimo_motivo = None
+    linha.proxima_tentativa = linha.prazo_avisado_em = None
     sessao.add(linha)
     return linha
 

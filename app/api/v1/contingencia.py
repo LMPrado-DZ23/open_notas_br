@@ -44,6 +44,12 @@ from app.contingencia import consulta, desfecho, regras
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import NUCLEO, perfil_do_documento
+from app.contrato_v2 import contingencia as contingencia_v2
+from app.contrato_v2.simulador_contingencia import (
+    URL_SIMULADOR,
+    autorizador_simulado,
+    circuito_simulado,
+)
 from app.core import auditoria, retorno_de_evento
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -251,9 +257,18 @@ async def transmitir(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> TransmissaoContingenciaOut:
+    return await transmitir_linha(
+        db, tenant, chave, transporte=transporte, ator=tenant.api_key_prefix
+    )
+
+
+async def transmitir_linha(
+    db: AsyncSession, tenant: Tenant, chave: str, *, transporte: TransporteSOAP, ator: str
+) -> TransmissaoContingenciaOut:
+    """A transmissão posterior, comum a esta rota, à do `/v2` e ao worker (`app.contingencia.regularizacao_v2`)."""
     exigir_escopo_de_transmissao(tenant)
     # Fotografia do tenant: o `rollback` depois da rede expira o objeto da sessão.
-    tenant_id, ator = tenant.id, tenant.api_key_prefix
+    tenant_id = tenant.id
     trava = f"contingencia:{chave}"
     # Serializa a leitura e a marca do envio; o commit a solta **antes** da rede.
     await travar(db, tenant_id, trava)
@@ -272,6 +287,7 @@ async def transmitir(
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
     contingencia.exigir_sem_envio_vigente(linha)
+    await contingencia_v2.exigir_nao_substituida(db, linha)
     # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
     exigir_producao_habilitada(
         tenant, modelo=_slug_do_modelo(linha, documento), ambiente=ambiente_fiscal(linha.ambiente)
@@ -279,10 +295,15 @@ async def transmitir(
 
     assinado = _xml_assinado(documento)
     perfil = perfil_do_documento(linha.modelo, assinado)
-    url = (
-        perfil.endereco(linha.ambiente)
-        if perfil.endereco is not None
-        else await contingencia.url_do_servico(
+    simulada = await contingencia_v2.e_simulada(db, linha)
+    circuito = chave_sefaz(linha.uf, perfil.circuito, ambiente=linha.ambiente, modelo=perfil.modelo)
+    if simulada:
+        transporte = autorizador_simulado(linha.modelo)
+        url, circuito = URL_SIMULADOR, circuito_simulado(perfil.circuito)
+    elif perfil.endereco is not None:
+        url = perfil.endereco(linha.ambiente)
+    else:
+        url = await contingencia.url_do_servico(
             db,
             uf=linha.uf,
             modelo=linha.modelo,
@@ -290,13 +311,14 @@ async def transmitir(
             servico=perfil.servico,
             rotulo=f"autorização de {perfil.rotulo}",
         )
-    )
 
     # Envio anterior sem desfecho (queda, 204 ou processo que caiu no meio): o documento pode estar autorizado.
     alvo = (
-        await consulta.alvo_da_linha(db, linha) if linha.status == STATUS_SEM_CONFIRMACAO else None
+        await consulta.alvo_da_linha(db, linha, simulada=simulada)
+        if linha.status == STATUS_SEM_CONFIRMACAO
+        else None
     )
-    uf, modelo, tp_emis, ambiente = linha.uf, linha.modelo, linha.tp_emis, linha.ambiente
+    uf, modelo, tp_emis = linha.uf, linha.modelo, linha.tp_emis
     como_consultar = desfecho.como_consultar(linha, documento)
     reservado = contingencia.reservar_envio(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
@@ -358,7 +380,7 @@ async def transmitir(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, perfil.circuito, ambiente=ambiente, modelo=perfil.modelo),
+            circuito,
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
@@ -388,6 +410,7 @@ async def transmitir(
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         contingencia.devolver_a_fila(linha)
         documento.codigo_status = "SEM_CONF"
+        await desfecho.acompanhar_v2(db, linha, documento)
         await auditoria.registrar(
             db,
             acao="contingencia.transmitir",
@@ -459,11 +482,21 @@ async def enviar_epec(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> contingencia.ContingenciaOut:
+    return await enviar_epec_da_linha(
+        db, tenant, chave, transporte=transporte, ator=tenant.api_key_prefix
+    )
+
+
+async def enviar_epec_da_linha(
+    db: AsyncSession, tenant: Tenant, chave: str, *, transporte: TransporteSOAP, ator: str
+) -> contingencia.ContingenciaOut:
+    """O registro do EPEC, comum a esta rota, à do `/v2` e ao worker."""
     exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     # O EPEC regrava o estado da linha: com a transmissão da NF-e em voo, apagaria a marca do envio.
     contingencia.exigir_sem_envio_vigente(linha)
+    await contingencia_v2.exigir_nao_substituida(db, linha)
     exigir_producao_habilitada(
         tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
     )
@@ -490,14 +523,18 @@ async def enviar_epec(
             detalhe="nenhum certificado A1 ativo: o EPEC é assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    simulada = await contingencia_v2.e_simulada(db, linha)
+    if simulada:
+        transporte = autorizador_simulado(linha.modelo)
     await contingencia_nfe.registrar_epec_da_nfe(
         db,
         tenant_id=tenant.id,
-        ator=tenant.api_key_prefix,
+        ator=ator,
         linha=linha,
         documento=documento,
         certificado=certificado,
         transporte=transporte,
+        url=URL_SIMULADOR if simulada else None,
     )
     await db.commit()
     return contingencia.para_saida(linha)
@@ -515,6 +552,38 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
     proc = etree.Element(f"{{{ns}}}{raiz}", nsmap={None: ns}, versao=versao)
     proc.append(documento)
     return etree.tostring(proc, xml_declaration=True, encoding="UTF-8")
+
+
+def xml_do_impresso(modelo: str, xml_assinado: bytes) -> bytes:
+    """O documento ainda sem processado no invólucro que o gerador do modelo lê (`_embrulhar`)."""
+    _tipo, _formato, raiz, ns, versao = _REPRESENTACAO[modelo]
+    return _embrulhar(xml_assinado, raiz, ns, versao)
+
+
+def info_do_impresso(
+    linha: DocumentoContingencia | None, *, via_estabelecimento: bool
+) -> InfoContingencia:
+    """O que o impresso do documento ainda sem autorização exige e o XML não traz: a via e o protocolo do EPEC.
+
+    EPEC sem registro não tem impresso (MOC 7.0 §3.3.1)."""
+    if linha is None or not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo:
+        return InfoContingencia(via_estabelecimento=via_estabelecimento)
+    epec = contingencia.epec_registro(linha)
+    if epec is None:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe=(
+                "EPEC ainda não registrado: o DANFE em contingência EPEC só é impresso depois do protocolo do "
+                "evento (MOC 7.0 §3.3.1)"
+            ),
+            proxima_acao=f"envie o EPEC em POST /v1/contingencia/{linha.chave}/epec",
+        )
+    momento = epec[1].astimezone(FUSO_BRASILIA)
+    return InfoContingencia(
+        via_estabelecimento=via_estabelecimento,
+        epec_protocolo=epec[0],
+        epec_data=data_hora_completa(momento.isoformat(timespec="seconds")),
+    )
 
 
 @router.get(
@@ -542,7 +611,7 @@ async def representacao(
 ) -> Response:
     linha = await _linha(db, tenant, chave)
     documento = await _documento(db, linha)
-    tipo, formato, raiz, ns, versao = _REPRESENTACAO[linha.modelo]
+    tipo, formato, *_ = _REPRESENTACAO[linha.modelo]
     if via == "estabelecimento" and linha.modelo not in ("65", "63"):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -561,7 +630,6 @@ async def representacao(
         )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")
-    epec = contingencia.epec_registro(linha)
     if documento.xml_autorizado and linha.modelo == "63":
         # No BP-e TA o autorizado é só o `protBPe` (sem processado): o DABPE lê o assinado com o protocolo ao lado.
         xml = bpe_servico.xml_da_representacao(documento)
@@ -572,28 +640,19 @@ async def representacao(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
             detalhe=f"documento da {regra.nome} sem autorização: não há impresso sem o protocolo da SVC",
         )
-    elif regra.evento_previo and epec is None:
-        raise ErroDeCliente(
-            CodigoErro.REPRESENTACAO_BLOQUEADA,
-            detalhe=(
-                "EPEC ainda não registrado: o DANFE em contingência EPEC só é impresso depois do protocolo do "
-                "evento (MOC 7.0 §3.3.1)"
-            ),
-            proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
-        )
     elif linha.modelo == "63" and da_raiz(documento.xml_assinado) is TA:
         # O BP-e TA não tem XSD de processado: o DABPE sai do assinado, que é o que o leiaute dá.
         xml = _xml_assinado(documento)
     else:
-        xml = _embrulhar(_xml_assinado(documento), raiz, ns, versao)
-        if epec is not None:
-            momento = epec[1].astimezone(FUSO_BRASILIA)
-            info = InfoContingencia(
-                via_estabelecimento=info.via_estabelecimento,
-                epec_protocolo=epec[0],
-                epec_data=data_hora_completa(momento.isoformat(timespec="seconds")),
-            )
-    pdf = gerar_representacao(tipo, xml, formato=formato, contingencia=info)
+        info = info_do_impresso(linha, via_estabelecimento=info.via_estabelecimento)
+        xml = xml_do_impresso(linha.modelo, _xml_assinado(documento))
+    pdf = gerar_representacao(
+        tipo,
+        xml,
+        formato=formato,
+        simulacao=await contingencia_v2.e_simulada(db, linha),
+        contingencia=info,
+    )
     sufixo = "-via-estabelecimento" if info.via_estabelecimento else ""
     return Response(
         content=pdf,
@@ -605,4 +664,10 @@ async def representacao(
     )
 
 
-__all__ = ["router"]
+__all__ = [
+    "enviar_epec_da_linha",
+    "info_do_impresso",
+    "router",
+    "transmitir_linha",
+    "xml_do_impresso",
+]

@@ -28,8 +28,14 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 
-from app.danfe.base import TipoRepresentacao
-from app.danfe.comum import CodigoDeBarrasChave, avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.base import ErroRepresentacao, TipoRepresentacao
+from app.danfe.comum import (
+    TIPO_EMISSAO_EPEC,
+    TIPO_EMISSAO_FSDA,
+    CodigoDeBarrasChave,
+    avisos_sem_valor_fiscal,
+    desenhar_avisos,
+)
 from app.danfe.deterministico import novo_canvas
 from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
@@ -48,6 +54,7 @@ class DadosNfe:
 
     chave: str = ""
     protocolo: str = ""
+    tipo_emissao: str = ""
     status: str = ""
     ambiente: str = ""
     emitente_nome: str = ""
@@ -130,6 +137,7 @@ def extrair_nfe(xml: bytes | str) -> DadosNfe:
     dados_nfe = DadosNfe(
         chave=chave,
         protocolo=_procurar(raiz, "protNFe/infProt/nProt") or "",
+        tipo_emissao=_procurar(raiz, "NFe/infNFe/ide/tpEmis") or "",
         status=_procurar(raiz, "protNFe/infProt/cStat") or "",
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb") or "",
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome") or "",
@@ -338,7 +346,13 @@ class DanfeSimplificado:
     tipo = TipoRepresentacao(documento="nfe", formato="danfe_simplificado")
 
     def gerar(self, xml: bytes) -> bytes:
-        return gerar_danfe_simplificado(extrair_nfe(xml))
+        dados = extrair_nfe(xml)
+        if dados.tipo_emissao in (TIPO_EMISSAO_EPEC, TIPO_EMISSAO_FSDA) and not dados.protocolo:
+            raise ErroRepresentacao(
+                "o DANFE Simplificado não serve à emissão em contingência com EPEC nem à impressão em formulário de "
+                "segurança (MOC 7.0 Anexo II §3.11): use o A4"
+            )
+        return gerar_danfe_simplificado(dados)
 
 
 class DanfeA4:

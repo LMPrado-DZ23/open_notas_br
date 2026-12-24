@@ -67,6 +67,17 @@ def status_efetivo(linha: DocumentoContingencia, documento: FiscalDocument) -> s
     return linha.status
 
 
+async def acompanhar_v2(
+    db: AsyncSession, linha: DocumentoContingencia, documento: FiscalDocument
+) -> None:
+    """Leva ao registro do contrato v2, se houver, o que a linha e o documento dizem agora, com os avisos (sem commit).
+
+    Importado aqui dentro: a camada do v2 usa este módulo."""
+    from app.api.v2 import contingencia as contingencia_v2
+
+    await contingencia_v2.acompanhar(db, linha, documento)
+
+
 async def sincronizar(
     db: AsyncSession,
     *,
@@ -86,6 +97,7 @@ async def sincronizar(
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
     linha.proxima_tentativa = None
+    await acompanhar_v2(db, linha, documento)
     cancelada = foi_cancelada(documento)
     await fechar_fatura(
         db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
@@ -145,6 +157,7 @@ async def gravar_retorno(
             linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
         )
         await fechar_fatura(db, documento, StatusFatura.REJEITADA)
+    await acompanhar_v2(db, linha, documento)
     await auditoria.registrar(
         db,
         acao="contingencia.transmitir",
@@ -164,4 +177,4 @@ async def gravar_retorno(
     return proxima_acao
 
 
-__all__ = ["como_consultar", "gravar_retorno", "sincronizar", "status_efetivo"]
+__all__ = ["acompanhar_v2", "como_consultar", "gravar_retorno", "sincronizar", "status_efetivo"]

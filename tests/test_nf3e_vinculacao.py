@@ -10,6 +10,7 @@ cancelamento ligado ao protocolo da vinculação (Q05). PostgreSQL real e autori
 from __future__ import annotations
 
 import base64
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -166,7 +167,8 @@ class TestVinculacao:
         der = base64.b64decode(
             evento.findtext(".//{http://www.w3.org/2000/09/xmldsig#}X509Certificate")
         )
-        assert verificar_assinatura(etree.tostring(evento), der) is not None
+        # Documento próprio, sem as declarações do envelope SOAP, que não fazem parte do que foi assinado.
+        assert verificar_assinatura(etree.tostring(deepcopy(evento)), der) is not None
 
         repetido = await _pedir(
             cliente, emissor, referencia, "vinculacao_pagamento", idempotencia, **PAGAMENTO

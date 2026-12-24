@@ -292,3 +292,25 @@ async def test_v2_status_do_servico_e_capacidades(cliente, sessao_db, doc) -> No
     assert (status.json()["cStat"], status.json()["em_operacao"]) == ("107", True)
     modelo = next(m for m in capacidades["modelos"] if m["modelo"] == doc.slug)
     assert modelo["servicos"]["status_servico"] is True
+
+
+@pytest.mark.parametrize("tipo", ["240140", "240150", "240151", "240160", "240170"])
+async def test_onb_191_onb_201_v2_le_cada_evento_de_marcacao_do_fisco(
+    tipo, cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """A reconsulta do `/v2` grava com prova os eventos que o MOC do documento prevê (§3.6.2), e só eles."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    doc.autorizador(transporte_falso, recepcao=doc.autoriza)
+    corpo = doc.pedido_v2(ambiente="homologacao")
+    rota = f"/v2/{doc.slug}/documentos"
+    emitido = await cliente.post(
+        rota, json=corpo, headers={**tenant["cabecalho"], "Idempotency-Key": corpo["referencia"]}
+    )
+    chave, ref = emitido.json()["chave"], f"{rota}/{corpo['referencia']}"
+    _sefaz(transporte_falso, doc, chave, doc.proc_do_fisco(tenant["cert_der"], chave, tipo), [])
+    await cliente.post(f"{ref}/reconsultar", headers=tenant["cabecalho"])
+    lista = (await cliente.get(f"{ref}/eventos-fisco", headers=tenant["cabecalho"])).json()
+    previsto = tipo in dict(doc.perfil.eventos_fisco)
+    assert [e["tipo_evento"] for e in lista] == ([tipo] if previsto else [])
+    if (doc.slug, tipo) in {("nfcom", "240150"), ("nfcom", "240160"), ("nfgas", "240170")}:
+        assert previsto

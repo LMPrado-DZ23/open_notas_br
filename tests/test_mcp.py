@@ -523,9 +523,13 @@ class TestFerramentasConferemComOpenapi:
             assert not set(ferramenta.no_caminho) & set(ferramenta.caminho_fixo), ferramenta.nome
             corpo: set[str] = set()
             if "requestBody" in operacao:
-                declarado = operacao["requestBody"]["content"]["application/json"]["schema"]
-                # Corpo com alternativas: a ferramenta descreve a primeira, a do contrato atual.
-                referencia = declarado.get("oneOf", [declarado])[0]["$ref"]
+                raiz = operacao["requestBody"]["content"]["application/json"]["schema"]
+                # Com mais de um formato (`oneOf` na NFS-e, `anyOf` nos transportes), o primeiro é o do contrato,
+                # o que a ferramenta cita.
+                referencia = (raiz.get("oneOf") or raiz.get("anyOf") or [raiz])[0]["$ref"]
+                if ferramenta.corpo_inteiro is not None and ferramenta.cabecalho_idempotencia:
+                    citado = ferramenta.propriedades[ferramenta.corpo_inteiro]["description"]
+                    assert f"`{referencia.rsplit('/', 1)[-1]}`" in citado, ferramenta.nome
                 modelo = esquema["components"]["schemas"][referencia.rsplit("/", 1)[-1]]
                 corpo = set(modelo["properties"])
             argumentos = set(ferramenta.propriedades)

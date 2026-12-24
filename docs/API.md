@@ -1375,7 +1375,7 @@ Emite CT-e: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeV2In
+Corpo: `application/json`: CTeTagsV2In ou CTeV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1491,7 +1491,7 @@ Emite CT-e OS: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeOSV2In
+Corpo: `application/json`: CTeOSTagsV2In ou CTeOSV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1607,7 +1607,7 @@ Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: CTeSimplificadoV2In
+Corpo: `application/json`: CTeSimplificadoTagsV2In ou CTeSimplificadoV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1723,7 +1723,7 @@ Emite MDF-e: numera, monta, assina, valida no XSD e transmite
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: MDFeV2In
+Corpo: `application/json`: MDFeTagsV2In ou MDFeV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -2027,7 +2027,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfcom/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfcomProc)
+XML autorizado com o protocolo (nfcomProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2152,7 +2152,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfag/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfagProc)
+XML autorizado com o protocolo (nfagProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2277,7 +2277,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfgas/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfgasProc)
+XML autorizado com o protocolo (nfgasProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2379,7 +2379,7 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 
 ### `GET /v2/dce/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (dceProc)
+XML autorizado com o protocolo (dceProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2510,7 +2510,7 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 
 ### `GET /v2/{modelo}/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfeProc)
+XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2573,6 +2573,21 @@ XML do evento com o protocolo (procEventoNFe)
 | `sequencia` | path | sim | integer |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos/{referencia}/regularizar`
+
+Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência inexistente para este tenant
+- `409`: Documento que não foi emitido em contingência com transmissão posterior, já substituído por outra referência, ou com a transmissão em andamento
+- `504`: Autorizador sem resposta: repetir é seguro, a chave é consultada antes
 - `422`: Validation Error
 
 ### `POST /v2/{modelo}/inutilizacoes`
@@ -2638,6 +2653,7 @@ Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de
 | `modelo` | path | sim | ModeloV2 |  |
 | `referencia` | path | sim | string |  |
 | `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
+| `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4) |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: PDF
@@ -5561,6 +5577,15 @@ Corpo: `application/json`: CalculoRegimeIn
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
 
+### `POST /v1/tributario/simples/apuracao`
+
+Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo
+
+Corpo: `application/json`: ApuracaoSimplesIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
+
 ### `POST /v1/tributario/simples/previa`
 
 Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
@@ -5568,7 +5593,7 @@ Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória 
 Corpo: `application/json`: PreviaSimplesIn
 
 - `200`: Successful Response
-- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo
 
 ### `POST /v1/tributario/calcular`
 
@@ -5652,9 +5677,11 @@ Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
 |---|---|---|---|---|
 | `referencia` | path | sim | string |  |
 
+Corpo: `application/json`: PagamentoConfirmadoIn
+
 - `200`: Successful Response
 - `404`: VENDA_NAO_ENCONTRADA
-- `422`: A regra decidiu um modelo cujo corpo não veio na venda
+- `422`: A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou
 
 ### `GET /v2/vendas/{referencia}`
 

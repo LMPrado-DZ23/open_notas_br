@@ -232,6 +232,7 @@ def montar_evento(
     dest_uf: str,
     dest_cnpj: str | None = None,
     dest_cpf: str | None = None,
+    dest_id_estrangeiro: str | None = None,
     dest_ie: str | None = None,
     valor_icms: str | int = "0.00",
     valor_st: str | int = "0.00",
@@ -252,8 +253,10 @@ def montar_evento(
     _conferir_base(chave, cnpj, ie, ambiente, sequencia)
     if tp_nf not in {"0", "1"}:
         raise ErroEPEC(f"tpNF precisa ser '0' (entrada) ou '1' (saída): {tp_nf!r}")
-    if bool(dest_cnpj) == bool(dest_cpf):
-        raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
+    if sum(map(bool, (dest_cnpj, dest_cpf, dest_id_estrangeiro))) != 1:
+        raise ErroEPEC(
+            "informe exatamente um identificador do destinatário: CNPJ, CPF ou idEstrangeiro"
+        )
     if dest_cnpj and not forma_cnpj(dest_cnpj):
         raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(dest_cnpj)}")
     try:
@@ -285,8 +288,10 @@ def montar_evento(
     etree.SubElement(destinatario, f"{{{NS}}}UF").text = dest_uf.upper()
     if dest_cnpj:
         etree.SubElement(destinatario, f"{{{NS}}}CNPJ").text = dest_cnpj
+    elif dest_cpf:
+        etree.SubElement(destinatario, f"{{{NS}}}CPF").text = dest_cpf
     else:
-        etree.SubElement(destinatario, f"{{{NS}}}CPF").text = dest_cpf or ""
+        etree.SubElement(destinatario, f"{{{NS}}}idEstrangeiro").text = dest_id_estrangeiro
     if dest_ie:
         etree.SubElement(destinatario, f"{{{NS}}}IE").text = dest_ie
     etree.SubElement(destinatario, f"{{{NS}}}vNF").text = _dec(valor_nf, rotulo="vNF")

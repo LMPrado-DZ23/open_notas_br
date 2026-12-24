@@ -2,16 +2,13 @@
 
 Dois pontos de risco:
 
-1. `assinar_nfe` usa **RSA-SHA1 e C14N inclusiva** porque o XSD da NF-e fixa os algoritmos. A subclasse
-   desliga a guarda de métodos depreciados do `signxml` — isso está documentado e o teste garante que a
-   assinatura resultante **verifica**.
+1. `assinar_nfe` usa **RSA-SHA1 e C14N inclusiva** porque o XSD da NF-e fixa os algoritmos. A montagem é de
+   `app.core.xmldsig_sha1` (`tests/test_xmldsig_sha1.py`).
 2. `assinatura_sem_prefixo` existe porque a SEFIN recusa `</ds:Signature>` (E1228): o teste fixa que a
    saída não leva prefixo e que XML quebrado devolve `False` em vez de explodir.
 """
 
 from __future__ import annotations
-
-from typing import ClassVar
 
 import pytest
 from app.certificates.cofre import CertificadoA1
@@ -105,19 +102,13 @@ class TestFalhaAoAssinar:
         assert "HSM" not in str(erro.value)
 
     def test_falha_ao_assinar_nfe_vira_erro_assinatura(self, monkeypatch, certificado) -> None:
-        """Mesma regra para a NF-e: falha do `signxml` não escapa crua."""
+        """Mesma regra para a NF-e: falha ao montar a assinatura não escapa crua."""
         import app.nfe.assinatura as modulo
 
-        class AssinadorQuebrado:
-            namespaces: ClassVar[dict] = {}
+        def assinador_quebrado(*a, **k):
+            raise RuntimeError("cadeia inválida")
 
-            def __init__(self, **kwargs) -> None:
-                pass
-
-            def sign(self, *a, **k):
-                raise RuntimeError("cadeia inválida")
-
-        monkeypatch.setattr(modulo, "_AssinadorNFe", AssinadorQuebrado)
+        monkeypatch.setattr(modulo, "assinar_rsa_sha1", assinador_quebrado)
 
         with pytest.raises(ErroAssinatura) as erro:
             modulo.assinar_nfe(_nfe_sem_assinatura(), certificado)

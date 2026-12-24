@@ -9,8 +9,6 @@ quando ele vale só o tenant diz. Com `regime_inicio` nulo, ele só é conhecido
 duas colunas.
 
 A descida recusa quando algum tenant já declarou vigência: apagá-la faria a nota retroativa perder o regime informado.
-
-O número 0079 e o `down_revision` 0068 são provisórios: o integrador religa a cadeia na mescla.
 """
 
 from __future__ import annotations

@@ -14,6 +14,9 @@ permissions:
 # base do `Dockerfile`. O conteúdo é o mesmo (mesmo digest). O espelho da Amazon (`public.ecr.aws`) limita o pull
 # anônimo e, com a suíte em 8 partes, recusou os serviços no PR #242 ("Rate exceeded", "Data limit exceeded");
 # `tests/test_ci_partes.py` impede que volte.
+#
+# Pacotes Python: só as versões e os hashes de `uv.lock`, instalados no Python do `setup-python`. `--locked` reprova a
+# trava fora de sincronia com o `pyproject.toml`. Como atualizar: `docs/OPERACAO.md`, seção 10.
 
 env:
   # Só os repositórios do Ubuntu: a máquina do GitHub traz também os de terceiros (Microsoft e outros), que o projeto
@@ -94,8 +97,8 @@ jobs:
 
       - name: Instalar dependências
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[app,dev]"
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --extra app --extra dev --group construcao
 
       - name: Lint (ruff)
         run: |
@@ -121,7 +124,8 @@ jobs:
       # Auditoria de vulnerabilidades conhecidas (ADR 0006). Depende de rede; por isso fica no CI e
       # nao no gate. Cache em diretorio do projeto: o default (%LOCALAPPDATA%) falha em runner.
       - name: Auditoria de dependencias (pip-audit)
-        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit
+        # Aviso ignorado: só o que está em docs/DECISOES.md, com motivo e prazo (tests/test_auditoria_de_dependencias.py).
+        run: python -m pip_audit --progress-spinner off --cache-dir .cache/pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln CVE-2026-137940
 
       - name: SBOM (CycloneDX)
         run: python -m cyclonedx_py environment --output-format json --output-file sbom.json --no-validate
@@ -268,8 +272,8 @@ jobs:
 
       - name: Instalar dependências
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[app,dev]"
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --extra app --extra dev --group construcao
 
       # Oráculo oficial do DANFSe: o gerador em Go da Receita Federal, no commit fixado em
       # `scripts/oraculo_danfse_oficial.py`. Construído antes do pytest porque, com `CI=true`,
@@ -352,8 +356,8 @@ jobs:
       # A coleta da suíte (para contar os testes) importa os módulos de teste e o app.
       - name: Instalar dependências
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[app,dev]"
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --extra app --extra dev --group construcao
 
       - name: Baixar cobertura e JUnit das partes
         env:
@@ -401,8 +405,8 @@ jobs:
 
       - name: Instalar dependências
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[app,dev]"
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --extra app --extra dev --group construcao
 
       # Estes testes não precisam de banco: validam XML contra os XSD oficiais e o
       # contrato da SEFIN contra respostas reais capturadas.
@@ -486,12 +490,13 @@ jobs:
         if: matrix.plataforma == 'linux/arm64'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest
+          # Por digest: roda privilegiado no runner. Atualizar à mão (docs/OPERACAO.md, seção 10).
+          image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
           platforms: arm64
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
@@ -502,13 +507,19 @@ jobs:
 
       # O smoke só precisa do cliente do banco; o app roda dentro da imagem, não aqui.
       - name: Dependências do smoke
-        run: python -m pip install asyncpg "sqlalchemy>=2"
+        run: |
+          python -m pip install --require-hashes -r ops/uv-requirements.txt
+          UV_PROJECT_ENVIRONMENT="$pythonLocation" uv sync --locked --inexact --no-install-project --extra app
 
       # O defeito que este job existe para pegar: a imagem sobia sem `data/` e sem as tabelas do Simples
       # (o `Dockerfile` copiava só `app/`, `src/` e o Alembic) e quebrava em runtime com
       # FileNotFoundError, coisa que nenhum teste no checkout enxerga, porque lá os arquivos existem.
       - name: Construir a imagem (${{ matrix.plataforma }}), sem publicar
-        run: docker buildx build --platform "${{ matrix.plataforma }}" --load --tag "$IMAGEM" .
+        run: |
+          docker buildx build --platform "${{ matrix.plataforma }}" --load --tag "$IMAGEM" \
+            --build-arg GIT_COMMIT="${{ github.sha }}" .
+          test "$(docker image inspect "$IMAGEM" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+            | sed -n 's/^GIT_COMMIT=//p')" = "${{ github.sha }}"
 
       - name: Tamanho da imagem
         run: |

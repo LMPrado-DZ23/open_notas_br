@@ -4,6 +4,7 @@
 |---|---|---|---|---|---|
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
+| 55 | 5 | FS-DA | SEFAZ de origem, depois | o da legislação da UF; a fonte não dá número | MOC 7.0 Anexo III §2.1.2 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
 | 65 | 4 | EPEC (só SP) | RecepcaoEPEC da SEFAZ-SP registra o evento; a NFC-e vai depois à SEFAZ-SP | 24 h; depois a autorização sai "fora de prazo" (150) | NT 2014.003 §03.1 e §04; MOC 7.0 Anexo I B09-50 |
 | 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
@@ -21,8 +22,8 @@ O que fica **fora**, com motivo:
 - EPEC da NFC-e (tpEmis 4) fora de SP: "a critério da UF" (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a
   SEFAZ-SP o mantém (NT 2016.002 v1.61); recusado no pedido (`app.nfe.pedido`). Em SP, o que a fonte ainda não
   resolve para transmitir está em `app.contingencia.nfce_epec`.
-- FS/FS-DA da NF-e (tpEmis 2/5) não estão no escopo; o modelo 65 nunca aceita SVC e o
-  55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
+- FS da NF-e (tpEmis 2), só para o estoque de FS-IA do Convênio ICMS 58/95 (Anexo III §2.1.2, nota 1), não está no
+  escopo; o modelo 65 nunca aceita SVC e o 55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
   para a NF-e").
 - EPEC do CT-e (tpEmis 4) e FS-DA (tpEmis 5) do CT-e e do CT-e OS: "O tipo de emissão (tpEmis) deixa de aceitar
   o valor 5" (FS-DA) e "O evento EPEC deixa de ser aceito pelo ambiente de autorização, mas o CTe com
@@ -63,6 +64,8 @@ SETE_DIAS = timedelta(hours=168)
 UM_DIA = timedelta(hours=24)
 
 AUTORIZADOR_NORMAL = "normal"
+#: `tpEmis` da NF-e na SVC-AN e na SVC-RS.
+TPEMIS_SVC_NFE = frozenset({"6", "7"})
 
 
 class ContingenciaInvalida(ValueError):
@@ -136,6 +139,18 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         evento_previo=True,
         prazo=mais_168_horas,
         prazo_regra="168 h: EPEC pendente de conciliação bloqueia o emitente (MOC 7.0 §3.3.8)",
+    ),
+    Modalidade(
+        "55",
+        "5",
+        "FS-DA",
+        "MOC 7.0 Anexo III §2.1.2 e Anexo II §3.9.2",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo_regra=(
+            "'observando o prazo limite de transmissão na legislação' (MOC 7.0 Anexo III §2.1.2): a fonte não dá o "
+            "número, e nenhum é suposto; transmita assim que o problema técnico terminar"
+        ),
     ),
     Modalidade(
         "65",
@@ -391,6 +406,7 @@ __all__ = [
     "AUTORIZADOR_NORMAL",
     "MODALIDADES",
     "SETE_DIAS",
+    "TPEMIS_SVC_NFE",
     "UM_DIA",
     "ContingenciaInvalida",
     "Modalidade",

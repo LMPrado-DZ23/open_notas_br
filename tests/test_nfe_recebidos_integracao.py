@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -386,7 +387,8 @@ class TestManifestacao:
         assert url == URL_EVENTO_HOMOLOGACAO
         env_evento = etree.fromstring(enviado).find(f".//{{{NS}}}envEvento")
         assert env_evento is not None
-        xml = etree.tostring(env_evento)
+        # O lote como documento próprio, sem as declarações do envelope SOAP, que não fazem parte do que foi assinado.
+        xml = etree.tostring(deepcopy(env_evento))
         assert erros_xsd(xml, "nfe-manifestacao-1.00/envConfRecebto_v1.00.xsd") == []
         assert env_evento.findtext(f".//{{{NS}}}tpEvento") == codigo
         assert env_evento.findtext(f".//{{{NS}}}xJust") == justificativa

@@ -128,10 +128,13 @@ class TestAnexoI:
         federais pela 6ª faixa: (760.000 - 378.000) / 4.000.000 = 9,55%;
         ICMS: (4.000.000 x 14,30% - 87.300) / 4.000.000 = 12,1175% x 33,50% = 4,0593625%.
         Total 13,6093625%: 10.000 x 13,6093625% = 1.360,93625 -> 1.360,94. ICMS exato 405,936... -> 405,94;
-        IRPJ 1.360,94 x 9,55 x 13,5% / 13,6093625 = 128,9253... -> 128,92."""
+        IRPJ 1.360,94 x 9,55 x 13,5% / 13,6093625 = 128,9253... -> 128,92.
+
+        A alíquota efetiva devolvida é a da faixa (art. 18, §1º-A), 9,55%; a soma dos percentuais efetivos dos
+        tributos, 13,6093625%, é a que multiplica a receita no passo 4, como na apuração segregada (ADR 0044)."""
         previa = _previa("I", "4000000.00", "10000.00", sublimite_excedido=False)
         assert previa.faixa.numero == 6
-        assert previa.aliquota_efetiva_exata == Decimal("13.6093625")
+        assert previa.aliquota_efetiva_exata == Decimal("9.55")
         assert previa.valor_devido == Decimal("1360.94")
         assert _partes(previa) == {
             "IRPJ": "128.92",
@@ -143,8 +146,13 @@ class TestAnexoI:
         }
         assert _soma(previa) == previa.valor_devido
         assert any(
-            passo.startswith("3a. 6ª faixa") and "4.0593625%" in passo for passo in previa.passos
+            "6ª faixa com sublimite não excedido" in passo and "21, III, b" in passo
+            for passo in previa.passos
         )
+        assert any(
+            "ICMS pela 5ª faixa" in passo and "12.117500%" in passo for passo in previa.passos
+        )
+        assert any("1360.93625 (fração exata 1088749/800)" in passo for passo in previa.passos)
 
 
 class TestAnexoII:
@@ -260,11 +268,11 @@ class TestAnexoIII:
         assert previa.aliquota_efetiva == Decimal("14.7180")
         assert previa.valor_devido == Decimal("14718.00")
 
-    def test_quinta_faixa_acima_do_teto_do_iss_usa_a_tabela_da_nota(self) -> None:
-        """RBT12 2.100.000: 315.360 / 2.100.000 = 15,0171428...%; ISS 15,0171 x 33,5% = 5,0307% > 5%.
-        Nota (*) do Anexo III: ISS fixo em 5% = 5.000,00; cada federal = 100.000 x (15,0171428% - 5%) x N%:
-        IRPJ 10.017,14 x 6,02% = 603,03; CSLL x 5,26% = 526,90; Cofins x 19,28% = 1.931,30; PIS x 4,18% = 418,72;
-        CPP x 65,26% = 6.537,19. Total 15.017,14 (o mesmo da tabela normal: a nota só reparte de outro jeito)."""
+    def test_quinta_faixa_acima_do_teto_do_iss_redistribui(self) -> None:
+        """RBT12 2.100.000: 315.360 / 2.100.000 = 15,017142...%; ISS seria 5,0307%, acima de 5%.
+
+        Nota (*) do anexo: ISS fixo em 5% e (15,017142 - 5) = 10,017142% repartido. Em 100.000: IRPJ 6,02% =
+        603,032; CSLL 5,26% = 526,902; Cofins 19,28% = 1.931,305; PIS 4,18% = 418,717; CPP 65,26% = 6.537,187."""
         previa = _previa("III", "2100000.00", "100000.00")
         assert previa.valor_devido == Decimal("15017.14")
         assert _partes(previa) == {
@@ -275,26 +283,27 @@ class TestAnexoIII:
             "CPP": "6537.19",
             "ISS": "5000.00",
         }
-        assert any(
-            "nota (*) do Anexo III" in passo and "IRPJ 6.02%" in passo for passo in previa.passos
-        )
+        assert _soma(previa) == previa.valor_devido
+        assert any("ISS limitado a 5%" in passo for passo in previa.passos)
 
-    def test_sexta_faixa_iss_acima_do_teto_vai_aos_federais_na_proporcao(self) -> None:
+    def test_sexta_faixa_iss_acima_do_teto_vai_aos_federais_pela_nota(self) -> None:
         """RBT12 4.000.000, mês 100.000: federais 6ª faixa (1.320.000 - 648.000) / 4.000.000 = 16,8%; ISS pela
         5ª faixa (840.000 - 125.640) / 4.000.000 = 17,859% x 33,5% = 5,982765% > 5%: ISS 5% e o excesso
-        0,982765% vai aos federais na proporção da 6ª faixa (somam 100%): IRPJ (16,8 + 0,982765) x 35% =
-        6,22396775% -> 6.223,97. Total 22,782765% -> 22.782,77 (22.782,765 metade para cima)."""
+        0,982765% vai aos federais pelos percentuais da nota (*) do Anexo III, como no exemplo 8 do manual do
+        PGDAS-D (6ª faixa, `test_simples_exemplos_oficiais.py`): IRPJ 16,8 x 35% + 0,982765 x 6,02% =
+        5,9391624...% -> 5.939,16. A proporção dos federais da própria 6ª faixa (IRPJ 35% do excesso) daria
+        6.223,97, e o exemplo oficial não fecha com ela. Total 22,782765% -> 22.782,77 (o mesmo nas duas leituras)."""
         previa = _previa("III", "4000000.00", "100000.00", sublimite_excedido=False)
         assert previa.valor_devido == Decimal("22782.77")
         assert _partes(previa) == {
-            "IRPJ": "6223.97",
-            "CSLL": "2667.42",
-            "Cofins": "2850.58",
-            "PIS/Pasep": "617.06",
-            "CPP": "5423.74",
+            "IRPJ": "5939.16",
+            "CSLL": "2571.70",
+            "Cofins": "2882.52",
+            "PIS/Pasep": "624.04",
+            "CPP": "5765.35",
             "ISS": "5000.00",
         }
-        assert any("na proporção dos percentuais federais" in passo for passo in previa.passos)
+        assert any("ISS limitado a 5%" in passo and "nota (*)" in passo for passo in previa.passos)
 
 
 class TestAnexoIV:
@@ -339,10 +348,9 @@ class TestAnexoIV:
             "ISS": "2465.47",
         }
 
-    def test_quinta_faixa_acima_do_teto_do_iss_usa_a_tabela_da_nota(self) -> None:
-        """RBT12 2.500.000: 366.220 / 2.500.000 = 14,6488% > 12,5% (nota do Anexo IV): ISS 5,86% -> 5%.
-        100.000 x 9,6488% = 9.648,80: IRPJ x 31,33% = 3.022,96904 -> 3.022,97 (resíduo); CSLL x 32% = 3.087,616;
-        Cofins x 30,13% = 2.907,18344; PIS x 6,54% = 631,03152; ISS 5.000,00."""
+    def test_quinta_faixa_acima_do_teto_do_iss_redistribui(self) -> None:
+        """RBT12 2.500.000: 366.220 / 2.500.000 = 14,6488% > 12,5%. ISS 5% e 9,6488% repartido: IRPJ 31,33% =
+        3.022,969; CSLL 32% = 3.087,616; Cofins 30,13% = 2.907,183; PIS 6,54% = 631,032 (em 100.000)."""
         previa = _previa("IV", "2500000.00", "100000.00")
         assert previa.valor_devido == Decimal("14648.80")
         assert _partes(previa) == {
@@ -359,15 +367,17 @@ class TestAnexoV:
         """O Anexo V não tem a nota (*), mas a Resolução CGSN 140/2018, art. 21, III, a, limita todo ISS a 5%.
         RBT12 4.800.000, mês 100.000: federais (1.464.000 - 540.000) / 4.800.000 = 19,25%; ISS pela 5ª faixa
         (1.104.000 - 62.100) / 4.800.000 = 21,70625% x 23,5% = 5,10096875% -> 5%, excesso 0,10096875% aos
-        federais (IRPJ 35%: (19,25 + 0,10096875) x 35% = 6,7728390625%). Total 24,35096875% -> 24.350,97."""
+        federais na proporção dos da 5ª faixa, de onde veio o ISS (somam 76,5; ADR 0044, decisão 2, pela leitura
+        do exemplo 8 do manual): IRPJ 19,25 x 35% + 0,10096875 x 23 / 76,5 = 6,76785...% -> 6.767,86.
+        Total 24,35096875% -> 24.350,97."""
         previa = _previa("V", "4800000.00", "100000.00", sublimite_excedido=False)
         assert previa.valor_devido == Decimal("24350.97")
         assert _partes(previa) == {
-            "IRPJ": "6772.84",
-            "CSLL": "2999.40",
-            "Cofins": "3181.30",
-            "PIS/Pasep": "688.89",
-            "CPP": "5708.54",
+            "IRPJ": "6767.86",
+            "CSLL": "3000.25",
+            "Cofins": "3183.31",
+            "PIS/Pasep": "689.32",
+            "CPP": "5710.23",
             "ISS": "5000.00",
         }
 
@@ -473,7 +483,7 @@ class TestRecusas:
         previa = calcular_previa(
             anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000"
         )
-        assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2027-2028"
+        assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
         assert [parte.tributo for parte in previa.partilha] == [
             "IRPJ",
             "CSLL",
@@ -523,13 +533,13 @@ class TestRecusas:
             ({"monofasico": True}, "SIMPLES_MONOFASICO_NAO_SUPORTADO", "monofásica"),
         ],
     )
-    def test_combinacoes_sem_fonte(
+    def test_combinacoes_que_o_anexo_nao_admite(
         self, extras: dict[str, object], codigo: str, trecho: str
     ) -> None:
         with pytest.raises(NaoSuportado) as erro:
-            _previa("III", "300000.00", "1000", **extras)
+            _previa("IV", "300000.00", "1000", **extras)
         assert erro.value.codigo == codigo
-        assert str(erro.value).startswith("não suportado: falta fonte")
+        assert str(erro.value).startswith("não suportado: ")
         assert trecho in str(erro.value)
         assert erro.value.fonte_faltante
 
@@ -686,7 +696,6 @@ class TestEmpateDeMeioCentavo:
     def test_grade_gerada_pela_formula(self) -> None:
         casos = _casos_de_empate()
         assert len(casos) >= 40, len(casos)
-        conferidos = 0
         for anexo, numero, rbt12, mes in casos:
             exato = _exato(anexo, numero, rbt12, mes)
             esperado = Decimal(math.floor(exato * 100 + Fraction(1, 2))) / 100
@@ -694,8 +703,6 @@ class TestEmpateDeMeioCentavo:
             assert previa.faixa.numero == numero
             assert previa.valor_devido == esperado, (anexo, rbt12, mes, exato)
             assert _soma(previa) == esperado
-            conferidos += 1
-        assert conferidos >= 40
 
 
 class TestEntradasQuePassavamNoModelo:

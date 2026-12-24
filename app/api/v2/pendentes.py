@@ -3,8 +3,8 @@
 Junta, sem estado novo, as duas filas que já existem:
 
 - **documentos do contrato v2** (`documentos_v2`) cujo estado **efetivo** ainda pede desfecho: `recebido` (gravado,
-  ainda não enviado), `processando`, `situacao_incerta`, `em_contingencia` e `cancelamento_pendente` (os dois
-  últimos, do transporte). Os demais estados de `ESTADOS_DOCUMENTO` são desfecho (autorizado, rejeitado, denegado,
+  ainda não enviado), `processando`, `situacao_incerta`, `em_contingencia` e `cancelamento_pendente` (este, do
+  transporte). Os demais estados de `ESTADOS_DOCUMENTO` são desfecho (autorizado, rejeitado, denegado,
   cancelado, encerrado, erro_envio);
 - **documentos emitidos em contingência** (`documentos_contingencia`) que ainda não chegaram ao autorizador normal:
   `pendente`, `sem_confirmacao` (envio sem resposta) e `epec_recusado` (o documento não pode circular com o DANFE do
@@ -37,9 +37,10 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v2 import nfse, transportes
+from app.api.v2 import contingencia, nfse, transportes
 from app.api.v2.documentos import ESTADOS_DOCUMENTO
 from app.contingencia import desfecho
+from app.contrato_v2.contingencia import EM_CONTINGENCIA
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.core.ambiente import ambiente_fiscal
 from app.db.models.contingencia import (
@@ -54,6 +55,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.reconciliacao import tem_autorizacao
 from app.nfse import tentativa
 
 router = APIRouter(tags=["contrato-v2"])
@@ -71,7 +73,7 @@ STATUS_PENDENTES = (STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO, STATUS_EPEC_RECUSAD
 assert set(ESTADOS_PENDENTES) <= set(ESTADOS_DOCUMENTO)
 assert set(STATUS_PENDENTES) <= set(STATUS)
 #: Modelos cuja leitura deriva o estado do documento fiscal (`transportes.estado_efetivo`).
-TRANSPORTE = frozenset(str(doc.modelo) for doc in transportes.DOCUMENTOS)
+TRANSPORTE = contingencia.TRANSPORTE
 
 
 class PendenteOut(BaseModel):
@@ -251,6 +253,13 @@ async def _estados_efetivos(
                 nota,
                 tentativa_em_voo=fatura is not None and nfse.em_voo(tentativas.get(fatura.id)),
             )
+        elif (
+            registro.estado == EM_CONTINGENCIA
+            and documento is not None
+            and tem_autorizacao(documento)
+        ):
+            # Contingência autorizada por outro caminho: a leitura a sincroniza (`contingencia.sincronizar`).
+            estado = "autorizado"
         else:
             estado = registro.estado
         estados.append(estado)

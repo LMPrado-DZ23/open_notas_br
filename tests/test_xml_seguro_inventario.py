@@ -56,6 +56,7 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/contrato_v2/simulador.py", "enviar"): (
         "pedido montado pelo próprio motor e entregue ao simulador em processo (sem rede)"
     ),
+    ("app/core/xmldsig_sha1.py", "_copia"): _COPIA,
     ("app/cte/__init__.py", "_validador"): _XSD,
     ("app/cte/__init__.py", "validar"): _GERADO,
     ("app/cte/autorizacao.py", "montar_proc"): _GERADO + "; o protocolo já foi lido por `_raiz`",

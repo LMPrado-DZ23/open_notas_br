@@ -253,7 +253,7 @@ disso é alcançável por código neste ambiente.
   capturado poderia ser reenviado para sempre.
 - Segredo por tenant, selado com AES-256-GCM em contexto próprio
   (`tenant:<id>:webhook`), nunca reexibido depois de criado.
-- Backoff 10 s, 30 s, 2 min, 10 min, 30 min; depois `failed` com o último motivo
+- Espera crescente (30 s a 26 h) por até 72 h da primeira tentativa; depois `failed` com o último motivo
   (não desaparece).
 - 3xx é falha: o cliente não segue redirecionamento, para não entregar payload
   assinado a outro host.

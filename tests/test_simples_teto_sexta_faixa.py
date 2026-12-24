@@ -208,3 +208,36 @@ def test_de_2027_em_diante_iss_abaixo_do_teto_reparte_pela_tabela() -> None:
     assert previa.valor_devido == Decimal("60.00")
     assert {parte.tributo: parte.percentual for parte in previa.partilha}["ISS"] == Decimal("33.50")
     assert not any(passo.startswith("3b.") for passo in previa.passos)
+
+
+@pytest.mark.parametrize("anexo", ["III", "IV"])
+def test_ponto_de_encontro_tabela_lida_do_html_e_a_da_apuracao(anexo: str) -> None:
+    """Os dois lados da junção leem a mesma nota (*): o main, do HTML da LC 123 (`tabelas_do_teto_do_iss`); o Simples
+    completo, de `simples_regras.REDISTRIBUICAO_ISS`, que a apuração e a prévia usam. Até 2026 têm de ser iguais,
+    número a número, e o limiar é o teto de 5% dividido pelo percentual do ISS na 5ª faixa."""
+    from app.tributario.simples_regras import REDISTRIBUICAO_ISS
+
+    lida = tabelas_do_teto_do_iss()[anexo]
+    assert dict(lida.federais) == REDISTRIBUICAO_ISS[(anexo, 2018)]
+    iss_da_quinta = dict(partilhas()[anexo].faixas[5])["ISS"]
+    assert iss_da_quinta is not None
+    assert lida.teto == simples_previa.TETO_ISS
+    assert abs(lida.limiar - lida.teto * 100 / iss_da_quinta) < Decimal("0.00001")
+
+
+def test_traco_fora_da_sexta_faixa_e_recusa_nunca_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Depois da junção a 6ª faixa tem caminho próprio (`sublimite_excedido`); traço em outra faixa só vem de dado
+    incoerente, e continua recusa com SIMPLES_FAIXA_SEM_PERCENTUAL, nunca zero no lugar do tributo."""
+    janela = tabela_vigente(simples_previa.competencia_de("2026-11"))
+    partilha = janela.partilhas["I"]
+    faixas = dict(partilha.faixas)
+    faixas[1] = tuple((nome, None if nome == "ICMS" else pct) for nome, pct in faixas[1])
+    falsa = dataclasses.replace(
+        janela,
+        partilhas={**janela.partilhas, "I": dataclasses.replace(partilha, faixas=faixas)},
+    )
+    monkeypatch.setattr(simples_previa, "tabela_vigente", lambda _competencia: falsa)
+    with pytest.raises(simples_previa.NaoSuportado) as erro:
+        calcular_previa(anexo="I", competencia="2026-11", rbt12="100000.00", receita_mes="1000.00")
+    assert erro.value.codigo == "SIMPLES_FAIXA_SEM_PERCENTUAL"
+    assert "ICMS" in str(erro.value)

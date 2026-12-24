@@ -18,8 +18,8 @@ O que este módulo **não** faz:
 - não valida se a empresa pode optar pelo Simples (LC 123 arts. 16-17, não implementado);
 - não reparte o valor por tributo nem confere vigência: isso é `app.tributario.simples_previa`.
 
-Acima do teto do anexo (R$ 4.800.000,00) devolve `ExcedeTeto` em vez de calcular: o tratamento do excesso
-não foi implementado, e inventá-lo seria pior.
+Acima do teto do anexo (R$ 4.800.000,00) devolve `ExcedeTeto` em vez de calcular: o valor depende da receita do ano,
+que este módulo não tem (veja `simples_regras`).
 
 Erros têm `codigo` estável (o que o cliente compara) e, quando a recusa é por falta de regra, `fonte_faltante`.
 """
@@ -69,8 +69,14 @@ class NaoSuportado(ErroSimples):
     codigo_padrao = "SIMPLES_NAO_SUPORTADO"
 
 
+class DivergenciaDeFontes(NaoSuportado):
+    """A lei e a resolução do CGSN trazem números diferentes para a mesma célula: o motor não escolhe um em silêncio."""
+
+    codigo_padrao = "SIMPLES_DIVERGENCIA_LEI_RESOLUCAO"
+
+
 class ExcedeTeto(NaoSuportado):
-    """RBT12 acima do teto do anexo: o tratamento do excesso (art. 18 §§1º-A a 1º-B) não está implementado."""
+    """RBT12 acima do teto do anexo, sem a receita acumulada no ano que decide o cálculo."""
 
     codigo_padrao = "SIMPLES_ACIMA_DO_TETO"
 
@@ -180,7 +186,7 @@ def dinheiro_de(valor: Decimal | str | int, *, rotulo: str) -> Decimal:
 def faixa_de(
     anexo: str, rbt12: Decimal | str | int, tabela: tuple[Faixa, ...] | None = None
 ) -> Faixa:
-    """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto` (tratamento do excesso não implementado).
+    """Faixa em que a receita cai. Teto do anexo gera `ExcedeTeto`.
 
     `tabela` é a do anexo na vigência da competência; sem ela, a da LC 123 até 2026 (Anexos I a V deste módulo).
     """
@@ -201,13 +207,13 @@ def faixa_de(
             return faixa
     ultima = tabela[-1]
     raise ExcedeTeto(
-        f"não suportado: RBT12 {receita} acima do teto do anexo {anexo.upper()} ({ultima.ate}); o "
-        "tratamento do excesso do art. 18 §§1º-A a 1º-B da LC 123 não está implementado",
-        fonte_faltante="LC 123/2006, art. 18 §§1º-A a 1º-B (excesso de receita): regra não extraída",
+        f"não suportado: RBT12 {receita} acima do teto do anexo {anexo.upper()} ({ultima.ate}); o valor depende "
+        "da receita acumulada no ano (LC 123/2006, art. 18; Res. CGSN 140/2018, art. 22, §5º)",
+        fonte_faltante="receita_acumulada_ano e sublimite_estadual, que decidem o excesso (Res. CGSN 140/2018, arts. 22, §5º, e 24)",
     )
 
 
-def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal) -> Fraction:
+def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal | Fraction) -> Fraction:
     """A fórmula como **fração exata**, em percentual: `(RBT12 x nominal - 100 x dedução) / RBT12`.
 
     Numerador e denominador ficam inteiros até o fim. Dividir antes, em `Decimal` de 28 dígitos, truncava a
@@ -282,6 +288,7 @@ __all__ = [
     "CASAS_EXIBICAO",
     "CENTAVO",
     "LIMITE_TECNICO",
+    "DivergenciaDeFontes",
     "ErroSimples",
     "ExcedeTeto",
     "Faixa",

@@ -4,7 +4,8 @@ O PDF sai **do XML**, pelo mesmo gerador das rotas v1 (`app.danfe`): DANFE (A4 o
 DANFCe (cupom) para a NFC-e. Com prova (`autorizado`/`cancelado`) o gerador recebe o `nfeProc`; sem prova
 (rejeitado, denegado, incerto, em processamento) recebe o XML assinado, e é o próprio gerador que estampa a
 marca de "SEM VALOR FISCAL" (`app.danfe.comum.avisos_sem_valor_fiscal`: sem protocolo, homologação, protocolo
-que não é de autorização). Documento do ambiente `simulacao` sai com a marca própria de simulação
+que não é de autorização). Em contingência sem autorização sai o que o manual manda: off-line, FS-DA e EPEC registrado, com
+a expressão de cada um; com o EPEC sem registro não há impresso (MOC 7.0 §3.3.1). Documento do ambiente `simulacao` sai com a marca própria de simulação
 (`app.danfe.comum.TEXTO_SIMULACAO`), distinta da de homologação. Sem XML nenhum (nada foi gerado) → `409 DOCUMENTO_SEM_XML_AUTORIZADO`.
 
 Como na rota de XML: `ETag` e `X-Sha256` com o sha256 do PDF. A geração é determinística
@@ -21,7 +22,9 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.v1.contingencia import info_do_impresso, xml_do_impresso
 from app.api.v2.documentos import COM_XML, _documento, _modelo_com_motor, registro_obrigatorio
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2.modelos import ModeloV2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.danfe import ErroRepresentacao
@@ -56,6 +59,13 @@ async def pdf_documento(
     formato: Literal["a4", "simplificado", "cupom"] | None = Query(
         default=None, description="NF-e: a4 (padrão) ou simplificado; NFC-e: cupom"
     ),
+    via: Literal["consumidor", "estabelecimento"] = Query(
+        default="consumidor",
+        description=(
+            "NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 "
+            "Anexo IV §4)"
+        ),
+    ),
     if_none_match: str | None = Header(default=None, alias="If-None-Match"),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -80,13 +90,20 @@ async def pdf_documento(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
         )
+    if via == "estabelecimento" and codigo != "65":
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="a 2ª via 'do estabelecimento' é só da NFC-e (MOC 7.0 Anexo IV §4)",
+        )
+    linha = await contingencia_v2.linha_de(db, registro) if not com_prova else None
     registrar_representacoes()
     try:
         pdf = gerar_representacao(
             "nfce" if codigo == "65" else "nfe",
-            xml.encode("utf-8"),
+            xml.encode("utf-8") if com_prova else xml_do_impresso(codigo, xml.encode("utf-8")),
             formato=FORMATOS[codigo][escolhido],
             simulacao=registro.ambiente == "simulacao",
+            contingencia=info_do_impresso(linha, via_estabelecimento=via == "estabelecimento"),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

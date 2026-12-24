@@ -2,8 +2,8 @@
 
 Mesmas rotas, mesmo vocabulário e mesmo fluxo da NFAg e da NFCom: o do núcleo comum (`app.dfe_servicos.v2`, com os ONB
 atendidos descritos lá); aqui ficam o corpo do pedido (`app.nfgas.pedido`) e as rotas, que é o que vai ao OpenAPI.
-Este router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries,
-contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFGás. O status do serviço (§4.4) é
+Este router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização e
+séries) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFGás. O status do serviço (§4.4) é
 `GET /v2/nfgas/status-servico`.
 """
 
@@ -21,7 +21,7 @@ from app import nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import DocumentoV2Out, EventoV2In, EventoV2Out
-from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.contingencia import EntradaOffline
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
 from app.core.config import Settings, get_settings
@@ -49,7 +49,7 @@ MOTOR = v2.Motor(
 )
 
 
-class PedidoNFGasV2In(Estrito):
+class PedidoNFGasV2In(EntradaOffline):
     """Pedido de emissão da NFGás no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."""
 
     referencia: str = Field(
@@ -191,7 +191,7 @@ async def listar_eventos_fisco(
 
 @router.get(
     "/documentos/{referencia}/xml",
-    summary="XML autorizado com o protocolo (nfgasProc)",
+    summary="XML autorizado com o protocolo (nfgasProc); em contingência, o assinado",
     responses={200: {"content": {"application/xml": {}}}, 409: {"description": "Sem prova"}},
 )
 async def xml_documento(
