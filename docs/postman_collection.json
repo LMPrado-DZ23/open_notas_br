@@ -6685,7 +6685,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8145,7 +8145,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8341,7 +8341,7 @@
           }
         },
         {
-          "name": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+          "name": "DANFSe (PDF) gerado do XML autorizado",
           "request": {
             "method": "GET",
             "header": [
@@ -8503,7 +8503,7 @@
             "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o autorizador confirma a troca.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -15967,7 +15967,16 @@
                 "pagamento-confirmado"
               ]
             },
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data_competencia\": \"2026-12-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]

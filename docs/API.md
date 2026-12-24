@@ -2965,13 +2965,13 @@ Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
 
 ### `GET /v1/emissoes/{invoice_id}/danfse`
 
-Gera o DANFSe (PDF) localmente a partir do XML autorizado
+DANFSe (PDF) gerado do XML autorizado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `invoice_id` | path | sim | string |  |
 
-- `200`: PDF do DANFSe
+- `200`: PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.
 - `404`: Emissão não encontrada
 - `422`: Emissão sem XML autorizado
 
@@ -5635,9 +5635,11 @@ Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
 |---|---|---|---|---|
 | `referencia` | path | sim | string |  |
 
+Corpo: `application/json`: PagamentoConfirmadoIn
+
 - `200`: Successful Response
 - `404`: VENDA_NAO_ENCONTRADA
-- `422`: A regra decidiu um modelo cujo corpo não veio na venda
+- `422`: A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou
 
 ### `GET /v2/vendas/{referencia}`
 

@@ -298,7 +298,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/emissoes`: Lista as emissões do tenant
 - `GET /v1/emissoes/{invoice_id}`: Consulta uma emissão, com o XML autorizado
 - `POST /v1/emissoes/{invoice_id}/reconciliar`: Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
-- `GET /v1/emissoes/{invoice_id}/danfse`: Gera o DANFSe (PDF) localmente a partir do XML autorizado
+- `GET /v1/emissoes/{invoice_id}/danfse`: DANFSe (PDF) gerado do XML autorizado
 - `GET /v1/emissoes/{invoice_id}/representacao`: Representação impressa do documento (DANFE simplificado, DANFSe)
 - `GET /v1/emissoes/cancelamento/motivos`: Motivos de cancelamento aceitos pelo leiaute
 - `POST /v1/emissoes/{invoice_id}/cancelamento`: Cancela a NFS-e autorizada

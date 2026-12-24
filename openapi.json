@@ -6810,7 +6810,7 @@
         "tags": [
           "emissao"
         ],
-        "summary": "Gera o DANFSe (PDF) localmente a partir do XML autorizado",
+        "summary": "DANFSe (PDF) gerado do XML autorizado",
         "operationId": "baixar_danfse_v1_emissoes__invoice_id__danfse_get",
         "parameters": [
           {
@@ -6844,7 +6844,7 @@
         ],
         "responses": {
           "200": {
-            "description": "PDF do DANFSe",
+            "description": "PDF do DANFSe, gerado aqui do XML autorizado (`X-DANFSe-Origem: propria`). `X-DANFSe-Reserva` traz o motivo de não ser o do ADN; o padrão é `rota-sem-fonte`: a documentação oficial disponível não publica o endereço dessa API, e a consulta fica desligada. Só numa instalação cujo operador configurou o endereço a origem pode ser `adn`.",
             "content": {
               "application/pdf": {}
             }
@@ -31557,6 +31557,15 @@
             "description": "API key do tenant"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagamentoConfirmadoIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -31572,7 +31581,7 @@
             "description": "VENDA_NAO_ENCONTRADA"
           },
           "422": {
-            "description": "A regra decidiu um modelo cujo corpo não veio na venda"
+            "description": "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou"
           }
         }
       }
@@ -49182,6 +49191,22 @@
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
           },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
+          },
           "tomador_documento": {
             "anyOf": [
               {
@@ -65212,6 +65237,22 @@
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
           },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
+          },
           "tomador_documento": {
             "anyOf": [
               {
@@ -70497,6 +70538,22 @@
             "title": "Competencia",
             "description": "AAAA-MM; vazio usa a data atual"
           },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD: data da prestação do serviço, que vai na competência da nota (`dCompet` da DPS nacional ou `Competencia` do RPS municipal). Obrigatória quando `competencia` não é o mês da emissão (horário de Brasília); com as duas, o mês tem de ser o mesmo. Vazia, a competência é o dia da emissão.",
+            "examples": [
+              "2026-11-28"
+            ]
+          },
           "tomador_documento": {
             "anyOf": [
               {
@@ -71356,6 +71413,30 @@
           "vPag_cents"
         ],
         "title": "PagamentoBpeIn"
+      },
+      "PagamentoConfirmadoIn": {
+        "properties": {
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD, a data da prestação do serviço. Só para venda de serviço gravada sem `data_competencia`: obrigatória quando a `competencia` gravada não é mais o mês corrente (venda registrada antes da regra que exige a data); tem de ser do mesmo mês. Venda que já tem a data não a troca.",
+            "examples": [
+              "2026-12-31"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PagamentoConfirmadoIn",
+        "description": "Corpo opcional da confirmação de pagamento."
       },
       "PagamentoDaOperacaoIn": {
         "properties": {
@@ -80876,6 +80957,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
@@ -81026,6 +81108,7 @@
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
+            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
             "default": true
           },
           "optante_mei": {
@@ -87331,6 +87414,19 @@
             ],
             "title": "Competencia",
             "description": "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do Anexo I); vazio usa a dela, e outro mês é recusado."
+          },
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD. NFS-e nacional: só a data da substituída é aceita (a substituta já a mantém sem este campo). NFS-e municipal: a data da prestação, obrigatória quando `competencia` não é o mês da emissão."
           },
           "tomador_documento": {
             "anyOf": [

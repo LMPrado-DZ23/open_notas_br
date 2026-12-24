@@ -906,6 +906,8 @@ export interface VendaDz23 {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   cliente?: { nome?: string; documento?: string; email?: string };
   pedido_id?: string;
 }
@@ -914,6 +916,8 @@ export interface Emissao {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -939,6 +943,8 @@ export interface SubstituicaoNfse {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -952,6 +958,8 @@ export interface ItemLoteRps {
   valor: number;
   descricao: string;
   competencia?: string;
+  /** Data do serviço (AAAA-MM-DD), a competência da nota: obrigatória quando `competencia` não é o mês corrente. */
+  data_competencia?: string;
   tomador_documento?: string;
   tomador_nome?: string;
   tomador_email?: string;
@@ -3545,9 +3553,10 @@ export class ClienteNotas {
   }
 
   /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — gatilho de emissão; repetir não emite de novo. */
-  confirmarPagamento(referencia: string): Promise<Venda> {
+  confirmarPagamento(referencia: string, dados?: { data_competencia?: string }): Promise<Venda> {
     return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, {
       method: "POST",
+      ...(dados ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) } : {}),
     });
   }
 
@@ -4275,7 +4284,7 @@ export class Rotas {
     return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/cancelamento`, opcoes);
   }
 
-  /** `GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado */
+  /** `GET /v1/emissoes/{invoice_id}/danfse` — DANFSe (PDF) gerado do XML autorizado */
   getV1EmissoesPorInvoiceIdDanfse(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}/danfse`, opcoes);
   }
