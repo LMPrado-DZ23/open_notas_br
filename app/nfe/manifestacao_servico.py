@@ -370,8 +370,16 @@ async def manifestar(
         raise
 
     recusada = not desfecho.registrado and desfecho.cstat not in CSTAT_JA_REGISTRADO
-    #: Com a reserva vencida, outra requisição pode estar enviando esta mesma linha: ela não some, nem perde o envio dela.
-    minha = registro.reservado_ate is None
+    with (
+        sessao.no_autoflush
+    ):  # `transmitir` já soltou a reserva em memória: importa a que está gravada
+        reserva = await sessao.scalar(
+            select(NfeManifestacao.reservado_ate).where(NfeManifestacao.id == registro_id)
+        )
+    minha = reserva == dono
+    if not minha:
+        # Vencida, a reserva passou a outra requisição, que está enviando esta linha: ela não some, nem perde o envio dela.
+        registro.reservado_ate = reserva
     async with concluindo(sessao, registro, retomar_trava, dono):
         if desfecho.registrado and proc is not None:
             registro.cstat = desfecho.cstat
