@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from app.api.v1 import transportes_mdfe_nao_encerrados
 from app.core import resiliencia
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -168,6 +169,8 @@ async def test_onb_170_sem_o_indicador_o_municipio_sem_documento_continua_recusa
     corpo = com(posterior(), "documento.ide.indCarregaPosterior", ...)
     resposta = await emitir(cliente, tenant_pronto, "mdfe", corpo)
     assert resposta.status_code == 422 and "F26" in resposta.text
+    # A recusa é a da entrada, que diz a posição do município; o gerador repete a regra para quem o chama direto.
+    assert "descargas[1]" in resposta.text
     assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
 
 
@@ -256,8 +259,15 @@ async def test_onb_172_nao_encerrados_do_emitente_no_vocabulario_do_v2(
 
 
 async def test_onb_172_recusas_sem_ir_a_rede_e_simulacao(
-    cliente, tenant_pronto, catalogo_mdfe, autorizador_falso
+    cliente, tenant_pronto, catalogo_mdfe, autorizador_falso, monkeypatch
 ) -> None:
+    circuitos: list[str] = []
+
+    async def espiao(registro, chave_do_circuito, chamada, **extra):
+        circuitos.append(chave_do_circuito)
+        return await resiliencia.executar(registro, chave_do_circuito, chamada, **extra)
+
+    monkeypatch.setattr(transportes_mdfe_nao_encerrados, "executar", espiao)
     casos = (
         ({"uf": "GO", "ambiente": "producao"}, 403, "AMBIENTE_PRODUCAO_NAO_HABILITADO"),
         ({"uf": "XX", "ambiente": "homologacao"}, 422, None),
@@ -282,6 +292,8 @@ async def test_onb_172_recusas_sem_ir_a_rede_e_simulacao(
     )
     assert simulada.status_code == 200, simulada.text
     assert (simulada.json()["ambiente"], simulada.json()["situacao"]) == ("simulacao", "nenhum")
+    # Circuito próprio: a simulação não abre nem fecha o do autorizador real.
+    assert circuitos == ["simulador:mdfe-nao-encerrados"]
     sem_certificado = await tenant_com_escopo(cliente)
     recusada = await cliente.get(
         NAO_ENCERRADOS,

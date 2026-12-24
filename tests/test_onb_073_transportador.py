@@ -294,6 +294,23 @@ async def test_onb_073_150_cteos_leva_taf_ou_registro_estadual_do_cofre(
     ]
 
 
+async def test_onb_073_taf_e_registro_estadual_do_pedido_prevalecem(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    await _gravado(cliente, tenant_pronto, "taf")
+    await _gravado(cliente, tenant_pronto, "registro_estadual")
+    interna = _passageiros(interna=True)
+    interna["documento"]["infCTeNorm"]["infModal"]["rodoOS"]["NroRegEstadual"] = "1" * 25
+    for corpo, tag, esperado in (
+        (novo("cteos"), "TAF", "123456789012"),
+        (interna, "NroRegEstadual", "1" * 25),
+    ):
+        aceita = await emitir(cliente, tenant_pronto, "cteos", corpo)
+        assert aceita.status_code == 201, aceita.text
+        achados = await _texto(cliente, tenant_pronto, "cteos", corpo["referencia"], tag)
+        assert achados == [esperado]
+
+
 async def test_onb_073_registro_estadual_do_cofre_so_vale_na_uf_do_emitente(
     cliente, tenant_pronto, sefaz
 ) -> None:

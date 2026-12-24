@@ -833,7 +833,6 @@ _OPERACOES = [
     "POST /v2/{modelo}/documentos",
     "GET /v2/{modelo}/documentos/{referencia}",
     "POST /v2/{modelo}/documentos/{referencia}/reconsultar",
-    "POST /v2/{modelo}/documentos/{referencia}/regularizar",
     "GET /v2/{modelo}/documentos/{referencia}/xml",
     "GET /v2/{modelo}/documentos/{referencia}/pdf",
     "POST /v2/{modelo}/documentos/{referencia}/eventos",
@@ -942,6 +941,8 @@ CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {
     **dict.fromkeys(_CATALOGOS, OPERACAO),
     **dict.fromkeys(_OPERACOES, OPERACAO),
     **dict.fromkeys(_OPERACOES_V2_PROPRIAS, OPERACAO),
+    # Só a rota genérica: ela atende todos os modelos, e os motores próprios não a repetem.
+    "POST /v2/{modelo}/documentos/{referencia}/regularizar": OPERACAO,
     **dict.fromkeys(_ADMINISTRACAO, ADMINISTRACAO),
 }
 
