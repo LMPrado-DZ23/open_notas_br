@@ -2014,6 +2014,19 @@ preso por 205, 206, 218 ou 539 continua preso.
   de 404. Reconsulta que perde a corrida (a chave mudou de documento enquanto ela perguntava) responde o estado gravado; 404
   só quando o documento não existe mais. Protocolo que não prova a chave (sem `digVal`, outro ambiente) é 504
   `AUTORIZADOR_INACESSIVEL`, sem gravar nada, nunca 500.
+- **Todo caminho que grava a substituta reconfere a venda.** Inventário dos caminhos de emissão da NF-e e da NFC-e no
+  `/v2`: `tpEmis` 1 (normal, e a simulação, que usa o mesmo fluxo com o autorizador simulado), 6 e 7 (SVC) passam por
+  `app.nfe.servico.emitir`, gancho `antes_do_envio`; 4 (EPEC), 5 (FS-DA) e 9 (NFC-e off-line) passam por
+  `_emitir_sem_autorizacao`, gancho `antes_de_confirmar`, antes do primeiro commit e, no EPEC, antes do evento. Os dois
+  chamam `reconferir_venda`. A regularização e o worker transmitem um documento já gravado (não criam tentativa); a v1
+  não tem `substitui_referencia`.
+- **Limite conhecido: a prova que chega depois do commit da substituta.** Entre o commit de B e a resposta do
+  autorizador, a prova de A ainda pode ser gravada (o lote de A estava na fila), e as duas notas existem. A revisão def7
+  mediu 19 casos em 120 rodadas de estresse, todos com `outra_nota_da_venda` preenchido nos dois lados. Não se fecha sem
+  segurar a trava da venda durante a rede (certificado, status da SVC, envio), que bloquearia a reconsulta e a v1 da
+  mesma venda pelo tempo da rede. Na contingência que grava antes de transmitir (FS-DA, off-line), o documento de B já
+  existe desde o commit. O integrador que lê `outra_nota_da_venda` preenchido cancela uma das duas dentro do prazo de
+  cancelamento (a que não foi entregue ao destinatário, quando for o caso) e não emite outra.
 - **Duas notas reais da mesma venda (pendente do dono).** A anterior chega tarde ao autorizador depois de a substituta sair
   com outra chave (pela SVC, por exemplo): o autorizador tem as duas. O serviço mostra as duas autorizadas, não escolhe, e a
   leitura de cada uma traz `outra_nota_da_venda`: o emitente cancela uma dentro do prazo. Se o serviço deve fazer mais (aviso
@@ -2041,10 +2054,25 @@ e no transporte; na NFCom, NFAg, NFGás, BP-e e DC-e grava `rejeitado`, como no 
 Quando a consulta prova que o cancelamento não está no autorizador (`nao_registrado`), a intenção que o serviço gravou
 antes da rede (sem `cStat`) sai com ele, em todo modelo: outro cancelamento, com outra justificativa, não fica preso ao
 texto do primeiro. O mesmo vale para a tentativa que certamente não saiu na NFCom, NFAg, NFGás, BP-e e na vinculação de
-pagamento (`retorno_de_evento.nada_saiu`): A1 que não abre o mTLS, circuito aberto, SOAP Fault e recusa local. Quem apaga
-a intenção é o serviço, e só a que a própria tentativa criou (`nova`, com a reserva ainda dela), nunca a de outro pedido que
-está na rede. A que pode ter chegado ao autorizador (queda, tempo esgotado, resposta ilegível) fica, com a reserva solta,
-até a consulta. A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
+pagamento (`retorno_de_evento.nada_saiu`). Quem apaga a intenção é o serviço, e só a que a própria tentativa criou (`nova`,
+com a reserva ainda dela e sem desfecho gravado), nunca a de outro pedido que está na rede nem a que a consulta provou no
+meio. Desfecho do envio do evento, e o que acontece com a intenção:
+
+  | Desfecho | Intenção | Por quê |
+  |---|---|---|
+  | Recusa do serviço antes de gravar a intenção | não nasce; nenhum pedido no `/v2` | nada foi gravado nem enviado |
+  | Recusa local depois da intenção (`RECUSAS_ANTES_DA_REDE`) | sai | certamente não saiu |
+  | A1 que não abre o mTLS | sai | não houve conexão |
+  | Circuito aberto | sai | a chamada não foi feita |
+  | SOAP Fault | fica, reserva solta | `soap:Receiver` não diz se o evento foi gravado (como na DC-e) |
+  | Queda, tempo esgotado, resposta ilegível | fica, reserva solta | pode ter chegado |
+  | Rejeição | fica, com o `cStat` | é o desfecho |
+  | Registro | fica, com a prova | |
+  | Repetição (intenção que já existia), qualquer falha | fica | pode ser de uma tentativa que chegou |
+  | Prova gravada pela consulta durante a rede | fica | só sai a linha sem desfecho |
+
+  O evento da NF-e e da NFC-e (`app.nfe.evento_servico`) continua tratando o Fault como recusa (decisão anterior,
+  seção de 2026-12-18); levar a ele a regra acima é decisão pendente. A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
 pedido nenhum no `/v2`.
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
@@ -2211,3 +2239,49 @@ adulteração, mesmo com a ordem errada.
 - **Pendências.** (1) O teto impede receber correção futura da biblioteca: a saída é assinar o `SignedInfo` sem depender da
   política dela, ou a SEFAZ aceitar outro algoritmo. (2) As dependências continuam sem versão travada no CI e na imagem, e
   uma publicação no meio da rodada ainda pode dar resultado diferente entre as etapas.
+
+## 2026-12-24 — "Uma venda, uma nota" nos outros modelos (desenho; lote próprio)
+
+Hoje a regra da venda inteira vale só na NF-e e na NFC-e (`app.api.v2.documentos`). BP-e (e TM, TA), DC-e, NFCom, NFAg,
+NFGás, NF3e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional conferem só a tentativa anterior direta: duas
+substitutas da mesma anterior saem as duas, e a anterior que chega tarde não barra. O catálogo
+(`TENTATIVA_ANTERIOR_NAO_FINAL`) e a descrição de `outra_nota_da_venda` dizem isso. Pendência no mapa ONB:
+lote `onb-venda-modelos`.
+
+Desenho, para esse lote:
+
+1. **Módulo comum** `app/contrato_v2/venda.py`: `travar_cadeia`, `_raiz_da_cadeia`, `tentativas_da_cadeia`,
+   `situacao_na_venda`, `conferir_venda`, `outra_nota_da_venda`, com um acessor por modelo para a prova. A NF-e e a NFC-e
+   passam a ser um caso dele, sem lógica duplicada.
+2. **A prova muda por modelo.** Transporte: só o XML é prova (`tem_autorizacao`). Núcleo de serviços: a nota dada por
+   cancelada sem prova (`encerrado_sem_prova`) não barra como autorizada. MDF-e encerrado continua autorizado e barra.
+   A conferência lê o documento, não `registro.estado`: nesses modelos o registro não acompanha a prova na mesma transação.
+3. **Trava da venda na entrada**, em cada modelo (`travar_cadeia` antes da primeira conferência), e não só no gancho:
+   sem ela, duas substitutas simultâneas não se enxergam antes do commit. Tomar a trava da referência anterior antes de
+   calcular a raiz (a anterior pode estar na transação que a cria).
+4. **Reconferência em todo caminho que grava a substituta**, na transação que grava e logo antes do commit (gancho
+   `antes_de_confirmar`): o envio e a contingência off-line que grava sem transmitir (NFCom, NFAg, NFGás, DC-e, CT-e,
+   MDF-e). Serviços: `app/bpe/servico.py`, `app/dce/servico.py`, `app/dfe_servicos/servico.py`, `app/nf3e/servico.py`,
+   a reserva dos transportes (`app/api/v2/transportes.py`, `app/api/v1/transportes_transmissao.py`) e a NFS-e nacional
+   (`app/api/v2/nfse.py`, que tem `substitui_referencia` e confere só a anterior direta).
+5. **Ordem das travas**: conferir quem grava a prova em cada serviço (todos por `reler_com_trava`) antes de travar vários
+   documentos da cadeia.
+6. **`outra_nota_da_venda` em todo `_saida`.** A de BP-e e NF3e é síncrona e não recebe a sessão: muda a assinatura e as
+   chamadas.
+7. **CT-e e MDF-e**: a reconsulta de `erro_envio` volta a perguntar (o 217 não é definitivo), como na NF-e.
+8. **Testes por modelo**: duas substitutas em sequência e simultâneas, cadeia A, B, C com a prova tardia de A, prova
+   durante o certificado, cancelada e outro ambiente que não barram.
+
+Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lote:
+
+- **Raiz da venda calculada sem a anterior ainda em criação.** Se B substitui A antes de a transação que cria A terminar,
+  `_raiz_da_cadeia` não vê A e B trava a venda pela raiz A. Exige que o cliente substitua uma referência antes de receber a
+  resposta dela. Tomar a trava da anterior antes da raiz inverte a ordem das consultivas (venda antes da referência) e
+  arrisca impasse com a devolução; a correção fica para o lote `onb-venda-modelos`, com a trava na entrada.
+- **Resposta tardia do envio descartada.** Se a reconsulta encerra a emissão com 217 depois do prazo de emissão ativa, a
+  rejeição que o envio traz depois não é gravada no registro (os dois estados são substituíveis; a prova sempre passa).
+- **SOAP Fault nas camadas do `/v2`.** O serviço guarda a intenção no Fault (tabela acima), mas a camada do `/v2` da
+  NFCom, NFAg, NFGás e BP-e ainda grava o pedido como `rejeitado` no Fault da primeira tentativa, e o evento da NF-e e da
+  NFC-e apaga a intenção. Levar a regra do Fault a essas camadas é decisão pendente.
+- **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
+  para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.

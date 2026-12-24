@@ -68,7 +68,11 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
-    "021": (ATENDIDO, "NF-e e NFC-e"),
+    "021": (
+        PARCIAL,
+        "NF-e e NFC-e, com a regra da venda inteira (uma venda, uma nota); nos outros modelos só a anterior direta: "
+        "lote `onb-venda-modelos` (desenho em `docs/DECISOES.md`, 2026-12-24)",
+    ),
     "022": (ATENDIDO, "NF-e e NFC-e"),
     "023": (
         PARCIAL,
