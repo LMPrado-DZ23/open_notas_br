@@ -124,6 +124,10 @@ class DistribuicaoDfeInteressado(Base, MixinTimestamps):
     )
     #: Antes disto nenhuma consulta do interessado sai (656).
     bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Antes disto nenhuma distribuição contínua sai (137, "nenhum documento").
+    sem_documentos_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Há uma consulta do interessado em curso até aqui: a próxima espera a vez.
+    transmitindo_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):

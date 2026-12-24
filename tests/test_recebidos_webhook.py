@@ -79,6 +79,7 @@ def an(app_teste):
     autorizador = _Autorizador()
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: AGORA
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
     app_teste.dependency_overrides.pop(rota.agora, None)

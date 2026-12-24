@@ -21,6 +21,7 @@ bloqueio; o retorno traz a marca e quem chama decide quando voltar.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,8 +97,13 @@ async def consultar(
     transporte: TransporteSOAP,
     uf: str | None = None,
     persistir: bool = True,
+    ao_responder: Callable[[ResultadoDistDFe], Awaitable[None]] | None = None,
 ) -> ResumoConsulta:
-    """Monta o pedido, envia ao autorizador, interpreta o retorno e persiste o que veio."""
+    """Monta o pedido, envia ao autorizador, interpreta o retorno e persiste o que veio.
+
+    `ao_responder` vê o retorno antes de qualquer conferência do lote. No consumo indevido (656) nada do lote é
+    gravado e o `ultNSU` não é adotado: ele é o da última consulta do CNPJ, não o que este controle já recebeu.
+    """
     xml = montar_pedido(cnpj=cnpj, pedido=pedido, ambiente=ambiente, uf=uf)
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
         url=url,
@@ -105,6 +111,14 @@ async def consultar(
         servico=SERVICO,
     )
     resultado = interpretar_retorno(resposta.elemento)
+    if ao_responder is not None:
+        await ao_responder(resultado)
+
+    if resultado.cstat == CSTAT_CONSUMO_INDEVIDO and persistir:
+        # A tentativa arma o intervalo mínimo entre consultas.
+        await dfe_repositorio.registrar_tentativa(sessao, tenant_id)
+        await sessao.commit()
+        persistir = False
 
     if persistir:
         resumo = await dfe_repositorio.guardar(

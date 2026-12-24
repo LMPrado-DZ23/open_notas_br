@@ -17,6 +17,7 @@ Nenhuma rota recebe identificador de recurso: o que se lê é sempre do tenant d
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -66,6 +67,11 @@ async def obter_transporte(
 def agora() -> datetime:
     """Relógio da rota (com fuso). Testes sobrescrevem para provar a espera sem dormir."""
     return datetime.now(UTC)
+
+
+def relogio_da_resposta() -> Callable[[], datetime]:
+    """Relido depois da resposta do autorizador: é dela que contam as esperas."""
+    return lambda: datetime.now(UTC)
 
 
 class ConsultaDistribuicaoIn(Estrito):
@@ -144,6 +150,7 @@ async def consultar_distribuicao(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
+    depois: Annotated[Callable[[], datetime], Depends(relogio_da_resposta)],
 ) -> ConsultaDistribuicaoOut:
     exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=ambiente_fiscal(pedido.ambiente))
     url = await url_do_servico(
@@ -152,6 +159,9 @@ async def consultar_distribuicao(
     interessado = await interessado_do_certificado(
         sessao, tenant, cnpj=pedido.cnpj, leiaute_numerico=dfe.LEIAUTE
     )
+    # O A1 é aberto e conferido antes de pegar a vez, que outros tenants do mesmo CNPJ esperam.
+    if isinstance(transporte, TransporteDoTenant):
+        await transporte.abrir()
     cliente = ClienteSefaz(transporte)
 
     async def chamada() -> servico.ResumoDistribuicao:
@@ -164,6 +174,7 @@ async def consultar_distribuicao(
             cliente=cliente,
             agora=relogio,
             nsu=pedido.nsu,
+            relogio=depois,
         )
 
     try:

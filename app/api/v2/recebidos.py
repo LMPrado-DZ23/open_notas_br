@@ -29,6 +29,7 @@ por fim, `CAPACIDADE_INDISPONIVEL` até a homologação real): nada deste módul
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
@@ -133,6 +134,11 @@ async def obter_transporte(
 def agora() -> datetime:
     """Relógio das rotas (com fuso). Testes sobrescrevem para provar a espera sem dormir."""
     return datetime.now(UTC)
+
+
+def relogio_da_resposta() -> Callable[[], datetime]:
+    """Relido depois da resposta do autorizador: é dela que contam as esperas."""
+    return lambda: datetime.now(UTC)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -622,6 +628,7 @@ async def sincronizar(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte)],
     relogio: Annotated[datetime, Depends(agora)],
+    depois: Annotated[Callable[[], datetime], Depends(relogio_da_resposta)],
 ) -> SincronizacaoRecebidosOut:
     do_modelo = _modelo_com_motor(pedido.modelo)
     motor = _motor_da_chamada(do_modelo, pedido)
@@ -631,6 +638,10 @@ async def sincronizar(
     interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado, motor=motor)
     url = await _url(sessao, do_modelo, ambiente=codigo)
     escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
+    # O A1 é aberto e conferido antes de pegar a vez: certificado que não transmite não gasta a cota do interessado,
+    # que outros tenants do mesmo CNPJ dividem.
+    if isinstance(transporte, TransporteDoTenant):
+        await transporte.abrir()
     try:
         resumo = await distribuicao.sincronizar(
             sessao,
@@ -640,6 +651,7 @@ async def sincronizar(
             cliente=ClienteSefaz(transporte),
             agora=relogio,
             nsu=pedido.nsu,
+            relogio=depois,
         )
     except distribuicao.EmEspera as exc:
         raise recusa_da_espera(exc, agora=relogio) from exc

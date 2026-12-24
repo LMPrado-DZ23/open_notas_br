@@ -79,6 +79,7 @@ def an(app_teste):
     autorizador = _AutorizadorFalso()
     app_teste.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app_teste.dependency_overrides[rota.agora] = lambda: AGORA
+    app_teste.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: AGORA
     yield autorizador
     app_teste.dependency_overrides.pop(rota.obter_transporte, None)
     app_teste.dependency_overrides.pop(rota.agora, None)
@@ -240,7 +241,8 @@ class TestEspera:
             recusada = await _sincronizar(outro, cab)
             assert recusada.status_code == 429, recusada.text
             assert (
-                recusada.json()["proxima_consulta_em"] == (AGORA + timedelta(hours=1)).isoformat()
+                recusada.json()["proxima_consulta_em"]
+                == (AGORA + timedelta(hours=1, minutes=2)).isoformat()
             )
             assert transporte.pedidos == []
             controle = (
@@ -485,3 +487,20 @@ class TestWebhook:
         an.respostas.append(ret_dist("138", ult=0, maximo=0, docs=((1, xml1),)))
         assert (await _sincronizar(cliente, cab, nsu="1")).status_code == 200
         assert len(await avisos()) == 2, "nenhum aviso além dos dois documentos novos"
+
+
+async def test_onb_221_656_do_cte_com_ult_nsu_distante_grava_o_bloqueio_sem_adotar_o_nsu(
+    cliente, tenant_pronto, endpoints_an, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.respostas.append(ret_dist("656", ult=500, maximo=500, motivo="Rejeicao: Consumo Indevido"))
+    recebida = await _sincronizar(cliente, cab)
+    assert recebida.status_code == 200, recebida.text
+    assert (recebida.json()["motivo_espera"], recebida.json()["ultimo_nsu"]) == (
+        "consumo_indevido",
+        "0" * 15,
+    )
+
+    barrada = await _sincronizar(cliente, cab, nsu="7")
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert len(an.pedidos) == 1

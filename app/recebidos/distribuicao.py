@@ -70,19 +70,18 @@ from app.recebidos.conteudo import (
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
+    SEM_DOCUMENTOS,
     EmEspera,
     Interessado,
-    bloquear,
-    conferir_bloqueio,
-    reservar_consulta_pontual,
+    Vez,
+    vez_no_an,
 )
 from app.webhooks.avisos import avisar_recebidos_novos
 
 CSTAT_SEM_DOCUMENTO = "137"
 CSTAT_COM_DOCUMENTO = "138"
-#: §3.5 nas duas NTs: uma hora depois de "não existem mais documentos".
+#: §3.5 nas duas NTs: uma hora depois de "não existem mais documentos" (a folga é a de `uso_do_an`).
 ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
-SEM_DOCUMENTOS = "sem_documentos"
 
 Conteudo = NotaRecebida | EventoRecebido
 
@@ -335,24 +334,57 @@ async def sincronizar(
     cliente: ClienteSefaz,
     agora: datetime,
     nsu: str | None = None,
+    relogio: Callable[[], datetime] | None = None,
 ) -> ResumoSincronizacao:
-    """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou."""
-    quem = Interessado(escopo.modelo, escopo.cnpj, escopo.ambiente)
-    await conferir_bloqueio(sessao, quem, agora=agora)
-    if nsu is not None and motor.consultas_pontuais_por_hora is not None:
-        await reservar_consulta_pontual(
-            sessao, quem, limite=motor.consultas_pontuais_por_hora, agora=agora
+    """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
+
+    `relogio` é lido depois da resposta: é dela que contam as esperas (sem ele, `agora`).
+    """
+    async with vez_no_an(
+        sessao,
+        Interessado(escopo.modelo, escopo.cnpj, escopo.ambiente),
+        agora=agora,
+        distribuicao=nsu is None,
+        limite=None if nsu is None else motor.consultas_pontuais_por_hora,
+    ) as vez:
+        return await _na_vez(
+            sessao,
+            escopo,
+            vez,
+            motor=motor,
+            url=url,
+            cliente=cliente,
+            agora=agora,
+            nsu=nsu,
+            relogio=relogio or (lambda: agora),
         )
+
+
+async def _na_vez(
+    sessao: AsyncSession,
+    escopo: Escopo,
+    vez: Vez,
+    *,
+    motor: Motor,
+    url: str,
+    cliente: ClienteSefaz,
+    agora: datetime,
+    nsu: str | None,
+    relogio: Callable[[], datetime],
+) -> ResumoSincronizacao:
     # Sem o tipo na chave: 11 ou 14 posições já separam CPF de CNPJ, e worker da versão anterior trava na mesma.
     await travar(
         sessao,
         escopo.tenant_id,
         f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}",
     )
-    estado = await _controle_ou_novo(sessao, escopo)
-    espera = estado.proxima_consulta_em
+    # A linha do tenant só é criada depois da resposta: a espera do 137, confirmada antes da conferência do lote, não
+    # pode levar junto um controle de um pedido que pode ser recusado.
+    estado = await ler_controle(sessao, escopo)
+    espera = None if estado is None else estado.proxima_consulta_em
     if (
-        espera is not None
+        estado is not None
+        and espera is not None
         and agora < espera
         and (nsu is None or estado.motivo_espera == CONSUMO_INDEVIDO)
     ):
@@ -360,24 +392,33 @@ async def sincronizar(
 
     por_nsu = nsu.zfill(15) if nsu is not None else None
     if por_nsu is None:
-        pedido = int(estado.ultimo_nsu)
-        xml = motor.montar_dist_nsu(
-            cnpj=escopo.cnpj, ult_nsu=estado.ultimo_nsu, ambiente=escopo.ambiente
-        )
+        ja_recebido = NSU_ZERO if estado is None else estado.ultimo_nsu
+        pedido = int(ja_recebido)
+        xml = motor.montar_dist_nsu(cnpj=escopo.cnpj, ult_nsu=ja_recebido, ambiente=escopo.ambiente)
     else:
         pedido = int(por_nsu)
         xml = motor.montar_cons_nsu(cnpj=escopo.cnpj, nsu=por_nsu, ambiente=escopo.ambiente)
     resposta = await cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico)
     resultado = motor.interpretar(validar_retorno(motor, resposta.elemento))
+    consumo_indevido = resultado.cstat == motor.cstat_consumo_indevido
+    # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
+    instante = relogio()
+    espera_ate = await vez.respondida(
+        instante=instante,
+        bloqueio=motor.espera_consumo_indevido if consumo_indevido else None,
+        sem_documentos=ESPERA_SEM_DOCUMENTOS
+        if por_nsu is None and resultado.cstat == CSTAT_SEM_DOCUMENTO
+        else None,
+    )
+    estado = await _controle_ou_novo(sessao, escopo)
     estado.ultimo_cstat = resultado.cstat
 
     gravados = repetidos = atualizados = 0
     novas: list[DocumentoRecebido] = []
     recusados: list[str] = []
-    if resultado.cstat == motor.cstat_consumo_indevido:
-        estado.proxima_consulta_em = agora + motor.espera_consumo_indevido
+    if consumo_indevido:
+        estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
-        await bloquear(sessao, quem, ate=estado.proxima_consulta_em)
     elif resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO):
         inicio, ultimo = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
         aceitos, recusados = _validar_documentos(motor, resultado)
@@ -395,8 +436,12 @@ async def sincronizar(
             # Os dois têm 15 dígitos (`TNSU`, já conferido no XSD): comparar o texto é comparar o número.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
-            if resultado.cstat == CSTAT_SEM_DOCUMENTO or estado.ultimo_nsu == estado.max_nsu:
-                estado.proxima_consulta_em = agora + ESPERA_SEM_DOCUMENTOS
+            if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
+                espera_ate = await vez.fila_esgotada(
+                    instante=instante, espera=ESPERA_SEM_DOCUMENTOS
+                )
+            if espera_ate is not None:
+                estado.proxima_consulta_em = espera_ate
                 estado.motivo_espera = SEM_DOCUMENTOS
             else:
                 estado.proxima_consulta_em = None

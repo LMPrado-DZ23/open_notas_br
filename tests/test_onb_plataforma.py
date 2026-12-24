@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -16,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 from app.api.v1 import nfe_dfe, nfe_emissao
+from app.api.v2 import recebidos
 from app.certificates import service as certificados
 from app.contrato_v2 import exemplos_transporte as exemplos
 from app.core.catalogo_erros import CATALOGO, CodigoErro, ErroDeCliente
@@ -23,6 +26,7 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, LimitadorIndisponivel
 from app.core.crypto import ErroDeCriptografia
 from app.core.middleware_corpo import LimiteDoCorpo
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.distribuicao_dfe import DistribuicaoDfeInteressado
 from app.db.models.invoice import DfeControle, Invoice
 from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate
@@ -37,7 +41,13 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, ProgrammingError
 from tests.contrato_v2_transportes_comum import cab as cab_transporte
 from tests.contrato_v2_transportes_comum import contar, referencia
 from tests.nfe_comum import tenant_com_escopo
-from tests.recebidos_comum import CNPJ_INTERESSADO, URL_DIST_HOMOLOGACAO, ret_dist
+from tests.recebidos_comum import (
+    CNPJ_INTERESSADO,
+    URL_DIST_HOMOLOGACAO,
+    chave,
+    res_nfe,
+    ret_dist,
+)
 from tests.test_certificado_trilha_duravel import _registro
 from tests.test_contrato_v2_nfse import (
     CANCELAR,
@@ -529,14 +539,14 @@ async def _rota_de_ensaio(scope, receive, send) -> None:
 
 async def _cru(cabecalhos: list[tuple[bytes, bytes]], pedacos: list[bytes]) -> tuple[int, int]:
     """Fala ASGI direto com o middleware, sem servidor que confira o cabeçalho; devolve (status, pedaços lidos)."""
-    fila = [
+    fila = deque(
         {"type": "http.request", "body": pedaco, "more_body": indice < len(pedacos) - 1}
         for indice, pedaco in enumerate(pedacos)
-    ]
+    )
     enviados: list[dict] = []
 
     async def receive():
-        return fila.pop(0)
+        return fila.popleft()
 
     async def send(mensagem):
         enviados.append(mensagem)
@@ -601,7 +611,10 @@ async def test_onb_074_mdfe_com_20_mil_chaves_em_tags_passa_do_middleware(
             "Content-Type": "application/json",
         },
     )
-    assert resposta.status_code != 413, resposta.text
+    # Passou do middleware e do contrato e chegou às regras: o total não bate com as 20.000 chaves.
+    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "TOTAL_DIVERGENTE"), (
+        resposta.text
+    )
 
 
 def test_onb_074_toda_operacao_com_corpo_declara_o_413(app_teste) -> None:
@@ -697,18 +710,34 @@ async def test_onb_221_678_do_mdfe_barra_o_mesmo_cnpj_em_outro_tenant(sessao_db,
     assert len(an_do_mdfe.pedidos) == 1
 
 
+async def _na_vez(sessao, quem, agora, *, distribuicao=False, limite=None, resposta=None):
+    """Uma consulta inteira pela vez: `resposta` é `(instante, 656?, 137?)`."""
+    async with uso_do_an.vez_no_an(
+        sessao, quem, agora=agora, distribuicao=distribuicao, limite=limite
+    ) as vez:
+        if resposta is not None:
+            instante, consumo, vazia = resposta
+            hora = timedelta(hours=1)
+            await vez.respondida(
+                instante=instante,
+                bloqueio=hora if consumo else None,
+                sem_documentos=hora if vazia else None,
+            )
+    await sessao.commit()
+
+
 async def test_onb_221_o_bloqueio_do_656_so_aumenta_e_o_novo_vale_depois_do_vencido(
     sessao_db,
 ) -> None:
     agora = datetime.now(UTC)
     quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
-    await uso_do_an.bloquear(sessao_db, quem, ate=agora - timedelta(hours=1))
-    await uso_do_an.conferir_bloqueio(sessao_db, quem, agora=agora)
-    await uso_do_an.bloquear(sessao_db, quem, ate=agora + timedelta(hours=1))
-    await uso_do_an.bloquear(sessao_db, quem, ate=agora + timedelta(minutes=1))
+    antigo = agora - timedelta(hours=3)
+    await _na_vez(sessao_db, quem, antigo, resposta=(antigo, True, False))
+    await _na_vez(sessao_db, quem, agora, resposta=(agora, True, False))
     with pytest.raises(uso_do_an.EmEspera) as espera:
-        await uso_do_an.conferir_bloqueio(sessao_db, quem, agora=agora)
-    assert espera.value.ate == agora + timedelta(hours=1)
+        await _na_vez(sessao_db, quem, agora)
+    assert espera.value.ate == agora + timedelta(hours=1, minutes=2)
+    await sessao_db.rollback()
 
 
 async def test_onb_221_consultas_simultaneas_nao_passam_do_limite(banco_limpo) -> None:
@@ -718,9 +747,260 @@ async def test_onb_221_consultas_simultaneas_nao_passam_do_limite(banco_limpo) -
     async def pedir() -> bool:
         async with obter_sessionmaker()() as sessao:
             try:
-                await uso_do_an.reservar_consulta_pontual(sessao, quem, limite=3, agora=agora)
+                await _na_vez(sessao, quem, agora, limite=3)
             except uso_do_an.EmEspera:
                 return False
             return True
 
     assert sorted(await asyncio.gather(*(pedir() for _ in range(8)))) == [False] * 5 + [True] * 3
+
+
+# ------------------------------------------------------------------------------------------ ONB-221: terceira rodada
+
+
+class _Atrasado:
+    """AN de mentira que só responde depois de `antes` (avança o relógio, espera um sinal ou dorme)."""
+
+    def __init__(self, respostas: list[bytes], antes) -> None:
+        self.respostas, self.antes, self.chamadas_feitas = list(respostas), antes, 0
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        self.chamadas_feitas += 1
+        await self.antes()
+        return self.respostas.pop(0)
+
+
+async def _registro_do_an(sessao_db) -> DistribuicaoDfeInteressado:
+    sessao_db.expire_all()
+    registro = await sessao_db.scalar(select(DistribuicaoDfeInteressado))
+    assert registro is not None
+    return registro
+
+
+@pytest.mark.parametrize("modo", [{"ult_nsu": "0"}, {"nsu": "1"}], ids=["distnsu", "consnsu"])
+async def test_onb_221_656_do_v1_com_ult_nsu_distante_grava_o_bloqueio(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, modo
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.relogio["agora"] = datetime.now(UTC)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.distribuicao.append(
+        ret_dist("656", ult=500, maximo=500, motivo="Rejeicao: Consumo Indevido")
+    )
+    recebida = await _consultar_v1(cliente, cab, **modo)
+    assert recebida.status_code == 200, recebida.text
+    assert recebida.json()["consumo_indevido"] is True
+    assert recebida.json()["ultimo_nsu"] == "0" * 15, "o ultNSU do 656 não é adotado"
+    assert (await _registro_do_an(sessao_db)).bloqueado_ate is not None
+
+    barrada = await _sincronizar(cliente, cab, nsu="7")
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+
+async def test_onb_221_656_do_v2_conta_da_resposta_mais_a_folga(
+    cliente, tenant_pronto, endpoints_an, an, app_teste
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    inicio = an.relogio["agora"]
+
+    async def demora() -> None:
+        an.relogio["agora"] = inicio + timedelta(seconds=40)
+
+    lento = _Atrasado([ret_dist("656", ult=500, maximo=500, motivo="x")], demora)
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: lento
+    recebida = await _sincronizar(cliente, cab)
+    fim = inicio + timedelta(seconds=40, hours=1, minutes=2)
+    assert recebida.json()["proxima_consulta_em"] == fim.isoformat().replace("+00:00", "Z")
+
+    an.relogio["agora"] = fim - timedelta(seconds=1)
+    assert (await _sincronizar(cliente, cab)).status_code == 429
+    assert lento.chamadas_feitas == 1
+
+
+async def test_onb_221_656_do_v1_conta_da_resposta_mais_a_folga(
+    cliente, tenant_pronto, endpoints_an, app_teste, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    atraso = 1.5
+
+    async def demora() -> None:
+        await asyncio.sleep(atraso)
+
+    lento = _Atrasado([ret_dist("656", ult=0, maximo=0, motivo="x")], demora)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: lento
+    antes = datetime.now(UTC)
+    assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
+    ate = (await _registro_do_an(sessao_db)).bloqueado_ate
+    assert ate >= antes + timedelta(seconds=atraso, hours=1, minutes=2)
+
+
+@pytest.mark.parametrize("primeiro", ["v1", "v2"])
+async def test_onb_221_137_vale_por_interessado_nas_duas_rotas_e_nao_barra_o_cons_nsu(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, primeiro
+) -> None:
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.relogio["agora"] = datetime.now(UTC)
+    an.distribuicao.append(_sem_documento(0))
+    if primeiro == "v1":
+        assert (await _consultar_v1(cliente, cab_a, ult_nsu="0")).status_code == 200
+    else:
+        assert (await _sincronizar(cliente, cab_a)).status_code == 200
+
+    await _sem_intervalo_da_v1(sessao_db)
+    barradas = [
+        await _consultar_v1(cliente, cab_a, ult_nsu="0"),
+        await _sincronizar(cliente, cab_a),
+        await _sincronizar(cliente, cab_b),
+    ]
+    for barrada in barradas:
+        assert barrada.status_code == 429, barrada.text
+        assert barrada.json()["motivo_espera"] == "sem_documentos"
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
+
+    an.distribuicao.append(_sem_documento(1))
+    assert (await _sincronizar(cliente, cab_b, nsu="1")).status_code == 200
+    an.relogio["agora"] += timedelta(hours=1, minutes=3)
+    an.distribuicao.append(_sem_documento(0))
+    assert (await _sincronizar(cliente, cab_b)).status_code == 200
+
+
+async def test_onb_221_certificado_vencido_nao_gasta_a_cota_do_mesmo_cnpj(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db
+) -> None:
+    cab_b = (await tenant_com_escopo(cliente))["cabecalho"]
+    enviado = await cliente.post(
+        "/v1/me/certificados",
+        headers=cab_b,
+        files={"arquivo": ("c.pfx", gerar_pfx(dias_validade=-1), "application/x-pkcs12")},
+        data={"senha": SENHA.decode(), "apelido": "vencido"},
+    )
+    assert enviado.status_code in (200, 201), enviado.text
+
+    # B usa o transporte de verdade, que abre o A1; a rede está barrada pela suíte.
+    falso = app_teste.dependency_overrides.pop(recebidos.obter_transporte)
+    for numero in range(1, 21):
+        recusada = await _sincronizar(cliente, cab_b, nsu=str(numero))
+        assert recusada.status_code == 422, recusada.text
+        assert recusada.json()["codigo"] == "CERTIFICADO_VENCIDO"
+    app_teste.dependency_overrides[recebidos.obter_transporte] = falso
+
+    an.distribuicao.append(_sem_documento(1))
+    do_a = await _sincronizar(cliente, tenant_pronto["cabecalho"], nsu="1")
+    assert do_a.status_code == 200, do_a.text
+    assert len((await _registro_do_an(sessao_db)).consultas_pontuais) == 1
+
+
+@pytest.mark.parametrize("pedido", [{}, {"nsu": "9"}], ids=["distnsu", "consnsu"])
+async def test_onb_221_quem_espera_a_vez_ve_o_656_da_consulta_em_curso(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, pedido
+) -> None:
+    """Duas requisições (sessões distintas), tenants distintos: a segunda não transmite enquanto a primeira está no
+    AN, e quando ela volta com 656 a segunda é barrada."""
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    liberar = asyncio.Event()
+    preso = _Atrasado([ret_dist("656", ult=0, maximo=0, motivo="x")], liberar.wait)
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: preso
+
+    primeira = asyncio.create_task(_sincronizar(cliente, cab_a, **pedido))
+    while not preso.chamadas_feitas:
+        await asyncio.sleep(0.01)
+    segunda = asyncio.create_task(_sincronizar(cliente, cab_b, **pedido))
+    await asyncio.sleep(0.5)
+    assert preso.chamadas_feitas == 1 and not segunda.done()
+    liberar.set()
+
+    assert (await primeira).status_code == 200
+    barrada = await segunda
+    assert barrada.status_code == 429, barrada.text
+    assert barrada.json()["motivo_espera"] == "consumo_indevido"
+    assert preso.chamadas_feitas == 1
+
+
+async def test_onb_221_vez_ocupada_por_tempo_demais_e_429_sem_contar(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, monkeypatch
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    monkeypatch.setattr(uso_do_an, "ESPERA_PELA_VEZ_S", 0.2)
+    liberar = asyncio.Event()
+    preso = _Atrasado([_sem_documento(1)], liberar.wait)
+    app_teste.dependency_overrides[recebidos.obter_transporte] = lambda: preso
+    primeira = asyncio.create_task(_sincronizar(cliente, cab, nsu="1"))
+    while not preso.chamadas_feitas:
+        await asyncio.sleep(0.01)
+
+    desistiu = await _sincronizar(cliente, cab, nsu="2")
+    assert desistiu.status_code == 429, desistiu.text
+    assert desistiu.json()["motivo_espera"] == "consulta_em_andamento"
+    assert int(desistiu.headers["retry-after"]) >= 1
+    liberar.set()
+    assert (await primeira).status_code == 200
+    registro = await _registro_do_an(sessao_db)
+    assert len(registro.consultas_pontuais) == 1 and registro.transmitindo_ate is None
+
+
+async def test_onb_221_vez_abandonada_por_processo_morto_vence(sessao_db) -> None:
+    agora = datetime.now(UTC)
+    quem = uso_do_an.Interessado("nfe", CNPJ_INTERESSADO, "2")
+    sessao_db.add(
+        DistribuicaoDfeInteressado(
+            documento="nfe",
+            interessado=CNPJ_INTERESSADO,
+            ambiente="2",
+            consultas_pontuais=[],
+            transmitindo_ate=agora - timedelta(seconds=1),
+        )
+    )
+    await sessao_db.commit()
+    await _na_vez(sessao_db, quem, agora)
+    assert (await _registro_do_an(sessao_db)).transmitindo_ate is None
+
+
+# ------------------------------------------------------------------------------------------ ONB-074: tempo
+
+
+async def test_onb_074_pedacos_minusculos_nao_custam_tempo_quadratico() -> None:
+    """200 mil pedaços de 1 byte: linear leva menos de 1 s; com `list.pop(0)` passava de 20 s."""
+    inicio = time.monotonic()
+    status, lidos = await _cru([], [b"x"] * 200_000)
+    assert (status, lidos) == (200, 200_000)
+    assert time.monotonic() - inicio < 8
+
+
+@pytest.mark.parametrize("primeiro", ["v1", "v2"])
+async def test_onb_221_137_de_lote_recusado_continua_gravado(
+    cliente, tenant_pronto, endpoints_an, an, app_teste, sessao_db, primeiro
+) -> None:
+    """O lote que acompanha o 137 é recusado (422, nada do lote fica), mas a espera fica."""
+    cab = tenant_pronto["cabecalho"]
+    an.relogio["agora"] = datetime.now(UTC)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.distribuicao.append(ret_dist("137", ult=500, maximo=500, motivo="Nenhum documento"))
+    if primeiro == "v1":
+        recusado = await _consultar_v1(cliente, cab, ult_nsu="0")
+    else:
+        recusado = await _sincronizar(cliente, cab)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "LOTE_DFE_INCONSISTENTE"
+
+    barrada = await _sincronizar(cliente, cab)
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "sem_documentos"
+    registro = await _registro_do_an(sessao_db)
+    assert registro.transmitindo_ate is None
+
+
+async def test_onb_221_v1_que_entrega_o_ultimo_nsu_arma_a_espera(
+    cliente, tenant_pronto, endpoints_an, an, app_teste
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    an.relogio["agora"] = datetime.now(UTC)
+    app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: an
+    an.distribuicao.append(ret_dist("138", ult=1, maximo=1, docs=((1, res_nfe(chave(1))),)))
+    assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
+
+    barrada = await _sincronizar(cliente, cab)
+    assert barrada.status_code == 429 and barrada.json()["motivo_espera"] == "sem_documentos"
+    assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1

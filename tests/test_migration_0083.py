@@ -1,8 +1,8 @@
 """Migration 0083 (cota e bloqueio da distribuição DF-e por interessado, ONB-221): reversível, com dado existente.
 
-Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. A espera de consumo indevido em curso nos controles de
-dois tenants do mesmo CNPJ vira um bloqueio só, o mais longo; a vencida e a de "sem documentos" ficam de fora; a
-descida devolve o esquema anterior sem tocar os controles.
+Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. As esperas em curso nos controles por tenant (656 e
+"sem documentos") vão para o registro do interessado, a mais longa de cada; a vencida fica de fora; a descida devolve o
+esquema anterior sem tocar os controles.
 """
 
 from __future__ import annotations
@@ -84,14 +84,20 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
 
         subida = _alembic("upgrade", "head")
         assert subida.returncode == 0, subida.stderr
-        (bloqueio,) = _rodar(
+        linhas = _rodar(
             _executar(
-                "select interessado, consultas_pontuais, "
-                "bloqueado_ate - now() > interval '30 minutes' as o_mais_longo "
-                "from dfe_uso_por_interessado"
+                "select interessado, consultas_pontuais, transmitindo_ate, "
+                "bloqueado_ate - now() > interval '30 minutes' as bloqueio_longo, "
+                "sem_documentos_ate - now() > interval '20 minutes' as sem_documentos "
+                "from dfe_uso_por_interessado order by interessado"
             )
         )
-        assert tuple(bloqueio) == ("11444777000161", "[]", True)
+        assert [tuple(linha) for linha in linhas] == [
+            # Só a espera de "sem documentos": sem bloqueio.
+            ("11222333000181", "[]", None, None, True),
+            # Dois tenants no 656: um bloqueio só, o mais longo.
+            ("11444777000161", "[]", None, True, None),
+        ]
         assert _controles() == antes
 
         descida = _alembic("downgrade", "0068")
