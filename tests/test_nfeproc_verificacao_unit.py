@@ -5,6 +5,8 @@ import pytest
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from lxml import etree
 
+from notasbr import xmldsig
+
 NS_NFE = modulo.NS_NFE
 NS_DSIG = modulo.NS_DSIG
 CHAVE = "1" * 44
@@ -17,9 +19,9 @@ class _SchemaAceito:
 
 def _assina(
     *,
-    canonical=modulo._C14N,
-    signature_method=modulo._RSA_SHA1,
-    digest_method=modulo._SHA1,
+    canonical=xmldsig.C14N,
+    signature_method=xmldsig.RSA_SHA1,
+    digest_method=xmldsig.SHA1,
     transforms=None,
     certificado="Y2VydA==",
 ):
@@ -41,7 +43,7 @@ def _assina(
         URI=f"#NFe{CHAVE}",
     )
     transforms_element = etree.SubElement(referencia, f"{{{NS_DSIG}}}Transforms")
-    for algoritmo in transforms if transforms is not None else [modulo._ENVELOPED, modulo._C14N]:
+    for algoritmo in transforms if transforms is not None else [xmldsig.ENVELOPED, xmldsig.C14N]:
         etree.SubElement(transforms_element, f"{{{NS_DSIG}}}Transform", Algorithm=algoritmo)
     etree.SubElement(
         referencia,
@@ -103,7 +105,7 @@ def test_filho_unico_recusa_quantidade_incorreta():
         ({"canonical": "errado"}, "C14N"),
         ({"signature_method": "errado"}, "RSA-SHA1"),
         ({"digest_method": "errado"}, "SHA-1"),
-        ({"transforms": [modulo._ENVELOPED]}, "Transforms"),
+        ({"transforms": [xmldsig.ENVELOPED]}, "Transforms"),
     ],
 )
 def test_algoritmos_restringe_allowlist(kwargs, motivo):

@@ -14,7 +14,9 @@ import base64
 from xml.etree import ElementTree as ET
 
 import pytest
+import signxml
 from app.certificates.cofre import CertificadoA1
+from app.nfe.assinatura import assinar_nfe
 from app.nfse.signer import assinar
 from lxml import etree
 
@@ -34,15 +36,18 @@ def certificado():
 def nfe_assinada(certificado) -> bytes:
     """NF-e assinada no mesmo arranjo do documento real: `Signature` dentro de `NFe`.
 
-    `_primeiro_com_id` só olha filhos diretos, então o alvo é o elemento `NFe` — cujo filho `infNFe`
-    já traz o `Id` da fixture. Assinar o `nfeProc` exigiria inventar um segundo `Id`, e aí o auditor
-    acusaria ASSIN-002 por divergência entre `Reference` e o `Id` do corpo.
+    O alvo é o elemento `NFe` — cujo filho `infNFe` já traz o `Id` da fixture. Assinar o `nfeProc`
+    exigiria inventar um segundo `Id`, e aí o auditor acusaria ASSIN-002 por divergência entre
+    `Reference` e o `Id` do corpo.
     """
+    return _assinada_por(lambda no: etree.fromstring(assinar_nfe(etree.tostring(no), certificado)))
+
+
+def _assinada_por(assinador) -> bytes:
     raiz = etree.fromstring(nfe())
     _remover_signatures(raiz)
     elemento_nfe = next(e for e in raiz if etree.QName(e).localname == "NFe")
-    assinado = assinar(elemento_nfe, certificado)
-    raiz.replace(elemento_nfe, assinado)
+    raiz.replace(elemento_nfe, assinador(elemento_nfe))
     # Serializar com xml.etree reescreve prefixos (ns0:) e quebra o C14N; use lxml.
     return etree.tostring(raiz)
 
@@ -167,6 +172,25 @@ class TestCriptografico:
         assert xml != nfe_assinada, "a mutação precisa realmente alterar o documento"
 
         assert "ASSIN-004" in _codigos(xml, Severidade.ERRO)
+
+    def test_algoritmo_fora_do_leiaute_e_recusado(self, certificado) -> None:
+        """O XSD da NF-e fixa RSA-SHA1: assinatura íntegra em SHA-256 não é a que o leiaute pede."""
+        xml = _assinada_por(lambda no: assinar(no, certificado))
+        assert b"rsa-sha256" in xml
+
+        assert "ASSIN-004" in _codigos(xml, Severidade.ERRO)
+
+    def test_configuracao_aceita_so_o_que_o_xsd_fixa(self, nfe_assinada, monkeypatch) -> None:
+        recebidas = []
+        monkeypatch.setattr(
+            signxml.XMLVerifier, "verify", lambda *_a, **k: recebidas.append(k["expect_config"])
+        )
+        auditar_bytes(nfe_assinada)
+
+        (config,) = recebidas
+        assert config.signature_methods == {signxml.SignatureMethod.RSA_SHA1}
+        assert config.digest_algorithms == {signxml.DigestAlgorithm.SHA1}
+        assert config.expect_references == 1
 
     def test_certificado_embutido_ilegivel_vira_erro(self, nfe_assinada: bytes) -> None:
         def corromper(assinatura):

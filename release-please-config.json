@@ -7,6 +7,13 @@
       "release-type": "python",
       "package-name": "notasbr",
       "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='notasbr')].version"
+        }
+      ],
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
       "draft": false,
