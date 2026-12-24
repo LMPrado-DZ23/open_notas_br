@@ -474,7 +474,8 @@ pontos percentuais.
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% | 0,10% |
 
 Em 2026 o IBS é integralmente estadual. **Desde 2026-12-24** a tabela tem também 2027 (CBS 10,4%; IBS 0,05% estadual e
-0,05% municipal), pelo comunicado conjunto RFB/CGIBS de 23/12/2026; o ano sem referência passou a ser 2028. **Correção de 2026-12-11:** o produto tinha
+0,05% municipal), pelo comunicado conjunto RFB/CGIBS de 23/12/2026, como padrão:
+a alíquota informada pelo contribuinte prevalece. O ano sem referência passou a ser 2028. **Correção de 2026-12-11:** o produto tinha
 também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A migração
 `V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
 posteriores a 2026-12-31 — inclusive essas. A calculadora oficial não tem mais

@@ -5759,11 +5759,13 @@ _DEPENDE_DO_AJUSTE = (
     "ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, "
     "versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md"
 )
+ATO_DA_CBS_DE_2027 = "ato que fixa a alíquota de referência da CBS de 2027"
 #: Regras que seguem o ato publicado, com a data antiga: prontas, mas sem confirmação para 01 e 02/2027.
 _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
     "vTotDFe com IBS e CBS por fora": (
         "BP-e, BP-e TA, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS "
-        "e CBS ao total desde 01/01/2027, como as NT publicadas mandam",
+        "e CBS ao total desde 01/01/2027, como as NT publicadas mandam; a resposta de 01/01 a 28/02/2027 traz o aviso "
+        "TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_aviso_total_dfe.py)",
         "NT 2026.004 v1.02, §4 (rejeição 365), e NT CT-e 2025.001 v1.14b, §7",
     ),
     "alíquota da CBS de 2027 conferida antes do envio": (
@@ -5787,19 +5789,37 @@ _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
         "Resolução CGSN 190/2026, art. 9º; Resolução CGSN 196/2026, art. 8º; Resolução CGSN 140/2018, art. 144-C",
     ),
 }
-_CELULAS_ADIAMENTO = tuple(
+_CELULAS_ADIAMENTO = (
     _c(
         _ADIAMENTO,
-        capacidade,
+        ATO_DA_CBS_DE_2027,
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.FONTE_OFICIAL_INDISPONIVEL,
         evidencia="tests/test_adiamento_incidencia.py",
-        nota=f"{nota}: {_DEPENDE_DO_AJUSTE}",
-        fonte=fonte,
-        escopo=Escopo(vigencia="01/2027 e 02/2027"),
-    )
-    for capacidade, (nota, fonte) in _REGRAS_SEM_AJUSTE.items()
+        nota=(
+            "sem alíquota informada, a CBS de 2027 sai a 10,4%, número do comunicado conjunto RFB/CGIBS de 23/12/2026, com "
+            "aviso no cálculo por item, na simulação e na apuração; a informada pelo contribuinte prevalece. Pesquisa de "
+            "2026-12-24: o comunicado não cita o ato, e a resolução do Senado (LC 214/2025, arts. 18 e 347) não foi "
+            "localizada nas fontes versionadas"
+        ),
+        fonte="sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html, pergunta A",
+        escopo=Escopo(vigencia="2027"),
+    ),
+    *(
+        _c(
+            _ADIAMENTO,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_LOCAL,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="tests/test_adiamento_incidencia.py",
+            nota=f"{nota}: {_DEPENDE_DO_AJUSTE}",
+            fonte=fonte,
+            escopo=Escopo(vigencia="01/2027 e 02/2027"),
+        )
+        for capacidade, (nota, fonte) in _REGRAS_SEM_AJUSTE.items()
+    ),
 )
 
 
@@ -6131,6 +6151,7 @@ def validar() -> list[str]:
         *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
         *_REGRAS_SEM_AJUSTE,
+        ATO_DA_CBS_DE_2027,
     )
 
     for celula in CELULAS:
