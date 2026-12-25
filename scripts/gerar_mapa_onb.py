@@ -49,8 +49,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "002": (ATENDIDO, ""),
     "003": (
-        PARCIAL,
-        "`/v2/capacidades` sem `uf` e `municipio`; `series` só na NF-e e na NFC-e",
+        ATENDIDO,
+        "a NFS-e não tem serviço de status na fonte (409), e a municipal não tem leiaute oficial de impressão (409)",
     ),
     "010": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional"),
     "011": (ATENDIDO, "NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional"),
@@ -96,8 +96,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "074": (ATENDIDO, ""),
     "080": (
-        PARCIAL,
-        "falta `MUNICIPIO_SEM_DRIVER`",
+        ATENDIDO,
+        "MUNICIPIO_SEM_DRIVER, LEIAUTE_INDISPONIVEL_NA_DATA e RNTRC_AUSENTE no catálogo; os outros códigos já estavam",
     ),
     "090": (
         PARCIAL,
@@ -130,7 +130,20 @@ ESTADOS: dict[str, tuple[str, str]] = {
     ),
     "125": (FALTA, "sem motor no `/v2`"),
     "126": (FALTA, "sem motor no `/v2`"),
-    **{f"{n}": (FALTA, "") for n in range(130, 134)},
+    "130": (
+        EXTERNO,
+        "`/v2/nfse-municipal` sobre o driver ABRASF 2.04; faltam manual, XSD e URL oficiais de cada prefeitura",
+    ),
+    "131": (
+        EXTERNO,
+        "a ordem é escolha do dono (D4) e pede a documentação oficial de cada prefeitura; a fila sai de "
+        "`/v1/cadastro/nfse/municipios`",
+    ),
+    "132": (
+        ATENDIDO,
+        "o que o RPS ABRASF 2.04 não comporta é recusado pelo nome do campo; nenhum município real exercitado",
+    ),
+    "133": (ATENDIDO, ""),
     "140": (
         ATENDIDO,
         "corpo em tags com as unidades; idade das chaves (930 a 933) e 909; `tpCTe` 2 (anulação) não existe no XSD 4.00",

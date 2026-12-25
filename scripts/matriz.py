@@ -721,7 +721,8 @@ _CELULAS_NFSE_MUNICIPAL = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
-        nota="GerarNfse; desfecho ambíguo consultado por RPS antes de concluir; "
+        nota="GerarNfse, na v1 e em POST /v2/nfse-municipal/documentos, com os tributos no pedido "
+        "(tests/test_nfse_municipal_v2.py); desfecho ambíguo consultado por RPS antes de concluir; "
         + _NOTA_SEM_ENDPOINT,
     ),
     _c(
@@ -732,7 +733,7 @@ _CELULAS_NFSE_MUNICIPAL = (
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_LOTE,
         nota=(
-            "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
+            "POST /v1/nfse/lotes-rps e POST /v2/nfse-municipal/lotes: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
             "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
             "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
             "sem reenvio. O lote síncrono tem célula própria. " + _NOTA_SEM_ENDPOINT
@@ -772,8 +773,8 @@ _CELULAS_NFSE_MUNICIPAL = (
         Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
         nota=(
-            "CancelarNfse com os códigos 1 a 5 do XSD 2.04; ambíguo confirmado por ConsultarNfsePorRps; "
-            + _NOTA_SEM_ENDPOINT
+            "CancelarNfse com os códigos 1 a 5 do XSD 2.04, na v1 e em /v2/nfse-municipal; ambíguo confirmado por "
+            "ConsultarNfsePorRps; " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(

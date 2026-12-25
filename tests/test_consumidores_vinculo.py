@@ -841,6 +841,12 @@ _OPERACOES = [
     "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
     "POST /v2/{modelo}/inutilizacoes",
     "GET /v2/{modelo}/series/{serie}",
+    "GET /v2/nfse-nacional/series/{serie}",
+    "GET /v2/nfse-municipal/series/{serie}",
+    "POST /v2/nfse-municipal/documentos/{referencia}/substituicao",
+    "POST /v2/nfse-municipal/lotes",
+    "GET /v2/nfse-municipal/lotes/{referencia}",
+    "POST /v2/nfse-municipal/lotes/{referencia}/reconsultar",
     "GET /v2/{modelo}/status-servico",
     "GET /v2/{modelo}/contingencia",
     "POST /v2/recebidos/sincronizar",
@@ -937,7 +943,7 @@ _ADMINISTRACAO = [
 #: Motores próprios do v2: rotas literais com a mesma forma das genéricas `/v2/{modelo}/documentos`, e a mesma decisão.
 _OPERACOES_V2_PROPRIAS = [
     rota.replace("{modelo}", modelo)
-    for modelo in ("nfse-nacional", "cte", "cteos", "cte-simplificado", "mdfe")
+    for modelo in ("nfse-nacional", "nfse-municipal", "cte", "cteos", "cte-simplificado", "mdfe")
     for rota in _OPERACOES
     if " /v2/{modelo}/documentos" in rota
 ]

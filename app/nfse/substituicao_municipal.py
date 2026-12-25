@@ -19,19 +19,21 @@ cancelamento (`emissao_municipal.cancelar`) somado ao da emissão:
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.contrato_v2 import nfse_municipal
 from app.core.config import Settings
 from app.core.transmissao import MODELO_NFSE_MUNICIPAL, exigir_producao_habilitada
 from app.core.vault import obter_cofre
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
-from app.db.models.tenant import Tenant
-from app.nfse import emissao_municipal
+from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import emissao_municipal, pedido_v2
+from app.nfse import regime as regimes
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -63,11 +65,22 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
     data_da_competencia,
+    regime_na_competencia,
 )
 from app.nfse.substituicao import confirmacao_aberta, payload_da_substituicao
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
+
+
+def _regime(
+    nova: Invoice, config: TenantFiscalConfig, competencia: date, hoje: date
+) -> regimes.Regime:
+    """O regime da substituta na competência: o que o pedido do v2 declara ou, sem ele, o do cadastro naquela data."""
+    conteudo = nfse_municipal.conteudo_da_fatura(nova.payload)
+    if conteudo is not None:
+        return pedido_v2.regime(conteudo)
+    return regime_na_competencia(config, competencia, hoje)
 
 
 class SubstituicaoInvalida(ErroDeEmissao):
@@ -214,6 +227,7 @@ async def substituir(
         prestador_cnpj=cnpj,
         agora=agora,
         competencia=competencia,
+        regime=_regime(nova, config, competencia, agora.date()),
     )
     sessao.add(nova)
     await sessao.flush()

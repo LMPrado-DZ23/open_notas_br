@@ -1114,7 +1114,9 @@ async def test_regime_na_competencia_decide_a_rota(cliente, pronto, sefin, sessa
     )
     await sessao_db.commit()
     atual = await emitir(cliente, pronto, corpo_obsoleto())
-    assert atual.json()["codigo"] == "CAPACIDADE_INDISPONIVEL", atual.text
+    # A rota municipal tem modelo próprio no v2: a recusa aponta para ele.
+    assert atual.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE", atual.text
+    assert "/v2/nfse-municipal/documentos" in atual.json()["detail"]
     antiga = await emitir(cliente, pronto, corpo_obsoleto(data_competencia=passado))
     assert antiga.status_code == 201, antiga.text
 

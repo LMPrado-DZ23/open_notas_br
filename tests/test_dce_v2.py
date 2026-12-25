@@ -442,13 +442,10 @@ class TestRotasGenericas:
     async def test_onb_003_rotas_sem_motor_da_dce_recusam_e_capacidades_listam(
         self, cliente, tenant
     ) -> None:
-        for rota in (
-            "/v2/dce/status-servico?uf=PR",
-            "/v2/dce/series/1",
-        ):
-            resposta = await cliente.get(rota, headers=tenant["cabecalho"])
-            assert resposta.status_code == 409, resposta.text
-            assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        # Série e status (por modelo) e a contingência do /v2 têm motor: nenhuma das rotas genéricas recusa mais.
+        contingencia = await cliente.get("/v2/dce/contingencia?uf=PR", headers=tenant["cabecalho"])
+        assert contingencia.status_code == 200, contingencia.text
+        assert "2" in {m["tpEmis"] for m in contingencia.json()["modalidades"]}
         capacidades = (await cliente.get("/v2/capacidades", headers=tenant["cabecalho"])).json()
         dce = next(m for m in capacidades["modelos"] if m["modelo"] == "dce")
         assert dce["motor_v2"] is True and dce["leiaute"]["versao"] == "1.00"

@@ -380,6 +380,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
 | `CERTIFICADO_REVOGADO` | 422 | A1 ou AC da cadeia na LCR do emissor (ADR 0040) |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
+| `MUNICIPIO_SEM_DRIVER` | 422 | contrato v2: o município emite por sistema próprio e o motor não tem driver para ele |
+| `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | contrato v2: o município exige credencial de webservice e o tenant não tem uma ativa |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |

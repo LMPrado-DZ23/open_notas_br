@@ -135,6 +135,12 @@ CONTEUDO_NFSE = ConteudoFiscal(
         "configuração do tenant, é aceito e está obsoleto"
     ),
 )
+LEIAUTE_NFSE_MUNICIPAL = {"versao": "2.04", "pacote": "ABRASF NFS-e 2.04, com a errata do XSD"}
+CONTEUDO_NFSE_MUNICIPAL = ConteudoFiscal(
+    tributos="pedido",
+    valores="inteiros de centavos (_cents) e partes por milhão (_ppm)",
+    campos="os da NFS-e nacional; o que o RPS ABRASF 2.04 não comporta é recusado, nunca descartado",
+)
 
 MODELOS: dict[ModeloV2, Modelo] = {
     ModeloV2.NFE: Modelo(
@@ -175,8 +181,10 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento_substituicao", "105102", False),
         ),
     ),
-    # A rota municipal ABRASF existe só na v1 (POST /v1/emissoes decide pela configuração do tenant).
-    ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, True),
+    # ABRASF 2.04: `CancelarNfse` não tem código de evento, e o prazo é do município. A substituição tem rota própria.
+    ModeloV2.NFSE_MUNICIPAL: Modelo(
+        ModeloV2.NFSE_MUNICIPAL, None, True, True, (EventoModelo("cancelamento", None, True),)
+    ),
     ModeloV2.CTE: Modelo(
         ModeloV2.CTE,
         "57",

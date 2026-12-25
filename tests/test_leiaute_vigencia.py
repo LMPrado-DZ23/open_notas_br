@@ -145,7 +145,12 @@ async def test_onb_090_capacidades_dizem_o_leiaute_da_data(cliente, tenant_pront
     mdfe = na_data["mdfe"]["producao"]
     assert mdfe["vigente_desde"] is None and mdfe["fonte"] is None
     assert "2022.002" in mdfe["pendencia"]
-    assert na_data["gtve"] == {} and na_data["nfse-municipal"] == {}
+    assert na_data["gtve"] == {}
+    # A municipal tem motor no v2: o pacote ABRASF 2.04, sem data de início em fonte versionada.
+    for ambiente in ("producao", "homologacao"):
+        municipal = na_data["nfse-municipal"][ambiente]
+        assert (municipal["versao"], municipal["vigente_desde"]) == ("2.04", None)
+        assert municipal["pendencia"].startswith("ABRASF 2.04")
 
 
 async def test_onb_090_capacidades_sem_data_valem_hoje_em_brasilia(

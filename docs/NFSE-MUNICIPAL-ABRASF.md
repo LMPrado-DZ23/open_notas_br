@@ -23,6 +23,22 @@ A decisão é a de `app/nfse/roteamento.py` (`decidir_rota`), feita com a config
 Só no caso 4 a emissão consulta o registro `municipios_nfse`. Município aderente continua nacional mesmo
 com registro ABRASF.
 
+## Pelo contrato v2
+
+`/v2/nfse-municipal` emite, consulta, reconsulta, cancela, substitui e envia lote sobre os mesmos serviços. O corpo é o da
+NFS-e do contrato, com os tributos no pedido; o que o RPS não comporta é recusado pelo nome do campo. Da configuração fiscal
+saem só a série, o número e o `incentivo_fiscal`.
+
+- `POST /v2/nfse-municipal/documentos` e `GET`, `/reconsultar`, `/xml`, `/eventos` (cancelamento);
+- `POST /v2/nfse-municipal/documentos/{referencia}/substituicao`;
+- `POST /v2/nfse-municipal/lotes`, `GET` e `/reconsultar`;
+- `GET /v2/capacidades?municipio=<IBGE>` e `GET /v2/preflight?modelo=nfse-municipal` dizem antes se há caminho.
+
+Sem registro do município, a recusa é `MUNICIPIO_SEM_DRIVER` (também em `simulacao`). Escolhas da tradução em `docs/DECISOES.md`.
+
+**Outros padrões** (GINFES, ISSNet, Betha, próprios) não têm driver. Cada um depende da escolha do dono (D4) e do manual, do
+XSD e das URLs oficiais da prefeitura (ONB-131).
+
 ## O que configurar
 
 | Onde | Campo | Para quê |
@@ -30,7 +46,7 @@ com registro ABRASF.
 | `PUT /v1/me/config-fiscal` | `municipio_ibge`, `ambiente`, `aderente_emissor_nacional: false`, `serie_dps`, `inscricao_municipal`, `simples_nacional`, `optante_mei`, `cnae_principal` | município, ambiente, série e número do RPS, prestador |
 | operação (sem rota) | `aderente_confirmado_em`, `aderente_fonte` | confirma o parâmetro municipal em fonte oficial |
 | operação (sem rota) | `extra.item_lista_servico` | **obrigatório**: `ItemListaServico` (subitem da LC 116/2003). Não é derivado do código nacional |
-| operação (sem rota) | `extra.exigibilidade_iss` (1–7), `extra.iss_retido` (true/false), `extra.incentivo_fiscal` (true/false) | **obrigatórios**: declarações do RPS, nunca presumidas. Exigibilidade 6 ou 7 exige `extra.numero_processo`; ISS retido exige tomador identificado e declara o tomador como responsável (`ResponsavelRetencao` 1) |
+| operação (sem rota) | `extra.exigibilidade_iss` (1–7), `extra.iss_retido` (true/false), `extra.incentivo_fiscal` (true/false) | **obrigatórios**: declarações do RPS, nunca presumidas. Exigibilidade 6 ou 7 exige `extra.numero_processo`; exigibilidade 1, 6 ou 7 exige `extra.municipio_incidencia` (IBGE, `MunicipioIncidencia`, E311 da tabela de erros), que não é presumido pelo local da prestação; ISS retido exige tomador identificado e declara o tomador como responsável (`ResponsavelRetencao` 1) |
 | operação (sem rota) | `extra.c_trib_mun`, `extra.regime_especial_tributacao` (1–6) | opcionais do RPS |
 | `POST /v1/me/certificados` | A1 do **prestador** | assina RPS e pedido de cancelamento e abre o mTLS |
 | `data/nfse-municipios-abrasf.json` + `python -m scripts.registrar_municipios_abrasf` | município, URL por ambiente com `fonte_id` do `sources/manifest.yaml` | quem atende a nota |

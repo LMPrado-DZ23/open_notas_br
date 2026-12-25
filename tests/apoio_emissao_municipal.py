@@ -42,6 +42,8 @@ CHAVE = f"NFSE-{IBGE_FICTICIO}-{NUMERO_NFSE}"
 EXTRA_MUNICIPAL = {
     "item_lista_servico": "01.07",
     "exigibilidade_iss": 1,
+    # Exigível pede o município de incidência (E311); um código real do IBGE, que não é o do município fictício.
+    "municipio_incidencia": "5208707",
     "iss_retido": False,
     "incentivo_fiscal": False,
 }

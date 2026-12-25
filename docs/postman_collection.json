@@ -3659,7 +3659,7 @@
           }
         },
         {
-          "name": "O que cada modelo faz no contrato v2",
+          "name": "O que cada modelo faz no contrato v2, por UF, município, ambiente e data",
           "request": {
             "method": "GET",
             "header": [
@@ -3683,7 +3683,7 @@
                 "capacidades"
               ]
             },
-            "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso."
+            "description": "`leiaute` é o pacote instalado, com a situação dele no `ambiente` e na `data`; `leiaute_na_data`, o que o\nautorizador valida em documento transmitido em `data`, qualquer que seja o `dhEmi`, em cada ambiente (a simulação\nsegue a homologação), com a fonte da data. `null` no ambiente: não há leiaute instalado para o dia; só a NF-e e a\nNFC-e recusam a emissão por isso."
           }
         },
         {
@@ -6732,6 +6732,519 @@
           }
         },
         {
+          "name": "Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado da NFS-e municipal com prova, sem ir à prefeitura",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a NFS-e municipal (CancelarNfse), com prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipo\": \"\",\n  \"idempotencia\": \"\",\n  \"dados\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Linha do tempo de eventos com prova",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/eventos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{idempotencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "XML do retorno do cancelamento, como o município o devolveu",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "eventos",
+                "{tipo}",
+                "{sequencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "pdf"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": "Item de lote é perguntado pelo lote: o RPS que o município ainda não converteu não é \"não existe\".\n\nNa substituta autorizada com a troca a confirmar, a pergunta é pela NFS-e antiga."
+          }
+        },
+        {
+          "name": "Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "substituicao"
+              ]
+            },
+            "description": "A nota antiga só vira `cancelado` quando o município confirma a troca.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"emitente\": {},\n  \"documento\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"codigo_cancelamento\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XML da NFS-e municipal autorizada (CompNfse)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/documentos/{referencia}/xml",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "documentos",
+                "{referencia}",
+                "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/lotes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "lotes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"ambiente\": \"\",\n  \"sincrono\": false,\n  \"documentos\": [\n    {}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Situação do lote e de cada documento, sem ir à prefeitura",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/lotes/{referencia}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "lotes",
+                "{referencia}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/lotes/{referencia}/reconsultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "lotes",
+                "{referencia}",
+                "reconsultar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Próximo número, último autorizado e lacunas da série do RPS",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-municipal/series/{serie}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-municipal",
+                "series",
+                "{serie}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN",
           "request": {
             "method": "POST",
@@ -7100,6 +7613,36 @@
                 "documentos",
                 "{referencia}",
                 "xml"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Próximo número, último autorizado e lacunas da série da DPS",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfse-nacional/series/{serie}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfse-nacional",
+                "series",
+                "{serie}"
               ]
             },
             "description": ""
@@ -8070,7 +8613,7 @@
                 "{serie}"
               ]
             },
-            "description": ""
+            "description": "Vale para todo modelo com motor. Só NF-e e NFC-e têm inutilização: nos outros, o número em `lacunas` fica sem uso."
           }
         },
         {

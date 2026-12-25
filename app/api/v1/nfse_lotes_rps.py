@@ -9,6 +9,7 @@ linha. Regras e garantias em `app/nfse/lote_municipal.py`.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import JSONResponse
@@ -123,6 +124,50 @@ def _contar(antes: dict[uuid.UUID, StatusFatura], saida: LoteRpsOut) -> None:
             contar_emissao("ambigua")
 
 
+async def transmitir(
+    db: AsyncSession,
+    tenant: Tenant,
+    dados: LoteRpsIn,
+    *,
+    chave: str,
+    settings: Settings,
+    transporte: TransporteSoapAbrasf,
+    chaves: Sequence[str] | None = None,
+) -> NfseLoteMunicipal:
+    """Envia o lote e confirma; a recusa local desfaz tudo e vira a resposta HTTP. A v1 e o contrato v2 usam."""
+    try:
+        lote = await lote_municipal.enviar(
+            db,
+            tenant,
+            dados,
+            chave=chave,
+            settings=settings,
+            transporte=transporte,
+            chaves=chaves,
+        )
+        await db.commit()
+    # Subclasses de `ErroDeEmissao` primeiro: o genérico perderia o código e o status específico.
+    except ConfiguracaoFiscalAmbigua as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    except CertificadoAmbiguo as exc:
+        await db.rollback()
+        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
+    except RepresentacaoNaoAutorizada as exc:
+        await db.rollback()
+        _contar_locais(dados)
+        raise HTTPException(
+            status_code=HTTP_409,
+            detail=f"representação bloqueada ({exc.situacao}): {exc}",
+            headers={"X-Codigo-Erro": "REPRESENTACAO_BLOQUEADA"},
+        ) from exc
+    except ErroDeEmissao as exc:
+        await db.rollback()
+        _contar_locais(dados)
+        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    return lote
+
+
 @router.post(
     "/nfse/lotes-rps",
     response_model=LoteRpsOut,
@@ -172,30 +217,9 @@ async def enviar_lote(
             status_code=200, content=corpo.model_dump(mode="json")
         )
 
-    try:
-        lote = await lote_municipal.enviar(
-            db, tenant, dados, chave=idempotency_key, settings=settings, transporte=transporte
-        )
-        await db.commit()
-    # Subclasses de `ErroDeEmissao` primeiro: o genérico perderia o código e o status específico.
-    except ConfiguracaoFiscalAmbigua as exc:
-        await db.rollback()
-        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
-    except CertificadoAmbiguo as exc:
-        await db.rollback()
-        raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
-    except RepresentacaoNaoAutorizada as exc:
-        await db.rollback()
-        _contar_locais(dados)
-        raise HTTPException(
-            status_code=HTTP_409,
-            detail=f"representação bloqueada ({exc.situacao}): {exc}",
-            headers={"X-Codigo-Erro": "REPRESENTACAO_BLOQUEADA"},
-        ) from exc
-    except ErroDeEmissao as exc:
-        await db.rollback()
-        _contar_locais(dados)
-        raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    lote = await transmitir(
+        db, tenant, dados, chave=idempotency_key, settings=settings, transporte=transporte
+    )
     await db.refresh(lote)
     saida = await _saida(db, lote)
     _contar({}, saida)

@@ -687,12 +687,6 @@ async def emitir(
             },
         )
         raise RotaNaoPermitida(decisao.motivo, pendencia=decisao.pendencia)
-    if emissor is not None and regime != regimes.atual(config):
-        # O RPS declara o Simples pela configuração, que é a de hoje: a nota sairia com o regime de outra data.
-        raise ErroDeEmissao(
-            "rota municipal ABRASF 2.04: o prestador tinha outro regime na data de competência, e o RPS só sai com o "
-            "regime atual"
-        )
     if not decisao.confirmado:
         logger.info(
             "rota_nao_confirmada",
@@ -775,6 +769,7 @@ async def emitir(
             prestador_cnpj=prestador_cnpj,
             agora=agora,
             competencia=d_compet,
+            regime=regime,
         )
     )
 

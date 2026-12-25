@@ -75,6 +75,8 @@ class TestLista:
                 "MUNICIPIO",
                 {
                     "MUNICIPIO_NAO_ADERENTE",
+                    "MUNICIPIO_SEM_DRIVER",
+                    "CREDENCIAL_MUNICIPAL_AUSENTE",
                     "NFSE_ROTA_INDEFINIDA",
                     "NFSE_MUNICIPIO_SEM_REGISTRO",
                     "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER",

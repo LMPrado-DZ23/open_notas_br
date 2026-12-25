@@ -276,6 +276,8 @@ async def test_serie_vazia(cliente, tenant_pronto):
     assert serie == {
         "modelo": "nfce",
         "serie": 0,
+        "emitente": None,
+        "tp_amb": None,
         "proximo_numero": 1,
         "ultimo_autorizado": None,
         "denegados": [],

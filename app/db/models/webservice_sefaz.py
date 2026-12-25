@@ -87,10 +87,11 @@ class ServicoSefaz(enum.StrEnum):
     NFGAS_CONSULTA = "NFGasConsulta"
     NFGAS_RECEPCAO_EVENTO = "NFGasRecepcaoEvento"
     NFGAS_STATUS = "NFGasStatusServico"
-    #: NF3e (modelo 66), MOC NF3e 1.00a, Visão Geral §4.3, §4.5 e §5. Sem migration para o nome: a coluna não tem
+    #: NF3e (modelo 66), MOC NF3e 1.00a, Visão Geral §4.3, §4.5, §4.6 e §5. Sem migration para o nome: a coluna não tem
     #: CHECK de valores; o `modelo='66'` é que exige a 0050.
     NF3E_RECEPCAO_SINC = "NF3eRecepcaoSinc"
     NF3E_CONSULTA = "NF3eConsulta"
+    NF3E_STATUS = "NF3eStatusServico"
     NF3E_RECEPCAO_EVENTO = "NF3eRecepcaoEvento"
     #: DC-e (modelo 99): autorização, para o perfil de transmissão posterior da contingência. O endereço não fica
     #: nesta tabela (autorizador nacional único, ADR 0030): sai de `data/dce_servicos.json`.

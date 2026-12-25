@@ -77,9 +77,10 @@ class CapacidadesOut(BaseModel):
 _MODELO_DA_VARIANTE = {"bpe-tm": "63", "bpe-ta": "63"}
 
 
-async def _servicos(
+async def servicos_da_uf(
     sessao: AsyncSession, modelo: str, uf: str | None, ambiente: str | None
 ) -> list[str] | None:
+    """Serviços do autorizador no catálogo; `None` sem UF e ambiente, ou em modelo sem autorizador por UF."""
     modelo = _MODELO_DA_VARIANTE.get(modelo, modelo)
     if uf is None or ambiente is None or modelo not in capacidades.MODELOS_SEFAZ:
         return None
@@ -139,7 +140,7 @@ async def listar_capacidades(
         documentos.append(
             DocumentoCapacidadesOut(
                 **dados,
-                servicos_registrados=await _servicos(sessao, alvo, uf, ambiente),
+                servicos_registrados=await servicos_da_uf(sessao, alvo, uf, ambiente),
                 credenciamento=_credenciamento(alvo, uf),
             )
         )
@@ -151,4 +152,4 @@ async def listar_capacidades(
     )
 
 
-__all__ = ["router"]
+__all__ = ["router", "servicos_da_uf"]

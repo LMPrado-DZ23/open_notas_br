@@ -154,10 +154,19 @@ _NFSE_1_02: Final = Vigencia(
     ),
 )
 
+#: ABRASF 2.04: o leiaute é o do padrão, e cada prefeitura decide quando o adota; nenhuma data em fonte versionada.
+_NFSE_MUNICIPAL: Final = Vigencia(
+    "2.04",
+    "ABRASF NFS-e 2.04, com a errata do XSD",
+    None,
+    pendencia="ABRASF 2.04: o início é o de cada prefeitura, e nenhuma o publica em fonte versionada",
+)
+
 TABELA: Final[dict[str, PorAmbiente]] = {
     "nfe": _NFE,
     "nfce": _NFE,
     "nfse-nacional": {_PRODUCAO: (_NFSE_1_01, _NFSE_1_02), _HOMOLOGACAO: (_NFSE_1_01,)},
+    "nfse-municipal": {_PRODUCAO: (_NFSE_MUNICIPAL,), _HOMOLOGACAO: (_NFSE_MUNICIPAL,)},
     "cte": _CTE,
     "cteos": _CTE,
     "cte-simplificado": _CTE,

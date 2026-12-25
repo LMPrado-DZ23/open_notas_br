@@ -184,6 +184,28 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
     )
 
 
+def extrair_prova_nfse_municipal(xml_autorizado: str | None) -> dict[str, str | None]:
+    """A prova da NFS-e ABRASF (ONB-031), do `InfNfse` que o município devolveu: número, código de verificação e data."""
+    prova: dict[str, str | None] = dict.fromkeys(("numero", "codigo_verificacao", "data_emissao"))
+    if not xml_autorizado:
+        return prova
+    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    inf = next(raiz.iter("{*}InfNfse"), None)
+    if inf is not None:
+        for campo, tag in (
+            ("numero", "Numero"),
+            ("codigo_verificacao", "CodigoVerificacao"),
+            ("data_emissao", "DataEmissao"),
+        ):
+            prova[campo] = (inf.findtext(f"{{*}}{tag}") or "").strip() or None
+    return prova
+
+
+def prova_nfse_municipal_completa(prova: dict[str, str | None]) -> bool:
+    """Os três campos. O leiaute já foi conferido no XSD, e a identidade da nota (RPS e prestador), pelo driver."""
+    return all(prova.values())
+
+
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
@@ -231,8 +253,10 @@ __all__ = [
     "extrair_prova",
     "extrair_prova_de_transporte",
     "extrair_prova_nfse",
+    "extrair_prova_nfse_municipal",
     "instante",
     "prova_completa",
     "prova_nfse_completa",
+    "prova_nfse_municipal_completa",
     "prova_vazia",
 ]

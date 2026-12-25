@@ -26930,6 +26930,880 @@
         }
       }
     },
+    "/v2/nfse-municipal/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NFS-e municipal (ABRASF 2.04, GerarNfse): numera o RPS, assina, valida no XSD e transmite",
+        "operationId": "emitir_nfse_municipal_v2_v2_nfse_municipal_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNfseMunicipalV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Campo que o RPS não comporta, MUNICIPIO_SEM_DRIVER, configuração fiscal ou certificado ausente"
+          },
+          "504": {
+            "description": "Município sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NFS-e municipal com prova, sem ir à prefeitura",
+        "operationId": "consultar_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município pelo RPS e grava o veredito com prova (nunca reenvia)",
+        "description": "Item de lote é perguntado pelo lote: o RPS que o município ainda não converteu não é \"não existe\".\n\nNa substituta autorizada com a troca a confirmar, a pergunta é pela NFS-e antiga.",
+        "operationId": "reconsultar_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML da NFS-e municipal autorizada (CompNfse)",
+        "operationId": "xml_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Recusado: o padrão ABRASF 2.04 não define a representação impressa da NFS-e",
+        "operationId": "pdf_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "Sem XML autorizado, ou REPRESENTACAO_BLOQUEADA"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Cancela a NFS-e municipal (CancelarNfse), com prova",
+        "operationId": "pedir_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos Nfse Municipal V2 V2 Nfse Municipal Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município se a NFS-e está cancelada e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do retorno do cancelamento, como o município o devolveu",
+        "operationId": "xml_evento_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/documentos/{referencia}/substituicao": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Substitui a NFS-e autorizada por outra (SubstituirNfse): cancela a antiga e gera a nova",
+        "description": "A nota antiga só vira `cancelado` quando o município confirma a troca.",
+        "operationId": "substituir_nfse_municipal_v2_v2_nfse_municipal_documentos__referencia__substituicao_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: a mesma substituta, sem retransmitir"
+          },
+          "409": {
+            "description": "Nota não autorizada, já substituída ou com troca a confirmar"
+          },
+          "504": {
+            "description": "Município sem resposta: reconsulte a substituta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele",
+        "operationId": "enviar_lote_nfse_v2_v2_nfse_municipal_lotes_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoteNfseV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo lote, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência do lote com outro corpo, ou item com referência já usada"
+          },
+          "422": {
+            "description": "Item que não pode sair: o lote inteiro é recusado, sem enviar nada"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Situação do lote e de cada documento, sem ir à prefeitura",
+        "operationId": "consultar_lote_nfse_v2_v2_nfse_municipal_lotes__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/lotes/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento",
+        "operationId": "reconsultar_lote_nfse_v2_v2_nfse_municipal_lotes__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/status-servico": {
       "get": {
         "tags": [
@@ -29706,10 +30580,63 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "O que cada modelo faz no contrato v2",
-        "description": "`leiaute` é o pacote instalado; `leiaute_na_data`, o que o autorizador valida em documento transmitido em `data`,\nqualquer que seja o `dhEmi`, em cada ambiente (a simulação segue a homologação), com a fonte da data. `null` no\nambiente: não há leiaute instalado para o dia; só a NF-e e a NFC-e recusam a emissão por isso.",
+        "summary": "O que cada modelo faz no contrato v2, por UF, município, ambiente e data",
+        "description": "`leiaute` é o pacote instalado, com a situação dele no `ambiente` e na `data`; `leiaute_na_data`, o que o\nautorizador valida em documento transmitido em `data`, qualquer que seja o `dhEmi`, em cada ambiente (a simulação\nsegue a homologação), com a fonte da data. `null` no ambiente: não há leiaute instalado para o dia; só a NF-e e a\nNFC-e recusam a emissão por isso.",
         "operationId": "capacidades_v2_capacidades_get",
         "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "sigla da UF",
+              "title": "Uf"
+            },
+            "description": "sigla da UF"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`)",
+              "title": "Municipio"
+            },
+            "description": "código IBGE: diz por onde a NFS-e do município é emitida (`nfse_no_municipio`)"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
           {
             "name": "data",
             "in": "query",
@@ -29724,10 +30651,10 @@
                   "type": "null"
                 }
               ],
-              "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)",
+              "description": "data de transmissão pretendida (AAAA-MM-DD, Brasília) para `leiaute_na_data`, a vigência dos eventos e o atendimento do município; sem ela, vale hoje (ONB-090)",
               "title": "Data"
             },
-            "description": "data de transmissão (AAAA-MM-DD, Brasília) para `leiaute_na_data`; sem ela, vale hoje (ONB-090)"
+            "description": "data de transmissão pretendida (AAAA-MM-DD, Brasília) para `leiaute_na_data`, a vigência dos eventos e o atendimento do município; sem ela, vale hoje (ONB-090)"
           },
           {
             "name": "X-API-Key",
@@ -29762,14 +30689,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "UF, município ou data inválidos"
           }
         }
       }
@@ -30456,6 +31376,186 @@
         }
       }
     },
+    "/v2/nfse-nacional/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas da série da DPS",
+        "operationId": "serie_da_dps_v2_nfse_nacional_series__serie__get",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{1,5}$",
+              "description": "a da configuração fiscal",
+              "title": "Serie"
+            },
+            "description": "a da configuração fiscal"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE; dispensável quando só um município usa a série",
+              "title": "Municipio"
+            },
+            "description": "código IBGE; dispensável quando só um município usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieNfseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Série sem configuração fiscal, ou de mais de um município"
+          }
+        }
+      }
+    },
+    "/v2/nfse-municipal/series/{serie}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Próximo número, último autorizado e lacunas da série do RPS",
+        "operationId": "serie_do_rps_v2_nfse_municipal_series__serie__get",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z]{1,5}$",
+              "description": "a da configuração fiscal",
+              "title": "Serie"
+            },
+            "description": "a da configuração fiscal"
+          },
+          {
+            "name": "municipio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "código IBGE; dispensável quando só um município usa a série",
+              "title": "Municipio"
+            },
+            "description": "código IBGE; dispensável quando só um município usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerieNfseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Série sem configuração fiscal, ou de mais de um município"
+          }
+        }
+      }
+    },
     "/v2/{modelo}/inutilizacoes": {
       "post": {
         "tags": [
@@ -30540,6 +31640,7 @@
           "contrato-v2"
         ],
         "summary": "Próximo número, último autorizado e lacunas conhecidas da série",
+        "description": "Vale para todo modelo com motor. Só NF-e e NFC-e têm inutilização: nos outros, o número em `lacunas` fica sem uso.",
         "operationId": "serie_do_modelo_v2__modelo__series__serie__get",
         "parameters": [
           {
@@ -30560,6 +31661,49 @@
               "minimum": 0,
               "title": "Serie"
             }
+          },
+          {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant",
+              "title": "Cnpj"
+            },
+            "description": "emitente; dispensável quando só um usa a série. Recusado onde o contador é do tenant"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "simulacao",
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant",
+              "title": "Ambiente"
+            },
+            "description": "dispensável quando a série só tem uso num deles. Recusado onde o contador é do tenant"
           },
           {
             "name": "X-API-Key",
@@ -30592,14 +31736,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "A série tem mais de uma sequência: faltam `cnpj` e `ambiente`"
           }
         }
       }
@@ -32771,11 +33908,15 @@
               "enum": [
                 "nfe",
                 "nfce",
-                "nfse"
+                "nfse",
+                "nfse-nacional",
+                "nfse-municipal"
               ],
               "type": "string",
+              "description": "`nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota",
               "title": "Modelo"
-            }
+            },
+            "description": "`nfse`: a rota que a v1 escolhe pela configuração fiscal; `nfse-nacional` e `nfse-municipal`: o modelo do contrato v2, com a recusa que a emissão daria se o município for da outra rota"
           },
           {
             "name": "ambiente",
@@ -36159,6 +37300,67 @@
           "xDescServ"
         ],
         "title": "CServIn"
+      },
+      "CServMunicipalIn": {
+        "properties": {
+          "cTribNac": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Ctribnac"
+          },
+          "cTribMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ctribmun",
+            "description": "`CodigoTributacaoMunicipio`: o código do serviço no município (`tsCodigoTributacao`)"
+          },
+          "cNBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnbs",
+            "description": "opcional no leiaute; obrigatório com o grupo IBSCBS (E0322) e na exportação (E0318)"
+          },
+          "cIntContrib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cintcontrib"
+          },
+          "xDescServ": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Xdescserv"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cTribNac",
+          "xDescServ"
+        ],
+        "title": "CServMunicipalIn"
       },
       "CTeIn": {
         "properties": {
@@ -53739,6 +54941,173 @@
           "chave"
         ],
         "title": "DocumentoNFeIn"
+      },
+      "DocumentoNfseMunicipalV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "prefeitura",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaNfseMunicipalOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          },
+          "apurado_pela_autoridade": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apurado Pela Autoridade",
+            "description": "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VinculoNfseMunicipalV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RpsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "DocumentoNfseMunicipalV2Out"
       },
       "DocumentoNfseV2Out": {
         "properties": {
@@ -73242,6 +74611,102 @@
         ],
         "title": "InfRespTag"
       },
+      "InfRpsIn": {
+        "properties": {
+          "cLocEmi": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Clocemi",
+            "description": "município emissor: escolhe a configuração fiscal do tenant"
+          },
+          "dCompet": {
+            "type": "string",
+            "format": "date",
+            "title": "Dcompet",
+            "description": "data da prestação do serviço (AAAA-MM-DD)"
+          },
+          "tpEmit": {
+            "type": "string",
+            "const": "1",
+            "title": "Tpemit",
+            "description": "só o prestador emite por aqui; DPS do tomador ou do intermediário não é montada",
+            "default": "1"
+          },
+          "toma": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indDest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddest",
+            "description": "0 o destinatário é o tomador, 1 é outro (`dest`). Sem valor, sai do que foi informado em `dest`"
+          },
+          "dest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinatarioNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serv": {
+            "$ref": "#/components/schemas/ServMunicipalIn"
+          },
+          "valores": {
+            "$ref": "#/components/schemas/ValoresMunicipalIn"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsNfseIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sem ele, a DPS sai sem o grupo, mesmo que a configuração o tenha"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cLocEmi",
+          "dCompet",
+          "serv",
+          "valores"
+        ],
+        "title": "InfRpsIn",
+        "description": "O `infDPS` da nacional; o que o RPS ABRASF 2.04 não comporta é recusado."
+      },
       "InfSegMultiTag": {
         "properties": {
           "xSeg": {
@@ -76036,6 +77501,46 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemDoLoteV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia"
+        ],
+        "title": "ItemDoLoteV2In"
+      },
       "ItemIn": {
         "properties": {
           "codigo": {
@@ -76439,6 +77944,29 @@
               }
             ],
             "title": "Fonte"
+          },
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo",
+            "description": "o código do catálogo com que a emissão recusaria hoje"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
           }
         },
         "type": "object",
@@ -78107,6 +79635,134 @@
           "falhas"
         ],
         "title": "LoteDetalheOut"
+      },
+      "LoteNfseV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "a chave de idempotência do lote"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "sincrono": {
+            "type": "boolean",
+            "title": "Sincrono",
+            "description": "`RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. Sem ele, o município devolve um protocolo e as notas saem em `reconsultar`",
+            "default": false
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDoLoteV2In"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Documentos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "documentos"
+        ],
+        "title": "LoteNfseV2In"
+      },
+      "LoteNfseV2Out": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "processando",
+              "processado",
+              "rejeitado",
+              "situacao_incerta"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "municipio": {
+            "type": "string",
+            "title": "Municipio"
+          },
+          "numero_lote": {
+            "type": "integer",
+            "title": "Numero Lote"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "situacao_municipio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao Municipio",
+            "description": "`tsSituacaoLoteRps`: 1 não recebido, 2 não processado, 3 com erro, 4 com sucesso"
+          },
+          "mensagem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNfseMunicipalV2Out"
+            },
+            "type": "array",
+            "title": "Documentos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "referencia",
+          "estado",
+          "ambiente",
+          "municipio",
+          "numero_lote",
+          "documentos"
+        ],
+        "title": "LoteNfseV2Out"
       },
       "LoteOut": {
         "properties": {
@@ -86356,6 +88012,71 @@
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
       },
+      "PedidoNfseMunicipalV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "referência da tentativa anterior que terminou SEM nota. Não é a substituição fiscal de uma NFS-e autorizada, que tem rota própria"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia",
+          "ambiente"
+        ],
+        "title": "PedidoNfseMunicipalV2In",
+        "description": "Pedido de emissão da NFS-e municipal (ABRASF 2.04), no mesmo corpo da nacional."
+      },
       "PedidoNfseV2In": {
         "properties": {
           "calculo": {
@@ -89615,6 +91336,46 @@
         "type": "object",
         "title": "ProvaInutilizacaoOut"
       },
+      "ProvaNfseMunicipalOut": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "codigo_verificacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Verificacao"
+          },
+          "data_emissao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Emissao"
+          }
+        },
+        "type": "object",
+        "title": "ProvaNfseMunicipalOut",
+        "description": "A prova da NFS-e municipal (ONB-031): ela não tem chave, protocolo de autorização nem `tpAmb`."
+      },
       "ProvaNfseOut": {
         "properties": {
           "cStat": {
@@ -92622,6 +94383,29 @@
         ],
         "title": "RoteiroOut"
       },
+      "RpsOut": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "tipo": {
+            "type": "integer",
+            "title": "Tipo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "serie",
+          "tipo"
+        ],
+        "title": "RpsOut"
+      },
       "SaudeCertificadoOut": {
         "properties": {
           "existe": {
@@ -92938,6 +94722,70 @@
         ],
         "title": "SeguroMultimodalIn"
       },
+      "SerieNfseOut": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "municipio": {
+            "type": "string",
+            "title": "Municipio"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "proximo_numero": {
+            "type": "integer",
+            "title": "Proximo Numero",
+            "description": "o número que a próxima DPS ou RPS vai reservar"
+          },
+          "ultimo_autorizado": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Autorizado"
+          },
+          "em_aberto": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Em Aberto",
+            "description": "sem veredito ainda: reconsulte antes de decidir"
+          },
+          "lacunas": {
+            "items": {
+              "$ref": "#/components/schemas/FaixaOut"
+            },
+            "type": "array",
+            "title": "Lacunas",
+            "description": "números que não viraram NFS-e; ficam sem uso: o documento não tem inutilização"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "serie",
+          "municipio",
+          "ambiente",
+          "proximo_numero",
+          "ultimo_autorizado",
+          "em_aberto",
+          "lacunas"
+        ],
+        "title": "SerieNfseOut"
+      },
       "SerieOut": {
         "properties": {
           "modelo": {
@@ -92947,6 +94795,30 @@
           "serie": {
             "type": "integer",
             "title": "Serie"
+          },
+          "emitente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente",
+            "description": "dono da sequência, quando a numeração do modelo é por emitente"
+          },
+          "tp_amb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Amb",
+            "description": "1 produção, 2 homologação e simulação"
           },
           "proximo_numero": {
             "type": "integer",
@@ -93065,6 +94937,63 @@
           "cServ"
         ],
         "title": "ServIn"
+      },
+      "ServMunicipalIn": {
+        "properties": {
+          "locPrest": {
+            "$ref": "#/components/schemas/LocPrestIn"
+          },
+          "cServ": {
+            "$ref": "#/components/schemas/CServMunicipalIn"
+          },
+          "comExt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComExtIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "obra": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Obra",
+            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+          },
+          "atvEvento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtvEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infoCompl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfoComplIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "locPrest",
+          "cServ"
+        ],
+        "title": "ServMunicipalIn"
       },
       "ServicoEpecOut": {
         "properties": {
@@ -94605,6 +96534,59 @@
         ],
         "title": "SubstituicaoNfseV2In",
         "description": "A nota que entra no lugar de uma NFS-e autorizada. `documento.dCompet` é a data de competência da substituída."
+      },
+      "SubstituicaoV2In": {
+        "properties": {
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, o instante do pedido"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNfseIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/InfRpsIn"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "a referência da NFS-e nova"
+          },
+          "codigo_cancelamento": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "4"
+            ],
+            "title": "Codigo Cancelamento",
+            "description": "`tsCodigoCancelamentoNfse`: 1 erro na emissão, 2 serviço não prestado, 4 duplicidade. 3 e 5 são de uso restrito da prefeitura (manual ABRASF 2.04, p. 33)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "calculo",
+          "emitente",
+          "documento",
+          "referencia",
+          "codigo_cancelamento"
+        ],
+        "title": "SubstituicaoV2In",
+        "description": "A NFS-e nova e o motivo da troca; o ambiente e o município são os da nota substituída."
       },
       "SuspensaoMit": {
         "properties": {
@@ -98650,6 +100632,142 @@
         "title": "TribMunIn",
         "description": "`tribMun`: o ISSQN. O leiaute leva a alíquota só nos casos das regras E0600 a E0641; a base e o valor são da SEFIN."
       },
+      "TribMunMunicipalIn": {
+        "properties": {
+          "tribISSQN": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tribissqn"
+          },
+          "cPaisResult": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$",
+                "description": "ISO 3166-1 alfa-2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpaisresult"
+          },
+          "tpImunidade": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-5]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpimunidade"
+          },
+          "exigSusp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExigSuspIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "BM": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BmIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpRetISSQN": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tpretissqn"
+          },
+          "pAliq_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "multipleOf": 100.0,
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliq Ppm"
+          },
+          "cLocIncid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clocincid",
+            "description": "`MunicipioIncidencia`: município de incidência do ISSQN (IBGE), a tag do mesmo nome na NFS-e nacional. Obrigatório com o ISSQN exigível ou suspenso (tabela de erros ABRASF 2.04, E311); depende do serviço (LC 116/2003, art. 3º) e não é presumido pelo local da prestação"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tribISSQN",
+          "tpRetISSQN"
+        ],
+        "title": "TribMunMunicipalIn"
+      },
+      "TribMunicipalIn": {
+        "properties": {
+          "tribMun": {
+            "$ref": "#/components/schemas/TribMunMunicipalIn"
+          },
+          "tribFed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribFedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "tributos aproximados (Lei 12.741/2012). Sem ele, a DPS de ME/EPP e de não optante sai com os percentuais por esfera em 0,00 (a nota informa carga tributária zero ao consumidor) e a do MEI, com `indTotTrib` 0"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tribMun"
+        ],
+        "title": "TribMunicipalIn"
+      },
       "TribNfseIn": {
         "properties": {
           "tribMun": {
@@ -100032,6 +102150,43 @@
         ],
         "title": "ValorTAIn"
       },
+      "ValoresMunicipalIn": {
+        "properties": {
+          "vServPrest": {
+            "$ref": "#/components/schemas/VServPrestIn"
+          },
+          "vDescCondIncond": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescontosIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vAjusteBC": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VAjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trib": {
+            "$ref": "#/components/schemas/TribMunicipalIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vServPrest",
+          "trib"
+        ],
+        "title": "ValoresMunicipalIn"
+      },
       "ValoresNfseIn": {
         "properties": {
           "vServPrest": {
@@ -101142,6 +103297,49 @@
         "title": "VinculoIn",
         "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.\n\nCom `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os\ndocumentos, direções e período da delegação. `exportacao` exige `delegacao`. `expira_em` vale para qualquer\nvínculo: vencido, a credencial deixa de autenticar."
       },
+      "VinculoNfseMunicipalV2Out": {
+        "properties": {
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "referência da NFS-e que esta substituiu"
+          },
+          "substituida_por_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Referencia",
+            "description": "referência da NFS-e que substituiu esta"
+          },
+          "situacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao",
+            "description": "`substituida`, `a_confirmar` (a substituta existe e o cancelamento desta não foi provado: reconsulte a substituta) ou `aguardando_autorizador`"
+          }
+        },
+        "type": "object",
+        "title": "VinculoNfseMunicipalV2Out",
+        "description": "O vínculo da substituição na municipal: só as referências, porque a NFS-e ABRASF não tem chave de acesso."
+      },
       "VinculoNfseV2Out": {
         "properties": {
           "substitui_referencia": {
@@ -101153,7 +103351,8 @@
                 "type": "null"
               }
             ],
-            "title": "Substitui Referencia"
+            "title": "Substitui Referencia",
+            "description": "referência da NFS-e que esta substituiu; nula quando aquela nasceu na v1"
           },
           "substitui_chave": {
             "anyOf": [
@@ -101164,7 +103363,8 @@
                 "type": "null"
               }
             ],
-            "title": "Substitui Chave"
+            "title": "Substitui Chave",
+            "description": "chave de acesso da NFS-e que esta substituiu (só a nacional tem)"
           },
           "substituida_por_referencia": {
             "anyOf": [
@@ -101175,7 +103375,8 @@
                 "type": "null"
               }
             ],
-            "title": "Substituida Por Referencia"
+            "title": "Substituida Por Referencia",
+            "description": "referência da NFS-e que substituiu esta; nula quando aquela nasceu na v1"
           },
           "substituida_por_chave": {
             "anyOf": [
@@ -101186,7 +103387,8 @@
                 "type": "null"
               }
             ],
-            "title": "Substituida Por Chave"
+            "title": "Substituida Por Chave",
+            "description": "chave de acesso da NFS-e que substituiu esta (só a nacional tem)"
           },
           "situacao": {
             "type": "string",
@@ -101196,7 +103398,8 @@
               "aguardando_autorizador",
               "nao_substituida"
             ],
-            "title": "Situacao"
+            "title": "Situacao",
+            "description": "`substituida`, `a_confirmar` (a substituta existe e o cancelamento desta não foi provado: reconsulte a substituta), `aguardando_autorizador` ou `nao_substituida`"
           }
         },
         "type": "object",

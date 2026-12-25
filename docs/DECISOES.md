@@ -2536,3 +2536,89 @@ da NT NFCom 2025.001 RTC v1.14a e as da NT 2026.002 v1.01a, §7. Efeitos:
 **DV do CNPJ do destinatário** na NFCom (G22), NFAg (G22) e NFGás (G21), rejeição 422, com letras ou não. O CPF do destinatário
 tem regra igual (423) e ainda não é conferido nesses três.
 
+## 2026-12-19 — NFS-e municipal no contrato v2 e capacidades por município
+
+**Por onde a NFS-e sai** (`app/nfse/atendimento.py`). A resposta de `GET /v2/capacidades?municipio=` usa primeiro a decisão da
+emissão, quando a configuração fiscal a torna certa, e depois a planilha de adesão versionada. Município sem par na planilha,
+ou data anterior ao início de vigência que ela traz, sai `indefinida` com a pendência.
+
+- **`MUNICIPIO_NAO_ADERENTE`** sai na emissão de `/v2/nfse-nacional` com o parâmetro confirmado como não aderente e também, fora de
+  produção, quando o parâmetro não foi confirmado e a planilha diz que o município não usa o Emissor Nacional: a SEFIN
+  recusaria com E0312. A `/v1/emissoes` não mudou.
+- **`MUNICIPIO_SEM_DRIVER`** e **`CREDENCIAL_MUNICIPAL_AUSENTE`** são os nomes do contrato v2 para
+  `NFSE_MUNICIPIO_SEM_REGISTRO`, `NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER` e `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`, que a v1 mantém.
+- **O preflight exigia registro `homologado` também em homologação**, e a emissão não: passou a usar a regra da emissão.
+- **Vigência do leiaute por data**: só a DPS nacional tem data na fonte versionada. Nos outros modelos, fora de hoje, a vigência sai
+  `desconhecida`. Nenhuma data foi presumida.
+
+**Corpo da NFS-e municipal.** É o da nacional (`app/contrato_v2/nfse.py`), traduzido em `app/contrato_v2/nfse_municipal.py`. Campo
+fora de `COMPORTA` é recusado. Leituras que pediram escolha, sempre pela que não põe valor errado no RPS:
+
+- **Item da lista**: os 4 primeiros dígitos do `cTribNac` (`TSCodTribNac`: item, subitem e desdobro). O desdobro não existe no RPS.
+- **`cTribMun`** aceita até 20 caracteres (`tsCodigoTributacao`); os 3 dígitos são regra da DPS.
+- **PIS e COFINS recusados**: `vPis` e `vCofins` da DPS são o débito de apuração própria, e `ValorPis` e `ValorCofins` do RPS, a
+  retenção (manual 2.04, B-18 e B-19). `vRetCP`, `vRetIRRF` e `vRetCSLL` são retenções nos dois.
+- **`ValTotTributos`** é a soma de `vTotTrib`. Percentual aproximado é recusado: convertê-lo em valor seria calcular.
+- **Isenção** não tem código na DPS (é benefício municipal, `BM`): recusada. **`vAjusteBC`** também: a dedução do RPS tem outra regra.
+- **Regime especial** 4 (notário) e 5 (autônomo) da DPS não têm par no `tsRegimeEspecialTributacao`: recusados.
+- **`IncentivoFiscal`** é obrigatório no RPS e não existe no corpo: vem da configuração fiscal, e sem ela a emissão é recusada.
+- **Nome e endereço do prestador** não existem no RPS: recusados, e não ignorados como na DPS.
+
+**PDF da NFS-e municipal**: o manual 2.04 não define a representação. `409 REPRESENTACAO_BLOQUEADA`, com a pendência
+`MODELO_DE_IMPRESSAO_MUNICIPAL`.
+
+**Cancelamento incerto** é decidido pela nota: cancelada, `registrado`; ativa, e com o envio já terminado, `nao_registrado`; sem
+nota na resposta, nada se conclui.
+
+**Item de lote sem desfecho** é perguntado pelo lote. O RPS que o município ainda não converteu responde "não existe", e fechar
+o documento por isso permitiria uma segunda nota. Lote que ficou sem protocolo e que o município não mostra continua
+`situacao_incerta`: nenhuma consulta do 2.04 prova que ele não chegou.
+
+**Número que não virou NFS-e** aparece em `lacunas` da série e fica sem uso: nem a DPS nem o RPS têm inutilização.
+
+## 2026-12-23 — NFS-e municipal: o que a tabela oficial de erros recusa é recusado antes do número
+
+Revisão independente do lote (parecer de 23/12). Fonte: manual ABRASF 2.04 e a tabela oficial de erros e alertas, em
+`sources/oficiais/insumos-2026-12-03/nfse-municipal-abrasf/`. O XSD deixa passar, a prefeitura recusa e o número do RPS fica sem
+uso; a recusa local não gasta número.
+
+- **Município de incidência (E311).** Obrigatório com exigibilidade 1, 6 ou 7. No contrato v2, `tribMun.cLocIncid`, a tag da
+  NFS-e nacional para o mesmo dado (o corpo da DPS não a tem, porque lá a SEFIN calcula). Na v1, `extra.municipio_incidencia`.
+  Não é presumido pelo local da prestação: depende do serviço (LC 116/2003, art. 3º). O pedido gravado antes da regra repete
+  sem ser recusado: a repetição devolve o gravado, sem montar o RPS de novo.
+- **Optante do Simples (E166 e E250).** Declara o regime 5 (MEI) ou 6 (ME/EPP); com regime especial na DPS, é recusado.
+- **`xInfComp`** vai para `InformacoesComplementares`, que o manual define como JSON (p. 33 e B-72): texto que não é JSON é
+  recusado. O conteúdo do JSON é regra de cada município e não é conferido.
+- **Cancelamento 3 e 5** são de uso exclusivo da prefeitura (manual, p. 33): saíram de `MOTIVOS_CANCELAMENTO_MUNICIPAL`, na v1 e
+  no v2.
+- **Conferências locais**: emissão no futuro (E16), competência depois da emissão (E2), descontos acima do serviço (E176),
+  retenção do ISSQN sem exigibilidade 1 (E329), tomador pessoa física retendo ISSQN (E177) ou tributo federal.
+- **Preflight e emissão** usam a mesma lista de declarações da configuração (`declaracoes_faltando`).
+- **Série com contador do tenant** (CT-e, CT-e OS, MDF-e, NF-e e NFC-e) recusa `cnpj` e `ambiente`: o recorte escondia números
+  usados e mostrava lacuna falsa. Ao juntar com a numeração por CNPJ e ambiente (migration 0076), o recorte volta a valer nesses
+  modelos, e `recusar_recorte` sai.
+- **`CREDENCIAL_MUNICIPAL_AUSENTE` está reservado**: com `CREDENCIAL_SUPORTADA = False`, o município que exige credencial cai
+  antes em `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO`. Ao ligar o mecanismo, `atendimento` precisa conferir a credencial do tenant.
+- **Pendência `CHAVE_NFSE_SEM_AMBIENTE`** (anterior ao lote): a chave interna `NFSE-<IBGE>-<número>` não tem o ambiente. Nota 1
+  de homologação e nota 1 de produção no mesmo município e tenant colidiriam depois de autorizadas. O v2 não transmite produção;
+  resolver antes de habilitá-la.
+
+
+## 2026-12-24 — Junção do trem 2: NFS-e nacional e municipal no mesmo fluxo, e o regime da competência no RPS
+
+- **Um fluxo, duas vias.** `app/api/v2/nfse.py` fica com a `Via` da municipal (`aceitar`, `registrar`, `enviar`, `concluir`,
+  `reconsultar`) e com o que a nacional já tinha: os dois corpos (`PedidoNfseV2In` e o obsoleto), a substituição
+  (`POST /v2/nfse-nacional/documentos/{referencia}/substituicao`), `apurado_pela_autoridade` e o `leiaute` lido do XML. O
+  vínculo da substituição é um só modelo nas duas: referências do v2 do mesmo modelo e, na nacional, as chaves.
+- **Regime na competência no RPS ABRASF.** `rps_da_fatura`, o lote e a substituição municipal declaram
+  `OptanteSimplesNacional` pelo regime do prestador na data de competência (`regime_na_competencia`, ou o `opSimpNac` do
+  pedido do v2), e não pela configuração de hoje. A rota de cada item do lote também. A recusa antiga de `servico.emitir`
+  ("o RPS só sai com o regime atual") saiu: ficou sem objeto. Data sem regime conhecido continua recusada antes do RPS.
+- **`exigir_rota` recebe o regime.** Emissão e conferência do município usam o da competência; o preflight e o
+  `atendimento` de `/v2/capacidades` usam o atual quando o cadastro não diz o da data: são informação, não emissão.
+- **`/v2/capacidades`** soma os dois lotes: filtros `uf`, `municipio`, `ambiente` e `data` (só AAAA-MM-DD), `leiaute` com a
+  situação no ambiente e na data, `leiaute_na_data` da tabela de vigência, contingência, série e status por modelo,
+  `servicos_registrados`, `atende_o_municipio`, eventos com a vigência e eventos do recebido. Ressalva: `leiaute.vigencia`
+  (da municipal) e `leiaute_na_data` (da tabela) dizem coisas parecidas por fontes diferentes; unificar numa fonte só fica
+  para depois.
+- **Cadeia de migrations** linear a partir da cabeça do trem: 0082 → 0079 (regime com vigência) → 0084 (papéis da DC-e).

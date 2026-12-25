@@ -71,8 +71,17 @@ DOWNLOADS = frozenset(
         # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional: rotas literais do v2.
         *(
             f"GET /v2/{modelo}/documentos/{{referencia}}/{arquivo}"
-            for modelo in ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
+            for modelo in (
+                "cte",
+                "cteos",
+                "cte-simplificado",
+                "mdfe",
+                "nfse-nacional",
+                "nfse-municipal",
+            )
             for arquivo in ("xml", "pdf", "eventos/{tipo}/{sequencia}/xml")
+            # A municipal não tem representação: o PDF é sempre recusado.
+            if (modelo, arquivo) != ("nfse-municipal", "pdf")
         ),
         "GET /v1/bpe-ta/{chave}/dabpe",
         "GET /v1/bpe-ta/{chave}/protocolo",
