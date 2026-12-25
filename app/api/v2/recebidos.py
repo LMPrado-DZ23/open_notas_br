@@ -742,6 +742,7 @@ async def sincronizar(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta fora do leiaute, nada gravado; {distribuicao.ESPERE_ANTES_DE_REPETIR}: {exc}",
+            retry_after=distribuicao.ESPERA_DO_LOTE_RECUSADO_S,
         ) from exc
     except distribuicao.LoteIncoerente as exc:
         raise ErroDeCliente(

@@ -2136,8 +2136,8 @@ adulteração, mesmo com a ordem errada.
   o controle deixa de se afirmar `completo`.
 - **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
   suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
-  ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado). O `maxNSU` de um 656 também conta; sem teste
-  que o exija, porque a falta dele só faria o controle continuar negando.
+  ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado, até ele informar um). O `maxNSU` de um 656 (678 no
+  MDF-e) também conta: sem ele, um número acima do que o AN tem passaria pela estimativa.
 - **Lote recusado.** Decidido no serviço (`sincronizar` do `/v2` e `consultar` do MDF-e no `/v1`), não nas rotas: tanto
   o lote incoerente quanto a resposta fora do XSD desmentem a prova anterior. O `/v2` **não impõe intervalo** entre
   tentativas: as esperas que existem são as do 656 e do 137, cada uma com motivo próprio no contrato, e criar uma

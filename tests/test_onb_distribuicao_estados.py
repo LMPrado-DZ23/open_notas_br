@@ -1614,6 +1614,9 @@ async def test_onb_221_lote_recusado_pela_rota_derruba_a_prova(
     recusado = await _sincronizar(cliente, cab, **pedido)
     assert recusado.status_code in (422, 504), recusado.text
     assert "espere uma hora" in recusado.text
+    if recusado.status_code == 504:
+        assert recusado.json()["retryable"] is True
+        assert recusado.headers["Retry-After"] == "3600"
     (depois,) = await _controle_v2(cliente, cab, modelo=nome)
     assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
 
@@ -1657,6 +1660,36 @@ async def test_onb_221_589_sem_maxnsu_segue_negando_do_numero_negado_para_cima(
     assert await _redeclarar(sessao_db, escopo, 700) == 700
     assert await _redeclarar(sessao_db, escopo, 590) is None
     assert await _redeclarar(sessao_db, escopo, 701) == 701
+
+
+@pytest.mark.parametrize(
+    ("nome", "cstat"),
+    [
+        *((nome, cstat) for nome in ("nfe", "cte", "mdfe") for cstat in ("137", "589")),
+        # Na NF-e o consumo indevido faz o cursor recuar, e a negativa se encerra aí.
+        ("cte", "656"),
+        ("mdfe", "678"),
+    ],
+)
+async def test_onb_221_o_maxnsu_informado_substitui_o_estimado_do_589_sem_ele(
+    sessao_db, tenant_id, nome, cstat
+) -> None:
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    await _redeclarar(sessao_db, escopo, 700)
+    respostas = [(700, "589", 0), (700, cstat, 600), (650, "137", 650)]
+    for i, (declarado, codigo, maximo) in enumerate(respostas):
+        await _redeclarar(sessao_db, escopo, declarado)
+        await _consultar(
+            sessao_db,
+            escopo,
+            modelo,
+            modelo.resposta(codigo, maximo, maximo),
+            agora=AGORA + i * ESPERA,
+        )
+    # 650 estava acima dos 600 que o AN disse ter: nada até ele veio pela distribuição.
+    estado = await _estado(sessao_db, escopo)
+    assert (estado["intervalos"], estado["completo"]) == ([(1, 650)], False)
 
 
 @pytest.mark.parametrize("nsu", ["abc", "²", ""])
