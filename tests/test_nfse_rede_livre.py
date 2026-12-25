@@ -63,6 +63,7 @@ from tests.apoio_emissao_municipal import (
     gerar_ok,
     gerar_recusado,
 )
+from tests.rede_sem_trava import TRAVAS_ADVISORY_DO_BANCO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_integracoes import PEDIDO, pronto, tenant
 from tests.test_lotes import csv_de
@@ -199,7 +200,7 @@ async def _conferir_banco_livre(invoice_id: uuid.UUID) -> None:
             (TenantFiscalConfig, TenantFiscalConfig.id.is_not(None)),
         ):
             await sessao.execute(select(modelo.id).where(filtro).with_for_update(nowait=True))
-        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        travas = TRAVAS_ADVISORY_DO_BANCO
         assert await sessao.scalar(text(travas)) == 0
 
 
@@ -947,3 +948,12 @@ class TestMunicipal:
 
 def test_codigos_de_rps_inexistente_nao_incluem_o_em_processamento() -> None:
     assert "E92" not in emissao_municipal.CODIGOS_RPS_INEXISTENTE
+
+
+async def test_a_contagem_de_travas_ve_a_trava_deste_banco() -> None:
+    """Contraprova da consulta limitada ao banco: uma advisory segura neste banco ainda é contada."""
+    async with obter_sessionmaker()() as dona, obter_sessionmaker()() as olheira:
+        await dona.execute(text("SELECT pg_advisory_xact_lock(424242)"))
+        assert await olheira.scalar(text(TRAVAS_ADVISORY_DO_BANCO)) >= 1
+        await dona.rollback()
+        assert await olheira.scalar(text(TRAVAS_ADVISORY_DO_BANCO)) == 0

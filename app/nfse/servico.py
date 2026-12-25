@@ -32,9 +32,10 @@ from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -257,6 +258,90 @@ def rota_da_configuracao(
         competencia=competencia,
         ambiente=str(config.ambiente),
     )
+
+
+#: A rota que o pedido pediu: `nacional` (corpo da DPS no `/v2/nfse-nacional`), `municipal` (corpo do RPS no
+#: `/v2/nfse-municipal`) ou `None` (fatura da v1, cuja rota é a do cadastro).
+RotaPedida = Literal["nacional", "municipal"] | None
+
+
+@dataclass(frozen=True, slots=True)
+class RotaDaEmissao:
+    """A decisão de rota de uma NFS-e e o regime que vai no documento (`opSimpNac` ou `OptanteSimplesNacional`)."""
+
+    regime: regimes.Regime
+    decisao: DecisaoRota
+
+
+def regime_declarado(payload: dict[str, Any] | None) -> tuple[regimes.Regime | None, RotaPedida]:
+    """O regime que o pedido do v2 declara (`emitente.regTrib.opSimpNac`) e a rota do modelo dele.
+
+    A fatura da v1 não declara regime: `(None, None)`.
+    """
+    from app.contrato_v2 import nfse_municipal
+
+    nacional = pedido_v2.do_payload(payload)
+    if nacional is not None:
+        return pedido_v2.regime(nacional), "nacional"
+    municipal = nfse_municipal.conteudo_da_fatura(payload)
+    if municipal is not None:
+        return pedido_v2.regime(municipal), "municipal"
+    return None, None
+
+
+def decidir_rota_da_emissao(
+    config: TenantFiscalConfig,
+    data: date,
+    hoje: date,
+    *,
+    declarado: regimes.Regime | None,
+    pedida: RotaPedida,
+) -> RotaDaEmissao:
+    """**O ponto único da decisão de rota da NFS-e** (E0039): emissão unitária, lote, substituição e conferência do
+    município, na v1 e no `/v2`, decidem aqui, antes de qualquer reserva, gravação ou transmissão.
+
+    - O regime é o que o pedido declara; sem declaração (v1), o do cadastro na data de competência, e data que o cadastro
+      não cobre é recusada (`regime_na_competencia`).
+    - Pedido e cadastro, quando o cadastro conhece o regime da data, têm de levar à mesma rota: rota diferente é recusa,
+      com o campo, e nunca transmissão.
+    - O pedido de um modelo nunca sai pela rota do outro: o do `/v2/nfse-municipal` só pela municipal, e o do
+      `/v2/nfse-nacional` nunca pela municipal.
+    """
+    mes = competencia_nfse.mes(data)
+    if declarado is None:
+        regime = regime_na_competencia(config, data, hoje)
+    else:
+        regime = declarado
+        cadastro = regimes.conhecido(config, data, hoje)
+        if cadastro is not None:
+            pelo_pedido = rota_da_configuracao(config, mes, declarado)
+            pelo_cadastro = rota_da_configuracao(config, mes, cadastro)
+            if pelo_pedido.rota != pelo_cadastro.rota:
+                raise RegraDpsRecusada(
+                    f"`emitente.regTrib.opSimpNac` {declarado.op_simp_nac} leva a NFS-e de {mes} à rota "
+                    f"{pelo_pedido.rota}, e o regime do cadastro nessa data (opSimpNac {cadastro.op_simp_nac}) à rota "
+                    f"{pelo_cadastro.rota} ({pelo_cadastro.motivo}): corrija o pedido ou o cadastro em PUT "
+                    "/v1/me/config-fiscal; a nota não sai por rota que um dos dois contradiz (E0039)",
+                    regra="E0039",
+                    campo="emitente.regTrib.opSimpNac",
+                )
+    decisao = rota_da_configuracao(config, mes, regime)
+    fora = (pedida == "municipal" and decisao.rota != "municipal") or (
+        pedida == "nacional" and decisao.rota == "municipal"
+    )
+    if fora:
+        origem = (
+            f"`emitente.regTrib.opSimpNac` {regime.op_simp_nac}"
+            if declarado is not None
+            else f"o regime do cadastro em {data.isoformat()} (opSimpNac {regime.op_simp_nac})"
+        )
+        raise RegraDpsRecusada(
+            f"{origem}: a NFS-e de {mes} sai pela rota {decisao.rota} ({decisao.motivo}), e o pedido é da "
+            f"{pedida}; nada foi transmitido",
+            regra="E0039",
+            campo="emitente.regTrib.opSimpNac" if declarado is not None else "regime_inicio",
+        )
+    return RotaDaEmissao(regime, decisao)
 
 
 async def _notificar_autorizacao(
@@ -649,20 +734,21 @@ async def emitir(
     agora = datetime.now(FUSO_BR)
     conteudo = pedido_v2.do_payload(invoice.payload)
     d_compet = data_da_competencia(invoice, agora.date())
-    regime = (
-        pedido_v2.regime(conteudo)
-        if conteudo is not None
-        else regime_na_competencia(config, d_compet, agora.date())
-    )
     # Parceiro pode não mandar a competência: sem ela a nota ficaria fora da apuração.
     invoice.competencia = invoice.competencia or competencia_nfse.mes(d_compet)
+    declarado, pedida = regime_declarado(invoice.payload)
+    # A decisão de rota é a mesma da conferência do `/v2`, do lote e da substituição (`decidir_rota_da_emissao`).
+    rota = decidir_rota_da_emissao(
+        config, d_compet, agora.date(), declarado=declarado, pedida=pedida
+    )
+    regime = rota.regime
 
     # 1b) Preflight de rota ANTES de assinar e transmitir (§77).
     #
     # Antes disto o sistema sempre tentava o Emissor Nacional: para município cujo parâmetro oficial
     # diz "não aderente", o erro só aparecia como rejeição E0312 depois de gerar, assinar e enviar.
     # Bloquear aqui evita transmissão fadada e diz qual pré-requisito falta.
-    decisao = rota_da_configuracao(config, invoice.competencia, regime)
+    decisao = rota.decisao
     # 1a) Produção é flag desligada por padrão, por tenant e documento (E9): a recusa vem antes de resolver o
     # município, abrir o certificado, reservar número ou transmitir. Homologação não passa por aqui.
     exigir_producao_habilitada(
@@ -687,6 +773,12 @@ async def emitir(
             },
         )
         raise RotaNaoPermitida(decisao.motivo, pendencia=decisao.pendencia)
+    if pedida == "municipal" and emissor is None:
+        # Segunda trava, independente da decisão: o corpo do RPS nunca vira DPS nacional, nem com a configuração tendo
+        # os campos da nacional.
+        raise ErroDeEmissao(
+            "o pedido do /v2/nfse-municipal só sai pelo município; a DPS nacional não é montada a partir dele"
+        )
     if not decisao.confirmado:
         logger.info(
             "rota_nao_confirmada",

@@ -1,56 +1,51 @@
 """Recorte de `GET /v2/capacidades` por UF, município, ambiente e data (ONB-003, ONB-133).
 
-Só o que a fonte versionada diz: a versão da DPS nacional por data e ambiente, o início dos eventos da NT 2026.001 e a
-adesão do município. O motor tem um pacote oficial por modelo e nenhuma tabela de vigência deles: fora da data de hoje, o
-leiaute sai como `desconhecido`, com a pendência.
+Só o que a fonte versionada diz: o leiaute pela tabela de vigência (`app/contrato_v2/vigencia.py`, a mesma de
+`leiaute_na_data`), o início dos eventos da NT 2026.001 e a adesão do município.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import EventoModelo, ModeloV2
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.db.models.tenant import TenantFiscalConfig
 from app.dfe_servicos.vinculacao import VIGENCIA as VIGENCIA_VINCULACAO
 from app.nfse.atendimento import Atendimento, atendimento
-from app.nfse.constants import FUSO_BR
-from app.nfse.leiaute import versao_para_emissao
 
 _EVENTOS_DA_NT_2026_001 = frozenset({"vinculacao_pagamento", "cancelamento_vinculacao"})
 
 
 def leiaute_na_data(
-    modelo: ModeloV2, leiaute: dict[str, str], *, quando: date, hoje: date, ambiente: str
+    modelo: ModeloV2, leiaute: dict[str, str], *, quando: date, ambiente: str
 ) -> dict[str, Any]:
-    """`leiaute` com a versão da data, quando a fonte a diz, e a situação dela."""
-    if modelo is ModeloV2.NFSE_NACIONAL:
-        versao = versao_para_emissao(
-            ambiente_do_contrato_v2(ambiente), datetime.combine(quando, time.max, FUSO_BR)
-        )
+    """`leiaute` na data e no ambiente, lido da **mesma** tabela de `leiaute_na_data` (`app/contrato_v2/vigencia.py`).
+
+    `vigente` quando a tabela tem o pacote da data, com a fonte (`base`) ou, sem a data de início publicada, a pendência
+    dela; `desconhecida` quando a tabela não tem pacote para a data, com o pacote instalado. A simulação segue a
+    homologação.
+    """
+    linha = vigencia.vigente(str(modelo), ambiente_do_contrato_v2(ambiente), quando)
+    if linha is None:
         return {
             **leiaute,
-            "versao": versao.value,
-            "vigencia": "vigente",
-            "base": "ADR 0017: versão da DPS pela data e pelo ambiente (1.02 em produção desde 07/12/2026, `INICIO_V2_PRODUCAO`)",
-            "pendencia": None,
-        }
-    if quando == hoje:
-        return {
-            **leiaute,
-            "vigencia": "vigente",
-            "base": "pacote oficial com que o motor monta e valida hoje",
-            "pendencia": None,
+            "vigencia": "desconhecida",
+            "base": "a tabela de vigência do motor não tem pacote vigente nesta data e neste ambiente",
+            "pendencia": "VIGENCIA_DO_LEIAUTE: o início do pacote nesta data, na nota técnica do modelo",
         }
     return {
-        **leiaute,
-        "vigencia": "desconhecida",
-        "base": "o motor tem um pacote por modelo, sem a data de início nem de fim dele",
-        "pendencia": "VIGENCIA_DO_LEIAUTE: datas de início e fim do pacote, na nota técnica do modelo",
+        **linha.leiaute,
+        "vigencia": "vigente",
+        "base": linha.fonte.onde
+        if linha.fonte
+        else "pacote instalado; a fonte não publica a data de início",
+        "pendencia": linha.pendencia,
     }
 
 

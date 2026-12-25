@@ -112,7 +112,6 @@ async def configurar_municipal(
         "/v1/me/config-fiscal",
         json={
             "municipio_ibge": codigo,
-            "regime_inicio": "2020-01-01",
             "municipio_nome": "Municipio Ficticio",
             "uf": "GO",
             "ambiente": ambiente,

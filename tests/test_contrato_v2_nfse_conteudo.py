@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from app.core.fiscal import hoje_em_brasilia
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -736,6 +737,18 @@ async def test_onb_122_substitui_com_vinculo_aviso_e_xml_do_105102(
     avisos = (await sessao_db.scalars(select(WebhookDelivery))).all()
     estados = {(a.payload.get("referencia"), a.payload.get("estado")) for a in avisos if a.payload}
     assert {(ref, "cancelado"), (nova["referencia"], "autorizado")} <= estados
+    # A trilha diz o que foi feito: a substituta é `substituir`, e não `emitir`.
+    acoes = dict(
+        (
+            await sessao_db.execute(
+                select(AuditoriaEvento.recurso_id, AuditoriaEvento.acao).where(
+                    AuditoriaEvento.acao.like("v2.nfse-nacional.%")
+                )
+            )
+        ).all()
+    )
+    assert acoes[doc["chave"]] == "v2.nfse-nacional.substituir"
+    assert acoes[emitida["chave"]] == "v2.nfse-nacional.emitir"
 
 
 async def test_onb_122_repeticao_conflito_e_segunda_substituicao(cliente, normal, sefin) -> None:

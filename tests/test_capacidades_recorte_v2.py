@@ -4,10 +4,11 @@ recusas `MUNICIPIO_NAO_ADERENTE` e `MUNICIPIO_SEM_DRIVER` (ONB-080), pela rota e
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from app.core.fiscal import hoje_em_brasilia
 from app.danfse import localidades
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import Invoice
@@ -206,6 +207,51 @@ async def test_onb_133_regime_do_tenant_decide_pela_data(
     assert depois["fonte"] == FONTE_FICTICIA
 
 
+async def test_onb_133_regime_da_data_e_nao_o_atual_decide_o_atendimento(
+    cliente, sessao_db, tenant, sem_fortaleza
+) -> None:
+    """Fora do Simples desde este mês; ME/EPP antes: em 11/2026 o atendimento é o do regime de então (nacional)."""
+    inicio = hoje_em_brasilia().replace(day=1)
+    await _configurar(
+        cliente,
+        sessao_db,
+        tenant,
+        FORTALEZA,
+        confirmado=True,
+        regime_inicio=inicio.isoformat(),
+        regimes_anteriores=[
+            {
+                "inicio": "2020-01-01",
+                "fim": (inicio - timedelta(days=1)).isoformat(),
+                "simples_nacional": True,
+                "optante_mei": False,
+            }
+        ],
+    )
+    assert (await _nfse(cliente, tenant, municipio=FORTALEZA, data="2026-11-15"))[
+        "emissao"
+    ] == "nacional"
+    assert (await _nfse(cliente, tenant, municipio=FORTALEZA))["emissao"] == "municipal_sem_driver"
+
+
+async def test_onb_080_preflight_da_municipal_usa_o_regime_do_cadastro(
+    cliente, sessao_db, tenant, sem_fortaleza
+) -> None:
+    """MEI no cadastro: a NFS-e sai pelo Emissor Nacional, e o preflight da municipal diz isso (E0039)."""
+    await _configurar(
+        cliente,
+        sessao_db,
+        tenant,
+        FORTALEZA,
+        confirmado=True,
+        simples_nacional=True,
+        optante_mei=True,
+    )
+    item = await _preflight(cliente, tenant, "nfse-municipal", FORTALEZA)
+    assert (item["situacao"], item["codigo"]) == ("falta", "PEDIDO_INVALIDO"), item
+    assert "Emissor Nacional" in item["detalhe"]
+
+
 async def test_onb_003_a_configuracao_de_outro_tenant_nao_decide(
     cliente, sessao_db, tenant, sem_fortaleza
 ) -> None:
@@ -269,9 +315,18 @@ async def test_onb_090_leiaute_pela_data_e_pelo_ambiente(cliente, tenant) -> Non
 
     hoje = _modelo(await _capacidades(cliente, tenant), "nfe")["leiaute"]
     assert (hoje["vigencia"], hoje["pendencia"]) == ("vigente", None)
-    outro = _modelo(await _capacidades(cliente, tenant, data="2030-01-01"), "nfe")["leiaute"]
-    assert outro["vigencia"] == "desconhecida" and outro["versao"] == "4.00"
-    assert outro["pendencia"].startswith("VIGENCIA_DO_LEIAUTE")
+    # A vigência é a da tabela (`app/contrato_v2/vigencia.py`): o PL_010i vale em homologação desde 07/12/2026, com a
+    # fonte, e antes dele a tabela não tem pacote: `desconhecida`, com o pacote instalado e a pendência.
+    depois = _modelo(await _capacidades(cliente, tenant, data="2030-01-01"), "nfe")["leiaute"]
+    assert (depois["vigencia"], depois["pacote"], depois["pendencia"]) == (
+        "vigente",
+        "PL_010i",
+        None,
+    )
+    assert "NT 2025.002-RTC" in depois["base"]
+    antes = _modelo(await _capacidades(cliente, tenant, data="2026-12-01"), "nfe")["leiaute"]
+    assert antes["vigencia"] == "desconhecida" and antes["versao"] == "4.00"
+    assert antes["pendencia"].startswith("VIGENCIA_DO_LEIAUTE")
     assert _modelo(await _capacidades(cliente, tenant), "gtve")["leiaute"] is None
 
 

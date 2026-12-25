@@ -39,7 +39,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.contrato_v2 import nfse_municipal
 from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.core.transmissao import MODELO_NFSE_MUNICIPAL, exigir_producao_habilitada
@@ -47,9 +46,8 @@ from app.core.vault import obter_cofre
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
-from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import emissao_municipal, pedido_v2
-from app.nfse import regime as regimes
+from app.db.models.tenant import Tenant
+from app.nfse import emissao_municipal
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import DriverAbrasf204, TransporteSoapAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -71,7 +69,6 @@ from app.nfse.emissao_municipal import (
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.rastro_emissao import registrar_laudo
-from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import LoteRpsIn
 from app.nfse.servico import (
     CertificadoAusente,
@@ -82,21 +79,12 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
     data_da_competencia,
-    regime_na_competencia,
+    decidir_rota_da_emissao,
+    regime_declarado,
 )
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
-
-
-def _regime(
-    fatura: Invoice, config: TenantFiscalConfig, competencia: date, hoje: date
-) -> regimes.Regime:
-    """O regime do item na competência: o que o pedido do v2 declara ou, sem ele, o do cadastro naquela data."""
-    conteudo = nfse_municipal.conteudo_da_fatura(fatura.payload)
-    if conteudo is not None:
-        return pedido_v2.regime(conteudo)
-    return regime_na_competencia(config, competencia, hoje)
 
 
 #: Resumo da recusa de cada item: o município rejeita o lote inteiro por um único erro (manual 2.04, 5.2).
@@ -397,27 +385,23 @@ async def enviar(
     chaves = chaves or [f"lote-{lote_id}-{i}" for i in range(len(dados.itens))]
     faturas = [_fatura(tenant, dados, i, c, agora.date()) for i, c in enumerate(chaves)]
     competencias = []
-    regimes_dos_itens = []
+    rotas = []
     for numero, fatura in enumerate(faturas, start=1):
         try:
             competencia = data_da_competencia(fatura, agora.date())
             competencias.append(competencia)
-            # O regime na competência de cada item, como na emissão unitária: decide a rota e o `OptanteSimplesNacional`.
-            regimes_dos_itens.append(_regime(fatura, config, competencia, agora.date()))
+            # A mesma decisão da emissão unitária, item a item: o regime da competência (o do pedido do v2, conferido
+            # com o do cadastro) decide a rota e o `OptanteSimplesNacional`.
+            declarado, pedida = regime_declarado(fatura.payload)
+            rotas.append(
+                decidir_rota_da_emissao(
+                    config, competencia, agora.date(), declarado=declarado, pedida=pedida
+                )
+            )
         except ErroDeEmissao as exc:
             raise ErroDeEmissao(f"item {numero}: {exc}") from exc
-
-    decisoes = [
-        decidir_rota(
-            aderente_emissor_nacional=config.aderente_emissor_nacional,
-            aderente_confirmado=config.aderente_confirmado_em is not None,
-            simples_nacional=regime.simples_nacional,
-            optante_mei=regime.optante_mei,
-            competencia=fatura.competencia,
-            ambiente=str(config.ambiente),
-        )
-        for fatura, regime in zip(faturas, regimes_dos_itens, strict=True)
-    ]
+    regimes_dos_itens = [rota.regime for rota in rotas]
+    decisoes = [rota.decisao for rota in rotas]
     for numero, decisao in enumerate(decisoes, start=1):
         if decisao.rota != "municipal":
             raise ErroDeEmissao(

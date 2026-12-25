@@ -589,22 +589,24 @@ async def _conferir_rota(
     """O município do tenant tem de ser do padrão nacional: aqui nunca sai RPS municipal.
 
     Com o conteúdo no pedido, ele também é conferido inteiro aqui, antes de gravar, abrir o certificado e numerar.
-    A rota é a do regime do prestador na data de competência (`regime_na_competencia`), não a de hoje.
+    A rota é a de `decidir_rota_da_emissao`: o regime da competência, não o de hoje.
     """
     ambiente = ambiente_do_contrato_v2(pedido.ambiente)
-    if isinstance(pedido, PedidoNfseV2In):
-        config = await _conferir_conteudo(db, tenant, pedido, pedido.ambiente, settings)
-        competencia = mes(pedido.documento.dCompet)
-        regime = pedido_v2.regime(pedido)
-    else:
-        hoje = hoje_em_brasilia()
-        competencia = mes_pedido(pedido.competencia, pedido.data_competencia, hoje)
-        try:
+    hoje = hoje_em_brasilia()
+    try:
+        if isinstance(pedido, PedidoNfseV2In):
+            config = await _conferir_conteudo(db, tenant, pedido, pedido.ambiente, settings)
+            competencia = mes(pedido.documento.dCompet)
+            data, declarado = pedido.documento.dCompet, pedido_v2.regime(pedido)
+        else:
+            competencia = mes_pedido(pedido.competencia, pedido.data_competencia, hoje)
             config = await nfse._config_do_tenant(db, tenant.id, ambiente, pedido.municipio_ibge)
-            regime = nfse.regime_na_competencia(config, pedido.data_competencia or hoje, hoje)
-        except nfse.ErroDeEmissao as exc:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    exigir_rota(config, competencia, regime, municipal=False)
+            data, declarado = pedido.data_competencia or hoje, None
+        # A mesma decisão da emissão (`decidir_rota_da_emissao`); a recusa do contrato vem de `exigir_rota`.
+        rota = nfse.decidir_rota_da_emissao(config, data, hoje, declarado=declarado, pedida=None)
+    except nfse.ErroDeEmissao as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    exigir_rota(config, competencia, rota.regime, municipal=False)
 
 
 async def _conferir_conteudo(

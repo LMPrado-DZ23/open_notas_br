@@ -56,6 +56,7 @@ from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import numeracao as numeracao_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import reconsulta, vigencia
+from app.contrato_v2 import status_servico as status_por_modelo
 from app.contrato_v2.contingencia import ContingenciaV2Out
 from app.contrato_v2.modelos import (
     CONTEUDO_CTE,
@@ -685,9 +686,7 @@ async def capacidades(
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": leiaute
-                and recorte.leiaute_na_data(
-                    cfg.slug, leiaute, quando=quando, hoje=hoje, ambiente=ambiente
-                ),
+                and recorte.leiaute_na_data(cfg.slug, leiaute, quando=quando, ambiente=ambiente),
                 "leiaute_na_data": _leiaute_na_data(cfg.slug, quando),
                 # ONB-043: as modalidades que o v2 transmite e regulariza; o detalhe de cada uma está em
                 # GET /v2/{modelo}/contingencia.
@@ -697,7 +696,13 @@ async def capacidades(
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
                     "series": cfg.motor_v2,
-                    "status_servico": cfg.motor_v2 and cfg.codigo is not None,
+                    # Só quem tem a rota de status: a consulta do catálogo (`status_servico.CONSULTAS`) ou o router
+                    # próprio do motor. A NFS-e não tem o serviço (nem o Sistema Nacional nem o ABRASF 2.04).
+                    "status_servico": cfg.motor_v2
+                    and (
+                        cfg.slug in status_por_modelo.CONSULTAS
+                        or (motor is not None and motor.status_servico)
+                    ),
                     "contingencia_transmitida": bool(contingencia_v2.modalidades(cfg.slug)),
                 },
                 # Serviços do autorizador da UF no catálogo, como em GET /v1/capacidades; nulo sem `uf` e em modelo

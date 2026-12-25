@@ -87,9 +87,8 @@ from app.nfse.servico import (
     _reservar_numero_dps_no_banco,
     _tentar_recuperar,
     como_ambiguo,
+    decidir_rota_da_emissao,
     entrada_da_dps,
-    regime_na_competencia,
-    rota_da_configuracao,
     sem_veredito_da_sefin,
 )
 from app.nfse.signer import ErroAssinatura, assinar_dps
@@ -431,12 +430,15 @@ async def substituir(
     competencia = _competencia(nota, dados)
 
     config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, nota.c_loc_emi)
-    regime = (
-        pedido_v2.regime(conteudo)
-        if conteudo is not None
-        else regime_na_competencia(config, nota.d_compet, agora.date())
+    # A mesma decisão de rota da emissão (`decidir_rota_da_emissao`).
+    rota = decidir_rota_da_emissao(
+        config,
+        nota.d_compet,
+        agora.date(),
+        declarado=None if conteudo is None else pedido_v2.regime(conteudo),
+        pedida=None,
     )
-    decisao = rota_da_configuracao(config, competencia, regime)
+    regime, decisao = rota.regime, rota.decisao
     if decisao.rota != "nacional" or not decisao.permitido:
         raise RotaNaoPermitida(
             f"a substituição nacional exige a rota nacional para o município {config.municipio_ibge}: "

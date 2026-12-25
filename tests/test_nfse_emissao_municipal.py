@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from app.api.v1 import emissoes
@@ -265,6 +265,8 @@ class TestEmissao:
         # Optante do Simples na rota municipal: ME/EPP com competência anterior a 2026-11. O MEI não serve mais de
         # exemplo: a exceção 1 da E0039 (Anexo I v1.02, linha 178) o manda sempre para o Emissor Nacional.
         config.simples_nacional = True
+        # Competência de outro mês: o regime daquela data é do cadastro dizer (`regime_inicio`).
+        config.regime_inicio = date(2020, 1, 1)
         await sessao_db.commit()
 
         resposta = await emitir(

@@ -2604,21 +2604,45 @@ uso; a recusa local não gasta número.
   resolver antes de habilitá-la.
 
 
-## 2026-12-24 — Junção do trem 2: NFS-e nacional e municipal no mesmo fluxo, e o regime da competência no RPS
+## 2026-12-24 — Junção do trem 2: NFS-e nacional e municipal no mesmo fluxo, e a rota decidida num ponto só
 
 - **Um fluxo, duas vias.** `app/api/v2/nfse.py` fica com a `Via` da municipal (`aceitar`, `registrar`, `enviar`, `concluir`,
   `reconsultar`) e com o que a nacional já tinha: os dois corpos (`PedidoNfseV2In` e o obsoleto), a substituição
   (`POST /v2/nfse-nacional/documentos/{referencia}/substituicao`), `apurado_pela_autoridade` e o `leiaute` lido do XML. O
-  vínculo da substituição é um só modelo nas duas: referências do v2 do mesmo modelo e, na nacional, as chaves.
+  vínculo da substituição traz, nas duas, as referências do v2 do mesmo modelo; a nacional (`VinculoNfseV2Out`) traz
+  também as chaves, e a municipal tem modelo próprio sem elas (`VinculoNfseMunicipalV2Out`): a NFS-e ABRASF não tem chave.
+- **A rota da NFS-e é decidida num ponto só: `servico.decidir_rota_da_emissao`** (revisão da junção, 2026-12-24, que
+  reprovou: o pedido do `/v2/nfse-municipal` podia sair como NFS-e nacional, porque a conferência usava o regime do pedido
+  e `servico.emitir` lia o conteúdo só na chave da nacional e decidia pelo cadastro). Emissão unitária (v1 e `/v2`), lote,
+  substituição (nacional e municipal) e as conferências do `/v2` (`conferir_municipio`, `_conferir_rota`) chamam a mesma
+  função, antes de reservar número, gravar ou transmitir. Regras:
+  - o regime é o que o pedido do v2 declara (`emitente.regTrib.opSimpNac`, na chave da nacional ou da municipal:
+    `regime_declarado`); sem declaração (v1), o do cadastro na data, e data que o cadastro não cobre é recusada;
+  - se o cadastro conhece o regime da data e ele leva a **outra rota** que o do pedido, é 422 com
+    `emitente.regTrib.opSimpNac` (E0039). Regime diferente com a mesma rota segue com o do pedido, como no lote municipal
+    antes da junção (a nacional confere o regime inteiro com o cadastro em `pedido_v2.conferir`, E0160);
+  - o pedido de um modelo nunca sai pela rota do outro (`pedida`): o da municipal só pela municipal, o da nacional nunca
+    pela municipal. Em `servico.emitir` há ainda uma segunda trava, independente da decisão: pedido municipal sem emissor
+    municipal é recusado antes da DPS. É o equivalente da guarda antiga ("o RPS só sai com o regime atual"), que não volta:
+    o RPS agora declara o regime da decisão, e não o de hoje.
 - **Regime na competência no RPS ABRASF.** `rps_da_fatura`, o lote e a substituição municipal declaram
-  `OptanteSimplesNacional` pelo regime do prestador na data de competência (`regime_na_competencia`, ou o `opSimpNac` do
-  pedido do v2), e não pela configuração de hoje. A rota de cada item do lote também. A recusa antiga de `servico.emitir`
-  ("o RPS só sai com o regime atual") saiu: ficou sem objeto. Data sem regime conhecido continua recusada antes do RPS.
-- **`exigir_rota` recebe o regime.** Emissão e conferência do município usam o da competência; o preflight e o
-  `atendimento` de `/v2/capacidades` usam o atual quando o cadastro não diz o da data: são informação, não emissão.
+  `OptanteSimplesNacional` pelo regime da decisão acima. O apoio comum dos testes municipais não declara mais
+  `regime_inicio`: cada teste que precisa declara, e `tests/test_nfse_municipal_regime.py` cobre o cadastro sem ele.
+- **`exigir_rota` recebe o regime.** As conferências usam o da decisão; o preflight (competência corrente) e o
+  `atendimento` de `/v2/capacidades` usam o regime conhecido na data ou, sem ele, o atual: são informação, não emissão.
 - **`/v2/capacidades`** soma os dois lotes: filtros `uf`, `municipio`, `ambiente` e `data` (só AAAA-MM-DD), `leiaute` com a
-  situação no ambiente e na data, `leiaute_na_data` da tabela de vigência, contingência, série e status por modelo,
-  `servicos_registrados`, `atende_o_municipio`, eventos com a vigência e eventos do recebido. Ressalva: `leiaute.vigencia`
-  (da municipal) e `leiaute_na_data` (da tabela) dizem coisas parecidas por fontes diferentes; unificar numa fonte só fica
-  para depois.
+  situação no ambiente e na data, `leiaute_na_data`, contingência, série e status por modelo, `servicos_registrados`,
+  `atende_o_municipio`, eventos com a vigência e eventos do recebido.
+  - **Uma fonte só para a vigência.** `leiaute.vigencia` lê a mesma tabela de `leiaute_na_data`
+    (`app/contrato_v2/vigencia.py`): `vigente` com a fonte em `base` (ou, sem data publicada, a pendência), e
+    `desconhecida` só quando a tabela não tem pacote para a data. Antes a municipal dizia "desconhecida" fora de hoje
+    enquanto a tabela provava o início. Os campos do contrato ficaram os mesmos.
+  - **`servicos.status_servico`** só para quem tem a rota de status (`status_servico.CONSULTAS` ou o router próprio do
+    motor). A expressão do lote municipal (`motor_v2 and codigo`) anunciava status para a NFS-e nacional, que não tem o
+    serviço (parecer do Codex).
+- **Baixos da revisão, todos corrigidos.** A prova municipal com XML gravado ilegível fica sem prova (`situacao_incerta`), e
+  não 500, como a nacional. `docs/integrations/dz23.md` aponta `/v2/nfse-municipal/documentos` para quem recebe
+  `MUNICIPIO_NAO_ADERENTE`. A trilha da substituição (`substituir`) e a tradução de `ErroRotaMunicipal` no envio ganharam
+  teste. As contagens de travas dos testes de rede livre olham só o banco do teste (`TRAVAS_ADVISORY_DO_BANCO`; a espera
+  por linha, pela conexão que espera): outra suíte no mesmo servidor PostgreSQL não derruba o teste.
 - **Cadeia de migrations** linear a partir da cabeça do trem: 0082 → 0079 (regime com vigência) → 0084 (papéis da DC-e).

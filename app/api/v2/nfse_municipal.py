@@ -35,6 +35,7 @@ from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.fiscal import hoje_em_brasilia
 from app.core.transmissao import exigir_escopo_de_consulta
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusFatura
@@ -102,17 +103,31 @@ async def conferir_municipio(
         config = await servico._config_do_tenant(db, tenant.id, fiscal, municipio)
     except servico.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    hoje = hoje_em_brasilia()
     for conteudo in conteudos:
+        opcao = conteudo.emitente.regTrib.opSimpNac
+        try:
+            # A mesma decisão da emissão (`servico.decidir_rota_da_emissao`): o regime do pedido, conferido com o do
+            # cadastro na data.
+            rota = servico.decidir_rota_da_emissao(
+                config,
+                conteudo.documento.dCompet,
+                hoje,
+                declarado=pedido_v2.regime(conteudo),
+                pedida=None,
+            )
+        except servico.ErroDeEmissao as exc:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=str(exc),
+                detalhes=[{"campo": "emitente.regTrib.opSimpNac", "recebido": opcao}],
+            ) from exc
         try:
             exigir_rota(
-                config,
-                competencia.mes(conteudo.documento.dCompet),
-                pedido_v2.regime(conteudo),
-                municipal=True,
+                config, competencia.mes(conteudo.documento.dCompet), rota.regime, municipal=True
             )
         except ErroDeCliente as exc:
             # A rota sai do regime que o pedido declara: a recusa diz qual campo a decidiu.
-            opcao = conteudo.emitente.regTrib.opSimpNac
             raise ErroDeCliente(
                 exc.codigo,
                 detalhe=f"`emitente.regTrib.opSimpNac` {opcao} na competência {conteudo.documento.dCompet}: {exc}",
@@ -540,6 +555,8 @@ async def substituir_nfse_municipal_v2(
             detalhe="a substituta sai no município da nota substituída",
             detalhes=[{"campo": "documento.cLocEmi", "esperado": municipio}],
         )
+    # A mesma conferência da emissão: rota do regime declarado, conferido com o do cadastro, antes da cota e do registro.
+    await conferir_municipio(db, tenant, antigo.ambiente, [pedido])
     await verificar_cota(cota, tenant)
     await nfse.registrar(MUNICIPAL, db, tenant, novo)
     original_id = original.id

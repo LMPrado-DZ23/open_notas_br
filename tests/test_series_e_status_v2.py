@@ -108,6 +108,33 @@ async def test_onb_003_nfse_nao_tem_servico_de_status(cliente, tenant_pronto, mo
     assert "ABRASF" in lido.json()["detail"]
 
 
+async def test_onb_003_capacidades_anunciam_o_status_que_a_rota_atende(
+    cliente, tenant_pronto
+) -> None:
+    """`servicos.status_servico` em `/v2/capacidades` é exatamente o que `GET /v2/{modelo}/status-servico` responde, em
+    todo modelo: anunciado responde em simulação; não anunciado é 409 `CAPACIDADE_INDISPONIVEL` (ou modelo sem motor)."""
+    capacidades = await _ler(cliente, tenant_pronto, "capacidades")
+    assert capacidades.status_code == 200, capacidades.text
+    for modelo in capacidades.json()["modelos"]:
+        anunciado = modelo["servicos"]["status_servico"]
+        lido = await _ler(
+            cliente,
+            tenant_pronto,
+            f"{modelo['modelo']}/status-servico",
+            uf="RS",
+            ambiente="simulacao",
+        )
+        if anunciado:
+            assert lido.status_code == 200, (modelo["modelo"], lido.text)
+        else:
+            assert lido.status_code in (409, 501), (modelo["modelo"], lido.text)
+            assert lido.json()["codigo"] in ("CAPACIDADE_INDISPONIVEL", "MODELO_SEM_MOTOR"), modelo[
+                "modelo"
+            ]
+    nfse = [m for m in capacidades.json()["modelos"] if m["modelo"].startswith("nfse")]
+    assert nfse and not any(m["servicos"]["status_servico"] for m in nfse)
+
+
 # ---------------------------------------------------------------------------------------- série
 
 

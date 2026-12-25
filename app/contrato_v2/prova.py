@@ -189,7 +189,11 @@ def extrair_prova_nfse_municipal(xml_autorizado: str | None) -> dict[str, str | 
     prova: dict[str, str | None] = dict.fromkeys(("numero", "codigo_verificacao", "data_emissao"))
     if not xml_autorizado:
         return prova
-    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # XML gravado ilegível: sem prova, e o estado fica `situacao_incerta`, como na nacional.
+        return prova
     inf = next(raiz.iter("{*}InfNfse"), None)
     if inf is not None:
         for campo, tag in (

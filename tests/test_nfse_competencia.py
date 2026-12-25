@@ -799,8 +799,14 @@ class TestMunicipal:
             headers={**cabecalho(quem), "Idempotency-Key": chave},
         )
 
+    async def _regime_desde_2020(self, sessao_db) -> None:
+        """A competência de outro mês pede o regime daquela data no cadastro (`regime_inicio`)."""
+        await sessao_db.execute(update(TenantFiscalConfig).values(regime_inicio=date(2020, 1, 1)))
+        await sessao_db.commit()
+
     async def test_rps_leva_a_data_pedida(self, cliente, prestador, transporte, sessao_db) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
 
         resposta = await self._emitir(
             cliente, prestador, "municipal-data", data_competencia=data.isoformat()
@@ -904,6 +910,7 @@ class TestMunicipal:
         self, cliente, prestador, transporte, sessao_db
     ) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
 
         resposta = await self._lote(
             cliente, prestador, "lote-competencia", {"data_competencia": data.isoformat()}, {}
@@ -966,6 +973,7 @@ class TestMunicipal:
         self, cliente, prestador, transporte, sessao_db
     ) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
         original = (await self._emitir(cliente, prestador, "original-comp")).json()["invoice_id"]
         usos = len(list(await sessao_db.scalars(select(CertificadoUso))))
 

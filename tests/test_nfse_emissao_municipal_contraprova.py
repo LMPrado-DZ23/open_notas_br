@@ -394,7 +394,14 @@ class TestItem06ReconciliacaoConcorrente:
 
 
 async def _alguem_esperando_lock(sessao) -> bool:
-    linha = await sessao.execute(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+    # `pg_locks` é do servidor inteiro: só quem espera neste banco interessa. A espera por linha é `transactionid`,
+    # sem `database`: o banco vem da conexão que espera.
+    linha = await sessao.execute(
+        text(
+            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+            "WHERE NOT l.granted AND a.datname = current_database()"
+        )
+    )
     await sessao.commit()
     return bool(linha.scalar_one())
 
