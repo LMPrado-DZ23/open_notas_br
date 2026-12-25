@@ -84,7 +84,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "033": (ATENDIDO, "modelos 55 e 65"),
     "040": (
         PARCIAL,
-        "sem estado `processando` no evento; prazo conferido localmente só na NF-e e na NFC-e",
+        "sem estado `processando` no evento; prazo conferido localmente só na NF-e e na NFC-e; SOAP Fault na emissão, "
+        "573 da carta de correção, 500 no Fault da manifestação, dos eventos da reforma e da inutilização pela v1 e da "
+        "reconsulta da NF-e, NFC-e e NF3e, e evento que não é cancelamento sem decisão pela reconsulta: lote "
+        "`onb-fault-emissao` (`docs/DECISOES.md`)",
     ),
     "041": (PARCIAL, "faltam os eventos dos outros modelos"),
     "042": (ATENDIDO, ""),

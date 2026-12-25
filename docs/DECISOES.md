@@ -2027,8 +2027,9 @@ preso por 205, 206, 218 ou 539 continua preso.
   mesma venda pelo tempo da rede. Na contingência que grava antes de transmitir (FS-DA, off-line), o documento de B já
   existe desde o commit. O integrador que lê `outra_nota_da_venda` preenchido cancela a que não acobertou a operação e
   não emite outra: com a substituta em contingência (4, 5, 9), a anterior, e na NFC-e por substituição (110112,
-  referenciando a de contingência, até 168 h; MOC 7.0 §3.5, NT 2018.004 §2); com as duas emitidas na hora, a que não foi
-  entregue. O campo só aparece com as duas autorizadas: enquanto a substituta está `em_contingencia`, os dois lados vêm
+  referenciando a de contingência, até 168 h, que a UF pode reduzir; MOC 7.0 §3.5, NT 2018.004 §2), só com a anterior
+  em `tpEmis` 1, a substituta em `tpEmis` 9 e no máximo 2 h entre as emissões (NT 2018.004 §2.7, regras P12-48 e
+  5P31-20, rejeições 920 e 914), senão o cancelamento comum; com as duas emitidas na hora, a que não foi entregue. O campo só aparece com as duas autorizadas: enquanto a substituta está `em_contingencia`, os dois lados vêm
   nulos.
 - **Duas notas reais da mesma venda (pendente do dono).** A anterior chega tarde ao autorizador depois de a substituta sair
   com outra chave (pela SVC, por exemplo): o autorizador tem as duas. O serviço mostra as duas autorizadas, não escolhe, e a
@@ -2096,9 +2097,20 @@ meio. Desfecho do envio do evento, e o que acontece com a intenção:
   | `app/api/v2/recebidos.py` (manifestação) | manifestação do destinatário | 504, pode ter sido registrada; a repetição recebe 573 e grava |
   | `app/contingencia/nfe.py` (`registrar_epec_da_nfe`) | EPEC | como a queda: linha sem desfecho, a regularização repete |
   | `app/api/v2/nfse.py` (eventos da NFS-e nacional) | REST da SEFIN, sem SOAP Fault | desfaz o pedido só na recusa local e no circuito aberto |
-  | consultas e status (`nfe_consulta`, `transportes_consulta`, `transportes_status`, distribuição DF-e, `reconsultar` dos `/v2`, status da SVC) | leitura | 502, nada gravado (não há intenção) |
-  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | **pendência `onb-fault-emissao`**: o Fault ainda vale como "não recebido" (`erro_envio`, número livre) | A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
-pedido nenhum no `/v2`.
+  | consultas e status (`nfe_consulta`, `transportes_consulta`, `transportes_status`, distribuição DF-e, status da SVC) | leitura | 502, nada gravado (não há intenção) |
+  | `reconsultar` do `/v2` (documento e evento) | leitura | 502 em BP-e, NFCom, NFAg, NFGás e transporte; 504 na DC-e; **500 em NF-e, NFC-e e NF3e (aberto, `onb-fault-emissao`)** |
+  | `app/api/v1/nfe_manifestacao.py` | manifestação pela v1 | **500 (aberto, `onb-fault-emissao`)** |
+  | `app/api/v1/nfe_eventos_rtc.py` (`app/nfe/eventos_rtc_servico.py`) | eventos da reforma (v1) | **500 (aberto, `onb-fault-emissao`)**; a intenção não é gravada |
+  | `app/api/v1/nfe_inutilizacao.py` | inutilização (não é evento, mas transmite) | **500 (aberto, `onb-fault-emissao`)** |
+  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | **pendência `onb-fault-emissao`**: o Fault ainda vale como "não recebido" (`erro_envio`; o número fica livre, salvo na DC-e e na NF3e, que barram a substituta até a reconsulta) |
+
+  A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
+  pedido nenhum no `/v2`.
+
+  Mutações conferidas na revisão def9: a que volta a reconferência da contingência para depois da trilha (z6) morre em
+  `test_contingencia_trava_os_documentos_antes_da_trilha`. A que tira `populate_existing` de `linha_de(travar=True)`
+  (x22) segue viva e ninguém achou caso que a distinga: depois do `flush` em `registro_acompanha_prova`, todo chamador ou
+  já travou a linha antes na mesma transação ou a lê pela primeira vez ali; fica como defesa.
 
 **NFS-e no `/v2`.** `leiaute.versao` é a do XML da nota (1.01 em homologação), não a do motor. A nota que nasceu no `/v2`
 gera só os avisos do `/v2`, também quando a v1 ou o varredor a conclui. Falta de A1 é `CERTIFICADO_AUSENTE`. O aviso nasce em
@@ -2305,6 +2317,23 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
   arrisca impasse com a devolução; a correção fica para o lote `onb-venda-modelos`, com a trava na entrada.
 - **Resposta tardia do envio descartada.** Se a reconsulta encerra a emissão com 217 depois do prazo de emissão ativa, a
   rejeição que o envio traz depois não é gravada no registro (os dois estados são substituíveis; a prova sempre passa).
+- **Pendências do lote `onb-fault-emissao`** (revisão def9, `D:/IA-Workspace/DZ23/evidencias/auditorias/2026-12-24-def9-claude.md`), sem correção neste lote:
+  - (a) **ALTO** (parecer, linhas 60 a 78; `app/api/v2/documentos.py:1401` e equivalentes): a emissão com Fault responde
+    502 "a nota não foi recebida", sem `pode_ter_sido_processada`, e o registro vai a `erro_envio`. Com a nota registrada
+    pelo autorizador e a substituta emitida sem reconsultar: duas notas na NF-e `tpEmis` 5 e 7 e na NFC-e 9 (com
+    `outra_nota_da_venda` nos dois lados); em BP-e, CT-e, CT-e Simplificado, CT-e OS, MDF-e, NFCom, NFAg e NFGás, a
+    substituta sai com o mesmo número e outra chave, sem aviso. Deve vir antes de liberar produção.
+  - (b) Carta de correção (parecer, linhas 82 a 91; `app/api/v2/documentos.py`, fim de `pedir_evento`;
+    `app/nfe/evento_servico.py`, ramo `ja_registrado`): o 573 vira `registrado` com o texto errado se a reconsulta
+    liberou o pedido antes de o autorizador listar o evento, ou se a carta veio de outro sistema.
+  - (c) Três rotas da v1 respondem 500 no Fault (parecer, linhas 42 a 44 e 93 a 96): `app/api/v1/nfe_manifestacao.py:194`,
+    `app/api/v1/nfe_eventos_rtc.py:296` e `app/api/v1/nfe_inutilizacao.py:176`. Na tabela acima, marcadas como abertas.
+  - (d) Reconsulta com Fault responde 500 no `/v2` em NF-e, NFC-e e NF3e (parecer, linhas 46 e 98 a 102;
+    `app/api/v2/documentos.py:1773` e `:2219`, `app/api/v2/nf3e.py:440` e `:909`; por leitura, `app/api/v1/nf3e.py:461`).
+    A tabela acima diz o que o código faz hoje.
+  - (e) Eventos que não são cancelamento em NFCom, NFAg, NFGás e BP-e (parecer, linhas 104 a 109;
+    `app/api/v2/documentos.py:637`, `decidir_cancelamentos`): a reconsulta não os decide; o pedido fica `situacao_incerta`
+    e a saída é repetir o mesmo pedido.
 - **SOAP Fault na emissão (lote `onb-fault-emissao`).** A regra única do Fault vale para eventos. Na autorização do
   documento (tabela acima, última linha), o Fault ainda é lido como "não recebido": o registro vai a `erro_envio` e o
   número pode ser reaproveitado. Se o autorizador tiver autorizado antes do Fault, a substituta com o mesmo número sai
