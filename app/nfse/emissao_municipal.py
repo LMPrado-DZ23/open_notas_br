@@ -102,7 +102,7 @@ from app.nfse.cancelamento import (
 )
 from app.nfse.drivers import CategoriaErro, ResultadoDriver
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
-from app.nfse.roteamento import DecisaoRota, decidir_rota
+from app.nfse.roteamento import DecisaoRota
 from app.nfse.servico import (
     ConfiguracaoFiscalAusente,
     ErroDeEmissao,
@@ -332,29 +332,19 @@ def _rps_do_pedido(
     *,
     prestador: IdentificacaoPessoa,
     competencia: date,
+    regime: regimes.Regime,
 ) -> Rps:
     """O RPS com o conteúdo fiscal que o cliente mandou pelo contrato v2 (ONB-132).
 
-    Da configuração saem a série e o `IncentivoFiscal`: o RPS o exige e o corpo, que é o da DPS, não o tem.
+    Da configuração saem a série e o `IncentivoFiscal`: o RPS o exige e o corpo, que é o da DPS, não o tem. O regime
+    e a rota são os da decisão única (`servico.decidir_rota_da_emissao`), tomada antes por quem chama: aqui não se relê
+    o `opSimpNac` nem se decide de novo.
     """
     emitente = conteudo.emitente
     if prestador.cpf_cnpj.cnpj != emitente.CNPJ:
         raise ErroDeEmissao(
             "`emitente.CNPJ` não é o prestador da configuração fiscal deste município: o RPS sai no nome de quem o "
             "cadastro e o certificado identificam"
-        )
-    opcao = emitente.regTrib.opSimpNac
-    rota = decidir_rota(
-        aderente_emissor_nacional=config.aderente_emissor_nacional,
-        aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=opcao == "3",
-        optante_mei=opcao == "2",
-        competencia=competencia.isoformat()[:7],
-        ambiente=config.ambiente.value,
-    )
-    if rota.rota != "municipal":
-        raise ErroDeEmissao(
-            f"`emitente.regTrib.opSimpNac` {opcao} nesta competência não emite no município: {rota.motivo}"
         )
     extra = dict(config.extra or {})
     if declaracoes_faltando(extra, do_pedido=True):
@@ -368,6 +358,7 @@ def _rps_do_pedido(
         emissao=nfse_municipal.data_de_emissao(conteudo),
         competencia=competencia,
         incentivo_fiscal=_sim_ou_nao(extra, "incentivo_fiscal"),
+        regime=regime,
     )
 
 
@@ -395,7 +386,9 @@ def rps_da_fatura(
     """
     conteudo = nfse_municipal.conteudo_da_fatura(invoice.payload)
     if conteudo is not None:
-        return _rps_do_pedido(conteudo, config, prestador=prestador, competencia=competencia)
+        return _rps_do_pedido(
+            conteudo, config, prestador=prestador, competencia=competencia, regime=regime
+        )
     extra = dict(config.extra or {})
     servico = _servico(extra, invoice, config)
     especial = extra.get("regime_especial_tributacao")

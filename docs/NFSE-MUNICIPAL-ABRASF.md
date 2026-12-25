@@ -23,6 +23,18 @@ A decisão é a de `app/nfse/roteamento.py` (`decidir_rota`), feita com a config
 Só no caso 4 a emissão consulta o registro `municipios_nfse`. Município aderente continua nacional mesmo
 com registro ABRASF.
 
+O regime que entra nessa decisão é o da data de competência, tomado num ponto só
+(`app/nfse/servico.py`, `decidir_rota_da_emissao`) para emissão, lote e substituição, na v1 e no `/v2`: o
+`emitente.regTrib.opSimpNac` do pedido do v2 ou, sem ele, o do cadastro. Se o cadastro sabe o regime da data e o pedido
+declara outro, é 422 com `emitente.regTrib.opSimpNac`, mesmo que a rota fosse a mesma, e nada é reservado nem
+transmitido.
+
+**Substituição depois da adesão do município.** A configuração fiscal não guarda a data em que o município passou a
+aderir ao Emissor Nacional. Marcado `aderente_emissor_nacional`, a substituição de uma NFS-e municipal (v1 ou `/v2`)
+decide pela rota de hoje, que é a nacional, e é recusada com 422 ("sai pela rota nacional"), sem enviar
+`SubstituirNfse`. Antes da junção do trem 2 a v1 ainda substituía no município. A nota antiga pode ser cancelada no
+município (`POST /v1/emissoes/{id}/cancelamento` ou o evento de cancelamento do `/v2`) e a nova emitida pela nacional.
+
 ## Pelo contrato v2
 
 `/v2/nfse-municipal` emite, consulta, reconsulta, cancela, substitui e envia lote sobre os mesmos serviços. O corpo é o da

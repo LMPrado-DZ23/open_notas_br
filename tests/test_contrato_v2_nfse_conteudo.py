@@ -1134,6 +1134,31 @@ async def test_regime_na_competencia_decide_a_rota(cliente, pronto, sefin, sessa
     assert antiga.status_code == 201, antiga.text
 
 
+async def test_pedido_nacional_nunca_sai_pela_municipal_nem_sem_a_conferencia_do_contrato(
+    cliente, normal, sefin, sessao_db, monkeypatch
+) -> None:
+    """Par de `test_critico_servico_recusa_a_divergencia_sem_a_conferencia_do_contrato` para a nacional: sem a recusa
+    de `_conferir_rota`, a decisão de `servico.emitir` ainda não deixa o corpo da DPS sair pela rota municipal."""
+    from app.api.v2 import nfse as rotas_nacionais
+
+    async def sem_conferencia(*_args, **_kwargs) -> None:
+        return None
+
+    monkeypatch.setattr(rotas_nacionais, "_conferir_rota", sem_conferencia)
+    await sessao_db.execute(
+        update(TenantFiscalConfig).values(
+            aderente_emissor_nacional=False, aderente_confirmado_em=datetime.now(FUSO_BR)
+        )
+    )
+    await sessao_db.commit()
+
+    resposta = await emitir(cliente, normal, corpo())
+
+    assert resposta.status_code == 422, resposta.text
+    assert "o pedido é da nacional" in resposta.json()["detail"]
+    assert dps_enviadas(sefin) == [] and await contar(Invoice) == 0
+
+
 async def test_regime_declarado_no_pedido_vale_quando_o_cadastro_nao_sabe(
     cliente, normal, sefin
 ) -> None:

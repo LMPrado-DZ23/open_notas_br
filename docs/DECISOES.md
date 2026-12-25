@@ -2618,9 +2618,11 @@ uso; a recusa local não gasta número.
   função, antes de reservar número, gravar ou transmitir. Regras:
   - o regime é o que o pedido do v2 declara (`emitente.regTrib.opSimpNac`, na chave da nacional ou da municipal:
     `regime_declarado`); sem declaração (v1), o do cadastro na data, e data que o cadastro não cobre é recusada;
-  - se o cadastro conhece o regime da data e ele leva a **outra rota** que o do pedido, é 422 com
-    `emitente.regTrib.opSimpNac` (E0039). Regime diferente com a mesma rota segue com o do pedido, como no lote municipal
-    antes da junção (a nacional confere o regime inteiro com o cadastro em `pedido_v2.conferir`, E0160);
+  - se o cadastro conhece o regime da data e o pedido declara **outro**, é 422 com `emitente.regTrib.opSimpNac` e o
+    regime do cadastro, leve ele à mesma rota ou não (E0160, como a nacional em `pedido_v2.conferir`). Na primeira
+    correção a regra era só a da rota, e a segunda revisão (2026-12-25) mostrou o custo: na municipal, até 10/2026,
+    pedido 1 com cadastro ME/EPP saía autorizado com `OptanteSimplesNacional` = 2, que muda o ISS. Cadastro que não sabe
+    o regime da data mantém a regra: vale o do pedido no `/v2`; a v1, sem declaração, recusa;
   - o pedido de um modelo nunca sai pela rota do outro (`pedida`): o da municipal só pela municipal, o da nacional nunca
     pela municipal. Em `servico.emitir` há ainda uma segunda trava, independente da decisão: pedido municipal sem emissor
     municipal é recusado antes da DPS. É o equivalente da guarda antiga ("o RPS só sai com o regime atual"), que não volta:
@@ -2638,8 +2640,18 @@ uso; a recusa local não gasta número.
     `desconhecida` só quando a tabela não tem pacote para a data. Antes a municipal dizia "desconhecida" fora de hoje
     enquanto a tabela provava o início. Os campos do contrato ficaram os mesmos.
   - **`servicos.status_servico`** só para quem tem a rota de status (`status_servico.CONSULTAS` ou o router próprio do
-    motor). A expressão do lote municipal (`motor_v2 and codigo`) anunciava status para a NFS-e nacional, que não tem o
-    serviço (parecer do Codex).
+    motor), e um teste compara o anunciado com a rota em todos os modelos. A expressão do lote municipal
+    (`motor_v2 and codigo`) dava o mesmo valor (a NFS-e não tem `codigo`, e já saía `false`): o achado do Codex não
+    procedia; a troca só torna a regra explícita.
+- **O RPS do `/v2` usa o regime da decisão.** `emissao_municipal._rps_do_pedido` e `nfse_municipal.rps` recebem o regime
+  de `decidir_rota_da_emissao`: não releem o `opSimpNac` nem decidem a rota de novo.
+- **Evento de parceiro não traz chave do contrato v2.** O corpo do parceiro entra no `payload` da fatura, onde o v2 guarda
+  o pedido (`dps` e `conteudo_v2`, `servico.CHAVES_DO_CONTRATO_V2`): evento com uma delas é 422 antes de criar a fatura
+  (antes, `conteudo_v2` virava 500 na emissão).
+- **A recusa do lote `/v2` diz o documento.** A conferência do município prefixa a posição e a referência, e põe as duas
+  em `detalhes`.
+- **Substituição municipal depois da adesão do município** é recusada (422, rota nacional), na v1 também; o cadastro não
+  tem a data da adesão (`docs/NFSE-MUNICIPAL-ABRASF.md`).
 - **Baixos da revisão, todos corrigidos.** A prova municipal com XML gravado ilegível fica sem prova (`situacao_incerta`), e
   não 500, como a nacional. `docs/integrations/dz23.md` aponta `/v2/nfse-municipal/documentos` para quem recebe
   `MUNICIPIO_NAO_ADERENTE`. A trilha da substituição (`substituir`) e a tradução de `ErroRotaMunicipal` no envio ganharam

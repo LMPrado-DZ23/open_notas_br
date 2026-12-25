@@ -106,10 +106,9 @@ def esperado(pedido: str | None, cadastro: str, competencia: str) -> tuple[str, 
             return "recusa", "regime_inicio"
         declarado = no_cadastro
     else:
-        if no_cadastro is not None and _rota(pedido, competencia) != _rota(
-            no_cadastro, competencia
-        ):
-            # A divergência é recusada pelo que o cadastro diz, antes da cota e do registro.
+        if no_cadastro is not None and pedido != no_cadastro:
+            # Regime diferente do que o cadastro sabe para a data, leve ele à mesma rota ou não (E0160): recusado pelo
+            # que o cadastro diz, antes da cota e do registro.
             return "recusa", "regime do cadastro"
         declarado = pedido
     if _rota(declarado, competencia) == "nacional":
@@ -164,13 +163,13 @@ def test_a_tabela_tem_as_celulas_e_os_desfechos_esperados() -> None:
         tipo, trecho = esperado(*celula)
         chave = tipo if tipo == "municipal" else f"recusa:{trecho or 'rota nacional'}"
         contagem[chave] = contagem.get(chave, 0) + 1
-    # No /v2 (45 células): 13 saem pelo município, 18 são recusadas pela divergência entre o `opSimpNac` e o cadastro e
-    # 14 pelo `opSimpNac` que leva à rota nacional. Na v1 (15): 7 pelo município, 6 recusadas pela rota nacional do
-    # cadastro e 2 sem regime na data.
+    # No /v2 (45 células): 10 saem pelo município, 26 são recusadas porque o `opSimpNac` diverge do regime que o cadastro
+    # sabe para a data (8 delas com a mesma rota: E0160) e 9 porque o `opSimpNac` leva à rota nacional. Na v1 (15): 7
+    # pelo município, 6 recusadas pela rota nacional do cadastro e 2 sem regime na data.
     assert contagem == {
-        "municipal": 20,
-        "recusa:regime do cadastro": 18,
-        "recusa:opSimpNac": 14,
+        "municipal": 17,
+        "recusa:regime do cadastro": 26,
+        "recusa:opSimpNac": 9,
         "recusa:regime_inicio": 2,
         "recusa:rota nacional": 6,
     }
@@ -515,3 +514,81 @@ async def test_recusa_da_rota_municipal_no_envio_tem_o_codigo_do_contrato(
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
     assert transporte.operacoes() == [] and await contar(Invoice) == 0
+
+
+async def test_substituicao_v2_confere_o_regime_antes_da_cota(
+    cliente, quem, transporte, sessao_db, monkeypatch
+) -> None:
+    """A divergência na substituição do /v2 é recusada pela conferência do município, antes de gastar cota."""
+    data = _competencia("corrente")
+    await _cadastrar(sessao_db, "normal")
+    original = await emitir(cliente, quem, _pedido_v2("1", data))
+    assert original.status_code == 201, original.text
+    cotas: list[object] = []
+
+    async def contar_cota(cota, tenant) -> None:
+        cotas.append(tenant)
+
+    monkeypatch.setattr(rotas_municipais, "verificar_cota", contar_cota)
+    nova = substituta(
+        emitente__regTrib={"opSimpNac": "3", "regEspTrib": "0"}, documento__dCompet=data.isoformat()
+    )
+
+    resposta = await cliente.post(
+        f"{BASE}/{original.json()['referencia']}/substituicao",
+        json=nova,
+        headers=_cabecalho(quem, nova["referencia"]),
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert "regime do cadastro" in resposta.text
+    assert cotas == [] and "SubstituirNfse" not in transporte.operacoes()
+
+
+async def test_lote_v2_diz_qual_documento_causou_a_recusa(
+    cliente, quem, transporte, sessao_db
+) -> None:
+    await _cadastrar(sessao_db, "normal")
+    hoje = hoje_em_brasilia()
+    pedido = lote(_pedido_v2("1", hoje), _pedido_v2("3", hoje))
+    segundo = pedido["documentos"][1]["referencia"]
+
+    resposta = await emitir(cliente, quem, pedido, LOTES)
+
+    assert resposta.status_code == 422, resposta.text
+    corpo_erro = resposta.json()
+    assert corpo_erro["detail"].startswith(f"documento 2 (referência {segundo}): ")
+    assert corpo_erro["detalhes"][0] == {
+        "campo": "emitente.regTrib.opSimpNac",
+        "recebido": "3",
+        "documento": 2,
+        "referencia": segundo,
+    }
+    assert _transmitidas(transporte) == []
+
+
+async def test_substituicao_v1_depois_da_adesao_do_municipio_e_recusada(
+    cliente, quem, transporte, sessao_db
+) -> None:
+    """O cadastro não tem a data da adesão: depois dela, a substituição pela v1 sai pela rota nacional, e a substituição
+    municipal é recusada sem enviar (`docs/NFSE-MUNICIPAL-ABRASF.md`). A nota antiga pode ser cancelada no município."""
+    await _cadastrar(sessao_db, "normal")
+    original = await _v1_emitir(cliente, quem, "v1-antes-da-adesao", ANTES_DA_OBRIGACAO)
+    assert original.status_code == 201, original.text
+    await sessao_db.execute(update(TenantFiscalConfig).values(aderente_emissor_nacional=True))
+    await sessao_db.commit()
+
+    resposta = await cliente.post(
+        f"/v1/emissoes/{original.json()['invoice_id']}/substituicao",
+        json={
+            "valor": "1800.00",
+            "descricao": "Serviço refeito",
+            "codigo_cancelamento": "1",
+            "data_competencia": ANTES_DA_OBRIGACAO.isoformat(),
+        },
+        headers={"X-API-Key": quem["api_key"], "Idempotency-Key": "v1-depois-da-adesao"},
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert "rota nacional" in resposta.text and "aderente" in resposta.text
+    assert "SubstituirNfse" not in transporte.operacoes()

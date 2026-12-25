@@ -85,6 +85,14 @@ async def _processar(
         pedido: PedidoEmissao = conector.interpretar(payload)
     except ErroDeIntegracao as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
+    # O corpo do parceiro entra no `payload` da fatura: as chaves em que o contrato v2 guarda o conteúdo fiscal do pedido
+    # (DPS nacional e RPS municipal) não podem vir dele, ou a emissão o leria como pedido do v2.
+    reservadas = sorted(emissao_service.CHAVES_DO_CONTRATO_V2 & pedido.origem_payload.keys())
+    if reservadas:
+        raise HTTPException(
+            status_code=HTTP_422,
+            detail=f"campo reservado do contrato v2 no evento do parceiro: {', '.join(reservadas)}",
+        )
 
     # Trava por (tenant, chave) antes de consultar: sem isto, dois clientes simultâneos com o mesmo
     # `evento_id` passavam os dois pela consulta e o segundo morria na constraint única (erro para o

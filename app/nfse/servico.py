@@ -260,6 +260,11 @@ def rota_da_configuracao(
     )
 
 
+#: Chaves do `payload` da fatura em que o contrato v2 guarda o conteúdo fiscal do pedido: a DPS da nacional
+#: (`pedido_v2.CHAVE`) e o RPS da municipal (`app.contrato_v2.nfse_municipal.CHAVE`). Corpo de outra origem (evento de
+#: parceiro) não pode trazê-las.
+CHAVES_DO_CONTRATO_V2: frozenset[str] = frozenset({pedido_v2.CHAVE, "conteudo_v2"})
+
 #: A rota que o pedido pediu: `nacional` (corpo da DPS no `/v2/nfse-nacional`), `municipal` (corpo do RPS no
 #: `/v2/nfse-municipal`) ou `None` (fatura da v1, cuja rota é a do cadastro).
 RotaPedida = Literal["nacional", "municipal"] | None
@@ -302,8 +307,8 @@ def decidir_rota_da_emissao(
 
     - O regime é o que o pedido declara; sem declaração (v1), o do cadastro na data de competência, e data que o cadastro
       não cobre é recusada (`regime_na_competencia`).
-    - Pedido e cadastro, quando o cadastro conhece o regime da data, têm de levar à mesma rota: rota diferente é recusa,
-      com o campo, e nunca transmissão.
+    - Pedido e cadastro, quando o cadastro conhece o regime da data, têm de dizer o mesmo regime: regime diferente é
+      recusa, com o campo, e nunca transmissão, leve ele à mesma rota ou não (E0160).
     - O pedido de um modelo nunca sai pela rota do outro: o do `/v2/nfse-municipal` só pela municipal, e o do
       `/v2/nfse-nacional` nunca pela municipal.
     """
@@ -313,18 +318,16 @@ def decidir_rota_da_emissao(
     else:
         regime = declarado
         cadastro = regimes.conhecido(config, data, hoje)
-        if cadastro is not None:
-            pelo_pedido = rota_da_configuracao(config, mes, declarado)
-            pelo_cadastro = rota_da_configuracao(config, mes, cadastro)
-            if pelo_pedido.rota != pelo_cadastro.rota:
-                raise RegraDpsRecusada(
-                    f"`emitente.regTrib.opSimpNac` {declarado.op_simp_nac} leva a NFS-e de {mes} à rota "
-                    f"{pelo_pedido.rota}, e o regime do cadastro nessa data (opSimpNac {cadastro.op_simp_nac}) à rota "
-                    f"{pelo_cadastro.rota} ({pelo_cadastro.motivo}): corrija o pedido ou o cadastro em PUT "
-                    "/v1/me/config-fiscal; a nota não sai por rota que um dos dois contradiz (E0039)",
-                    regra="E0039",
-                    campo="emitente.regTrib.opSimpNac",
-                )
+        if cadastro is not None and cadastro != declarado:
+            # Como a E0160 da nacional: o regime vai no documento (`opSimpNac` ou `OptanteSimplesNacional`) e muda a
+            # tributação; se o cadastro sabe outro para a data, um dos dois está errado, mesmo que a rota seja a mesma.
+            raise RegraDpsRecusada(
+                f"`emitente.regTrib.opSimpNac` {declarado.op_simp_nac} diverge do regime do cadastro em "
+                f"{data.isoformat()} (opSimpNac {cadastro.op_simp_nac}): corrija o pedido ou o cadastro em PUT "
+                "/v1/me/config-fiscal; a nota não sai com um regime que o outro contradiz (E0160, E0039)",
+                regra="E0160",
+                campo="emitente.regTrib.opSimpNac",
+            )
     decisao = rota_da_configuracao(config, mes, regime)
     fora = (pedida == "municipal" and decisao.rota != "municipal") or (
         pedida == "nacional" and decisao.rota == "municipal"

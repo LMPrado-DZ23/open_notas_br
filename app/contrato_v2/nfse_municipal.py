@@ -46,6 +46,7 @@ from app.nfse.abrasf204.modelo import (
     Tomador,
     Valores,
 )
+from app.nfse.regime import Regime
 from app.nfse.schemas import EmissaoIn, ItemRpsIn, SubstituicaoIn
 
 #: Onde o conteúdo do pedido v2 fica no `payload` da fatura.
@@ -491,8 +492,13 @@ def rps(
     emissao: date,
     competencia: date,
     incentivo_fiscal: bool,
+    regime: Regime,
 ) -> Rps:
-    """O RPS do pedido **ainda sem número**. O leiaute é conferido no XSD por quem chama."""
+    """O RPS do pedido **ainda sem número**. O leiaute é conferido no XSD por quem chama.
+
+    `regime` é o da decisão de rota (`servico.decidir_rota_da_emissao`): o declarado no pedido, já conferido com o do
+    cadastro. É ele que vai em `OptanteSimplesNacional` e no regime especial do optante.
+    """
     emitente, documento = conteudo.emitente, conteudo.documento
     compl = documento.serv.infoCompl
     return Rps(
@@ -503,9 +509,9 @@ def rps(
         servico=_servico(documento),
         prestador=IdentificacaoPessoa(CpfCnpj(cnpj=emitente.CNPJ), inscricao_municipal=emitente.IM),
         tomador=_tomador(documento),
-        regime_especial_tributacao=_REGIME_DO_SIMPLES.get(emitente.regTrib.opSimpNac)
+        regime_especial_tributacao=_REGIME_DO_SIMPLES.get(regime.op_simp_nac)
         or _REGIME.get(emitente.regTrib.regEspTrib),
-        optante_simples_nacional=emitente.regTrib.opSimpNac != "1",
+        optante_simples_nacional=regime.simples_nacional,
         incentivo_fiscal=incentivo_fiscal,
         informacoes_complementares=compl.xInfComp if compl is not None else None,
     )
