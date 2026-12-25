@@ -638,15 +638,16 @@ async def test_quando_o_maximo_herdado_e_trocado(
     assert resumo.max_nsu == _n(esperado)
 
 
+@pytest.mark.parametrize("pedido", [{"chave": chave(1)}, {"nsu": "5"}])
 async def test_ilegivel_sem_nsu_na_consulta_pontual_nao_recusa(
-    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, pedido
 ) -> None:
     an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
     an.distribuicao.append(
         ret_dist("138", ult=0, maximo=0, brutos=((None, "resNFe_v1.01.xsd", "AAAA"),))
     )
 
-    corpo = await _consultar(cliente, cab, chave=chave(1))
+    corpo = await _consultar(cliente, cab, **pedido)
 
     assert corpo["documentos_gravados"] == 0
 

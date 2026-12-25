@@ -107,7 +107,7 @@ class ResultadoDistDFe:
     #: O `NSU` de todo `docZip`, na ordem em que veio.
     #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
     nsus: tuple[str, ...] = field(kw_only=True)
-    #: Algum `docZip` trouxe o atributo `NSU` vazio: diferente de ausente, que o leiaute permite.
+    #: Algum `docZip` legível trouxe o atributo `NSU` vazio: diferente de ausente, que o leiaute permite.
     nsu_vazio: bool = False
 
     @property
@@ -271,6 +271,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
 
     documentos: list[DocumentoDFe] = []
     ilegiveis: list[str] = []
+    nsu_vazio = False
     nos = list(raiz.xpath("./nfe:loteDistDFeInt/nfe:docZip", namespaces=ns))
     for no in nos:
         conteudo = (no.text or "").strip()
@@ -290,6 +291,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
             # visível como ausente para nova tentativa por `consNSU`.
             ilegiveis.append(no.get("NSU") or "")
             continue
+        nsu_vazio = nsu_vazio or no.get("NSU") == ""
 
     return ResultadoDistDFe(
         cstat=texto("./nfe:cStat") or "",
@@ -299,7 +301,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         documentos=tuple(documentos),
         ilegiveis=tuple(ilegiveis),
         nsus=tuple(no.get("NSU") or "" for no in nos),
-        nsu_vazio=any(no.get("NSU") == "" for no in nos),
+        nsu_vazio=nsu_vazio,
     )
 
 
