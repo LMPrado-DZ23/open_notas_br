@@ -68,6 +68,7 @@ from app.recebidos.distribuicao import (
     acertar_declaracao,
     comprova,
     declarado_em_aberto,
+    nsus_gravados,
     projetar,
 )
 from app.recebidos.intervalos import sem_nsu
@@ -330,6 +331,10 @@ async def _na_vez(
     estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
     if por_nsu is None and estado.ultimo_nsu != ja_recebido:
         # O dono declarou outro NSU enquanto o pedido estava na rede: a resposta é do pedido antigo.
+        if espera_ate is not None:
+            # A espera que ela criou é deste tenant: sem anotá-la, a próxima recusa pareceria alheia.
+            estado.proxima_consulta_em = espera_ate
+            estado.motivo_espera = CONSUMO_INDEVIDO if consumo_indevido else SEM_DOCUMENTOS
         await vez.distribuiu(instante)
         await sessao.flush()
         return ResumoDistribuicao(
@@ -360,6 +365,14 @@ async def _na_vez(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         lacunas = set(estado.lacunas) | set(novas)
+        # Como no `/v2`: o que chegou agora ou já estava gravado não é lacuna.
+        lacunas -= {documento.nsu for documento in resultado.documentos}
+        if lacunas:
+            escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+            lacunas -= {
+                dfe.nsu_15(str(numero))
+                for numero in await nsus_gravados(sessao, escopo, min(lacunas), max(lacunas))
+            }
         # Como no `/v2`: o que chegou sai dos intervalos pulados, e o 137 do `consNSU` fecha o NSU pedido.
         for documento in resultado.documentos:
             estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, documento.nsu)

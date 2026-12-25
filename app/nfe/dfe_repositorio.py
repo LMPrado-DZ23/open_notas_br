@@ -28,6 +28,7 @@ from app.core.idempotencia import travar
 from app.db.models.invoice import DfeControle, DfeDocumento
 from app.nfe.dfe import (
     MAX_DOCUMENTOS_POR_LOTE,
+    LoteDFeSemNSU,
     ResultadoDistDFe,
     lacunas,
     lacunas_do_lote,
@@ -143,6 +144,9 @@ async def guardar(
     await travar(db, tenant_id, "dfe:consulta")
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
 
+    if not pontual and not all((*recebidos, *resultado.ilegiveis)):
+        raise LoteDFeSemNSU()
+
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
     # nova para trás.
     atual = await controle_do_tenant(db, tenant_id, persistir=False)
@@ -155,6 +159,7 @@ async def guardar(
             recebidos=recebidos,
             nsu_pedido=atual.ultimo_nsu if nsu_pedido is None else _normalizar(nsu_pedido),
             ultimo_nsu=_normalizar(resultado.ultimo_nsu),
+            ilegiveis=resultado.ilegiveis,
         )
     )
 

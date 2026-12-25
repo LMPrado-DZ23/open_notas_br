@@ -11903,7 +11903,7 @@
                 "consultar"
               ]
             },
-            "description": "",
+            "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"ult_nsu\": \"\",\n  \"nsu\": \"\",\n  \"chave\": \"\",\n  \"ambiente\": \"2\"\n}",

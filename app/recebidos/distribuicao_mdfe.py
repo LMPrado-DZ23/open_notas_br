@@ -43,10 +43,12 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDistDFe:
         return (raiz.findtext(f"mdfe:{campo}", namespaces=_NS) or "").strip()
 
     documentos: list[DocumentoDFe] = []
+    ilegiveis: list[str] = []
     for no in raiz.iterfind("mdfe:loteDistDFeInt/mdfe:docZip", namespaces=_NS):
         try:
             xml = descomprimir_doc_zip((no.text or "").strip())
         except ErroValidacaoNFe:
+            ilegiveis.append(no.get("NSU") or "")
             continue
         documentos.append(
             DocumentoDFe(nsu=no.get("NSU") or "", schema=no.get("schema") or "", xml=xml)
@@ -57,6 +59,7 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDistDFe:
         ultimo_nsu=texto("ultNSU"),
         max_nsu=texto("maxNSU"),
         documentos=tuple(documentos),
+        ilegiveis=tuple(ilegiveis),
     )
 
 

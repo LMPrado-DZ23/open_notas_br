@@ -47,7 +47,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from lxml import etree
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,6 +131,8 @@ class ResultadoLote(Protocol):
     def max_nsu(self) -> str: ...
     @property
     def documentos(self) -> tuple[DocumentoDFe, ...]: ...
+    @property
+    def ilegiveis(self) -> tuple[str, ...]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,17 +201,21 @@ def validar_retorno(motor: Motor, elemento: etree._Element) -> etree._Element:
     return elemento
 
 
+def _do_escopo(escopo: Escopo) -> tuple[ColumnElement[bool], ...]:
+    return (
+        DistribuicaoDfeControle.tenant_id == escopo.tenant_id,
+        DistribuicaoDfeControle.documento == escopo.modelo,
+        DistribuicaoDfeControle.tipo_interessado == escopo.tipo,
+        DistribuicaoDfeControle.cnpj == escopo.cnpj,
+        DistribuicaoDfeControle.ambiente == escopo.ambiente,
+    )
+
+
 async def ler_controle(sessao: AsyncSession, escopo: Escopo) -> DistribuicaoDfeControle | None:
     # Relido do banco: uma recusa pode ter anotado o controle enquanto a consulta estava na rede.
     return await sessao.scalar(
         select(DistribuicaoDfeControle)
-        .where(
-            DistribuicaoDfeControle.tenant_id == escopo.tenant_id,
-            DistribuicaoDfeControle.documento == escopo.modelo,
-            DistribuicaoDfeControle.tipo_interessado == escopo.tipo,
-            DistribuicaoDfeControle.cnpj == escopo.cnpj,
-            DistribuicaoDfeControle.ambiente == escopo.ambiente,
-        )
+        .where(*_do_escopo(escopo))
         .execution_options(populate_existing=True)
     )
 
@@ -243,11 +249,15 @@ def _conferir_lote(
     `ultNSU` zerado. O controle simplesmente não anda (regra 1); um documento fora do intervalo, esse sim, é
     recusa.
     """
-    if any(not documento.nsu for documento in resultado.documentos):
+    recebidos = [documento.nsu for documento in resultado.documentos]
+    if not all((*recebidos, *resultado.ilegiveis)):
         # `NSU` é opcional no `docZip` só para o `consChNFe` (NT NF-e v1.15); por NSU ele sempre vem.
         raise LoteIncoerente("docZip sem NSU numa consulta por NSU")
-    numeros = [int(documento.nsu) for documento in resultado.documentos]
-    if numeros != sorted(set(numeros)):
+    legiveis = [int(nsu) for nsu in recebidos]
+    ruins = [int(nsu) for nsu in resultado.ilegiveis]
+    # Todo `docZip` conta, legível ou não: a conferência parte do que o AN mandou, e não do que sobrou.
+    numeros = sorted({*legiveis, *ruins})
+    if legiveis != sorted(legiveis) or len(numeros) != len(legiveis) + len(ruins):
         raise LoteIncoerente("lote com NSU repetido ou fora da ordem crescente (NT §3.5)")
     if por_nsu is not None:
         if numeros not in ([], [int(por_nsu)]):
@@ -476,10 +486,24 @@ def pode_declarar(estado: DistribuicaoDfeControle) -> bool:
 
 
 def declarar(estado: DistribuicaoDfeControle, nsu: str) -> None:
-    """O cliente diz que já recebeu até `nsu`: nada do AN o comprova ainda."""
+    """O cliente diz que já recebeu até `nsu`: nada do AN o comprova ainda.
+
+    Repetir o número vigente não muda nada: a negativa e o que se sabe ficam. Outro número só apaga a negativa se
+    couber no `maxNSU` que o AN informou ao negar; acima dele, a negativa passa a valer para o novo. Sem `maxNSU`
+    informado (589 com zeros), a correção é aceita, e o próximo `distNSU` volta a negar se for o caso.
+    """
+    if estado.nsu_informado == nsu and estado.ultimo_nsu == nsu:
+        return
     estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = nsu
     estado.ultimo_cstat = estado.consultado_em = None
-    limpar_negativa(estado)
+    if (
+        estado.nsu_negado_declarado is not None
+        and estado.nsu_negado_max is not None
+        and nsu > estado.nsu_negado_max
+    ):
+        estado.nsu_negado_declarado = nsu
+    else:
+        limpar_negativa(estado)
 
 
 def declarado_em_aberto(estado: DistribuicaoDfeControle) -> str | None:
@@ -534,10 +558,11 @@ async def acertar_declaracao(
             declarado=pedido_declarado,
             cstat=resultado.cstat,
         )
-    nega = resultado.cstat in (CSTAT_ACIMA_DO_MAIOR, CSTAT_SEM_DOCUMENTO)
-    if estado.nsu_negado_declarado is not None and nega:
-        estado.nsu_negado_cstat = resultado.cstat
-        estado.nsu_negado_motivo = None if resultado.motivo is None else resultado.motivo[:255]
+    if estado.nsu_negado_declarado is not None:
+        if resultado.cstat in (CSTAT_ACIMA_DO_MAIOR, CSTAT_SEM_DOCUMENTO):
+            estado.nsu_negado_cstat = resultado.cstat
+            estado.nsu_negado_motivo = None if resultado.motivo is None else resultado.motivo[:255]
+        # Toda resposta informa até onde o AN tem, o 656 também: é o que diz se outro número declarado cabe.
         if maximo > 0:
             estado.nsu_negado_max = max(estado.nsu_negado_max or "", f"{maximo:015d}")
     if chegou_da_fila:
@@ -573,12 +598,20 @@ async def _pular_ate_o_negado(
 
 
 async def anotar_espera_propria(sessao: AsyncSession, escopo: Escopo, ate: datetime | None) -> None:
-    """O lote foi recusado depois de o AN mandar esperar: a espera fica no controle como a deste tenant.
+    """O lote foi recusado: o controle deixa de valer como prova, e a espera que o AN mandou fica como deste tenant.
 
-    Sem isto, a chamada seguinte, barrada por ela, seria anotada como recusa por consulta alheia.
+    O AN respondeu com algo que não foi aplicado, então o controle não se afirma em dia. Sem a espera anotada, a chamada
+    seguinte, barrada por ela, seria anotada como recusa por consulta alheia.
     """
     await sessao.rollback()
+    await sessao.execute(
+        update(DistribuicaoDfeControle)
+        .where(*_do_escopo(escopo))
+        .values(consultado_em=None)
+        .execution_options(synchronize_session=False)
+    )
     if ate is None:
+        await sessao.commit()
         return
     novo = insert(DistribuicaoDfeControle).values(
         tenant_id=escopo.tenant_id,
@@ -722,6 +755,10 @@ async def _na_vez(
     estado = await controle_ou_novo(sessao, escopo)
     if por_nsu is None and estado.ultimo_nsu != ja_recebido:
         # O dono declarou outro NSU enquanto o pedido estava na rede: a resposta é do pedido antigo.
+        if espera_ate is not None:
+            # A espera que ela criou é deste tenant: sem anotá-la, a próxima recusa pareceria alheia.
+            estado.proxima_consulta_em = espera_ate
+            estado.motivo_espera = CONSUMO_INDEVIDO if consumo_indevido else SEM_DOCUMENTOS
         await vez.distribuiu(instante)
         await sessao.flush()
         return _resumo_superado(resultado, estado)
@@ -749,6 +786,11 @@ async def _na_vez(
         lacunas = set(estado.lacunas) | {
             f"{numero:015d}" for numero in range(inicio + 1, ultimo + 1) if numero not in entregues
         }
+        # O que chegou agora não é lacuna, nem o que já estava gravado (por `consNSU`, ou repetido pela fila).
+        lacunas -= {f"{numero:015d}" for numero in entregues}
+        if lacunas:
+            gravados_no_trecho = await nsus_gravados(sessao, escopo, min(lacunas), max(lacunas))
+            lacunas -= {f"{numero:015d}" for numero in gravados_no_trecho}
         for numero in entregues:
             estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, numero)
         if por_nsu is not None:

@@ -1162,6 +1162,12 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 - A sequência de NSU é por tenant, e o AN a controla por CNPJ: com dois tenants no mesmo CNPJ, um deles pode não
   receber nada pela distribuição.
 
+## Mudança de contrato no `/v1` (`POST /v1/nfe/dfe/consultar`)
+
+`nsu` (consNSU) e `chave` gravam o documento e **não andam mais `ultimo_nsu`**. Quem fazia laço com
+`nsu = ultimo_nsu + 1` passa a receber sempre o mesmo número. Siga a fila com `ult_nsu = ultimo_nsu`
+(distNSU), enquanto `deve_continuar`; use `nsu` só para os números de `lacunas` e `intervalos_pulados`.
+
 ## Códigos de erro usados pelo v2
 
 | Código | HTTP | `retryable` | Próxima ação |

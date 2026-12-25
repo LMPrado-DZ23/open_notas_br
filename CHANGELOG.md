@@ -3,6 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## Não lançado
+
+### Mudança de contrato
+
+* `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
+  `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
+
 ## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
 
 

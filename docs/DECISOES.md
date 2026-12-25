@@ -2130,8 +2130,14 @@ adulteração, mesmo com a ordem errada.
   sobrepõem nem incluem NSU já gravado.
 - **`consNSU` e chave não andam o cursor no `/v1`.** O `ultNSU` deles é o NSU pesquisado (NT 2014.002, campo B08), não o
   ponto de continuação da sequência (§3.11.4.1); tratá-lo como cursor pulava tudo o que havia no meio.
-- **Limite do `/v1`.** O controle não guarda o NSU que veio ilegível no meio de um lote: ele aparece só em `lacunas` da
-  resposta daquela consulta.
+- **`docZip` que não se lê conta no lote.** O `NSU` está no elemento, fora do conteúdo compactado: o leitor o devolve em
+  `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
+  (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
+  o controle deixa de se afirmar `completo`.
+- **Declarar de novo.** O mesmo número não muda nada. Outro número só apaga a negativa se couber no `maxNSU` que o AN
+  informou ao negar; acima, a negativa passa a valer para ele. Quando o AN nega sem informar `maxNSU` (589 com zeros), a
+  correção é aceita e o próximo `distNSU` volta a negar se for o caso: se o AN alcançar o número novo antes, o trecho
+  não é registrado, o mesmo limite do número que o AN nunca nega.
 - **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
   para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
@@ -2144,8 +2150,11 @@ adulteração, mesmo com a ordem errada.
   antes de gravar.
 - **Limites conhecidos deste controle.** A recusa por cota de `consNSU` gasta pelo próprio tenant, ou por consulta dele
   em curso, também é anotada em `barrado_*` (o contador e a vez são do CNPJ, sem dono): erra para o lado de não afirmar,
-  e o `distNSU` seguinte limpa. Declarar um número menor depois de um intervalo registrado pode sobrepor intervalos: só
-  repete `consNSU`. No MDF-e e no CT-e não há recuo automático; a saída de um NSU declarado errado é declarar de novo.
+  e o `distNSU` seguinte limpa. Intervalo que o cliente depois declara ter continua pendente: erra para o lado de não
+  afirmar, e só repete `consNSU`. NSU obtido por `consNSU` no `/v1` antes da migration 0083, ou fora dos 1.000 últimos
+  obtidos assim, pode entrar num intervalo: também só repete `consNSU`. Um 137 com `ultNSU` à frente do pedido lista como
+  lacuna números que o AN não distribui. A mesma resposta abre lacunas no `/v2` do MDF-e e nenhuma no `/v1`; qual vale
+  está por conferir na fonte. No `/v1` da NF-e, um buraco no meio do lote aparece só em `lacunas` da resposta. No MDF-e e no CT-e não há recuo automático; a saída de um NSU declarado errado é declarar de novo.
 - **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
   gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
   e a marca, liberada.

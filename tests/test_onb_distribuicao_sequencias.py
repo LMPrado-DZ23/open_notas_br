@@ -3,12 +3,16 @@
 O código do produto roda em memória contra um AN simulado (`tests.distribuicao_modelo`), e os invariantes são
 conferidos depois de cada passo:
 
-a. nada responde 500; b. `completo` só com tudo o que existe até o `maxNSU` gravado ou declarado; c. nenhuma perda
-silenciosa atrás do cursor; d. cursor à frente do AN, depois de 137 ou 589, tem negativa; e. negativa só com 589 ou
-137; f. cursor que passa do negado fecha a negativa e registra o trecho; g. `configurar` só dá 409 depois de
-documento da fila; h. esperas e recusas coerentes com a última resposta; i. intervalos sem sobreposição e sem NSU
-gravado; j. resposta a pedido superado por nova declaração não vale.
+a. nada responde 500; b. `completo` só com prova do AN e tudo o que existe até o `maxNSU` gravado ou declarado;
+c. nenhuma perda silenciosa atrás do cursor; d. cursor à frente do AN, depois de 137 ou 589, tem negativa; e. negativa só
+com 589 ou 137; f. cursor que passa do negado fecha a negativa e registra o trecho; g. `configurar` só dá 409 depois de
+documento da fila; h. esperas e recusas coerentes com a última resposta; i. intervalos sem sobreposição, e nem eles nem
+as lacunas com NSU gravado; j. resposta a pedido superado por nova declaração não vale; k. declarar de novo o mesmo
+número não muda nada; l. cada situação avisa exatamente uma vez; m. o que o AN entregou ou citou termina gravado, listado
+ou à frente do cursor.
 
+A busca vai até o comprimento 4 no alfabeto de base e até o 3 no alfabeto inteiro, que acrescenta os lotes de vários
+documentos e as demais respostas possíveis. `test_onb_distribuicao_diferencial.py` repete um conjunto no banco real.
 `ONB_SEQUENCIAS_PROFUNDIDADE=5` amplia a busca exaustiva (8 milhões de sequências por máquina, uns 6 minutos).
 """
 
@@ -49,6 +53,13 @@ async def test_onb_221_todas_as_sequencias_curtas_mantem_os_invariantes(
 
 
 @pytest.mark.parametrize("maquina", md.MAQUINAS)
+async def test_onb_221_lotes_e_respostas_raras_mantem_os_invariantes(em_memoria, maquina) -> None:
+    busca = await md.explorar(maquina, 3, eventos=md.EVENTOS)
+    quebras = [f"{trilha}: {mensagem}" for _, trilha, mensagem in busca.quebras[:8]]
+    assert not quebras, "\n".join(quebras)
+
+
+@pytest.mark.parametrize("maquina", md.MAQUINAS)
 def test_onb_221_sequencias_longas_mantem_os_invariantes(em_memoria, maquina) -> None:
     @settings(
         max_examples=300,
@@ -67,7 +78,7 @@ def test_onb_221_sequencias_longas_mantem_os_invariantes(em_memoria, maquina) ->
     caso()
 
 
-#: Cada linha quebrava um invariante antes da oitava rodada.
+#: Cada linha quebrava um invariante antes da oitava ou da nona rodada.
 ACHADOS = {
     "negado_e_656_adiante": ("cfg_acima", "589", "656_adiante", "138_alem"),
     "137_negado_e_656_adiante": ("cfg_acima", "137_abaixo", "656_adiante", "137_em_dia"),
@@ -81,6 +92,19 @@ ACHADOS = {
     "intervalos_nao_se_sobrepoem": ("cfg_abaixo", "656_adiante", "cfg_abaixo", "656_adiante"),
     "negado_sem_o_ja_gravado": ("cfg_acima", "137_abaixo", "cons_doc", "138_alem"),
     "consulta_pontual_do_v1_encurta_o_intervalo": ("cfg_abaixo", "589", "137_em_dia", "cons_doc"),
+    "primeiro_do_lote_ilegivel": ("l3_ileg1",),
+    "primeiro_do_lote_vazio": ("l3_vazio1",),
+    "lote_inteiro_ilegivel": ("l3_ileg123",),
+    "ultimo_do_lote_ilegivel": ("l3_ileg3",),
+    "doczip_sem_nsu": ("cfg_igual", "137_em_dia", "l3_semnsuileg2"),
+    "lacuna_do_ja_gravado_por_consulta": ("cons_doc", "l3_ileg3"),
+    "lacuna_entregue_depois_pela_fila": ("l3_ileg123", "cfg_abaixo", "l3_ok"),
+    "lacuna_no_buraco_do_ja_gravado": ("138_parcial", "cons_doc", "138_buraco"),
+    "mesmo_numero_nao_apaga_a_negativa": ("cfg_acima", "137_abaixo", "cfg_mesmo", "137_em_dia"),
+    "mesmo_numero_depois_de_137_zerado": ("cfg_abaixo", "137_zerado", "cfg_mesmo"),
+    "consulta_ilegivel_antes_de_declarar": ("cons_ilegivel", "cfg_acima"),
+    "espera_da_resposta_superada_137": ("cfg_acima", "corrida_137_em_dia"),
+    "espera_da_resposta_superada_656": ("corrida_656_adiante",),
     "documento_repetido_na_fila_confirma": (
         "corrida_138_alem",
         "cons_doc",
@@ -101,6 +125,9 @@ async def test_onb_221_sequencia_que_ja_quebrou(em_memoria, maquina, achado, ini
 
 #: O `/v1` não tem `configurar` nem `completo`; o cliente pede sempre do `ultimo_nsu` que o controle dá.
 EVENTOS_V1 = (
+    "l3_ileg1",
+    "l3_ileg123",
+    "l3_ileg3",
     "137_zerado",
     "137_em_dia",
     "138_alem",
@@ -119,7 +146,13 @@ async def _passo_v1(sessao, tenant_id, evento: str, m: int) -> int:
     c = int(controle.ultimo_nsu)
     pedido = PedidoDFe(ult_nsu=f"{c:015d}")
     documentos: tuple = ()
-    if evento == "137_zerado":
+    ruins: tuple = ()
+    if evento.startswith("l3_"):
+        m = max(m, c + 3)
+        documentos = (c + 1, c + 2, c + 3)
+        ruins = tuple(c + int(i) for i in evento.removeprefix("l3_ileg"))
+        cstat, ult, maximo = "138", c + 3, m
+    elif evento == "137_zerado":
         cstat, ult, maximo = "137", 0, 0
     elif evento == "137_em_dia":
         m = max(m, c)
@@ -153,7 +186,8 @@ async def _passo_v1(sessao, tenant_id, evento: str, m: int) -> int:
         cstat,
         ult=ult,
         maximo=maximo,
-        docs=tuple((n, res_nfe(chave(1))) for n in documentos),
+        docs=tuple((n, res_nfe(chave(1))) for n in documentos if n not in ruins),
+        brutos=tuple((n, "resNFe_v1.01.xsd", "AAAA") for n in ruins),
         motivo="x",
     )
 

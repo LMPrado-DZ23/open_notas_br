@@ -101,6 +101,16 @@ def ilegivel(intervalos: Intervalos, nsu: str | int, **marca: str) -> Intervalos
     return _partir(intervalos, nsu, marca, ILEGIVEL)
 
 
+def pendente_ilegivel(intervalos: Intervalos, nsu: str | int, **marca: str) -> Intervalos:
+    """O NSU fica pendente como ilegível, esteja ou não num intervalo já registrado."""
+    numero = int(nsu)
+    do_par = [i for i in intervalos if all(i.get(c) == v for c, v in marca.items())]
+    if any(int(i["de"]) <= numero <= int(i["ate"]) for i in do_par):
+        return ilegivel(intervalos, numero, **marca)
+    texto = f"{numero:015d}"
+    return [*intervalos, {"de": texto, "ate": texto, "motivo": ILEGIVEL, **marca}]
+
+
 def recortar(
     de: str, ate: str, ocupados: Intervalos, gravados: Collection[int], marca: dict[str, str]
 ) -> Intervalos:

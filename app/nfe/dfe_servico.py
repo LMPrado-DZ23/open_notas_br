@@ -40,7 +40,7 @@ from app.nfe.dfe import (
     montar_dist_nsu,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
-from app.recebidos.intervalos import ilegivel, retomar_do_an, sem_nsu
+from app.recebidos.intervalos import ilegivel, pendente_ilegivel, retomar_do_an, sem_nsu
 
 #: Envelope de dois níveis, action e retorno: entrada do registro único (`app.core.servicos_soap`).
 SERVICO = servicos_soap.NFE_DISTRIBUICAO_DFE
@@ -217,12 +217,19 @@ async def _anotar_resposta(
             intervalos = sem_nsu(intervalos, pedido.nsu, **marca)
         elif int(pedido.nsu) not in entregues:
             intervalos = ilegivel(intervalos, pedido.nsu, **marca)
+    if pedido.ult_nsu is not None:
+        # O ilegível da fila fica registrado: o `/v1` não guarda lacunas, e o cursor já passou dele.
+        ja = set(controle.cursores.get(par(ambiente, cnpj), {}).get("avulsos", []))
+        for nsu in resultado.ilegiveis:
+            if int(nsu) not in ja:
+                intervalos = pendente_ilegivel(intervalos, nsu, **marca)
     controle.intervalos_pulados = intervalos
     if pedido.ult_nsu is None and entregues:
         # Obtido fora da sequência: um intervalo registrado depois não o inclui. Os documentos do `/v1` não guardam o
         # ambiente, então a anotação é do par.
         cursor = dict(controle.cursores.get(par(ambiente, cnpj), {}))
-        cursor["avulsos"] = sorted(set(cursor.get("avulsos", [])) | entregues)
+        # Com teto: quem só usa `consNSU` nunca poda a lista, e o que sai dela só repete uma consulta.
+        cursor["avulsos"] = sorted(set(cursor.get("avulsos", [])) | entregues)[-1000:]
         controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
     if pedido.ult_nsu is not None:
         anterior = controle.cursores.get(par(ambiente, cnpj), {})

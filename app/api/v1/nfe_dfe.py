@@ -127,7 +127,10 @@ class ConsultaIn(Estrito):
         default=None, description="distNSU: a partir do último NSU recebido"
     )
     nsu: str | None = Field(
-        default=None, description="consNSU: um NSU específico, para fechar lacuna"
+        default=None,
+        description=(
+            "consNSU: um NSU específico, só para fechar lacuna. Não anda `ultimo_nsu`: para seguir a fila, use `ult_nsu`"
+        ),
     )
     chave: str | None = Field(default=None, description="consChNFe: uma NF-e pela chave")
     # `str` com `pattern` em vez de `Literal`: o valor entra em funções que esperam `str` (URL e serviço), e um
@@ -184,6 +187,13 @@ async def _url_distribuicao(db: AsyncSession, *, ambiente: str) -> str:
     "/consultar",
     response_model=ConsultaOut,
     summary="Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+    description=(
+        "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n"
+        "**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas "
+        "respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o "
+        "mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números "
+        "de `lacunas` e `intervalos_pulados`."
+    ),
     responses=RESPOSTA_SEM_PRODUCAO,
 )
 async def consultar_dfe(

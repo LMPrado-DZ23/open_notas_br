@@ -75,6 +75,8 @@ class ResultadoDistMDFe:
     ultimo_nsu: str
     max_nsu: str
     documentos: tuple[DocumentoDFe, ...] = ()
+    #: Sempre vazio: aqui um `docZip` ilegível recusa o lote.
+    ilegiveis: tuple[str, ...] = ()
 
 
 @lru_cache(maxsize=2)
