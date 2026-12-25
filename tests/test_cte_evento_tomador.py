@@ -355,7 +355,8 @@ class TestDesacordo:
             b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
-        assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 502
+        # O Fault no evento não prova que ele ficou de fora: 504, como a queda.
+        assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 504
         estado["resposta"] = ErroTransporte("timeout")
         assert (await desacordo(cliente, tenant_pronto["cabecalho"])).status_code == 504
 

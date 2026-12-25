@@ -209,7 +209,7 @@ async def test_evento_listado_sem_protocolo_nao_vira_registrado(
 
     assert resposta["estado"] == "situacao_incerta" and resposta["prova_evento"]["nProt"] is None
     assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
-        "autorizado"
+        "cancelamento_pendente"
     )
 
 
@@ -447,6 +447,53 @@ async def test_reconsulta_completa_a_prova_incompleta(
         f"/v2/nfe/documentos/{corpo['referencia']}/xml", headers=tenant_pronto["cabecalho"]
     )
     assert xml.status_code == 200 and b"152260000000003" in xml.content
+
+
+async def test_envio_com_prova_incompleta_avisa_uma_vez(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """O retorno do envio traz protocolo com prova incompleta: a gravação da prova já leva o registro a `situacao_incerta`
+    com aviso, e o fim da emissão não avisa de novo."""
+    from tests.contingencia_v2_comum import avisos, com_webhook
+
+    await com_webhook(cliente, tenant_pronto)
+    corpo, _doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    assert await avisos(sessao_db, corpo["referencia"]) == [
+        ("documento.estado_alterado", "situacao_incerta")
+    ]
+
+
+@pytest.mark.parametrize("estado", ["situacao_incerta", "erro_envio"])
+async def test_prova_completada_avisa_uma_vez(
+    estado, cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """A prova completada leva o registro junto (`registro_acompanha_prova`), com um aviso só: o fim da reconsulta não
+    repete o aviso que a gravação da prova já deu."""
+    from tests.contingencia_v2_comum import avisos, com_webhook
+
+    await _consulta_cadastrada(sessao_db)
+    await com_webhook(cliente, tenant_pronto)
+    corpo, doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(estado=estado)
+    )
+    await sessao_db.commit()
+    chave = doc["chave"]
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, await _digest(sessao_db, chave), nprot="152260000000003"),
+        ),
+    )
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.json()["estado"] == "autorizado", resposta.text
+    assert [e for _tipo, e in await avisos(sessao_db, corpo["referencia"])][-1:] == ["autorizado"]
+    assert [e for _tipo, e in await avisos(sessao_db, corpo["referencia"])].count("autorizado") == 1
 
 
 @pytest.mark.parametrize(

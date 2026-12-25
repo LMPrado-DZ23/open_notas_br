@@ -4,15 +4,18 @@ Esta camada só monta e assina. Não existe transmissão aqui: o XML assinado é
 
 O que o pedido aceita é exatamente o que o gerador e o leiaute 4.00 expressam:
 
-- item: `ncm`, `cfop`, `unidade`, `quantidade`, `valor_unitario`, `desconto`;
+- item: `ncm`, `cfop`, `unidade`, `quantidade`, `valor_unitario`, `desconto`, `origem`, ICMS 00, `pis` e `cofins`;
 - `desconto` vira `vDesc` **do item** e entra em `ICMSTot.vDesc`, com `vNF = vProd - vDesc`;
 - frete, seguro e outras despesas **entram no total** (`vNF`), com regra de coerência do leiaute:
   frete > 0 exige modalidade de frete diferente de 9 ("sem ocorrência de transporte");
 - `incluir_ibscbs` recusa com `NFE_REFORMA_SEM_FONTE` (falta PL oficial com hash);
 - modelo 65 recusa com `NFCE_NAO_SUPORTADA`.
 
-O que **não** entra: CSOSN/ST/diferimento/IPI/PIS/COFINS/DIFAL. Não há campo no gerador nem tabela
+O que **não** entra: CSOSN/ST/diferimento/IPI/DIFAL. Não há campo no gerador nem tabela
 versionada que decida por eles — quem precisa disso hoje está fora deste contrato.
+
+Nenhum campo fiscal tem padrão que o emissor não declarou: o que falta é 422 com o campo. Os padrões que ficaram têm a
+regra oficial ao lado e estão em `tests/test_padroes_fiscais_inventario.py`.
 """
 
 from __future__ import annotations
@@ -25,8 +28,18 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.tipos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import CnpjNormalizado
-from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
+from app.nfe.base import (
+    CST_NAO_TRIBUTADO,
+    ConteudoPronto,
+    Destinatario,
+    Emitente,
+    ErroDeNFe,
+    Item,
+    NotaFiscal,
+    PisCofins,
+)
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
@@ -82,10 +95,31 @@ class DestinatarioIn(_Endereco):
     #: CPF (11) ou CNPJ (14) — o dígito verificador é conferido pelo gerador.
     documento: CnpjNormalizado = Field(min_length=11, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
+    #: `indIEDest` (E16a). O 1 (contribuinte) pede a IE, que este contrato não tem: use o `/v2`.
+    indicador_ie: Annotated[Literal["2", "9"], Antes()] = Field(
+        description="indIEDest: 2 contribuinte isento de inscrição, 9 não contribuinte"
+    )
+
+
+class PisCofinsDoItemIn(Estrito):
+    """PIS ou COFINS do item (grupos Q e S): nada é presumido."""
+
+    cst: str = Field(pattern=r"^(01|02|0[4-9]|49|[5-9][0-9])$", description="CST (menos 03)")
+    aliquota: Annotated[Decimal, Field(ge=0, le=100)] | None = None
+    valor: Annotated[Decimal, Field(ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def _conforme_o_grupo(self) -> PisCofinsDoItemIn:
+        tributado = self.cst not in CST_NAO_TRIBUTADO
+        if (self.aliquota is not None, self.valor is not None) != (tributado, tributado):
+            raise ValueError(
+                f"CST {self.cst}: `aliquota` e `valor` são obrigatórios no grupo tributado e não existem nos CST 04 a 09"
+            )
+        return self
 
 
 class ItemIn(Estrito):
-    codigo: str = Field(default="SKU", min_length=1, max_length=60)
+    codigo: Annotated[str, Antes("SKU")] = Field(min_length=1, max_length=60)
     descricao: str = Field(min_length=1, max_length=120)
     ncm: str = Field(min_length=8, max_length=8)
     cfop: str = Field(min_length=4, max_length=4)
@@ -93,10 +127,17 @@ class ItemIn(Estrito):
     quantidade: Annotated[Decimal, Field(gt=0)]
     valor_unitario: Annotated[Decimal, Field(ge=0)]
     desconto: Annotated[Decimal, Field(ge=0)] = Decimal("0")
-    #: CST do ICMS no item. Padrão `00`; CSOSN não é suportado por este contrato.
-    cst: str = Field(default="00", min_length=2, max_length=3)
-    aliquota_icms: Annotated[Decimal, Field(ge=0, le=100)] = Decimal("0")
-    valor_icms: Annotated[Decimal, Field(ge=0)] = Decimal("0")
+    origem: Annotated[str, Antes()] = Field(
+        pattern=r"^[0-8]$", description="orig (N11): origem da mercadoria"
+    )
+    #: O gerador do `/v1` só monta o ICMS00. Outro CST era aceito e saía no XML como 00.
+    cst: Annotated[Literal["00"], Antes("00")] = Field(
+        description="CST do ICMS: só 00; os demais CST e os CSOSN saem pelo /v2"
+    )
+    aliquota_icms: Annotated[Decimal, Field(ge=0, le=100), Antes(Decimal("0"))]
+    valor_icms: Annotated[Decimal, Field(ge=0), Antes(Decimal("0"))]
+    pis: Annotated[PisCofinsDoItemIn, Antes()]
+    cofins: Annotated[PisCofinsDoItemIn, Antes()]
 
     @field_validator("desconto")
     @classmethod
@@ -131,12 +172,28 @@ class PedidoNfeIn(Estrito):
     emitente: EmitenteIn
     destinatario: DestinatarioIn
     itens: list[ItemIn] = Field(min_length=1, max_length=990)
-    natureza_operacao: str = Field(default="VENDA DE MERCADORIA", max_length=60)
+    natureza_operacao: Annotated[str, Antes("VENDA DE MERCADORIA")] = Field(
+        min_length=1, max_length=60
+    )
+    tipo_operacao: Annotated[Literal["0", "1"], Antes()] = Field(
+        description="tpNF: 0 entrada, 1 saída"
+    )
+    # Só o que o gerador do `/v1` monta: as outras finalidades pedem `NFref`; presença 2, 3, 4 e 9, `indIntermed`; e
+    # não contribuinte é sempre consumidor final (696). O `/v2` tem os campos.
+    finalidade: Annotated[Literal["1"], Antes()] = Field(description="finNFe: só 1 (normal)")
+    consumidor_final: Annotated[Literal["1"], Antes()] = Field(description="indFinal: só 1")
+    presenca: Annotated[Literal["1"], Antes()] = Field(description="indPres: só 1 (presencial)")
+    forma_pagamento: Annotated[str, Antes()] = Field(
+        pattern=r"^(0[1-9]|1[0-9]|2[0-2])$",
+        description="tPag (YA02) do valor total da nota, menos 90 e 99, que pedem campos do /v2",
+    )
     modelo: str = Field(default="55", min_length=2, max_length=2)
     ambiente: str = Field(default="2", min_length=1, max_length=1)
     #: Série da NF-e. A numeração da SEFAZ é por série/modelo; o default preserva o contrato anterior.
     serie: int = Field(default=1, ge=1, le=999)
-    modalidade_frete: str = Field(default="9", min_length=1, max_length=1)
+    modalidade_frete: Annotated[str, Antes("9")] = Field(
+        min_length=1, max_length=1, description="modFrete: 9 sem ocorrência de transporte"
+    )
     informacoes_adicionais: str | None = Field(default=None, max_length=5000)
     #: Frete/seguro/outras despesas **não** são rateados: qualquer valor > 0 recusa.
     frete: Annotated[Decimal, Field(ge=0)] = Decimal("0")
@@ -173,6 +230,20 @@ class PedidoNfceIn(PedidoNfeIn):
     """Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."""
 
     modelo: Literal["65"] = "65"
+    # Valores que o Anexo I do MOC 7.0 impõe à NFC-e: 706 (só saída), 715 (só finalidade normal), 716 (só consumidor
+    # final), 717 (só presencial ou entrega em domicílio, que não existe neste contrato) e 753 (sem frete).
+    tipo_operacao: Literal["1"] = "1"
+    finalidade: Literal["1"] = "1"
+    consumidor_final: Literal["1"] = "1"
+    presenca: Literal["1"] = "1"
+    modalidade_frete: Literal["9"] = "9"
+    forma_pagamento: Annotated[str, Antes()] = Field(
+        pattern=r"^(0[125-9]|1[0-35689]|2[0-2])$",
+        description=(
+            "tPag (YA02) do valor total da nota. Cartão e Pix (03, 04 e 17) exigem o grupo `card` (391), que só o /v2 "
+            "tem; 14 não existe na NFC-e (857)"
+        ),
+    )
     url_qrcode: str | None = Field(
         default=None,
         min_length=1,
@@ -218,14 +289,34 @@ class PedidoNfceIn(PedidoNfeIn):
         return self
 
 
+class ItemProntoIn(BaseModel):
+    """Item do contrato v2: só o que `NotaFiscal.validar` confere; os tributos estão em `conteudo`."""
+
+    codigo: str
+    descricao: str
+    ncm: str
+    cfop: str
+    unidade: str
+    quantidade: Decimal
+    valor_unitario: Decimal
+    desconto: Decimal
+
+
 class _Pronto(BaseModel):
     """Pedido **interno** do contrato v2: o conteúdo fiscal já conferido viaja junto (não é rota)."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     conteudo: ConteudoPronto
-    #: O destinatário vem de `conteudo` (pode faltar na NFC-e); este campo fica vazio de propósito.
+    # Tudo isto vem de `conteudo`, já conferido; os campos do `/v1` ficam vazios de propósito.
     destinatario: DestinatarioIn | None = None
+    itens: list[ItemProntoIn] = Field(min_length=1, max_length=990)
+    tipo_operacao: None = None
+    finalidade: None = None
+    consumidor_final: None = None
+    presenca: None = None
+    forma_pagamento: None = None
+    modalidade_frete: None = None
 
 
 class PedidoNfeProntoIn(_Pronto, PedidoNfeIn):
@@ -291,6 +382,29 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
         )
 
 
+def _item(item: ItemIn | ItemProntoIn) -> Item:
+    montado = Item(
+        codigo=item.codigo,
+        descricao=item.descricao,
+        ncm=item.ncm,
+        cfop=item.cfop,
+        unidade=item.unidade,
+        quantidade=item.quantidade,
+        valor_unitario=item.valor_unitario,
+        # `valor_total` é o BRUTO (vProd); o desconto viaja separado e vira `vDesc`.
+        valor_total=(item.quantidade * item.valor_unitario).quantize(Decimal("0.01")),
+        desconto=item.desconto,
+    )
+    if isinstance(item, ItemIn):
+        montado.origem = item.origem
+        montado.cst = item.cst
+        montado.aliquota_icms = item.aliquota_icms
+        montado.valor_icms = item.valor_icms
+        montado.pis = PisCofins(item.pis.cst, item.pis.aliquota, item.pis.valor)
+        montado.cofins = PisCofins(item.cofins.cst, item.cofins.aliquota, item.cofins.valor)
+    return montado
+
+
 def montar_nota(
     pedido: PedidoNfeIn,
     *,
@@ -315,6 +429,7 @@ def montar_nota(
             codigo_municipio=pedido.destinatario.codigo_municipio,
             uf=pedido.destinatario.uf,
             cep=pedido.destinatario.cep,
+            ind_ie_dest=pedido.destinatario.indicador_ie,
         )
     )
     nota = NotaFiscal(
@@ -337,25 +452,13 @@ def montar_nota(
             inscricao_suframa=pedido.emitente.inscricao_suframa,
         ),
         destinatario=destinatario,
-        itens=[
-            Item(
-                codigo=item.codigo,
-                descricao=item.descricao,
-                ncm=item.ncm,
-                cfop=item.cfop,
-                unidade=item.unidade,
-                quantidade=item.quantidade,
-                valor_unitario=item.valor_unitario,
-                # `valor_total` é o BRUTO (vProd); o desconto viaja separado e vira `vDesc`.
-                valor_total=(item.quantidade * item.valor_unitario).quantize(Decimal("0.01")),
-                desconto=item.desconto,
-                cst=item.cst,
-                aliquota_icms=item.aliquota_icms,
-                valor_icms=item.valor_icms,
-            )
-            for item in pedido.itens
-        ],
+        itens=[_item(item) for item in pedido.itens],
         natureza_operacao=pedido.natureza_operacao,
+        tipo_operacao=pedido.tipo_operacao,
+        finalidade=pedido.finalidade,
+        consumidor_final=pedido.consumidor_final,
+        presenca=pedido.presenca,
+        forma_pagamento=pedido.forma_pagamento,
         modelo=pedido.modelo,
         ambiente=pedido.ambiente,
         url_qrcode=getattr(pedido, "url_qrcode", None),

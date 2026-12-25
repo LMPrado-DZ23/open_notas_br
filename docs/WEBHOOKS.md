@@ -58,7 +58,9 @@ esperam a próxima, sem atrasar os dos demais.
 O corpo é mínimo (`modelo`, `referencia`, `estado`, `sequencia_aviso`, `ocorrido_em`): reconsulte o documento, nunca mude
 estado pelo aviso. `contingencia.entrou` e `contingencia.saiu` acompanham o `documento.estado_alterado` da mudança que leva o
 documento a `em_contingencia` ou o tira dele, uma vez por mudança, venha ela da emissão, da rota de regularização, do worker
-ou da v1. A lista dos tipos está em [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
+ou da v1. `documento.autorizacao_divergente` sai uma vez quando a chave do documento aparece autorizada para um XML que
+nenhuma tentativa da venda assinou (o `409 AUTORIZACAO_DE_OUTRO_XML` da reconsulta). A lista dos tipos está em
+[`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
 ## Compatibilidade
 

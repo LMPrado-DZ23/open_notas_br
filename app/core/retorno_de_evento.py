@@ -22,9 +22,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 from lxml import etree
+from sqlalchemy import delete
+from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -61,6 +63,54 @@ def _concluida_por_outra() -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
         detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
+    )
+
+
+#: Recusas que o serviço do evento faz antes de qualquer envio: certificado (inclusive o que falta ao abrir o transporte),
+#: trava de produção, estado do documento, leiaute, CNPJ que o leiaute não aceita e texto diferente do pedido sem
+#: desfecho. Nada saiu na tentativa.
+RECUSAS_ANTES_DA_REDE = frozenset(
+    {
+        CodigoErro.CERTIFICADO_AUSENTE,
+        CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+        CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+        CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+        CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+        CodigoErro.IDEMPOTENCIA_CONFLITO,
+        CodigoErro.REGRA_LEIAUTE,
+        CodigoErro.CAPACIDADE_INDISPONIVEL,
+        CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+    }
+)
+
+
+def nada_saiu(erro: BaseException) -> bool:
+    """A falha do envio garante que o evento não está no autorizador: o A1 não abriu a conexão (`ErroCertificado`), o
+    circuito estava aberto ou o serviço recusou antes da rede (`RECUSAS_ANTES_DA_REDE`). Queda, timeout, resposta
+    ilegível e SOAP Fault não entram: o evento pode ter chegado. O Fault `soap:Receiver` acusa o processamento no
+    servidor e não diz se o evento foi gravado (SOAP 1.2, parte 1, §5.4.6), e a DC-e já decidiu assim."""
+    # Na chamada: os certificados dependem do núcleo.
+    from app.certificates.cofre import ErroCertificado
+    from app.core.circuit import CircuitoAberto
+
+    if isinstance(erro, ErroCertificado | CircuitoAberto):
+        return True
+    return isinstance(erro, ErroDeCliente) and erro.codigo in RECUSAS_ANTES_DA_REDE
+
+
+def fault_no_evento(erro: BaseException, **extras: object) -> ErroDeCliente:
+    """O SOAP Fault no envio de um evento: não prova que o autorizador deixou de registrá-lo (`soap:Receiver` acusa o
+    servidor), então o evento fica sem desfecho, com a intenção guardada, como na queda. Regra única do Fault em evento."""
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            "o autorizador respondeu SOAP Fault ao evento, e o Fault não prova que ele ficou de fora: o evento ficou "
+            "sem desfecho. Repita o MESMO pedido (reenvia a mesma intenção) ou consulte o documento antes de pedir "
+            "outro texto"
+        ),
+        motivo=str(erro),
+        pode_ter_sido_processada=True,
+        **extras,
     )
 
 
@@ -175,14 +225,38 @@ async def transmitir[R: _Resultado](
     retomar_trava: Callable[[], Awaitable[None]],
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
     dono: datetime,
+    nova: bool = False,
 ) -> tuple[R, bytes | None]:
-    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta."""
+    """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
+
+    `nova`: a linha nasceu nesta tentativa. Se a falha garante que nada saiu (`nada_saiu`), ela some, se a reserva ainda é
+    desta tentativa e ela continua sem desfecho, como na NF-e: só a intenção que a própria tentativa gravou, nunca a de
+    outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta."""
+
     try:
         resultado, proc = await enviar()
     except RetornoSemProva as sem_prova:
         await guardar(db, linha, sem_prova, retomar_trava=retomar_trava, dono=dono)
         raise
-    except Exception:
+    except Exception as erro:
+        if nova and nada_saiu(erro):
+            await retomar_trava()
+            estado = inspecionar(linha)
+            modelo = estado.mapper.class_
+            apagada = await db.execute(
+                delete(modelo)
+                .where(
+                    modelo.id == estado.identity[0],
+                    modelo.reservado_ate == dono,
+                    modelo.cstat.is_(None),
+                    modelo.proc_evento.is_(None),
+                )
+                # Quem decide é o banco: a linha da sessão pode estar velha (outra tentativa tomou a reserva).
+                .execution_options(synchronize_session=False)
+            )
+            await db.commit()
+            if cast(Any, apagada).rowcount:
+                raise
         await _soltar(db, linha, retomar_trava, dono)
         raise
     await retomar_e_reler(

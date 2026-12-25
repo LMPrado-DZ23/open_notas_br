@@ -615,7 +615,9 @@ class TestCancelamento:
             b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
             b"</soap:Envelope>"
         )
-        assert (await self._cancelar(cliente, tenant, chave)).status_code == 502
+        assert (
+            await self._cancelar(cliente, tenant, chave)
+        ).status_code == 504  # o Fault no evento é como a queda
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(10)

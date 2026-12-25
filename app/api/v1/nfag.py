@@ -305,8 +305,9 @@ async def danfag(
     summary="Cancela a NFAg (evento 110111, sequência 1) e grava o procEventoNFAg",
     responses={
         409: {"description": "NFAg sem protocolo ou já cancelada"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_nfag(

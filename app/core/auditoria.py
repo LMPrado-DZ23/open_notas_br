@@ -9,6 +9,8 @@ Regras de conteúdo, porque auditoria que vaza é segundo incidente:
 - `detalhe` recebe **apenas** campos de uma lista fechada (`CHAVES_PERMITIDAS`). Chave de acesso, código de
   status, UF, série e número são identificadores fiscais públicos; certificado, senha, CSC, token e
   payload de cliente não entram — nem por engano, nem "temporariamente para depurar".
+- a chave de idempotência (`detalhe.idempotency_key`) é texto livre do chamador e pode trazer nome ou CPF: entra só o
+  resumo com segredo (`auditoria_cadeia.resumo_do_chamador`), que ainda correlaciona os eventos do mesmo pedido.
 - `ator` é a identificação da credencial (prefixo da API key), nunca a chave inteira: quem lê a auditoria
   não deve poder autenticar com ela.
 """
@@ -116,6 +118,11 @@ async def registrar(
     `consumidor_id` omitido = o consumidor que a autenticação desta requisição resolveu (ADR 0015): o dono do
     tenant ou o vinculado, conforme a credencial usada. Fora de requisição (worker) fica `NULL`.
     """
+    limpo = _limpar_detalhe(detalhe)
+    if limpo is not None and tenant_id is not None and "idempotency_key" in limpo:
+        limpo["idempotency_key"] = auditoria_cadeia.resumo_do_chamador(
+            tenant_id, limpo["idempotency_key"]
+        )
     evento = AuditoriaEvento(
         tenant_id=tenant_id,
         consumidor_id=consumidor_id or contexto_consumidor.atual(),
@@ -124,7 +131,7 @@ async def registrar(
         recurso_id=recurso_id,
         ator=ator,
         resultado=resultado,
-        detalhe=_limpar_detalhe(detalhe),
+        detalhe=limpo,
     )
     await auditoria_cadeia.encadear(sessao, evento)
     sessao.add(evento)

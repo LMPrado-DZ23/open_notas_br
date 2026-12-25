@@ -21,6 +21,8 @@ from app.core.cota_emissao import (
 )
 from app.core.ratelimit import ArmazenamentoContagem, ArmazenamentoMemoria, Limitador
 
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA
+
 
 class StorageQueCai(ArmazenamentoContagem):
     """Simula Redis fora: qualquer operação levanta."""
@@ -139,6 +141,7 @@ def _pedido() -> dict[str, object]:
         },
         "destinatario": {
             "documento": "11144477735",
+            "indicador_ie": "9",
             "nome": "Consumidor Teste",
             "logradouro": "Rua B",
             "numero": "2",
@@ -148,8 +151,10 @@ def _pedido() -> dict[str, object]:
             "uf": "GO",
             "cep": "74000000",
         },
+        **NOTA_DECLARADA,
         "itens": [
             {
+                **ITEM_DECLARADO,
                 "codigo": "P1",
                 "descricao": "Produto Teste",
                 "ncm": "12345678",
@@ -157,7 +162,6 @@ def _pedido() -> dict[str, object]:
                 "unidade": "UN",
                 "quantidade": "1",
                 "valor_unitario": "10.00",
-                "cst": "00",
             }
         ],
         "serie": 1,

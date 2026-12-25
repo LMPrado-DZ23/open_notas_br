@@ -157,6 +157,20 @@ class TestSubstituicao:
         ).all()
         assert len(laudos) == 1, "a substituta é uma emissão: deixa o laudo, como a unitária"
 
+    async def test_onb_071_configuracao_de_outra_filial_nao_serve_a_substituta(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """A série, o número e a inscrição municipal seriam os da outra: recusa antes de numerar e de enviar."""
+        original = await _original(cliente, prestador)
+        await sessao_db.execute(update(TenantFiscalConfig).values(cnpj_prestador="11222333000262"))
+        await sessao_db.commit()
+        resposta_http = await _substituir(cliente, prestador, original)
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert "é de outro prestador" in resposta_http.text
+        assert transporte.operacoes() == ["GerarNfse"]
+        assert await _contador(sessao_db, prestador) == 2
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+
     async def test_reenvio_idempotente_nao_transmite_de_novo(
         self, cliente, prestador, transporte
     ) -> None:

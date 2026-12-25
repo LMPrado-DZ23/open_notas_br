@@ -41,7 +41,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import recusar_inutilizacao_de_cpf
-from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
+from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, exigir_inutilizacao
 from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
@@ -115,6 +115,7 @@ async def inutilizar_numeracao(
     exigir_producao_habilitada(
         tenant, modelo=modelo_do_codigo(pedido.modelo), ambiente=ambiente_pedido
     )
+    exigir_inutilizacao(pedido.uf)
     # Valores do tenant capturados antes de qualquer transação: depois de commit/rollback o ORM expira os
     # atributos e o acesso em código síncrono estoura MissingGreenlet em sessão assíncrona.
     tenant_id = tenant.id

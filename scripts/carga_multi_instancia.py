@@ -78,16 +78,17 @@ URL_NFE = "https://homologacao.sefaz.invalida/nfe/ws"
 #: Conferência em SQL puro, independente do código do projeto. Toda consulta devolve uma linha por problema.
 CONSULTAS: dict[str, str] = {
     "nfe_numero_repetido": """
-SELECT tenant_id, serie, numero, count(*) FROM fiscal_documents
- WHERE tipo_documento = 'nfe' GROUP BY tenant_id, serie, numero HAVING count(*) > 1""",
+SELECT tenant_id, substr(chave, 7, 14) AS emitente, ambiente, serie, numero, count(*) FROM fiscal_documents
+ WHERE tipo_documento = 'nfe' GROUP BY 1, 2, 3, 4, 5 HAVING count(*) > 1""",
     "nfe_numero_diferente_do_da_chave": """
 SELECT chave, numero FROM fiscal_documents
  WHERE tipo_documento = 'nfe' AND substr(chave, 26, 9)::bigint <> numero::bigint""",
     "nfe_numero_sem_documento": """
-SELECT n.tenant_id, n.serie, g.numero FROM numeracao_nfe n
+SELECT n.tenant_id, n.serie, g.numero FROM numeracao_identidade n
  CROSS JOIN LATERAL generate_series(1, n.proximo_numero - 1) AS g(numero)
   LEFT JOIN fiscal_documents d ON d.tenant_id = n.tenant_id AND d.tipo_documento = 'nfe'
-       AND d.serie = n.serie::text AND d.numero = g.numero::text
+       AND d.serie = n.serie::text AND d.numero = g.numero::text AND substr(d.chave, 7, 14) = n.cnpj_emitente
+       AND d.ambiente = CASE n.ambiente WHEN '1' THEN 'producao' ELSE 'homologacao' END
  WHERE n.modelo = 55 AND d.id IS NULL""",
     "nfse_numero_repetido": """
 SELECT tenant_id, substring(xml_assinado from '<nDPS>([0-9]+)</nDPS>') AS ndps, count(*) FROM fiscal_documents
@@ -319,6 +320,7 @@ async def _preparar_empresa(cliente: Any, url: str, receptor: str, indice: int) 
                 "serie_dps": "1",
                 "aliquota_iss": 0.05,
                 "simples_nacional": False,
+                "regime_tributario": 3,
             },
             headers=cabecalho,
         ),
@@ -604,7 +606,9 @@ async def _conferir_nfe(sessao: Any, tenant_id: str) -> dict[str, Any]:
         )
         for documento, status in linhas
     ]
-    proximo = await numeracao.proximo(sessao, uuid.UUID(tenant_id))
+    proximo = await numeracao.proximo(
+        sessao, uuid.UUID(tenant_id), emitente="11222333000181", ambiente="2"
+    )
     return conferir_numeracao(documentos, [], proximo=proximo)
 
 

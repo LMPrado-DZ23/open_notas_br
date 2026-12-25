@@ -517,7 +517,8 @@ INCERTOS = ["SEM_CONF", "103", "105", "108", "109", "204", "217", "539", "999"]
 
 @pytest.mark.parametrize(
     ("tipo", "gravado"),
-    [(tipo, codigo) for tipo in CASOS for codigo in INCERTOS] + [("cte", "656"), ("cteos", "656")],
+    [(tipo, codigo) for tipo in CASOS for codigo in INCERTOS if codigo != "217"]
+    + [("cte", "656"), ("cteos", "656")],
 )
 async def test_transporte_sem_veredito_manda_consultar(
     cliente, tenant_pronto, endpoints_transporte, transporte_falso, tipo: str, gravado: str
@@ -534,6 +535,35 @@ async def test_transporte_sem_veredito_manda_consultar(
     assert segunda.status_code == 504, segunda.text
     assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     assert f"consulte a chave {caso.corpo['chave']}" in segunda.json()["proxima_acao"]
+
+
+@pytest.mark.parametrize("tipo", sorted(CASOS))
+async def test_transporte_que_nao_consta_sai_de_novo_com_o_mesmo_xml(
+    cliente, tenant_pronto, endpoints_transporte, transporte_falso, tipo: str
+) -> None:
+    """Depois do 217 da consulta, a repetição é a saída: vai o XML gravado, com a mesma chave, e uma vez só."""
+    caso = CASOS[tipo]
+    transporte_falso["impl"] = _cai
+    primeira = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == 504, primeira.text
+    gravado = (await _documento()).xml_assinado
+    await gravar((await _documento()).id, codigo_status="217", mensagem_status="Motivo")
+
+    enviados: list[bytes] = []
+
+    async def cai_de_novo(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        enviados.append(corpo)
+        return await _cai(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = cai_de_novo
+    for _ in range(2):
+        repetida = await cliente.post(
+            caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"]
+        )
+        assert repetida.status_code == 504, repetida.text
+    documento = await _documento()
+    assert len(enviados) == 1, "sem resposta de novo, só outra consulta libera outro envio"
+    assert (documento.codigo_status, documento.xml_assinado) == ("SEM_CONF", gravado)
 
 
 @pytest.mark.parametrize("gravado", ["SEM_CONF", "NAO_CONSTA", "105", "108", "204", "656", "999"])

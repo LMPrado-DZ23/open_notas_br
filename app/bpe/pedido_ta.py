@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
@@ -37,6 +37,7 @@ from app.bpe.pedido import (
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import Cnpj
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
@@ -64,8 +65,8 @@ class IdeTAIn(Estrito):
     """O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis, dhEmi e `modal` (2) são do emissor."""
 
     mod: Literal["63"] = "63"
-    tpBPe: Literal["0", "3"] = "0"
-    tpCompra: Literal["0", "1", "2"] = "0"
+    tpBPe: Annotated[Literal["0", "3"], Antes("0")]
+    tpCompra: Annotated[Literal["0", "1", "2"], Antes("0")]
     indPres: Literal["1", "2", "3", "4", "5", "9"]
     UFIni: str = Field(pattern=UF)
     cMunIni: str = Field(pattern=r"^[0-9]{7}$")

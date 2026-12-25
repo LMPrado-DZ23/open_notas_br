@@ -536,7 +536,9 @@ class TestCancelamento:
         assert (await self._cancelar(cliente, tenant, chave)).status_code == 504
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT
-        assert (await self._cancelar(cliente, tenant, chave)).status_code == 502
+        assert (
+            await self._cancelar(cliente, tenant, chave)
+        ).status_code == 504  # o Fault no evento é como a queda
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(10)

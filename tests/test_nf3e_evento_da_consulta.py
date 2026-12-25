@@ -189,7 +189,8 @@ class TestV2:
         reconsultar = f"{rota}/eventos/{evento['idempotencia']}/reconsultar"
         incerto = await cliente.post(reconsultar, headers=cabecalho)
         assert incerto.json()["estado"] == "situacao_incerta", incerto.text
-        assert (await cliente.get(rota, headers=cabecalho)).json()["estado"] == "autorizado"
+        documento = (await cliente.get(rota, headers=cabecalho)).json()
+        assert documento["estado"] == "cancelamento_pendente"
 
         autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c)
         ausente = await cliente.post(reconsultar, headers=cabecalho)

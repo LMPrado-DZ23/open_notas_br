@@ -46,16 +46,23 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     buscar_registro,
+    decidir_cancelamentos,
+    desfazer_pedido,
     emissao_pode_estar_ativa,
     emitido_offline,
     estado_com_prova,
+    evento_cabe,
     exigir_ambiente,
     fechado_por_outra_requisicao,
+    fechar_cancelamento,
+    pedido_anterior,
+    refletir_cancelamento,
     registro_obrigatorio,
     rotas_de_contingencia,
     verificar_cota,
     xml_servido,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
@@ -70,6 +77,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import nada_saiu
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -483,7 +491,9 @@ async def reconsultar(
     documento = await documento_do_registro(db, registro)
     # Autorizado também é consultado: a consulta traz o cancelamento com prova (ou o 101 sem ela) e os eventos de
     # marcação do Fisco (§3.6.2, ONB-191).
-    if (registro.estado not in A_RECONSULTAR | {"autorizado"}) or documento is None:
+    if (
+        registro.estado not in A_RECONSULTAR | {"autorizado", "cancelamento_pendente"}
+    ) or documento is None:
         return await saida(db, motor, registro, documento)
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_consulta)
@@ -520,13 +530,23 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if documento.xml_autorizado and (not fechado or registro.estado == "autorizado"):
+    if documento.xml_autorizado and (
+        not fechado or registro.estado in ("autorizado", "cancelamento_pendente")
+    ):
         # O estado sai do documento relido com trava (`servico.consultar`), o que inclui o que a v1 gravou
         # enquanto esta esperava a rede. Estado `cancelado` gravado por outra requisição no registro, relido com
         # trava, não é trocado; o `autorizado` é recalculado (a consulta pode ter trazido o cancelamento com
         # prova, ou o 101 sem ela).
         registro.estado = estado(perfil, documento, registro)
         registro.rejeicao = None
+        await decidir_cancelamentos(
+            db,
+            tenant,
+            registro,
+            documento,
+            ausente=situacao.cstat in CSTAT_AUTORIZADA
+            and all(item.tipo != evento.TIPO_CANCELAMENTO for item in situacao.eventos),
+        )
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
         registro.estado = "erro_envio"
@@ -811,6 +831,9 @@ async def pedir_evento(
             EventoV2.documento_id == registro.id, EventoV2.idempotencia == pedido.idempotencia
         )
     )
+    anterior = pedido_anterior(item)
+    #: Nenhuma transmissão anterior pode ter registrado o evento: é a primeira, ou a consulta provou que ele não está lá.
+    primeira = item is None or item.estado == "nao_registrado"
     if item is not None:
         if item.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -818,11 +841,11 @@ async def pedir_evento(
                 hash_guardado=item.hash_pedido,
                 hash_recebido=hash_pedido,
             )
-        if item.estado != "situacao_incerta":
+        if item.estado not in ("situacao_incerta", "nao_registrado"):
             response.status_code = HTTP_200
             return await _saida_evento(perfil, db, item, ja_existia=True)
         # Sem desfecho: o mesmo pedido reenvia a mesma intenção, ou consulta depois de um 631.
-    elif registro.estado != "autorizado":
+    if primeira and not evento_cabe(registro.estado, pedido.tipo):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede {perfil.rotulo} autorizada; estado atual: {registro.estado}",
@@ -838,12 +861,12 @@ async def pedir_evento(
         if codigo == evento.TIPO_CANCELAMENTO_VINCULACAO
         else ""
     )
-    if item is None and codigo == evento.TIPO_CANCELAMENTO:
+    if primeira and codigo == evento.TIPO_CANCELAMENTO:
         # Antes de gravar o pedido: a recusa conferível aqui (L06 a L09) não deixa evento incerto na linha do tempo.
         documento_fiscal = await documento_do_registro(db, registro)
         assert documento_fiscal is not None  # `autorizado` só existe com documento
         await servico.conferir_cancelamento(perfil, db, documento_fiscal)
-    if item is None and codigo in servico.EVENTOS_DE_PAGAMENTO:
+    if primeira and codigo in servico.EVENTOS_DE_PAGAMENTO:
         # Antes de gravar o pedido: o evento antes da vigência não deixa evento incerto na linha do tempo.
         vinculacao.exigir_vigente(perfil, _tp(registro))
     documento = await documento_do_registro(db, registro)
@@ -851,8 +874,7 @@ async def pedir_evento(
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_evento)
     url_consulta = await _url(perfil, db, registro, uf, perfil.ws_consulta)
-    #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
-    primeira = item is None
+    antes = registro.estado
     if item is None:
         item = EventoV2(
             tenant_id=tenant.id,
@@ -863,13 +885,23 @@ async def pedir_evento(
             estado="situacao_incerta",
         )
         db.add(item)
-        # Gravado antes do serviço: o evento já registrado por outro caminho (a v1) volta sem commit, e o pedido
-        # do v2 é relido depois.
-        await db.commit()
+    item.estado = "situacao_incerta"
+    # A janela de "transmissão ainda em andamento" da reconsulta conta a partir desta tentativa.
+    item.created_at = datetime.now(UTC)
+    await db.flush()
+    await db.refresh(registro, with_for_update=True)
+    await refletir_cancelamento(db, registro)
+    # Gravado antes do serviço: o evento já registrado por outro caminho (a v1) volta sem commit, e o pedido
+    # do v2 é relido depois.
+    await db.commit()
     evento_v2 = item
+
+    #: A intenção desta tentativa foi gravada (logo antes da rede): recusa do serviço antes disso não saiu.
+    gravou: list[bool] = []
 
     def ligar(intencao: NfeEvento) -> None:
         evento_v2.nfe_evento_id = intencao.id
+        gravou.append(True)
 
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
     try:
@@ -883,6 +915,7 @@ async def pedir_evento(
                 transporte=transporte,
                 url=url,
                 url_consulta=url_consulta,
+                ao_registrar_intencao=ligar,
             )
             aceito, gravado, cancelou = (
                 cancelamento.aceito,
@@ -917,7 +950,23 @@ async def pedir_evento(
                 )
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
             duplicado = desfecho.duplicado
+    except (ErroCertificado, ErroDeCliente) as exc:
+        if not (nada_saiu(exc) or (isinstance(exc, ErroDeCliente) and not gravou)):
+            raise
+        # O A1 não abriu a conexão mTLS, ou o serviço recusou antes da rede (sem certificado ativo, por exemplo): nada
+        # saiu, como no circuito aberto. O serviço pode ter desfeito a transação, e o rollback expira os objetos.
+        for objeto in (tenant, registro, item, documento):
+            await db.refresh(objeto)
+        if primeira:
+            await desfazer_pedido(db, item, anterior)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
+        await db.commit()
+        raise
     except CircuitoAberto as exc:
+        if primeira:
+            # Nada saiu nesta nem em outra tentativa: o documento segue como estava.
+            await desfazer_pedido(db, item, anterior)
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -925,21 +974,9 @@ async def pedir_evento(
             pode_ter_sido_processada=False,
             referencia=referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
-        # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
-        if primeira:
-            await _fechado(perfil, db, registro, documento)
-            item.estado = "rejeitado"
-            item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o autorizador não registrou (`soap:Receiver`), e o evento fica sem desfecho até a consulta.
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -955,6 +992,7 @@ async def pedir_evento(
     if aceito:
         item.estado = "registrado"
         item.nfe_evento_id = gravado.id
+        await refletir_cancelamento(db, registro)
         # Contrato do aviso: o `evento.registrado` do cancelamento já sai com o documento `cancelado`.
         if cancelou:
             registro.estado = "cancelado"
@@ -967,7 +1005,10 @@ async def pedir_evento(
         # pedido volta a consultar, nunca reenvia.
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    else:
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     await db.commit()
     return await _saida_evento(perfil, db, item, ja_existia=False)
 

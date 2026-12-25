@@ -1874,7 +1874,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município"""
+        """`PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um prestador num município"""
         return self._chamar(
             "PUT",
             "/v1/me/config-fiscal",
@@ -6296,12 +6296,14 @@ class Rotas:
         modelo: str | int,
         serie: str | int,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
         """`GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série"""
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/series/{_p(serie)}",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

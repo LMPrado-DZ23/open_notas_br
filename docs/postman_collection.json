@@ -5264,7 +5264,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"referencia\": \"{{idempotency_key}}\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\",\n  \"cenario_simulacao\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6685,7 +6685,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"calculo\": {},\n  \"substitui_referencia\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7353,7 +7353,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"\",\n  \"serie\": 1,\n  \"tpNF\": \"\",\n  \"idDest\": \"\",\n  \"finNFe\": \"\",\n  \"indFinal\": \"\",\n  \"indPres\": \"\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8176,7 +8176,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"data_competencia\": \"2026-11-28\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"prestador_cnpj\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10405,7 +10405,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -10959,7 +10959,7 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"1\",\n  \"finalidade\": \"1\",\n  \"consumidor_final\": \"1\",\n  \"presenca\": \"1\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11027,7 +11027,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"1\",\n  \"finalidade\": \"1\",\n  \"consumidor_final\": \"1\",\n  \"presenca\": \"1\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -11999,7 +11999,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"\",\n  \"finalidade\": \"\",\n  \"consumidor_final\": \"\",\n  \"presenca\": \"\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12037,7 +12037,7 @@
             "description": "Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"\",\n  \"tipo_operacao\": \"\",\n  \"finalidade\": \"\",\n  \"consumidor_final\": \"\",\n  \"presenca\": \"\",\n  \"forma_pagamento\": \"\",\n  \"modelo\": \"55\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13636,7 +13636,7 @@
           }
         },
         {
-          "name": "Cria ou atualiza a configuração fiscal de um município",
+          "name": "Cria ou atualiza a configuração fiscal de um prestador num município",
           "request": {
             "method": "PUT",
             "header": [
@@ -13664,7 +13664,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 1,\n  \"simples_nacional\": true,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
+              "raw": "{\n  \"municipio_ibge\": \"\",\n  \"municipio_nome\": \"\",\n  \"uf\": \"\",\n  \"aderente_emissor_nacional\": false,\n  \"provedor\": \"nacional\",\n  \"ambiente\": \"homologacao\",\n  \"regime_tributario\": 0,\n  \"simples_nacional\": false,\n  \"optante_mei\": false,\n  \"aliquota_iss\": 0,\n  \"serie_dps\": \"1\",\n  \"proximo_numero_dps\": 1,\n  \"cnpj_prestador\": \"\",\n  \"inscricao_municipal\": \"\",\n  \"cnae_principal\": \"\",\n  \"codigo_tributacao_nacional\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

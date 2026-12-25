@@ -185,9 +185,9 @@ class TestEvento:
                 ambiente="2",
             )
 
-    @pytest.mark.parametrize("sequencia", [0, 21])
+    @pytest.mark.parametrize("sequencia", [0, 3])
     def test_sequencia_fora_da_faixa(self, sequencia: int) -> None:
-        with pytest.raises(ErroManifestacao, match="1 a 20"):
+        with pytest.raises(ErroManifestacao, match="1 a 2:"):
             montar_evento(
                 chave=CHAVE,
                 cnpj=CNPJ,

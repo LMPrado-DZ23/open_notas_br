@@ -29,7 +29,7 @@ por fim, `CAPACIDADE_INDISPONIVEL` até a homologação real): nada deste módul
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
 
@@ -59,7 +59,13 @@ from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import exigir_cpf_cadastrado, mascarar
-from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
+from app.nfe.manifestacao import (
+    DESCRICOES,
+    TIPO_CONFIRMACAO,
+    ErroManifestacao,
+    ErroManifestacaoCnpjAlfa,
+    ultimo_dia,
+)
 from app.nfe.manifestacao_servico import ManifestacaoRecusada
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -140,7 +146,8 @@ def agora() -> datetime:
 
 
 class EmitenteRecebidoOut(BaseModel):
-    documento: str | None = Field(description="CNPJ ou CPF do emitente")
+    documento: str | None = Field(description="CNPJ ou CPF (mascarado) do emitente")
+    CNPJ: str | None = Field(description="CNPJ do emitente; nulo quando ele é pessoa física")
     nome: str | None
 
 
@@ -173,6 +180,12 @@ class RecebidoOut(BaseModel):
         description="só NF-e; o MDF-e e o CT-e não têm manifestação do destinatário"
     )
     manifestacao_em: datetime | None
+    prazo_manifestacao: date | None = Field(
+        description=(
+            "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 "
+            "v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+        )
+    )
     xml_completo: bool = Field(
         description="true quando o documento inteiro já chegou (XML e PDF disponíveis)"
     )
@@ -284,7 +297,7 @@ class ManifestacaoRecebidoIn(BaseModel):
     justificativa: str | None = Field(
         default=None,
         max_length=255,
-        description="obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras",
+        description="15 a 255: obrigatória em nao_realizada, opcional em desconhecimento; proibida nas outras",
     )
 
 
@@ -349,6 +362,7 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
         "situacao": linha.situacao,
         "emitente": EmitenteRecebidoOut(
             documento=mascarar(linha.emitente_documento) if linha.emitente_documento else None,
+            CNPJ=linha.emitente_documento if len(linha.emitente_documento or "") == 14 else None,
             nome=linha.emitente_nome,
         ),
         "emissao": linha.emissao,
@@ -357,6 +371,11 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
         "autorizado_em": linha.autorizado_em,
         "manifestacao": linha.manifestacao,
         "manifestacao_em": linha.manifestacao_em,
+        "prazo_manifestacao": (
+            ultimo_dia(TIPO_CONFIRMACAO, linha.autorizado_em)
+            if linha.modelo == ModeloV2.NFE and linha.autorizado_em is not None
+            else None
+        ),
         "xml_completo": linha.xml_completo is not None,
     }
 
@@ -986,7 +1005,16 @@ async def manifestar(
             orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise _recusou("manifestação", exc) from None
+        # O SOAP Fault não prova que a manifestação ficou de fora: a repetição da mesma recebe 573 se ela foi registrada.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "manifestação: o Ambiente Nacional respondeu SOAP Fault, que não prova que ela ficou de fora; repita a "
+                "mesma manifestação (se já estiver registrada, a resposta é 573 e ela é gravada)"
+            ),
+            motivo=str(exc),
+            pode_ter_sido_processada=True,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
