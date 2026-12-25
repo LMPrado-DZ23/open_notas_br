@@ -139,14 +139,20 @@ class SefazSimulada:
         chave = inf.findtext(f"{{{NS}}}chNFe") or ""
         tipo = inf.findtext(f"{{{NS}}}tpEvento") or ""
         sequencia = inf.findtext(f"{{{NS}}}nSeqEvento") or "1"
+        # O EPEC só é registrado sem NF-e: sempre 136, nunca 135 (MOC 7.0 §5.12.4).
+        cstat, vinculo = (
+            ("136", ", mas nao vinculado a NF-e")
+            if tipo == "110140"
+            else ("135", " e vinculado a NF-e")
+        )
         momento = _agora()
         return _envelope(
             f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{chave[:2]}</cOrgao><cStat>128</cStat>"
             "<xMotivo>SIMULACAO: Lote de evento processado</xMotivo>"
             f'<retEvento versao="1.00"><infEvento><tpAmb>{TP_AMB}</tpAmb><verAplic>{VER_APLIC}</verAplic>'
-            f"<cOrgao>{chave[:2]}</cOrgao><cStat>135</cStat>"
-            "<xMotivo>SIMULACAO: Evento registrado e vinculado a NF-e</xMotivo>"
+            f"<cOrgao>{chave[:2]}</cOrgao><cStat>{cstat}</cStat>"
+            f"<xMotivo>SIMULACAO: Evento registrado{vinculo}</xMotivo>"
             f"<chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{sequencia}</nSeqEvento>"
             f"<dhRegEvento>{momento}</dhRegEvento><nProt>{_protocolo(chave + tipo + sequencia)}</nProt>"
             "</infEvento></retEvento></retEnvEvento>"

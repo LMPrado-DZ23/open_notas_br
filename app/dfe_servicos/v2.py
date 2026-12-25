@@ -11,8 +11,10 @@ resposta (o que vai ao OpenAPI) e delegam aqui; o comportamento é um só para o
 - **ONB-030 a 033**: `autorizado` só com prova completa — cStat 100/150, `nProt` de **16** dígitos (§7.4), a chave
   deste documento, `tpAmb` igual ao pedido e `dhRecbto`; sem prova, `situacao_incerta`;
 - **ONB-040/041/052**: cancelamento 110111 idempotente por `idempotencia`, com o `procEvento*` por rota;
-- **ONB-050/051**: `*Proc` com `ETag`/`X-Sha256` e documento auxiliar em PDF;
-- **ONB-060**: aviso de webhook a cada mudança de estado;
+- **ONB-043/191/201**: contingência off-line (`tpEmis` 2, §11 dos MOC): o documento nasce `em_contingencia`, sem
+  transmitir, e a regularização (worker ou `POST .../regularizar`) o transmite com a mesma chave;
+- **ONB-050/051**: `*Proc` com `ETag`/`X-Sha256` (em contingência, o assinado) e documento auxiliar em PDF;
+- **ONB-060**: aviso de webhook a cada mudança de estado, com a entrada e a saída da contingência;
 - **ONB-070/074**: `simulacao` (autorizador em processo), `homologacao`, e `producao` recusada até a homologação
   real (habilitação do modelo e escopo `producao` conferidos antes).
 
@@ -36,7 +38,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    COM_XML,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -46,12 +47,17 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     emissao_pode_estar_ativa,
+    emitido_offline,
     estado_com_prova,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     registro_obrigatorio,
+    rotas_de_contingencia,
     verificar_cota,
+    xml_servido,
 )
+from app.contingencia import servico as contingencia
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
@@ -79,7 +85,7 @@ from app.dfe_servicos.autorizacao import (
 )
 from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
-from app.dfe_servicos.v1 import EventoFiscoOut, eventos_fisco
+from app.dfe_servicos.v1 import TP_EMIS_OFFLINE, EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.cadastros import normalizar_cnpj
@@ -99,7 +105,7 @@ class Motor:
     #: `conferir(emitente, documento, dh_emissao=...)`: totais do motor; recusa o que diverge.
     conferir: Callable[..., Any]
     #: `gerar_documento(db, tenant=, emitente=, documento=, totais=, serie=, ambiente=, dh_emissao=,
-    #: certificado=, numero=)`: reserva (ou usa) o número, gera, assina, valida e grava sem commit.
+    #: certificado=, numero=, contingencia=)`: reserva (ou usa) o número, gera, assina, valida e grava sem commit.
     gerar_documento: Callable[..., Awaitable[FiscalDocument]]
 
 
@@ -168,7 +174,8 @@ async def documento_do_registro(db: AsyncSession, registro: DocumentoV2) -> Fisc
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-def saida(
+async def saida(
+    db: AsyncSession,
     motor: Motor,
     registro: DocumentoV2,
     documento: FiscalDocument | None,
@@ -188,6 +195,7 @@ def saida(
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
         rejeicao=com_orientacao(motor.perfil.modelo, registro.rejeicao),
+        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=motor.leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -252,6 +260,7 @@ async def _numero_reaproveitado(
             detalhe=f"a referência anterior está em {anterior.estado}",
         )
     documento = await documento_do_registro(db, anterior)
+    await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=pedido.tpEmis)
     ja_reaproveitado = await db.scalar(
         select(DocumentoV2.id).where(
             DocumentoV2.tenant_id == tenant.id,
@@ -270,6 +279,7 @@ async def _numero_reaproveitado(
         or cnpj_da_chave(documento.chave) != pedido.emitente.CNPJ
         or documento.serie != str(pedido.serie)
         or anterior.ambiente != pedido.ambiente
+        or not contingencia_v2.numero_volta(documento, tp_emis=pedido.tpEmis)
     ):
         return None
     return int(documento.numero or 0) or None
@@ -294,7 +304,7 @@ async def emitir(
     exigir_escopo_de_transmissao(tenant)
 
     dados = pedido.model_dump(mode="json", exclude_none=True)
-    hash_pedido = hash_canonico(dados)
+    hash_pedido = hash_canonico(contingencia_v2.sem_campos_de_contingencia(dados))
     await travar(db, tenant.id, f"v2:{modelo}:{pedido.referencia}")
     existente = await buscar_registro(db, tenant, modelo, pedido.referencia)
     if existente is not None:
@@ -305,10 +315,14 @@ async def emitir(
                 hash_recebido=hash_pedido,
             )
         response.status_code = HTTP_200
-        return saida(motor, existente, await documento_do_registro(db, existente), ja_existia=True)
+        return await saida(
+            db, motor, existente, await documento_do_registro(db, existente), ja_existia=True
+        )
 
     # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+    contingencia_v2.conferir_entrada(pedido.dhCont, emissao=momento)
+    offline = pedido.tpEmis == TP_EMIS_OFFLINE
     totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
     numero = await _numero_reaproveitado(motor, db, tenant, pedido)
     await verificar_cota(cota, tenant)
@@ -325,7 +339,8 @@ async def emitir(
         sequencia_aviso=0,
     )
     uf = pedido.emitente.enderEmit.UF
-    url = await _url(perfil, db, registro, uf, perfil.ws_recepcao)
+    # Off-line, nada é transmitido agora: o autorizador pode nem estar no ar.
+    url = "" if offline else await _url(perfil, db, registro, uf, perfil.ws_recepcao)
     db.add(registro)
     await db.flush()
     documento = await motor.gerar_documento(
@@ -339,8 +354,25 @@ async def emitir(
         dh_emissao=momento,
         certificado=certificado,
         numero=numero,
+        contingencia=(
+            (pedido.dhCont.astimezone(FUSO_BRASILIA), pedido.xJust.strip()) if offline else None
+        ),
     )
     registro.fiscal_document_id = documento.id
+    if offline:
+        contingencia.registrar(
+            db,
+            documento=documento,
+            modelo=perfil.modelo,
+            tp_emis=TP_EMIS_OFFLINE,
+            uf=uf,
+            ambiente=_tp(registro),
+            emitido_em=momento,
+            dh_cont=pedido.dhCont,
+            justificativa=pedido.xJust.strip(),
+        )
+        await emitido_offline(db, tenant, registro, documento)
+        return await saida(db, motor, registro, documento)
     registro.estado = "processando"
     # Gravado antes do envio: um timeout vira `situacao_incerta` reconsultável, nunca "autorizado" sem prova.
     await db.commit()
@@ -422,7 +454,7 @@ async def emitir(
     if not fechado:
         await avisar(db, tenant, registro)
     await db.commit()
-    return saida(motor, registro, documento)
+    return await saida(db, motor, registro, documento)
 
 
 # ----------------------------------------------------------------------------------- consulta
@@ -432,7 +464,7 @@ async def consultar(
     motor: Motor, referencia: str, *, tenant: Tenant, db: AsyncSession
 ) -> DocumentoV2Out:
     registro = await registro_obrigatorio(db, tenant, motor.modelo, referencia)
-    return saida(motor, registro, await documento_do_registro(db, registro))
+    return await saida(db, motor, registro, await documento_do_registro(db, registro))
 
 
 async def reconsultar(
@@ -446,11 +478,13 @@ async def reconsultar(
     perfil, modelo = motor.perfil, motor.modelo
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
+    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+        return await saida(db, motor, registro, await documento_do_registro(db, registro))
     documento = await documento_do_registro(db, registro)
     # Autorizado também é consultado: a consulta traz o cancelamento com prova (ou o 101 sem ela) e os eventos de
     # marcação do Fisco (§3.6.2, ONB-191).
     if (registro.estado not in A_RECONSULTAR | {"autorizado"}) or documento is None:
-        return saida(motor, registro, documento)
+        return await saida(db, motor, registro, documento)
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_consulta)
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
@@ -510,7 +544,7 @@ async def reconsultar(
         detalhe={"chave": documento.chave, "cstat": situacao.cstat, "idempotency_key": referencia},
     )
     await db.commit()
-    return saida(motor, registro, documento)
+    return await saida(db, motor, registro, documento)
 
 
 async def listar_eventos_fisco(
@@ -538,11 +572,7 @@ async def xml_documento(
 ) -> Response:
     registro = await registro_obrigatorio(db, tenant, motor.modelo, referencia)
     documento = await documento_do_registro(db, registro)
-    if registro.estado not in COM_XML or documento is None or not documento.xml_autorizado:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO, detalhe=f"estado atual: {registro.estado}"
-        )
-    return resposta_xml(documento.xml_autorizado.encode("utf-8"))
+    return resposta_xml(xml_servido(registro, documento))
 
 
 async def pdf_documento(

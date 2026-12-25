@@ -121,7 +121,7 @@ def test_168_horas_e_svc_sem_prazo() -> None:
 
 
 def test_modalidade_fora_do_manual_e_recusada() -> None:
-    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 4, 6, 7"):
+    with pytest.raises(regras.ContingenciaInvalida, match="aceitos: 4, 5, 6, 7"):
         regras.modalidade("55", "9")
     with pytest.raises(regras.ContingenciaInvalida, match="aceitos: nenhum"):
         regras.modalidade("64", "1")
@@ -367,7 +367,7 @@ JUST = "SEFAZ de origem fora do ar"
     ("extra", "trecho"),
     [
         ({"tipo_emissao": "9"}, "NF-e aceita tpEmis 1"),
-        ({"tipo_emissao": "5"}, "NF-e aceita tpEmis 1"),
+        ({"tipo_emissao": "2"}, "NF-e aceita tpEmis 1"),
         ({"dh_contingencia": DH_CONT}, "só existem em emissão de contingência"),
         ({"justificativa_contingencia": JUST}, "só existem em emissão de contingência"),
         ({"tipo_emissao": "4"}, "exige dhCont e xJust"),

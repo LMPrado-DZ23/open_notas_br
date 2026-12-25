@@ -10,7 +10,7 @@ O fluxo (gerar, transmitir, consultar, status, cancelar, contingência, rotas v1
 
 Escopo desta entrega, e por quê:
 
-- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, na rota v1), NFGás **normal**
+- emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11), NFGás **normal**
   normal e de **substituição** (`finNFGas` 0 e 3, `gSub` com a chave da substituída ou a NF em papel) com faturamento
   **normal, agregado e agregador** (`tpFat` 1, 2 e 3, este com `det/gAgregadora`);
 - ICMS00, 10, 20, 40/41, 51, 60, 70, 90, `gICMSPrevistoPagtoAntecip` (com `tpPagAnt` 1 ou 2) ou `indSemCST`: o cliente
@@ -33,7 +33,7 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFGas NT2026.004 RTC 1.02"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFGas 0 e 3, tpFat 1, 2 e 3; tpPagAnt 1 ou 2; gCompraGov com "
+        "ide (tpEmis 1, e 2 com dhCont/xJust; finNFGas 0 e 3, tpFat 1, 2 e 3; tpPagAnt 1 ou 2; gCompraGov com "
         "refDFeAnt conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), instalacao, gMed",
         "det/gNormal com gTarif, prod (gMedicao, CFOP da NFGás, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq) e sinal de "
@@ -48,12 +48,7 @@ CAPACIDADES = {
         "hashCSRT: implementação em futura NT)",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
-    "indisponiveis": [
-        {
-            "capacidade": "tpEmis=2 no /v2",
-            "motivo": "contingência off-line só por POST /v1/nfgas/emitir",
-        },
-    ],
+    "indisponiveis": [],
 }
 
 

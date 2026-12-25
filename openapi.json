@@ -117,6 +117,17 @@
             "description": "BP-e assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -708,6 +719,17 @@
             "description": "BP-e TM assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -1155,6 +1177,17 @@
             "description": "BP-e TA assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -15531,6 +15564,17 @@
             "description": "XML do CT-e assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -16855,6 +16899,17 @@
             "description": "XML do CT-e OS assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -17346,6 +17401,17 @@
             "description": "XML do CTeSimp assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -18316,6 +18382,17 @@
             "description": "NFCom assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -18994,6 +19071,17 @@
             "description": "NFAg assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -19672,6 +19760,17 @@
             "description": "NFGás assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -26940,7 +27039,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML autorizado com o protocolo (nfcomProc)",
+        "summary": "XML autorizado com o protocolo (nfcomProc); em contingência, o assinado",
         "operationId": "xml_documento_v2_nfcom_documentos__referencia__xml_get",
         "parameters": [
           {
@@ -27644,7 +27743,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML autorizado com o protocolo (nfagProc)",
+        "summary": "XML autorizado com o protocolo (nfagProc); em contingência, o assinado",
         "operationId": "xml_documento_v2_nfag_documentos__referencia__xml_get",
         "parameters": [
           {
@@ -28348,7 +28447,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML autorizado com o protocolo (nfgasProc)",
+        "summary": "XML autorizado com o protocolo (nfgasProc); em contingência, o assinado",
         "operationId": "xml_documento_v2_nfgas_documentos__referencia__xml_get",
         "parameters": [
           {
@@ -28911,7 +29010,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML autorizado com o protocolo (dceProc)",
+        "summary": "XML autorizado com o protocolo (dceProc); em contingência, o assinado",
         "operationId": "xml_documento_v2_dce_documentos__referencia__xml_get",
         "parameters": [
           {
@@ -29649,7 +29748,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "XML autorizado com o protocolo (nfeProc)",
+        "summary": "XML autorizado com o protocolo (nfeProc); em contingência, o assinado",
         "operationId": "xml_documento_v2__modelo__documentos__referencia__xml_get",
         "parameters": [
           {
@@ -30014,6 +30113,83 @@
               },
               "application/xml": {}
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/documentos/{referencia}/regularizar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)",
+        "operationId": "regularizar_v2__modelo__documentos__referencia__regularizar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModeloV2"
+            }
+          },
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência inexistente para este tenant"
+          },
+          "409": {
+            "description": "Documento que não foi emitido em contingência com transmissão posterior, já substituído por outra referência, ou com a transmissão em andamento"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: repetir é seguro, a chave é consultada antes"
           },
           "422": {
             "description": "Validation Error",
@@ -30400,6 +30576,22 @@
               "title": "Formato"
             },
             "description": "NF-e: a4 (padrão) ou simplificado; NFC-e: cupom"
+          },
+          {
+            "name": "via",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "consumidor",
+                "estabelecimento"
+              ],
+              "type": "string",
+              "description": "NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4)",
+              "default": "consumidor",
+              "title": "Via"
+            },
+            "description": "NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4)"
           },
           {
             "name": "If-None-Match",
@@ -34648,7 +34840,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -35570,7 +35762,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -45260,6 +45452,100 @@
         "title": "ContingenciaOfflineIn",
         "description": "`dhCont` e `xJust` do `ide` (§11.1 dos MOC; Anexo I, regras G04 a G06). Não vão ao documento auxiliar."
       },
+      "ContingenciaV2Out": {
+        "properties": {
+          "modalidade": {
+            "type": "string",
+            "enum": [
+              "svc",
+              "epec",
+              "fs_da",
+              "offline"
+            ],
+            "title": "Modalidade"
+          },
+          "tpEmis": {
+            "type": "string",
+            "title": "Tpemis"
+          },
+          "autorizador": {
+            "type": "string",
+            "title": "Autorizador",
+            "description": "SVC-AN, SVC-RS ou SVC-SP; `normal` na transmissão posterior"
+          },
+          "dhCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhcont"
+          },
+          "xJust": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjust"
+          },
+          "situacao": {
+            "type": "string",
+            "title": "Situacao",
+            "description": "pendente, autorizada, rejeitada, sem_confirmacao ou epec_recusado"
+          },
+          "prazo_transmissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Transmissao",
+            "description": "limite do manual para chegar ao autorizador normal"
+          },
+          "prazo_regra": {
+            "type": "string",
+            "title": "Prazo Regra",
+            "default": ""
+          },
+          "fora_do_prazo": {
+            "type": "boolean",
+            "title": "Fora Do Prazo",
+            "default": false
+          },
+          "epec": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EpecV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "o registro do EPEC, que não é autorização da nota"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modalidade",
+          "tpEmis",
+          "autorizador",
+          "situacao"
+        ],
+        "title": "ContingenciaV2Out",
+        "description": "O bloco `contingencia` da consulta. A prova da autorização continua em `prova`."
+      },
       "ContratanteIn": {
         "properties": {
           "nome": {
@@ -50668,7 +50954,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -51290,7 +51576,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "modelo": {
             "type": "string",
@@ -51370,6 +51656,17 @@
             ],
             "title": "Rejeicao",
             "description": "cStat e xMotivo literais da autoridade"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
           },
           "leiaute": {
             "additionalProperties": {
@@ -51693,7 +51990,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "modelo": {
             "type": "string",
@@ -51773,6 +52070,17 @@
             ],
             "title": "Rejeicao",
             "description": "cStat e xMotivo literais da autoridade"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaV2Out"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente no documento emitido em contingência: modalidade, dhCont, xJust, prazo e situação (ONB-043)"
           },
           "leiaute": {
             "additionalProperties": {
@@ -55991,6 +56299,57 @@
         ],
         "title": "EntregaV2Out"
       },
+      "EpecV2Out": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "dhRegEvento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhregevento"
+          }
+        },
+        "type": "object",
+        "title": "EpecV2Out"
+      },
       "ErroOut": {
         "properties": {
           "codigo": {
@@ -56761,7 +57120,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -77057,7 +77416,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -77462,7 +77821,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -77705,7 +78064,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -77948,7 +78307,7 @@
             },
             "type": "array",
             "title": "Avisos",
-            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em que o vTotDFe soma tributo que ainda não é cobrado"
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
           },
           "chave": {
             "type": "string",
@@ -78593,7 +78952,7 @@
                 "type": "null"
               }
             ],
-            "description": "presente quando a emissão foi em contingência (tpEmis 4, 6, 7 ou 9): prazo e situação"
+            "description": "presente quando a emissão foi em contingência (tpEmis 4, 5, 6, 7 ou 9): prazo e situação"
           },
           "proxima_acao": {
             "anyOf": [
@@ -81420,6 +81779,16 @@
           "calculo": {
             "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
           },
+          "tpEmis": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpemis",
+            "description": "1 normal; 2 contingência off-line (Manual DC-e, Visão Geral §7): gera com o sign no QR Code e não transmite (estado `em_contingencia`); o serviço transmite até o fim do primeiro dia útil seguinte. O leiaute não tem dhCont nem xJust",
+            "default": "1"
+          },
           "dhEmi": {
             "anyOf": [
               {
@@ -81478,6 +81847,43 @@
       },
       "PedidoNFAgV2In": {
         "properties": {
+          "tpEmis": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpemis",
+            "description": "1 normal; 2 contingência off-line: gera, assina e grava sem transmitir (estado `em_contingencia`); o serviço transmite depois, com a mesma chave, no prazo do manual",
+            "default": "1"
+          },
+          "dhCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhcont",
+            "description": "data e hora da entrada em contingência, com fuso; só com tpEmis diferente de 1"
+          },
+          "xJust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjust",
+            "description": "motivo da entrada em contingência; só com tpEmis diferente de 1"
+          },
           "referencia": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]{32}$",
@@ -81566,6 +81972,43 @@
       },
       "PedidoNFComV2In": {
         "properties": {
+          "tpEmis": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpemis",
+            "description": "1 normal; 2 contingência off-line: gera, assina e grava sem transmitir (estado `em_contingencia`); o serviço transmite depois, com a mesma chave, no prazo do manual",
+            "default": "1"
+          },
+          "dhCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhcont",
+            "description": "data e hora da entrada em contingência, com fuso; só com tpEmis diferente de 1"
+          },
+          "xJust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjust",
+            "description": "motivo da entrada em contingência; só com tpEmis diferente de 1"
+          },
           "referencia": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]{32}$",
@@ -81654,6 +82097,43 @@
       },
       "PedidoNFGasV2In": {
         "properties": {
+          "tpEmis": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpemis",
+            "description": "1 normal; 2 contingência off-line: gera, assina e grava sem transmitir (estado `em_contingencia`); o serviço transmite depois, com a mesma chave, no prazo do manual",
+            "default": "1"
+          },
+          "dhCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhcont",
+            "description": "data e hora da entrada em contingência, com fuso; só com tpEmis diferente de 1"
+          },
+          "xJust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjust",
+            "description": "motivo da entrada em contingência; só com tpEmis diferente de 1"
+          },
           "referencia": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]{32}$",
@@ -82056,6 +82536,7 @@
             "enum": [
               "1",
               "4",
+              "5",
               "6",
               "7"
             ],
@@ -82085,6 +82566,47 @@
       },
       "PedidoV2NumeradoIn": {
         "properties": {
+          "tpEmis": {
+            "type": "string",
+            "enum": [
+              "1",
+              "4",
+              "5",
+              "6",
+              "7",
+              "9"
+            ],
+            "title": "Tpemis",
+            "description": "forma de emissão (faz parte da chave): 1 normal; NF-e: 4 EPEC, 5 FS-DA, 6 SVC-AN, 7 SVC-RS; NFC-e: 9 off-line e, só em SP, 4 EPEC. Diferente de 1 exige dhCont e xJust",
+            "default": "1"
+          },
+          "dhCont": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhcont",
+            "description": "data e hora da entrada em contingência, com fuso; só com tpEmis diferente de 1"
+          },
+          "xJust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xjust",
+            "description": "motivo da entrada em contingência; só com tpEmis diferente de 1"
+          },
           "referencia": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]{32}$",

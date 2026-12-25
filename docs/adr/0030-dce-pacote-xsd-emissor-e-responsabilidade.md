@@ -127,8 +127,8 @@ atendida) e 315 (antes do início da DC-e na UF).
 - **Contingência off-line** (`tpEmis` 2, Visão Geral §7 e §7.1): entra pelo módulo `app/contingencia/` como a dos demais
   modelos: QR Code com `sign` (RSA-SHA1 da chave, Anexo II §3.2.2), DACE com "EMITIDA EM CONTINGÊNCIA" no campo do
   protocolo (Anexo II §2.5.1), prazo até o fim do primeiro dia útil seguinte e transmissão posterior com a mesma chave
-  por `/v1/contingencia/{chave}/transmitir`. O leiaute da DC-e não tem `dhCont`/`xJust`. No `/v2` a contingência é
-  recusada como nos demais modelos (nenhum grava `em_contingencia`).
+  por `/v1/contingencia/{chave}/transmitir`. O leiaute da DC-e não tem `dhCont`/`xJust`. O `/v2` a aceita desde
+  2026-12-19 (`tpEmis` 2, estado `em_contingencia`).
 
 ## Consequências
 

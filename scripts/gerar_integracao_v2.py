@@ -28,7 +28,12 @@ from typing import Any
 
 RAIZ = Path(__file__).resolve().parent.parent
 DESTINO = RAIZ / "docs" / "integrations" / "contrato-v2.md"
-FONTES = ("app/api/v2", "app/contrato_v2", "app/webhooks/avisos.py")
+FONTES = (
+    "app/api/v2",
+    "app/contrato_v2",
+    "app/webhooks/avisos.py",
+    "app/contingencia/regularizacao_nfce.py",
+)
 METODOS = ("get", "post", "put", "delete", "patch")
 
 
@@ -141,7 +146,8 @@ def _avisos(fontes: str) -> list[str]:
     tipos = sorted(
         set(
             re.findall(
-                r"[\"']((?:documento|evento|servico|certificado|contingencia|recebido)\.[a-z_]+)[\"']",
+                # Só o que vai no `tipo_evento` do aviso: capacidade e ação de auditoria têm a mesma forma.
+                r"(?:tipo_evento\"?|AVISO_\w+)\s*[=,]\s*\"([a-z]+\.[a-z_]+)\"",
                 fontes,
             )
         )

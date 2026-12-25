@@ -22,6 +22,7 @@ from app.bpe import ErroBPe
 from app.bpe import servico as bpe
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import NUCLEO
+from app.contrato_v2.simulador_contingencia import URL_SIMULADOR, circuito_simulado
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.cte import autorizacao as cte_autorizacao
@@ -92,11 +93,17 @@ class AlvoDaConsulta:
     uf: str
     ambiente: str
     url: str
+    #: Circuito próprio (a simulação do `/v2`); sem ele, o do autorizador da UF.
+    circuito: str | None = None
 
 
-async def alvo_da_linha(sessao: AsyncSession, linha: DocumentoContingencia) -> AlvoDaConsulta:
+async def alvo_da_linha(
+    sessao: AsyncSession, linha: DocumentoContingencia, *, simulada: bool = False
+) -> AlvoDaConsulta:
     """Endpoint de consulta do autorizador normal; sem ele, 501 `TRANSMISSAO_NAO_DISPONIVEL` (nada é reenviado)."""
-    if linha.modelo == "99":
+    if simulada:
+        url = URL_SIMULADOR
+    elif linha.modelo == "99":
         # A DC-e tem autorizador único, fora de `webservices_sefaz` (ADR 0030).
         url = dce_servicos.url(dce_servicos.CONSULTA, tp_amb=linha.ambiente)
     else:
@@ -115,6 +122,7 @@ async def alvo_da_linha(sessao: AsyncSession, linha: DocumentoContingencia) -> A
         uf=linha.uf,
         ambiente=linha.ambiente,
         url=url,
+        circuito=circuito_simulado("consulta") if simulada else None,
     )
 
 
@@ -180,7 +188,10 @@ async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: Tran
     try:
         return await executar(
             registro_padrao,
-            chave_sefaz(alvo.uf, "consulta_situacao", ambiente=alvo.ambiente, modelo=alvo.modelo),
+            alvo.circuito
+            or chave_sefaz(
+                alvo.uf, "consulta_situacao", ambiente=alvo.ambiente, modelo=alvo.modelo
+            ),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

@@ -93,7 +93,11 @@ async def _conferir_livre(chave: str) -> None:
             .where(DocumentoContingencia.chave == chave)
             .with_for_update(nowait=True)
         )
-        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        # `pg_locks` é do servidor inteiro: só as travas deste banco interessam.
+        travas = (
+            "SELECT count(*) FROM pg_locks JOIN pg_database d ON d.oid = database "
+            "WHERE locktype = 'advisory' AND granted AND d.datname = current_database()"
+        )
         assert await outra.scalar(text(travas)) == 0
 
 

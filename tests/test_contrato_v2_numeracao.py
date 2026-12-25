@@ -387,7 +387,14 @@ async def test_hash_de_referencia_gravada_antes_dos_campos_de_numero(
     corpo = pedido(serie=44)
     primeira = await _emitir(cliente, tenant_pronto, corpo)
     assert primeira.status_code == 201
-    hash_antigo = hash_canonico(PedidoV2In.model_validate(corpo).model_dump(mode="json"))
+    antigo = PedidoV2In.model_validate(corpo).model_dump(mode="json")
+    for posterior in (
+        "tpEmis",
+        "dhCont",
+        "xJust",
+    ):  # a contingência pelo /v2 é mais nova que o número
+        del antigo[posterior]
+    hash_antigo = hash_canonico(antigo)
     await sessao_db.execute(
         update(DocumentoV2)
         .where(DocumentoV2.referencia == corpo["referencia"])

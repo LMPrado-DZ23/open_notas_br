@@ -1929,6 +1929,56 @@ mesma `Idempotency-Key` devolve esse lote; o reenvio é com outra chave.
 **Mês da chave em CT-e, CT-e OS, CT-e Simplificado e MDF-e** sai do instante em Brasília, como o `dhEmi`. A NF3e grava o
 `dhEmi` no fuso recebido e tira o mês dele: os dois concordam, e não mudou.
 
+## 2026-12-19 — Contingência pelo `/v2` e os avisos (ONB-043, 050, 060, 104, 112, 180, 191 e 201)
+
+**O que entrou.** NF-e (SVC-AN, SVC-RS, EPEC e FS-DA), NFC-e (off-line), NFCom, NFAg, NFGás e DC-e (off-line), pelos serviços
+da v1. O transporte já emitia em contingência pelo `/v2`. O EPEC 110113 do CT-e continua fora (NT CT-e 2026.004 v1.02 §6).
+
+- **FS-DA (`tpEmis` 5) não existia na v1** e entrou nela também (MOC 7.0 Anexo III §2.1.2). A fonte manda observar "o prazo
+  limite de transmissão na legislação" e não dá número: `prazo_transmissao` sai nulo. O papel (formulário de segurança) é do
+  emitente. O DANFE Simplificado é recusado para EPEC e FS-DA sem autorização (Anexo II §3.11).
+- **Nomes no pedido:** `tpEmis`, `dhCont` e `xJust`, as tags do leiaute (ONB-011). Na emissão normal eles não entram no hash:
+  as referências já gravadas repetem como antes.
+- **Quem entra em contingência é o cliente.** A ONB-T03 (a confirmar) supõe que o serviço troque a forma de emissão
+  sozinho. Não troca: depois de uma queda ele não sabe se a nota normal foi recebida, e trocar criaria a segunda nota.
+- **A SVC não passa por `em_contingencia`.** A ONB-043 diz que o documento fica nesse estado "até a autoridade normal
+  autorizar", o que nunca acontece na SVC: ela autoriza, e a nota não vai à SEFAZ de origem (Anexo III §2.3.1). Vale a fonte.
+  Por isso também não há `contingencia.entrou` nem `contingencia.saiu` na SVC.
+- **O 217 não encerra a contingência.** O documento off-line já circula. Se o 217 da consulta o levasse a `erro_envio`, a
+  venda poderia ser refeita enquanto a regularização transmitia o primeiro. O transporte tinha esse defeito (a queda na
+  transmissão posterior virava `situacao_incerta`, e o 217, `erro_envio`) e passou à mesma regra.
+- **Contingência depois de queda na normal:** 409 `TENTATIVA_ANTERIOR_NAO_FINAL` até o autorizador responder 217 (ONB-021).
+  O MOC deixa emitir a contingência antes e cancelar ou inutilizar a pendente depois; a leitura mais segura é a do contrato.
+- **Número.** A contingência não reutiliza o número transmitido em outro `tpEmis` (Anexo IV §5; §3.3.1; Anexo III
+  §2.1.3.5). Nos DF-e de serviço e na DC-e o manual só recomenda avançar o número, e vale a mesma regra. A rejeitada na
+  regularização é refeita "com a mesma numeração e série" (Anexo IV §5). Na NF-e e na NFC-e a chave também é a mesma (o `cNF`
+  sai do número), e a linha de `documentos_contingencia`, com o EPEC, passa ao documento novo.
+- **EPEC registrado prende a venda:** a nota refeita é `tpEmis` 4 com a mesma chave; outra forma é 409, porque o EPEC sem a
+  nota fica pendente e bloqueia o emitente (§3.3.8). Sem registro confirmado o estado é `situacao_incerta`, sem DANFE; a
+  reconsulta lê o protocolo no 124, e o 573 sem protocolo segue para a transmissão (468 se o EPEC não existir).
+- **Tentativa substituída não sai mais**, nem pela v1: 409 na transmissão e no EPEC, e fora das filas.
+- **Documento simulado** é gravado com `tpAmb` 2, e a transmissão posterior da v1 o mandaria à SEFAZ de homologação. Agora ele
+  vai sempre ao simulador, e as filas do worker não o veem.
+- **Worker do `/v2`** (`app/contingencia/regularizacao_v2.py`): transmite o que o `/v2` emitiu em contingência, menos a NFC-e,
+  que já tinha fila. O documento da v1 continua com quem o emitiu. Sem migration: a consulta usa os índices que existem.
+- **Reserva do worker não é envio em voo.** As duas usam `proxima_tentativa`; quem diz que há envio é o motivo (`EM_VOO` ou
+  `EPEC_EM_VOO`), que só quem vai à rede grava. O worker só escolhe linha com o prazo vencido, então a marca que ela traga é
+  de um processo que caiu: a reserva a apaga (`reservar_para_o_worker`) e mantém `sem_confirmacao`, que obriga a consultar a
+  chave antes de reenviar. Sem isso o prazo novo revalidava a marca, e o worker do `/v2` recusava a linha para sempre; na
+  NFC-e, a rota respondia 409 durante toda a espera. O envio com prazo no futuro continua intocado.
+- **EPEC abandonado é reenviado, sem consulta antes.** O autorizador não registra dois: a mesma chave volta 573 (regra
+  3P15-10) e a mesma numeração, 485 (3P12-10 do EPEC, MOC 7.0 Visão Geral), e os dois significam que já há EPEC. Com o
+  protocolo do 573, ele é gravado; sem protocolo, nada é afirmado e a nota segue para a transmissão, que o autorizador recusa
+  com 468 se ela não tiver EPEC (Anexo I, 2AB08-40). O 485 da NF-e era gravado como recusa e encerrava a venda com o EPEC
+  registrado: corrigido.
+- **PDF sem prova da NF-e, da NFC-e e do transporte** saía quase vazio no `/v2`, porque o gerador espera o processado e
+  recebia o documento puro. Corrigido para todo documento sem autorização.
+- **SOAP Fault na emissão da NF-e e da NFC-e pelo `/v2`** era 500; agora é 502 `AUTORIZADOR_RECUSOU`, com `erro_envio`.
+
+**Webhook por 72 h.** Doze tentativas, com a espera gravada em `proxima_tentativa`; a última sai 72 h depois da primeira, e
+daí o aviso vai à fila morta. A assinatura não mudou. Um destino que não responde custa um timeout por rodada, porque com
+72 h de reenvio a fila de um endpoint morto cresceria e atrasaria a dos outros.
+
 ## 2026-12-19 — CT-e, CT-e OS, CT-e Simplificado e MDF-e com as tags e as unidades do contrato (ONB-010 a 012, 140, 150, 160, 170)
 
 **Corpo.** `{referencia, ambiente, calculo, substitui_referencia, cenario_simulacao, dhEmi, emitente, documento}`. `documento`

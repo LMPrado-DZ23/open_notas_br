@@ -170,6 +170,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "v2.nf3e.emitir_nf3e": ("v2", PROVA_V2),
     "v2.nf3e.pedir_evento_nf3e": ("v2", "tests/test_nf3e_regras_comuns.py"),
     "v2.dce.emitir": ("v2", PROVA_V2),
+    "v2.contingencia.regularizar": ("modelo da linha", "tests/test_v2_contingencia_nfe.py"),
     "v2.dce.pedir_evento": ("v2", "tests/test_dce_regras_comuns.py"),
 }
 
@@ -271,6 +272,10 @@ TAREFAS: dict[str, str] = {
     "regularizar_nfce_offline": (
         "transmite a NFC-e off-line: `regularizacao_nfce._uma` chama `exigir_producao_habilitada` antes da rede "
         "(tests/test_nfce_regularizacao_worker.py)"
+    ),
+    "regularizar_contingencia_v2": (
+        "transmite a contingência do /v2: `dar_um_passo` → `transmitir_linha` e `enviar_epec_da_linha`, que chamam "
+        "`exigir_producao_habilitada` antes da rede (tests/test_v2_contingencia_worker.py)"
     ),
 }
 
@@ -374,6 +379,21 @@ def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
     assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
     assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
     assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_emissao")
+
+
+def test_a_regularizacao_do_v2_chega_a_trava() -> None:
+    from app.api.v1 import contingencia as rotas_v1
+    from app.api.v2 import contingencia
+    from app.contingencia import regularizacao_v2
+    from app.worker import main
+
+    assert _chama(main.regularizar_contingencia_v2, "processar_pendentes")
+    assert _chama(regularizacao_v2.processar_pendentes, "exigir_escopo_de_emissao")
+    assert _chama(regularizacao_v2.processar_pendentes, "dar_um_passo")
+    assert _chama(contingencia.regularizar, "dar_um_passo")
+    for passo in ("transmitir_linha", "enviar_epec_da_linha"):
+        assert _chama(contingencia.dar_um_passo, passo)
+        assert _chama(getattr(rotas_v1, passo), "exigir_producao_habilitada")
 
 
 def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
