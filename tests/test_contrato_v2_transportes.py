@@ -1480,3 +1480,98 @@ async def test_onb_040_a1_que_nao_abre_antes_da_intencao_nao_mexe_no_pedido_deci
     monkeypatch.setattr(certificados, "abrir_para_uso", abrir)
     feito = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
     assert feito.json()["estado"] == "registrado", feito.text
+
+
+@pytest.mark.parametrize("modelo", ["cte", "cteos", "mdfe"])
+async def test_onb_040_provada_a_ausencia_a_rejeicao_seguinte_fecha_o_pedido(
+    cliente, tenant_pronto, sefaz, sessao_db, modelo
+) -> None:
+    """Queda, `nao_registrado` e o mesmo pedido, agora rejeitado de vez: não sobra dúvida sobre o primeiro envio."""
+    await com_webhook(cliente, tenant_pronto)
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    ref = doc["referencia"]
+    rota = f"/v2/{modelo}/documentos/{ref}"
+    argumentos = (cliente, tenant_pronto, modelo, ref, "cancelamento", CANCELAR)
+    sefaz.cai_no_evento, sefaz.processa = True, False
+    assert (await pedir(*argumentos)).status_code == 504
+    await envelhecer()
+    reconsulta = f"{rota}/eventos/evento-0001/reconsultar"
+    ausente = await ler(cliente, tenant_pronto, reconsulta, "post")
+    assert ausente.json()["estado"] == "nao_registrado", ausente.text
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "autorizado"
+    assert await contar(NfeEvento) == 0, "a intenção provada ausente sai"
+
+    sefaz.cai_no_evento, sefaz.cstat_evento = False, "220"
+    rejeitado = await pedir(*argumentos)
+    assert rejeitado.status_code == 201, rejeitado.text
+    assert rejeitado.json()["estado"] == "rejeitado", rejeitado.text
+    assert rejeitado.json()["rejeicao"]["cStat"] == "220"
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "autorizado"
+    assert ("evento.rejeitado", "autorizado") in await avisos(sessao_db, ref)
+
+    if modelo == "mdfe":
+        antes = sefaz.envios["evento"]
+        sefaz.cstat_evento, sefaz.processa = "135", True
+        encerrado = await pedir(
+            cliente,
+            tenant_pronto,
+            modelo,
+            ref,
+            "encerramento",
+            {"municipio_ibge": "5208707"},
+            idem="encerra-0001",
+        )
+        assert encerrado.json()["estado"] == "registrado", encerrado.text
+        assert sefaz.envios["evento"] == antes + 1
+
+
+@pytest.mark.parametrize("modelo", ["cte", "mdfe"])
+async def test_onb_040_ausencia_nao_apaga_a_intencao_de_outra_tentativa_que_pode_estar_a_caminho(
+    cliente, tenant_pronto, sefaz, modelo
+) -> None:
+    """Dois pedidos do mesmo evento, uma linha só: o recente (ou a reserva vigente, da v1) a mantém, e nada se decide."""
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    ref = doc["referencia"]
+    argumentos = (cliente, tenant_pronto, modelo, ref, "cancelamento", CANCELAR)
+    sefaz.cai_no_evento, sefaz.processa = True, False
+    assert (await pedir(*argumentos)).status_code == 504
+    await envelhecer()
+    assert (await pedir(*argumentos, idem="evento-0002")).status_code == 504
+    assert await contar(NfeEvento) == 1
+    rota = f"/v2/{modelo}/documentos/{ref}"
+
+    async def estado(idem: str) -> str:
+        caminho = f"{rota}/eventos/{idem}/reconsultar"
+        return (await ler(cliente, tenant_pronto, caminho, "post")).json()["estado"]
+
+    assert await estado("evento-0001") == "situacao_incerta", "o segundo envio é recente"
+    await envelhecer()
+    await gravar("UPDATE nfe_eventos SET reservado_ate = now() + interval '1 minute'")
+    assert await estado("evento-0001") == "situacao_incerta", "há uma tentativa na rede"
+    assert await contar(NfeEvento) == 1
+    await gravar("UPDATE nfe_eventos SET reservado_ate = now() - interval '1 minute'")
+    assert await estado("evento-0001") == "nao_registrado"
+    assert await contar(NfeEvento) == 0
+    lista = (await ler(cliente, tenant_pronto, f"{rota}/eventos")).json()
+    assert [e["estado"] for e in lista] == ["nao_registrado"] * 2, "a prova vale para os dois"
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "autorizado"
+
+
+async def test_onb_040_pedido_incerto_na_linha_de_evento_alheio_nao_foi_registrado(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O processo caiu entre gravar o 631 de outra origem (sem XML) e desfazer o pedido: não há conteúdo a procurar na
+    consulta, e este pedido foi recusado."""
+    doc = await autorizado(cliente, tenant_pronto, "cte")
+    ref = doc["referencia"]
+    correcao = {"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "TRANSPORTE"}]}
+    argumentos = (cliente, tenant_pronto, "cte", ref, "carta_correcao", correcao)
+    sefaz.cai_no_evento = True
+    assert (await pedir(*argumentos)).status_code == 504
+    await gravar("UPDATE nfe_eventos SET cstat = '631', xml_evento = NULL")
+    reconsulta = f"/v2/cte/documentos/{ref}/eventos/evento-0001/reconsultar"
+    decidido = await ler(cliente, tenant_pronto, reconsulta, "post")
+    assert decidido.status_code == 200, decidido.text
+    assert decidido.json()["estado"] == "nao_registrado"
+    assert set(decidido.json()["prova_evento"].values()) == {None}
+    assert await contar(NfeEvento) == 1, "a sequência segue ocupada pelo evento alheio"

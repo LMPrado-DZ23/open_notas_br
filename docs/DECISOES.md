@@ -2845,5 +2845,22 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Nada saiu.** Circuito aberto e A1 que não abre a conexão devolvem à linha recusada o desfecho que ela tinha. Sem isso ela ficaria
   pendente por um envio que não houve. No desacordo do `/v2`, o pedido também volta ao que era, ou some se nasceu ali.
 - **DC-e.** O 573 sem prova também é dúvida: uma recusa depois dele não a encerra. Só a consulta decide.
+- **A consulta que prova a ausência encerra a dúvida.** Com `nao_registrado`, a intenção sem `cStat`, sem prova e sem reserva vigente é
+  apagada também no CT-e, no CT-e OS, no MDF-e e na DC-e (`documentos.descartar_intencao_ausente`, a mesma função de NFCom, NFAg,
+  NFGás e BP-e). A recusa seguinte do mesmo pedido volta a ser final: `rejeitado`, com o aviso, e o documento `autorizado`. Se outro
+  pedido em dúvida, com menos de 10 minutos, aponta para a mesma linha, ou se há reserva vigente, nada se decide: a linha e o pedido
+  seguem como estão. Os outros pedidos antigos em dúvida da mesma linha ficam `nao_registrado` junto. Na DC-e isso vale para o 573 sem
+  prova: o cancelamento é único, e a consulta diz que ela segue autorizada. A resposta de `nao_registrado` deixa de trazer `sequencia`.
+- **Desacordo do `/v2/recebidos`.** A linha não é apagada, porque os pedidos e a lista de eventos dependem dela: fica marcada
+  (`motivo` = `retorno_de_evento.AUSENTE`), e a tentativa seguinte a trata como linha recusada. Outra queda reabre a dúvida.
+- **Reserva vencida.** Se a reserva venceu e outra tentativa do mesmo evento a tomou, a resposta da primeira é relida sob a trava: a
+  recusa dela não encerra a dúvida da outra, nem solta a reserva dela, e o 631 que ela recebe é o do nosso evento (`Duvida`).
+- **631 de outra origem gravado antes desta decisão.** Essas linhas guardaram o XML do pedido recusado, e a tabela não as separa do
+  631 aceito. Quem separa é a trilha de auditoria, que grava `aceito` na mesma transação: com `aceito: false`, a linha ocupa a
+  sequência e não vale como registro (`sem_os_de_outra_origem`). Nenhuma migration altera as linhas. **Ressalva:** se a linha da trilha
+  teve os dados eliminados a pedido do titular, ou foi gravada fora do registro comum, não há o que consultar e o 631 com XML segue
+  lido como nosso.
+- **Pedido incerto numa linha sem XML.** Acontece se o processo cai entre gravar o 631 de outra origem e desfazer o pedido. A reconsulta
+  responde `nao_registrado`, sem procurar prova: o autorizador recusou o conteúdo deste pedido.
 - **Recusa da manifestação na v1.** `POST /v1/nfe/{chave}/manifestar` passa a responder o mesmo erro do `/v2`: `MANIFESTACAO_RECUSADA`
   (422), com `cstat`, `motivo` e `orientacao`. Antes era `PEDIDO_INVALIDO`, com o código só no texto; o status HTTP não mudou.

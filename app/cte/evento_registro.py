@@ -60,11 +60,14 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
@@ -656,7 +659,8 @@ async def registrar(
     detalhe = construtor.detalhe_canonico(montar(1))
 
     revogados = pedido.revogados(anteriores) if isinstance(pedido, Prestacao) else frozenset()
-    gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
+    proprios = await sem_os_de_outra_origem(db, do_tipo, chave=chave)
+    gravado = ja_registrado(tipo, proprios, detalhe, revogados=revogados)
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
         return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
@@ -677,7 +681,7 @@ async def registrar(
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
     _exigir_certificado_do_emitente(certificado, cnpj, perfil=perfil)
 
-    sequencia, repetida = proxima_sequencia(
+    sequencia, _repetida = proxima_sequencia(
         perfil=perfil, tipo=tipo, anteriores=do_tipo, detalhe=detalhe
     )
     # Fora do XSD, `assinar` levanta `ErroLeiauteEventoCTe` (a rota responde `REGRA_LEIAUTE`): nada foi
@@ -708,7 +712,7 @@ async def registrar(
     exigir_sem_reserva_vigente(registro)
     nova = registro is None
     # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
-    pendente = registro is not None and registro.cstat is None
+    duvida = Duvida(pode_estar_registrado(registro))
     recusada: dict[str, Any] | None = None
     if registro is None:
         registro = NfeEvento(
@@ -719,7 +723,7 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif not pendente:
+    elif not duvida.existe:
         recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
@@ -764,17 +768,19 @@ async def registrar(
         dono=dono,
         nova=nova,
         recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado = resultado.registrado
         duplicado = resultado.duplicado
 
         aceito = registrado or (
-            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or duvida.existe)
         )
         # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
-        em_duvida = pendente and not aceito
+        em_duvida = duvida.existe and not aceito
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo

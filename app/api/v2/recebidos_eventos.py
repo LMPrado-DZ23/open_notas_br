@@ -54,6 +54,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import AUSENTE
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -462,6 +463,8 @@ async def reconsultar_evento(
         ):
             # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
             item.estado = "nao_registrado"
+            # A linha fica (os pedidos e a lista a leem), marcada: a próxima recusa deste evento volta a ser final.
+            evento.motivo = AUSENTE
     await auditoria.registrar(
         db,
         acao="v2.recebidos.evento.reconsultar",

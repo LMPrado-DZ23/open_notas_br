@@ -826,3 +826,106 @@ async def test_onb_142_capacidades_declaram_os_eventos_de_quem_recebe(
     assert set(por_modelo["nfe"]) == {"ciencia", "confirmacao", "desconhecimento", "nao_realizada"}
     assert por_modelo["mdfe"] == {"confirmacao_servico": ("110117", False)}
     assert por_modelo["nfce"] == {}
+
+
+async def test_onb_142_provada_a_ausencia_a_rejeicao_seguinte_fecha_o_pedido(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, monkeypatch
+) -> None:
+    """Queda, `nao_registrado` e o mesmo pedido, agora rejeitado de vez: não sobra dúvida sobre o primeiro envio."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    await envelhecer(sessao_db)
+    sefaz.consulta = situacao(CHAVE)
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "nao_registrado"
+
+    # O que não saiu não reabre a dúvida.
+    async def aberto(*_: Any, **__: Any) -> None:
+        raise CircuitoAberto(30)
+
+    with monkeypatch.context() as remendo:
+        remendo.setattr(tomador, "executar", aberto)
+        assert (await pedir(cliente, tenant_pronto)).status_code == 504
+
+    sefaz.cstat = "787"
+    rejeitado = await pedir(cliente, tenant_pronto)
+    assert rejeitado.status_code == 201, rejeitado.text
+    assert (rejeitado.json()["estado"], rejeitado.json()["sequencia"]) == ("rejeitado", 1)
+    assert rejeitado.json()["rejeicao"]["cStat"] == "787"
+    lista = await cliente.get(f"/v2/recebidos/{CHAVE}/eventos", headers=tenant_pronto["cabecalho"])
+    assert [(e["estado"], e["cstat"]) for e in lista.json()] == [("rejeitado", "787")]
+
+
+async def test_onb_142_queda_depois_da_ausencia_provada_e_duvida_de_novo(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    await envelhecer(sessao_db)
+    sefaz.consulta = situacao(CHAVE)
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "nao_registrado"
+    assert (await pedir(cliente, tenant_pronto)).status_code == 504
+    sefaz.cstat = "787"
+    outro = await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")
+    assert outro.json()["estado"] == "situacao_incerta", outro.text
+
+
+async def test_onb_142_recusa_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, monkeypatch
+) -> None:
+    from app.core import retorno_de_evento
+
+    await receber(sessao_db, tenant)
+    real = retorno_de_evento.agora
+
+    async def outra_no_meio() -> None:
+        passou = retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1)
+        monkeypatch.setattr(retorno_de_evento, "agora", lambda: real() + passou)
+        sefaz.cstat = TimeoutError("sem resposta")
+        assert (await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")).status_code == 504
+        sefaz.cstat = "108"
+
+    sefaz.no_envio = outra_no_meio
+    primeira = await pedir(cliente, tenant_pronto)
+    assert primeira.json()["estado"] == "situacao_incerta", primeira.text
+    assert primeira.json()["rejeicao"]["cStat"] == "108"
+    sefaz.cstat = "631"
+    await pedir(cliente, tenant_pronto, chave_idem="desacordo-3")
+    sequencias = {evento_enviado(e).findtext(f".//{{{NS}}}nSeqEvento") for e in sefaz.eventos}
+    assert (len(sefaz.eventos), sequencias) == (3, {"1"})
+
+
+async def test_onb_142_631_depois_da_ausencia_provada_e_o_da_propria_tentativa(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """O primeiro envio apareceu depois da consulta: a linha guarda o mesmo conteúdo, e nada sai na sequência 2."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    await envelhecer(sessao_db)
+    sefaz.consulta = situacao(CHAVE)
+    assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "nao_registrado"
+    sefaz.cstat = "631"
+    assert (await pedir(cliente, tenant_pronto)).json()["estado"] == "situacao_incerta"
+    await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")
+    assert len(sefaz.eventos) == 2
+
+
+async def test_onb_142_631_de_outra_origem_gravado_antes_com_xml_nao_vira_aceite(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """A versão anterior deixava na linha o XML do pedido recusado com 409. A trilha diz que ele não foi aceito."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = "631"
+    recusado = await pedir(cliente, tenant_pronto)
+    assert recusado.json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO", recusado.text
+    no = evento_enviado(sefaz.eventos[0])
+    etree.cleanup_namespaces(no)  # sem o prefixo do envelope, como ele foi gravado
+    await sessao_db.execute(
+        update(EventoRecebido).values(xml_evento=etree.tostring(no, encoding="unicode"))
+    )
+    await sessao_db.commit()
+    sefaz.cstat = "135"
+    feito = await pedir(cliente, tenant_pronto)
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text

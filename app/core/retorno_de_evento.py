@@ -15,7 +15,8 @@ rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 **Recusa da repetição.** A recusa (108, por exemplo) de um envio que repete tentativa sem resposta fala só dele: não diz
 se o envio anterior foi registrado. A linha segue pendente, com o XML que tinha, e a resposta avisa (`desfecho_pendente`).
 Gravá-la encerraria a dúvida, e o 631 seguinte seria lido como evento de outra origem, com um segundo evento na sequência
-seguinte.
+seguinte. O mesmo vale quando a dúvida nasce no meio: a reserva venceu, outra tentativa do mesmo evento a tomou e enviou, e a
+resposta desta chega depois (`Duvida`). A dúvida só acaba com o registro, o 631 ou a consulta que prova a ausência.
 
 **Retorno sem prova.** O autorizador respondeu (135/136 sem `procEvento` válido no XSD, retorno de outro evento,
 `retEvento` ilegível): isso não vira aceite, mas o retorno bruto não se perde. Fica na linha pendente (`motivo`,
@@ -24,19 +25,25 @@ seguinte.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 
 from lxml import etree
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.auditoria import AuditoriaEvento
 
 MARCA = "retorno do autorizador sem prova (não é aceite): "
+#: `motivo` da linha sem desfecho que a consulta provou não estar no autorizador, quando ela não pode ser apagada (o pedido
+#: do `/v2/recebidos` depende dela). A tentativa seguinte a reaproveita como linha recusada, e limpa a marca.
+AUSENTE = "a consulta ao autorizador provou que este evento não está registrado"
+CSTAT_DUPLICIDADE = "631"
 #: O retorno de um evento é pequeno; o teto só impede uma resposta absurda de inchar a linha.
 LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
@@ -130,6 +137,14 @@ class _Linha(Protocol):
     reservado_ate: datetime | None
 
 
+class _LinhaDeEvento(Protocol):
+    tenant_id: Any
+    tipo_evento: str
+    sequencia: int
+    cstat: str | None
+    xml_evento: str | None
+
+
 #: O que a linha recusada tinha antes de a nova tentativa a reaproveitar.
 CAMPOS_DO_DESFECHO = ("cstat", "motivo", "protocolo_evento", "proc_evento", "xml_evento")
 
@@ -137,6 +152,44 @@ CAMPOS_DO_DESFECHO = ("cstat", "motivo", "protocolo_evento", "proc_evento", "xml
 def foto_do_desfecho(linha: Any) -> dict[str, Any]:
     """Tirada antes de a linha recusada virar a intenção da nova tentativa; `transmitir` a devolve se nada saiu."""
     return {campo: getattr(linha, campo) for campo in CAMPOS_DO_DESFECHO}
+
+
+def pode_estar_registrado(linha: _Linha | None) -> bool:
+    """Há tentativa anterior nesta linha, sem desfecho e sem a prova da ausência: o evento pode estar no autorizador."""
+    return linha is not None and linha.cstat is None and linha.motivo != AUSENTE
+
+
+@dataclass(slots=True)
+class Duvida:
+    """Outra tentativa do mesmo evento pode tê-lo registrado: a recusa desta não encerra a linha."""
+
+    #: Começa com `pode_estar_registrado`; `transmitir` a liga se outra tentativa tomou a reserva durante a rede.
+    existe: bool
+
+
+async def sem_os_de_outra_origem[L: _LinhaDeEvento](
+    db: AsyncSession, linhas: Sequence[L], *, chave: str
+) -> list[L]:
+    """As linhas, menos o 631 que a trilha registrou como não aceito: a sequência é de outra origem.
+
+    Hoje essa linha fica sem XML, e isso basta. A gravada antes de 2026-12-25 guardou o XML do pedido recusado, igual ao do
+    631 aceito; quem as separa é o `aceito` da trilha, gravado na mesma transação. Sem a trilha (dado eliminado a pedido
+    do titular), a linha conta como nossa."""
+    em_631 = [item for item in linhas if item.cstat == CSTAT_DUPLICIDADE and item.xml_evento]
+    if not em_631:
+        return list(linhas)
+    alheias = set(
+        await db.scalars(
+            select(AuditoriaEvento.detalhe["sequencia"].as_integer()).where(
+                AuditoriaEvento.tenant_id == em_631[0].tenant_id,
+                AuditoriaEvento.recurso_id == chave,
+                AuditoriaEvento.resultado == CSTAT_DUPLICIDADE,
+                AuditoriaEvento.detalhe["tipo_evento"].as_string() == em_631[0].tipo_evento,
+                AuditoriaEvento.detalhe["aceito"].as_boolean().is_(False),
+            )
+        )
+    )
+    return [item for item in linhas if item not in em_631 or item.sequencia not in alheias]
 
 
 class _Resultado(Protocol):
@@ -249,6 +302,7 @@ async def transmitir[R: _Resultado](
     dono: datetime,
     nova: bool = False,
     recusada: Mapping[str, Any] | None = None,
+    duvida: Duvida | None = None,
 ) -> tuple[R, bytes | None]:
     """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
 
@@ -257,7 +311,10 @@ async def transmitir[R: _Resultado](
     outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta.
 
     `recusada`: o desfecho (`foto_do_desfecho`) da linha que esta tentativa reaproveitou. Se nada saiu, ele volta: sem isso
-    a linha ficaria pendente, e a próxima recusa seria lida como dúvida sobre um envio que não houve."""
+    a linha ficaria pendente, e a próxima recusa seria lida como dúvida sobre um envio que não houve.
+
+    `duvida`: ligada aqui se, relida a linha sob a trava, a reserva já não é desta tentativa: outra enviou o mesmo evento.
+    A reserva da outra fica como está; quem chama a limpa se gravar o desfecho."""
 
     try:
         resultado, proc = await enviar()
@@ -291,7 +348,10 @@ async def transmitir[R: _Resultado](
         retomar_trava,
         prova=bool(resultado.registrado and proc is not None),
     )
-    linha.reservado_ate = None
+    if duvida is not None and not _e_dono(linha, dono):
+        duvida.existe = True
+    else:
+        linha.reservado_ate = None
     return resultado, proc
 
 
@@ -313,16 +373,20 @@ async def concluindo(
 
 
 __all__ = [
+    "AUSENTE",
     "EM_VOO",
     "RESERVA_DA_EMISSAO",
     "RESERVA_DO_EVENTO",
+    "Duvida",
     "RetornoSemProva",
     "agora",
     "concluindo",
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",
     "guardar",
+    "pode_estar_registrado",
     "reservar",
     "retomar_e_reler",
+    "sem_os_de_outra_origem",
     "transmitir",
 ]

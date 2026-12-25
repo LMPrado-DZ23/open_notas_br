@@ -58,6 +58,7 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
     EM_VOO,
     RESERVA_DA_EMISSAO,
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
@@ -597,9 +598,9 @@ async def cancelar(
     registro = registro or _novo_cancelamento(documento)
     novo = inspect(registro).transient
     # Tentativa anterior sem resposta, ou que o 573 disse existir: o cancelamento pode estar registrado.
-    pendente = not novo and registro.cstat in (None, evento.CSTAT_DUPLICADO)
+    duvida = Duvida(not novo and registro.cstat in (None, evento.CSTAT_DUPLICADO))
     recusada: dict[str, Any] | None = None
-    if not pendente:
+    if not duvida.existe:
         recusada = None if novo else foto_do_desfecho(registro)
         registro.motivo = None
         registro.xml_evento = assinado.decode("utf-8")
@@ -635,6 +636,7 @@ async def cancelar(
             dono=dono,
             nova=novo,
             recusada=recusada,
+            duvida=duvida,
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -648,9 +650,10 @@ async def cancelar(
         return _ja_cancelada(registro)
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     # A recusa da repetição fala só dela: o registro segue sem desfecho, com o XML que tinha.
-    em_duvida = pendente and proc is None and not duplicado
+    em_duvida = duvida.existe and proc is None and not duplicado
     async with concluindo(db, registro, retomar, dono):
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
         if proc is not None:

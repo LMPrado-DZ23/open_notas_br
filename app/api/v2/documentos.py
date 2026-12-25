@@ -40,7 +40,7 @@ from typing import Annotated, Any, Literal, NoReturn
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -641,6 +641,49 @@ async def fechar_cancelamento(
         await avisar(db, tenant, registro)
 
 
+async def descartar_intencao_ausente(
+    db: AsyncSession, intencao_id: uuid.UUID | None, *, duplicidade: str | None = None
+) -> bool:
+    """A consulta provou que o evento não está no autorizador: a intenção gravada antes da rede sai, e a próxima recusa do
+    mesmo pedido volta a ser final (`app.core.retorno_de_evento`).
+
+    Falso, sem mexer em nada, se a linha tem desfecho, prova ou reserva vigente, ou se outro pedido recente aponta para
+    ela: essa tentativa ainda pode chegar lá. `duplicidade` é o `cStat` que não conta como desfecho (o 573 sem prova da DC-e).
+    Os outros pedidos em dúvida da mesma linha, já antigos, ficam `nao_registrado`: a prova é sobre o mesmo evento.
+    """
+    intencao = await db.scalar(
+        select(NfeEvento)
+        .where(NfeEvento.id == intencao_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if intencao is None:
+        return True
+    agora = datetime.now(UTC)
+    if (
+        intencao.cstat not in (None, duplicidade)
+        or intencao.proc_evento is not None
+        or (intencao.reservado_ate is not None and intencao.reservado_ate > agora)
+    ):
+        return False
+    ligados = (
+        await db.scalars(
+            select(EventoV2).where(EventoV2.nfe_evento_id == intencao.id).with_for_update()
+        )
+    ).all()
+    em_duvida = [ligado for ligado in ligados if ligado.estado == "situacao_incerta"]
+    if any(agora - ligado.created_at < EVENTO_ATIVO_MAXIMO for ligado in em_duvida):
+        return False
+    for ligado in em_duvida:
+        ligado.estado = "nao_registrado"
+    for ligado in ligados:
+        ligado.nfe_evento_id = None
+    await db.flush()
+    await db.delete(intencao)
+    await db.flush()
+    return True
+
+
 async def decidir_cancelamentos(
     db: AsyncSession,
     tenant: Tenant,
@@ -683,26 +726,14 @@ async def decidir_cancelamentos(
             # A intenção que o serviço gravou antes da rede (sem `cstat`) não chegou lá: sai, como na reconsulta do
             # evento da NF-e. Ficando, prendia o próximo cancelamento ao texto deste (409 "outra justificativa").
             intencoes = await db.scalars(
-                select(NfeEvento)
-                .where(
+                select(NfeEvento.id).where(
                     NfeEvento.fiscal_document_id == documento.id,
                     NfeEvento.tipo_evento == CODIGO_CANCELAMENTO,
                     NfeEvento.cstat.is_(None),
-                    NfeEvento.proc_evento.is_(None),
-                    or_(
-                        NfeEvento.reservado_ate.is_(None),
-                        NfeEvento.reservado_ate < datetime.now(UTC),
-                    ),
                 )
-                .with_for_update()
             )
-            for intencao in intencoes:
-                for ligado in await db.scalars(
-                    select(EventoV2).where(EventoV2.nfe_evento_id == intencao.id)
-                ):
-                    ligado.nfe_evento_id = None
-                await db.flush()
-                await db.delete(intencao)
+            for intencao_id in intencoes.all():
+                await descartar_intencao_ausente(db, intencao_id)
     await refletir_cancelamento(db, registro)
 
 

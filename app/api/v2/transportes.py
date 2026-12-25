@@ -70,6 +70,7 @@ from app.api.v2.documentos import (
     buscar_registro,
     cancelamentos_incertos,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
@@ -1320,12 +1321,17 @@ async def _reconsultar_evento(
     documento = await _documento(db, registro)
     assert documento is not None  # evento só é gravado para documento autorizado
     chave = documento.chave or ""
+    tipo_evento = await db.scalar(
+        select(NfeEvento.tipo_evento).where(NfeEvento.id == evento.nfe_evento_id)
+    )
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
         situacao = transportes_consulta.interpretar(doc.consulta, elemento, chave=chave)
     except ValueError as exc:
         raise _resposta_invalida(referencia, exc) from exc
 
+    # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
+    await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{tipo_evento}")
     documento = await _reler(db, registro)
     await db.refresh(evento, with_for_update=True)
     gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
@@ -1334,7 +1340,9 @@ async def _reconsultar_evento(
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).
         await db.commit()
         return await _saida_evento(db, doc, evento, ja_existia=True)
-    if gravado.proc_evento is None:
+    # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
+    alheio = gravado.proc_evento is None and not gravado.xml_evento
+    if gravado.proc_evento is None and not alheio:
         item = _prova_na_consulta(
             doc,
             elemento,
@@ -1348,13 +1356,14 @@ async def _reconsultar_evento(
     if gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento)
         await _gravar_estado(db, tenant, registro, documento)
-    elif (
+    elif alheio or (
+        # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
         gravado.cstat is None
         and situacao.protocolo_xml is not None
         and not _pode_listar(doc, elemento, gravado)
         and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+        and await descartar_intencao_ausente(db, gravado.id)
     ):
-        # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
         evento.estado = "nao_registrado"
         await db.flush()
         await _gravar_estado(db, tenant, registro, documento)

@@ -53,6 +53,7 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     emitido_offline,
@@ -911,16 +912,19 @@ async def reconsultar_evento(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
             NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
-            NfeEvento.proc_evento.is_not(None),
         )
     )
-    if gravado is not None:
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, item, gravado)
     elif (
         situacao.cstat in CSTAT_AUTORIZADA
         # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
         and not situacao.eventos
         and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
+        # O 573 sem prova também cai aqui: o cancelamento é único, e a consulta diz que a DC-e segue autorizada.
+        and await descartar_intencao_ausente(
+            db, gravado.id if gravado else None, duplicidade=evento.CSTAT_DUPLICADO
+        )
     ):
         item.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)

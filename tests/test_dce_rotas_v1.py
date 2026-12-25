@@ -24,6 +24,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests import dce_comum as c
+from tests.disputa import outro_envio_no_meio
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -532,6 +533,25 @@ class TestCancelamento:
         sessao_db.expire_all()
         linha = (await sessao_db.scalars(select(NfeEvento))).one()
         assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
+
+    async def test_recusa_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """A primeira passa do prazo na rede; a segunda envia e fica sem resposta; a primeira recebe 108."""
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        enviados, do_outro = outro_envio_no_meio(
+            monkeypatch,
+            transporte_falso,
+            lambda: self._cancelar(cliente, tenant, chave),
+            [c.ret_evento(chave, cstat="108", protocolo=None), TimeoutError("sem resposta")],
+        )
+        primeira = await self._cancelar(cliente, tenant, chave)
+        assert do_outro[0].status_code == 504 and len(enviados) == 2
+        assert primeira.json()["cstat"] == "108", primeira.text
+        assert primeira.json()["desfecho_pendente"] is True
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.reservado_ate) == (None, None)
 
     async def test_circuito_aberto_devolve_o_cancelamento_recusado_ao_que_era(
         self, cliente, tenant, transporte_falso, sessao_db, monkeypatch

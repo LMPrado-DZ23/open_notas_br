@@ -34,6 +34,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests.contrato_v2_tags_comum import chave_impossivel
+from tests.disputa import outro_envio_no_meio
 from tests.nfe_comum import habilitar_producao
 from tests.test_mdfe_evento import ret_evento
 from tests.test_mdfe_transmissao import payload, ret_mdfe
@@ -1930,6 +1931,22 @@ class TestReservaDaTentativa:
             cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
         )
 
+    async def test_recusa_tardia_de_a_nao_solta_a_reserva_nem_encerra_a_duvida_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=_ret("110111", cstat="108", protocolo=None),
+        )
+        assert (await a).json()["desfecho_pendente"] is True
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
     async def test_retorno_sem_prova_tardio_de_a_nao_escreve_na_linha_de_b(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
     ) -> None:
@@ -3287,3 +3304,72 @@ class TestRecusaDaRepeticao:
         assert (await pedir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
         seguinte = await pedir(cliente, cab)
         assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+
+    @pytest.mark.parametrize("da_primeira", ["108", "631"])
+    @pytest.mark.parametrize("do_contratante", [False, True])
+    async def test_resposta_de_quem_perdeu_a_reserva_nao_encerra_a_duvida_da_outra(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        transporte_falso,
+        sessao_db,
+        monkeypatch,
+        do_contratante,
+        da_primeira,
+    ) -> None:
+        """A primeira passa do prazo na rede; a segunda envia e fica sem resposta. A recusa da primeira não fala da
+        segunda, e o 631 que ela recebe é o da segunda: um evento só, na sequência 1."""
+        cab = tenant_pronto["cabecalho"]
+        if do_contratante:
+            await _receber_mdfe(sessao_db, await _tenant_do_cabecalho(sessao_db, tenant_pronto))
+        pedir, tipo, ler = (
+            (confirmar, "110117", _eventos_recebido)
+            if do_contratante
+            else (alterar, "110118", _eventos)
+        )
+        enviados, do_outro = outro_envio_no_meio(
+            monkeypatch,
+            transporte_falso,
+            lambda: pedir(cliente, cab),
+            [_ret(tipo, cstat=da_primeira, protocolo=None), _queda(), _ret(tipo, cstat="631")],
+        )
+        primeira = await pedir(cliente, cab)
+        assert do_outro[0].status_code == 504
+        assert primeira.status_code == 200, primeira.text
+        assert (primeira.json()["cstat"], primeira.json()["desfecho_pendente"]) == (
+            da_primeira,
+            da_primeira == "108",
+        )
+        assert (await pedir(cliente, cab)).json()["aceito"] is True
+        assert (await pedir(cliente, cab)).json()["sequencia"] == 1
+        assert len(enviados) == (3 if da_primeira == "108" else 2)
+        assert [(e.sequencia, e.cstat) for e in await ler(sessao_db)] == [(1, "631")]
+
+    @pytest.mark.parametrize("do_contratante", [False, True])
+    async def test_631_de_outra_origem_gravado_antes_com_xml_nao_vira_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, do_contratante
+    ) -> None:
+        """A versão anterior deixava na linha o XML do pedido recusado com 409. A trilha diz que ele não foi aceito."""
+        from app.db.models.documento_recebido import EventoRecebido
+        from sqlalchemy import update
+
+        cab = tenant_pronto["cabecalho"]
+        fila, enviados = roteiro
+        if do_contratante:
+            await _receber_mdfe(sessao_db, await _tenant_do_cabecalho(sessao_db, tenant_pronto))
+        pedir, tipo, modelo = (
+            (confirmar, "110117", EventoRecebido)
+            if do_contratante
+            else (alterar, "110118", NfeEvento)
+        )
+        fila.extend([_ret(tipo, cstat="631"), _ret(tipo, sequencia=2)])
+        assert (await pedir(cliente, cab)).json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO"
+        no = evento_enviado(enviados[0])
+        etree.cleanup_namespaces(no)  # sem o prefixo do envelope, como ele foi gravado
+        xml = etree.tostring(no, encoding="unicode")
+        await sessao_db.execute(update(modelo).values(xml_evento=xml))
+        await sessao_db.commit()
+        seguinte = await pedir(cliente, cab)
+        assert (seguinte.json()["sequencia"], seguinte.json()["comprovado"]) == (2, True)
+        assert (await pedir(cliente, cab)).json()["sequencia"] == 2 and len(enviados) == 2

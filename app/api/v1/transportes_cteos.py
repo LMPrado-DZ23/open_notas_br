@@ -362,7 +362,9 @@ class EventoCTeOSOut(BaseModel):
         default=False,
         description=(
             "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
-            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento"
+            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido: registrado agora (135) ou já "
+            "registrado antes (631), o desfecho fecha. A consulta da v1 não lê eventos; o evento pedido por /v2 também se "
+            "decide em POST .../eventos/{idempotencia}/reconsultar"
         ),
     )
 

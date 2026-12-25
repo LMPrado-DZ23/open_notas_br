@@ -28,10 +28,13 @@ from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import (
+    Duvida,
     concluindo,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
+    sem_os_de_outra_origem,
     transmitir,
 )
 from app.core.transmissao import MODELO_MDFE, exigir_producao_habilitada
@@ -173,7 +176,7 @@ async def registrar(
     # O 631 de tentativa nossa conta (está no autorizador, sem a prova); o de outra origem fica sem XML.
     registradas = [
         item
-        for item in anteriores
+        for item in await sem_os_de_outra_origem(db, anteriores, chave=chave)
         if item.cstat in CSTAT_OCUPA and (item.cstat != "631" or item.xml_evento)
     ]
     if registradas and repete(registradas[-1], detalhe):
@@ -214,7 +217,7 @@ async def registrar(
     exigir_sem_reserva_vigente(registro)
     nova = registro is None
     # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
-    pendente = registro is not None and registro.cstat is None
+    duvida = Duvida(pode_estar_registrado(registro))
     recusada: dict[str, Any] | None = None
     if registro is None:
         registro = EventoRecebido(
@@ -225,7 +228,7 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif not pendente:
+    elif not duvida.existe:
         recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
@@ -256,12 +259,14 @@ async def registrar(
         dono=dono,
         nova=nova,
         recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
-        aceito = resultado.registrado or (resultado.duplicado and repetida is not None)
+        aceito = resultado.registrado or (resultado.duplicado and duvida.existe)
         # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
-        em_duvida = pendente and not aceito
+        em_duvida = duvida.existe and not aceito
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo
