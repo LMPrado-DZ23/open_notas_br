@@ -8,6 +8,9 @@ motivo e o prazo da reserva em `proxima_tentativa`, a mesma coluna que o worker 
 fica travado enquanto o autorizador não responde; quem chega com o envio vigente recebe `IDEMPOTENCIA_EM_ANDAMENTO`, e
 quem chega depois de vencido consulta a chave antes de reenviar. O instante gravado é a identidade do dono, como em
 `app/core/retorno_de_evento.py`.
+
+**Reserva do worker** (`reservar_para_o_worker`). Usa a mesma coluna, mas não é envio: quem diz que há um é o motivo. O
+worker só escolhe linha com o prazo vencido; a marca de envio que ela ainda traga é de quem caiu, e sai na reserva.
 """
 
 from __future__ import annotations
@@ -144,25 +147,30 @@ def registrar(
     autorizador: str = regras.AUTORIZADOR_NORMAL,
     dh_cont: datetime | None = None,
     justificativa: str | None = None,
+    refeita: DocumentoContingencia | None = None,
 ) -> DocumentoContingencia:
-    """Cria a linha do documento (sem commit: o chamador grava junto com o documento)."""
+    """Cria a linha do documento (sem commit: o chamador grava junto com o documento).
+
+    `refeita` é a linha da nota rejeitada na transmissão posterior que este documento corrige: "gerar novamente o arquivo
+    com a mesma numeração e série, sanando a irregularidade e transmitir novamente" (MOC 7.0 Anexo IV §5). A chave pode ser
+    a mesma, e o EPEC registrado é dela: a linha continua, com o documento novo.
+    """
     regras.modalidade(modelo, tp_emis)  # recusa combinação que o manual não prevê
-    linha = DocumentoContingencia(
-        tenant_id=documento.tenant_id,
-        fiscal_document_id=documento.id,
-        modelo=modelo,
-        chave=documento.chave or "",
-        tp_emis=tp_emis,
-        uf=uf.upper(),
-        ambiente=ambiente,
-        autorizador=autorizador,
-        dh_cont=dh_cont,
-        justificativa=justificativa,
-        emitido_em=emitido_em,
-        prazo_transmissao=regras.prazo_de(modelo, tp_emis, emitido_em),
-        status=STATUS_PENDENTE,
-        tentativas=0,
-    )
+    linha = refeita or DocumentoContingencia(tenant_id=documento.tenant_id, tentativas=0)
+    linha.fiscal_document_id = documento.id
+    linha.modelo = modelo
+    linha.chave = documento.chave or ""
+    linha.tp_emis = tp_emis
+    linha.uf = uf.upper()
+    linha.ambiente = ambiente
+    linha.autorizador = autorizador
+    linha.dh_cont = dh_cont
+    linha.justificativa = justificativa
+    linha.emitido_em = emitido_em
+    linha.prazo_transmissao = regras.prazo_de(modelo, tp_emis, emitido_em)
+    linha.status = STATUS_PENDENTE
+    linha.ultimo_cstat = linha.ultimo_motivo = None
+    linha.proxima_tentativa = linha.prazo_avisado_em = None
     sessao.add(linha)
     return linha
 
@@ -297,6 +305,16 @@ def reservar_envio(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReser
     return reservado
 
 
+def reservar_para_o_worker(linha: DocumentoContingencia, *, ate: datetime) -> None:
+    """Tira da fila a linha livre e vencida (sem commit). A marca do envio abandonado sai, para o prazo novo não a
+    revalidar; `sem_confirmacao` fica, e com ele a consulta da chave antes de reenviar."""
+    if linha.ultimo_motivo == EM_VOO:
+        linha.ultimo_motivo = None
+    if linha.epec_motivo == EPEC_EM_VOO:
+        linha.epec_motivo = None
+    linha.proxima_tentativa = ate
+
+
 def e_dono(linha: DocumentoContingencia, dono: datetime) -> bool:
     """A linha relida ainda é desta tentativa? Só o dono grava recusa, dúvida ou espera."""
     return linha.proxima_tentativa == dono
@@ -424,5 +442,6 @@ __all__ = [
     "registrar",
     "reservar_envio",
     "reservar_epec",
+    "reservar_para_o_worker",
     "url_do_servico",
 ]

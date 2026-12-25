@@ -46,10 +46,19 @@ válido para sempre. 72h é o meio-termo.
 | Sua resposta | O que o motor faz |
 |---|---|
 | `2xx` | entrega concluída |
-| `408`, `429`, `5xx` | retenta com backoff exponencial até o limite, depois DLQ |
+| `408`, `429`, `5xx` ou sem resposta | retenta com espera crescente (30 s, 2 min, 10 min, 30 min, 1 h, 2 h, 4 h, 8 h, 12 h, 18 h, 26 h) por até **72 horas** da primeira tentativa, depois DLQ |
 | outro `4xx` | **não retenta** — a recusa é do pedido, não indisponibilidade; vai para DLQ |
 
-Responda rápido: processe depois de responder. Timeout é tratado como falha transitória.
+Responda rápido: processe depois de responder. Timeout é tratado como falha transitória. Cada tentativa leva o mesmo
+`webhook-id` e o mesmo corpo, com carimbo e assinatura novos. Destino que não responde sai da rodada: os outros avisos dele
+esperam a próxima, sem atrasar os dos demais.
+
+## Avisos do contrato `/v2`
+
+O corpo é mínimo (`modelo`, `referencia`, `estado`, `sequencia_aviso`, `ocorrido_em`): reconsulte o documento, nunca mude
+estado pelo aviso. `contingencia.entrou` e `contingencia.saiu` acompanham o `documento.estado_alterado` da mudança que leva o
+documento a `em_contingencia` ou o tira dele, uma vez por mudança, venha ela da emissão, da rota de regularização, do worker
+ou da v1. A lista dos tipos está em [`integrations/contrato-v2.md`](integrations/contrato-v2.md).
 
 ## Compatibilidade
 

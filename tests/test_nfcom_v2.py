@@ -448,13 +448,9 @@ class TestRotasGenericas:
         self, cliente, tenant
     ) -> None:
         # O status do serviço agora existe na NFCom, como na NFAg e na NFGás (test_dfe_servicos_fisco).
-        for rota in (
-            "/v2/nfcom/series/1",
-            "/v2/nfcom/contingencia?uf=RS",
-        ):
-            resposta = await cliente.get(rota, headers=tenant["cabecalho"])
-            assert resposta.status_code == 409, resposta.text
-            assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        resposta = await cliente.get("/v2/nfcom/series/1", headers=tenant["cabecalho"])
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
         capacidades = (await cliente.get("/v2/capacidades", headers=tenant["cabecalho"])).json()
         nfcom = next(m for m in capacidades["modelos"] if m["modelo"] == "nfcom")
         assert nfcom["motor_v2"] is True and nfcom["leiaute"]["versao"] == "1.00"
@@ -465,10 +461,10 @@ class TestRotasGenericas:
             "vinculacao_pagamento",
             "cancelamento_vinculacao",
         ]
-        assert {
-            "capacidade": "tpEmis=2 no /v2",
-            "motivo": "contingência off-line (MOC §11) só por POST /v1/nfcom/emitir e /v1/contingencia",
-        } in nfcom["conteudo_fiscal"]["indisponiveis"]
+        assert nfcom["contingencia"] == ["offline"]
+        assert not any(
+            "tpEmis" in i["capacidade"] for i in nfcom["conteudo_fiscal"]["indisponiveis"]
+        )
         assert not any("CNPJ" in i["capacidade"] for i in nfcom["conteudo_fiscal"]["indisponiveis"])
         versao = (await cliente.get("/v2/version")).json()
         assert {

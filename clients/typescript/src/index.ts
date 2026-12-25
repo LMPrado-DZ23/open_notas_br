@@ -3896,7 +3896,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 450 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 451 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5718,7 +5718,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/dce/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc) */
+  /** `GET /v2/dce/documentos/{referencia}/xml` — XML autorizado com o protocolo (dceProc); em contingência, o assinado */
   getV2DceDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/dce/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5853,7 +5853,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc) */
+  /** `GET /v2/nfag/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfagProc); em contingência, o assinado */
   getV2NfagDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfag/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5913,7 +5913,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc) */
+  /** `GET /v2/nfcom/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfcomProc); em contingência, o assinado */
   getV2NfcomDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfcom/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -5963,7 +5963,7 @@ export class Rotas {
     return this.#chamar("POST", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc) */
+  /** `GET /v2/nfgas/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfgasProc); em contingência, o assinado */
   getV2NfgasDocumentosPorReferenciaXml(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/nfgas/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }
@@ -6133,7 +6133,12 @@ export class Rotas {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
   }
 
-  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc) */
+  /** `POST /v2/{modelo}/documentos/{referencia}/regularizar` — Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) */
+  postV2PorModeloDocumentosPorReferenciaRegularizar(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/regularizar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado */
   getV2PorModeloDocumentosPorReferenciaXml(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
   }

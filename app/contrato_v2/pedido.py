@@ -36,6 +36,7 @@ from typing import Any, Literal
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.contrato_v2 import regras, regras_rtc
+from app.contrato_v2.contingencia import EntradaEmContingencia
 from app.contrato_v2.grupos import (
     MILHAO,
     Centavos,
@@ -346,7 +347,7 @@ class NfceV2In(Estrito):
     )
 
 
-class PedidoV2In(Estrito):
+class PedidoV2In(EntradaEmContingencia):
     """Pedido de emissão de NF-e ou NFC-e no contrato v2."""
 
     referencia: str = Field(
@@ -361,6 +362,13 @@ class PedidoV2In(Estrito):
         ),
     )
     ambiente: Literal["simulacao", "homologacao", "producao"]
+    tpEmis: Literal["1", "4", "5", "6", "7", "9"] = Field(
+        default="1",
+        description=(
+            "forma de emissão (faz parte da chave): 1 normal; NF-e: 4 EPEC, 5 FS-DA, 6 SVC-AN, 7 SVC-RS; NFC-e: 9 off-line e, "
+            "só em SP, 4 EPEC. Diferente de 1 exige dhCont e xJust"
+        ),
+    )
     calculo: CalculoIn
     dhEmi: AwareDatetime | None = Field(default=None, description="ISO 8601 com fuso")
     natOp: str = Field(default="VENDA DE MERCADORIA", min_length=1, max_length=60)

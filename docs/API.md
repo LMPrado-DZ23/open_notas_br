@@ -2010,7 +2010,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfcom/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfcomProc)
+XML autorizado com o protocolo (nfcomProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2135,7 +2135,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfag/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfagProc)
+XML autorizado com o protocolo (nfagProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2260,7 +2260,7 @@ Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC 
 
 ### `GET /v2/nfgas/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfgasProc)
+XML autorizado com o protocolo (nfgasProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2362,7 +2362,7 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 
 ### `GET /v2/dce/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (dceProc)
+XML autorizado com o protocolo (dceProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2493,7 +2493,7 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 
 ### `GET /v2/{modelo}/documentos/{referencia}/xml`
 
-XML autorizado com o protocolo (nfeProc)
+XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2556,6 +2556,21 @@ XML do evento com o protocolo (procEventoNFe)
 | `sequencia` | path | sim | integer |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos/{referencia}/regularizar`
+
+Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência inexistente para este tenant
+- `409`: Documento que não foi emitido em contingência com transmissão posterior, já substituído por outra referência, ou com a transmissão em andamento
+- `504`: Autorizador sem resposta: repetir é seguro, a chave é consultada antes
 - `422`: Validation Error
 
 ### `POST /v2/{modelo}/inutilizacoes`
@@ -2621,6 +2636,7 @@ Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de
 | `modelo` | path | sim | ModeloV2 |  |
 | `referencia` | path | sim | string |  |
 | `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
+| `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via, que fica à disposição do Fisco até a autorização (MOC 7.0 Anexo IV §4) |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: PDF

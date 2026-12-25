@@ -73,9 +73,9 @@ ARQUIVO_ENVELOPE_NFCE = "eventoEPEC_v0.01.xsd"
 #: Sucesso do EPEC da NFC-e: só `136` (NT 2014.003 §03.10; "não existe a possibilidade do retorno 135"). O `573`
 #: não é retorno previsto pela NT: a repetição da mesma numeração volta `485`.
 CSTAT_EPEC_NFCE_ACEITO = frozenset({"136"})
-#: "Duplicidade de numeração do EPEC" (NT 2014.003 §03.9, regra 3P12-10): o EPEC da numeração já existe, mas a
-#: resposta não traz o protocolo dele.
-CSTAT_EPEC_NFCE_DUPLICIDADE = "485"
+#: "Duplicidade de numeração do EPEC", regra 3P12-10 da NF-e (MOC 7.0 Visão Geral, validações do EPEC) e da NFC-e (NT
+#: 2014.003 §03.9): o EPEC da numeração já existe, mas a resposta não diz de que chave nem traz o protocolo dele.
+CSTAT_EPEC_DUPLICIDADE_DE_NUMERO = "485"
 #: "Ambiente de Contingência EPEC bloqueado para o Emitente" (NT 2014.003 §03.9, 2P10-10), com `chNFePend`.
 CSTAT_EPEC_BLOQUEADO = "142"
 
@@ -232,6 +232,7 @@ def montar_evento(
     dest_uf: str,
     dest_cnpj: str | None = None,
     dest_cpf: str | None = None,
+    dest_id_estrangeiro: str | None = None,
     dest_ie: str | None = None,
     valor_icms: str | int = "0.00",
     valor_st: str | int = "0.00",
@@ -252,8 +253,10 @@ def montar_evento(
     _conferir_base(chave, cnpj, ie, ambiente, sequencia)
     if tp_nf not in {"0", "1"}:
         raise ErroEPEC(f"tpNF precisa ser '0' (entrada) ou '1' (saída): {tp_nf!r}")
-    if bool(dest_cnpj) == bool(dest_cpf):
-        raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
+    if sum(map(bool, (dest_cnpj, dest_cpf, dest_id_estrangeiro))) != 1:
+        raise ErroEPEC(
+            "informe exatamente um identificador do destinatário: CNPJ, CPF ou idEstrangeiro"
+        )
     if dest_cnpj and not forma_cnpj(dest_cnpj):
         raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO} {cnpj_recebido(dest_cnpj)}")
     try:
@@ -285,8 +288,10 @@ def montar_evento(
     etree.SubElement(destinatario, f"{{{NS}}}UF").text = dest_uf.upper()
     if dest_cnpj:
         etree.SubElement(destinatario, f"{{{NS}}}CNPJ").text = dest_cnpj
+    elif dest_cpf:
+        etree.SubElement(destinatario, f"{{{NS}}}CPF").text = dest_cpf
     else:
-        etree.SubElement(destinatario, f"{{{NS}}}CPF").text = dest_cpf or ""
+        etree.SubElement(destinatario, f"{{{NS}}}idEstrangeiro").text = dest_id_estrangeiro
     if dest_ie:
         etree.SubElement(destinatario, f"{{{NS}}}IE").text = dest_ie
     etree.SubElement(destinatario, f"{{{NS}}}vNF").text = _dec(valor_nf, rotulo="vNF")
@@ -446,8 +451,8 @@ __all__ = [
     "AUTOR_EMITENTE",
     "CSTAT_EPEC_ACEITO",
     "CSTAT_EPEC_BLOQUEADO",
+    "CSTAT_EPEC_DUPLICIDADE_DE_NUMERO",
     "CSTAT_EPEC_NFCE_ACEITO",
-    "CSTAT_EPEC_NFCE_DUPLICIDADE",
     "DESC_EVENTO",
     "PASTA",
     "PASTA_NFCE",

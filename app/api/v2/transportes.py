@@ -48,6 +48,7 @@ from app.api.v1 import (
 )
 from app.api.v1 import transportes_eventos as ev_cte
 from app.api.v1 import transportes_eventos_mdfe as ev_mdfe
+from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
@@ -62,11 +63,15 @@ from app.api.v2.documentos import (
     ProvaOut,
     _documento,
     avisar,
+    avisar_mudanca,
     buscar_registro,
     emissao_pode_estar_ativa,
     exigir_ambiente,
     registro_obrigatorio,
+    rotas_de_contingencia,
 )
+from app.contingencia.regras import AUTORIZADOR_NORMAL
+from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.numeracao import manter_marca_do_numero
@@ -95,7 +100,11 @@ from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.documento_travado import reler_com_trava
-from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
+from app.db.models.contingencia import (
+    STATUS_PENDENTE,
+    STATUS_SEM_CONFIRMACAO,
+    DocumentoContingencia,
+)
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -381,14 +390,18 @@ async def eventos_com_prova(
 async def chaves_em_contingencia(
     db: AsyncSession, tenant_id: uuid.UUID, chaves: Collection[str]
 ) -> frozenset[str]:
-    """Chaves do tenant com a linha de contingência ainda `pendente`, numa consulta só."""
+    """Chaves do tenant emitidas sem autorização prévia e ainda sem desfecho do autorizador normal, numa consulta só.
+
+    O envio sem resposta da transmissão posterior não tira o documento da contingência: ele já circula, e só o autorizador
+    encerra o caso. Na SVC quem decide é o retorno dela."""
     if not chaves:
         return frozenset()
     linhas = await db.scalars(
         select(DocumentoContingencia.chave).where(
             DocumentoContingencia.tenant_id == tenant_id,
             DocumentoContingencia.chave.in_(chaves),
-            DocumentoContingencia.status == STATUS_PENDENTE,
+            DocumentoContingencia.autorizador == AUTORIZADOR_NORMAL,
+            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
         )
     )
     return frozenset(linhas)
@@ -404,7 +417,7 @@ def estado_de(
     """O estado que o documento fiscal prova agora; sem nada provado nele, vale o do registro (ONB-030/031).
 
     A regra, sem banco: `eventos_provados` são os tipos com `procEvento` gravado (`eventos_com_prova`) e
-    `em_contingencia` diz se a chave tem linha de contingência `pendente` (`chaves_em_contingencia`). A leitura de um
+    `em_contingencia` diz se a chave tem linha de contingência sem desfecho (`chaves_em_contingencia`). A leitura de um
     documento e a lista de pendentes buscam esses fatos e chamam esta mesma função.
     """
     if documento is None:
@@ -488,6 +501,7 @@ async def _saida(
             **provas.extrair_prova_de_transporte(documento.xml_autorizado if documento else None)
         ),
         rejeicao=com_orientacao(cfg.codigo, rejeicao),
+        contingencia=contingencia_v2.bloco(await contingencia_v2.linha_de(db, registro)),
         leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
@@ -515,20 +529,20 @@ async def _gravar_estado(
     estado = await _estado(db, registro, documento)
     if estado == registro.estado:
         return
-    registro.estado = estado
+    anterior, registro.estado = registro.estado, estado
     registro.rejeicao = (
         _resposta_gravada(documento)
         if documento is not None and estado in ("rejeitado", "situacao_incerta")
         else None
     )
-    await avisar(db, tenant, registro)
+    await avisar_mudanca(db, tenant, registro, anterior=anterior)
 
 
 # ---------------------------------------------------------------------------- emissão
 
 
 async def _tentativa_anterior(
-    db: AsyncSession, tenant: Tenant, doc: _Doc, substitui: str, *, serie: int
+    db: AsyncSession, tenant: Tenant, doc: _Doc, substitui: str, *, serie: int, tp_emis: str
 ) -> int | None:
     """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre."""
     await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
@@ -538,6 +552,8 @@ async def _tentativa_anterior(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
         )
     documento = await _documento(db, anterior)
+    # Trava a transmissão posterior da anterior: ela não sai enquanto a substituta nasce.
+    await contingencia_v2.linha_da_anterior(db, tenant.id, documento, tp_emis=tp_emis)
     estado = await _estado(db, anterior, documento)
     if estado not in SUBSTITUIVEIS:
         raise ErroDeCliente(
@@ -604,7 +620,12 @@ async def _emitir(
     numero: int | None = None
     if pedido.substitui_referencia is not None:
         numero = await _tentativa_anterior(
-            db, tenant, doc, pedido.substitui_referencia, serie=pedido.serie
+            db,
+            tenant,
+            doc,
+            pedido.substitui_referencia,
+            serie=pedido.serie,
+            tp_emis=pedido.tipo_emissao,
         )
     if numero is None:
         numero = await numeracao.reservar(db, tenant_id, serie=pedido.serie, modelo=int(doc.codigo))
@@ -759,6 +780,8 @@ async def _reconsultar(
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{doc.modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    if await rotas_de_contingencia().reconsultar(db, tenant, registro, transporte=transporte_real):
+        return await _saida(db, registro, await _documento(db, registro))
     documento = await _reler(db, registro)
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
@@ -833,16 +856,19 @@ async def _pdf(
     doc: _Doc, referencia: str, if_none_match: str | None, *, tenant: Tenant, db: AsyncSession
 ) -> Response:
     xml, registro = await _xml_do_documento(doc, referencia, tenant=tenant, db=db, com_prova=False)
+    documento = await _documento(db, registro)
+    assert documento is not None  # de onde saiu o XML
     registrar_representacoes()
     tipo, formato = doc.representacao
     try:
+        corpo = xml.encode("utf-8")
         pdf = gerar_representacao(
             tipo,
-            xml.encode("utf-8"),
+            corpo if documento.xml_autorizado else xml_do_impresso(doc.codigo, corpo),
             formato=formato,
             simulacao=registro.ambiente == "simulacao",
         )
-    except (ErroRepresentacao, XmlInvalido) as exc:
+    except (ErroRepresentacao, XmlInvalido, etree.XMLSyntaxError) as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
         ) from exc

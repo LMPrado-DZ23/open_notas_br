@@ -16,16 +16,25 @@ from app.contrato_v2.modelos import MODELOS as CATALOGO
 from app.contrato_v2.modelos import ModeloV2
 from app.core import resiliencia
 from app.core.cota_emissao import EmissaoCota
+from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA, TEXTO_SIMULACAO
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
 from sqlalchemy import select, update
 
+from tests.contingencia_v2_comum import (
+    avisos,
+    com_webhook,
+    retransmissao_no_meio,
+    rodar_worker,
+)
 from tests.contrato_v2_transportes_comum import (
     CODIGO,
     JUSTIFICATIVA,
     MODELOS,
+    Autorizador,
     DocumentoV2,
     EventoV2,
     autorizado,
@@ -41,6 +50,8 @@ from tests.contrato_v2_transportes_comum import (
     preparar,
     referencia,
 )
+from tests.golden_pdf import colapsar, texto_normalizado
+from tests.test_contingencia_cte import _linha_ws, ret_status
 
 CANCELAR = {"justificativa": JUSTIFICATIVA}
 
@@ -484,9 +495,10 @@ async def test_onb_074_106_producao_travada_por_modelo(
 
 @pytest.mark.parametrize("modelo", MODELOS)
 async def test_onb_043_142_173_offline_fica_em_contingencia_ate_a_regularizacao(
-    modelo, cliente, tenant_pronto, sefaz
+    modelo, cliente, tenant_pronto, sefaz, sessao_db
 ) -> None:
     """ONB-043/050 (142, 150, 160, 173): o off-line é `em_contingencia`, com XML, e a v1 o regulariza."""
+    await com_webhook(cliente, tenant_pronto)
     extra: dict[str, Any] = {"tipo_emissao": "2"}
     if modelo != "mdfe":
         extra["contingencia"] = {
@@ -512,7 +524,120 @@ async def test_onb_043_142_173_offline_fica_em_contingencia_ate_a_regularizacao(
     assert transmitida.status_code == 200, transmitida.text
     depois = (await ler(cliente, tenant_pronto, f"{rota}/reconsultar", "post")).json()
     assert depois["estado"] == "autorizado" and depois["prova"]["nProt"]
-    assert depois["sequencia_aviso"] == doc["sequencia_aviso"] + 1
+    assert depois["contingencia"]["modalidade"] == "offline"
+    assert depois["contingencia"]["situacao"] == "autorizada"
+    # ONB-060: a mudança sai na regularização, e não na reconsulta seguinte, com a entrada e a saída da contingência.
+    ref = corpo["referencia"]
+    assert await avisos(sessao_db, ref) == [
+        ("documento.estado_alterado", "em_contingencia"),
+        ("contingencia.entrou", "em_contingencia"),
+        ("documento.estado_alterado", "autorizado"),
+        ("contingencia.saiu", "autorizado"),
+    ]
+
+
+def _offline(modelo: str, **extra: Any) -> dict[str, Any]:
+    if modelo != "mdfe":
+        extra["contingencia"] = {
+            "dh_cont": "2026-11-26T11:00:00-03:00",
+            "justificativa": "Sem conexao com a internet",
+        }
+    return pedido(modelo, tipo_emissao="2", **extra)
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_onb_043_217_depois_da_queda_na_regularizacao_do_transporte(
+    modelo, cliente, tenant_pronto, sefaz
+) -> None:
+    """O 217 não devolve a `erro_envio` o documento off-line que já circula: a substituição daria dois documentos."""
+    corpo = _offline(modelo)
+    ref = (await emitir(cliente, tenant_pronto, modelo, corpo)).json()["referencia"]
+    rota = f"/v2/{modelo}/documentos/{ref}"
+    sefaz.cai, sefaz.processa = True, False
+    assert (await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")).status_code == 504
+    consultada = (await ler(cliente, tenant_pronto, f"{rota}/reconsultar", "post")).json()
+    assert consultada["estado"] == "em_contingencia" and sefaz.envios["consulta"] == 1
+    nova = _offline(modelo, substitui_referencia=ref)
+    recusada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert recusada.status_code == 409
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    sefaz.cai, sefaz.processa = False, True
+    final = await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")
+    assert final.json()["estado"] == "autorizado", final.text
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_onb_021_043_retransmissao_que_comecou_antes_da_trava_impede_a_substituicao(
+    modelo, cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    ref = (await emitir(cliente, tenant_pronto, modelo, _offline(modelo))).json()["referencia"]
+    sefaz.cstat = "203"
+    rejeitada = await ler(
+        cliente, tenant_pronto, f"/v2/{modelo}/documentos/{ref}/regularizar", "post"
+    )
+    assert rejeitada.json()["estado"] == "rejeitado", rejeitada.text
+    sefaz.cstat = "100"
+    retransmissao_no_meio(monkeypatch)
+    nova = pedido(modelo, substitui_referencia=ref)
+    recusada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+    assert sefaz.envios["documento"] == 1
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_onb_043_worker_regulariza_o_transporte_do_v2(
+    modelo, cliente, tenant_pronto, sefaz
+) -> None:
+    ref = (await emitir(cliente, tenant_pronto, modelo, _offline(modelo))).json()["referencia"]
+    assert (await rodar_worker(sefaz))["autorizadas"] == 1
+    lido = (await ler(cliente, tenant_pronto, f"/v2/{modelo}/documentos/{ref}")).json()
+    assert lido["estado"] == "autorizado"
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_onb_051_070_offline_simulado_do_transporte(
+    modelo, cliente, tenant_pronto, sefaz
+) -> None:
+    """A regularização do documento simulado fica no simulador, e o impresso leva a expressão da contingência."""
+    corpo = _offline(modelo, ambiente="simulacao")
+    ref = (await emitir(cliente, tenant_pronto, modelo, corpo)).json()["referencia"]
+    rota = f"/v2/{modelo}/documentos/{ref}"
+    pdf = await ler(cliente, tenant_pronto, f"{rota}/pdf")
+    texto = colapsar(texto_normalizado(pdf.content))
+    assert TEXTO_SIMULACAO in texto
+    assert (TEXTO_MDFE_CONTINGENCIA if modelo == "mdfe" else TEXTO_CTE_CONTINGENCIA) in texto
+    assert pedido(modelo)["emitente"]["cnpj"][:2] in texto
+    final = await ler(cliente, tenant_pronto, f"{rota}/regularizar", "post")
+    assert final.json()["estado"] == "autorizado", final.text
+    assert sum(sefaz.envios.values()) == 0
+
+
+async def test_onb_043_142_svc_do_cte_pelo_v2(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    """SVC-SP (tpEmis 8) em GO: status 113 e autorização na SVC, sem passar por `em_contingencia`."""
+    chamadas: list[str] = []
+    base = Autorizador()
+    for servico in (ServicoSefaz.CTE_STATUS, ServicoSefaz.CTE_RECEPCAO_SINC):
+        sessao_db.add(_linha_ws("57", "SP", servico, f"https://svsp.invalido/{servico}", "SVSP"))
+    await sessao_db.commit()
+
+    async def svc(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        chamadas.append(url.rsplit("/", 1)[-1])
+        if b"consStatServ" in corpo:
+            return ret_status("113")
+        return await base(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = svc
+    corpo = pedido("cte", tipo_emissao="8")
+    doc = (await emitir(cliente, tenant_pronto, "cte", corpo)).json()
+    assert doc["estado"] == "autorizado" and doc["chave"][34] == "8", doc
+    assert (doc["contingencia"]["modalidade"], doc["contingencia"]["autorizador"]) == (
+        "svc",
+        "SVC-SP",
+    )
+    assert chamadas == ["CTeStatusServico", "CTeRecepcaoSinc"]
 
 
 # ---------------------------------------------------------------------------- xml e pdf
@@ -890,6 +1015,10 @@ async def test_onb_171_encerramento_incerto_provado_pela_consulta(
     rota = f"/v2/mdfe/documentos/{doc['referencia']}"
     await ler(cliente, tenant_pronto, f"{rota}/eventos/evento-0001/reconsultar", "post")
     assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "encerrado"
+    # ONB-050: o encerrado também tem XML, com o hash.
+    xml = await ler(cliente, tenant_pronto, f"{rota}/xml")
+    assert xml.headers["x-sha256"] == hashlib.sha256(xml.content).hexdigest()
+    assert xml.headers["content-type"].startswith("application/xml")
 
 
 @pytest.mark.parametrize("modelo", ["cte", "mdfe"])
@@ -1234,7 +1363,7 @@ async def test_onb_003_041_capacidades_dizem_o_que_o_motor_faz(cliente, tenant_p
             "inutilizacao": False,
             "series": False,
             "status_servico": False,
-            "contingencia_transmitida": False,
+            "contingencia_transmitida": True,
         }
         assert item["conteudo_fiscal"]["tributos"] == "pedido"
         assert item["leiaute"]["versao"] in ("4.00", "3.00")
