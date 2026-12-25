@@ -13,7 +13,7 @@ from app.contrato_v2 import numeracao as numeracao_v2
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import AmbienteFiscal
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.session import obter_sessionmaker
 from app.nfe import numeracao
@@ -206,6 +206,44 @@ async def test_onb_023_series_diz_de_quem_e_a_sequencia(cliente, tenant_pronto, 
     producao = (await serie(cnpj=FILIAL, ambiente="producao")).json()
     assert (producao["proximo_numero"], producao["lacunas"]) == (1, [])
     assert producao["ultimo_autorizado"] is None
+
+
+async def test_onb_023_series_so_com_um_filtro_nao_mostra_o_que_e_de_outro(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """A filial sem uso, ou o ambiente sem uso, não recebe os números nem as inutilizações da matriz."""
+    cab = tenant_pronto["cabecalho"]
+    await _pedir(cliente, tenant_pronto, "nfe", MATRIZ)
+    sessao_db.add(
+        NfeInutilizacao(
+            tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+            cuf="52",
+            ano="26",
+            cnpj=MATRIZ,
+            modelo="55",
+            serie="1",
+            numero_inicial="5",
+            numero_final="6",
+            justificativa="numeracao pulada por erro",
+            cstat="102",
+            xml_pedido="<inutNFe><tpAmb>2</tpAmb></inutNFe>",
+        )
+    )
+    await sessao_db.commit()
+
+    async def serie(**consulta: str):
+        resposta = await cliente.get("/v2/nfe/series/1", params=consulta, headers=cab)
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()
+
+    da_matriz = await serie(cnpj=MATRIZ)
+    assert (da_matriz["ultimo_autorizado"], da_matriz["proximo_numero"]) == (1, 2)
+    assert da_matriz["inutilizadas"] == [{"inicio": 5, "fim": 6}]
+    for consulta in ({"cnpj": FILIAL}, {"ambiente": "producao"}):
+        de_ninguem = await serie(**consulta)
+        assert de_ninguem["proximo_numero"] == 1, consulta
+        assert de_ninguem["ultimo_autorizado"] is None, consulta
+        assert de_ninguem["inutilizadas"] == de_ninguem["lacunas"] == [], consulta
 
 
 def test_codigo_numerico_da_chave_foge_dos_recusados_pela_b03_10() -> None:

@@ -96,7 +96,7 @@ class DestinatarioIn(_Endereco):
     documento: CnpjNormalizado = Field(min_length=11, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
     #: `indIEDest` (E16a). O 1 (contribuinte) pede a IE, que este contrato não tem: use o `/v2`.
-    indicador_ie: Annotated[Literal["2", "9"], Antes()] = Field(
+    indicador_ie: Annotated[Literal["2", "9"], Antes("9")] = Field(
         description="indIEDest: 2 contribuinte isento de inscrição, 9 não contribuinte"
     )
 
@@ -118,6 +118,10 @@ class PisCofinsDoItemIn(Estrito):
         return self
 
 
+#: O PIS que o gerador antigo escrevia em todo item.
+_CONTRIBUICAO_ZERADA = PisCofinsDoItemIn(cst="01", aliquota=Decimal("0"), valor=Decimal("0"))
+
+
 class ItemIn(Estrito):
     codigo: Annotated[str, Antes("SKU")] = Field(min_length=1, max_length=60)
     descricao: str = Field(min_length=1, max_length=120)
@@ -127,7 +131,7 @@ class ItemIn(Estrito):
     quantidade: Annotated[Decimal, Field(gt=0)]
     valor_unitario: Annotated[Decimal, Field(ge=0)]
     desconto: Annotated[Decimal, Field(ge=0)] = Decimal("0")
-    origem: Annotated[str, Antes()] = Field(
+    origem: Annotated[str, Antes("0")] = Field(
         pattern=r"^[0-8]$", description="orig (N11): origem da mercadoria"
     )
     #: O gerador do `/v1` só monta o ICMS00. Outro CST era aceito e saía no XML como 00.
@@ -136,8 +140,9 @@ class ItemIn(Estrito):
     )
     aliquota_icms: Annotated[Decimal, Field(ge=0, le=100), Antes(Decimal("0"))]
     valor_icms: Annotated[Decimal, Field(ge=0), Antes(Decimal("0"))]
-    pis: Annotated[PisCofinsDoItemIn, Antes()]
-    cofins: Annotated[PisCofinsDoItemIn, Antes()]
+    pis: Annotated[PisCofinsDoItemIn, Antes(_CONTRIBUICAO_ZERADA)]
+    #: O gerador antigo não escrevia a COFINS: só a declaração zerada equivale à nota de então.
+    cofins: Annotated[PisCofinsDoItemIn, Antes(_CONTRIBUICAO_ZERADA)]
 
     @field_validator("desconto")
     @classmethod
@@ -175,15 +180,15 @@ class PedidoNfeIn(Estrito):
     natureza_operacao: Annotated[str, Antes("VENDA DE MERCADORIA")] = Field(
         min_length=1, max_length=60
     )
-    tipo_operacao: Annotated[Literal["0", "1"], Antes()] = Field(
+    tipo_operacao: Annotated[Literal["0", "1"], Antes("1")] = Field(
         description="tpNF: 0 entrada, 1 saída"
     )
     # Só o que o gerador do `/v1` monta: as outras finalidades pedem `NFref`; presença 2, 3, 4 e 9, `indIntermed`; e
     # não contribuinte é sempre consumidor final (696). O `/v2` tem os campos.
-    finalidade: Annotated[Literal["1"], Antes()] = Field(description="finNFe: só 1 (normal)")
-    consumidor_final: Annotated[Literal["1"], Antes()] = Field(description="indFinal: só 1")
-    presenca: Annotated[Literal["1"], Antes()] = Field(description="indPres: só 1 (presencial)")
-    forma_pagamento: Annotated[str, Antes()] = Field(
+    finalidade: Annotated[Literal["1"], Antes("1")] = Field(description="finNFe: só 1 (normal)")
+    consumidor_final: Annotated[Literal["1"], Antes("1")] = Field(description="indFinal: só 1")
+    presenca: Annotated[Literal["1"], Antes("1")] = Field(description="indPres: só 1 (presencial)")
+    forma_pagamento: Annotated[str, Antes("01")] = Field(
         pattern=r"^(0[1-9]|1[0-9]|2[0-2])$",
         description="tPag (YA02) do valor total da nota, menos 90 e 99, que pedem campos do /v2",
     )
@@ -237,7 +242,7 @@ class PedidoNfceIn(PedidoNfeIn):
     consumidor_final: Literal["1"] = "1"
     presenca: Literal["1"] = "1"
     modalidade_frete: Literal["9"] = "9"
-    forma_pagamento: Annotated[str, Antes()] = Field(
+    forma_pagamento: Annotated[str, Antes("01")] = Field(
         pattern=r"^(0[125-9]|1[0-35689]|2[0-2])$",
         description=(
             "tPag (YA02) do valor total da nota. Cartão e Pix (03, 04 e 17) exigem o grupo `card` (391), que só o /v2 "
