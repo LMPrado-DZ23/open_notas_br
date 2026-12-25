@@ -9,7 +9,8 @@ genérico e no schema próprio do evento; o envio e a gravação são os do regi
 - sucesso (135): o `procEventoNFe` fica gravado, a nota cancelada vira `CANCELADA`, a fatura dela fecha como
   cancelada e o webhook `nfce.cancelada` sai; a substituta não muda;
 - rejeição: `cStat` e `xMotivo` da autoridade, nada muda na nota;
-- queda: 504, e repetir é seguro (só existe `nSeqEvento` 1: o autorizador responde 573 se o primeiro chegou);
+- queda ou SOAP Fault: 504 com `pode_ter_sido_processada`; repetir o mesmo pedido é seguro (só existe `nSeqEvento`
+  1: o autorizador responde 573 se o primeiro chegou);
 - repetição depois do sucesso, ou dois pedidos ao mesmo tempo: devolve o evento já registrado, sem novo envio.
 """
 
@@ -159,8 +160,9 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | No
             )
         },
         422: {"description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"},
-        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"},
-        504: {"description": "Autorizador inacessível; repetir é seguro"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_por_substituicao(

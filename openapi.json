@@ -585,11 +585,8 @@
           "409": {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -1042,11 +1039,8 @@
           "422": {
             "description": "Evento que o BP-e TM não aceita"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           }
         }
       },
@@ -1601,11 +1595,8 @@
           "422": {
             "description": "Evento que o BP-e TA não aceita"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           }
         }
       },
@@ -12048,11 +12039,8 @@
           "422": {
             "description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"
           },
-          "502": {
-            "description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"
-          },
           "504": {
-            "description": "Autorizador inacessível; repetir é seguro"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           }
         }
       }
@@ -12352,11 +12340,8 @@
           "409": {
             "description": "NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado"
           },
-          "502": {
-            "description": "SOAP Fault no AN; nada gravado"
-          },
           "504": {
-            "description": "AN inacessível; repetir é seguro (573 = já registrado)"
+            "description": "AN inacessível ou SOAP Fault (o Fault não prova que o EPEC ficou de fora): repita o mesmo pedido (573 = já registrado)"
           },
           "422": {
             "description": "Validation Error",
@@ -18788,11 +18773,8 @@
           "409": {
             "description": "NFCom sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -19466,11 +19448,8 @@
           "409": {
             "description": "NFAg sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -20144,11 +20123,8 @@
           "409": {
             "description": "NFGás sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -20863,11 +20839,8 @@
           "409": {
             "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -51554,7 +51527,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior, e na NFC-e o cancelamento é por substituição (evento 110112, referenciando a de contingência, em até 168 h da autorização; MOC 7.0 §3.5, NT 2018.004 §2). Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -51972,7 +51945,7 @@
               }
             ],
             "title": "Outra Nota Da Venda",
-            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior, e na NFC-e o cancelamento é por substituição (evento 110112, referenciando a de contingência, em até 168 h da autorização; MOC 7.0 §3.5, NT 2018.004 §2). Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
           },
           "sequencia_aviso": {
             "type": "integer",

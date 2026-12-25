@@ -1608,7 +1608,9 @@ async def test_a_venda_cita_a_tentativa_mais_antiga_que_barra(
     mais_antiga, cliente, tenant_pronto, sefaz, sessao_db
 ):
     """Duas irmãs sem desfecho barram a venda: o 409 cita a que nasceu primeiro (`created_at`), seja qual for a ordem
-    em que as linhas estão gravadas. Nos dois casos as irmãs são gravadas na mesma ordem; só a mais antiga muda."""
+    em que as linhas estão gravadas. Relógio fixo e a mesma ordem de gravação nos dois casos: as duas linhas são
+    regravadas na mesma sequência (S1, depois S2), e só os horários trocam. Assim a ordem física é a mesma nos dois
+    parâmetros e não acompanha a de nascimento, e quem ignorar `created_at` erra um dos dois."""
     sefaz.envio = recusa("225", "Falha no schema")
     raiz = _corpo_cedente("nfe", "1")
     assert (await emitir(cliente, tenant_pronto, "nfe", raiz)).json()["estado"] == "rejeitado"
@@ -1617,17 +1619,14 @@ async def test_a_venda_cita_a_tentativa_mais_antiga_que_barra(
         irma = _corpo_cedente("nfe", "1", substitui_referencia=raiz["referencia"], natOp=nome)
         assert (await emitir(cliente, tenant_pronto, "nfe", irma)).json()["estado"] == "rejeitado"
         irmas.append(irma["referencia"])
-    for referencia in irmas:
+    origem = datetime(2026, 1, 5, 12, 0, tzinfo=UTC)
+    for posicao, referencia in enumerate(irmas):
+        nasceu = origem if posicao == mais_antiga else origem + timedelta(minutes=1)
         await _executar(
             update(DocumentoV2)
             .where(DocumentoV2.referencia == referencia)
-            .values(estado="situacao_incerta")
+            .values(estado="situacao_incerta", created_at=nasceu)
         )
-    await _executar(
-        update(DocumentoV2)
-        .where(DocumentoV2.referencia == irmas[mais_antiga])
-        .values(created_at=datetime.now(UTC) - timedelta(hours=1))
-    )
     c = _corpo_cedente("nfe", "1", substitui_referencia=raiz["referencia"], natOp="C")
     barrada = await emitir(cliente, tenant_pronto, "nfe", c)
     assert barrada.status_code == 409, barrada.text

@@ -761,8 +761,9 @@ async def registrar_evento_documento(
         409: {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def registrar_evento_bpe(

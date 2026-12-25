@@ -267,8 +267,8 @@ async def registrar_epec_da_nfe(
 ) -> None:
     """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo. `url` só na simulação do `/v2`.
 
-    Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
-    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
+    Queda e SOAP Fault (504; o Fault não prova que o EPEC ficou de fora) gravam o que já existe — o documento e a
+    linha sem EPEC — e mandam repetir `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
     repetição de um EPEC que chegou volta `485`, que deixa a linha pendente sem inventar protocolo.
 
     Nada fica travado durante a rede: o EPEC é marcado na linha e confirmado antes (`contingencia.reservar_epec`), e

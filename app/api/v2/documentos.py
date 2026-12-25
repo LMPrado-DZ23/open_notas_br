@@ -203,9 +203,12 @@ class DocumentoV2Out(BaseModel):
             "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no "
             "autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do "
             "prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; "
-            "com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior, e na NFC-e o cancelamento é por "
-            "substituição (evento 110112, referenciando a de contingência, em até 168 h da autorização; MOC 7.0 §3.5, "
-            "NT 2018.004 §2). Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois "
+            "com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por "
+            "substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a "
+            "substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da "
+            "autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora "
+            "disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em "
+            "contingência, os dois "
             "lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
         ),
     )
