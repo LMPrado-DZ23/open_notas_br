@@ -44,7 +44,11 @@ from app.mdfe import dfe
 from app.mdfe import dfe_servico as servico
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
-from app.recebidos.distribuicao import ESPERE_ANTES_DE_REPETIR, anotar_recusa
+from app.recebidos.distribuicao import (
+    ESPERA_DO_LOTE_RECUSADO_S,
+    ESPERE_ANTES_DE_REPETIR,
+    anotar_recusa,
+)
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import recusa_da_espera
 
@@ -211,6 +215,7 @@ async def consultar_distribuicao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"lote recusado, nada gravado; {ESPERE_ANTES_DE_REPETIR}: {exc}",
+            retry_after=ESPERA_DO_LOTE_RECUSADO_S,
         ) from exc
     await sessao.commit()
     return ConsultaDistribuicaoOut(

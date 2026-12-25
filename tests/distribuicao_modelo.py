@@ -156,6 +156,8 @@ class Mundo:
     #: até onde o AN disse que tem, desde que negou um número: sai das respostas dele, não do controle. `None` sem
     #: negativa (ou depois de desmentida)
     teto: int | None = None
+    #: o maior `maxNSU` informado desde a negativa: quando há um, é ele o `teto`, e não a estimativa do 589 zerado
+    informado: int | None = None
     #: a última resposta da fila foi um 137 ou 138 aceito, e nada a desmentiu depois
     prova: bool = False
     #: NSU que o AN citou ou entregou em resposta aceita
@@ -727,15 +729,17 @@ def _depois_da_resposta(
         mundo.da_fila = True
     if cursor < cursor_antes:
         mundo.confiado = min(mundo.confiado, cursor)
-        mundo.negado, mundo.teto = None, None
+        mundo.negado, mundo.teto, mundo.informado = None, None, None
     # A resposta do AN, sem olhar o que o controle fez com ela: 589, ou 137 com `maxNSU` atrás, sobre o número
     # declarado e ainda não confirmado, nega-o. Sem `maxNSU` (589 zerado), o que se sabe é que ele tem menos.
     declarado = mundo.declarado
     nega = pedido.cstat == "589" or (pedido.cstat == "137" and 0 < pedido.maximo < (declarado or 0))
-    if declarado is not None and not mundo.da_fila and cursor == declarado and nega:
-        mundo.teto = max(mundo.teto or 0, pedido.maximo or declarado - 1)
+    vigente = declarado is not None and not mundo.da_fila and cursor == declarado
+    if vigente and nega and mundo.negado is None:
+        mundo.informado, mundo.teto = None, declarado - 1
     if mundo.teto is not None:
-        mundo.teto = max(mundo.teto, pedido.maximo)
+        if pedido.maximo > 0:
+            mundo.teto = mundo.informado = max(mundo.informado or 0, pedido.maximo)
         if not mundo.da_fila and cursor == declarado and declarado > mundo.teto:
             ativa = estado.nsu_negado_em is not None and estado.nsu_negado_declarado
             if not ativa or int(estado.nsu_negado_declarado) != declarado:
@@ -890,6 +894,7 @@ def chave_de(mundo: Mundo) -> tuple:
         mundo.m_na_declaracao,
         mundo.declarado,
         mundo.teto,
+        mundo.informado,
         mundo.prova,
         mundo.citados,
         mundo.expirados,

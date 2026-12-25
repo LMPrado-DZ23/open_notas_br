@@ -1060,7 +1060,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Lote DF-e inconsistente",
         mensagem=(
             "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
-            "`docZip` sem NSU, ou mais NSUs faltando do que um lote comporta); nada do lote foi gravado"
+            "`docZip` da NF-e sem NSU, ou mais NSUs faltando do que um lote comporta); nada do lote foi gravado"
         ),
         proxima_acao=(
             "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "

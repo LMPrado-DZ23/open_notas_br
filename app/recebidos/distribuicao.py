@@ -108,6 +108,8 @@ Conteudo = NotaRecebida | EventoRecebido
 
 #: A saída de quem teve o lote recusado. Nada no controle impõe a espera: repetir em seguida vai mesmo ao AN.
 ESPERE_ANTES_DE_REPETIR = "não repita em seguida, que cada pedido vai ao Ambiente Nacional e arrisca o 656: espere uma hora"
+#: O mesmo, no `Retry-After` das rotas em que o erro é repetível.
+ESPERA_DO_LOTE_RECUSADO_S = 3600
 
 
 class RetornoForaDoLeiaute(Exception):
@@ -600,7 +602,8 @@ async def acertar_declaracao(
         # Toda resposta informa até onde o AN tem, o 656 também: é o que diz se outro número declarado cabe.
         if maximo > 0:
             estado.nsu_negado_max = max(estado.nsu_negado_max or "", f"{maximo:015d}")
-            estado.nsu_negado_teto = max(estado.nsu_negado_teto or "", estado.nsu_negado_max)
+            # O número informado substitui o estimado de um 589 sem `maxNSU`, mesmo menor que ele.
+            estado.nsu_negado_teto = estado.nsu_negado_max
     if chegou_da_fila:
         estado.recebeu_da_fila = True
     if chegou_da_fila or estado.ultimo_nsu != estado.nsu_informado:
