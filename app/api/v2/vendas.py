@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, Path, Response
+from fastapi import APIRouter, Body, Depends, Header, Path, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +33,13 @@ from app.api.v2 import documentos
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.numeracao import PedidoV2NumeradoIn
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
-from app.contrato_v2.vendas import CORPO_DO_MODELO, MODELO_DA_ACAO, VendaIn, decidir
+from app.contrato_v2.vendas import (
+    CORPO_DO_MODELO,
+    MODELO_DA_ACAO,
+    PagamentoConfirmadoIn,
+    VendaIn,
+    decidir,
+)
 from app.core import auditoria
 from app.core.auditoria_cadeia import resumo_do_chamador
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -48,7 +54,7 @@ from app.db.models.vendas import Venda
 from app.db.session import get_session
 from app.nfe.transporte import TransporteSOAP
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
-from app.nfse.competencia import CAMPO, ErroCompetencia, data_da_nota
+from app.nfse.competencia import CAMPO, ErroCompetencia, conferir_mes, data_da_nota, mes
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(tags=["vendas"])
@@ -130,6 +136,76 @@ def _validar_corpos(venda: VendaIn) -> None:
             erros += _erros(exc, nome)
     if erros:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="venda inválida", detalhes=erros)
+
+
+#: A venda adiada guarda o corpo; o mês só vale para a nota no próprio mês, e o pagamento pode vir depois.
+PROXIMA_ACAO_DATA = (
+    "informe `servico.data_competencia` (AAAA-MM-DD, a data do serviço) ou omita `servico.competencia` para a nota "
+    "sair no mês da emissão"
+)
+
+
+def _conferir_adiada(venda: VendaIn, registro: Venda) -> None:
+    """Venda de serviço que não emitiu ao registrar não pode guardar só o mês: no mês seguinte ele não serve mais."""
+    if venda.natureza != "servico" or registro.estado == "documento_solicitado":
+        return
+    servico = EmissaoIn.model_validate(venda.servico)
+    if servico.competencia and servico.data_competencia is None:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                "venda de serviço com emissão adiada (nenhuma regra emite no registro) não pode guardar só "
+                "`competencia`: se o pagamento vier em outro mês, a nota não teria data de competência"
+            ),
+            detalhes=[{"campo": f"servico.{CAMPO}", "esperado": PROXIMA_ACAO_DATA}],
+            proxima_acao=PROXIMA_ACAO_DATA,
+        )
+
+
+def _completar_data(registro: Venda, venda: VendaIn, dados: PagamentoConfirmadoIn) -> VendaIn:
+    """A data do serviço informada na confirmação, para a venda gravada sem ela (antes da regra que a exige).
+
+    Sem ela e com o mês gravado já vencido, recusa: a nota sairia com competência diferente da pedida.
+    """
+    data = dados.data_competencia
+    servico = venda.servico or {}
+    if venda.natureza != "servico" or servico.get(CAMPO) is not None:
+        if data is not None:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe="`data_competencia` na confirmação só vale para venda de serviço gravada sem ela",
+            )
+        return venda
+    competencia = servico.get("competencia")
+    if data is None:
+        if competencia and competencia != mes(hoje_em_brasilia()):
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=(
+                    f"a venda foi gravada com `competencia` {competencia} e sem a data do serviço, e o mês da "
+                    "emissão já é outro: confirme o pagamento informando `data_competencia`"
+                ),
+                detalhes=[
+                    {"campo": CAMPO, "esperado": "AAAA-MM-DD, do mês da competência gravada"}
+                ],
+                proxima_acao=(
+                    'repita a confirmação com o corpo {"data_competencia": "AAAA-MM-DD"}, a data do serviço no '
+                    f"mês {competencia}"
+                ),
+            )
+        return venda
+    try:
+        conferir_mes(competencia, data)
+    except ErroCompetencia as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=str(exc),
+            detalhes=[{"campo": CAMPO, "esperado": str(exc)}],
+        ) from exc
+    corpo = {**registro.corpo, "servico": {**servico, CAMPO: data.isoformat()}}
+    # O corpo guardado passa a ter a data com que a nota sai; a impressão do pedido original fica como era.
+    registro.corpo = corpo
+    return VendaIn.model_validate(corpo)
 
 
 def _conferir_competencia(venda: VendaIn) -> None:
@@ -373,6 +449,7 @@ async def registrar_venda(
     db.add(registro)
     await db.flush()
     await _disparar(db, tenant, registro, venda, "venda_registrada", emissao)
+    _conferir_adiada(venda, registro)
     await _auditar(db, tenant, registro, "v2.venda.registrar")
     await db.commit()
     return await _saida(db, tenant, registro)
@@ -394,11 +471,17 @@ async def _venda_obrigatoria(db: AsyncSession, tenant: Tenant, referencia: str) 
     summary="Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)",
     responses={
         404: {"description": "VENDA_NAO_ENCONTRADA"},
-        422: {"description": "A regra decidiu um modelo cujo corpo não veio na venda"},
+        422: {
+            "description": (
+                "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês "
+                "precisa de `data_competencia` porque o mês virou"
+            )
+        },
     },
 )
 async def confirmar_pagamento(
     referencia: str = Path(pattern=REFERENCIA),
+    dados: PagamentoConfirmadoIn = Body(default_factory=PagamentoConfirmadoIn),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     emissao: _Emissao = Depends(),
@@ -409,7 +492,7 @@ async def confirmar_pagamento(
         return await _saida(db, tenant, registro, ja_existia=True)
     if registro.pagamento_confirmado_em is None:
         registro.pagamento_confirmado_em = datetime.now(UTC)
-    venda = VendaIn.model_validate(registro.corpo)
+    venda = _completar_data(registro, VendaIn.model_validate(registro.corpo), dados)
     await _disparar(db, tenant, registro, venda, "pagamento_confirmado", emissao)
     await _auditar(db, tenant, registro, "v2.venda.pagamento")
     await db.commit()

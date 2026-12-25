@@ -11,7 +11,8 @@ Emissão **sem** autorização prévia (NFC-e off-line, tpEmis 9; NF-e EPEC, tpE
 
 EPEC da NF-e: o evento 110140 vai ao Web Service de Registro de Eventos do **Ambiente Nacional** (MOC 7.0 §3.3,
 "O EPEC deve ser enviado para o Ambiente Nacional (AN)"); o sucesso é `cStat 136` — "não existe a possibilidade do
-retorno 135" (§5.12.4) — ou `573` (já registrado).
+retorno 135" (§5.12.4) — ou `573` (já registrado). O `485` (regra 3P12-10: "Verificar se já existe EPEC para a numeração
+da NF-e") também não é recusa: há EPEC no AN, talvez o desta chave, e a linha fica pendente sem protocolo.
 
 EPEC da NFC-e (só SP): mesmo fluxo, com o evento e o serviço da SEFAZ-SP (`app.contingencia.nfce_epec`).
 """
@@ -213,9 +214,12 @@ async def registrar_epec(
     await antes_de_anotar(resultado)
     cstat = resultado.cstat_evento or resultado.cstat_lote
     motivo = resultado.motivo_evento or resultado.motivo_lote
-    if resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO:
+    ja_numerado = resultado.cstat_evento == epec.CSTAT_EPEC_DUPLICIDADE_DE_NUMERO
+    if ja_numerado or resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO:
         # 136/573 só valem com lote processado e chave, tipo, sequência e ambiente vindos e iguais ao enviado.
         falta = resultado.divergencia(chave=linha.chave, ambiente=linha.ambiente)
+        if falta is None and ja_numerado:
+            falta = "já há EPEC para esta numeração"
         if falta is not None:
             contingencia.anotar_epec_a_confirmar(linha, cstat=cstat, motivo=motivo, falta=falta)
             return resultado

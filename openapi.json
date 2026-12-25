@@ -31745,6 +31745,15 @@
             "description": "API key do tenant"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagamentoConfirmadoIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -31760,7 +31769,7 @@
             "description": "VENDA_NAO_ENCONTRADA"
           },
           "422": {
-            "description": "A regra decidiu um modelo cujo corpo não veio na venda"
+            "description": "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou"
           }
         }
       }
@@ -80069,6 +80078,30 @@
           "vPag_cents"
         ],
         "title": "PagamentoBpeIn"
+      },
+      "PagamentoConfirmadoIn": {
+        "properties": {
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD, a data da prestação do serviço. Só para venda de serviço gravada sem `data_competencia`: obrigatória quando a `competencia` gravada não é mais o mês corrente (venda registrada antes da regra que exige a data); tem de ser do mesmo mês. Venda que já tem a data não a troca.",
+            "examples": [
+              "2026-12-31"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PagamentoConfirmadoIn",
+        "description": "Corpo opcional da confirmação de pagamento."
       },
       "PagamentoDaOperacaoIn": {
         "properties": {
