@@ -258,6 +258,8 @@ export interface CalculoPorRegime {
   grupos_nfe: Record<string, Record<string, unknown>> | null;
   versao_regra: string;
   regra_arredondamento: string;
+  /** O que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa. */
+  avisos: string[];
 }
 
 export interface SimulacaoDocumento {
@@ -591,7 +593,6 @@ export type ModeloV2 =
   | "bpe-tm"
   | "bpe-ta";
 
-/** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
 /** Aviso da resposta de um documento: código estável, texto e o ato oficial que o sustenta. */
 export interface AvisoDeDocumento {
   codigo: string;
@@ -599,6 +600,7 @@ export interface AvisoDeDocumento {
   fonte: string;
 }
 
+/** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
 export interface DocumentoV2 {
   modelo: string;
   referencia: string;
@@ -800,6 +802,8 @@ export interface BPeOut {
   proxima_acao?: string | null;
   /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
@@ -813,6 +817,8 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
+  /** Excesso de bagagem com IBS e CBS em 01 e 02/2027: o mesmo aviso do documento. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
@@ -1223,6 +1229,8 @@ export interface DocumentoTransporte {
   /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
   contingencia?: Contingencia | null;
   em_processamento?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoOut`/`EventoMDFeOut` — desfecho de evento de CT-e ou de MDF-e. */
@@ -1290,6 +1298,8 @@ export interface NFComOut {
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
@@ -1401,6 +1411,8 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface EventoNf3e {
@@ -1431,6 +1443,8 @@ export interface Nf3e {
   /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface Opcoes {

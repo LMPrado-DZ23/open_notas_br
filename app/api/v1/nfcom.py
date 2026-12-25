@@ -43,7 +43,7 @@ from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
-from app.tributario.aviso_total_dfe import ComAvisos
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfcom", tags=["nfcom"])
 MOTOR = v1.Motor(
@@ -147,6 +147,7 @@ class EventoNFComOut(BaseModel):
     responses={
         200: {
             "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
             "description": "NFCom assinada e validada no XSD oficial",
         },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},

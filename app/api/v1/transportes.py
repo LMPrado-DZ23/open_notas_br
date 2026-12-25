@@ -44,7 +44,7 @@ from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao, responsavel_tecnico_servico
-from app.tributario.aviso_total_dfe import cabecalho_do_xml
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
@@ -170,7 +170,11 @@ async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Set
     summary="Gera e assina um CT-e (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do "

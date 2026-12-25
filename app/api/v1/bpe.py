@@ -53,7 +53,12 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
-from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml, cabecalho_do_xml
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
 MEDIA_XML = "application/xml"
@@ -243,7 +248,11 @@ async def _gerar(
     summary="Gera e assina um BP-e em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "BP-e assinado e validado no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "BP-e assinado e validado no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
         422: {"description": "Pedido, regra do leiaute, tributo ou valor divergente"},
     },

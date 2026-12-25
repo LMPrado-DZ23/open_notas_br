@@ -65,7 +65,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import numeracao
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
-from app.tributario.aviso_total_dfe import cabecalho_do_xml
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 logger = logging.getLogger(__name__)
 
@@ -130,7 +130,11 @@ def _conferir_ibscbs(pedido: CTeSimplificadoIn, ambiente: AmbienteFiscal) -> Non
     summary="Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CTeSimp assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CTeSimp assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou "

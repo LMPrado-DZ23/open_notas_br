@@ -43,7 +43,7 @@ from app.nfag import servico
 from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, conferir
 from app.nfag.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
-from app.tributario.aviso_total_dfe import ComAvisos
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
 #: `POST /v1/nfag` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
@@ -158,7 +158,11 @@ class EventoNFAgOut(BaseModel):
     summary="Gera e assina uma NFAg em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "NFAg assinada e validada no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "NFAg assinada e validada no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega"},
         422: {"description": "Pedido, regra do leiaute, tributo ou total divergente"},
     },

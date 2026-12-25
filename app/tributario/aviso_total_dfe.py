@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any, Final
 
 from pydantic import BaseModel, Field
 
@@ -20,9 +22,27 @@ from app.tributario import incidencia
 CODIGO = "TOTAL_COM_CBS_IBS_DE_TESTE"
 #: Cabeçalho com o código, nas rotas que devolvem só o XML (o corpo é o documento assinado).
 CABECALHO = "X-Aviso"
+#: O cabeçalho no OpenAPI das rotas que o emitem (`responses[200]["headers"]`).
+CABECALHO_OPENAPI: Final[dict[str, Any]] = {
+    CABECALHO: {
+        "description": (
+            "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao "
+            "vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON"
+        ),
+        "schema": {"type": "string", "enum": [CODIGO]},
+    }
+}
 
 #: `dhEmi` do documento ou `dhEvento` do evento: o primeiro do XML é o da identificação.
 _RE_MOMENTO = re.compile(r"<(?:dhEmi|dhEvento)>([^<]+)<")
+#: As duas parcelas que a regra soma ao total (NT 2026.004 §4). O `gTribSN` do Simples tem tags próprias e não entra.
+_RE_PARCELAS = re.compile(r"<v(?:IBS|CBS)>([^<]+)<")
+
+
+def _soma_ibs_cbs(xml: str) -> bool:
+    """O total soma IBS ou CBS maior que zero: lê o `IBSCBSTot` ou, no modelo sem ele, o grupo único do documento."""
+    totais = xml[max(xml.find("<IBSCBSTot>"), 0) :]
+    return any(Decimal(valor) > 0 for valor in _RE_PARCELAS.findall(totais))
 
 
 class AvisoOut(BaseModel):
@@ -37,15 +57,15 @@ class ComAvisos(BaseModel):
     avisos: list[AvisoOut] = Field(
         default_factory=list,
         description=(
-            "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento com IBS e CBS emitido de 01/01 a 28/02/2027, em "
-            "que o vTotDFe soma tributo que ainda não é cobrado"
+            "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe "
+            "soma IBS ou CBS, que ainda não são cobrados"
         ),
     )
 
 
 def avisos_do_xml(xml: str | None) -> list[AvisoOut]:
-    """O aviso, quando o XML tem `vTotDFe` e grupo de IBS e CBS e foi emitido na transição (data de Brasília)."""
-    if xml is None or "<vTotDFe>" not in xml or "<IBSCBS" not in xml:
+    """O aviso, quando o `vTotDFe` soma IBS ou CBS maior que zero e a emissão é da transição (data de Brasília)."""
+    if xml is None or "<vTotDFe>" not in xml or not _soma_ibs_cbs(xml):
         return []
     achado = _RE_MOMENTO.search(xml)
     if achado is None:
@@ -73,4 +93,12 @@ def cabecalho_do_xml(xml: str | None) -> dict[str, str]:
     return {CABECALHO: avisos[0].codigo} if avisos else {}
 
 
-__all__ = ["CABECALHO", "CODIGO", "AvisoOut", "ComAvisos", "avisos_do_xml", "cabecalho_do_xml"]
+__all__ = [
+    "CABECALHO",
+    "CABECALHO_OPENAPI",
+    "CODIGO",
+    "AvisoOut",
+    "ComAvisos",
+    "avisos_do_xml",
+    "cabecalho_do_xml",
+]

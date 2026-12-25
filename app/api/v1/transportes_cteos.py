@@ -92,7 +92,12 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
-from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml, cabecalho_do_xml
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
@@ -184,7 +189,11 @@ def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e OS assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e OS assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do "

@@ -2196,8 +2196,9 @@ Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio 
 - `fonte_aliquota_ibscbs.origem` ganha o valor `padrao_do_comunicado`: 2027 sem alíquota gravada. `PUT
   /v1/me/aliquotas-ibscbs/2027` continua aceitando, como antes.
 - Emissão e consulta de BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, na v1 e no v2: campo novo `avisos`
-  (`codigo`, `mensagem`, `fonte`). `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento com IBS e CBS emitido de 01/01 a 28/02/2027
-  (data de Brasília), e no evento de excesso de bagagem do BP-e na v1. As rotas da v1 que devolvem só o XML trazem o código no
+  (`codigo`, `mensagem`, `fonte`). `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento emitido de 01/01 a 28/02/2027 (data de
+  Brasília) em que o `vTotDFe` soma IBS ou CBS maior que zero, e no evento de excesso de bagagem do BP-e na v1. No v2 esse
+  evento não tem o que avisar: `dados` só leva texto simples, o grupo `IBSCBS` não cabe nele e o total é o da bagagem. As rotas da v1 que devolvem só o XML trazem o código no
   cabeçalho `X-Aviso`. `GET /v1/transportes/consulta` não traz o aviso: responde o veredito do autorizador, não o documento.
 - Os outros modelos do v2 trazem `avisos` vazio.
 

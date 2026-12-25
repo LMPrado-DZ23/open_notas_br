@@ -60,7 +60,7 @@ def aviso_da_transicao(competencia: date) -> tuple[str, ...]:
         f"{incidencia.inicio_por_extenso()} ({incidencia.DOCUMENTO}, itens 1 e 2). As Resoluções CGSN 190 e 196/2026 "
         "ainda dizem 01/01/2027, e o ajuste anunciado no item 5 não foi publicado. Duas regras não voltam a 2026: o regime "
         "de caixa segue encerrado em 12/2026 (Res. CGSN 140/2018, art. 144-C) e o sublimite é o de "
-        f"{competencia.year}, R$ 3.600.000,00 em toda UF. A janela da RBT12 e o Anexo II da indústria são leitura do item 2 "
+        f"{competencia.year}, R$ 3.600.000,00 em toda UF (Res. CGSN 140/2018, art. 9º, na redação da Res. CGSN 190/2026). A janela da RBT12 e o Anexo II da indústria são leitura do item 2 "
         "do comunicado, que não cita o Simples: confira com o PGDAS-D antes de pagar",
     )
 
