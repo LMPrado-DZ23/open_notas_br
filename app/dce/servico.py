@@ -612,8 +612,8 @@ async def cancelar(
         resultado, proc = await transmitir_reservado(
             db, registro, retomar_trava=retomar, enviar=enviar_evento, dono=dono
         )
-    except (CircuitoAberto, ErroSefazDefinitivo):
-        # Nada foi recebido pelo autorizador: a intenção criada agora sai.
+    except CircuitoAberto:
+        # Nada foi enviado: a intenção criada agora sai. O SOAP Fault não prova isso: a intenção fica.
         await retomar()
         await db.refresh(registro)
         if novo and registro.cstat is None and registro.reservado_ate is None:

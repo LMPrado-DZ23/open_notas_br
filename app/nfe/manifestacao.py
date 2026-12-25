@@ -21,13 +21,14 @@ dentro do `infEvento`. `cOrgao` é o código IBGE da UF da chave; para o Ambient
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import cache
 
 from lxml import etree
 
 from app.core import xml_seguro
 from app.core.erro_seguro import falha_do_xsd
+from app.core.fiscal import em_brasilia
 from app.core.schemas import raiz_schemas
 from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
@@ -55,18 +56,46 @@ DESCRICOES = {
     TIPO_DESCONHECIMENTO: "Desconhecimento da Operacao",
     TIPO_NAO_REALIZADA: "Operacao nao Realizada",
 }
-#: `xJust` só existe no `detEvento` do 210220 (`minOccurs="0"`) e do 210240, e só este o exige (NT 2020.001 v1.60, H01,
-#: rejeição 595).
+#: `xJust` só existe no `detEvento` do 210220 (`minOccurs="0"` no `e210220_v1.00.xsd`) e do 210240, e só este o exige
+#: (NT 2020.001 v1.60, H01, rejeição 595).
 ACEITAM_JUSTIFICATIVA = frozenset({TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
 EXIGEM_JUSTIFICATIVA = frozenset({TIPO_NAO_REALIZADA})
-#: Conclusivas: entre elas vale a última registrada (Ajuste SINIEF 07/05, cláusula 15-C, §2º). A ciência não é uma delas.
+#: As manifestações finais (Ajuste SINIEF 07/05, cl. 15ª-C, caput): entre elas vale a última registrada (§2º). A ciência
+#: não é uma delas.
 CONCLUSIVAS = frozenset({TIPO_CONFIRMACAO, TIPO_DESCONHECIMENTO, TIPO_NAO_REALIZADA})
-#: NT 2020.001 v1.60, H02 (rejeição 594): "O nSeqEvento deve ser, no máximo, 2 (dois)", de cada tipo (item 3.E). A linha
-#: H02 com "= 1", na mesma página 16, está riscada no PDF.
-SEQUENCIA_MAXIMA = 2
+#: Ajuste SINIEF 07/05, cl. 15ª-C, §2º ("até duas vezes cada") e NT 2020.001 v1.60, 3.E e regra H02 (rejeição 594: "O
+#: nSeqEvento deve ser, no máximo, 2 (dois)", de cada tipo). A linha H02 com "= 1", na mesma página 16, está riscada no PDF.
+MAXIMO_POR_TIPO = 2
+FONTE_LIMITE = (
+    "Ajuste SINIEF 07/05, cl. 15ª-C, §2º; NT 2020.001 v1.60, item 3.E e regra H02 (rejeição 594)"
+)
+#: Ajuste SINIEF 07/05, cl. 15ª-C, caput: dias da autorização para as finais, pelo primeiro dia de cada redação (original;
+#: Ajuste 44/20, de 11/12/2020 a 31/05/2026; Ajuste 14/26, desde 01/06/2026). Vale a vigente na data da autorização.
+PRAZOS_DAS_FINAIS = (
+    (date(2026, 6, 1), timedelta(days=90)),
+    (date(2020, 12, 11), timedelta(days=180)),
+    (date.min, timedelta(days=90)),
+)
+#: §4º da mesma cláusula. O §1º, que afasta o prazo nas situações do Anexo II, só fala do prazo do caput.
+PRAZO_CIENCIA = timedelta(days=10)
+FONTE_PRAZO_CIENCIA = (
+    "Ajuste SINIEF 07/05, cl. 15ª-C, §4º; NT 2020.001 v1.60, regra H03 (rejeição 596)"
+)
 JUSTIFICATIVA_MIN = 15
 JUSTIFICATIVA_MAX = 255
 MAXIMO_EVENTOS = 20
+
+
+def ultimo_dia_das_finais(autorizada_em: datetime) -> date:
+    """Último dia (Brasília) do prazo do caput. É informação: a nota pode cair no Anexo II (§1º) ou estar em retificação
+    (§3º), e nenhuma das duas o motor distingue com segurança; quem decide é o autorizador (596)."""
+    dia = em_brasilia(autorizada_em).date()
+    return dia + next(prazo for inicio, prazo in PRAZOS_DAS_FINAIS if dia >= inicio)
+
+
+def ultimo_dia_da_ciencia(autorizada_em: datetime) -> date:
+    """Último dia (Brasília) em que a ciência ainda pode ser registrada."""
+    return em_brasilia(autorizada_em).date() + PRAZO_CIENCIA
 
 
 class ErroManifestacao(ValueError):
@@ -128,13 +157,15 @@ def montar_evento(
         exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
     except CnpjAlfanumericoNaoAceito as erro:
         raise ErroManifestacaoCnpjAlfa(str(erro)) from erro
-    if not 1 <= sequencia <= SEQUENCIA_MAXIMA:
-        raise ErroManifestacao(f"sequência do evento vai de 1 a {SEQUENCIA_MAXIMA}: {sequencia}")
+    if not 1 <= sequencia <= MAXIMO_POR_TIPO:
+        raise ErroManifestacao(
+            f"sequência do evento vai de 1 a {MAXIMO_POR_TIPO}: {sequencia} ({FONTE_LIMITE})"
+        )
     if ambiente not in {"1", "2"}:
         raise ErroManifestacao(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
 
     texto_justificativa = " ".join((justificativa or "").split())
-    if tipo in EXIGEM_JUSTIFICATIVA or (texto_justificativa and tipo in ACEITAM_JUSTIFICATIVA):
+    if tipo in EXIGEM_JUSTIFICATIVA or (tipo in ACEITAM_JUSTIFICATIVA and texto_justificativa):
         if not (JUSTIFICATIVA_MIN <= len(texto_justificativa) <= JUSTIFICATIVA_MAX):
             raise ErroManifestacao(
                 f"justificativa do evento {tipo} precisa ter de {JUSTIFICATIVA_MIN} a "
@@ -279,12 +310,13 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoManifestacao:
 
 
 __all__ = [
+    "ACEITAM_JUSTIFICATIVA",
     "CONCLUSIVAS",
     "DESCRICOES",
     "EXIGEM_JUSTIFICATIVA",
     "MAXIMO_EVENTOS",
+    "MAXIMO_POR_TIPO",
     "ORGAO_AMBIENTE_NACIONAL",
-    "SEQUENCIA_MAXIMA",
     "TIPO_CIENCIA",
     "TIPO_CONFIRMACAO",
     "TIPO_DESCONHECIMENTO",
@@ -296,5 +328,7 @@ __all__ = [
     "montar_env_evento",
     "montar_evento",
     "montar_proc",
+    "ultimo_dia_da_ciencia",
+    "ultimo_dia_das_finais",
     "validar_proc",
 ]

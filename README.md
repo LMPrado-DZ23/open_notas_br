@@ -189,7 +189,7 @@ curl http://localhost:8081/v1/me -H "X-API-Key: nb_..."
 # 3) configura o município de emissão
 curl -X PUT http://localhost:8081/v1/me/config-fiscal \
   -H "Content-Type: application/json" -H "X-API-Key: nb_..." \
-  -d '{"municipio_ibge":"3550308","uf":"SP","aderente_emissor_nacional":true}'
+  -d '{"municipio_ibge":"3550308","uf":"SP","simples_nacional":true,"regime_tributario": 1,"aderente_emissor_nacional":true}'
 ```
 
 A API key aparece **apenas** na resposta de criação/rotação: o servidor guarda só
@@ -417,6 +417,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO` | 404 | desacordo do tomador (`POST /v1/transportes/cte/{chave}/desacordo`, CT-e OS) e confirmação do serviço do contratante (`POST /v1/transportes/mdfe/{chave}/confirmacao-servico`): a chave não consta entre os documentos recebidos (distribuição DF-e) do tenant; sincronize e confira a chave |
 | `MANIFESTACAO_RECUSADA` | 422 | `POST /v2/recebidos/{chave}/manifestacao`: o Ambiente Nacional recusou a manifestação — `cstat` e `motivo` dele no corpo, `retryable: false` |
 | `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |
+| `AUTORIZACAO_DE_OUTRO_XML` | 409 | `POST /v2/{nfe,nfce}/documentos/{referencia}/reconsultar`: o autorizador tem a chave autorizada para um XML que nenhuma tentativa da cadeia de substituição assinou; nada é gravado como autorizado, a causa e o protocolo vão para `rejeicao`, a venda não aceita outra nota e a reconsulta para de perguntar |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | o leiaute oficial vigente da operação ainda só aceita CNPJ e chave numéricos: distribuição DF-e do CT-e e do MDF-e (distDFeInt v1.00), manifestação do destinatário da NF-e (PL_EventoManDest_v1.01), EPEC (Evento EPEC v1.01) e emissão de MDF-e de emitente alfanumérico (`infMDFe/@Id` ainda `MDFe[0-9]{44}` no PL_MDFe_300b_NT012025_1.05); também CT-e e CT-e OS com data de emissão anterior à implantação no ambiente (NT 2025.001: homologação 06/04/2026, produção 06/07/2026; na NF-e/NFC-e a mesma recusa sai como `PEDIDO_INVALIDO`); o `detail` diz o leiaute. O CNPJ alfanumérico não está errado (NT Conjunta DF-e 2025.001) |
@@ -664,7 +665,7 @@ KEY=$(echo "$TENANT" | python -c "import json,sys; print(json.load(sys.stdin)['a
 curl -s -X PUT localhost:8081/v1/me/config-fiscal \
   -H "Content-Type: application/json" -H "X-API-Key: $KEY" \
   -d '{"municipio_ibge":"3550308","uf":"SP","ambiente":"homologacao",
-       "codigo_tributacao_nacional":"010701","serie_dps":"1","aliquota_iss":0.05}'
+       "codigo_tributacao_nacional":"010701","serie_dps":"1","aliquota_iss":0.05,"simples_nacional":true,"regime_tributario": 1}'
 
 # 3) certificado A1
 curl -s -X POST localhost:8081/v1/me/certificados \

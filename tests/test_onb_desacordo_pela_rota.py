@@ -10,10 +10,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from app.api.v2 import recebidos as rota
+from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import registro_padrao
+from app.cte import evento_tomador as tomador
 from app.cte.evento_retorno import SCHEMA_PROC, montar_proc
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido, PedidoEventoRecebido
@@ -523,20 +526,77 @@ async def test_onb_142_recusa_do_autorizador_e_do_pedido(
     assert (antigo.status_code, antigo.json()["estado"]) == (200, "rejeitado")
     assert antigo.json()["prova_evento"]["nProt"] is None
 
-    # SOAP Fault e sequência ocupada por evento de outra origem: nada registrado, a `idempotencia` fica livre.
-    for resposta, codigo in ((FAULT, "AUTORIZADOR_RECUSOU"), ("631", "EVENTO_SEQUENCIA_EM_USO")):
-        sefaz.cstat = resposta
-        dados = {"observacao": f"OBSERVACAO DO TOMADOR {codigo}"}
-        falhou = await pedir(cliente, tenant_pronto, chave_idem="desacordo-3", dados=dados)
-        assert falhou.json()["codigo"] == codigo, falhou.text
-        assert (await reconsultar(cliente, tenant_pronto, idempotencia="desacordo-3")).json()[
-            "codigo"
-        ] == "EVENTO_NAO_ENCONTRADO"
+    # Sequência ocupada por evento de outra origem: nada registrado, a `idempotencia` fica livre.
+    sefaz.cstat = "631"
+    dados = {"observacao": "OBSERVACAO DO TOMADOR COM SEQUENCIA OCUPADA"}
+    falhou = await pedir(cliente, tenant_pronto, chave_idem="desacordo-3", dados=dados)
+    assert falhou.json()["codigo"] == "EVENTO_SEQUENCIA_EM_USO", falhou.text
+    assert (await reconsultar(cliente, tenant_pronto, idempotencia="desacordo-3")).json()[
+        "codigo"
+    ] == "EVENTO_NAO_ENCONTRADO"
     # A sequência ocupada é de outro evento: o mesmo pedido sai na seguinte, como a recusa promete.
     sefaz.cstat = "135"
     seguinte = await pedir(cliente, tenant_pronto, chave_idem="desacordo-3", dados=dados)
     ocupada = int(evento_enviado(sefaz.eventos[-2]).findtext(f".//{{{NS}}}nSeqEvento") or "0")
     assert (seguinte.json()["estado"], seguinte.json()["sequencia"]) == ("registrado", ocupada + 1)
+
+
+async def test_onb_142_onb_151_fault_fica_sem_desfecho_ate_a_reconsulta(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """Regra única do SOAP Fault em evento: a intenção fica, 504, e quem decide é a consulta."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = FAULT
+    falha = await pedir(cliente, tenant_pronto)
+    assert falha.status_code == 504, falha.text
+    assert falha.json()["pode_ter_sido_processada"] is True
+    enviados = len(sefaz.eventos)
+    repetido = await pedir(cliente, tenant_pronto)
+    assert (repetido.status_code, repetido.json()["estado"]) == (200, "situacao_incerta")
+    assert len(sefaz.eventos) == enviados, "a repetição não reenvia antes da consulta"
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[0])
+    achado = (await reconsultar(cliente, tenant_pronto)).json()
+    assert (achado["estado"], achado["rejeicao"]) == ("registrado", None)
+
+
+@pytest.mark.parametrize("ja_pedido", [False, True])
+async def test_onb_142_circuito_aberto_devolve_o_pedido_ao_que_era(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, monkeypatch, ja_pedido
+) -> None:
+    """Nada saiu: o pedido novo some, e o que a consulta já tinha dado por `nao_registrado` volta a ele."""
+    await receber(sessao_db, tenant)
+    if ja_pedido:
+        sefaz.cstat = TimeoutError("sem resposta")
+        await pedir(cliente, tenant_pronto)
+        await envelhecer(sessao_db)
+        sefaz.consulta = situacao(CHAVE)
+        assert (await reconsultar(cliente, tenant_pronto)).json()["estado"] == "nao_registrado"
+    antes = await _pedidos(sessao_db)
+
+    async def aberto(*_: Any, **__: Any) -> None:
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(tomador, "executar", aberto)
+    enviados = len(sefaz.eventos)
+    falha = await pedir(cliente, tenant_pronto)
+    assert (falha.status_code, falha.json()["pode_ter_sido_processada"]) == (504, False)
+    assert len(sefaz.eventos) == enviados
+    assert await _pedidos(sessao_db) == antes
+    assert [estado for estado, *_ in antes] == (["nao_registrado"] if ja_pedido else [])
+
+
+async def _pedidos(sessao_db) -> list[tuple[Any, ...]]:
+    linhas = await sessao_db.execute(
+        select(
+            PedidoEventoRecebido.estado,
+            PedidoEventoRecebido.evento_id,
+            PedidoEventoRecebido.rejeicao,
+            PedidoEventoRecebido.created_at,
+        )
+    )
+    lidas = [tuple(linha) for linha in linhas]
+    await sessao_db.commit()
+    return lidas
 
 
 async def test_onb_142_recusas_locais_nao_enviam_nem_gravam(
@@ -685,7 +745,7 @@ async def test_onb_142_prova_achada_durante_o_envio_nao_se_perde_com_a_falha_del
     sefaz.consulta = situacao(CHAVE, sefaz.eventos[0])
     sefaz.no_envio = lambda: reconsultar(cliente, tenant_pronto)
     sefaz.cstat = FAULT
-    assert (await pedir(cliente, tenant_pronto)).json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    assert (await pedir(cliente, tenant_pronto)).status_code == 504
     guardado = await pedir(cliente, tenant_pronto)
     assert (guardado.status_code, guardado.json()["estado"]) == (200, "registrado")
 

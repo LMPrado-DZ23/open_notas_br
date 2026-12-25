@@ -11,6 +11,8 @@ o `cStat` do lote (`128`) não é o do evento (`135`/`573`).
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.core.schemas import raiz_schemas
@@ -26,6 +28,7 @@ from app.nfe.manifestacao import (
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
+    ultimo_dia_das_finais,
 )
 from app.nfe.validacao import ErroValidacaoNFe
 from lxml import etree
@@ -369,3 +372,23 @@ class TestRetorno:
             '<xMotivo>ok</xMotivo><retEvento versao="1.00"/></retEnvEvento>'
         ).encode()
         assert interpretar_retorno(corpo).eventos == ()
+
+
+@pytest.mark.parametrize(
+    ("autorizada_em", "ultimo"),
+    [
+        # Redação do Ajuste SINIEF 14/26, efeitos a partir de 01/06/2026: 90 dias.
+        ("2026-06-01T00:00:00-03:00", "2026-08-30"),
+        ("2026-12-01T10:00:05-03:00", "2027-03-01"),
+        # Redação do Ajuste SINIEF 44/20, de 11/12/2020 a 31/05/2026: 180 dias. O dia é o de Brasília.
+        ("2026-06-01T02:59:59+00:00", "2026-11-27"),
+        ("2020-12-11T00:00:00-03:00", "2021-06-09"),
+        # Redação original, até 10/12/2020: 90 dias.
+        ("2020-12-10T23:59:59-03:00", "2021-03-10"),
+    ],
+)
+def test_onb_220_prazo_das_finais_pela_redacao_vigente_na_autorizacao(
+    autorizada_em: str, ultimo: str
+) -> None:
+    """Ajuste SINIEF 07/05, cl. 15ª-C, caput."""
+    assert ultimo_dia_das_finais(datetime.fromisoformat(autorizada_em)).isoformat() == ultimo

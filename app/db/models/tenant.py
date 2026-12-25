@@ -174,9 +174,12 @@ class TenantFiscalConfig(Base, MixinId, MixinTimestamps):
     __table_args__ = (
         UniqueConstraint(
             "tenant_id",
+            "cnpj_prestador",
             "municipio_ibge",
             "ambiente",
-            name="uq_tenant_fiscal_configs_tenant_municipio_ambiente",
+            name="uq_tenant_fiscal_configs_prestador_municipio_ambiente",
+            # Sem CNPJ, o prestador é o titular do certificado: uma só por município e ambiente.
+            postgresql_nulls_not_distinct=True,
         ),
         Index("ix_tenant_fiscal_configs_tenant_ambiente", "tenant_id", "ambiente"),
     )

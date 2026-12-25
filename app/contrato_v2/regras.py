@@ -62,7 +62,7 @@ class Contexto:
     det: Sequence[Arvore]
     nfref: Sequence[Arvore]
     transp: Arvore
-    pag: Arvore | None
+    pag: Arvore
     inf_intermed: bool
     #: Total que os pagamentos têm de fechar: `vNFTot` quando ele vai no XML, senão `vNF` (YA03 e YA09, NT 2025.002-RTC
     #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`).
@@ -490,15 +490,6 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             recebido=None,
             esperado="informado",
         )
-    if fin in {"3", "4"} and ctx.pag is None:
-        # Sem `pag`, o gerador escreveria o pagamento padrão (tPag=01), que a 871 proíbe aqui.
-        _regra(
-            registrar,
-            f"{MOC}, YA02 (871): NF-e de ajuste ou devolução deve informar pag com tPag=90",
-            tag="pag",
-            recebido=None,
-            esperado="detPag com tPag=90",
-        )
     for indice, det_pag in enumerate(_det_pag(ctx), start=1):
         if fin in {"3", "4"} and det_pag.get("tPag") != "90":
             _regra(
@@ -804,8 +795,6 @@ def _det_pag(ctx: Contexto) -> list[Arvore]:
 
 
 def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
-    if ctx.pag is None:
-        return
     pagamentos = _det_pag(ctx)
     total = sum((_dec(p.get("vPag")) for p in pagamentos), Decimal(0))
     sem_pagamento = all(p.get("tPag") == "90" for p in pagamentos)

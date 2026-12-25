@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Depends, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -90,8 +90,6 @@ _DOCUMENTOS: dict[ModeloV2, transportes._Doc] = {
     if doc.modelo in (ModeloV2.CTE, ModeloV2.CTEOS)
 }
 _PERFIS = {ModeloV2.CTE: tomador.PERFIL_CTE, ModeloV2.CTEOS: tomador.PERFIL_CTEOS}
-#: O pedido não chegou a registrar nada: SOAP Fault, ou sequência ocupada por evento de outra origem.
-_NAO_REGISTRADO = frozenset({CodigoErro.AUTORIZADOR_RECUSOU, CodigoErro.EVENTO_SEQUENCIA_EM_USO})
 
 
 class EventoRecebidoV2In(BaseModel):
@@ -281,6 +279,11 @@ async def pedir_evento(
         idempotencia=pedido.idempotencia,
         hash_pedido=hash_pedido,
     )
+    anterior = (
+        (existente.evento_id, existente.detalhe, existente.rejeicao, existente.created_at)
+        if existente is not None
+        else None
+    )
     enviado = False
 
     def ligar(evento: EventoRecebido) -> None:
@@ -313,15 +316,32 @@ async def pedir_evento(
         await db.rollback()
         if not enviado or exc.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
             raise
-        if exc.codigo in _NAO_REGISTRADO:
-            # A mesma `idempotencia` fica livre para ir de novo.
-            await db.execute(
-                delete(PedidoEventoRecebido).where(
-                    PedidoEventoRecebido.documento_recebido_id == linha_id,
-                    PedidoEventoRecebido.idempotencia == pedido.idempotencia,
-                    PedidoEventoRecebido.estado == "situacao_incerta",
-                )
+        if (
+            exc.codigo is CodigoErro.EVENTO_SEQUENCIA_EM_USO
+            or exc.extras.get("pode_ter_sido_processada") is False
+        ):
+            # Sequência ocupada por evento de outra origem, ou circuito aberto (nada saiu): a mesma `idempotencia` pode ir
+            # de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
+            deste = (
+                PedidoEventoRecebido.documento_recebido_id == linha_id,
+                PedidoEventoRecebido.idempotencia == pedido.idempotencia,
+                PedidoEventoRecebido.estado == "situacao_incerta",
             )
+            if anterior is None:
+                await db.execute(delete(PedidoEventoRecebido).where(*deste))
+            else:
+                evento_id, detalhe, rejeicao, criado_em = anterior
+                await db.execute(
+                    update(PedidoEventoRecebido)
+                    .where(*deste)
+                    .values(
+                        estado="nao_registrado",
+                        evento_id=evento_id,
+                        detalhe=detalhe,
+                        rejeicao=rejeicao,
+                        created_at=criado_em,
+                    )
+                )
             await db.commit()
             raise
         raise ErroDeCliente(

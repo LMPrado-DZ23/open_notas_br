@@ -574,8 +574,9 @@ async def dace(
         409: {
             "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_dce(
@@ -606,13 +607,8 @@ async def cancelar_dce(
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope do evento (SOAP Fault); ele não foi registrado",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; a tentativa ficou gravada. Consulte a DC-e ou repita o MESMO pedido",

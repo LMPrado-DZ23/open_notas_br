@@ -292,13 +292,63 @@ async def test_onb_222_recusa_posterior_a_duplicidade_prova_que_o_envio_anterior
     assert (outra["estado"], outra["sequencia"]) == ("registrado", 1)
 
 
-@pytest.mark.parametrize("como", ["596", "fault"])
-async def test_onb_222_recusa_da_primeira_tentativa_nao_deixa_rastro_nem_gasta_sequencia(
-    cliente, tenant_pronto, recebida, base, como
+@pytest.mark.parametrize("registrou", [False, True])
+async def test_onb_222_fault_fica_sem_resposta_e_a_repeticao_sai_na_mesma_sequencia(
+    cliente, tenant_pronto, recebida, base, registrou
 ) -> None:
-    base.proximo = como
+    """Regra única do SOAP Fault em evento: ele não prova que a manifestação ficou de fora, e a intenção fica."""
+    base.proximo = "fault"
+    falha = await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    assert falha.status_code == 504, falha.text
+    corpo = falha.json()
+    assert (corpo["codigo"], corpo["pode_ter_sido_processada"]) == ("AUTORIZADOR_INACESSIVEL", True)
+    assert "mesma justificativa" in corpo["proxima_acao"]
+    assert await _eventos(cliente, tenant_pronto, recebida) == [
+        ("confirmacao", 1, "situacao_incerta")
+    ]
+    assert await _nota(cliente, tenant_pronto, recebida) == (None, True)
+    # Outro texto não sai por cima da dúvida; a repetição resolve, com registro ou com 573.
+    outra = await manifestar(cliente, tenant_pronto, recebida, "nao_realizada", JUSTIFICATIVA)
+    assert outra.status_code == 200, outra.text
+    if registrou:
+        base.aceitos.append(("210200", 1))
+    enviados = len(base.enviados)
+    feita = (await manifestar(cliente, tenant_pronto, recebida, "confirmacao")).json()
+    assert len(base.enviados) > enviados
+    # Registrada antes da outra conclusiva (573), pedi-la de novo é evento novo; senão, é a mesma sequência.
+    assert (feita["estado"], feita["sequencia"]) == ("registrado", 2 if registrou else 1)
+
+
+async def test_onb_222_fault_pela_v1_e_504_e_deixa_a_intencao(
+    cliente, tenant_pronto, recebida, base, app_teste
+) -> None:
+    app_teste.dependency_overrides[v1.obter_transporte] = lambda: base
+
+    async def pela_v1():
+        return await cliente.post(
+            f"/v1/nfe/{recebida}/manifestar",
+            json={"tipo": "210200"},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    base.proximo = "fault"
+    falha = await pela_v1()
+    assert falha.status_code == 504, falha.text
+    assert falha.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert falha.json()["pode_ter_sido_processada"] is True
+    assert await _eventos(cliente, tenant_pronto, recebida) == [
+        ("confirmacao", 1, "situacao_incerta")
+    ]
+    feita = await pela_v1()
+    assert (feita.status_code, feita.json()["cstat"], feita.json()["sequencia"]) == (200, "135", 1)
+
+
+async def test_onb_222_recusa_da_primeira_tentativa_nao_deixa_rastro_nem_gasta_sequencia(
+    cliente, tenant_pronto, recebida, base
+) -> None:
+    base.proximo = "596"
     recusada = await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
-    assert recusada.status_code in (422, 502), recusada.text
+    assert recusada.status_code == 422, recusada.text
     assert await _eventos(cliente, tenant_pronto, recebida) == []
     feita = (await manifestar(cliente, tenant_pronto, recebida, "confirmacao")).json()
     assert (feita["estado"], feita["sequencia"]) == ("registrado", 1)
@@ -426,14 +476,51 @@ async def test_onb_222_reenvio_antigo_que_perde_a_resposta_poe_a_nota_em_duvida(
     assert base.aceitos == [("210200", 1), ("210220", 1), ("210200", 2), ("210220", 2)]
 
 
-@pytest.mark.parametrize("como", ["290", "fault"])
+async def test_onb_222_fault_no_reenvio_poe_a_nota_em_duvida(
+    cliente, tenant_pronto, recebida, base
+) -> None:
+    """O reenvio com Fault pode ter registrado o desconhecimento depois da confirmação: a última é que está em dúvida."""
+    base.proximo = "cai"
+    await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    base.proximo = "fault"
+    falha = await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
+    assert falha.status_code == 504, falha.text
+    assert await _nota(cliente, tenant_pronto, recebida) == ("confirmacao", True)
+    resolvida = (await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")).json()
+    assert (resolvida["estado"], resolvida["sequencia"]) == ("registrado", 1)
+    assert await _nota(cliente, tenant_pronto, recebida) == ("desconhecimento", False)
+
+
+async def test_onb_222_prazo_vale_para_evento_novo_e_nao_para_o_reenvio_da_duvida(
+    cliente, tenant_pronto, recebida, base, app_teste
+) -> None:
+    """Autorizada em 01/12/2026: a ciência vai até 11/12. O reenvio da tentativa sem resposta diz se ela chegou."""
+
+    def em(dia: int) -> None:
+        app_teste.dependency_overrides[rota.agora] = lambda: datetime(
+            2026, 12, dia, 15, 0, tzinfo=UTC
+        )
+
+    em(11)
+    base.proximo = "cai"
+    assert (await manifestar(cliente, tenant_pronto, recebida, "ciencia")).status_code == 504
+    em(12)
+    pendente = (await manifestar(cliente, tenant_pronto, recebida, "ciencia")).json()
+    assert (pendente["estado"], pendente["sequencia"]) == ("registrado", 1)
+    enviados = len(base.enviados)
+    # Já registrada, a repetição só devolve a gravada, com o prazo vencido ou não.
+    assert (await manifestar(cliente, tenant_pronto, recebida, "ciencia")).status_code == 200
+    assert len(base.enviados) == enviados
+
+
 async def test_onb_222_reenvio_que_nao_registrou_nada_nao_muda_a_ordem(
-    cliente, tenant_pronto, recebida, base, como
+    cliente, tenant_pronto, recebida, base
 ) -> None:
     base.proximo = "cai"
     await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
     await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
-    base.proximo = como
+    base.proximo = "290"
     assert (
         await manifestar(cliente, tenant_pronto, recebida, "desconhecimento")
     ).status_code >= 400

@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
@@ -38,7 +39,51 @@ CAMPO_ROTA = "rota"
 CENTAVO = Decimal("0.01")
 
 
-def impressao(rota: str, corpo: BaseModel | Mapping[str, Any], *, fora: Iterable[str] = ()) -> str:
+#: Campo que o contrato não tinha quando a fatura antiga foi gravada.
+NOVO = object()
+
+
+@dataclass(frozen=True, slots=True)
+class Antes:
+    """Marca (em `Annotated`) do campo que passou a ser obrigatório: o padrão que ele tinha, ou `NOVO`.
+
+    A impressão gravada quando o campo tinha padrão não o continha. Sem a marca, o reenvio do mesmo pedido, agora com o
+    campo declarado, viraria conflito e a emissão sem desfecho não poderia ser retomada pela chave.
+    """
+
+    padrao: object = NOVO
+
+
+class Impressao(str):
+    """A impressão do corpo e a que o mesmo corpo teria antes de os campos marcados com `Antes` serem obrigatórios."""
+
+    anterior: str
+
+    def __new__(cls, valor: str, anterior: str) -> Impressao:
+        nova = super().__new__(cls, valor)
+        nova.anterior = anterior
+        return nova
+
+
+def _como_antes(modelo: object, bruto: Any) -> Any:
+    """O `model_dump` sem o campo novo e sem o que repetia o padrão de então."""
+    if isinstance(modelo, list | tuple):
+        return [_como_antes(m, b) for m, b in zip(modelo, bruto, strict=True)]
+    if not isinstance(modelo, BaseModel) or not isinstance(bruto, dict):
+        return bruto
+    saida = {}
+    for nome, valor in bruto.items():
+        atual = getattr(modelo, nome)
+        marcas = [m for m in type(modelo).model_fields[nome].metadata if isinstance(m, Antes)]
+        if any(m.padrao is NOVO or m.padrao == atual for m in marcas):
+            continue
+        saida[nome] = _como_antes(atual, valor)
+    return saida
+
+
+def impressao(
+    rota: str, corpo: BaseModel | Mapping[str, Any], *, fora: Iterable[str] = ()
+) -> Impressao:
     """SHA-256 da rota e do corpo canônico do pedido como foi recebido.
 
     `fora`: campos do primeiro nível que dizem **como** emitir e não **o que** (por exemplo `tipo_emissao` e
@@ -49,11 +94,19 @@ def impressao(rota: str, corpo: BaseModel | Mapping[str, Any], *, fora: Iterable
         if isinstance(corpo, BaseModel)
         else {k: v for k, v in corpo.items() if v is not None}
     )
-    bruto = {k: v for k, v in bruto.items() if k not in set(fora)}
-    canonico = json.dumps(
-        bruto, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str
-    )
-    return hashlib.sha256(f"{rota}\n{canonico}".encode()).hexdigest()
+    fora = set(fora)
+
+    def resumo(dados: Mapping[str, Any]) -> str:
+        canonico = json.dumps(
+            {k: v for k, v in dados.items() if k not in fora},
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            default=str,
+        )
+        return hashlib.sha256(f"{rota}\n{canonico}".encode()).hexdigest()
+
+    return Impressao(resumo(bruto), resumo(_como_antes(corpo, bruto)))
 
 
 def sem_nulos(valor: Any) -> Any:
@@ -68,7 +121,7 @@ def sem_nulos(valor: Any) -> Any:
 
 def marca(rota: str, assinatura: str) -> dict[str, Any]:
     """`payload` da fatura nova: a impressão do corpo e a rota que a criou."""
-    return {CAMPO_IMPRESSAO: assinatura, CAMPO_ROTA: rota}
+    return {CAMPO_IMPRESSAO: str(assinatura), CAMPO_ROTA: rota}
 
 
 def conflito() -> ErroDeCliente:
@@ -89,7 +142,7 @@ def conferir(fatura: Invoice, *, tipo: TipoDocumento, assinatura: str) -> bool:
     guardada = (fatura.payload or {}).get(CAMPO_IMPRESSAO)
     if guardada is None:
         return False
-    if guardada != assinatura:
+    if guardada not in (assinatura, getattr(assinatura, "anterior", assinatura)):
         raise conflito()
     return True
 
@@ -118,6 +171,8 @@ def _igual(gravado: Any, recebido: Any) -> bool:
 __all__ = [
     "CAMPO_IMPRESSAO",
     "CAMPO_ROTA",
+    "NOVO",
+    "Antes",
     "conferir",
     "conferir_campos",
     "conflito",

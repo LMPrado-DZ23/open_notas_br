@@ -221,15 +221,21 @@ def pendencias(codigo: str, tp_emis: str) -> list[str]:
 # ---------------------------------------------------------------------------- estado
 
 
-async def linha_de(db: AsyncSession, registro: DocumentoV2) -> DocumentoContingencia | None:
+async def linha_de(
+    db: AsyncSession, registro: DocumentoV2, *, travar: bool = False
+) -> DocumentoContingencia | None:
+    """A linha da contingência do documento do registro. `travar`: relida com trava, na ordem única (antes do documento
+    e do registro; `app.api.v2.documentos.travar_cadeia`)."""
     if registro.fiscal_document_id is None:
         return None
-    linha: DocumentoContingencia | None = await db.scalar(
-        select(DocumentoContingencia).where(
-            DocumentoContingencia.tenant_id == registro.tenant_id,
-            DocumentoContingencia.fiscal_document_id == registro.fiscal_document_id,
-        )
+    consulta = select(DocumentoContingencia).where(
+        DocumentoContingencia.tenant_id == registro.tenant_id,
+        DocumentoContingencia.fiscal_document_id == registro.fiscal_document_id,
     )
+    consulta = (
+        consulta.with_for_update().execution_options(populate_existing=True) if travar else consulta
+    )
+    linha: DocumentoContingencia | None = await db.scalar(consulta)
     return linha
 
 

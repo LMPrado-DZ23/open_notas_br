@@ -8,7 +8,7 @@ manifestação para outro autorizador, a linha da tabela é que muda; o código 
 A célula da matriz fica em `TESTED_LOCAL` até haver protocolo real: sem isso, `HOMOLOGATED` seria mentira.
 
 `sequencia` é a contagem por (tenant, chave, ambiente, tipo) e vai no `nSeqEvento`: até 2 de cada tipo
-(`manifestacao.SEQUENCIA_MAXIMA`). O registro segue `app.core.retorno_de_evento`, como os eventos do CT-e.
+(`manifestacao.MAXIMO_POR_TIPO`). O registro segue `app.core.retorno_de_evento`, como os eventos do CT-e.
 
 **Estados da linha.** `cstat` nulo é tentativa **sem resposta**, 135 e 136 são **registro** (NT 2020.001 v1.60, 6.3.9), com o
 `procEventoNFe` válido no XSD, e 573 é evento **registrado sem prova**: o retorno não traz o protocolo, e nenhuma consulta o
@@ -34,6 +34,13 @@ justificativa: só a registrada com prova distingue um texto do outro.
 | 573, sem outra registrada depois | devolve a dúvida, nada sai: a sequência seguinte seria o mesmo evento duas vezes |
 | 573, com outra registrada depois de todo envio dela | evento novo, na sequência seguinte |
 
+O SOAP Fault é tentativa sem resposta, como a queda: não prova que o evento ficou de fora (regra única do Fault em evento,
+`app.core.retorno_de_evento`). A que certamente não saiu (A1 que não abre nem conecta) apaga a intenção que ela criou.
+
+**Prazo.** O das finais é do autorizador (596): o do caput da cláusula 15ª-C não vale nas situações do Anexo II (§1º), que o motor
+não reconhece. A ciência nova é recusada aqui depois dos 10 dias (§4º); a tentativa sem resposta é reenviada mesmo depois
+deles, porque o reenvio é que diz se ela já estava registrada.
+
 `nova_sequencia` é a saída do 573: o destinatário declara que quer a sequência seguinte sabendo que a anterior pode existir.
 """
 
@@ -52,7 +59,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core import auditoria, servicos_soap, xml_seguro
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.fiscal import dh_emi
+from app.core.fiscal import dh_emi, em_brasilia
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import (
     MARCA,
@@ -62,14 +69,17 @@ from app.core.retorno_de_evento import (
     reservar,
     transmitir,
 )
+from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
 from app.nfe.evento import exigir_retorno_do_evento
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_LOTE_PROCESSADO
 from app.nfe.manifestacao import (
     CONCLUSIVAS,
     DESCRICOES,
+    FONTE_LIMITE,
+    FONTE_PRAZO_CIENCIA,
+    MAXIMO_POR_TIPO,
     NS,
-    SEQUENCIA_MAXIMA,
     TIPO_CIENCIA,
     TIPO_CONFIRMACAO,
     ErroManifestacao,
@@ -78,9 +88,10 @@ from app.nfe.manifestacao import (
     montar_env_evento,
     montar_evento,
     montar_proc,
+    ultimo_dia_da_ciencia,
     validar_proc,
 )
-from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
 #: 135: registrado e vinculado à NF-e; 136: registrado, com a vinculação prejudicada (NT 2020.001 v1.60, 6.3.9).
@@ -175,17 +186,48 @@ def ultima_registrada(registros: list[NfeManifestacao]) -> NfeManifestacao | Non
 
 def _proxima_sequencia(registros: list[NfeManifestacao], tipo: str) -> int:
     sequencia = max((r.sequencia for r in registros if r.tipo_evento == tipo), default=0) + 1
-    if sequencia > SEQUENCIA_MAXIMA:
+    if sequencia > MAXIMO_POR_TIPO:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
-                f"o evento {tipo} ({DESCRICOES[tipo]}) já foi usado {SEQUENCIA_MAXIMA} vezes nesta NF-e, o máximo de "
-                "cada tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º; NT 2020.001 v1.60, H02, rejeição 594); nada foi "
-                "enviado"
+                f"o evento {tipo} ({DESCRICOES[tipo]}) já foi usado {MAXIMO_POR_TIPO} vezes nesta NF-e, o máximo de "
+                f"cada tipo ({FONTE_LIMITE}); nada foi enviado"
             ),
+            fonte=FONTE_LIMITE,
             proxima_acao=SEM_OUTRA_SEQUENCIA,
         )
     return sequencia
+
+
+async def _exigir_prazo_da_ciencia(
+    sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, momento: datetime
+) -> None:
+    """Recusa local da ciência nova depois dos 10 dias (§4º).
+
+    A data da autorização vem do documento recebido pela distribuição. Nota que o tenant não recebeu por ali não a tem,
+    e o prazo fica com o autorizador (rejeição 596).
+    """
+    autorizada_em = await sessao.scalar(
+        select(DocumentoRecebido.autorizado_em)
+        .where(
+            DocumentoRecebido.tenant_id == tenant_id,
+            DocumentoRecebido.chave == chave,
+            DocumentoRecebido.autorizado_em.is_not(None),
+        )
+        .limit(1)
+    )
+    if autorizada_em is None:
+        return
+    limite = ultimo_dia_da_ciencia(autorizada_em)
+    if em_brasilia(momento).date() > limite:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_FORA_DO_PRAZO,
+            detalhe=(
+                f"o prazo de {DESCRICOES[TIPO_CIENCIA]!r} desta NF-e acabou em {limite:%d/%m/%Y}; nada foi enviado"
+            ),
+            prazo=limite.isoformat(),
+            fonte=FONTE_PRAZO_CIENCIA,
+        )
 
 
 def _ainda_serve(registro: NfeManifestacao, *, autor: str, certificado: CertificadoA1) -> bool:
@@ -260,7 +302,7 @@ async def manifestar(
         depois = rivais[rivais.index(atual) + 1 :]
         #: Outra conclusiva foi registrada depois de todo envio desta: pedi-la de novo é evento novo.
         substituida = any(item.cstat in CSTAT_REGISTRADO for item in depois)
-        ultima_sequencia = atual.sequencia == SEQUENCIA_MAXIMA
+        ultima_sequencia = atual.sequencia == MAXIMO_POR_TIPO
         if atual.cstat is None:
             if not mesmo_texto:
                 raise ErroDeCliente(
@@ -329,6 +371,10 @@ async def manifestar(
             xml_evento=montar(),
             sequencia_declarada=nova_sequencia,
         )
+        if tipo == TIPO_CIENCIA:
+            await _exigir_prazo_da_ciencia(
+                sessao, tenant_id=tenant_id, chave=chave, momento=momento
+            )
         sessao.add(registro)
     envelope = registro.xml_evento.encode("utf-8")
     # Com a trava na mão: a ordem entre as manifestações é a dos envios, mesmo que o relógio recue ou seja o de outro servidor.
@@ -406,8 +452,8 @@ async def manifestar(
         )
     except RetornoSemProva:
         raise
-    except (ErroSefazDefinitivo, ErroCertificado, ErroDeCliente):
-        # SOAP Fault recusa o envelope, e A1 que não abre nem conecta: este envio não registrou nada.
+    except (ErroCertificado, ErroDeCliente):
+        # A1 que não abre nem conecta: este envio não saiu. O SOAP Fault não entra: fica sem resposta, como a queda.
         await _desistir(sessao, tenant_id, chave, registro_id, anterior=anterior)
         raise
 
@@ -490,7 +536,7 @@ async def _desistir(
 
 def proxima_acao(registro: NfeManifestacao) -> str | None:
     """O que o destinatário pode fazer com um 573: a saída existe, e é decisão dele."""
-    if registro.cstat not in CSTAT_JA_REGISTRADO or registro.sequencia == SEQUENCIA_MAXIMA:
+    if registro.cstat not in CSTAT_JA_REGISTRADO or registro.sequencia == MAXIMO_POR_TIPO:
         return None
     return (
         "o autorizador já tem este tipo de evento nesta sequência e não devolve a prova. Para registrar outro mesmo assim, "

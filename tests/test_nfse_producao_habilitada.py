@@ -169,6 +169,7 @@ async def _configurar_nacional(cliente, sessao, tenant, *, ambiente: str) -> Non
             "serie_dps": "1",
             "aliquota_iss": 0.05,
             "simples_nacional": False,
+            "regime_tributario": 3,
             "aderente_emissor_nacional": True,
         },
         headers=_cab(tenant),

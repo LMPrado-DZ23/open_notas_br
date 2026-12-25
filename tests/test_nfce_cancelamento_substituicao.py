@@ -356,7 +356,7 @@ async def test_dois_pedidos_ao_mesmo_tempo_enviam_um_so_evento(
     assert len(sefaz.eventos) == len(no_meio) == 1
 
 
-async def test_soap_fault_e_502_e_nada_fica_registrado(
+async def test_soap_fault_fica_sem_desfecho_como_a_queda(
     cliente, tenant_pronto, endpoints, sefaz, transporte_falso
 ) -> None:
     from tests.test_nfce_regularizacao_worker import FAULT
@@ -368,8 +368,10 @@ async def test_soap_fault_e_502_e_nada_fica_registrado(
 
     transporte_falso["impl"] = fault
     resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
-    assert resposta.status_code == 502, resposta.text
-    assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    # O Fault não prova que o cancelamento por substituição ficou de fora: 504, pode ter sido processado.
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert resposta.json()["pode_ter_sido_processada"] is True
 
 
 async def test_recusa_local_pelas_regras_da_nt_nao_envia_nada(
@@ -412,7 +414,9 @@ async def test_nota_inexistente_e_substituta_de_outro_tenant(
     cliente, tenant_pronto, endpoints, sefaz, sessao_db
 ) -> None:
     chave, substituta = await _par(cliente, tenant_pronto)
-    inexistente = await _cancelar(cliente, tenant_pronto, chave[:-1] + "3", substituta)
+    # Outro dígito verificador: o `cNF` é sorteado, e o dígito pode ser qualquer um.
+    outro_dv = "4" if chave.endswith("3") else "3"
+    inexistente = await _cancelar(cliente, tenant_pronto, chave[:-1] + outro_dv, substituta)
     assert inexistente.status_code == 404, inexistente.text
     nfe = await _cancelar(cliente, tenant_pronto, chave[:20] + "55" + chave[22:], substituta)
     assert nfe.status_code == 422, nfe.text

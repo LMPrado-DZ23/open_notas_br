@@ -42,7 +42,12 @@ from app.api.v2.documentos import (
     ProvaOut,
     avisar,
     buscar_registro,
+    cancelamentos_incertos,
+    cancelamentos_pendentes,
+    desfazer_pedido,
+    evento_cabe,
     exigir_ambiente,
+    pedido_anterior,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -161,11 +166,12 @@ def estado_de(
     documento: FiscalDocument | None,
     *,
     tentativa_em_voo: bool,
+    cancelamento_incerto: bool,
 ) -> str:
     """O estado que a fatura prova agora (a v1 e o varredor também a concluem).
 
     A regra, sem banco: `tentativa_em_voo` diz se a última tentativa da fatura ainda está em voo e recente
-    (`tentativa.ultimas`). A leitura de um documento e a lista de pendentes buscam os fatos e chamam esta função.
+    (`tentativa.ultimas`), e `cancelamento_incerto`, se há cancelamento pedido e sem desfecho. A leitura de um documento e a lista de pendentes buscam os fatos e chamam esta função.
     """
     if fatura is None:
         return registro.estado
@@ -177,8 +183,12 @@ def estado_de(
             prova,
             xml=documento.xml_autorizado if documento else None,
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
+            prestador=provas.prestador_da_dps(documento.xml_assinado if documento else None),
+            simulacao=registro.ambiente == "simulacao",
         )
-        return "autorizado" if completa else "situacao_incerta"
+        if not completa:
+            return "situacao_incerta"
+        return "cancelamento_pendente" if cancelamento_incerto else "autorizado"
     if fatura.status is StatusFatura.REJEITADA:
         return "rejeitado"
     if fatura.status is StatusFatura.PROCESSANDO:
@@ -200,7 +210,13 @@ async def _estado(
     voando = False
     if fatura is not None and fatura.status is StatusFatura.PROCESSANDO:
         voando = em_voo(await tentativa.ultima(db, fatura.id))
-    return estado_de(registro, fatura, documento, tentativa_em_voo=voando)
+    return estado_de(
+        registro,
+        fatura,
+        documento,
+        tentativa_em_voo=voando,
+        cancelamento_incerto=registro.id in await cancelamentos_incertos(db, [registro.id]),
+    )
 
 
 async def faturas(
@@ -298,6 +314,23 @@ async def _gravar_estado(
     return fatura, documento
 
 
+async def acompanhar_fatura(db: AsyncSession, tenant: Tenant, fatura: Invoice) -> bool:
+    """A fatura que nasceu aqui foi concluída (pela emissão, pela v1 ou pelo varredor): o registro segue, com o aviso do
+    contrato v2. `False` quando a fatura não é do v2."""
+    chave = fatura.idempotency_key or ""
+    prefixo = _chave_da_fatura("")
+    registro = (
+        await buscar_registro(db, tenant, MODELO, chave.removeprefix(prefixo))
+        if chave.startswith(prefixo)
+        else None
+    )
+    if registro is None:
+        return False
+    await db.flush()
+    await _gravar_estado(db, tenant, registro)
+    return True
+
+
 def _recusa(detalhe: Any) -> dict[str, Any] | None:
     """Código e descrição literais da SEFIN (ONB-033), da primeira mensagem da recusa."""
     mensagens = detalhe.get("mensagens") if isinstance(detalhe, dict) else None
@@ -328,6 +361,17 @@ async def _auditar(
     )
 
 
+def _recusa_local(exc: BaseException, detalhe: str) -> ErroDeCliente:
+    """O 422 do serviço com o código do catálogo: sem A1 utilizável é `CERTIFICADO_AUSENTE`, como nos outros modelos."""
+    causa: BaseException | None = exc
+    while causa is not None and not isinstance(causa, nfse.CertificadoAusente):
+        causa = causa.__cause__
+    return ErroDeCliente(
+        CodigoErro.CERTIFICADO_AUSENTE if causa is not None else CodigoErro.PEDIDO_INVALIDO,
+        detalhe=detalhe,
+    )
+
+
 def _settings(settings: Settings, ambiente: str) -> Settings:
     """Na simulação a autoridade é o dublê determinístico da SEFIN; nos outros, a configurada."""
     if ambiente == "simulacao":
@@ -346,7 +390,11 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
     """O município do tenant tem de ser do padrão nacional: aqui nunca sai RPS municipal."""
     try:
         config = await nfse._config_do_tenant(
-            db, tenant.id, ambiente_do_contrato_v2(pedido.ambiente), pedido.municipio_ibge
+            db,
+            tenant.id,
+            ambiente_do_contrato_v2(pedido.ambiente),
+            pedido.municipio_ibge,
+            prestador_cnpj=pedido.prestador_cnpj,
         )
     except nfse.ErroDeEmissao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
@@ -481,7 +529,7 @@ async def emitir_nfse_v2(
     if registro is None:
         assert falha is not None
         if isinstance(falha, HTTPException) and falha.status_code == HTTP_422:
-            raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(falha.detail)) from falha
+            raise _recusa_local(falha, str(falha.detail)) from falha
         raise falha
     _, documento = await _gravar_estado(db, tenant, registro, recusa)
     await _auditar(
@@ -541,6 +589,12 @@ async def reconsultar_nfse_v2(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, documento = await _gravar_estado(db, tenant, registro)
+    if registro.estado == "cancelamento_pendente":
+        pendentes = await cancelamentos_pendentes(db, registro)
+        await db.commit()
+        for pendente in pendentes:
+            await reconsultar_evento_nfse_v2(referencia, pendente, tenant, db, settings)
+        return await _saida(db, registro)
     if (
         registro.estado not in A_RECONSULTAR
         or fatura is None
@@ -567,7 +621,7 @@ async def reconsultar_nfse_v2(
         # Outra requisição concluiu a fatura no meio: vale o que está gravado.
         nao_consta = False
     except nfse.ErroDeEmissao as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        raise _recusa_local(exc, str(exc)) from exc
     await db.commit()
     rejeicao: dict[str, Any] | None = None
     if nao_consta and not emissao_ativa:
@@ -754,11 +808,12 @@ async def pedir_evento_nfse_v2(
         # A SEFIN confirmou que não tem este evento: a mesma `idempotencia` transmite de novo.
     fatura, documento = await _fatura(db, registro)
     estado = await _estado(db, registro, fatura, documento)
-    if estado != "autorizado" or fatura is None or documento is None:
+    if not evento_cabe(estado, pedido.tipo) or fatura is None or documento is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
         )
+    anterior = pedido_anterior(existente)
     campos = {"cMotivo": dados.c_motivo, "xMotivo": dados.x_motivo} if cancelando else dados.campos
     try:
         # Antes de gravar o `EventoV2`: o que o leiaute não aceita não fica na linha do tempo.
@@ -811,11 +866,7 @@ async def pedir_evento_nfse_v2(
         if exc.status_code == HTTP_502:
             falha = exc
         else:
-            nao_saiu = (
-                ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc.detail))
-                if exc.status_code == HTTP_422
-                else exc
-            )
+            nao_saiu = _recusa_local(exc, str(exc.detail)) if exc.status_code == HTTP_422 else exc
     except ErroDeCliente as exc:
         if exc.extras.get("pode_ter_sido_processada"):
             # O pedido saiu e outra requisição retomou a série: o evento fica incerto, e a reconsulta decide.
@@ -829,11 +880,15 @@ async def pedir_evento_nfse_v2(
             referencia=referencia,
         )
     if nao_saiu is not None:
-        # Recusa local: o pedido some e a mesma `idempotencia` pode ser corrigida e repetida.
+        # Recusa local: nada saiu, e a mesma `idempotencia` pode ser corrigida e repetida.
         await db.rollback()
         gravado = await evento_gravado(db, registro_id, pedido.idempotencia)
         assert gravado is not None  # confirmado acima; só esta requisição o apaga
-        await db.delete(gravado)
+        await desfazer_pedido(db, gravado, anterior)
+        await db.flush()
+        await db.refresh(tenant)
+        await db.refresh(registro, with_for_update=True)
+        await _gravar_estado(db, tenant, registro)
         await db.commit()
         raise nao_saiu
 
@@ -857,7 +912,11 @@ async def pedir_evento_nfse_v2(
     elif evento.estado == "situacao_incerta" and not incerto:
         evento.estado = "rejeitado"
         evento.rejeicao = _recusa(detalhe) or {"cStat": None, "xMotivo": detalhe.get("resumo")}
+        await db.flush()
+        await _gravar_estado(db, tenant, registro)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    else:
+        await _gravar_estado(db, tenant, registro)
     await _auditar(
         db,
         tenant,
@@ -950,7 +1009,7 @@ async def reconsultar_evento_nfse_v2(
             referencia=referencia,
         ) from exc
     except eventos_nfse.ErroDeEvento as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        raise _recusa_local(exc, str(exc)) from exc
 
     fatura, documento = await _fatura(db, registro, travada=True)
     await db.refresh(registro, with_for_update=True)
@@ -965,6 +1024,8 @@ async def reconsultar_evento_nfse_v2(
         await _gravar_estado(db, tenant, registro)
     elif datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO:
         evento.estado = "nao_registrado"
+        await db.flush()
+        await _gravar_estado(db, tenant, registro)
     await _auditar(
         db,
         tenant,
@@ -1026,4 +1087,4 @@ async def xml_evento_nfse_v2(
     return com_sha(linha.xml_evento.encode("utf-8"), "application/xml")
 
 
-__all__ = ["em_voo", "estado_de", "faturas", "router"]
+__all__ = ["acompanhar_fatura", "em_voo", "estado_de", "faturas", "router"]

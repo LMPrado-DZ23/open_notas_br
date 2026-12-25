@@ -9,6 +9,8 @@ from app.nfe.gerador import gerar_nfe
 from app.nfe.soap import NS_SOAP12, ErroSOAP, desenvelopar, envelopar, extrair_falha
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
+
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 
 
@@ -20,6 +22,7 @@ def nota_xml() -> bytes:
         NotaFiscal(
             numero=1,
             serie=1,
+            **NOTA_DOMINIO,
             emitente=Emitente(
                 cnpj="11222333000181",
                 nome="E",
@@ -35,6 +38,7 @@ def nota_xml() -> bytes:
             ),
             destinatario=Destinatario(
                 documento="11144477735",
+                ind_ie_dest="9",
                 nome="D",
                 logradouro="R",
                 numero="2",
@@ -47,6 +51,7 @@ def nota_xml() -> bytes:
             itens=[
                 Item(
                     codigo="1",
+                    **ITEM_DOMINIO,
                     descricao="P",
                     ncm="12345678",
                     cfop="5102",
@@ -54,8 +59,7 @@ def nota_xml() -> bytes:
                     quantidade=Decimal("1"),
                     valor_unitario=Decimal("10.00"),
                     valor_total=Decimal("10.00"),
-                    cst="00",
-                    icms_situacao="102",
+                    cst="102",
                 )
             ],
             dh_emissao=datetime(2026, 11, 25, 12, 0),

@@ -28,6 +28,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.contrato_v2.tipos import Estrito
+from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjNormalizado
 from app.cte.pedido_comum import UF as SiglaUf
 from app.mdfe import documento, rodoviario
@@ -377,9 +378,10 @@ class EmitenteIn(Estrito):
     municipio: str = Field(min_length=1, max_length=60)
     #: Entra na chave (`cUF`) antes de o XSD conferir o documento.
     uf: SiglaUf
-    logradouro: str = Field(default="RUA A", max_length=60)
-    numero: str = Field(default="S/N", max_length=60)
-    bairro: str = Field(default="CENTRO", max_length=60)
+    # `enderEmit` do XSD: xLgr e xBairro de 2 a 60, nro de 1 a 60, sem padrão (o motor não inventa endereço).
+    logradouro: Annotated[str, Antes("RUA A")] = Field(min_length=2, max_length=60)
+    numero: Annotated[str, Antes("S/N")] = Field(min_length=1, max_length=60)
+    bairro: Annotated[str, Antes("CENTRO")] = Field(min_length=2, max_length=60)
     nome_fantasia: str | None = Field(default=None, min_length=1, max_length=60)
     complemento: str | None = Field(default=None, min_length=1, max_length=60)
     cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
@@ -603,7 +605,10 @@ class MDFeIn(Estrito):
     uf_fim: UF
     municipios_carregamento: tuple[MunicipioCarregamentoIn, ...] = Field(min_length=1)
     valor_carga: Decimal = Field(gt=0)
-    peso: Decimal = Field(gt=0)
+    peso: Decimal = Field(
+        gt=0,
+        description="qCarga: peso bruto total da carga, na unidade de `unidade_carga` (01 KG quando omitida)",
+    )
     unidade_carga: Literal["01", "02"] | None = Field(
         default=None,
         description="cUnid do `peso`: 01 KG, 02 TON (MOC MDF-e 3.00b, Anexo I); sem valor, 01, como antes do campo",

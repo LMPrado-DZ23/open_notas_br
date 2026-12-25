@@ -236,6 +236,7 @@ class TestCamposOpcionaisDaNFe:
     def test_ie_do_destinatario_sai_quando_informada(self) -> None:
         dest = destinatario()
         dest.ie = "987654321"
+        dest.ind_ie_dest = "1"
         raiz = etree.fromstring(gerar_nfe(nota(destinatario=dest)))
 
         assert raiz.find(".//{*}dest/{*}indIEDest").text == "1"

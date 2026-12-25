@@ -427,7 +427,7 @@ class TestAmbienteDeEmissao:
         ambiente,
     ) -> None:
         from app.db.models.invoice import FiscalDocument
-        from app.db.models.numeracao import NumeracaoNFe
+        from app.db.models.numeracao import NumeracaoIdentidade
         from sqlalchemy import func, select
 
         enviados = _capturar_envios(transporte_falso)
@@ -441,7 +441,7 @@ class TestAmbienteDeEmissao:
         total = await sessao_db.scalar(select(func.count()).select_from(FiscalDocument))
         assert total == 0
         # Nenhuma sequência fiscal foi tocada: o número continua livre para o próximo pedido válido.
-        assert await sessao_db.scalar(select(func.count()).select_from(NumeracaoNFe)) == 0
+        assert await sessao_db.scalar(select(func.count()).select_from(NumeracaoIdentidade)) == 0
 
 
 class TestGeracaoLocalEmHomologacao:

@@ -150,6 +150,28 @@ class TestRegistro:
         assert terceira.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
         assert len(enviados) == 4
 
+    async def test_onb_222_a_terceira_do_mesmo_tipo_nao_sai(
+        self, cliente, tenant_pronto, transporte_manifestacao
+    ) -> None:
+        # Repetir a que vale só devolve a gravada: cada evento novo do tipo vem depois de outra conclusiva.
+        for tipo in ("210200", "210220", "210200", "210220"):
+            assert (
+                await cliente.post(
+                    f"/v1/nfe/{CHAVE}/manifestar",
+                    json={"tipo": tipo},
+                    headers=tenant_pronto["cabecalho"],
+                )
+            ).status_code == 200
+        terceira = await cliente.post(
+            f"/v1/nfe/{CHAVE}/manifestar",
+            json={"tipo": "210200"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert terceira.status_code == 409, terceira.text
+        assert terceira.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "15ª-C, §2º" in terceira.json()["fonte"]
+        assert len(transporte_manifestacao["enviados"]) == 4
+
     async def test_573_marca_ja_registrada(
         self, cliente, sessao_db, tenant_pronto, transporte_manifestacao
     ) -> None:

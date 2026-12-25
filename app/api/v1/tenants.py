@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.admin_operador import exigir_bootstrap_ou_operador
 from app.api.deps import tenant_atual
 from app.core import auditoria
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.session import get_session
 from app.tenants import repository as repo
 from app.tenants import service
@@ -147,7 +147,7 @@ async def rotacionar_chave(
 @router.put(
     "/me/config-fiscal",
     response_model=TenantFiscalConfigOut,
-    summary="Cria ou atualiza a configuração fiscal de um município",
+    summary="Cria ou atualiza a configuração fiscal de um prestador num município",
 )
 async def definir_config_fiscal(
     dados: TenantFiscalConfigIn,
@@ -155,6 +155,8 @@ async def definir_config_fiscal(
     db: AsyncSession = Depends(get_session),
 ) -> TenantFiscalConfigOut:
     payload = dados.model_dump()
+    if "proximo_numero_dps" not in dados.model_fields_set:
+        del payload["proximo_numero_dps"]
     config = await service.definir_config_fiscal(db, tenant.id, payload)
     await db.commit()
     await db.refresh(config)
@@ -172,6 +174,17 @@ async def listar_config_fiscal(
 ) -> list[TenantFiscalConfigOut]:
     configs = await repo.listar_configs(db, tenant.id)
     return [TenantFiscalConfigOut.model_validate(c) for c in configs]
+
+
+def _config_exportada(config: TenantFiscalConfig) -> dict[str, str | None]:
+    return {
+        "municipio_ibge": config.municipio_ibge,
+        "uf": config.uf,
+        "ambiente": str(config.ambiente),
+        "serie_dps": config.serie_dps,
+        "aliquota_iss": str(config.aliquota_iss),
+        "cnpj_prestador": config.cnpj_prestador,
+    }
 
 
 @router.get(
@@ -197,13 +210,15 @@ async def exportar_dados(
     from sqlalchemy import func
 
     from app.db.models.invoice import FiscalDocument, Invoice
-    from app.db.models.tenant import TenantCertificate, TenantFiscalConfig
+    from app.db.models.tenant import TenantCertificate
 
-    config = (
-        await db.execute(
-            select(TenantFiscalConfig).where(TenantFiscalConfig.tenant_id == tenant.id)
+    configs = (
+        await db.scalars(
+            select(TenantFiscalConfig)
+            .where(TenantFiscalConfig.tenant_id == tenant.id)
+            .order_by(TenantFiscalConfig.created_at, TenantFiscalConfig.id)
         )
-    ).scalar_one_or_none()
+    ).all()
 
     certificados = (
         (
@@ -233,17 +248,9 @@ async def exportar_dados(
             "status": str(tenant.status),
             "criado_em": tenant.created_at.isoformat() if tenant.created_at else None,
         },
-        "configuracao_fiscal": (
-            {
-                "municipio_ibge": config.municipio_ibge,
-                "uf": config.uf,
-                "ambiente": str(config.ambiente),
-                "serie_dps": config.serie_dps,
-                "aliquota_iss": str(config.aliquota_iss),
-            }
-            if config
-            else None
-        ),
+        # A primeira, no nome de sempre; todas na lista (mais de um município ou mais de uma filial).
+        "configuracao_fiscal": _config_exportada(configs[0]) if configs else None,
+        "configuracoes_fiscais": [_config_exportada(c) for c in configs],
         "certificados": [
             {
                 "id": str(c.id),

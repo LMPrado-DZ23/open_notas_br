@@ -29,7 +29,7 @@ por fim, `CAPACIDADE_INDISPONIVEL` até a homologação real): nada deste módul
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
 
@@ -62,7 +62,12 @@ from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.identidade import exigir_cpf_cadastrado, mascarar
-from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
+from app.nfe.manifestacao import (
+    DESCRICOES,
+    ErroManifestacao,
+    ErroManifestacaoCnpjAlfa,
+    ultimo_dia_das_finais,
+)
 from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, ManifestacaoRecusada, proxima_acao
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -143,7 +148,8 @@ def agora() -> datetime:
 
 
 class EmitenteRecebidoOut(BaseModel):
-    documento: str | None = Field(description="CNPJ ou CPF do emitente")
+    documento: str | None = Field(description="CNPJ ou CPF (mascarado) do emitente")
+    CNPJ: str | None = Field(description="CNPJ do emitente; nulo quando ele é pessoa física")
     nome: str | None
 
 
@@ -182,6 +188,14 @@ class RecebidoOut(BaseModel):
             "true quando a última manifestação pedida não tem prova (sem resposta do autorizador, ou 573): "
             "`manifestacao` mostra a última com prova, que pode já não ser a que vale. Detalhe em "
             "GET /v2/recebidos/{chave}/eventos"
+        )
+    )
+    prazo_manifestacao: date | None = Field(
+        description=(
+            "informativo: último dia do prazo geral da manifestação final, pela redação vigente na data da autorização "
+            "(Ajuste SINIEF 07/05, cl. 15ª-C, caput: 90 dias desde 01/06/2026, 180 de 11/12/2020 a 31/05/2026). Não se "
+            "aplica às situações do Anexo II (§1º), e a retificação tem prazo próprio (§3º): o serviço envia mesmo depois "
+            "dele, e quem decide é o autorizador (596). Só NF-e, e nulo enquanto a data da autorização não chegou"
         )
     )
     xml_completo: bool = Field(
@@ -303,7 +317,8 @@ class ManifestacaoRecebidoIn(BaseModel):
             "decisão declarada do destinatário, aceita só quando este tipo está em 573 (o autorizador já tem o evento na "
             "sequência 1 e não devolve a prova): registra outro na sequência 2, sabendo que o primeiro pode existir. "
             "Gasta a segunda e última sequência do tipo (Ajuste SINIEF 07/05, cláusula 15-C, §2º) e fica na trilha de "
-            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput), "
+            "auditoria. Prazos da mesma cláusula: conclusiva em até 90 dias da autorização da NF-e (caput; "
+            "não vale nas situações do Anexo II, §1º), "
             "retificação em até 30 dias da primeira manifestação (§3º) e ciência em até 10 dias (§4º)"
         ),
     )
@@ -391,6 +406,7 @@ def _campos(linha: DocumentoRecebido, *, incerta: bool) -> dict[str, object]:
         "situacao": linha.situacao,
         "emitente": EmitenteRecebidoOut(
             documento=mascarar(linha.emitente_documento) if linha.emitente_documento else None,
+            CNPJ=linha.emitente_documento if len(linha.emitente_documento or "") == 14 else None,
             nome=linha.emitente_nome,
         ),
         "emissao": linha.emissao,
@@ -400,6 +416,11 @@ def _campos(linha: DocumentoRecebido, *, incerta: bool) -> dict[str, object]:
         "manifestacao": linha.manifestacao,
         "manifestacao_em": linha.manifestacao_em,
         "manifestacao_incerta": incerta,
+        "prazo_manifestacao": (
+            ultimo_dia_das_finais(linha.autorizado_em)
+            if linha.modelo == ModeloV2.NFE and linha.autorizado_em is not None
+            else None
+        ),
         "xml_completo": linha.xml_completo is not None,
     }
 
@@ -1070,7 +1091,17 @@ async def manifestar(
             orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        raise _recusou("manifestação", exc) from None
+        # O SOAP Fault não prova que a manifestação ficou de fora: a tentativa fica sem resposta, como na queda.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "manifestação: o Ambiente Nacional respondeu SOAP Fault, que não prova que ela ficou de fora; "
+                "repita a mesma manifestação, que sai na mesma sequência (se já estiver registrada, a resposta é 573)"
+            ),
+            motivo=str(exc),
+            pode_ter_sido_processada=True,
+            proxima_acao="repita o mesmo pedido, com a mesma justificativa",
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

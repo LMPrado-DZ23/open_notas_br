@@ -1,29 +1,31 @@
-"""Numeração de documentos com chave por `tenant + série + modelo`, reservada no banco.
+"""Numeração de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e, por identidade fiscal (ONB-023).
 
-Por que uma tabela e não `max(numero)+1`: `max` em Python abre a janela clássica de corrida — duas emissões
-leem o mesmo máximo e tentam o mesmo número. A SEFAZ rejeita duplicidade (cStat 204/539) e o prejuízo é do
-emitente. Aqui a reserva é uma instrução só:
+A sequência é do emitente, do modelo, da série e do ambiente: é a chave com que o autorizador acusa duplicidade (204 e
+539), e homologação e produção são bases separadas. O contador é o dos demais modelos (`app.dfe_servicos.numeracao`,
+tabela `numeracao_identidade`), com a mesma reserva numa instrução só: dois workers recebem números distintos, e o
+rollback devolve o número.
 
-    INSERT ... VALUES (proximo = 2)
-    ON CONFLICT (tenant, serie, modelo) DO UPDATE SET proximo = numeracao_nfe.proximo + 1
-    RETURNING proximo - 1
+`emitente` é o que vai na chave de acesso: o CNPJ, ou o CPF do produtor rural precedido de zeros até 14 posições
+(NT 2018.001, 2.1). As séries 920 a 969 são só de CPF, então os dois nunca se confundem.
 
-O `ON CONFLICT` transforma o caso "primeira vez" e o caso "já existe" numa operação atômica: dois workers
-concorrentes recebem números distintos, sem `SELECT` antes e sem retry.
-
-`serie`/`modelo` fazem parte da chave porque a numeração da NF-e é **por série** (a SEFAZ controla faixa por
-série/modelo), e séries diferentes não compartilham sequência.
+O contador anterior, por tenant, série e modelo (`numeracao_nfe`), foi carregado pela migration 0076. Na série em que ele
+contava número sem registro de quem o usou, a identidade que aparece depois parte do `piso`, e não do 1.
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.numeracao import NumeracaoNFe
+from app.core.ambiente import ambiente_fiscal
+from app.core.idempotencia import travar
+from app.db.models.invoice import FiscalDocument, NfeInutilizacao
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.dfe_servicos import numeracao as _nucleo
+from app.nfe.base import SERIES_EMITENTE_CPF
 
 MODELO_NFE = 55
 MODELO_NFCE = 65
@@ -31,47 +33,160 @@ MODELO_CTE = 57
 MODELO_MDFE = 58
 
 
+async def travar_serie_de_cpf(sessao: AsyncSession, tenant_id: uuid.UUID, serie: int) -> None:
+    """Até o fim da transação: a série de CPF não troca de dono durante uma reserva, nem o contrário."""
+    await travar(sessao, tenant_id, f"serie-cpf:{serie}")
+
+
+async def _partir_do_piso(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    emitente: str,
+    ambiente: str,
+    serie: int,
+    modelo: int,
+) -> None:
+    """Abre a linha de quem ainda não tem, na série com piso. Nas outras, nada: a reserva abre no 1."""
+    antigo = NumeracaoNFe
+    origem = select(
+        func.gen_random_uuid(),
+        antigo.tenant_id,
+        literal(emitente),
+        antigo.modelo,
+        antigo.serie,
+        literal(ambiente),
+        antigo.piso,
+        literal("0076: identidade sem linha na migration; partiu do piso da série"),
+    ).where(
+        antigo.tenant_id == tenant_id,
+        antigo.serie == serie,
+        antigo.modelo == modelo,
+        antigo.piso.is_not(None),
+    )
+    await sessao.execute(
+        insert(NumeracaoIdentidade)
+        .from_select(
+            [
+                "id",
+                "tenant_id",
+                "cnpj_emitente",
+                "modelo",
+                "serie",
+                "ambiente",
+                "proximo_numero",
+                "nota",
+            ],
+            origem,
+        )
+        .on_conflict_do_nothing(constraint="uq_numeracao_identidade_chave")
+    )
+
+
 async def reservar(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
     *,
+    emitente: str,
+    ambiente: str,
     serie: int = 1,
     modelo: int = MODELO_NFE,
 ) -> int:
-    """Reserva o próximo número e o devolve. Chamar dentro da transação da emissão.
-
-    Se a transação der rollback, o número volta a ficar disponível — o que é correto: número reservado por
-    emissão que não aconteceu vira buraco na sequência e a SEFAZ questiona.
-    """
-    if serie < 1:
-        raise ValueError("série deve ser >= 1")
-    if modelo <= 0:
-        raise ValueError("modelo deve ser positivo")
-
-    comando = (
-        insert(NumeracaoNFe)
-        .values(tenant_id=tenant_id, serie=serie, modelo=modelo, proximo_numero=2)
-        .on_conflict_do_update(
-            index_elements=[NumeracaoNFe.tenant_id, NumeracaoNFe.serie, NumeracaoNFe.modelo],
-            set_={"proximo_numero": NumeracaoNFe.__table__.c.proximo_numero + 1},
-        )
-        .returning(NumeracaoNFe.__table__.c.proximo_numero - 1)
+    """Reserva o próximo número no ambiente (`tpAmb` "1" ou "2"). Chamar dentro da transação da emissão."""
+    if serie in SERIES_EMITENTE_CPF:
+        await travar_serie_de_cpf(sessao, tenant_id, serie)
+    await _partir_do_piso(
+        sessao, tenant_id, emitente=emitente, ambiente=ambiente, serie=serie, modelo=modelo
     )
-    numero = await sessao.scalar(comando)
-    if numero is None:  # pragma: no cover - RETURNING sempre devolve linha
-        raise RuntimeError("reserva de numeração não devolveu número")
-    return int(numero)
+    return await _nucleo.reservar(
+        sessao, tenant_id, modelo=str(modelo), cnpj=emitente, serie=serie, ambiente=ambiente
+    )
+
+
+def _da_identidade(
+    tenant_id: uuid.UUID, *, emitente: str, ambiente: str, serie: int, modelo: int
+) -> ColumnElement[bool]:
+    return and_(
+        NumeracaoIdentidade.tenant_id == tenant_id,
+        NumeracaoIdentidade.cnpj_emitente == emitente,
+        NumeracaoIdentidade.ambiente == ambiente,
+        NumeracaoIdentidade.serie == serie,
+        NumeracaoIdentidade.modelo == modelo,
+    )
 
 
 async def proximo(
-    sessao: AsyncSession, tenant_id: uuid.UUID, *, serie: int = 1, modelo: int = MODELO_NFE
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    emitente: str,
+    ambiente: str,
+    serie: int = 1,
+    modelo: int = MODELO_NFE,
 ) -> int:
     """Próximo número **sem** reservar (leitura para tela/relatório)."""
     valor = await sessao.scalar(
-        select(NumeracaoNFe.proximo_numero).where(
-            NumeracaoNFe.tenant_id == tenant_id,
-            NumeracaoNFe.serie == serie,
-            NumeracaoNFe.modelo == modelo,
+        select(NumeracaoIdentidade.proximo_numero).where(
+            _da_identidade(
+                tenant_id, emitente=emitente, ambiente=ambiente, serie=serie, modelo=modelo
+            )
         )
     )
-    return int(valor) if valor is not None else 1
+    if valor is None:
+        valor = await sessao.scalar(
+            select(NumeracaoNFe.piso).where(
+                NumeracaoNFe.tenant_id == tenant_id,
+                NumeracaoNFe.serie == serie,
+                NumeracaoNFe.modelo == modelo,
+            )
+        )
+    return int(valor or 1)
+
+
+async def travar_contador(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    emitente: str,
+    ambiente: str,
+    serie: int,
+    modelo: int,
+) -> None:
+    """Trava a linha do contador até o fim da transação; sem linha, ela nasce no piso da série ou no 1."""
+    await _partir_do_piso(
+        sessao, tenant_id, emitente=emitente, ambiente=ambiente, serie=serie, modelo=modelo
+    )
+    await sessao.execute(
+        insert(NumeracaoIdentidade)
+        .values(
+            tenant_id=tenant_id,
+            cnpj_emitente=emitente,
+            modelo=modelo,
+            serie=serie,
+            ambiente=ambiente,
+            proximo_numero=1,
+        )
+        .on_conflict_do_update(
+            constraint="uq_numeracao_identidade_chave",
+            set_={"proximo_numero": NumeracaoIdentidade.__table__.c.proximo_numero},
+        )
+    )
+
+
+def documento_da_identidade(*, emitente: str, ambiente: str) -> ColumnElement[bool]:
+    """Filtro de `fiscal_documents`: o emitente está na chave de acesso (posições 7 a 20)."""
+    return and_(
+        func.substr(FiscalDocument.chave, 7, 14) == emitente,
+        FiscalDocument.ambiente == ambiente_fiscal(ambiente),
+    )
+
+
+def inutilizacao_da_identidade(*, emitente: str, ambiente: str) -> ColumnElement[bool]:
+    """Filtro de `nfe_inutilizacoes`: a tabela não tem o ambiente, que está no pedido; sem o pedido, vale para os dois."""
+    return and_(
+        NfeInutilizacao.cnpj == emitente,
+        or_(
+            NfeInutilizacao.xml_pedido.is_(None),
+            NfeInutilizacao.xml_pedido.contains(f"<tpAmb>{ambiente}</tpAmb>"),
+        ),
+    )

@@ -242,8 +242,7 @@ Corpo: `application/json`: EventoBPeIn
 
 - `200`: Successful Response
 - `409`: BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
 
 ### `GET /v1/bpe/{chave}/eventos`
@@ -354,8 +353,7 @@ Corpo: `application/json`: EventoBPeIn
 - `200`: Successful Response
 - `409`: Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso
 - `422`: Evento que o BP-e TA não aceita
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 
 ### `GET /v1/bpe-ta/{chave}/eventos`
 
@@ -443,8 +441,7 @@ Corpo: `application/json`: EventoBPeIn
 - `200`: Successful Response
 - `409`: Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso
 - `422`: Evento que o BP-e TM não aceita
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 
 ### `GET /v1/bpe-tm/{chave}/eventos`
 
@@ -935,8 +932,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 - `200`: Successful Response
 - `409`: NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado
-- `502`: SOAP Fault no AN; nada gravado
-- `504`: AN inacessível; repetir é seguro (573 = já registrado)
+- `504`: AN inacessível ou SOAP Fault (o Fault não prova que o EPEC ficou de fora): repita o mesmo pedido (573 = já registrado)
 - `422`: Validation Error
 
 ### `GET /v1/contingencia/{chave}/representacao`
@@ -2617,9 +2613,11 @@ Próximo número, último autorizado e lacunas conhecidas da série
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `serie` | path | sim | integer |  |
+| `cnpj` | query | não | string | emitente; dispensável quando só um usa a série |
+| `ambiente` | query | não | simulacao\|homologacao\|producao | dispensável quando a série só tem uso num deles |
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `422`: A série tem mais de uma sequência: faltam `cnpj` e `ambiente`
 
 ### `GET /v2/{modelo}/status-servico`
 
@@ -3018,8 +3016,7 @@ Corpo: `application/json`: CancelamentoDCeIn
 
 - `200`: Successful Response
 - `409`: Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
 
 ## emissao
@@ -3938,8 +3935,7 @@ Corpo: `application/json`: CancelamentoNFAgIn
 
 - `200`: Successful Response
 - `409`: NFAg sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
 
 ### `POST /v1/nfag/{chave}/vincular-pagamento`
@@ -4175,8 +4171,7 @@ Corpo: `application/json`: CancelamentoSubstituicaoIn
 - `404`: NFC-e inexistente para este tenant
 - `409`: Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro cancelamento desta nota está na rede)
 - `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
-- `502`: SOAP Fault: o autorizador recusou o envelope; nada registrado
-- `504`: Autorizador inacessível; repetir é seguro
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 
 ## nfcom
 
@@ -4281,8 +4276,7 @@ Corpo: `application/json`: CancelamentoNFComIn
 
 - `200`: Successful Response
 - `409`: NFCom sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
 
 ### `POST /v1/nfcom/{chave}/vincular-pagamento`
@@ -4641,8 +4635,7 @@ Corpo: `application/json`: CancelamentoNFGasIn
 
 - `200`: Successful Response
 - `409`: NFGás sem protocolo ou já cancelada
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `504`: Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto
 - `422`: Validation Error
 
 ### `POST /v1/nfgas/{chave}/vincular-pagamento`
@@ -5040,7 +5033,7 @@ Corpo: `application/json`: RotacionarChaveIn
 
 ### `PUT /v1/me/config-fiscal`
 
-Cria ou atualiza a configuração fiscal de um município
+Cria ou atualiza a configuração fiscal de um prestador num município
 
 Corpo: `application/json`: TenantFiscalConfigIn
 

@@ -19,14 +19,14 @@ from typing import Final, Literal
 
 from lxml import etree
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.produtor_rural import ProdutorRural
+from app.nfe.numeracao import travar_serie_de_cpf
 from notasbr.cadastros import (
     MENSAGEM_CNPJ_INVALIDO,
     cpf_valido,
@@ -153,37 +153,20 @@ FONTE_TPEMIS_CPF: Final = (
 )
 
 
-#: Modelos que contam na série do produtor rural: NF-e e NFC-e (o contador é por tenant, série e modelo).
+#: Modelos que contam na série do produtor rural: NF-e e NFC-e.
 MODELOS_DO_PRODUTOR: Final = (55, 65)
-
-
-async def travar_serie_do_produtor(db: AsyncSession, tenant_id: uuid.UUID, serie: int) -> None:
-    """A trava da numeração: a linha do contador de cada modelo da série, até o fim da transação.
-
-    É a mesma linha que `app.nfe.numeracao.reservar` atualiza (e `app.contrato_v2.numeracao.preparar` trava): quem
-    reserva número espera a troca do dono da série terminar, e a troca espera a reserva em andamento. Sem linha, ela
-    nasce com `proximo_numero = 1`, que é o que a ausência já significa. Ordem fixa (55, depois 65): sem deadlock.
-    """
-    for modelo in MODELOS_DO_PRODUTOR:
-        await db.execute(
-            insert(NumeracaoNFe)
-            .values(tenant_id=tenant_id, serie=serie, modelo=modelo, proximo_numero=1)
-            .on_conflict_do_update(
-                index_elements=[NumeracaoNFe.tenant_id, NumeracaoNFe.serie, NumeracaoNFe.modelo],
-                set_={"proximo_numero": NumeracaoNFe.__table__.c.proximo_numero},
-            )
-        )
 
 
 async def serie_usada(db: AsyncSession, tenant_id: uuid.UUID, serie: int) -> bool:
     """A série já teve número reservado (contador avançado, com ou sem documento) ou documento, em qualquer
-    ambiente e modelo. Chamar depois de `travar_serie_do_produtor`, na mesma transação."""
+    ambiente e modelo. Chamar depois de `numeracao.travar_serie_de_cpf`, na mesma transação."""
     avancado = await db.scalar(
-        select(NumeracaoNFe.id)
+        select(NumeracaoIdentidade.id)
         .where(
-            NumeracaoNFe.tenant_id == tenant_id,
-            NumeracaoNFe.serie == serie,
-            NumeracaoNFe.proximo_numero > 1,
+            NumeracaoIdentidade.tenant_id == tenant_id,
+            NumeracaoIdentidade.modelo.in_(MODELOS_DO_PRODUTOR),
+            NumeracaoIdentidade.serie == serie,
+            NumeracaoIdentidade.proximo_numero > 1,
         )
         .limit(1)
     )
@@ -235,7 +218,7 @@ async def exigir_emitente_pf(
         return
     exigir_tpemis_do_cpf(cpf, tipo_emissao=tipo_emissao, modelo=modelo)
     # Até a reserva do número (na mesma transação), o dono da série não muda: `PUT/DELETE` da série esperam aqui.
-    await travar_serie_do_produtor(db, tenant_id, serie)
+    await travar_serie_de_cpf(db, tenant_id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant_id, ProdutorRural.serie == serie
@@ -308,5 +291,4 @@ __all__ = [
     "recusar_inutilizacao_de_cpf",
     "serie_usada",
     "tag_do_documento",
-    "travar_serie_do_produtor",
 ]

@@ -90,6 +90,7 @@ TRATADORES: dict[str, int] = {
     "app/api/v1/nfe_consulta.py": 1,
     "app/api/v1/nfe_emissao.py": 2,
     "app/api/v1/nfe_eventos.py": 1,
+    "app/api/v1/nfe_manifestacao.py": 1,
     "app/api/v1/transportes_consulta.py": 1,
     "app/api/v1/transportes_mdfe_dfe.py": 1,
     "app/api/v1/transportes_mdfe_nao_encerrados.py": 1,
@@ -106,14 +107,12 @@ TRATADORES: dict[str, int] = {
     "app/contingencia/nfe.py": 1,
     "app/contingencia/regularizacao_nfce.py": 1,
     "app/cte/evento_registro.py": 1,
-    "app/dce/servico.py": 2,
+    "app/dce/servico.py": 1,
     "app/dfe_servicos/v1.py": 4,
     "app/dfe_servicos/v2.py": 4,
     "app/mdfe/evento_servico.py": 1,
-    "app/nf3e/servico.py": 2,
+    "app/nf3e/servico.py": 1,
     "app/nfe/evento_servico.py": 2,
-    # Apaga a intenção que não chegou a registrar nada e repassa a exceção; não lê o texto do Fault.
-    "app/nfe/manifestacao_servico.py": 1,
 }
 
 

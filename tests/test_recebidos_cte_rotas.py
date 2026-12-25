@@ -150,6 +150,7 @@ class TestCaminhoInteiro:
         )
         assert item["emitente"] == {
             "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
@@ -236,7 +237,11 @@ async def test_onb_143_onb_223_tomador_recebe_o_cte_simplificado_sem_lacuna(
     assert (item["chave"], item["valor_cents"], item["emitente"]) == (
         chave_simp,
         10000,
-        {"documento": CNPJ_EMITENTE, "nome": "TRANSPORTADORA SIMP FICTICIA"},
+        {
+            "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
+            "nome": "TRANSPORTADORA SIMP FICTICIA",
+        },
     )
     assert (await cliente.get(f"/v2/recebidos/{chave_simp}/xml", headers=cab)).content == xml
     pdf = await cliente.get(f"/v2/recebidos/{chave_simp}/pdf", headers=cab)

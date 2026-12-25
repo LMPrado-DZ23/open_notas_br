@@ -9,7 +9,8 @@ genérico e no schema próprio do evento; o envio e a gravação são os do regi
 - sucesso (135): o `procEventoNFe` fica gravado, a nota cancelada vira `CANCELADA`, a fatura dela fecha como
   cancelada e o webhook `nfce.cancelada` sai; a substituta não muda;
 - rejeição: `cStat` e `xMotivo` da autoridade, nada muda na nota;
-- queda: 504, e repetir é seguro (só existe `nSeqEvento` 1: o autorizador responde 573 se o primeiro chegou);
+- queda ou SOAP Fault: 504 com `pode_ter_sido_processada`; repetir o mesmo pedido é seguro (só existe `nSeqEvento`
+  1: o autorizador responde 573 se o primeiro chegou);
 - repetição depois do sucesso, ou dois pedidos ao mesmo tempo: devolve o evento já registrado, sem novo envio.
 """
 
@@ -37,6 +38,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import fault_no_evento
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.db.documento_travado import reler_com_trava
@@ -158,8 +160,9 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | No
             )
         },
         422: {"description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"},
-        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"},
-        504: {"description": "Autorizador inacessível; repetir é seguro"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_por_substituicao(
@@ -277,12 +280,8 @@ async def cancelar_por_substituicao(
             ),
         ) from exc
     except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
+        # SOAP Fault: não prova que o evento ficou de fora; a intenção fica, sem desfecho, até a consulta.
+        raise fault_no_evento(exc) from None
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
             db,

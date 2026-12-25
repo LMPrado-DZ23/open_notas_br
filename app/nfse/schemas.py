@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 from app.core.competencia import Competencia
+from app.core.identificadores import Cnpj
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from app.nfse.competencia import DataCompetencia, conferir_mes
@@ -304,6 +305,13 @@ class EmissaoIn(GruposNt009In):
             "Município de incidência (7 dígitos). Obrigatório quando o tenant tem "
             "configuração fiscal para mais de um município no mesmo ambiente: a nota "
             "não escolhe município por conta própria."
+        ),
+    )
+    prestador_cnpj: Cnpj | None = Field(
+        default=None,
+        description=(
+            "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no "
+            "mesmo município e ambiente"
         ),
     )
 

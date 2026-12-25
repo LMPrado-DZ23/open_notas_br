@@ -71,16 +71,29 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "014": (FALTA, "é da NFS-e, que não tem motor no `/v2`"),
     "015": (ATENDIDO, "NF-e e NFC-e"),
     "020": (ATENDIDO, "NF-e e NFC-e"),
-    "021": (ATENDIDO, "NF-e e NFC-e"),
+    "021": (
+        PARCIAL,
+        "NF-e e NFC-e, com a regra da venda inteira (uma venda, uma nota); nos outros modelos só a anterior direta: "
+        "lote `onb-venda-modelos` (desenho em `docs/DECISOES.md`, 2026-12-24)",
+    ),
     "022": (ATENDIDO, "NF-e e NFC-e"),
-    "023": (ATENDIDO, "NF-e e NFC-e"),
-    "030": (PARCIAL, "`cancelamento_pendente` só no transporte"),
-    "031": (ATENDIDO, "modelos 55 e 65"),
-    "032": (ATENDIDO, "modelos 55 e 65"),
+    "023": (
+        PARCIAL,
+        "contador por CNPJ, modelo, série e ambiente em todo modelo; o número explícito (regularização e migração) só existe na NF-e e na NFC-e",
+    ),
+    "030": (ATENDIDO, ""),
+    "031": (ATENDIDO, "todo modelo com motor no `/v2`"),
+    "032": (ATENDIDO, ""),
     "033": (ATENDIDO, "modelos 55 e 65"),
-    "040": (PARCIAL, "sem estado `processando` no evento"),
+    "040": (
+        PARCIAL,
+        "sem estado `processando` no evento; prazo conferido localmente só na NF-e e na NFC-e; SOAP Fault na emissão, "
+        "573 da carta de correção, 500 no Fault dos eventos da reforma e da inutilização pela v1 e da "
+        "reconsulta da NF-e, NFC-e e NF3e, e evento que não é cancelamento sem decisão pela reconsulta: lote "
+        "`onb-fault-emissao` (`docs/DECISOES.md`)",
+    ),
     "041": (PARCIAL, "faltam os eventos dos outros modelos"),
-    "042": (PARCIAL, "inutilização no `/v2` sem a data da NT 2023.002"),
+    "042": (ATENDIDO, ""),
     "043": (
         ATENDIDO,
         "EPEC 110113 do CT-e fora: eliminado pela NT CT-e 2026.004 v1.02 §6; quem pede a contingência é o cliente; a do "
@@ -126,7 +139,13 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "112": (ATENDIDO, "off-line; o EPEC de SP espera a fonte do serviço"),
     "113": (FALTA, "emitente CPF"),
     "114": (FALTA, "data da NT na Capability API"),
-    **{f"{n}": (FALTA, "sem motor no `/v2`") for n in range(120, 127)},
+    **{f"{n}": (FALTA, "sem motor no `/v2`") for n in range(120, 124)},
+    "124": (
+        PARCIAL,
+        "a resposta diz a versão do XML; DV da chave 1.02 sem tabela publicada e endpoint 1.02 da Produção Restrita não publicado",
+    ),
+    "125": (FALTA, "sem motor no `/v2`"),
+    "126": (ATENDIDO, ""),
     **{f"{n}": (FALTA, "") for n in range(130, 134)},
     "140": (
         ATENDIDO,
@@ -166,7 +185,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "210": (ATENDIDO, "só o GTV-e segue sem motor; NF3e, NFAg e BP-e já têm"),
     "220": (
         PARCIAL,
-        "`modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN) e o item não traz `prazo_manifestacao`",
+        "`modelo=nfse-nacional` responde 501 (depende da ONB-223, NFS-e tomada pelo ADN)",
     ),
     "221": (ATENDIDO, "NF-e"),
     "222": (
