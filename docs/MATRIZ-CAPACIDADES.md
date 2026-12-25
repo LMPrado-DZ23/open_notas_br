@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **526 células cadastradas** — 15 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 381/433 células concluídas** (87.99%); 93 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 526/526 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 380/433 células concluídas** (87.76%); 93 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 526/526 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -22,8 +22,8 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | implementacao | `NOT_STARTED` | 25 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 126 |
-| validacao | `TESTED_INTEGRATION` | 379 |
-| validacao | `TESTED_LOCAL` | 15 |
+| validacao | `TESTED_INTEGRATION` | 378 |
+| validacao | `TESTED_LOCAL` | 16 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
@@ -675,7 +675,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
-| ato que fixa a alíquota de referência da CBS de 2027 | vigencia=2027 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adiamento_incidencia.py`](../tests/test_adiamento_incidencia.py) | sem alíquota informada, a CBS de 2027 sai a 10,4%, número do comunicado conjunto RFB/CGIBS de 23/12/2026, com aviso no cálculo por item, na simulação e na apuração; a informada pelo contribuinte prevalece. Pesquisa de 2026-12-24: o comunicado não cita o ato, e a resolução do Senado (LC 214/2025, arts. 18 e 347) não foi localizada nas fontes versionadas |
+| ato que fixa a alíquota de referência da CBS de 2027 | vigencia=2027 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adiamento_incidencia.py`](../tests/test_adiamento_incidencia.py) | sem alíquota informada, a CBS de 2027 sai a 10,4%, número do comunicado conjunto RFB/CGIBS de 23/12/2026, com aviso no cálculo por item, na simulação e na apuração; a informada pelo contribuinte prevalece. Pesquisa de 2026-12-24: o comunicado não cita o ato, e a resolução do Senado (LC 214/2025, arts. 18 e 347) não foi localizada nas fontes versionadas |
 | vTotDFe com IBS e CBS por fora | vigencia=01/2027 e 02/2027 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adiamento_incidencia.py`](../tests/test_adiamento_incidencia.py) | BP-e, BP-e TA, evento de excesso de bagagem, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás somam IBS e CBS ao total desde 01/01/2027, como as NT publicadas mandam; a resposta de 01/01 a 28/02/2027 traz o aviso TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_aviso_total_dfe.py): depende do ajuste dos atos normativos e técnicos anunciado no item 5 do comunicado conjunto RFB/CGIBS de 23/12/2026, ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md |
 | alíquota da CBS de 2027 conferida antes do envio | vigencia=01/2027 e 02/2027 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adiamento_incidencia.py`](../tests/test_adiamento_incidencia.py) | o motor calcula o destaque com 10,4%, mas não recusa outro número no documento: a NT não traz o valor que o autorizador confere: depende do ajuste dos atos normativos e técnicos anunciado no item 5 do comunicado conjunto RFB/CGIBS de 23/12/2026, ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md |
 | regras da NF-e com data de 2027 | vigencia=01/2027 e 02/2027 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_adiamento_incidencia.py`](../tests/test_adiamento_incidencia.py) | etapas 2 e 3 (22/03 e 26/04/2027 em produção), data mínima da perda em 01/01/2027 (UB118a-30) e cClassTrib com vigência desde 01/01/2027 seguem como publicados: depende do ajuste dos atos normativos e técnicos anunciado no item 5 do comunicado conjunto RFB/CGIBS de 23/12/2026, ainda não publicado. Pesquisa de 2026-12-24: comunicado, Ato Conjunto RFB/CGIBS 27/2026 e cronograma da Receita, versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md |

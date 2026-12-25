@@ -5794,7 +5794,7 @@ _CELULAS_ADIAMENTO = (
         _ADIAMENTO,
         ATO_DA_CBS_DE_2027,
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_INTEGRATION,
+        Validacao.TESTED_LOCAL,
         Dependencia.FONTE_OFICIAL_INDISPONIVEL,
         evidencia="tests/test_adiamento_incidencia.py",
         nota=(
