@@ -26,7 +26,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ColumnElement, Integer, cast, select, true
+from sqlalchemy import Integer, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -503,26 +503,17 @@ async def serie_do_modelo(
 ) -> SerieOut:
     cfg = _modelo_com_motor(modelo)
     codigo = str(cfg.codigo)
+    pedido_tp_amb = tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None
     sequencia = await _sequencia(
-        db,
-        tenant,
-        modelo=int(codigo),
-        serie=serie,
-        cnpj=cnpj,
-        tp_amb=tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None,
+        db, tenant, modelo=int(codigo), serie=serie, cnpj=cnpj, tp_amb=pedido_tp_amb
     )
-    if sequencia is None:
-        # Série sem uso por quem foi pedido: nenhum documento, e a faixa inutilizada que houver aparece.
-        do_documento: ColumnElement[bool] = true()
-        da_inutilizacao: ColumnElement[bool] = true()
-        proximo = 1
-    else:
-        emitente, tp_amb = sequencia
-        do_documento = numeracao.documento_da_identidade(emitente=emitente, ambiente=tp_amb)
-        da_inutilizacao = numeracao.inutilizacao_da_identidade(emitente=emitente, ambiente=tp_amb)
-        proximo = await numeracao.proximo(
-            db, tenant.id, emitente=emitente, ambiente=tp_amb, serie=serie, modelo=int(codigo)
-        )
+    # Sem sequência, vale o que foi pedido, mesmo só um dos dois: nada de outro emitente ou ambiente aparece.
+    dono, tp_amb = sequencia or (cnpj, pedido_tp_amb)
+    do_documento = numeracao.documento_da_identidade(emitente=dono, ambiente=tp_amb)
+    da_inutilizacao = numeracao.inutilizacao_da_identidade(emitente=dono, ambiente=tp_amb)
+    proximo = await numeracao.proximo(
+        db, tenant.id, emitente=dono, ambiente=tp_amb, serie=serie, modelo=int(codigo)
+    )
     linhas = (
         await db.execute(
             select(
