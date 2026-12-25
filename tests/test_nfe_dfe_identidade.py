@@ -25,7 +25,7 @@ from app.nfe.dfe_repositorio import (
 )
 from sqlalchemy import select, update
 
-from tests.recebidos_comum import chave, res_nfe, ret_dist, zipado
+from tests.recebidos_comum import chave, res_evento, res_nfe, ret_dist, zipado
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_mdfe_dfe import ret_dist as ret_mdfe
 from tests.test_nfe_dfe_rotas import _tenant_da_resposta
@@ -409,7 +409,6 @@ async def test_dois_documentos_diferentes_com_o_mesmo_nsu_no_lote_recusam_o_lote
     [
         ({"nsu": "5"}, b'NSU="abc"'),
         ({"nsu": "5"}, b'NSU=""'),
-        ({"nsu": "5"}, b""),
         ({"chave": chave(1)}, b'NSU="abc"'),
         ({"chave": chave(1)}, b'NSU=""'),
     ],
@@ -764,3 +763,177 @@ async def test_o_maximo_herdado_de_varios_pares_vale_so_ate_o_an_informar_o_do_p
     corpo = await _consultar(cliente, cab, ult_nsu="3")
 
     assert (corpo["max_nsu"], corpo["lacunas_total"]) == (_n(3), 0)
+
+
+# ------------------------------------------------------------------------------------------------- consulta por `nsu`
+
+
+@pytest.mark.parametrize("numero", [None, 0])
+async def test_cons_nsu_sem_numero_grava_com_o_pedido_e_fecha_a_lacuna_sem_andar_o_cursor(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db, numero
+) -> None:
+    """NT 2014.002 §3.6 (p. 9): o `consNSU` devolve o documento "referente ao NSU informado"."""
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao += [_lote((4, 1), (6, 3)), _sem_nsu(2, numero=numero)]
+    fila = await _consultar(cliente, cab, ult_nsu="3")
+    assert fila["lacunas"] == ["5"]
+    await _passar_as_esperas(sessao_db)
+
+    corpo = await _consultar(cliente, cab, nsu="5")
+
+    assert (corpo["documentos_gravados"], corpo["ultimo_nsu"], corpo["lacunas"]) == (1, _n(6), [])
+    assert await _recebidos(cliente, cab) == [
+        (_n(4), chave(1)),
+        (_n(5), chave(2)),
+        (_n(6), chave(3)),
+    ]
+
+
+@pytest.mark.parametrize(
+    "brutos",
+    [
+        ((None, 1), (None, 2)),
+        ((None, 1), (5, 2)),
+    ],
+)
+async def test_cons_nsu_com_mais_de_um_docZip_e_algum_sem_numero_recusa(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, brutos
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    docs = tuple((n, "resNFe_v1.01.xsd", zipado(res_nfe(chave(nota)))) for n, nota in brutos)
+    an.distribuicao.append(ret_dist("138", ult=0, maximo=0, brutos=docs))
+
+    resposta = await _consultar_v1(cliente, cab, nsu="5")
+
+    assert resposta.status_code == 422, resposta.text
+    assert await _recebidos(cliente, cab) == []
+
+
+# ---------------------------------------------------------------------------------------- a lista filtrada pela chave
+
+
+async def _por_chave(cliente, cabecalho, valor: str, **parametros):
+    return await cliente.get(
+        "/v1/nfe/dfe/recebidos", params={"chave": valor, **parametros}, headers=cabecalho
+    )
+
+
+async def test_o_documento_sem_numero_se_le_pela_chave_com_todos_os_da_nota(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    """Sem número ele é o último da lista por NSU: atrás de 100 numerados, só o filtro o alcança."""
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    alvo = chave(500)
+    da_nota = tuple((n, res_evento(alvo, tipo=f"2102{n:02d}")) for n in range(1, 22))
+    an.distribuicao.append(ret_dist("138", ult=21, maximo=121, docs=da_nota))
+    for inicio in (22, 72):
+        outros = tuple((n, res_nfe(chave(n))) for n in range(inicio, inicio + 50))
+        an.distribuicao.append(ret_dist("138", ult=inicio + 49, maximo=121, docs=outros))
+    an.distribuicao.append(_sem_nsu(500))
+    for ult in ("0", "21", "71"):
+        await _consultar(cliente, cab, ult_nsu=ult)
+        await _passar_as_esperas(sessao_db)
+    await _consultar(cliente, cab, chave=alvo)
+    assert (_n(0), alvo) not in await _recebidos(cliente, cab)
+
+    for extra in ({}, {"limite": 1}):
+        resposta = await _por_chave(cliente, cab, alvo, **extra)
+
+        assert resposta.status_code == 200, resposta.text
+        documentos = resposta.json()["documentos"]
+        assert resposta.json()["total"] == len(documentos) == 22
+        assert {d["chave"] for d in documentos} == {alvo}
+        assert [d["nsu"] for d in documentos] == [_n(n) for n in (*range(21, 0, -1), 0)]
+
+
+async def test_o_filtro_por_chave_e_so_do_tenant(cliente, tenant_pronto, sessao_db) -> None:
+    outro = Tenant(slug="outro-chave", nome="Outro", api_key_prefix="x", api_key_hash="y-chave")
+    sessao_db.add(outro)
+    await sessao_db.flush()
+    sessao_db.add(
+        DfeDocumento(tenant_id=outro.id, nsu=_n(1), schema="resNFe", chave=chave(1), xml="<a/>")
+    )
+    await sessao_db.commit()
+
+    resposta = await _por_chave(cliente, tenant_pronto["cabecalho"], chave(1))
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json() == {"total": 0, "documentos": []}
+
+
+@pytest.mark.parametrize("valor", ["", "123", "x" * 44, chave(1) + "0"])
+async def test_o_filtro_por_chave_recusa_o_que_nao_e_chave(cliente, tenant_pronto, valor) -> None:
+    resposta = await _por_chave(cliente, tenant_pronto["cabecalho"], valor)
+
+    assert resposta.status_code == 422, resposta.text
+
+
+# ----------------------------------------------------------------------------- sem número, a identidade é o conteúdo
+
+
+async def test_o_mesmo_conteudo_sem_numero_e_gravado_em_cada_tenant_e_em_cada_par(
+    sessao_db, tenant_pronto
+) -> None:
+    tenant_id = (await _tenant_da_resposta(sessao_db, tenant_pronto)).id
+    outro = Tenant(
+        slug="outro-conteudo", nome="Outro", api_key_prefix="x", api_key_hash="y-conteudo"
+    )
+    sessao_db.add(outro)
+    await sessao_db.flush()
+
+    async def gravar(tenant, cnpj: str, ambiente: str, numero: int = 0) -> int:
+        documento = DocumentoDFe(nsu=_n(numero), schema="resNFe", xml=res_nfe(chave(1)))
+        resumo = await guardar(
+            sessao_db,
+            tenant_id=tenant,
+            cnpj=cnpj,
+            ambiente=ambiente,
+            resultado=ResultadoDistDFe(
+                cstat="138",
+                motivo="x",
+                ultimo_nsu=_n(0),
+                max_nsu=_n(0),
+                documentos=(documento,),
+                nsus=(),
+            ),
+            pontual=True,
+            por_chave=True,
+        )
+        await sessao_db.flush()
+        return resumo.novos
+
+    feitos = [
+        await gravar(tenant_id, OUTRO_CNPJ, "2"),
+        await gravar(outro.id, OUTRO_CNPJ, "2"),
+        await gravar(tenant_id, "11222333000181", "2"),
+        await gravar(tenant_id, OUTRO_CNPJ, "1"),
+        await gravar(tenant_id, OUTRO_CNPJ, "1"),
+    ]
+    assert feitos == [1, 1, 1, 1, 0]
+    # Com número num par, o mesmo conteúdo sem número é outra linha: a identidade é outra.
+    assert await gravar(outro.id, "11222333000181", "2", numero=7) == 1
+    assert await gravar(outro.id, "11222333000181", "2") == 1
+
+
+async def test_na_fila_o_documento_sem_numero_recusa_e_o_656_leva_o_trecho_a_intervalos_pulados(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    """A saída que `DECISOES.md` descreve, e o caso em que o AN repete o lote."""
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    brutos = tuple(
+        (numero, "resNFe_v1.01.xsd", zipado(res_nfe(chave(nota))))
+        for numero, nota in ((6, 1), (None, 2))
+    )
+    lote = ret_dist("138", ult=7, maximo=7, brutos=brutos)
+    an.distribuicao += [lote, lote, ret_dist("656", ult=7, maximo=7, motivo="Consumo Indevido")]
+    for _ in range(2):
+        recusado = await _consultar_v1(cliente, cab, ult_nsu="5")
+        assert recusado.status_code == 422, recusado.text
+        await _passar_as_esperas(sessao_db)
+
+    await _consultar(cliente, cab, ult_nsu="5")
+
+    controle = await _controle(cliente, cab)
+    assert controle["ultimo_nsu"] == _n(7)
+    assert [(i["de"], i["ate"]) for i in controle["intervalos_pulados"]] == [(_n(6), _n(7))]
+    assert await _recebidos(cliente, cab) == []

@@ -399,10 +399,20 @@ async def _anotar_recusa(
 )
 async def listar_recebidos(
     limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
+    chave: str | None = Query(
+        default=None,
+        pattern="^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+        description=(
+            "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não "
+            "se aplica"
+        ),
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> RecebidosOut:
-    documentos = await documentos_do_tenant(db, tenant.id, limite=limite)
+    documentos = await documentos_do_tenant(
+        db, tenant.id, limite=limite if chave is None else None, chave=chave
+    )
     return RecebidosOut(
         total=len(documentos),
         documentos=[

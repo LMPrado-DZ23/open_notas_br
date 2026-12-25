@@ -399,13 +399,19 @@ async def documentos_do_tenant(
     db: AsyncSession,
     tenant_id: uuid.UUID,
     *,
-    limite: int = 50,
+    limite: int | None = 50,
     par: tuple[str, str] | None = None,
+    chave: str | None = None,
 ) -> list[DfeDocumento]:
-    """Documentos recebidos, do NSU mais recente para o mais antigo; com `par` (CNPJ, ambiente), só os dele."""
+    """Documentos recebidos, do NSU mais recente para o mais antigo; com `par` (CNPJ, ambiente), só os dele.
+
+    Com `chave` e `limite=None`, todos os da chave: o documento sem `NSU` é o último na ordem e o teto o esconderia.
+    """
     consulta = select(DfeDocumento).where(DfeDocumento.tenant_id == tenant_id)
     if par is not None:
         consulta = consulta.where(DfeDocumento.cnpj == par[0], DfeDocumento.ambiente == par[1])
+    if chave is not None:
+        consulta = consulta.where(DfeDocumento.chave == chave)
     resultado = await db.execute(
         consulta.order_by(DfeDocumento.nsu.desc(), DfeDocumento.created_at.desc()).limit(limite)
     )

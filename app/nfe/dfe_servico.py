@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,6 +116,8 @@ async def consultar(
         servico=SERVICO,
     )
     resultado = interpretar_retorno(resposta.elemento)
+    if pedido.nsu is not None:
+        resultado = _com_o_nsu_pedido(resultado, pedido.nsu)
     if ao_responder is not None:
         await ao_responder(resultado)
     if persistir:
@@ -200,6 +202,20 @@ async def _retomar(
     if adotou:
         cursor["nsu"] = resultado.ultimo_nsu.zfill(15)
         controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
+
+
+def _com_o_nsu_pedido(resultado: ResultadoDistDFe, pedido: str) -> ResultadoDistDFe:
+    """O `consNSU` devolve um único documento, "referente ao NSU informado" (NT 2014.002 v1.40 §3.6, p. 9): sem número
+    próprio (atributo ausente ou 15 zeros), ele leva o pedido. Com mais de um `docZip` não há como saber qual é o
+    pedido, e a resposta segue como veio.
+    """
+    if len(resultado.documentos) != 1 or len(resultado.nsus) != 1 or resultado.nsu_vazio:
+        return resultado
+    (documento,) = resultado.documentos
+    if documento.nsu.strip("0"):
+        return resultado
+    numero = pedido.zfill(15)
+    return replace(resultado, documentos=(replace(documento, nsu=numero),), nsus=(numero,))
 
 
 async def _anotar_resposta(

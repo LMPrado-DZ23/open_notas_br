@@ -4393,6 +4393,7 @@ Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
+| `chave` | query | não | string | chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica |
 
 - `200`: Successful Response
 - `422`: Validation Error
