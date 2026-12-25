@@ -459,11 +459,13 @@ async def test_nfe_v1_gravada_no_formato_antigo_e_reconhecida_pela_mesma_chave(
 
     transporte_falso["impl"] = autorizar_enviado
     cab = {**tenant_pronto["cabecalho"], "Idempotency-Key": CHAVE}
-    corpo = {**PEDIDO, "natureza_operacao": "VENDA DE MERCADORIA"}
+    # O que o gerador antigo escrevia em todo item, agora declarado.
+    zerada = {"cst": "01", "aliquota": "0", "valor": "0"}
+    item = {**PEDIDO["itens"][0], "pis": zerada, "cofins": zerada}
+    corpo = {**PEDIDO, "natureza_operacao": "VENDA DE MERCADORIA", "itens": [item]}
     primeira = await cliente.post("/v1/nfe/emitir", json=corpo, headers=cab)
     assert primeira.status_code == 201, primeira.text
 
-    item = PEDIDO["itens"][0]
     antigo = {
         "emitente": PEDIDO["emitente"],
         "destinatario": _sem(PEDIDO["destinatario"], "indicador_ie"),
@@ -488,6 +490,18 @@ async def test_nfe_v1_gravada_no_formato_antigo_e_reconhecida_pela_mesma_chave(
         primeira.json()["chave"],
         True,
     )
+    # Sem declaração, a nota saiu com valores fixos: declarar outro é outro documento, e não o de então.
+    outras_no_item = ({"origem": "1"}, {"pis": {"cst": "07"}}, {"cofins": {"cst": "07"}})
+    outras = (
+        {"tipo_operacao": "0"},
+        {"forma_pagamento": "05"},
+        {"destinatario": {**corpo["destinatario"], "indicador_ie": "2"}},
+        *({"itens": [{**item, **o}]} for o in outras_no_item),
+    )
+    for outra in outras:
+        conflito = await cliente.post("/v1/nfe/emitir", json={**corpo, **outra}, headers=cab)
+        assert conflito.status_code == 409, (outra, conflito.text)
+        assert conflito.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
     outra = {**corpo, "natureza_operacao": "Remessa"}
     conflito = await cliente.post("/v1/nfe/emitir", json=outra, headers=cab)
     assert conflito.status_code == 409, conflito.text
@@ -505,6 +519,32 @@ async def test_nfe_v1_nova_confere_as_declaracoes_na_repeticao(
     for outra in ({"tipo_operacao": "0"}, {"forma_pagamento": "05"}, {"modalidade_frete": "3"}):
         resposta = await cliente.post("/v1/nfe/emitir", json={**PEDIDO, **outra}, headers=cab)
         assert resposta.status_code == 409, resposta.text
+
+
+def test_nfce_so_repete_a_impressao_antiga_com_o_pagamento_que_saia_fixo() -> None:
+    from app.core.idempotencia_corpo import impressao
+    from app.nfe.pedido import PedidoNfceIn
+
+    zerada = {"cst": "01", "aliquota": "0", "valor": "0"}
+    item = PEDIDO["itens"][0]
+    corpo = {**PEDIDO, "itens": [{**item, "pis": zerada, "cofins": zerada}]}
+    corpo["natureza_operacao"] = "VENDA DE MERCADORIA"
+    antiga = _impressao_antiga(
+        "x",
+        {
+            "emitente": PEDIDO["emitente"],
+            "destinatario": _sem(PEDIDO["destinatario"], "indicador_ie"),
+            "itens": [
+                {
+                    c: item[c]
+                    for c in ("descricao", "ncm", "cfop", "unidade", "quantidade", "valor_unitario")
+                }
+            ],
+        },
+    )
+    assert impressao("x", PedidoNfceIn(**corpo)).anterior == antiga
+    outro = PedidoNfceIn(**{**corpo, "forma_pagamento": "05"})
+    assert impressao("x", outro).anterior != antiga
 
 
 async def test_nfe_v2_gravada_no_formato_antigo_e_reconhecida_pela_referencia(
