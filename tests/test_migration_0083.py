@@ -86,6 +86,13 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
                 "update dfe_distribuicao_controle set ultimo_cstat = '137' where tenant_id = $1", um
             )
         )
+        # Um controle que já tinha andado na fila: depois da migration ele não pode declarar outro NSU inicial.
+        _rodar(_executar(CONTROLE, um, "33000167000101", "-1 minutes", "consumo_indevido"))
+        _rodar(
+            _executar(
+                "update dfe_distribuicao_controle set ultimo_nsu = '000000000000042' where cnpj = '33000167000101'"
+            )
+        )
         antes = _controles()
 
         subida = _alembic("upgrade", "head")
@@ -108,7 +115,9 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
         depois = _controles()
         assert [linha[: len(antes[0])] for linha in depois] == antes
         novas = [linha[len(antes[0]) :] for linha in depois]
-        assert novas == [("[]",) + (None,) * 9] * len(antes)
+        # Só quem já tinha andado na fila passa a constar como tendo recebido dela.
+        andado = next(i for i, linha in enumerate(depois) if "33000167000101" in linha)
+        assert novas == [("[]", *(None,) * 10, i == andado) for i in range(len(antes))]
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr

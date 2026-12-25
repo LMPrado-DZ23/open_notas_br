@@ -2121,6 +2121,17 @@ adulteração, mesmo com a ordem errada.
 - **"Respondeu" e "comprovou" são campos diferentes.** `ultima_consulta_em` é a última resposta do AN a um `distNSU` do
   tenant, qualquer que seja; a prova do `completo` é guardada à parte.
 - **Lote recusado depois do 137.** A rota grava a espera como deste tenant, para a recusa seguinte não parecer alheia.
+- **Máquina de estados conferida por sequências geradas.** Depois de sete reprovações por sequência não prevista, a
+  declaração e a negativa passaram a ser abertas e fechadas num ponto só (`acertar_declaracao`), e
+  `tests/test_onb_distribuicao_sequencias.py` percorre as sequências contra um AN simulado, conferindo invariantes.
+  Com isso mudaram quatro regras: a negativa guarda o próprio número e fecha quando o cursor passa dele por qualquer
+  via; o 656 não é negativa (§3.11.4.1: consumo indevido); resposta a um pedido superado por nova declaração é
+  descartada; o 409 do `configurar` depende de documento gravado vindo da fila, e não do cursor. Intervalos não se
+  sobrepõem nem incluem NSU já gravado.
+- **`consNSU` e chave não andam o cursor no `/v1`.** O `ultNSU` deles é o NSU pesquisado (NT 2014.002, campo B08), não o
+  ponto de continuação da sequência (§3.11.4.1); tratá-lo como cursor pulava tudo o que havia no meio.
+- **Limite do `/v1`.** O controle não guarda o NSU que veio ilegível no meio de um lote: ele aparece só em `lacunas` da
+  resposta daquela consulta.
 - **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
   para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um

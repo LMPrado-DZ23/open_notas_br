@@ -14,7 +14,7 @@
   ambiente, interessado e tipo de conteúdo (resumo ou completo): nada do XML nem do emitente.
 
 - `recebido.nsu_pulado` — a distribuição retomou pelo `ultNSU` de um 656 e deixou um intervalo de NSU sem buscar
-  (`app/recebidos/intervalos.py`).
+  (`app/recebidos/intervalos.py`), ou a fila alcançou um NSU inicial negado (`motivo` diz qual dos dois).
 
 - `recebido.nsu_corrigido` — o AN respondeu 656 com um `ultNSU` atrás do NSU inicial declarado, sem documento recebido
   desde a declaração: a distribuição passou a usar o do AN.
@@ -117,8 +117,9 @@ async def avisar_nsu_pulado(
     de: str,
     ate: str,
     orientacao: str,
+    motivo: str | None = None,
 ) -> None:
-    """`recebido.nsu_pulado`: a retomada pelo `ultNSU` do 656 deixou o intervalo de `de` a `ate` sem buscar."""
+    """`recebido.nsu_pulado`: o intervalo de `de` a `ate` não veio pela distribuição (656 adiante, ou NSU negado)."""
     tenant = await sessao.get(Tenant, tenant_id)
     assert tenant is not None, "o controle pertence a um tenant que existe (FK)"
     nome = ambiente_fiscal(ambiente).value
@@ -133,6 +134,7 @@ async def avisar_nsu_pulado(
             "de": de,
             "ate": ate,
             "orientacao": orientacao,
+            "motivo": motivo,
             "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
         },
         # O identificador do controle no lugar do documento: o CPF não entra na chave do fato.

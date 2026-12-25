@@ -65,11 +65,12 @@ from app.recebidos import leitura_mdfe
 from app.recebidos.conteudo import DocumentoRecebidoInvalido
 from app.recebidos.distribuicao import (
     Conteudo,
+    acertar_declaracao,
     comprova,
     declarado_em_aberto,
-    julgar_declaracao,
     projetar,
 )
+from app.recebidos.intervalos import sem_nsu
 from app.recebidos.repositorio import Escopo
 from app.recebidos.uso_do_an import (
     CONSUMO_INDEVIDO,
@@ -324,7 +325,24 @@ async def _na_vez(
         if por_nsu is None and resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO
         else None,
     )
+    # A resposta confirmou a transação e soltou a trava do tenant: ela é retomada antes de aplicar o que voltou.
+    await travar(sessao, tenant_id, f"dfe:{DOCUMENTO}:{cnpj}:{ambiente}")
     estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
+    if por_nsu is None and estado.ultimo_nsu != ja_recebido:
+        # O dono declarou outro NSU enquanto o pedido estava na rede: a resposta é do pedido antigo.
+        await vez.distribuiu(instante)
+        await sessao.flush()
+        return ResumoDistribuicao(
+            cstat=resultado.cstat,
+            motivo="resposta descartada: o NSU inicial foi declarado de novo durante a consulta",
+            ultimo_nsu=estado.ultimo_nsu,
+            max_nsu=estado.max_nsu,
+            gravados=0,
+            repetidos=0,
+            lacunas=tuple(estado.lacunas),
+            proxima_consulta_em=estado.proxima_consulta_em,
+            motivo_espera=estado.motivo_espera,
+        )
     estado.ultimo_cstat = resultado.cstat
 
     declarado = declarado_em_aberto(estado) if por_nsu is None else None
@@ -342,11 +360,13 @@ async def _na_vez(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         lacunas = set(estado.lacunas) | set(novas)
-        if por_nsu is None and (gravados or repetidos):
-            # Como no `/v2`: documento da fila confirma o cursor declarado.
-            estado.nsu_informado = None
+        # Como no `/v2`: o que chegou sai dos intervalos pulados, e o 137 do `consNSU` fecha o NSU pedido.
+        for documento in resultado.documentos:
+            estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, documento.nsu)
         if por_nsu is not None:
             lacunas.discard(por_nsu)
+            if resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO:
+                estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, por_nsu)
         else:
             # Os dois têm 15 dígitos (`nsu_15`): comparar o texto é comparar o número. O controle só anda para frente.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
@@ -364,10 +384,16 @@ async def _na_vez(
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
-    if declarado is not None:
-        escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
-        await julgar_declaracao(sessao, escopo, estado, resultado, declarado=declarado)
     if por_nsu is None:
+        await acertar_declaracao(
+            sessao,
+            Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO),
+            estado,
+            resultado,
+            pedido_declarado=declarado,
+            chegou_da_fila=gravados + repetidos > 0,
+            instante=instante,
+        )
         estado.an_respondeu_em = instante
         await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).

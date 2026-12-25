@@ -9,6 +9,7 @@ avisado por webhook, para ser pedido por `consNSU`.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
@@ -100,6 +101,29 @@ def ilegivel(intervalos: Intervalos, nsu: str | int, **marca: str) -> Intervalos
     return _partir(intervalos, nsu, marca, ILEGIVEL)
 
 
+def recortar(
+    de: str, ate: str, ocupados: Intervalos, gravados: Collection[int], marca: dict[str, str]
+) -> Intervalos:
+    """`de` a `ate` sem o que já está em intervalo do mesmo par ou já foi gravado: nada se sobrepõe."""
+    fora = [
+        (int(i["de"]), int(i["ate"]))
+        for i in ocupados
+        if all(i.get(chave) == valor for chave, valor in marca.items())
+    ]
+    fora += [(n, n) for n in gravados]
+    partes: Intervalos = []
+    inicio = int(de)
+    for a, b in sorted(fora):
+        if b < inicio or a > int(ate):
+            continue
+        if a > inicio:
+            partes.append({"de": f"{inicio:015d}", "ate": f"{a - 1:015d}"})
+        inicio = b + 1
+    if inicio <= int(ate):
+        partes.append({"de": f"{inicio:015d}", "ate": f"{int(ate):015d}"})
+    return partes
+
+
 async def retomar_do_an(
     sessao: AsyncSession,
     controle: Controle,
@@ -112,24 +136,32 @@ async def retomar_do_an(
     interessado: str,
     ambiente: str,
     marca: dict[str, str] | None = None,
+    gravados: Collection[int] = (),
 ) -> bool:
     """Adota o `ultNSU` do 656 quando ele está adiante de `ja_coberto` (do par consultado); diz se adotou."""
     ja_coberto = ja_coberto.zfill(15)
     do_an = do_an.zfill(15)
     if do_an <= ja_coberto:
         return False
-    intervalo = {"de": f"{int(ja_coberto) + 1:015d}", "ate": do_an}
-    controle.intervalos_pulados = [*controle.intervalos_pulados, {**intervalo, **(marca or {})}]
+    partes = recortar(
+        str(int(ja_coberto) + 1), do_an, controle.intervalos_pulados, gravados, marca or {}
+    )
+    controle.intervalos_pulados = [
+        *controle.intervalos_pulados,
+        *({**parte, **(marca or {})} for parte in partes),
+    ]
     controle.ultimo_nsu = max(controle.ultimo_nsu.zfill(15), do_an)
     controle.max_nsu = max(controle.max_nsu.zfill(15), do_an, max_do_an.zfill(15))
-    await avisar_nsu_pulado(
-        sessao,
-        tenant_id,
-        controle_id=controle.id,
-        modelo=modelo,
-        interessado=interessado,
-        ambiente=ambiente,
-        orientacao=ORIENTACAO,
-        **intervalo,
-    )
+    if partes:
+        await avisar_nsu_pulado(
+            sessao,
+            tenant_id,
+            controle_id=controle.id,
+            modelo=modelo,
+            interessado=interessado,
+            ambiente=ambiente,
+            orientacao=ORIENTACAO,
+            de=partes[0]["de"],
+            ate=partes[-1]["ate"],
+        )
     return True

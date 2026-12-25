@@ -28,6 +28,7 @@ NEGATIVA = (
     ("nsu_negado_motivo", sa.String(length=255)),
     ("nsu_negado_max", sa.String(length=15)),
     ("nsu_negado_em", sa.DateTime(timezone=True)),
+    ("nsu_negado_declarado", sa.String(length=15)),
 )
 
 
@@ -89,6 +90,14 @@ def upgrade() -> None:
     for tabela in CONTROLES:
         op.add_column(tabela, sa.Column("barrado_desde", sa.DateTime(timezone=True), nullable=True))
         op.add_column(tabela, sa.Column("barrado_motivo", sa.String(length=32), nullable=True))
+    op.add_column(
+        "dfe_distribuicao_controle",
+        sa.Column("recebeu_da_fila", sa.Boolean(), nullable=False, server_default=sa.false()),
+    )
+    # Quem já tinha andado na fila não passa a poder declarar outro NSU inicial.
+    op.execute(
+        "UPDATE dfe_distribuicao_controle SET recebeu_da_fila = true WHERE ultimo_nsu <> '000000000000000'"
+    )
     # `consultado_em` nasce vazio: o `ultimo_cstat` antigo não distingue `distNSU` de `consNSU`, e não serve de prova.
     op.execute(
         "INSERT INTO dfe_uso_por_interessado (documento, interessado, ambiente, bloqueado_ate, sem_documentos_ate) "
@@ -112,5 +121,6 @@ def downgrade() -> None:
     op.drop_column("dfe_controle", "cursores")
     op.drop_column("dfe_distribuicao_controle", "nsu_informado")
     op.drop_column("dfe_distribuicao_controle", "consultado_em")
+    op.drop_column("dfe_distribuicao_controle", "recebeu_da_fila")
     for nome, _ in NEGATIVA:
         op.drop_column("dfe_distribuicao_controle", nome)

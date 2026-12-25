@@ -138,7 +138,11 @@ async def consultar(
 
     if persistir:
         resumo = await dfe_repositorio.guardar(
-            sessao, tenant_id=tenant_id, resultado=resultado, nsu_pedido=pedido.ult_nsu
+            sessao,
+            tenant_id=tenant_id,
+            resultado=resultado,
+            nsu_pedido=pedido.ult_nsu,
+            pontual=pedido.ult_nsu is None,
         )
         await _anotar_resposta(sessao, resultado, tenant_id, cnpj, ambiente, pedido)
         # `guardar` só faz `flush`; sem commit a consulta responderia 200 e o documento sumiria ao fechar a
@@ -184,6 +188,7 @@ async def _retomar(
         interessado=cnpj,
         ambiente=ambiente,
         marca={"ambiente": ambiente, "interessado": cnpj},
+        gravados=cursor.get("avulsos", []),
     )
     if adotou:
         cursor["nsu"] = resultado.ultimo_nsu.zfill(15)
@@ -213,6 +218,12 @@ async def _anotar_resposta(
         elif int(pedido.nsu) not in entregues:
             intervalos = ilegivel(intervalos, pedido.nsu, **marca)
     controle.intervalos_pulados = intervalos
+    if pedido.ult_nsu is None and entregues:
+        # Obtido fora da sequência: um intervalo registrado depois não o inclui. Os documentos do `/v1` não guardam o
+        # ambiente, então a anotação é do par.
+        cursor = dict(controle.cursores.get(par(ambiente, cnpj), {}))
+        cursor["avulsos"] = sorted(set(cursor.get("avulsos", [])) | entregues)
+        controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
     if pedido.ult_nsu is not None:
         anterior = controle.cursores.get(par(ambiente, cnpj), {})
         nsu = max(
@@ -220,7 +231,8 @@ async def _anotar_resposta(
             pedido.ult_nsu.zfill(15),
             resultado.ultimo_nsu.zfill(15),
         )
-        cursor = {"nsu": nsu, "em": datetime.now(UTC).isoformat()}
+        avulsos = [n for n in anterior.get("avulsos", []) if n > int(nsu)]
+        cursor = {"nsu": nsu, "em": datetime.now(UTC).isoformat(), "avulsos": avulsos}
         controle.cursores = {**controle.cursores, par(ambiente, cnpj): cursor}
         controle.barrado_desde = controle.barrado_motivo = None
 

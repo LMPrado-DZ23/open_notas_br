@@ -235,9 +235,9 @@ class NsuNegadoOut(BaseModel):
 def _negativa(controle: DistribuicaoDfeControle) -> NsuNegadoOut | None:
     if controle.nsu_negado_cstat is None:
         return None
-    assert controle.nsu_informado is not None and controle.nsu_negado_em is not None
+    assert controle.nsu_negado_declarado is not None and controle.nsu_negado_em is not None
     return NsuNegadoOut(
-        nsu_declarado=controle.nsu_informado,
+        nsu_declarado=controle.nsu_negado_declarado,
         cstat=controle.nsu_negado_cstat,
         motivo=controle.nsu_negado_motivo,
         max_nsu_do_an=controle.nsu_negado_max,
@@ -779,7 +779,12 @@ class ConfigurarDistribuicaoIn(Estrito):
     nsu_inicial: str = Field(
         pattern=r"^0*[1-9][0-9]*$",
         max_length=15,
-        description="último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele",
+        description=(
+            "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele. É declaração do "
+            "cliente. Se estiver acima do que o AN tem, a negativa aparece em `nsu_inicial_negado`; um número acima do "
+            "real que o AN nunca chegue a negar (a fila passou dele antes da primeira consulta) não é detectável, e os "
+            "documentos até ele não vêm pela distribuição"
+        ),
     )
 
 
@@ -803,8 +808,8 @@ async def configurar(
     await travar(sessao, tenant.id, f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}")
     estado = await distribuicao.controle_ou_novo(sessao, escopo)
     anterior = estado.ultimo_nsu
-    # Declaração corrigível até o primeiro documento chegar; depois, o cursor é o que o AN entregou.
-    if int(anterior) > 0 and estado.nsu_informado is None:
+    # Declaração corrigível até o primeiro documento da fila; depois, o cursor é o que o AN entregou.
+    if not distribuicao.pode_declarar(estado):
         raise ErroDeCliente(
             CodigoErro.DISTRIBUICAO_JA_CONFIGURADA,
             detalhe=(

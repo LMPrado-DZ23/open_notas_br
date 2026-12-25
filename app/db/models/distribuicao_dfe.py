@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -96,6 +97,12 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     consultado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Última vez que o AN respondeu um `distNSU` deste controle, comprovando ou não.
     an_respondeu_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Já chegou documento gravado pela fila: o NSU inicial não se declara mais.
+    recebeu_da_fila: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    #: O número que o AN negou; a negativa se basta, não depende de `nsu_informado`.
+    nsu_negado_declarado: Mapped[str | None] = mapped_column(String(15))
     #: O AN negou o NSU declarado: o `cStat` e o texto da resposta, o maior número que ele informou e desde quando.
     nsu_negado_cstat: Mapped[str | None] = mapped_column(String(4))
     nsu_negado_motivo: Mapped[str | None] = mapped_column(String(255))

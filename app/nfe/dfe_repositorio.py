@@ -128,10 +128,12 @@ async def guardar(
     tenant_id: uuid.UUID,
     resultado: ResultadoDistDFe,
     nsu_pedido: str | None = None,
+    pontual: bool = False,
 ) -> ResumoPersistencia:
     """Grava os documentos do lote e atualiza o controle — idempotente por NSU.
 
-    `nsu_pedido` é o `ultNSU` enviado no `distNSU`; sem ele (consulta pontual), vale o controle gravado. O lote
+    `nsu_pedido` é o `ultNSU` enviado no `distNSU`; sem ele, vale o controle gravado. `pontual` é a consulta por NSU ou
+    chave: grava os documentos e **não anda o cursor**. O lote
     que deixaria mais NSUs faltando do que o leiaute permite levanta `LoteDFeInconsistente` **antes** de
     qualquer escrita: quem chama desfaz a transação e nada fica gravado.
     """
@@ -144,10 +146,16 @@ async def guardar(
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
     # nova para trás.
     atual = await controle_do_tenant(db, tenant_id, persistir=False)
-    faltando_no_lote = lacunas_do_lote(
-        recebidos=recebidos,
-        nsu_pedido=atual.ultimo_nsu if nsu_pedido is None else _normalizar(nsu_pedido),
-        ultimo_nsu=_normalizar(resultado.ultimo_nsu),
+    # Só o `distNSU` segue a sequência (NT 2014.002 §3.11.4.1): o `ultNSU` de uma consulta por NSU ou chave é o que
+    # foi pesquisado (campo B08), e tratá-lo como cursor pularia tudo o que há no meio.
+    faltando_no_lote = (
+        ()
+        if pontual
+        else lacunas_do_lote(
+            recebidos=recebidos,
+            nsu_pedido=atual.ultimo_nsu if nsu_pedido is None else _normalizar(nsu_pedido),
+            ultimo_nsu=_normalizar(resultado.ultimo_nsu),
+        )
     )
 
     controle = await controle_do_tenant(db, tenant_id)
@@ -204,7 +212,7 @@ async def guardar(
         novos += 1
 
     # O controle segue o que o autorizador disse; nunca "avança" para um NSU que não veio.
-    if int(_normalizar(resultado.ultimo_nsu)) >= int(controle.ultimo_nsu):
+    if not pontual and int(_normalizar(resultado.ultimo_nsu)) >= int(controle.ultimo_nsu):
         controle.ultimo_nsu = _normalizar(resultado.ultimo_nsu)
     if int(_normalizar(resultado.max_nsu)) >= int(controle.max_nsu):
         controle.max_nsu = _normalizar(resultado.max_nsu)

@@ -44176,7 +44176,7 @@
             "maxLength": 15,
             "pattern": "^0*[1-9][0-9]*$",
             "title": "Nsu Inicial",
-            "description": "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele"
+            "description": "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele. É declaração do cliente. Se estiver acima do que o AN tem, a negativa aparece em `nsu_inicial_negado`; um número acima do real que o AN nunca chegue a negar (a fila passou dele antes da primeira consulta) não é detectável, e os documentos até ele não vêm pela distribuição"
           }
         },
         "additionalProperties": false,
