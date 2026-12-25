@@ -2196,3 +2196,32 @@ adulteração, mesmo com a ordem errada.
 - **Mapa ONB.** Teste com `pytest.skip`, `xfail` ou `importorskip` em qualquer ponto não conta.
 - **Documentos à mão do DZ23 (ONB-001).** `dz23.md` e `ENTREGA-DZ23.md` perderam as tabelas e descrições de estado; o
   gate recusa código de erro e afirmação de ausência neles.
+
+## 2026-12-25 — DF-e do `/v1` da NF-e por interessado e ambiente (ONB-221)
+
+**Defeito.** `dfe_documentos` era única por `(tenant_id, nsu)` e `dfe_controle` por tenant; o NSU é do interessado e do
+ambiente. O `/v1` consulta pelo CNPJ do A1 ativo, então trocar de certificado, ou usar os dois ambientes, fazia o
+documento de NSU igual contar como repetido e se perder.
+
+**Decisão: consertar as tabelas do `/v1`, sem unificar com as do `/v2`.** `dfe_documentos` ganha `cnpj` e `ambiente` na
+unicidade; `dfe_controle` passa a ter uma linha por par (migration 0088), e o resto do código do `/v1` continua o mesmo.
+Passar o `/v1` para as tabelas e a máquina do `/v2` mudaria o contrato dele (validação por XSD, esperas gravadas no
+controle, `consChNFe`, que o `/v2` não tem) e exigiria reescrever os testes: mais código e mais mudança. O cursor segue
+separado entre `/v1` e `/v2`; cota e esperas já são do interessado (`app.recebidos.uso_do_an`). A retenção de
+documentos compartilhada entre tenants do mesmo CNPJ continua no lote próprio.
+
+**Linha antiga.** Identidade desconhecida (`cnpj` e `ambiente` nulos), nunca adivinhada: é listada e não prova nada. A
+reentrega com o mesmo XML no mesmo NSU atribui a linha ao par que a recebeu, em vez de gravar outra igual; XML diferente
+é outro documento. O controle antigo só é mostrado enquanto o tenant não tem nenhum controle por par. O que o controle já
+anotava por par (`cursores`, 0083) vira linha do par na migration.
+
+**Efeitos aceitos.** Com um CNPJ e um ambiente as respostas não mudam, salvo logo depois da migration: até a primeira
+consulta, uma consulta por `nsu` ou `chave` mostra `ultimo_nsu` zerado (o par ainda não tem cursor), e documento antigo
+não dispensa lacuna até ser reentregue. `GET /recebidos` não identifica o par de cada documento (não mudamos a resposta).
+A pendência de ilegível não consulta `dfe_documentos`.
+
+**Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU. Os controles voltam a ser um por tenant,
+com o menor `ultimo_nsu`.
+
+**MDF-e e CT-e no `/v1`.** O MDF-e já usa `dfe_distribuicao_documentos` e `dfe_distribuicao_controle`, com tenant,
+documento, interessado e ambiente na chave. O CT-e não tem distribuição no `/v1`.

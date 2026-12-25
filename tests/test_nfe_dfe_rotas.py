@@ -16,6 +16,8 @@ from app.nfe.dfe import DocumentoDFe, ResultadoDistDFe
 from app.nfe.dfe_repositorio import guardar
 from sqlalchemy import select
 
+from tests.test_fase2_certificado import CNPJ as CNPJ_DO_A1
+
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
 
@@ -55,6 +57,8 @@ class TestRecebidos:
         await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=ResultadoDistDFe(
                 cstat="138",
                 motivo="ok",
@@ -91,6 +95,8 @@ class TestRecebidos:
         await guardar(
             sessao_db,
             tenant_id=outro.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=ResultadoDistDFe(
                 cstat="138",
                 motivo="ok",
@@ -120,6 +126,8 @@ class TestControle:
         await guardar(
             sessao_db,
             tenant_id=tenant.id,
+            cnpj=CNPJ_DO_A1,
+            ambiente="2",
             resultado=ResultadoDistDFe(
                 cstat="138",
                 motivo="ok",

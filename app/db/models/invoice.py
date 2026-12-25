@@ -330,8 +330,9 @@ class NfeInutilizacao(Base, MixinId):
 class DfeDocumento(Base, MixinId, MixinTimestamps):
     """Documento recebido por distribuição DF-e (resumo, nota inteira ou evento).
 
-    `UNIQUE (tenant_id, nsu)` é a regra de "sem duplicata sob reprocessamento": pedir o mesmo intervalo duas
-    vezes é o comportamento normal do DF-e, e sem a restrição o banco acumularia a mesma nota várias vezes.
+    O NSU é uma sequência do Ambiente Nacional por interessado e por ambiente: a unicidade é
+    `(tenant_id, cnpj, ambiente, nsu)`, e é ela a regra de "sem duplicata sob reprocessamento". Linha gravada antes da
+    migration 0088 tem `cnpj` e `ambiente` nulos (identidade desconhecida): é listada, e não serve de prova de nada.
     """
 
     __tablename__ = "dfe_documentos"
@@ -341,6 +342,8 @@ class DfeDocumento(Base, MixinId, MixinTimestamps):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
+    cnpj: Mapped[str | None] = mapped_column(String(14))
+    ambiente: Mapped[str | None] = mapped_column(String(1))
     #: NSU com 15 dígitos, como vem no `docZip` (`[0-9]{15}` no leiaute).
     nsu: Mapped[str] = mapped_column(String(15), nullable=False)
     #: `resNFe`, `procNFe`, `resEvento` — o `schema` declarado no `docZip`.
@@ -349,17 +352,17 @@ class DfeDocumento(Base, MixinId, MixinTimestamps):
     xml: Mapped[str] = mapped_column(Text, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "nsu", name="uq_dfe_documentos_tenant_nsu"),
+        UniqueConstraint("tenant_id", "cnpj", "ambiente", "nsu", name="uq_dfe_documentos_par_nsu"),
         Index("ix_dfe_documentos_tenant_chave", "tenant_id", "chave"),
     )
 
 
 class DfeControle(Base, MixinId, MixinTimestamps):
-    """Último NSU conhecido por tenant — é o que evita lacuna e repetição.
+    """Último NSU conhecido de um interessado num ambiente — é o que evita lacuna e repetição.
 
-    Uma linha por tenant. `ultimo_nsu` é o que o autorizador devolveu em `ultNSU`, não "o maior que chegou":
-    quando o autorizador devolve menos do que entregou, a diferença é justamente a lacuna a fechar com
-    `consNSU`.
+    Uma linha por `(tenant_id, cnpj, ambiente)`. `ultimo_nsu` é o que o autorizador devolveu em `ultNSU`, não "o maior
+    que chegou": quando o autorizador devolve menos do que entregou, a diferença é justamente a lacuna a fechar com
+    `consNSU`. A linha com `cnpj` nulo é a de antes da migration 0088, por tenant: não se sabe de quem é o cursor.
     """
 
     __tablename__ = "dfe_controle"
@@ -369,6 +372,8 @@ class DfeControle(Base, MixinId, MixinTimestamps):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
+    cnpj: Mapped[str | None] = mapped_column(String(14))
+    ambiente: Mapped[str | None] = mapped_column(String(1))
     ultimo_nsu: Mapped[str] = mapped_column(
         String(15), nullable=False, server_default="000000000000000"
     )
@@ -376,7 +381,7 @@ class DfeControle(Base, MixinId, MixinTimestamps):
         String(15), nullable=False, server_default="000000000000000"
     )
     #: Por `ambiente:interessado`: até onde o `distNSU` chegou (`nsu`), quando o AN respondeu (`em`) e a espera própria
-    #: (`espera_ate`). Este controle é um só por tenant.
+    #: (`espera_ate`). A linha é de um par só; a chave repete o par.
     cursores: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
@@ -388,7 +393,9 @@ class DfeControle(Base, MixinId, MixinTimestamps):
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
 
-    __table_args__ = (UniqueConstraint("tenant_id", name="uq_dfe_controle_tenant"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "cnpj", "ambiente", name="uq_dfe_controle_par"),
+    )
 
 
 class NfeManifestacao(Base, MixinId, MixinTimestamps):

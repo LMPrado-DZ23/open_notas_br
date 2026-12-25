@@ -9,6 +9,17 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 * `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
   `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
+* `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant. Quem usa um CNPJ e um
+  ambiente não vê diferença. `GET /v1/nfe/dfe/controle` aceita `ambiente`; `GET /v1/nfe/dfe/recebidos` pode trazer
+  dois documentos com o mesmo `nsu`, de pares diferentes.
+
+### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
+
+* Num tenant com mais de um CNPJ, ou com homologação e produção, o documento cujo NSU já existia para outro par era
+  contado como repetido e **não era gravado**; o mesmo engano tirava lacunas e misturava o cursor. O que foi gravado
+  antes da migration 0088 fica sem identidade: continua listado, não dispensa documento nem lacuna e, reentregue com o
+  mesmo XML no mesmo NSU, passa a ser do par que o recebeu. Documento que se perdeu não volta sozinho: pede-se de novo
+  com `ult_nsu` ou `nsu` (o AN guarda 90 dias).
 
 ## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
 

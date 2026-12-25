@@ -12985,6 +12985,25 @@
         "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
         "parameters": [
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[12]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente",
+              "title": "Ambiente"
+            },
+            "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -46267,7 +46286,7 @@
               }
             ],
             "title": "Ultima Consulta Em",
-            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+            "description": "quando o AN respondeu o último `distNSU` deste interessado no ambiente"
           },
           "barrado_desde": {
             "anyOf": [

@@ -36,7 +36,8 @@ from app.nfe.dfe import (
     ResultadoDistDFe,
 )
 from app.nfe.dfe_repositorio import (
-    controle_do_tenant,
+    controle_do_par,
+    controle_para_leitura,
     documentos_do_tenant,
     registrar_tentativa,
     travar_controle,
@@ -102,7 +103,8 @@ class ControleOut(BaseModel):
     )
     intervalos_pulados: list[IntervaloPuladoOut] = Field(default_factory=list)
     ultima_consulta_em: datetime | None = Field(
-        default=None, description="quando o AN respondeu o último `distNSU` deste tenant"
+        default=None,
+        description="quando o AN respondeu o último `distNSU` deste interessado no ambiente",
     )
     barrado_desde: datetime | None = Field(
         default=None, description="desde quando o pedido é recusado sem chegar ao AN"
@@ -222,7 +224,9 @@ async def consultar_dfe(
             detalhe="certificado sem CNPJ no titular: não há interessado para consultar o DF-e",
         )
 
-    controle = await controle_do_tenant(db, tenant.id, persistir=False)
+    controle = await controle_do_par(
+        db, tenant.id, cnpj=cnpj, ambiente=pedido.ambiente, persistir=False
+    )
     if controle.updated_at is not None:
         desde = datetime.now(UTC) - controle.updated_at
         if desde.total_seconds() < INTERVALO_MINIMO_SEGUNDOS:
@@ -305,7 +309,7 @@ async def consultar_dfe(
         # rede. Do lote nada fica; fica só o instante da tentativa, que arma o intervalo mínimo e impede a
         # repetição imediata de ir ao autorizador.
         await db.rollback()
-        await registrar_tentativa(db, tenant_id)
+        await registrar_tentativa(db, tenant_id, cnpj=cnpj, ambiente=pedido.ambiente)
         # A espera que esta resposta criou é deste tenant, mesmo com o lote recusado.
         await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
         await db.commit()
@@ -325,7 +329,12 @@ async def consultar_dfe(
         deve_continuar=resumo.deve_continuar,
         ultimo_nsu_do_an=resumo.resultado.ultimo_nsu if resumo.consumo_indevido else None,
         intervalos_pulados=intervalos.saida(
-            (await controle_do_tenant(db, tenant_id, persistir=False)).intervalos_pulados or []
+            (
+                await controle_do_par(
+                    db, tenant_id, cnpj=cnpj, ambiente=pedido.ambiente, persistir=False
+                )
+            ).intervalos_pulados
+            or []
         ),
     )
 
@@ -340,8 +349,8 @@ async def _anotar_espera(
     """
     if ate is None:
         return
-    await travar_controle(db, tenant_id)
-    controle = await controle_do_tenant(db, tenant_id, persistir=False)
+    await travar_controle(db, tenant_id, cnpj=cnpj, ambiente=ambiente)
+    controle = await controle_do_par(db, tenant_id, cnpj=cnpj, ambiente=ambiente, persistir=False)
     chave = par(ambiente, cnpj)
     cursor = {**(controle.cursores or {}).get(chave, {}), "espera_ate": ate.isoformat()}
     controle.cursores = {**(controle.cursores or {}), chave: cursor}
@@ -352,7 +361,7 @@ async def _anotar_recusa(
 ) -> None:
     """Como `distribuicao.anotar_recusa`, no controle do `/v1`."""
     await db.rollback()
-    controle = await controle_do_tenant(db, tenant_id, persistir=False)
+    controle = await controle_do_par(db, tenant_id, cnpj=cnpj, ambiente=ambiente, persistir=False)
     propria = (controle.cursores or {}).get(par(ambiente, cnpj), {}).get("espera_ate")
     if (
         espera.motivo in ESPERAS_DO_AN
@@ -364,13 +373,15 @@ async def _anotar_recusa(
     # `updated_at` arma o intervalo mínimo entre consultas: uma recusa não é consulta e não o move.
     novo = insert(DfeControle).values(
         tenant_id=tenant_id,
+        cnpj=cnpj,
+        ambiente=ambiente,
         barrado_desde=agora,
         barrado_motivo=espera.motivo,
         updated_at=datetime(1970, 1, 1, tzinfo=UTC),
     )
     await db.execute(
         novo.on_conflict_do_update(
-            constraint="uq_dfe_controle_tenant",
+            constraint="uq_dfe_controle_par",
             set_={
                 "barrado_desde": func.coalesce(
                     DfeControle.barrado_desde, novo.excluded.barrado_desde
@@ -415,13 +426,34 @@ async def listar_recebidos(
     summary="Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
 )
 async def consultar_controle(
+    ambiente: str | None = Query(
+        default=None,
+        pattern="^[12]$",
+        description="1 produção, 2 homologação; sem ele, o da consulta mais recente",
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> ControleOut:
     from app.nfe.dfe import lacunas, tamanho_lacuna
 
-    controle = await controle_do_tenant(db, tenant.id, persistir=False)
-    documentos = await documentos_do_tenant(db, tenant.id, limite=LIMITE_MAXIMO)
+    try:
+        certificado = await certificados.ativo(db, tenant.id)
+    except certificados.CertificadoAmbiguo:
+        certificado = None
+    controle = await controle_para_leitura(
+        db,
+        tenant.id,
+        cnpj=None if certificado is None else normalizar_cnpj(certificado.cnpj) or None,
+        ambiente=ambiente,
+    )
+    # Só documento do mesmo interessado e ambiente dispensa um NSU; o de identidade desconhecida, nenhum.
+    documentos = (
+        []
+        if controle.cnpj is None or controle.ambiente is None
+        else await documentos_do_tenant(
+            db, tenant.id, limite=LIMITE_MAXIMO, par=(controle.cnpj, controle.ambiente)
+        )
+    )
     recebidos = tuple(documento.nsu for documento in documentos)
     faltando = lacunas(
         recebidos=recebidos, ultimo_nsu=controle.ultimo_nsu, max_nsu=controle.max_nsu

@@ -4401,6 +4401,10 @@ Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
 
 Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | não | string | 1 produção, 2 homologação; sem ele, o da consulta mais recente |
+
 - `200`: Successful Response
 - `422`: Validation Error
 

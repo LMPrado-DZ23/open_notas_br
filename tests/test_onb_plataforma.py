@@ -1710,20 +1710,12 @@ async def test_onb_221_intervalos_do_v1_sao_por_ambiente(
         return ret_dist("656", ult=ult, maximo=ult, motivo="x")
 
     assert await pedir("2", atraso(500), ult_nsu="0") == [("2", 1, 500)]
-    assert await pedir("1", atraso(300), ult_nsu="0") == [("2", 1, 500), ("1", 1, 300)]
-    assert await pedir("1", _sem_documento(200), nsu="200") == [
-        ("2", 1, 500),
-        ("1", 1, 199),
-        ("1", 201, 300),
-    ]
-    assert await pedir("2", _sem_documento(100), nsu="100") == [
-        ("2", 1, 99),
-        ("2", 101, 500),
-        ("1", 1, 199),
-        ("1", 201, 300),
-    ]
+    # Cada ambiente responde com os intervalos dele.
+    assert await pedir("1", atraso(300), ult_nsu="0") == [("1", 1, 300)]
+    assert await pedir("1", _sem_documento(200), nsu="200") == [("1", 1, 199), ("1", 201, 300)]
+    assert await pedir("2", _sem_documento(100), nsu="100") == [("2", 1, 99), ("2", 101, 500)]
     # O mesmo número de novo, no mesmo ambiente, não registra outra vez.
-    assert len(await pedir("1", atraso(300), ult_nsu="0")) == 4
+    assert len(await pedir("1", atraso(300), ult_nsu="0")) == 2
 
 
 async def test_onb_221_quem_perde_a_vez_para_outro_tenant_nao_parece_em_dia(

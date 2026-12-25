@@ -3,8 +3,8 @@
 Duas regras do aceite de F19 dependem deste módulo:
 
 1. **sem duplicata sob reprocessamento** — pedir o mesmo intervalo de NSU duas vezes é comportamento normal do
-   autorizador, e o `UNIQUE (tenant_id, nsu)` faz o banco recusar a segunda cópia. A inserção é idempotente:
-   reprocessar não duplica nem falha;
+   autorizador, e o `UNIQUE (tenant_id, cnpj, ambiente, nsu)` faz o banco recusar a segunda cópia. A inserção é
+   idempotente: reprocessar não duplica nem falha. Tudo aqui é **por interessado e ambiente**, que é o escopo do NSU;
 2. **sem lacuna** — `ultNSU` gravado é o que o autorizador devolveu, não "o maior NSU que chegou". É com ele que
    a próxima consulta continua, e é a diferença entre ele e o `maxNSU` que revela o que faltou;
 3. **lote inconsistente é recusado inteiro** — se o lote deixaria mais NSUs faltando entre o NSU pedido e o
@@ -68,34 +68,79 @@ def _normalizar(nsu: str) -> str:
     return nsu.zfill(15)
 
 
-async def controle_do_tenant(
-    db: AsyncSession, tenant_id: uuid.UUID, *, persistir: bool = True
+async def controle_do_par(
+    db: AsyncSession, tenant_id: uuid.UUID, *, cnpj: str, ambiente: str, persistir: bool = True
 ) -> DfeControle:
-    """Controle do tenant, no inicial se ainda não existir (sem exigir passo de onboarding).
+    """Controle do interessado no ambiente, no inicial se ainda não existir (sem exigir passo de onboarding).
 
     `persistir=False` devolve o objeto em memória sem gravar. É o que a **leitura** usa: `GET` que grava é efeito
     colateral escondido — e num pedido que não comita, o registro nem existiria depois.
     """
-    controle = await db.scalar(select(DfeControle).where(DfeControle.tenant_id == tenant_id))
+    controle = await db.scalar(
+        select(DfeControle).where(
+            DfeControle.tenant_id == tenant_id,
+            DfeControle.cnpj == cnpj,
+            DfeControle.ambiente == ambiente,
+        )
+    )
     if controle is not None:
         return controle
-    controle = DfeControle(tenant_id=tenant_id, ultimo_nsu=NSU_INICIAL, max_nsu=NSU_INICIAL)
+    controle = _controle_zerado(tenant_id, cnpj, ambiente)
     if persistir:
         db.add(controle)
         await db.flush()
     return controle
 
 
-async def travar_controle(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """Trava o controle do tenant até o commit e o relê.
+def _controle_zerado(tenant_id: uuid.UUID, cnpj: str | None, ambiente: str | None) -> DfeControle:
+    return DfeControle(
+        tenant_id=tenant_id,
+        cnpj=cnpj,
+        ambiente=ambiente,
+        ultimo_nsu=NSU_INICIAL,
+        max_nsu=NSU_INICIAL,
+    )
 
-    Chamar **depois** da rede: a linha é uma só para os dois ambientes, e outra consulta pode tê-la gravado desde a
-    leitura que esta fez antes de sair.
+
+async def controle_para_leitura(
+    db: AsyncSession, tenant_id: uuid.UUID, *, cnpj: str | None, ambiente: str | None
+) -> DfeControle:
+    """O que o `GET /controle` mostra: o do interessado (e do ambiente, se pedido) consultado mais recentemente.
+
+    O tenant que só tem o controle de antes da 0088 continua a vê-lo, até um par ter o seu. Nada é gravado.
+    """
+    linhas = (
+        await db.scalars(
+            select(DfeControle)
+            .where(DfeControle.tenant_id == tenant_id)
+            .order_by(DfeControle.updated_at.desc())
+        )
+    ).all()
+    identificadas = [linha for linha in linhas if linha.cnpj is not None]
+    do_pedido = [
+        linha
+        for linha in identificadas or linhas
+        if (linha.cnpj is None or cnpj is None or linha.cnpj == cnpj)
+        and (linha.cnpj is None or ambiente is None or linha.ambiente == ambiente)
+    ]
+    return do_pedido[0] if do_pedido else _controle_zerado(tenant_id, cnpj, ambiente)
+
+
+async def travar_controle(
+    db: AsyncSession, tenant_id: uuid.UUID, *, cnpj: str, ambiente: str
+) -> None:
+    """Trava os controles do tenant até o commit e relê o do par.
+
+    Chamar **depois** da rede: outra consulta do par pode tê-lo gravado desde a leitura que esta fez antes de sair.
     """
     await travar(db, tenant_id, "dfe:consulta")
     await db.scalar(
         select(DfeControle)
-        .where(DfeControle.tenant_id == tenant_id)
+        .where(
+            DfeControle.tenant_id == tenant_id,
+            DfeControle.cnpj == cnpj,
+            DfeControle.ambiente == ambiente,
+        )
         .execution_options(populate_existing=True)
     )
 
@@ -127,11 +172,13 @@ async def guardar(
     db: AsyncSession,
     *,
     tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
     resultado: ResultadoDistDFe,
     nsu_pedido: str | None = None,
     pontual: bool = False,
 ) -> ResumoPersistencia:
-    """Grava os documentos do lote e atualiza o controle — idempotente por NSU.
+    """Grava os documentos do lote e atualiza o controle do par — idempotente por NSU do interessado no ambiente.
 
     `nsu_pedido` é o `ultNSU` enviado no `distNSU`; sem ele, vale o controle gravado. `pontual` é a consulta por NSU ou
     chave: grava os documentos e **não anda o cursor**. O lote
@@ -153,7 +200,7 @@ async def guardar(
 
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
     # nova para trás.
-    atual = await controle_do_tenant(db, tenant_id, persistir=False)
+    atual = await controle_do_par(db, tenant_id, cnpj=cnpj, ambiente=ambiente, persistir=False)
     # Só o `distNSU` segue a sequência (NT 2014.002 §3.11.4.1): o `ultNSU` de uma consulta por NSU ou chave é o que
     # foi pesquisado (campo B08), e tratá-lo como cursor pularia tudo o que há no meio.
     faltando_no_lote = (
@@ -167,13 +214,18 @@ async def guardar(
         )
     )
 
-    controle = await controle_do_tenant(db, tenant_id)
+    controle = await controle_do_par(db, tenant_id, cnpj=cnpj, ambiente=ambiente)
+    do_par = (
+        DfeDocumento.tenant_id == tenant_id,
+        DfeDocumento.cnpj == cnpj,
+        DfeDocumento.ambiente == ambiente,
+    )
 
     existentes = set(
         (
             await db.execute(
                 select(DfeDocumento.nsu).where(
-                    DfeDocumento.tenant_id == tenant_id,
+                    *do_par,
                     DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in recebidos] or [NSU_INICIAL]),
                 )
             )
@@ -183,14 +235,14 @@ async def guardar(
     )
 
     # Repetição de intervalo já gravado: um NSU descartado nesta resposta (docZip ilegível) pode estar no banco
-    # de uma resposta anterior. Lacuna é o que falta *na base deste tenant* (NT 2014.002 §3.6), então o que já
-    # está gravado sai da lista. Consulta limitada: `faltando_no_lote` tem no máximo um lote.
+    # de uma resposta anterior. Lacuna é o que falta *na base deste interessado* (NT 2014.002 §3.6), então o que já
+    # está gravado **para ele** sai da lista (documento de identidade desconhecida não prova). Consulta limitada: `faltando_no_lote` tem no máximo um lote.
     if faltando_no_lote:
         ja_gravados = set(
             (
                 await db.execute(
                     select(DfeDocumento.nsu).where(
-                        DfeDocumento.tenant_id == tenant_id,
+                        *do_par,
                         DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in faltando_no_lote]),
                     )
                 )
@@ -202,20 +254,42 @@ async def guardar(
             nsu for nsu in faltando_no_lote if _normalizar(nsu) not in ja_gravados
         )
 
+    # Reentrega de documento gravado antes da 0088 (sem identidade): com o mesmo XML no mesmo NSU, a linha passa a ser
+    # deste par, em vez de entrar outra igual. XML diferente é outro documento, e é gravado.
+    herdados = {
+        (linha.nsu, linha.xml): linha
+        for linha in (
+            await db.scalars(
+                select(DfeDocumento).where(
+                    DfeDocumento.tenant_id == tenant_id,
+                    DfeDocumento.cnpj.is_(None),
+                    DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in recebidos] or [NSU_INICIAL]),
+                )
+            )
+        ).all()
+    }
+
     novos = 0
     repetidos = 0
     for documento in resultado.documentos:
         nsu = _normalizar(documento.nsu)
+        xml = documento.xml.decode("utf-8", errors="replace")
         if nsu in existentes:
+            repetidos += 1
+            continue
+        if (herdado := herdados.pop((nsu, xml), None)) is not None:
+            herdado.cnpj, herdado.ambiente = cnpj, ambiente
             repetidos += 1
             continue
         db.add(
             DfeDocumento(
                 tenant_id=tenant_id,
+                cnpj=cnpj,
+                ambiente=ambiente,
                 nsu=nsu,
                 schema=documento.schema or "desconhecido",
                 chave=chave_do_xml(documento.xml),
-                xml=documento.xml.decode("utf-8", errors="replace"),
+                xml=xml,
             )
         )
         novos += 1
@@ -251,26 +325,32 @@ async def guardar(
     )
 
 
-async def registrar_tentativa(db: AsyncSession, tenant_id: uuid.UUID) -> None:
+async def registrar_tentativa(
+    db: AsyncSession, tenant_id: uuid.UUID, *, cnpj: str, ambiente: str
+) -> None:
     """Grava só o instante de uma consulta cujo lote foi recusado — nenhum NSU, nenhum documento.
 
     É o que arma o intervalo mínimo entre consultas: sem isto, repetir o pedido logo depois de um lote
     inconsistente iria ao autorizador de novo, receberia o mesmo lote e se aproximaria do consumo indevido (656).
     """
-    controle = await controle_do_tenant(db, tenant_id)
+    controle = await controle_do_par(db, tenant_id, cnpj=cnpj, ambiente=ambiente)
     controle.updated_at = datetime.now(UTC)
     await db.flush()
 
 
 async def documentos_do_tenant(
-    db: AsyncSession, tenant_id: uuid.UUID, *, limite: int = 50
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limite: int = 50,
+    par: tuple[str, str] | None = None,
 ) -> list[DfeDocumento]:
-    """Documentos recebidos, do NSU mais recente para o mais antigo."""
+    """Documentos recebidos, do NSU mais recente para o mais antigo; com `par` (CNPJ, ambiente), só os dele."""
+    consulta = select(DfeDocumento).where(DfeDocumento.tenant_id == tenant_id)
+    if par is not None:
+        consulta = consulta.where(DfeDocumento.cnpj == par[0], DfeDocumento.ambiente == par[1])
     resultado = await db.execute(
-        select(DfeDocumento)
-        .where(DfeDocumento.tenant_id == tenant_id)
-        .order_by(DfeDocumento.nsu.desc())
-        .limit(limite)
+        consulta.order_by(DfeDocumento.nsu.desc(), DfeDocumento.created_at.desc()).limit(limite)
     )
     return list(resultado.scalars().all())
 
@@ -279,7 +359,8 @@ __all__ = [
     "NSU_INICIAL",
     "ResumoPersistencia",
     "chave_do_xml",
-    "controle_do_tenant",
+    "controle_do_par",
+    "controle_para_leitura",
     "documentos_do_tenant",
     "guardar",
     "registrar_tentativa",
