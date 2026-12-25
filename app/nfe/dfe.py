@@ -74,6 +74,15 @@ class LoteDFeSemNSU(LoteDFeInconsistente):
         )
 
 
+class LoteDFeComNSURepetido(LoteDFeInconsistente):
+    """Dois documentos diferentes com o mesmo `NSU` no lote: gravar um só perderia o outro."""
+
+    def __init__(self) -> None:
+        Exception.__init__(
+            self, "o lote traz dois documentos diferentes com o mesmo NSU: nada foi gravado"
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentoDFe:
     """Um documento recebido: NSU, tipo (`resNFe`, `procNFe`, `resEvento`) e XML descomprimido."""
@@ -383,6 +392,7 @@ __all__ = [
     "MAX_DOCZIP_B64",
     "MAX_DOCZIP_BYTES",
     "DocumentoDFe",
+    "LoteDFeComNSURepetido",
     "LoteDFeInconsistente",
     "LoteDFeSemNSU",
     "ResultadoDistDFe",

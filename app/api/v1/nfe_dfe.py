@@ -330,9 +330,7 @@ async def consultar_dfe(
         ultimo_nsu_do_an=resumo.resultado.ultimo_nsu if resumo.consumo_indevido else None,
         intervalos_pulados=intervalos.saida(
             (
-                await controle_do_par(
-                    db, tenant_id, cnpj=cnpj, ambiente=pedido.ambiente, persistir=False
-                )
+                await controle_para_leitura(db, tenant_id, cnpj=cnpj, ambiente=pedido.ambiente)
             ).intervalos_pulados
             or []
         ),

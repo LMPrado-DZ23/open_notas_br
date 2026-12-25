@@ -1,7 +1,7 @@
 """Distribuição de DF-e por documento, interessado e ambiente: o que chegou e o controle de NSU.
 
-Por que não as tabelas da NF-e (`dfe_documentos`/`dfe_controle`, migration 0020): elas são **por tenant só** —
-`UNIQUE (tenant_id, nsu)` e `UNIQUE (tenant_id)` no controle. O NSU do MDF-e é uma sequência própria do Ambiente
+Por que não as tabelas da NF-e (`dfe_documentos`/`dfe_controle`, migration 0020): nasceram **por tenant só** —
+`UNIQUE (tenant_id, nsu)` e `UNIQUE (tenant_id)` no controle (a 0088 lhes deu interessado e ambiente, sem o documento). O NSU do MDF-e é uma sequência própria do Ambiente
 Nacional do MDF-e (NT MDF-e 2015.002 §3.6), então NSU 1 do MDF-e e NSU 1 da NF-e colidiriam no mesmo tenant; e
 o código de leitura da NF-e (`app.nfe.dfe_repositorio`, `select ... where tenant_id = ...`) passaria a ler a
 linha de outro documento. Separar por documento ali exigiria mudar a NF-e. Aqui a chave já nasce completa:

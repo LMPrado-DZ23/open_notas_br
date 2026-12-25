@@ -27,7 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.idempotencia import travar
 from app.db.models.invoice import DfeControle, DfeDocumento
 from app.nfe.dfe import (
+    CSTAT_COM_DOCUMENTO,
+    CSTAT_SEM_DOCUMENTO,
     MAX_DOCUMENTOS_POR_LOTE,
+    LoteDFeComNSURepetido,
     LoteDFeSemNSU,
     ResultadoDistDFe,
     lacunas,
@@ -105,25 +108,50 @@ def _controle_zerado(tenant_id: uuid.UUID, cnpj: str | None, ambiente: str | Non
 async def controle_para_leitura(
     db: AsyncSession, tenant_id: uuid.UUID, *, cnpj: str | None, ambiente: str | None
 ) -> DfeControle:
-    """O que o `GET /controle` mostra: o do interessado (e do ambiente, se pedido) consultado mais recentemente.
+    """O controle como o cliente o vê: o do interessado (e do ambiente, se pedido) consultado mais recentemente.
 
-    O tenant que só tem o controle de antes da 0088 continua a vê-lo, até um par ter o seu. Nada é gravado.
+    Enquanto nenhum par tem cursor próprio (`nsu` em `cursores`, de um `distNSU` aceito), o cursor de antes da 0088
+    continua à vista: um 429, um 656 ou uma consulta pontual não o zeram. Nada é gravado.
     """
-    linhas = (
-        await db.scalars(
-            select(DfeControle)
-            .where(DfeControle.tenant_id == tenant_id)
-            .order_by(DfeControle.updated_at.desc())
-        )
-    ).all()
-    identificadas = [linha for linha in linhas if linha.cnpj is not None]
-    do_pedido = [
-        linha
-        for linha in identificadas or linhas
-        if (linha.cnpj is None or cnpj is None or linha.cnpj == cnpj)
-        and (linha.cnpj is None or ambiente is None or linha.ambiente == ambiente)
-    ]
-    return do_pedido[0] if do_pedido else _controle_zerado(tenant_id, cnpj, ambiente)
+    linhas = sorted(
+        (await db.scalars(select(DfeControle).where(DfeControle.tenant_id == tenant_id))).all(),
+        key=_recencia,
+        reverse=True,
+    )
+    pares = [linha for linha in linhas if linha.cnpj is not None]
+    antigo = next((linha for linha in linhas if linha.cnpj is None), None)
+    do_pedido = next(
+        (
+            linha
+            for linha in pares
+            if (cnpj is None or linha.cnpj == cnpj)
+            and (ambiente is None or linha.ambiente == ambiente)
+        ),
+        None,
+    )
+    if antigo is None or any(
+        "nsu" in cursor for linha in pares for cursor in linha.cursores.values()
+    ):
+        return do_pedido or _controle_zerado(tenant_id, cnpj, ambiente)
+    if do_pedido is None:
+        return antigo
+    return DfeControle(
+        tenant_id=tenant_id,
+        cnpj=do_pedido.cnpj,
+        ambiente=do_pedido.ambiente,
+        ultimo_nsu=max(antigo.ultimo_nsu, do_pedido.ultimo_nsu),
+        max_nsu=max(antigo.max_nsu, do_pedido.max_nsu),
+        cursores=do_pedido.cursores,
+        intervalos_pulados=[*antigo.intervalos_pulados, *do_pedido.intervalos_pulados],
+        barrado_desde=do_pedido.barrado_desde or antigo.barrado_desde,
+        barrado_motivo=do_pedido.barrado_motivo or antigo.barrado_motivo,
+    )
+
+
+def _recencia(linha: DfeControle) -> tuple[datetime, str, str, str]:
+    """Ordem das consultas. A 0088 copia o mesmo `updated_at` para os pares: aí decide o `em` do cursor."""
+    em = max((cursor.get("em", "") for cursor in linha.cursores.values()), default="")
+    return (linha.updated_at, em, linha.ambiente or "", linha.cnpj or "")
 
 
 async def travar_controle(
@@ -191,13 +219,15 @@ async def guardar(
     await travar(db, tenant_id, "dfe:consulta")
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
 
-    # O `/v1` não valida o XSD: `NSU` que não é número, legível ou não, vale como `docZip` sem `NSU`.
-    sem_numero = any(
-        not (nsu.isascii() and nsu.isdigit() and len(nsu) <= 15)
-        for nsu in (*recebidos, *resultado.ilegiveis)
-    )
-    if not pontual and sem_numero:
+    # O `/v1` não valida o XSD: `NSU` que não é número vale como `docZip` sem `NSU`. O legível sem ele seria gravado
+    # como NSU zero em qualquer consulta; o ilegível só conta na fila.
+    conferir = recebidos if pontual else (*recebidos, *resultado.ilegiveis)
+    if not all(nsu.isascii() and nsu.isdigit() and len(nsu) <= 15 for nsu in conferir):
         raise LoteDFeSemNSU()
+    por_nsu: dict[str, bytes] = {}
+    for documento in resultado.documentos:
+        if por_nsu.setdefault(_normalizar(documento.nsu), documento.xml) != documento.xml:
+            raise LoteDFeComNSURepetido()
 
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
     # nova para trás.
@@ -278,6 +308,7 @@ async def guardar(
         if nsu in existentes:
             repetidos += 1
             continue
+        existentes.add(nsu)  # o mesmo documento outra vez no lote conta como repetido
         if (herdado := herdados.pop((nsu, xml), None)) is not None:
             herdado.cnpj, herdado.ambiente = cnpj, ambiente
             repetidos += 1
@@ -298,8 +329,20 @@ async def guardar(
     # O controle segue o que o autorizador disse; nunca "avança" para um NSU que não veio.
     if not pontual and int(_normalizar(resultado.ultimo_nsu)) >= int(controle.ultimo_nsu):
         controle.ultimo_nsu = _normalizar(resultado.ultimo_nsu)
-    if int(_normalizar(resultado.max_nsu)) >= int(controle.max_nsu):
+    # O máximo que a 0088 copiou para vários pares vale só até o AN informar o do próprio par.
+    herdado_de_outros = (
+        not pontual
+        and resultado.cstat in (CSTAT_SEM_DOCUMENTO, CSTAT_COM_DOCUMENTO)
+        and (controle.cursores or {}).get(f"{ambiente}:{cnpj}", {}).get("max_herdado")
+    )
+    if herdado_de_outros:
+        controle.max_nsu = max(_normalizar(resultado.max_nsu), controle.ultimo_nsu)
+    elif int(_normalizar(resultado.max_nsu)) >= int(controle.max_nsu):
         controle.max_nsu = _normalizar(resultado.max_nsu)
+
+    # A consulta pontual não dá cursor ao par: o que se mostra pode ainda ser o de antes da 0088.
+    if pontual:
+        controle = await controle_para_leitura(db, tenant_id, cnpj=cnpj, ambiente=ambiente)
 
     # Pendentes entre o `ultNSU` e o `maxNSU`: a lista tem o teto de um lote, nunca o tamanho do intervalo.
     pendentes = lacunas(

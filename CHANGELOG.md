@@ -9,9 +9,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 * `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
   `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
-* `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant. Quem usa um CNPJ e um
-  ambiente não vê diferença. `GET /v1/nfe/dfe/controle` aceita `ambiente`; `GET /v1/nfe/dfe/recebidos` pode trazer
-  dois documentos com o mesmo `nsu`, de pares diferentes.
+* `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant.
+  `GET /v1/nfe/dfe/controle` aceita `ambiente`; `GET /v1/nfe/dfe/recebidos` pode trazer dois documentos com o mesmo
+  `nsu`, de pares diferentes. O tenant de antes continua a ver o `ultimo_nsu` antigo até o primeiro `ult_nsu` aceito;
+  documento antigo não dispensa lacuna até ser reentregue.
+* `/v1/nfe/dfe/consultar` responde 422 `LOTE_DFE_INCONSISTENTE`, sem gravar nada, também quando o lote traz dois
+  documentos diferentes com o mesmo `NSU`, e quando `nsu` ou `chave` devolvem documento legível sem `NSU` numérico.
 
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
 

@@ -1157,9 +1157,6 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 - `nsu_inicial` (`POST /v2/recebidos/configurar`) é declaração do cliente. Acima do que o AN tem, a negativa
   aparece em `nsu_inicial_negado`. Um número acima do real que o AN nunca chegue a negar (a fila passou dele
   antes da primeira consulta) não é detectável: os documentos até ele não vêm pela distribuição.
-- Depois de uma negativa, declarar um número menor a suspende; declarar em seguida outro acima do que o AN
-  informou a traz de volta sem nova consulta. Consulte entre as duas declarações para o controle saber até onde o
-  AN já tem.
 - Um intervalo pulado se busca um NSU por vez (20 por hora, só os últimos 90 dias); o que o AN não entrega mais
   fica no intervalo, e o controle não afirma `completo`.
 - A sequência de NSU é por tenant, e o AN a controla por CNPJ: com dois tenants no mesmo CNPJ, um deles pode não
@@ -1175,6 +1172,7 @@ O NSU é do interessado (o CNPJ do A1 ativo) e do ambiente. Cursor, `max_nsu`, l
 intervalo mínimo entre consultas e `barrado_desde` valem para esse par. `GET /v1/nfe/dfe/controle` mostra o do
 CNPJ do A1 ativo, no ambiente consultado por último, ou no de `?ambiente=1|2`. `GET /v1/nfe/dfe/recebidos`
 lista os documentos de todos os pares do tenant; dois documentos podem ter o mesmo `nsu`.
+O tenant de antes dessa separação vê o `ultimo_nsu` antigo até o primeiro `ult_nsu` aceito.
 
 ## Códigos de erro usados pelo v2
 

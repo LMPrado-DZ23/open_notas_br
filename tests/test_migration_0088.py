@@ -83,14 +83,21 @@ def test_sobe_desce_e_sobe_com_documento_de_dois_cnpjs_sem_apagar_nenhum() -> No
             f"2:{UM}": {"nsu": _n(7), "avulsos": [9]},
             f"1:{OUTRO}": {"nsu": _n(3)},
         }
+        # Pares sem `nsu` (só a espera de um 656 em `consNSU`, ou só `avulsos`): não viram linha com cursor zero.
+        sem_cursor = {
+            f"1:{UM}": {"espera_ate": "2026-12-01T10:00:00+00:00"},
+            f"2:{OUTRO}": {"avulsos": [4]},
+        }
         pulados = [{"de": _n(1), "ate": _n(2), "ambiente": "2", "interessado": UM}]
         _sql(
-            "insert into dfe_controle (id, tenant_id, ultimo_nsu, max_nsu, cursores, intervalos_pulados) "
-            "values (gen_random_uuid(), $1, $2, $3, $4::text::jsonb, $5::text::jsonb)",
+            "insert into dfe_controle (id, tenant_id, ultimo_nsu, max_nsu, cursores, intervalos_pulados, "
+            "barrado_desde, barrado_motivo) "
+            "values (gen_random_uuid(), $1, $2, $3, $4::text::jsonb, $5::text::jsonb, "
+            "'2026-12-01T10:00:00+00:00', 'consumo_indevido')",
             TENANT,
             _n(7),
             _n(8),
-            json.dumps(cursores),
+            json.dumps({**cursores, **sem_cursor}),
             json.dumps(pulados),
         )
         _sql(
@@ -108,12 +115,16 @@ def test_sobe_desce_e_sobe_com_documento_de_dois_cnpjs_sem_apagar_nenhum() -> No
             (None, None)
         ]
         linhas = _controles("cnpj, ambiente, ultimo_nsu, max_nsu, cursores, intervalos_pulados")
+        # Cada par leva o máximo antigo (marcado como herdado, porque são vários) e o que barrava o controle.
         assert [linha[:4] for linha in linhas] == [
             (None, None, _n(7), _n(8)),
-            (UM, "2", _n(7), _n(7)),
-            (OUTRO, "1", _n(3), _n(3)),
+            (UM, "2", _n(7), _n(8)),
+            (OUTRO, "1", _n(3), _n(8)),
         ]
-        assert json.loads(str(linhas[1][4])) == {f"2:{UM}": cursores[f"2:{UM}"]}
+        assert json.loads(str(linhas[1][4])) == {
+            f"2:{UM}": {**cursores[f"2:{UM}"], "max_herdado": True}
+        }
+        assert [linha[0] for linha in _controles("barrado_motivo")] == ["consumo_indevido"] * 3
         assert [json.loads(str(linha[5])) for linha in linhas[1:]] == [pulados, []]
 
         # Dois CNPJs com o mesmo NSU: o esquema anterior não os representa, e a descida não mexe em nada.
@@ -134,6 +145,14 @@ def test_sobe_desce_e_sobe_com_documento_de_dois_cnpjs_sem_apagar_nenhum() -> No
             OUTRO,
         )
         antes_da_descida = _documentos()
+        # Par que a rota criou sem cursor aceito (zero): não pode puxar o cursor do tenant para trás.
+        _sql(
+            "insert into dfe_controle (id, tenant_id, cnpj, ambiente, ultimo_nsu, max_nsu) "
+            "values (gen_random_uuid(), $1, $2, '2', $3, $3)",
+            TENANT,
+            OUTRO,
+            _n(0),
+        )
         descida = _alembic("downgrade", "0083")
         assert descida.returncode == 0, descida.stderr
         assert _documentos() == antes_da_descida
@@ -142,7 +161,10 @@ def test_sobe_desce_e_sobe_com_documento_de_dois_cnpjs_sem_apagar_nenhum() -> No
             TENANT,
         )
         assert (ultimo, maximo) == (_n(3), _n(8))
-        assert json.loads(str(juntos)) == cursores
+        assert json.loads(str(juntos)) == {
+            chave: {**valor, **({"max_herdado": True} if chave in cursores else {})}
+            for chave, valor in {**cursores, **sem_cursor}.items()
+        }
         assert json.loads(str(intervalos)) == pulados
 
         outra_vez = _alembic("upgrade", "head")
@@ -153,6 +175,37 @@ def test_sobe_desce_e_sobe_com_documento_de_dois_cnpjs_sem_apagar_nenhum() -> No
             (UM, "2"),
             (OUTRO, "1"),
         ]
+    finally:
+        _sql("delete from tenants where id = $1", TENANT)
+        assert _alembic("upgrade", "head").returncode == 0
+
+
+def test_com_um_so_par_o_maximo_e_o_bloqueio_antigos_passam_a_ele() -> None:
+    assert _alembic("upgrade", "head").returncode == 0
+    _sql("delete from tenants where id = $1", TENANT)
+    assert _alembic("downgrade", "0083").returncode == 0
+    try:
+        _sql(
+            "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+            "values ($1, 'mig-0088', 'Migração 0088', 'mig-0088', 'mig-0088')",
+            TENANT,
+        )
+        _sql(
+            "insert into dfe_controle (id, tenant_id, ultimo_nsu, max_nsu, cursores, barrado_desde, "
+            "barrado_motivo) values (gen_random_uuid(), $1, $2, $3, $4::text::jsonb, now(), 'sem_documentos')",
+            TENANT,
+            _n(50),
+            _n(700),
+            json.dumps({f"2:{UM}": {"nsu": _n(50)}}),
+        )
+        subida = _alembic("upgrade", "head")
+        assert subida.returncode == 0, subida.stderr
+        _, par = _controles(
+            "cnpj, ultimo_nsu, max_nsu, barrado_motivo, cursores, barrado_desde is not null"
+        )
+        assert par[:4] == (UM, _n(50), _n(700), "sem_documentos")
+        assert json.loads(str(par[4])) == {f"2:{UM}": {"nsu": _n(50)}}
+        assert par[5] is True
     finally:
         _sql("delete from tenants where id = $1", TENANT)
         assert _alembic("upgrade", "head").returncode == 0

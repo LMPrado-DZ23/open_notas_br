@@ -4,10 +4,13 @@
 Nacional por interessado e por ambiente (NT NF-e 2014.002): o documento de outro CNPJ ou ambiente com o mesmo número
 contava como repetido e se perdia. As duas passam a levar `cnpj` e `ambiente`. O que já estava gravado fica com os dois
 nulos (identidade desconhecida): nada é adivinhado. A exceção é o que o controle já anotava **por par** (`cursores`,
-migration 0083): cada par ganha a sua linha de controle, com o cursor e os intervalos pulados dele.
+migration 0083): cada par com `nsu` ganha a sua linha de controle, com o cursor e os intervalos pulados dele, o
+`max_nsu` antigo (ou o cursor, se maior) e o que barrava o controle. Com mais de um par não se sabe de quem eram: todos
+os recebem, para não afirmar que nada falta, e o máximo fica marcado (`max_herdado`) até o AN informar o do par.
 
 A descida não apaga documento: é recusada se dois documentos do tenant têm o mesmo NSU (o esquema anterior não os
-representa). Os controles por par voltam a ser um por tenant, com o menor `ultimo_nsu` (retomar antes só repete).
+representa). Os controles por par voltam a ser um por tenant, com o menor `ultimo_nsu` dos pares que têm cursor
+(retomar antes só repete).
 
 Revision ID: 0088
 Revises: 0083
@@ -27,25 +30,37 @@ TABELAS = ("dfe_controle", "dfe_documentos")
 
 SEPARAR_PARES = """
 INSERT INTO dfe_controle (
-    id, tenant_id, cnpj, ambiente, ultimo_nsu, max_nsu, cursores, intervalos_pulados, created_at, updated_at
+    id, tenant_id, cnpj, ambiente, ultimo_nsu, max_nsu, cursores, intervalos_pulados, barrado_desde, barrado_motivo,
+    created_at, updated_at
 )
 SELECT gen_random_uuid(), c.tenant_id, split_part(par.key, ':', 2), split_part(par.key, ':', 1),
-       lpad(coalesce(par.value ->> 'nsu', '0'), 15, '0'), lpad(coalesce(par.value ->> 'nsu', '0'), 15, '0'),
-       jsonb_build_object(par.key, par.value),
+       lpad(par.value ->> 'nsu', 15, '0'), greatest(c.max_nsu, lpad(par.value ->> 'nsu', 15, '0')),
+       jsonb_build_object(
+           par.key,
+           par.value || CASE WHEN (SELECT count(*) FROM jsonb_object_keys(c.cursores)) > 1
+                             THEN jsonb_build_object('max_herdado', true) ELSE '{}'::jsonb END
+       ),
        coalesce((
            SELECT jsonb_agg(i) FROM jsonb_array_elements(c.intervalos_pulados) AS i
            WHERE i ->> 'ambiente' = split_part(par.key, ':', 1)
              AND i ->> 'interessado' = split_part(par.key, ':', 2)
        ), '[]'::jsonb),
-       c.created_at, c.updated_at
+       c.barrado_desde, c.barrado_motivo, c.created_at, c.updated_at
 FROM dfe_controle AS c, jsonb_each(c.cursores) AS par
-WHERE c.cnpj IS NULL
+WHERE c.cnpj IS NULL AND jsonb_exists(par.value, 'nsu')
 """
 
 JUNTAR_PARES = """
-WITH juntos AS (
+WITH com_cursor AS (
+    SELECT DISTINCT c.id FROM dfe_controle AS c, jsonb_each(c.cursores) AS par
+    WHERE c.cnpj IS NOT NULL AND jsonb_exists(par.value, 'nsu')
+), juntos AS (
     SELECT tenant_id,
-           coalesce(min(ultimo_nsu) FILTER (WHERE cnpj IS NOT NULL), min(ultimo_nsu)) AS ultimo_nsu,
+           coalesce(
+               min(ultimo_nsu) FILTER (WHERE id IN (SELECT id FROM com_cursor)),
+               min(ultimo_nsu) FILTER (WHERE cnpj IS NULL),
+               min(ultimo_nsu)
+           ) AS ultimo_nsu,
            max(max_nsu) AS max_nsu,
            max(updated_at) AS updated_at,
            min(barrado_desde) AS barrado_desde,

@@ -2212,16 +2212,27 @@ documentos compartilhada entre tenants do mesmo CNPJ continua no lote próprio.
 
 **Linha antiga.** Identidade desconhecida (`cnpj` e `ambiente` nulos), nunca adivinhada: é listada e não prova nada. A
 reentrega com o mesmo XML no mesmo NSU atribui a linha ao par que a recebeu, em vez de gravar outra igual; XML diferente
-é outro documento. O controle antigo só é mostrado enquanto o tenant não tem nenhum controle por par. O que o controle já
-anotava por par (`cursores`, 0083) vira linha do par na migration.
+é outro documento.
 
-**Efeitos aceitos.** Com um CNPJ e um ambiente as respostas não mudam, salvo logo depois da migration: até a primeira
-consulta, uma consulta por `nsu` ou `chave` mostra `ultimo_nsu` zerado (o par ainda não tem cursor), e documento antigo
-não dispensa lacuna até ser reentregue. `GET /recebidos` não identifica o par de cada documento (não mudamos a resposta).
-A pendência de ilegível não consulta `dfe_documentos`.
+**Cursor antigo.** Enquanto nenhum par tem cursor próprio (`nsu` em `cursores`, de um `distNSU` aceito), `GET` e `POST`
+mostram o `ultimo_nsu` e o `max_nsu` antigos: um 429, um 656 ou uma consulta por `nsu` ou `chave` não os zeram. Depois
+que um par tem cursor, o antigo some para todos: mostrá-lo a outro CNPJ faria o cliente pular documentos dele, o que é
+perda; ver zero só repete consulta.
+
+**Migration.** Cada par com `nsu` anotado em `cursores` ganha a sua linha; par sem `nsu` não ganha. Ela leva o `max_nsu`
+antigo (ou o cursor, se maior) e o `barrado_*`. Com um par só, são dele. Com mais de um não se sabe de quem eram: todos
+os recebem, para não afirmar que nada falta; o máximo fica marcado (`max_herdado`) e vale só até o AN informar o do par
+num `distNSU`.
+
+**Efeitos aceitos.** Documento antigo não dispensa lacuna até ser reentregue. Com mais de um par, depois da migration um
+par pode mostrar lacunas e `barrado_desde` que eram de outro, até o seu primeiro `ult_nsu`. `GET /recebidos` não
+identifica o par de cada documento. A pendência de ilegível não consulta `dfe_documentos`.
+
+**Lote que não se grava.** `NSU` não numérico em documento legível, em qualquer consulta, e dois documentos diferentes
+com o mesmo `NSU` no lote: 422, nada gravado. O ilegível de consulta por `nsu` ou `chave` segue como estava.
 
 **Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU. Os controles voltam a ser um por tenant,
-com o menor `ultimo_nsu`.
+com o menor `ultimo_nsu` entre os pares que têm cursor.
 
 **MDF-e e CT-e no `/v1`.** O MDF-e já usa `dfe_distribuicao_documentos` e `dfe_distribuicao_controle`, com tenant,
 documento, interessado e ambiente na chave. O CT-e não tem distribuição no `/v1`.

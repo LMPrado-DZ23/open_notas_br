@@ -151,8 +151,8 @@ async def consultar(
         # sessão. Custou um teste para aparecer: a rota dizia "1 documento gravado" e a listagem vinha vazia.
         await sessao.commit()
     else:
-        controle = await dfe_repositorio.controle_do_par(
-            sessao, tenant_id, cnpj=cnpj, ambiente=ambiente, persistir=False
+        controle = await dfe_repositorio.controle_para_leitura(
+            sessao, tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         resumo = dfe_repositorio.ResumoPersistencia(
             novos=0,

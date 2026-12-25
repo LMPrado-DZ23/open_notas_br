@@ -8,20 +8,29 @@ ambiente com o mesmo NSU contava como repetido e não era gravado.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 from app.db.models.invoice import DfeControle, DfeDocumento
-from app.db.models.tenant import TenantCertificate
+from app.db.models.tenant import Tenant, TenantCertificate
+from app.db.session import obter_sessionmaker
 from app.mdfe.dfe import ResultadoDistMDFe
 from app.mdfe.dfe import interpretar_retorno as interpretar_mdfe
 from app.nfe.dfe import ResultadoDistDFe
+from app.nfe.dfe_repositorio import controle_do_par, travar_controle
 from sqlalchemy import select, update
 
 from tests.recebidos_comum import chave, res_nfe, ret_dist
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_mdfe_dfe import ret_dist as ret_mdfe
+from tests.test_nfe_dfe_rotas import _tenant_da_resposta
 from tests.test_onb_distribuicao_estados import _estragar, _producao, v1_nos_dois_ambientes
-from tests.test_onb_plataforma import _consultar_v1, _envelhecer_v1, _passar_as_esperas
+from tests.test_onb_plataforma import (
+    _consultar_v1,
+    _envelhecer_v1,
+    _passar_as_esperas,
+    _sem_documento,
+)
 from tests.test_recebidos_rotas import an, endpoints_an
 
 __all__ = ["an", "endpoints_an", "v1_nos_dois_ambientes"]
@@ -152,12 +161,16 @@ async def test_consultas_simultaneas_de_dois_cnpjs(
 
     app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: preso
     primeira = asyncio.create_task(_consultar_v1(cliente, cab, ult_nsu="4"))
-    while not preso.chamadas:
-        await asyncio.sleep(0.01)
+    async with asyncio.timeout(60):
+        while not preso.chamadas:
+            # Se a primeira falhar antes da rede, o laço não teria fim: o erro dela aparece aqui.
+            assert not primeira.done(), primeira.result().text
+            await asyncio.sleep(0.01)
     await _trocar_de_cnpj(cliente, cab, OUTRO_CNPJ)
     segunda = await _consultar(cliente, cab, ult_nsu="4")
     preso.liberar.set()
-    resposta = await primeira
+    async with asyncio.timeout(60):
+        resposta = await primeira
 
     assert resposta.status_code == 200, resposta.text
     assert (resposta.json()["documentos_gravados"], segunda["documentos_gravados"]) == (1, 1)
@@ -271,3 +284,201 @@ def test_leitor_do_mdfe_do_v1_preenche_os_nsus() -> None:
         _n(4),
         _n(5),
     )
+
+
+# ------------------------------------------------------------------------- tenant de antes da 0088 (rodada dfe1)
+
+
+async def _tenant_antigo(cliente, cabecalho, an, sessao_db) -> None:
+    """Controle em 500, como antes da 0088: sem identidade e sem `cursores`; as esperas do interessado ficam."""
+    an.distribuicao.append(_sem_documento(500))
+    await _consultar(cliente, cabecalho, ult_nsu="500")
+    await _herdado(sessao_db)
+
+
+@pytest.mark.parametrize("primeira", ["429", "656", "cons_nsu"])
+async def test_tenant_antigo_nao_ve_o_cursor_zerado_antes_do_primeiro_dist_nsu(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db, primeira
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    await _tenant_antigo(cliente, cab, an, sessao_db)
+    if primeira == "429":
+        resposta = await _consultar_v1(cliente, cab, ult_nsu="500")
+        assert resposta.status_code == 429, resposta.text
+    else:
+        await _passar_as_esperas(sessao_db)
+        if primeira == "656":
+            an.distribuicao.append(ret_dist("656", ult=500, maximo=500, motivo="x"))
+            corpo = await _consultar(cliente, cab, ult_nsu="500")
+        else:
+            an.distribuicao.append(
+                ret_dist("138", ult=300, maximo=500, docs=((300, res_nfe(chave(300))),))
+            )
+            corpo = await _consultar(cliente, cab, nsu="300")
+        assert (corpo["ultimo_nsu"], corpo["max_nsu"], corpo["lacunas_total"]) == (
+            _n(500),
+            _n(500),
+            0,
+        )
+        assert corpo["intervalos_pulados"] == []
+
+    controle = await _controle(cliente, cab, ambiente="2")
+    assert (controle["ultimo_nsu"], controle["max_nsu"]) == (_n(500), _n(500))
+    assert (controle["lacunas_total"], controle["intervalos_pulados"]) == (0, [])
+
+
+async def test_o_primeiro_dist_nsu_aceito_assume_o_lugar_do_cursor_antigo(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    await _tenant_antigo(cliente, cab, an, sessao_db)
+    await _passar_as_esperas(sessao_db)
+    an.distribuicao.append(_sem_documento(501))
+
+    corpo = await _consultar(cliente, cab, ult_nsu="500")
+
+    assert corpo["ultimo_nsu"] == _n(501)
+    assert (await _controle(cliente, cab))["ultimo_nsu"] == _n(501)
+
+
+@pytest.mark.parametrize("ultimo", ["1", "2"])
+async def test_sem_ambiente_o_controle_desempata_pela_consulta_mais_recente(
+    cliente, tenant_pronto, sessao_db, ultimo
+) -> None:
+    """A 0088 copia o mesmo `updated_at` para todos os pares: decide o `em` de cada cursor."""
+    await _trocar_de_cnpj(cliente, tenant_pronto["cabecalho"], OUTRO_CNPJ)
+    tenant = await _tenant_da_resposta(sessao_db, tenant_pronto)
+    instante = datetime(2026, 12, 1, tzinfo=UTC)
+    for ambiente in ("1", "2"):
+        em = f"2026-12-01T{10 if ambiente == ultimo else 9:02d}:00:00+00:00"
+        sessao_db.add(
+            DfeControle(
+                tenant_id=tenant.id,
+                cnpj=OUTRO_CNPJ,
+                ambiente=ambiente,
+                ultimo_nsu=_n(int(ambiente)),
+                max_nsu=_n(int(ambiente)),
+                cursores={f"{ambiente}:{OUTRO_CNPJ}": {"nsu": _n(int(ambiente)), "em": em}},
+                updated_at=instante,
+            )
+        )
+        await sessao_db.flush()
+    await sessao_db.commit()
+
+    assert (await _controle(cliente, tenant_pronto["cabecalho"]))["ultimo_nsu"] == _n(int(ultimo))
+
+
+@pytest.mark.parametrize("herdado", [False, True])
+async def test_nsu_repetido_no_mesmo_lote_nao_derruba(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db, herdado
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    if herdado:
+        an.distribuicao.append(_lote((5, 1)))
+        await _consultar(cliente, cab, ult_nsu="4")
+        await _herdado(sessao_db)
+        await _passar_as_esperas(sessao_db)
+    an.distribuicao.append(_lote((5, 1), (5, 1)))
+
+    corpo = await _consultar(cliente, cab, ult_nsu="4")
+
+    assert corpo["documentos_gravados"] + corpo["documentos_repetidos"] == 2
+    assert await _recebidos(cliente, cab) == [(_n(5), chave(1))]
+
+
+async def test_dois_documentos_diferentes_com_o_mesmo_nsu_no_lote_recusam_o_lote(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao.append(_lote((5, 1), (5, 2)))
+
+    resposta = await _consultar_v1(cliente, cab, ult_nsu="4")
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "LOTE_DFE_INCONSISTENTE"
+    assert await _recebidos(cliente, cab) == []
+
+
+@pytest.mark.parametrize("pedido", [{"nsu": "5"}, {"chave": chave(1)}])
+@pytest.mark.parametrize("numero", [b'NSU="abc"', b'NSU=""', b""])
+async def test_consulta_pontual_recusa_documento_legivel_sem_nsu_numerico(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, pedido, numero
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    lote = _lote((5, 1))
+    atributo = f'NSU="{_n(5)}"'.encode()
+    assert atributo in lote
+    an.distribuicao.append(lote.replace(atributo, numero))
+
+    resposta = await _consultar_v1(cliente, cab, **pedido)
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "LOTE_DFE_INCONSISTENTE"
+    assert await _recebidos(cliente, cab) == []
+
+
+async def test_reentrega_nao_toma_documento_antigo_de_outro_tenant_nem_de_outro_par(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao += [_lote((5, 1)), _lote((5, 1))]
+    await _consultar(cliente, cab, ult_nsu="4")
+    # O mesmo XML no mesmo NSU: um já identificado (deste tenant, outro CNPJ) e um sem identidade de outro tenant.
+    outro = Tenant(
+        nome="o", slug="outro-0088", api_key_prefix="outro-0088", api_key_hash="outro-0088"
+    )
+    sessao_db.add(outro)
+    await sessao_db.flush()
+    original = await sessao_db.scalar(select(DfeDocumento))
+    alheio = DfeDocumento(
+        tenant_id=outro.id,
+        nsu=original.nsu,
+        schema=original.schema,
+        chave=original.chave,
+        xml=original.xml,
+    )
+    sessao_db.add(alheio)
+    await sessao_db.commit()
+    await _trocar_de_cnpj(cliente, cab, OUTRO_CNPJ)
+
+    corpo = await _consultar(cliente, cab, ult_nsu="4")
+
+    assert (corpo["documentos_gravados"], corpo["documentos_repetidos"]) == (1, 0)
+    assert await _recebidos(cliente, cab) == [(_n(5), chave(1))] * 2
+    await sessao_db.refresh(alheio)
+    assert (alheio.tenant_id, alheio.cnpj, alheio.ambiente) == (outro.id, None, None)
+
+
+async def test_travar_o_controle_rele_o_que_outra_consulta_gravou_durante_a_rede(
+    sessao_db, tenant_pronto
+) -> None:
+    tenant_id = (await _tenant_da_resposta(sessao_db, tenant_pronto)).id
+    antes = await controle_do_par(sessao_db, tenant_id, cnpj=OUTRO_CNPJ, ambiente="2")
+    await sessao_db.commit()
+    async with obter_sessionmaker()() as outra:
+        linha = await controle_do_par(outra, tenant_id, cnpj=OUTRO_CNPJ, ambiente="2")
+        linha.ultimo_nsu = _n(7)
+        await outra.commit()
+
+    await travar_controle(sessao_db, tenant_id, cnpj=OUTRO_CNPJ, ambiente="2")
+
+    assert antes.ultimo_nsu == _n(7)
+
+
+async def test_o_maximo_herdado_de_varios_pares_vale_so_ate_o_an_informar_o_do_par(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    an.distribuicao += [_sem_documento(3), _sem_documento(3)]
+    await _consultar(cliente, cab, ult_nsu="3")
+    linha = await sessao_db.scalar(select(DfeControle))
+    chave_do_par = next(iter(linha.cursores))
+    linha.cursores = {chave_do_par: {**linha.cursores[chave_do_par], "max_herdado": True}}
+    linha.max_nsu = _n(700)
+    await sessao_db.commit()
+    assert (await _controle(cliente, cab))["lacunas_total"] == 697
+    await _passar_as_esperas(sessao_db)
+
+    corpo = await _consultar(cliente, cab, ult_nsu="3")
+
+    assert (corpo["max_nsu"], corpo["lacunas_total"]) == (_n(3), 0)
