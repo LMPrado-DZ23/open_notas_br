@@ -203,7 +203,7 @@ def test_sexta_faixa_com_dado_incoerente_e_fonte_corrompida(
 def test_de_2027_em_diante_iss_abaixo_do_teto_reparte_pela_tabela() -> None:
     """Anexo III em 2027, 1ª faixa: ISS efetivo 6% x 33,5% = 2,01%, abaixo do teto: tabela da LC 214 sem ajuste."""
     previa = calcular_previa(
-        anexo="III", competencia="2027-01", rbt12="150000.00", receita_mes="1000.00"
+        anexo="III", competencia="2027-03", rbt12="150000.00", receita_mes="1000.00"
     )
     assert previa.valor_devido == Decimal("60.00")
     assert {parte.tributo: parte.percentual for parte in previa.partilha}["ISS"] == Decimal("33.50")

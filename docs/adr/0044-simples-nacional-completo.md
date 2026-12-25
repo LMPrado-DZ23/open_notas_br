@@ -67,6 +67,11 @@ no repositório.
 
 ## Regras de 2027 em diante
 
+**Adiamento (2026-12-24).** As regras desta tabela passaram a valer da competência 03/2027 em diante, quando a CBS e o IBS
+começam a incidir (`app/tributario/incidencia.py`; comunicado conjunto RFB/CGIBS de 23/12/2026). Em 01 e 02/2027 o DAS sai
+pelas regras até 2026, com aviso. O regime de caixa é a exceção: continua encerrado em 12/2026. Motivos e pendências em
+`docs/DECISOES.md`, "Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027".
+
 | Regra | Fonte | Segmento |
 |---|---|---|
 | Anexos novos por vigência, com CBS e IBS | ANX da R196; LC 214, art. 519 | #2750392 a #2750400 |

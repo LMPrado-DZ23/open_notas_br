@@ -125,6 +125,7 @@ from app.nfe.reconciliacao import veredito_gravado
 from app.nfe.transporte import TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.transportes.reconciliacao import DocumentoNaoEncontrado, RetornoInconsistente
+from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.chave import cnpj_da_chave, codigo_uf, montar_chave
 from notasbr.erros import XmlInvalido
 
@@ -521,6 +522,7 @@ async def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 

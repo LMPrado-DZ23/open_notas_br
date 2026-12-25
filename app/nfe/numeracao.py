@@ -104,8 +104,9 @@ async def reservar(
 
 
 def _da_identidade(
-    tenant_id: uuid.UUID, *, emitente: str, ambiente: str, serie: int, modelo: int
+    tenant_id: uuid.UUID, *, emitente: str | None, ambiente: str | None, serie: int, modelo: int
 ) -> ColumnElement[bool]:
+    """`None` não casa com nenhuma linha: as colunas são obrigatórias."""
     return and_(
         NumeracaoIdentidade.tenant_id == tenant_id,
         NumeracaoIdentidade.cnpj_emitente == emitente,
@@ -119,12 +120,13 @@ async def proximo(
     sessao: AsyncSession,
     tenant_id: uuid.UUID,
     *,
-    emitente: str,
-    ambiente: str,
+    emitente: str | None,
+    ambiente: str | None,
     serie: int = 1,
     modelo: int = MODELO_NFE,
 ) -> int:
-    """Próximo número **sem** reservar (leitura para tela/relatório)."""
+    """Próximo número **sem** reservar (leitura para tela/relatório). Sem linha da identidade (ou com ela incompleta,
+    `None`), é o piso da série ou 1."""
     valor = await sessao.scalar(
         select(NumeracaoIdentidade.proximo_numero).where(
             _da_identidade(

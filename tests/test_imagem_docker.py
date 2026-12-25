@@ -39,6 +39,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 # Referências a arquivo do repositório que existem no código mas **não são leitura em runtime**.
 # Cada uma precisa de justificativa; o teste reprova a entrada que deixar de existir (lista velha engana).
 NAO_E_LEITURA_DE_RUNTIME = {
+    "sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-27-2026.pdf": (
+        "app/tributario/regimes.py: citação da fonte na memória de cálculo; só os testes abrem o arquivo"
+    ),
+    "sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html": (
+        "app/tributario/incidencia.py: citação da fonte na memória de cálculo; só os testes abrem o arquivo"
+    ),
     "sources/oficiais/insumos-2026-12-03/dce/manuais/Manual-DC-e-Viso-Geral.pdf": (
         "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da DC-e, procedência exibida; só os testes abrem"
     ),

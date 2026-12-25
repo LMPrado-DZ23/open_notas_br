@@ -511,16 +511,9 @@ async def serie_do_modelo(
     dono, tp_amb = sequencia or (cnpj, pedido_tp_amb)
     do_documento = numeracao.documento_da_identidade(emitente=dono, ambiente=tp_amb)
     da_inutilizacao = numeracao.inutilizacao_da_identidade(emitente=dono, ambiente=tp_amb)
-    proximo = 1
-    if sequencia is not None:
-        proximo = await numeracao.proximo(
-            db,
-            tenant.id,
-            emitente=sequencia[0],
-            ambiente=sequencia[1],
-            serie=serie,
-            modelo=int(codigo),
-        )
+    proximo = await numeracao.proximo(
+        db, tenant.id, emitente=dono, ambiente=tp_amb, serie=serie, modelo=int(codigo)
+    )
     linhas = (
         await db.execute(
             select(

@@ -193,6 +193,7 @@ class TestSituacao:
             "autorizado": True,
             "cancelado_em": None,
             "eventos": [],
+            "avisos": [],
         }
 
         transporte_falso["resposta"] = ret_evento(

@@ -519,7 +519,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "em POST /v1/tax/simular, informe `aliquota_cbs` e `aliquota_ibs` explicitamente; na apuração, "
             "grave as alíquotas do ano com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
-            "consolide de novo. A calculadora oficial só tem referência para 2026 e o motor não usa "
+            "consolide de novo. Só há número publicado para 2026 e 2027, e o motor não usa "
             "alíquota padrão no lugar"
         ),
     ),

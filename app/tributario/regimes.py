@@ -28,7 +28,9 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
 - não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
   que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
 - não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
-  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422;
+  usa o número do comunicado conjunto RFB/CGIBS de 23/12/2026 e a de 2028 só sai com a alíquota informada pelo
+  chamador, que prevalece nos dois anos; até o início da incidência (`app.tributario.incidencia`) o destaque de 2027 é
+  teste e o IS não se aplica; depois o IS fica pendente até a lei ordinária (arts. 419 a 422;
   a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura);
 - não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
   foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
@@ -51,9 +53,10 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from enum import StrEnum
 from typing import Final
 
+from app.tributario import incidencia
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 
-VERSAO_REGRA: Final = "regimes-2026.12-v4"
+VERSAO_REGRA: Final = "regimes-2026.12-v5"
 REGRA_ARREDONDAMENTO: Final = (
     "nbr5891-half-even-v1: 2 casas (leiaute NF-e 4.00, TDec_1302), empate para o par (ABNT NBR 5891); "
     "o valor sai da base já arredondada, como na conferência do /v2 (MOC 7.0, Anexo I, N17c-10)"
@@ -220,11 +223,17 @@ CV153 = Fonte(
     _DIR3 + "confaz-cv153-15.html",
     "a2ac813e927326e0c0caca1079a98dd2e451a73835529ff7867328efc9b87d06",
 )
+ATO_CONJUNTO_27 = Fonte(
+    "Ato Conjunto RFB/CGIBS 27/2026 (cronograma dos documentos fiscais e Simples Nacional)",
+    "sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-27-2026.pdf",
+    "5f6c71e0ef0fc5740e5d5e34fc5feb6bdc30a0e47eb2ec138d6fc37e0aac38ea",
+)
 MPV1399 = Fonte(
     "Medida Provisória 1.399/2026 (alíquotas do Imposto Seletivo para 2027)",
     _DIR3 + "mpv1399-2026.htm",
     "4721ceb5539feeef503649c5561595a067e27a9dc42a176e56734b374ba7ff61",
 )
+COMUNICADO = Fonte(incidencia.DOCUMENTO, incidencia.ARQUIVO, incidencia.SHA256)
 NT_2026_005 = Fonte(
     "NT 2026.005 v1.01 (NF-e e NFC-e do Simples Nacional na reforma: gTribSN e evento 412140)",
     _DIR3 + "nt-2026.005-v1.01.pdf",
@@ -345,7 +354,8 @@ class ParamSimples:
 @dataclass(frozen=True, slots=True)
 class ParamIbsCbs:
     data_fato_gerador: date | None = None
-    #: CBS de 2027 e 2028: alíquota de referência do Senado menos 0,1 p.p. (LC 214/2025, art. 347).
+    #: CBS de 2027 e 2028: alíquota de referência do Senado menos 0,1 p.p. (LC 214/2025, art. 347). Sem ela, 2027 usa a
+    #: do comunicado conjunto e 2028 fica pendente.
     aliquota_cbs: Decimal | None = None
     #: Optante do Simples que escolheu apurar IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º).
     simples_regime_regular: bool | None = None
@@ -421,6 +431,8 @@ class ResultadoRegime:
     grupos_nfe: dict[str, dict[str, object]] | None
     versao_regra: str = VERSAO_REGRA
     regra_arredondamento: str = REGRA_ARREDONDAMENTO
+    #: O que o integrador precisa conferir antes de usar o valor.
+    avisos: tuple[str, ...] = ()
 
 
 def q(valor: Decimal) -> Decimal:
@@ -1462,6 +1474,17 @@ def _fora_do_regular(regime: Regime, p: ParamIbsCbs, data: date) -> tuple[Memori
         return _nao_aplicavel("IBS", texto, LC214, NT_2025_002), _nao_aplicavel(
             "CBS", texto, LC214, NT_2025_002
         )
+    if incidencia.em_transicao(data) and (
+        regime is Regime.MEI or p.simples_regime_regular is False
+    ):
+        texto = (
+            f"CBS e IBS só incidem a partir de {incidencia.inicio_por_extenso()} ({incidencia.DOCUMENTO}, item 1), e até "
+            "a véspera o optante do Simples Nacional, MEI incluído, sem a opção pelo regime regular não é obrigado a "
+            "destacá-los (perguntas e respostas, A, Exceção; Ato Conjunto RFB/CGIBS 27/2026, art. 1º, § 1º)"
+        )
+        return _nao_aplicavel("IBS", texto, COMUNICADO, ATO_CONJUNTO_27), _nao_aplicavel(
+            "CBS", texto, COMUNICADO, ATO_CONJUNTO_27
+        )
     if regime is Regime.MEI:
         texto = (
             "o MEI recolhe IBS e CBS em valor fixo mensal (LC 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 "
@@ -1475,7 +1498,12 @@ def _fora_do_regular(regime: Regime, p: ParamIbsCbs, data: date) -> tuple[Memori
         motivo, fundamento, falta = (
             "IBS_CBS_SN_OPCAO_NAO_INFORMADA",
             "o optante recolhe IBS e CBS no DAS (LC 214/2025, art. 41, §2º) ou, se optou, pelo regime regular (art. "
-            "41, §3º); a opção é fato do contribuinte",
+            "41, §3º); a opção é fato do contribuinte"
+            + (
+                " e decide se há destaque de teste antes da incidência"
+                if incidencia.em_transicao(data)
+                else ""
+            ),
             "`ibs_cbs.simples_regime_regular` (true ou false)",
         )
         fontes: tuple[Fonte, ...] = (LC214,)
@@ -1557,7 +1585,7 @@ def _ibs_cbs(
         assert linha.valor is not None
         base -= linha.valor
         passos.append(f"- {tributo} {linha.valor} (art. 12, §2º, V) = {base}")
-    if TributoRegime.IS in pedidos:
+    if TributoRegime.IS in pedidos and anteriores["IS"].pendente:
         pendencia = (
             "IBS_CBS_DEPENDE_DE_IS",
             "o IS compõe a base do IBS e da CBS (NT 2025.002, UB16-10: + vIS) e ficou pendente",
@@ -1591,6 +1619,15 @@ def _ibs_cbs(
         if regime is Regime.SIMPLES_NACIONAL
         else "regime regular (LC 214/2025, art. 41, §1º)"
     )
+    fontes: tuple[Fonte, ...] = (LC214, NT_2025_002, TABELA_CCLASSTRIB)
+    if incidencia.em_transicao(data):
+        teste = (
+            f"destaque de teste: CBS e IBS só incidem a partir de {incidencia.inicio_por_extenso()}, e nada se recolhe "
+            f"antes ({incidencia.DOCUMENTO}, itens 1 e 3.2)"
+        )
+        rotulo_regime = f"{rotulo_regime}; {teste}"
+        passos.append(teste)
+        fontes = (*fontes, COMUNICADO)
     try:
         partes = ibs_por_ente(data)
     except AliquotaNaoFixadaEmLei as exc:
@@ -1611,7 +1648,7 @@ def _ibs_cbs(
             situacao="calculado",
             fundamento=f"LC 214/2025, {artigo} (IBS estadual e municipal do ano), base do art. 12; {rotulo_regime}; "
             "CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71",
-            fontes=(LC214, NT_2025_002, TABELA_CCLASSTRIB),
+            fontes=fontes,
             base=base,
             aliquota=partes["estadual"] + partes["municipal"],
             reducao_base=ZERO,
@@ -1640,13 +1677,17 @@ def _ibs_cbs(
                 "alíquota informada pelo chamador: a de referência fixada pelo Senado menos 0,1 p.p. (LC 214/2025, "
                 "art. 347)"
             )
+        elif data.year in incidencia.CBS_PUBLICADA:
+            aliquota = incidencia.CBS_PUBLICADA[data.year]
+            origem_cbs = f"{incidencia.DOCUMENTO}: alíquota da CBS de {data.year}, {aliquota}%"
+            fontes = tuple(dict.fromkeys((*fontes, COMUNICADO)))
         else:
             cbs = _pendente(
                 "CBS",
                 "CBS_SEM_ALIQUOTA_FIXADA_EM_LEI",
                 f"a LC 214/2025 não fixa a alíquota da CBS de {data.year} em número ({exc.artigo})",
                 "resolução do Senado com a alíquota de referência da CBS (LC 214/2025, art. 18, §8º, I), informada "
-                "em `ibs_cbs.aliquota_cbs` para 2027 e 2028 já reduzida em 0,1 p.p. (art. 347)",
+                "em `ibs_cbs.aliquota_cbs` para 2028 já reduzida em 0,1 p.p. (art. 347)",
                 LC214,
             )
             return ibs, cbs
@@ -1656,7 +1697,7 @@ def _ibs_cbs(
         situacao="calculado",
         fundamento=f"{origem_cbs}; base do art. 12; {rotulo_regime}; CST 000 e cClassTrib 000001 pela tabela da IT "
         "2025.002 v1.71",
-        fontes=(LC214, NT_2025_002, TABELA_CCLASSTRIB),
+        fontes=fontes,
         base=base,
         aliquota=aliquota,
         reducao_base=ZERO,
@@ -1666,7 +1707,24 @@ def _ibs_cbs(
     return ibs, cbs
 
 
-def _is() -> Memoria:
+def _avisos_da_cbs(p: ParamIbsCbs | None, linhas: tuple[Memoria, ...]) -> tuple[str, ...]:
+    """A CBS calculada com o número do comunicado, sem o ato que o fixa."""
+    if p is None or p.data_fato_gerador is None or p.aliquota_cbs is not None:
+        return ()
+    if not any(linha.tributo == "CBS" and linha.calculado for linha in linhas):
+        return ()
+    aviso = incidencia.aviso_da_aliquota(p.data_fato_gerador.year)
+    return () if aviso is None else (aviso,)
+
+
+def _is(data: date | None) -> Memoria:
+    if data is not None and not incidencia.ha_incidencia(data):
+        return _nao_aplicavel(
+            "IS",
+            f"o Imposto Seletivo só incide a partir de {incidencia.inicio_por_extenso()}, e a obrigação de destacá-lo "
+            f"começa no mesmo dia; até lá segue o IPI ({incidencia.DOCUMENTO}, item 1 e perguntas e respostas, A)",
+            COMUNICADO,
+        )
     return _pendente(
         "IS",
         "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA",
@@ -1997,7 +2055,7 @@ def calcular(
                 linhas.append(pendencia)
 
     if TributoRegime.IS in pedidos:
-        linhas.append(_is())
+        linhas.append(_is(None if ibs_cbs is None else ibs_cbs.data_fato_gerador))
 
     if TributoRegime.IBS in pedidos:
         anteriores = {linha.tributo: linha for linha in linhas}
@@ -2008,6 +2066,7 @@ def calcular(
         regime=regime,
         linhas=resultado,
         grupos_nfe=_grupos(regime, icms, ipi, iss, resultado, entrada),
+        avisos=_avisos_da_cbs(ibs_cbs, resultado),
     )
 
 

@@ -520,6 +520,32 @@ async def test_nfe_v1_nova_confere_as_declaracoes_na_repeticao(
         assert resposta.status_code == 409, resposta.text
 
 
+def test_nfce_so_repete_a_impressao_antiga_com_o_pagamento_que_saia_fixo() -> None:
+    from app.core.idempotencia_corpo import impressao
+    from app.nfe.pedido import PedidoNfceIn
+
+    zerada = {"cst": "01", "aliquota": "0", "valor": "0"}
+    item = PEDIDO["itens"][0]
+    corpo = {**PEDIDO, "itens": [{**item, "pis": zerada, "cofins": zerada}]}
+    corpo["natureza_operacao"] = "VENDA DE MERCADORIA"
+    antiga = _impressao_antiga(
+        "x",
+        {
+            "emitente": PEDIDO["emitente"],
+            "destinatario": _sem(PEDIDO["destinatario"], "indicador_ie"),
+            "itens": [
+                {
+                    c: item[c]
+                    for c in ("descricao", "ncm", "cfop", "unidade", "quantidade", "valor_unitario")
+                }
+            ],
+        },
+    )
+    assert impressao("x", PedidoNfceIn(**corpo)).anterior == antiga
+    outro = PedidoNfceIn(**{**corpo, "forma_pagamento": "05"})
+    assert impressao("x", outro).anterior != antiga
+
+
 async def test_nfe_v2_gravada_no_formato_antigo_e_reconhecida_pela_referencia(
     cliente, tenant_pronto, sessao_db
 ) -> None:

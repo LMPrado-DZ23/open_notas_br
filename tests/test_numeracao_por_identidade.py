@@ -18,7 +18,7 @@ from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.session import obter_sessionmaker
 from app.nfe import numeracao
 from app.nfe.base import CNF_PROIBIDOS, sortear_cnf
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests.contrato_v2_comum import cabecalho, pedido, pedido_nfce
@@ -244,6 +244,22 @@ async def test_onb_023_series_so_com_um_filtro_nao_mostra_o_que_e_de_outro(
         assert de_ninguem["proximo_numero"] == 1, consulta
         assert de_ninguem["ultimo_autorizado"] is None, consulta
         assert de_ninguem["inutilizadas"] == de_ninguem["lacunas"] == [], consulta
+
+
+async def test_onb_023_series_so_com_o_cnpj_parte_do_piso_como_a_reserva(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    tenant = uuid.UUID(tenant_pronto["tenant"]["id"])
+    # O gatilho da 0076 recusa a escrita do serviço antigo: o piso é gravado como a migration o deixou.
+    await sessao_db.execute(text("SET LOCAL session_replication_role = replica"))
+    sessao_db.add(NumeracaoNFe(tenant_id=tenant, modelo=55, serie=1, proximo_numero=40, piso=40))
+    await sessao_db.commit()
+    for consulta in ({}, {"cnpj": FILIAL}, {"cnpj": FILIAL, "ambiente": "homologacao"}):
+        resposta = await cliente.get(
+            "/v2/nfe/series/1", params=consulta, headers=tenant_pronto["cabecalho"]
+        )
+        assert resposta.json()["proximo_numero"] == 40, (consulta, resposta.text)
+    assert (await _pedir(cliente, tenant_pronto, "nfe", FILIAL))["numero"] == 40
 
 
 def test_codigo_numerico_da_chave_foge_dos_recusados_pela_b03_10() -> None:
