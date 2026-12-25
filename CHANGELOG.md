@@ -15,10 +15,15 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   cada um, do último NSU que guardou);
   documento antigo não dispensa lacuna até ser reentregue.
 * `/v1/nfe/dfe/consultar` responde 422 `LOTE_DFE_INCONSISTENTE` também quando o lote traz dois documentos diferentes
-  com o mesmo `NSU`, quando `nsu` devolve documento legível sem `NSU` numérico e quando `chave` devolve `NSU` presente e
-  não numérico. Nenhum documento do lote é gravado; a tentativa e a espera ficam.
-* `/v1/nfe/dfe/consultar` por `chave`: documento sem `NSU` (facultativo na NT 2014.002) é gravado e aparece em
-  `GET /v1/nfe/dfe/recebidos` com `nsu` `000000000000000`, que quer dizer "sem número".
+  com o mesmo `NSU`, quando `nsu` devolve mais de um `docZip` e algum documento legível sem `NSU` numérico, e quando
+  `nsu` ou `chave` devolvem `NSU` presente e não numérico. Nenhum documento do lote é gravado; a tentativa e a espera ficam.
+* `/v1/nfe/dfe/consultar` por `chave`: documento sem `NSU` (facultativo na NT 2014.002) é gravado com `nsu`
+  `000000000000000`, que quer dizer "sem número". Na lista por NSU ele é o último e, além do `limite` (máximo 100), não
+  aparece: lê-se por `GET /v1/nfe/dfe/recebidos?chave=`.
+* `/v1/nfe/dfe/consultar` por `nsu`: o documento único que vier sem `NSU` é gravado com o número pedido, sem andar o
+  cursor.
+* `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
+  nota e eventos), sem aplicar `limite`.
 
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
 

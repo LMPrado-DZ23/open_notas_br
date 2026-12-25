@@ -2233,11 +2233,31 @@ identifica o par de cada documento. A pendência de ilegível não consulta `dfe
 o `retDistDFeInt_v1.01.xsd` declara `docZip/@NSU` com `use="optional"`. Na consulta por `chave`, o documento sem `NSU`
 (ou com o de 15 zeros) é gravado com `000000000000000`, que quer dizer "sem número": fica fora da unicidade (índice
 parcial), do cursor, das lacunas e dos avulsos, e dentro do par a identidade dele é o conteúdo. O XSD é o mesmo para as
-três consultas; no `distNSU` e no `consNSU` o documento sem número continua recusado, porque são consultas pelo número
-(NT §3.4 e §3.6) e gravá-lo deixaria o cursor afirmar uma posição que ninguém informou.
+três consultas; o que muda é a NT:
 
-**Lote que não se grava.** 422 `LOTE_DFE_INCONSISTENTE` quando: documento legível sem `NSU` numérico no `distNSU` ou no
-`consNSU`; `NSU` presente e não numérico na consulta por `chave` (fora do padrão `[0-9]{15}` do XSD); ou dois documentos
+* `consNSU`: devolve um único documento, "referente ao NSU informado" (§3.6, p. 9). Sem número (atributo ausente ou 15
+  zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor. Com mais de
+  um `docZip` não há como saber qual é o pedido: nada se atribui, e o legível sem número recusa o lote.
+* `distNSU`: o lote é de documentos "e seu respectivo NSU" (§3.5, p. 8), e o documento sem o atributo recusa o lote,
+  porque gravá-lo deixaria o cursor afirmar uma posição que ninguém informou. A saída: se o AN responder 656 ao pedido
+  seguinte, o controle adota o `ultNSU` dele e registra o trecho em `intervalos_pulados`, a buscar com `nsu`; a fila
+  segue. Se o AN repetir o mesmo lote em vez do 656, o 422 se repete: quem precisa seguir busca por `nsu` os números
+  do trecho e pede a fila com `ult_nsu` depois dele (salto de quem chama, que não fica em `intervalos_pulados`).
+
+**Quinze zeros na fila.** `NSU="000000000000000"` é numérico: no `distNSU` o documento é aceito e gravado sem número, a
+fila anda pelo `ultNSU` e o número que faltar aparece em `lacunas`. Um `docZip` **ilegível** com 15 zeros cria o
+intervalo pulado `0 a 0`, que nenhuma consulta fecha; já era assim, e a NT não prevê esse número.
+
+**Leitura pela chave.** `GET /recebidos` ordena por NSU decrescente com teto de 100, e o documento sem número é o último:
+o filtro `chave` devolve todos os documentos dela, sem teto (são os de uma nota). A ordem não mudou, porque
+`GET /controle` lê pela mesma função e precisa do NSU.
+
+**Mesmo documento com e sem número.** Recebido por chave sem `NSU` e depois pela fila (ou o contrário), fica em duas
+linhas. Juntá-las exigiria comparar o conteúdo com as linhas numeradas nos dois sentidos, e a identidade do documento
+numerado passaria a ser duas; a repetição é visível e não perde nada.
+
+**Lote que não se grava.** 422 `LOTE_DFE_INCONSISTENTE` quando: documento legível sem `NSU` numérico no `distNSU`, ou no
+`consNSU` com mais de um `docZip`; `NSU` presente e não numérico na consulta por `chave` (fora do padrão `[0-9]{15}` do XSD); ou dois documentos
 diferentes com o mesmo `NSU` (a NT, p. 7, o define como sequencial único por interessado). Nenhum documento do lote é
 gravado; a tentativa e a espera ficam. No NSU repetido a saída é buscar por `nsu` os outros NSUs do lote e seguir com
 `ult_nsu` igual ao número repetido, que fica sem registro. O ilegível de consulta por `nsu` ou `chave` segue como estava.
