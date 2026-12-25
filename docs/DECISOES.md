@@ -2098,11 +2098,11 @@ meio. Desfecho do envio do evento, e o que acontece com a intenção:
   | `app/contingencia/nfe.py` (`registrar_epec_da_nfe`) | EPEC | como a queda: linha sem desfecho, a regularização repete |
   | `app/api/v2/nfse.py` (eventos da NFS-e nacional) | REST da SEFIN, sem SOAP Fault | desfaz o pedido só na recusa local e no circuito aberto |
   | consultas e status (`nfe_consulta`, `transportes_consulta`, `transportes_status`, distribuição DF-e, status da SVC) | leitura | 502, nada gravado (não há intenção) |
-  | `reconsultar` do `/v2` (documento e evento) | leitura | 502 em BP-e, NFCom, NFAg, NFGás e transporte; 504 na DC-e; **500 em NF-e, NFC-e e NF3e (aberto, `onb-fault-emissao`)** |
-  | `app/api/v1/nfe_manifestacao.py` | manifestação pela v1 | **500 (aberto, `onb-fault-emissao`)** |
-  | `app/api/v1/nfe_eventos_rtc.py` (`app/nfe/eventos_rtc_servico.py`) | eventos da reforma (v1) | **500 (aberto, `onb-fault-emissao`)**; a intenção não é gravada |
-  | `app/api/v1/nfe_inutilizacao.py` | inutilização (não é evento, mas transmite) | **500 (aberto, `onb-fault-emissao`)** |
-  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | **pendência `onb-fault-emissao`**: o Fault ainda vale como "não recebido" (`erro_envio`; o número fica livre, salvo na DC-e e na NF3e, que barram a substituta até a reconsulta) |
+  | `reconsultar` do `/v2` (documento e evento) | leitura | 502 em BP-e, NFCom, NFAg, NFGás, NF-e, NFC-e, NF3e (também `POST /v1/nf3e/{chave}/consultar`) e transporte; 504 na DC-e |
+  | `app/api/v1/nfe_manifestacao.py` | manifestação pela v1 | corrigido no trem 1 (`f7690fa9`) |
+  | `app/api/v1/nfe_eventos_rtc.py` (`app/nfe/eventos_rtc_servico.py`) | eventos da reforma (v1) | 504 `AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`; a intenção não é gravada, a repetição recebe 573 |
+  | `app/api/v1/nfe_inutilizacao.py` | inutilização (não é evento, mas transmite) | 504 `AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`; a repetição recebe 563 se ficou |
+  | emissão (`app/api/v2/documentos.py` na SVC, `bpe`, `dce`, `nf3e`, `dfe_servicos` v1 e v2, `nfe_emissao`, `transportes_transmissao`, `contingencia`, `regularizacao_nfce`, `bpe/dce/nf3e servico`) | autorização de documento | como a queda (lote `onb-fault-emissao`): sem desfecho (`situacao_incerta`, `SEM_CONF`, linha sem confirmação), número e intenção presos, 504 com `pode_ter_sido_processada`; a reconsulta decide e a substituta espera por ela. Circuito aberto e certificado que não abre continuam soltando |
 
   A recusa do serviço antes de gravar a intenção (outro pedido do mesmo texto em voo, por exemplo) não deixa
   pedido nenhum no `/v2`.
@@ -2327,28 +2327,28 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
   arrisca impasse com a devolução; a correção fica para o lote `onb-venda-modelos`, com a trava na entrada.
 - **Resposta tardia do envio descartada.** Se a reconsulta encerra a emissão com 217 depois do prazo de emissão ativa, a
   rejeição que o envio traz depois não é gravada no registro (os dois estados são substituíveis; a prova sempre passa).
-- **Pendências do lote `onb-fault-emissao`** (revisão def9, `D:/IA-Workspace/DZ23/evidencias/auditorias/2026-12-24-def9-claude.md`), sem correção neste lote:
-  - (a) **ALTO** (parecer, linhas 60 a 78; `app/api/v2/documentos.py:1401` e equivalentes): a emissão com Fault responde
-    502 "a nota não foi recebida", sem `pode_ter_sido_processada`, e o registro vai a `erro_envio`. Com a nota registrada
-    pelo autorizador e a substituta emitida sem reconsultar: duas notas na NF-e `tpEmis` 5 e 7 e na NFC-e 9 (com
-    `outra_nota_da_venda` nos dois lados); em BP-e, CT-e, CT-e Simplificado, CT-e OS, MDF-e, NFCom, NFAg e NFGás, a
-    substituta sai com o mesmo número e outra chave, sem aviso. Deve vir antes de liberar produção.
-  - (b) Carta de correção (parecer, linhas 82 a 91; `app/api/v2/documentos.py`, fim de `pedir_evento`;
-    `app/nfe/evento_servico.py`, ramo `ja_registrado`): o 573 vira `registrado` com o texto errado se a reconsulta
-    liberou o pedido antes de o autorizador listar o evento, ou se a carta veio de outro sistema.
-  - (c) Três rotas da v1 respondem 500 no Fault (parecer, linhas 42 a 44 e 93 a 96): `app/api/v1/nfe_manifestacao.py:194`,
-    `app/api/v1/nfe_eventos_rtc.py:296` e `app/api/v1/nfe_inutilizacao.py:176`. Na tabela acima, marcadas como abertas.
-  - (d) Reconsulta com Fault responde 500 no `/v2` em NF-e, NFC-e e NF3e (parecer, linhas 46 e 98 a 102;
-    `app/api/v2/documentos.py:1773` e `:2219`, `app/api/v2/nf3e.py:440` e `:909`; por leitura, `app/api/v1/nf3e.py:461`).
-    A tabela acima diz o que o código faz hoje.
-  - (e) Eventos que não são cancelamento em NFCom, NFAg, NFGás e BP-e (parecer, linhas 104 a 109;
-    `app/api/v2/documentos.py:637`, `decidir_cancelamentos`): a reconsulta não os decide; o pedido fica `situacao_incerta`
-    e a saída é repetir o mesmo pedido.
-- **SOAP Fault na emissão (lote `onb-fault-emissao`).** A regra única do Fault vale para eventos. Na autorização do
-  documento (tabela acima, última linha), o Fault ainda é lido como "não recebido": o registro vai a `erro_envio` e o
-  número pode ser reaproveitado. Se o autorizador tiver autorizado antes do Fault, a substituta com o mesmo número sai
-  com a mesma chave (204 e devolução, na NF-e) ou com outra (`outra_nota_da_venda`). Levar a regra à emissão muda o
-  número e a substituição de todo modelo e fica para esse lote.
+- **Lote `onb-fault-emissao`** (revisão def9, `D:/IA-Workspace/DZ23/evidencias/auditorias/2026-12-24-def9-claude.md`):
+  - (a) **Emissão com SOAP Fault fica sem desfecho em todo modelo.** O Fault não prova que a nota ficou de fora. Na v1 e
+    no `/v2`, na emissão normal, na SVC/contingência e na regularização da NFC-e, o Fault cai no mesmo ramo da queda:
+    o registro fica `situacao_incerta` (serviço: `SEM_CONF`; linha da contingência: sem confirmação), a intenção e o
+    número ficam presos, a resposta é 504 com `pode_ter_sido_processada`, a substituta recebe 409 até a reconsulta e a
+    reconsulta decide. O perfil `recusas_definitivas` dos transportes saiu: CT-e, CT-e OS, CT-e Simplificado e MDF-e
+    seguem a mesma regra. Circuito aberto e certificado que não abre provam que nada saiu e continuam soltando.
+    Teste por modelo (12):
+    `tests/test_cancelamento_pendente.py::test_onb_fault_na_emissao_nao_libera_o_numero_e_a_reconsulta_decide`
+    (o dublê autoriza e devolve Fault; depois da reconsulta há uma nota só).
+  - (a) **Rejeição tardia depois do 217.** A rejeição que o envio traz depois de a reconsulta encerrar com 217 continua
+    descartada; prova e cStat incerto passam (`app/api/v2/documentos.py`, `rejeicao_tardia`).
+  - (b) **573 de carta de correção não vira `registrado` com o texto errado.** Sem a prova desse texto, o 573 solta a
+    tentativa e responde 504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`; a reconsulta decide
+    (`app/nfe/evento_servico.py`, antes de `retomar`).
+  - (c) Eventos da reforma e inutilização na v1: Fault é 504, não 500. A manifestação da v1 foi corrigida no trem 1.
+  - (d) Reconsulta com Fault é 502 `AUTORIZADOR_RECUSOU` (nada gravado; repita) em NF-e, NFC-e e NF3e, no `/v2` e na
+    consulta da NF3e na v1.
+  - (e) Eventos que não são cancelamento em NFCom, NFAg, NFGás e BP-e: a reconsulta do documento os decide. O retorno da
+    consulta oficial traz o `procEvento` do evento: listado, `registrado`; a nota conhecida sem o evento depois da
+    janela de evento ativo, `nao_registrado` (a intenção sem cStat e sem reserva viva é apagada). Antes da janela,
+    segue sem desfecho e a saída continua sendo repetir o mesmo pedido.
 - **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
   para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
 

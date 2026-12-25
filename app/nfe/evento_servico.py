@@ -629,6 +629,20 @@ async def registrar(
             cancelamento_a_confirmar=True,
         )
 
+    if ja_registrado and not cancela and prova is None:
+        # 573 na carta de correção sem a consulta trazer esta carta com este texto: a sequência pode ser de outra carta
+        # (de outro sistema, ou de um pedido anterior que a consulta ainda não listava). Não é registro desta.
+        await tentativa.soltar()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o autorizador respondeu 573 (sequência já registrada), mas a consulta da nota não traz esta carta "
+                "de correção com este texto: a sequência pode ser de outra carta. Nada foi registrado como desta; "
+                "reconsulte o evento antes de pedir de novo"
+            ),
+            pode_ter_sido_processada=True,
+        )
+
     atual, dona = await tentativa.retomar()
     if cancela:
         await sessao.refresh(documento)

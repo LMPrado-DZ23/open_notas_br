@@ -374,23 +374,24 @@ async def test_onb_031_prova_incompleta_no_gravado_e_incerta(
 
 
 @pytest.mark.parametrize("modelo", MODELOS)
-async def test_onb_030_soap_fault_nao_saiu_e_o_numero_volta(
+async def test_onb_030_soap_fault_fica_sem_desfecho_e_o_numero_preso(
     modelo, cliente, tenant_pronto, sefaz
 ) -> None:
-    """ONB-022/030: recusado no envelope é `erro_envio`, 502, e a substituta leva o mesmo número."""
+    """ONB-022/030: o SOAP Fault não prova que o documento não foi recebido. Fica sem desfecho (504), com o número preso:
+    a substituta não sai antes de a reconsulta decidir."""
     sefaz.fault = True
     corpo = pedido(modelo)
     resposta = await emitir(cliente, tenant_pronto, modelo, corpo)
-    assert resposta.status_code == 502 and resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    assert resposta.status_code == 504, resposta.text
     lido = (
         await ler(cliente, tenant_pronto, f"/v2/{modelo}/documentos/{corpo['referencia']}")
     ).json()
-    assert (lido["estado"], lido["numero"], lido["prova"]["nProt"]) == ("erro_envio", 1, None)
-    assert lido["rejeicao"]["cStat"] is None and lido["rejeicao"]["xMotivo"]
+    assert (lido["estado"], lido["numero"], lido["prova"]["nProt"]) == ("situacao_incerta", 1, None)
 
     sefaz.fault = False
     nova = pedido(modelo, substitui_referencia=corpo["referencia"])
-    assert (await emitir(cliente, tenant_pronto, modelo, nova)).json()["numero"] == 1
+    barrada = await emitir(cliente, tenant_pronto, modelo, nova)
+    assert barrada.status_code == 409, barrada.text
 
 
 async def test_onb_022_recusa_local_devolve_o_numero_e_a_referencia(
@@ -667,10 +668,20 @@ async def test_onb_050_051_xml_e_pdf_com_hash(modelo, cliente, tenant_pronto, se
     assert igual.status_code == 304 and igual.content == b""
 
 
-async def test_onb_051_pdf_sem_xml_e_xml_ilegivel(cliente, tenant_pronto, sefaz, sessao_db) -> None:
-    sefaz.fault = True
+async def test_onb_051_pdf_sem_xml_e_xml_ilegivel(
+    cliente, tenant_pronto, sefaz, sessao_db, monkeypatch
+) -> None:
+    from app.api.v1 import transportes_transmissao
+    from app.core.circuit import CircuitoAberto
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    # Circuito aberto: nada saiu, e o documento volta ao que era, sem XML.
+    monkeypatch.setattr(transportes_transmissao, "executar", aberto)
     corpo = pedido("cte")
     await emitir(cliente, tenant_pronto, "cte", corpo)
+    monkeypatch.undo()
     rota = f"/v2/cte/documentos/{corpo['referencia']}/pdf"
     sem = await ler(cliente, tenant_pronto, rota)
     assert sem.status_code == 409 and sem.json()["codigo"] == "DOCUMENTO_SEM_XML_AUTORIZADO"

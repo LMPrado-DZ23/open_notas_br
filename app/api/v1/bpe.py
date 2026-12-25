@@ -282,15 +282,8 @@ async def transmitir_gravado(
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             chave=documento.chave,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do {variante.nome} (SOAP Fault); o {variante.nome} não foi recebido",
-            motivo=str(exc),
-            chave=documento.chave,
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -498,8 +491,9 @@ async def emitir_com_chave(
                 "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
             )
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+        504: {
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+        },
     },
 )
 async def emitir_bpe(

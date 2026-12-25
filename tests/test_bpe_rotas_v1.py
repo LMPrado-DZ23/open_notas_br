@@ -321,10 +321,13 @@ class TestTransmissao:
 
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT
+        # O SOAP Fault não prova que o bilhete não foi recebido: como a queda, sem confirmação e consultável.
         recusada = await _emitir(cliente, tenant)
-        assert recusada.status_code == 502, recusada.text
+        assert recusada.status_code == 504, recusada.text
         gravada = await _documento(sessao_db, recusada.json()["chave"])
-        assert gravada.codigo_status == "FAULT" and gravada.mensagem_status.startswith("SOAP Fault")
+        assert gravada.codigo_status == "SEM_CONF" and gravada.mensagem_status.startswith(
+            "SOAP Fault"
+        )
         situacao = await cliente.get(f"/v1/bpe/{gravada.chave}", headers=tenant["cabecalho"])
         assert situacao.json()["cstat"] == "" and situacao.json()["autorizado"] is False
 

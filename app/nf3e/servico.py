@@ -333,19 +333,14 @@ async def emitir(
         resposta = await executar(
             registro_padrao, chave_circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
-    except ErroSefazDefinitivo as exc:
-        documento = await relido(db, documento)
-        if not tem_autorizacao(documento):
-            documento.codigo_status = RECUSA_ENVELOPE
-            documento.mensagem_status = str(exc)[:500]
-            await _fechar_fatura(db, documento)
-            await db.commit()
-            raise
-        await db.commit()
-        return documento
-    except ErroTransporte:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
         documento = await relido(db, documento)
         _encerrar_reserva(documento)
+        if isinstance(exc, ErroSefazDefinitivo) and not tem_autorizacao(documento):
+            # O SOAP Fault não prova que a NF3e não foi recebida: sem confirmação, como a queda, sem fechar a fatura,
+            # e a consulta da chave decide.
+            documento.codigo_status = SEM_CONFIRMACAO
+            documento.mensagem_status = str(exc)[:500]
         await db.commit()
         if not tem_autorizacao(documento):
             raise

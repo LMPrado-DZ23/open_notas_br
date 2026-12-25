@@ -309,7 +309,7 @@ async def test_svc_queda_na_autorizacao_fica_sem_confirmacao(
     assert linha.status == "sem_confirmacao" and linha.autorizador == "SVC-RS"
 
 
-async def test_svc_soap_fault_registra_a_recusa(
+async def test_svc_soap_fault_fica_sem_confirmacao(
     cliente, tenant_pronto, endpoints, roteador, sessao_db
 ) -> None:
     roteador.respostas[URL_SVC_STATUS] = _status()
@@ -317,9 +317,10 @@ async def test_svc_soap_fault_registra_a_recusa(
     resposta = await cliente.post(
         "/v1/nfe/emitir", json=_pedido("7"), headers=_cab(tenant_pronto, "svc-f")
     )
-    assert resposta.status_code == 502
+    # O Fault não prova que a NF-e não foi recebida pela SVC: sem confirmação, como a queda.
+    assert resposta.status_code == 504
     linha = await sessao_db.scalar(select(DocumentoContingencia))
-    assert linha.status == "rejeitada" and linha.ultimo_motivo.startswith("SOAP Fault")
+    assert linha.status == "sem_confirmacao" and linha.ultimo_motivo.startswith("SOAP Fault")
 
 
 async def test_svc_fault_com_cpf_nao_vai_a_resposta_nem_a_anotacao(
@@ -334,11 +335,10 @@ async def test_svc_fault_com_cpf_nao_vai_a_resposta_nem_a_anotacao(
         "/v1/nfe/emitir", json=_pedido("7"), headers=_cab(tenant_pronto, "svc-cpf")
     )
 
-    assert resposta.status_code == 502
-    assert resposta.json()["motivo"] == "SOAP Fault soap:Sender"
+    assert resposta.status_code == 504
     assert CPF not in resposta.text and "sem cadastro" not in resposta.text
     linha = await sessao_db.scalar(select(DocumentoContingencia))
-    assert (linha.status, linha.ultimo_motivo) == ("rejeitada", "SOAP Fault soap:Sender")
+    assert (linha.status, linha.ultimo_motivo) == ("sem_confirmacao", "SOAP Fault soap:Sender")
     documento = await sessao_db.scalar(select(FiscalDocument))
     assert CPF not in f"{documento.codigo_status} {documento.mensagem_status}"
 

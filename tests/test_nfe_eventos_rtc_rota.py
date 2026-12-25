@@ -274,6 +274,31 @@ class TestValidacao:
         assert resposta.status_code == 504
         assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
 
+    async def test_soap_fault_vira_504_sem_desfecho(
+        self, cliente, app_teste, sessao_db, tenant_pronto
+    ) -> None:
+        """O SOAP Fault não prova que o evento da reforma ficou de fora: 504 com `pode_ter_sido_processada`, nunca 500."""
+        from app.api.v1 import nfe_eventos_rtc
+        from app.nfe.transporte import ErroSefazDefinitivo
+
+        class ComFault:
+            async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+                raise ErroSefazDefinitivo("soap:Receiver")
+
+        app_teste.dependency_overrides[nfe_eventos_rtc.obter_transporte] = lambda: ComFault()
+        try:
+            resposta = await cliente.post(
+                f"/v1/nfe/{CHAVE}/eventos-rtc",
+                json={"tipo": "112110"},
+                headers=tenant_pronto["cabecalho"],
+            )
+        finally:
+            app_teste.dependency_overrides.pop(nfe_eventos_rtc.obter_transporte, None)
+
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["pode_ter_sido_processada"] is True
+
     async def test_certificado_sem_cnpj_recusa(
         self, cliente, sessao_db, tenant_pronto, transporte_rtc, monkeypatch
     ) -> None:

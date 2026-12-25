@@ -190,11 +190,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -778,11 +775,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1222,11 +1216,8 @@
           "409": {
             "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",
@@ -1741,11 +1732,8 @@
           "501": {
             "description": "Sem endpoint da NF3e para a UF e o ambiente"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-          },
           "504": {
-            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+            "description": "Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
           }
         }
       }
@@ -12268,11 +12256,8 @@
           "409": {
             "description": "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado"
           },
-          "502": {
-            "description": "SOAP Fault: o autorizador recusou o envelope; nada gravado"
-          },
           "504": {
-            "description": "Autorizador inacessível; a linha fica em sem_confirmacao"
+            "description": "Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao"
           },
           "422": {
             "description": "Validation Error",
@@ -18380,14 +18365,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           }
         }
       }
@@ -19055,14 +19037,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           }
         }
       }
@@ -19730,14 +19709,11 @@
           "429": {
             "description": "Cota de emissão excedida"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Limitador da cota indisponível: nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           }
         }
       }
@@ -20404,14 +20380,11 @@
           "429": {
             "description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "503": {
             "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
           },
           "504": {
-            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
           },
           "422": {
             "description": "Validation Error",

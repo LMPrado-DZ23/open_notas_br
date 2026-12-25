@@ -242,7 +242,8 @@ class TestEmissao:
         transporte_falso["impl"] = None
         transporte_falso["resposta"] = FAULT
         falha = await _emitir(cliente, tenant)
-        assert falha.status_code == 502 and falha.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que a DC-e não foi recebida: 504, como a queda.
+        assert falha.status_code == 504 and falha.json()["pode_ter_sido_processada"] is True
         gravada = await cliente.get(f"/v1/dce/{falha.json()['chave']}", headers=tenant["cabecalho"])
         assert gravada.json()["motivo"].startswith("SOAP Fault")
 

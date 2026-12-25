@@ -315,15 +315,26 @@ class TestEmissao:
         )
         assert resposta.status_code == 201, resposta.text
 
-    async def test_fault_soap_marca_recusa_de_envelope(self, cliente, emissor, autorizador) -> None:
+    async def test_consulta_com_soap_fault_e_502(self, cliente, emissor, autorizador) -> None:
+        """SOAP Fault na consulta da v1: ela só lê; 502 e repetir é seguro (antes, 500)."""
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+
+    async def test_fault_soap_fica_sem_confirmacao(self, cliente, emissor, autorizador) -> None:
+        """O SOAP Fault não prova que a NF3e não foi recebida: sem confirmação, e a consulta da chave decide."""
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         resposta = await _emitir(cliente, emissor)
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.status_code == 504, resposta.text
         (documento,) = await _documentos()
-        assert documento.codigo_status == "FAULT"
+        assert documento.codigo_status == "SEM_CONF"
         situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
-        assert situacao.json()["situacao"] == "nao_autorizado"
+        assert situacao.json()["situacao"] == "sem_confirmacao"
 
     async def test_circuito_aberto_nao_grava_nem_consome_numero(
         self, cliente, emissor, autorizador
@@ -1101,7 +1112,7 @@ class TestRespostaAtrasada:
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         await _emitir(cliente, emissor)
         (documento,) = await _documentos()
-        assert documento.codigo_status == "FAULT"
+        assert documento.codigo_status == "SEM_CONF"
         situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
         assert situacao.json()["cstat"] is None
 

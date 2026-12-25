@@ -91,7 +91,7 @@ from app.nfe.reconciliacao import (
     motivo_gravado,
     tem_autorizacao,
 )
-from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
@@ -107,7 +107,6 @@ PERFIL_CTE_OS = _Perfil(
     erros_de_leiaute=(ErroCTeOS,),
     regra_leiaute=REGRA_XSD,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 

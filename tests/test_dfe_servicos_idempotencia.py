@@ -226,24 +226,18 @@ async def test_sem_resposta_nao_reenvia_e_a_consulta_resolve(
     assert (await _todos(Invoice))[0].status is StatusFatura.AUTORIZADA
 
 
-@pytest.mark.parametrize("falha", ["circuito", "fault"])
 async def test_nao_recebido_sai_de_novo_com_o_mesmo_documento(
-    cliente, sessao_db, transporte_falso, monkeypatch, doc, falha
+    cliente, sessao_db, transporte_falso, monkeypatch, doc
 ) -> None:
     tenant = await doc.tenant(cliente, sessao_db)
-    if falha == "circuito":
 
-        async def aberto(*args, **kwargs):
-            raise CircuitoAberto(30)
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
 
-        with monkeypatch.context() as fora:
-            fora.setattr(servico, "executar", aberto)
-            primeira = await _emitir(cliente, tenant, doc)
-        assert primeira.status_code == 504 and "nada foi enviado" in primeira.text
-    else:
-        _envios(doc, transporte_falso, lambda corpo: FAULT)
+    with monkeypatch.context() as fora:
+        fora.setattr(servico, "executar", aberto)
         primeira = await _emitir(cliente, tenant, doc)
-        assert primeira.status_code == 502, primeira.text
+    assert primeira.status_code == 504 and "nada foi enviado" in primeira.text
     antes = (await _todos(FiscalDocument))[0]
     assert (await _todos(Invoice))[0].status is StatusFatura.ERRO
 
@@ -255,6 +249,20 @@ async def test_nao_recebido_sai_de_novo_com_o_mesmo_documento(
     assert len(enviados) == 1 and doc.comum.chave_do_envio(enviados[0]) == antes.chave
     documentos = await _todos(FiscalDocument)
     assert [(d.chave, d.xml_assinado) for d in documentos] == [(antes.chave, antes.xml_assinado)]
+    assert [f.status for f in await _todos(Invoice)] == [StatusFatura.PROCESSANDO]
+
+
+async def test_soap_fault_fica_sem_confirmacao_e_nao_sai_de_novo(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """O SOAP Fault não prova que o documento ficou de fora: fica como a queda, e a repetição não reenvia."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    enviados = _envios(doc, transporte_falso, lambda corpo: FAULT)
+    primeira = await _emitir(cliente, tenant, doc)
+    assert primeira.status_code == 504, primeira.text
+    assert primeira.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    repetida = await _emitir(cliente, tenant, doc)
+    assert repetida.status_code == 504 and len(enviados) == 1
     assert [f.status for f in await _todos(Invoice)] == [StatusFatura.PROCESSANDO]
 
 
@@ -271,7 +279,7 @@ async def test_fault_atrasado_nao_reabre_o_documento_que_a_consulta_autorizou(
         return FAULT
 
     transporte_falso["impl"] = sefaz
-    assert (await _emitir(cliente, tenant, doc)).status_code == 502
+    assert (await _emitir(cliente, tenant, doc)).status_code == 504
 
     assert (await _todos(Invoice))[0].status is StatusFatura.AUTORIZADA
     assert (await _emitir(cliente, tenant, doc)).json()["autorizado"] is True

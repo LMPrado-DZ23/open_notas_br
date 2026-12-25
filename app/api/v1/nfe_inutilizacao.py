@@ -48,7 +48,7 @@ from app.nfe.inutilizacao_servico import (
     RetornoDeOutraFaixa,
     inutilizar,
 )
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
@@ -173,10 +173,13 @@ async def inutilizar_numeracao(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {pedido.uf.upper()}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # O SOAP Fault, como a queda, não prova que a inutilização ficou de fora: a repetição do mesmo pedido recebe
+        # 563 (faixa já inutilizada) se ela foi registrada.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de inutilização não respondeu",
+            pode_ter_sido_processada=True,
         ) from exc
     except RetornoDeOutraFaixa as exc:
         raise ErroDeCliente(

@@ -530,7 +530,8 @@ class TestEmissaoUnica:
                 StatusFatura.PENDENTE,
             ),
             (lambda c: ret_nf3e(c, protocolo=None), 201, "sem_confirmacao", StatusFatura.PENDENTE),
-            (ErroSefazDefinitivo("soap:Sender"), 502, "nao_autorizado", StatusFatura.REJEITADA),
+            # O Fault não prova que a NF3e não foi recebida: como a queda.
+            (ErroSefazDefinitivo("soap:Sender"), 504, "sem_confirmacao", StatusFatura.PENDENTE),
             (
                 lambda c: ret_nf3e(c, "228", motivo="Rejeicao: teste", com_protocolo=False),
                 201,

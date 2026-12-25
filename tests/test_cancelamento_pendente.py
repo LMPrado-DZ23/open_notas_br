@@ -30,7 +30,7 @@ from app.db.session import obter_sessionmaker
 from app.dce.simulador import SefazSimuladaDCe
 from app.dfe_servicos.simulador import SefazSimulada as SefazSimuladaDfe
 from app.nf3e.simulador import AutorizadorSimulado
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests import (
@@ -58,6 +58,10 @@ PEDIDOS = {
 }
 PROTOCOLO = re.compile(rb"<prot(NFe|CTe|MDFe)[ >].*</prot\1>", re.S)
 FIM_DA_CONSULTA = re.compile(rb"</retConsSit(NFe|CTe|MDFe)>")
+#: Os mesmos, para todo modelo (`Rede.fault_depois_de_registrar`).
+_MODELOS_DA_PROVA = rb"(NFe|CTe|MDFe|BPe|DCe|NFCom|NFAg|NFGas|NF3e)"
+PROTOCOLO_TODOS = re.compile(rb"<prot" + _MODELOS_DA_PROVA + rb"[ >].*</prot\1>", re.S)
+FIM_DA_CONSULTA_TODOS = re.compile(rb"</retConsSit" + _MODELOS_DA_PROVA + rb">")
 SIMULADORES = (
     SefazSimulada,
     SefazSimuladaBPe,
@@ -87,12 +91,20 @@ class Rede:
         #: Corre com o pedido na rede, antes da resposta.
         self.durante: Callable[[], Awaitable[None]] | None = None
         self.fault = False
+        #: O autorizador registra (autoriza) e responde SOAP Fault; a consulta, depois, mostra o que ele registrou.
+        self.fault_depois_de_registrar = False
+        self.protocolo_todos = False
 
     def com_memoria(self, resposta: bytes) -> bytes:
         """O simulador não guarda estado e a consulta dele é sempre 217; aqui ela devolve o protocolo da autorização."""
-        if achado := PROTOCOLO.search(resposta):
+        protocolo, fim = (
+            (PROTOCOLO_TODOS, FIM_DA_CONSULTA_TODOS)
+            if self.fault_depois_de_registrar or self.protocolo_todos
+            else (PROTOCOLO, FIM_DA_CONSULTA)
+        )
+        if achado := protocolo.search(resposta):
             self.protocolo = achado.group(0)
-        return FIM_DA_CONSULTA.sub(
+        return fim.sub(
             lambda fim: self.protocolo + fim.group(0),
             resposta.replace(b"<cStat>217<", b"<cStat>100<"),
         )
@@ -115,6 +127,10 @@ def rede(monkeypatch) -> Rede:
             if estado.cai:
                 raise TimeoutError("sem resposta")
             resposta: bytes = await _original(self, **pedido)
+            if estado.fault_depois_de_registrar:
+                estado.com_memoria(resposta)
+                estado.fault_depois_de_registrar, estado.protocolo_todos = False, True
+                return FAULT
             return estado.com_memoria(resposta) if estado.memoria else resposta
 
         monkeypatch.setattr(classe, "enviar", enviar)
@@ -799,3 +815,39 @@ async def test_onb_040_soap_fault_e_reconsulta_que_acha_o_evento_registrado(
     assert await documento.reconsultar() == "cancelado"
     eventos = (await cliente.get(f"{documento.rota}/eventos", headers=documento.cab)).json()
     assert [e["estado"] for e in eventos] == ["registrado"]
+
+
+@pytest.mark.parametrize("modelo", sorted(PEDIDOS))
+async def test_onb_fault_na_emissao_nao_libera_o_numero_e_a_reconsulta_decide(
+    modelo, cliente, tenant_pronto, sessao_db, transporte_falso, rede
+) -> None:
+    """O autorizador AUTORIZA e responde SOAP Fault. O Fault não prova que a nota não foi recebida: 504 com
+    `pode_ter_sido_processada`, o documento fica sem desfecho, a substituta não sai (409) e a reconsulta acha a nota.
+    No fim há uma nota só."""
+    corpo = PEDIDOS[modelo]()
+    rede.fault_depois_de_registrar = True
+    falhou = await cliente.post(
+        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+    )
+    assert falhou.status_code == 504, falhou.text
+    assert falhou.json()["pode_ter_sido_processada"] is True
+    rota = f"/v2/{modelo}/documentos/{corpo['referencia']}"
+    assert (await cliente.get(rota, headers=tenant_pronto["cabecalho"])).json()["estado"] in (
+        "situacao_incerta",
+        "processando",
+    )
+    substituta = {**PEDIDOS[modelo](), "substitui_referencia": corpo["referencia"]}
+    barrada = await cliente.post(
+        f"/v2/{modelo}/documentos",
+        json=substituta,
+        headers=cabecalho(tenant_pronto["cabecalho"], substituta),
+    )
+    assert barrada.status_code == 409, barrada.text
+    decidido = await cliente.post(f"{rota}/reconsultar", headers=tenant_pronto["cabecalho"])
+    assert decidido.json()["estado"] == "autorizado", decidido.text
+    autorizados = await sessao_db.scalar(
+        select(func.count())
+        .select_from(FiscalDocument)
+        .where(FiscalDocument.xml_autorizado.is_not(None))
+    )
+    assert autorizados == 1

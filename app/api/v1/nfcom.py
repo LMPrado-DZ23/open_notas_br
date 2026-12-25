@@ -171,9 +171,10 @@ async def gerar_nfcom(
         },
         422: {"description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"},
         429: {"description": "Cota de emissão excedida"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         503: {"description": "Limitador da cota indisponível: nada foi emitido"},
-        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+        504: {
+            "description": "Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar"
+        },
     },
 )
 async def emitir_nfcom(

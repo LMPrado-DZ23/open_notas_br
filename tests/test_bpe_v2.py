@@ -315,7 +315,8 @@ class TestSemRespostaEReconsulta:
             b"</soap:Envelope>"
         )
         fault = await _emitir(cliente, tenant, pedido(ambiente="homologacao"))
-        assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que o bilhete não foi recebido: sem desfecho, como a queda.
+        assert fault.status_code == 504 and fault.json()["pode_ter_sido_processada"] is True
 
         _autorizador(
             transporte_falso,
@@ -919,7 +920,7 @@ async def test_fault_depois_que_outra_transacao_autorizou_nao_vira_erro_envio(
 
     transporte_falso["impl"] = autoriza_e_recusa
     corpo = pedido(ambiente="homologacao")
-    assert (await _emitir(cliente, tenant, corpo)).status_code == 502
+    assert (await _emitir(cliente, tenant, corpo)).status_code == 504
 
     estado = await cliente.get(
         f"/v2/bpe/documentos/{corpo['referencia']}", headers=tenant["cabecalho"]

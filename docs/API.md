@@ -168,8 +168,7 @@ Corpo: `application/json`: BPeEmitirIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 
 ### `GET /v1/bpe/status`
@@ -280,8 +279,7 @@ Corpo: `application/json`: EmitirBpeTaIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 
 ### `GET /v1/bpe-ta/{chave}`
@@ -390,8 +388,7 @@ Corpo: `application/json`: EmitirBpeTmIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
-- `502`: O autorizador recusou o envelope (SOAP Fault)
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 
 ### `GET /v1/bpe-tm/{chave}`
@@ -918,8 +915,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 - `200`: Successful Response
 - `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
-- `502`: SOAP Fault: o autorizador recusou o envelope; nada gravado
-- `504`: Autorizador inacessível; a linha fica em sem_confirmacao
+- `504`: Autorizador inacessível ou SOAP Fault: pode ter sido recebido; a linha fica em sem_confirmacao
 - `422`: Validation Error
 
 ### `POST /v1/contingencia/{chave}/epec`
@@ -2841,9 +2837,8 @@ Corpo: `application/json`: DCeEmitirIn
 - `200`: Successful Response
 - `409`: Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo
 - `429`: Cota de emissão excedida; a repetição da mesma chave não gasta cota
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Cota de emissão sem contagem (limitador fora do ar): nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 - `422`: Validation Error
 
 ### `GET /v1/dce/status`
@@ -3676,8 +3671,7 @@ Corpo: `application/json`: NF3eEmissaoIn
 - `409`: Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo
 - `422`: Pedido inválido, tributo ou total divergente, fora do leiaute
 - `501`: Sem endpoint da NF3e para a UF e o ambiente
-- `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido
-- `504`: Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
+- `504`: Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
 
 ### `GET /v1/nf3e/{chave}`
 
@@ -3762,9 +3756,8 @@ Corpo: `application/json`: NFAgEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 
 ### `GET /v1/nfag/status-servico`
 
@@ -4102,9 +4095,8 @@ Corpo: `application/json`: NFComEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 
 ### `GET /v1/nfcom/status-servico`
 
@@ -4461,9 +4453,8 @@ Corpo: `application/json`: NFGasEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
 - `429`: Cota de emissão excedida
-- `502`: O autorizador recusou o envelope (SOAP Fault)
 - `503`: Limitador da cota indisponível: nada foi emitido
-- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `504`: Autorizador sem resposta ou SOAP Fault: pode ter sido processado; consulte a chave antes de reenviar
 
 ### `GET /v1/nfgas/status-servico`
 

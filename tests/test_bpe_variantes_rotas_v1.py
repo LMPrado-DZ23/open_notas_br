@@ -188,10 +188,11 @@ async def test_queda_e_soap_fault(cliente, tenant, transporte_falso, sessao_db, 
     assert f"/v1/{v.VARIANTES[var]['slug']}/" in queda.json()["proxima_acao"]
     _autorizador(transporte_falso, recepcao=lambda corpo: FAULT)
     fault = await _emitir(cliente, tenant, var)
-    assert fault.status_code == 502
+    # O Fault não prova que o bilhete ficou de fora: sem confirmação, como a queda.
+    assert fault.status_code == 504 and "consulte a chave" in fault.json()["detail"]
     sessao_db.expire_all()
-    estados = {d.codigo_status for d in (await sessao_db.scalars(select(FiscalDocument))).all()}
-    assert estados == {"SEM_CONF", "FAULT"}
+    estados = [d.codigo_status for d in (await sessao_db.scalars(select(FiscalDocument))).all()]
+    assert estados == ["SEM_CONF", "SEM_CONF"]
 
 
 @VARIANTES

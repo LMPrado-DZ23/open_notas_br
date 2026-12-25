@@ -405,21 +405,8 @@ async def emitir(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        if not await _fechado(perfil, db, registro, documento):
-            registro.estado = "erro_envio"
-            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=(
-                f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
-                "recebida"
-            ),
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await servico.anotar_falha(
             perfil, db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc)
         )
@@ -544,6 +531,11 @@ async def reconsultar(
             documento,
             ausente=situacao.cstat in CSTAT_AUTORIZADA
             and all(item.tipo != evento.TIPO_CANCELAMENTO for item in situacao.eventos),
+            listados=(
+                [(item.tipo, item.sequencia) for item in situacao.eventos]
+                if situacao.cstat in CSTAT_AUTORIZADA
+                else None
+            ),
         )
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.

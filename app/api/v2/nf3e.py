@@ -280,18 +280,8 @@ async def emitir_nf3e(
             pode_ter_sido_processada=False,
             referencia=pedido.referencia,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
-        registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await avisar(db, tenant, registro)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
         await avisar(db, tenant, registro)
@@ -437,6 +427,15 @@ async def reconsultar_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -906,6 +905,15 @@ async def reconsultar_evento_nf3e(
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

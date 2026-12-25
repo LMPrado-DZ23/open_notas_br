@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
+    evento_sem_desfecho,
     exigir_ambiente,
     fechar_cancelamento,
     pedido_anterior,
@@ -93,7 +94,6 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 NS = bpe.NS
@@ -443,22 +443,8 @@ def montar_router(
                 pode_ter_sido_processada=False,
                 referencia=pedido.referencia,
             ) from exc
-        except ErroSefazDefinitivo as exc:
-            await _retomar(db, tenant, registro)
-            # Prova gravada por outra transação durante a rede vence o Fault: o estado sai do documento.
-            if tem_autorizacao(documento):
-                registro.estado = _estado(documento, registro)
-            else:
-                registro.estado = "erro_envio"
-                registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-            await avisar(db, tenant, registro)
-            await db.commit()
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe="o autorizador recusou o envelope do BP-e (SOAP Fault); o BP-e não foi recebido",
-                motivo=str(exc),
-            ) from None
-        except ErroTransporte as exc:
+        except (ErroSefazDefinitivo, ErroTransporte) as exc:
+            # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
             await _retomar(db, tenant, registro)
             registro.estado = _estado(documento, registro)
             await avisar(db, tenant, registro)
@@ -528,6 +514,9 @@ def montar_router(
         exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
         documento = await _documento(db, registro)
         a_decidir = A_RECONSULTAR | {"cancelamento_pendente"}
+        if await evento_sem_desfecho(db, registro):
+            # Evento sem desfecho num bilhete autorizado: a consulta traz a prova dele, ou mostra que não está lá.
+            a_decidir = a_decidir | {"autorizado"}
         if registro.estado not in a_decidir or documento is None:
             return _saida(registro, documento)
         uf = servico.uf_do_documento(documento)
@@ -566,6 +555,11 @@ def montar_router(
                 documento,
                 ausente=situacao.cstat in CSTAT_AUTORIZADA
                 and all(item.tipo != CODIGO_CANCELAMENTO for item in situacao.eventos),
+                listados=(
+                    [(item.tipo, item.sequencia) for item in situacao.eventos]
+                    if situacao.cstat in CSTAT_AUTORIZADA
+                    else None
+                ),
             )
         elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
             # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.

@@ -159,7 +159,11 @@ async def _conferir_livre() -> None:
     async with obter_sessionmaker()() as sessao:
         for modelo in (FiscalDocument, NfeEvento):
             await sessao.execute(select(modelo.id).with_for_update(nowait=True))
-        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        # Só as deste banco: o servidor de teste é compartilhado com outras suítes, que têm as travas delas.
+        travas = (
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        )
         assert await sessao.scalar(text(travas)) == 0
 
 
@@ -258,13 +262,15 @@ async def test_carta_diferente_usa_a_sequencia_seguinte(cliente, tenant_pronto, 
 
 
 async def test_573_da_carta_nao_pega_a_prova_de_outra(cliente, tenant_pronto, sefaz) -> None:
-    """A sequência 1 já é de uma carta de outro sistema: o protocolo dela não é prova deste texto."""
+    """A sequência 1 já é de uma carta de outro sistema: o protocolo dela não é prova deste texto, e o 573 não vira
+    registro dele (504, sem desfecho; a reconsulta decide)."""
     await _carta(cliente, tenant_pronto, "Correcao feita por outro sistema do emitente")
     await _executar(delete(NfeEvento))
     resposta = await _carta(cliente, tenant_pronto)
-    assert resposta.json()["cstat"] == "573" and sefaz.consultas == 1
+    assert resposta.status_code == 504 and sefaz.consultas == 1, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
     [gravado] = await _eventos()
-    assert gravado.cstat == "573" and CARTA in (gravado.xml_evento or "")
+    assert gravado.cstat is None and CARTA in (gravado.xml_evento or "")
     assert not gravado.proc_evento or "outro sistema" not in gravado.proc_evento
 
 

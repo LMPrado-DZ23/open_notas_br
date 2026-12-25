@@ -360,9 +360,9 @@ async def transmitir(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         atual = await _reler(db, documento)
         if not tem_autorizacao(atual):
-            falha = isinstance(exc, ErroSefazDefinitivo)
-            atual.codigo_status = RECUSA_ENVELOPE if falha else SEM_CONFIRMACAO
-            atual.mensagem_status = (f"SOAP Fault: {exc}" if falha else str(exc))[:500] or None
+            # O SOAP Fault não prova que o bilhete não foi recebido: sem confirmação, como a queda.
+            atual.codigo_status = SEM_CONFIRMACAO
+            atual.mensagem_status = str(exc)[:500] or None
         raise
     resultado = interpretar_retorno(resposta.elemento)
     atual = await _reler(db, documento)

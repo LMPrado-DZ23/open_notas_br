@@ -385,6 +385,87 @@ class TestEventos:
         )
         assert lista.json()[0]["estado"] == "situacao_incerta"
 
+    @pytest.mark.parametrize(
+        ("caso", "estado"),
+        [
+            ("listado", "registrado"),
+            ("ausente", "nao_registrado"),
+            # A sequência listada com outro conteúdo: não é a prova deste pedido, nem a ausência dele.
+            ("outro", "situacao_incerta"),
+            # Tentativa ainda reservada: o pedido é decidido, mas a linha dela não é apagada.
+            ("reservado", "nao_registrado"),
+            # Dentro da janela de evento ativo, a ausência ainda não prova nada.
+            ("recente", "situacao_incerta"),
+        ],
+    )
+    async def test_reconsulta_decide_a_vinculacao_sem_desfecho(
+        self, cliente, tenant, transporte_falso, sessao_db, caso, estado
+    ) -> None:
+        """A vinculação (evento que não é cancelamento) ficou sem desfecho. A reconsulta do documento a decide: a consulta
+        lista o `procEventoNFAg` dela, `registrado`; conhece a NFAg sem listar o evento, depois da janela,
+        `nao_registrado`."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.contrato_v2 import EventoV2
+        from app.db.models.invoice import NfeEvento
+        from lxml import etree
+        from sqlalchemy import update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        chave = (await _emitir(cliente, tenant, corpo)).json()["chave"]
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        await _evento(
+            cliente,
+            tenant,
+            corpo["referencia"],
+            "vinculacao_pagamento",
+            PAGAMENTO,
+            "vinc-0000000008",
+        )
+        gravado = (await sessao_db.scalars(select(NfeEvento))).one()
+        evento = etree.tostring(etree.fromstring(gravado.xml_evento.encode())).decode()
+        if caso == "outro":
+            inicio = evento.index("<SignatureValue>") + len("<SignatureValue>")
+            evento = (
+                evento[:inicio] + ("B" if evento[inicio] == "A" else "A") + evento[inicio + 1 :]
+            )
+        retorno = (
+            c.ret_evento(chave, tpEvento=gravado.tipo_evento, nSeqEvento=str(gravado.sequencia))
+            .decode()
+            .split("<nfagResultMsg", 1)[1]
+            .split(">", 1)[1]
+            .rsplit("</nfagResultMsg>", 1)[0]
+        )
+        proc = f'<procEventoNFAg xmlns="{c.NS}" versao="1.00">{evento}{retorno}</procEventoNFAg>'
+        listado = caso in ("listado", "outro")
+        _autorizador(
+            transporte_falso, lambda _corpo: c.ret_cons_sit(chave, eventos=proc if listado else "")
+        )
+        if caso != "recente":
+            await sessao_db.execute(
+                update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+            )
+        if caso == "reservado":
+            await sessao_db.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=5))
+            )
+        await sessao_db.commit()
+        await cliente.post(
+            f"/v2/nfag/documentos/{corpo['referencia']}/reconsultar", headers=tenant["cabecalho"]
+        )
+        lista = await cliente.get(
+            f"/v2/nfag/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
+        )
+        assert lista.json()[0]["estado"] == estado
+        sessao_db.expire_all()
+        linhas = (await sessao_db.scalars(select(NfeEvento))).all()
+        assert len(linhas) == (0 if caso == "ausente" else 1)
+
     async def test_rejeicao_do_evento_e_gravada(self, cliente, tenant, transporte_falso) -> None:
         _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
         corpo = pedido(ambiente="homologacao")

@@ -286,12 +286,9 @@ async def _abrir_fatura(
         409: {"description": "Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo"},
         422: {"description": "Pedido inválido, tributo ou total divergente, fora do leiaute"},
         501: {"description": "Sem endpoint da NF3e para a UF e o ambiente"},
-        502: {
-            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
-        },
         504: {
             "description": (
-                "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com "
+                "Sem resposta válida (queda, SOAP Fault ou retorno fora do leiaute): consulte antes de reenviar; com "
                 "`pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
             )
         },
@@ -367,13 +364,8 @@ async def emitir_nf3e(
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         raise _incerto(exc, gravado[0].chave or "") from exc
     return await _saida(db, documento)
 
@@ -458,6 +450,14 @@ async def consultar_nf3e(
     )
     try:
         await servico.reconsultar(db, documento, transporte=transporte, url=url)
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado",
+            motivo=str(exc),
+            proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
+        ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
     except ErroNF3e as exc:

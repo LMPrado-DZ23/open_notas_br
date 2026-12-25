@@ -644,13 +644,20 @@ async def decidir_cancelamentos(
     documento: FiscalDocument,
     *,
     ausente: bool,
+    listados: Collection[tuple[str, int | None]] | None = None,
 ) -> None:
     """Depois da consulta de situação, nos modelos sem rota de reconsulta do evento (NFCom, NFAg, NFGás e BP-e).
 
     Cancelamento com prova gravada no documento: o pedido é `registrado`. A autoridade conhece o documento, não lista
     o cancelamento (`ausente`) e a transmissão já terminou: `nao_registrado`. O resto continua sem desfecho. O estado
     do registro, que quem chama acabou de derivar do documento, acompanha.
+
+    Os outros eventos (vinculação de pagamento, eventos do BP-e) seguem a mesma régua com o que a consulta trouxe:
+    `listados` são os eventos que ela lista, (código, sequência), e o serviço já gravou a prova de cada um que combina
+    com o pedido (`app.dfe_servicos.servico`, `app.bpe.servico`). Sem `listados`, eles não são decididos aqui.
     """
+    if listados is not None:
+        await _decidir_outros_eventos(db, tenant, registro, documento, listados)
     for pedido in await db.scalars(
         select(EventoV2)
         .where(
@@ -700,6 +707,61 @@ async def decidir_cancelamentos(
                 await db.flush()
                 await db.delete(intencao)
     await refletir_cancelamento(db, registro)
+
+
+async def evento_sem_desfecho(db: AsyncSession, registro: DocumentoV2) -> bool:
+    """O documento tem pedido de evento em `situacao_incerta`: a reconsulta pergunta mesmo com o documento autorizado."""
+    encontrado = await db.scalar(
+        select(EventoV2.id)
+        .where(EventoV2.documento_id == registro.id, EventoV2.estado == "situacao_incerta")
+        .limit(1)
+    )
+    return encontrado is not None
+
+
+async def _decidir_outros_eventos(
+    db: AsyncSession,
+    tenant: Tenant,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    listados: Collection[tuple[str, int | None]],
+) -> None:
+    """Pedido de evento que não é cancelamento, sem desfecho: com a prova gravada (a consulta a trouxe), `registrado`;
+    com a consulta conhecendo o documento sem listar o evento e a transmissão já terminada, `nao_registrado`, e a
+    intenção sem desfecho sai."""
+    for pedido in await db.scalars(
+        select(EventoV2)
+        .where(
+            EventoV2.documento_id == registro.id,
+            EventoV2.tipo.not_in(EVENTOS_DE_CANCELAMENTO),
+            EventoV2.estado == "situacao_incerta",
+        )
+        .with_for_update()
+    ):
+        gravado = (
+            await db.get(NfeEvento, pedido.nfe_evento_id, populate_existing=True)
+            if pedido.nfe_evento_id
+            else None
+        )
+        if gravado is not None and gravado.proc_evento is not None:
+            pedido.estado = "registrado"
+            pedido.rejeicao = None
+            await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+            continue
+        if datetime.now(UTC) - pedido.created_at < EVENTO_ATIVO_MAXIMO:
+            continue
+        if gravado is not None and (gravado.tipo_evento, gravado.sequencia) in set(listados):
+            # Listado sem a prova que combina com este pedido: não está ausente, continua sem desfecho.
+            continue
+        pedido.estado = "nao_registrado"
+        pedido.nfe_evento_id = None
+        if (
+            gravado is not None
+            and gravado.cstat is None
+            and (gravado.reservado_ate is None or gravado.reservado_ate < datetime.now(UTC))
+        ):
+            await db.flush()
+            await db.delete(gravado)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1401,29 +1463,10 @@ async def emitir_documento(
             raise
         await db.commit()
         return await _saida(db, registro, await _documento(db, registro))
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador recusou o envelope, e a nota não foi recebida. A linha da SVC antes do registro.
-        await _travar_linhas(db, linhas_svc)
-        if not await fechado_por_outra_requisicao(db, registro):
-            for linha in linhas_svc:
-                contingencia.anotar_tentativa(linha, cstat="", motivo=str(exc), autorizada=False)
-            registro.estado = "erro_envio"
-            registro.rejeicao = sem_apagar_divergencia(
-                registro, {"cStat": None, "xMotivo": str(exc)[:255]}
-            )
-            await avisar(db, tenant, registro)
-        else:
-            _anotar_transmissao_sobre_a_prova(linhas_svc, motivo=str(exc))
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope (SOAP Fault); a nota não foi recebida",
-            motivo=str(exc),
-            referencia=pedido.referencia,
-        ) from None
-    except ErroTransporte as exc:
-        # Fechado por outra requisição (a devolução da chave, por exemplo), nem o registro nem a linha mudam. A linha da
-        # SVC antes do registro.
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que a nota não foi recebida (`soap:Receiver` acusa o servidor), e o
+        # número fica preso até a reconsulta decidir. Fechado por outra requisição (a devolução da chave, por exemplo),
+        # nem o registro nem a linha mudam. A linha da SVC antes do registro.
         await _travar_linhas(db, linhas_svc)
         if not await fechado_por_outra_requisicao(db, registro):
             for linha in linhas_svc:
@@ -1446,7 +1489,14 @@ async def emitir_documento(
     )
     # O documento está travado pelo serviço (documento antes do registro). Outro caminho que decidiu o registro enquanto
     # este estava na rede (a prova gravada por `registrar_autorizacao`, a devolução da chave) o tirou de `processando`.
-    fechado = await fechado_por_outra_requisicao(db, registro) or registro.estado != "processando"
+    # A exceção é a rejeição que chega depois de a reconsulta ter dado o 217 (`erro_envio`): ela diz mais que o "não
+    # consta" e é gravada; a autorização, se vier, já levou o registro junto (`registro_acompanha_prova`).
+    rejeicao_tardia = registro.estado == "erro_envio" and not (
+        resultado.autorizada or resultado.cancelada or resultado.cstat in provas.CSTAT_INCERTA
+    )
+    fechado = await fechado_por_outra_requisicao(db, registro) or (
+        registro.estado != "processando" and not rejeicao_tardia
+    )
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
@@ -1773,6 +1823,15 @@ async def _reconsultar(
         return await _chave_de_outra_tentativa(
             db, tenant, modelo, registro, documento, exc, referencia=referencia
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -2219,6 +2278,15 @@ async def _consultar_situacao(
             chave=documento.chave or "",
             tp_amb=tp_amb_do_contrato_v2(registro.ambiente),
         )
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault na consulta: ela só lê, nada é gravado, e a reconsulta seguinte decide (502, como nos outros
+        # modelos).
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

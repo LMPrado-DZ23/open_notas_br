@@ -404,23 +404,8 @@ async def emitir(
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             chave=gerado.chave,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # O documento gravado (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
-        await servico.anotar_falha(perfil, db, gerado, mensagem=str(exc))
-        if not servico.fechado(gerado):
-            # Não foi recebido: a repetição da mesma chave envia este mesmo documento.
-            await fechar_fatura(db, gerado, StatusFatura.ERRO)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=(
-                f"o autorizador recusou o envelope da {perfil.rotulo} (SOAP Fault); a {perfil.rotulo} não foi "
-                "recebida"
-            ),
-            motivo=str(exc),
-            chave=gerado.chave,
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         await servico.anotar_falha(
             perfil, db, gerado, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc)
         )

@@ -302,7 +302,7 @@ class TestEmissao:
         autorizador.respostas["recepcao"] = lambda chave: ret_nf3e(chave)
         cedo = await _emitir(cliente, emissor, _corpo(substitui_referencia=anterior["referencia"]))
         assert cedo.status_code == 409 and cedo.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
-        assert "reconsulte" in cedo.json()["detail"]
+        assert "situacao_incerta" in cedo.json()["detail"]
 
         autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "217", com_protocolo=False)
         reconsulta = await cliente.post(
@@ -506,13 +506,27 @@ class TestEmissao:
         )
         assert resposta.status_code == 504
 
-    async def test_fault_soap_vira_erro_envio(self, cliente, emissor, autorizador) -> None:
+    async def test_reconsulta_com_soap_fault_e_502_e_o_estado_fica(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """SOAP Fault na consulta: 502, nada gravado, o documento segue sem desfecho (antes, 500)."""
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar"
+        resposta = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
+        assert (await _registro(corpo["referencia"])).estado == "situacao_incerta"
+
+    async def test_fault_soap_fica_sem_desfecho(self, cliente, emissor, autorizador) -> None:
+        """O SOAP Fault não prova que a NF3e não foi recebida: sem desfecho, como a queda."""
         autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
         corpo = _corpo()
         resposta = await _emitir(cliente, emissor, corpo)
-        assert resposta.status_code == 502 and resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
         registro = await _registro(corpo["referencia"])
-        assert registro.estado == "erro_envio" and "SOAP Fault" in registro.rejeicao["xMotivo"]
+        assert registro.estado == "situacao_incerta"
 
     async def test_circuito_aberto_nao_grava(self, cliente, emissor, autorizador) -> None:
         from app.core.resiliencia import chave_sefaz
@@ -754,6 +768,19 @@ class TestEventos:
         assert saida["estado"] == "registrado"
         de_novo = (await cliente.post(rota, headers=emissor["cabecalho"])).json()
         assert de_novo["ja_existia"] is True and de_novo["estado"] == "registrado"
+
+    async def test_reconsulta_do_evento_com_soap_fault_e_502_e_nada_muda(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """SOAP Fault na consulta do evento: ela só lê; 502, o pedido segue sem desfecho (não 500)."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        evento = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], evento)
+        autorizador.respostas["consulta"] = ErroSefazDefinitivo("soap:Receiver")
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{evento['idempotencia']}/reconsultar"
+        resposta = await cliente.post(rota, headers=emissor["cabecalho"])
+        assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
 
     async def test_onb_040_duplicidade_fica_incerta_e_nao_consta_vira_nao_registrado(
         self, cliente, emissor, autorizador

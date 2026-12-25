@@ -13,8 +13,8 @@ Ordem do fluxo, e por que ela importa:
 4. **URL da tabela oficial** — por UF e ambiente; nenhum endereço literal no código;
 5. **circuito por UF** — autorizador de CT-e/MDF-e caindo não pode derrubar a NF-e;
 6. **interpreta** o retorno e **só marca autorizado com protocolo presente**; `103`/`105` são processamento.
-   Timeout é 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`); SOAP Fault é 502 `AUTORIZADOR_RECUSOU`
-   (não retentável, nada gravado);
+   Timeout e SOAP Fault são 504 `AUTORIZADOR_INACESSIVEL` (grava `SEM_CONF`: o Fault não prova que o documento
+   ficou de fora);
 7. **grava o `proc`** (documento assinado + protocolo) validado no schema, e audita.
 
 Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. Timeout depois do envio grava
@@ -29,9 +29,9 @@ Sem retentativa automática: reenviar às cegas pode duplicar documento fiscal. 
 - **off-line** (tpEmis 2 no MDF-e, no CT-e e no CT-e OS): grava o assinado e o prazo, sem transmitir. No CT-e e no
   CT-e OS o `dhCont`/`xJust` do pedido vai no XML e na linha (NT CT-e 2026.004 v1.02 §6).
 
-SOAP Fault (`ErroSefazDefinitivo`) é outra coisa: o autorizador respondeu e recusou o pedido no envelope, sem
-receber o documento. Para CT-e (57), CT-e OS (67) e MDF-e (58) sai 502 `AUTORIZADOR_RECUSOU`, não retentável e
-sem gravar nada (`_Perfil.recusas_definitivas`).
+SOAP Fault (`ErroSefazDefinitivo`) é tratado como a queda: o Fault não prova que o autorizador não recebeu o
+documento (`soap:Receiver` acusa o servidor). O documento fica `SEM_CONF`, com o número preso, e a consulta pela chave
+decide (504 `AUTORIZADOR_INACESSIVEL`).
 """
 
 from __future__ import annotations
@@ -220,9 +220,6 @@ class _Perfil:
     regra_leiaute: str
     #: Demais recusas do gerador (regra local de montagem): `PEDIDO_INVALIDO`.
     erros_de_geracao: tuple[type[Exception], ...]
-    #: Recusa definitiva do autorizador no envelope (SOAP Fault): 502 `AUTORIZADOR_RECUSOU`, sem gravar.
-    #: Vazio = a exceção não é tratada aqui.
-    recusas_definitivas: tuple[type[Exception], ...] = ()
 
 
 PERFIL_CTE = _Perfil(
@@ -233,7 +230,6 @@ PERFIL_CTE = _Perfil(
     erros_de_leiaute=(ErroCTe,),
     regra_leiaute=REGRA_XSD_CTE,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 PERFIL_MDFE = _Perfil(
     tipo="mdfe",
@@ -243,7 +239,6 @@ PERFIL_MDFE = _Perfil(
     erros_de_leiaute=(ErroMDFe,),
     regra_leiaute=REGRA_XSD_MDFE,
     erros_de_geracao=(ValueError,),
-    recusas_definitivas=(ErroSefazDefinitivo,),
 )
 
 
@@ -573,17 +568,9 @@ async def _fluxo(
                 detalhe=f"circuito aberto para {svc or uf.upper()}; tente em {exc.retry_after_s:.0f}s",
             )
         ) from exc
-    except perfil.recusas_definitivas as exc:
-        # O autorizador respondeu e recusou o envelope: o documento não foi recebido, e repetir o mesmo
-        # pedido daria a mesma recusa. Nada fica gravado (não é `SEM_CONF`: o desfecho é conhecido).
-        raise await desfazer(
-            ErroDeCliente(
-                CodigoErro.AUTORIZADOR_RECUSOU,
-                detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
-                motivo=str(exc),
-            )
-        ) from exc
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso, e a
+        # consulta pela chave decide.
         documento = await retomar()
         if tem_autorizacao(documento):
             # A consulta por chave gravou a prova enquanto esta aguardava a rede: ela vale.

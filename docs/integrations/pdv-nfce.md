@@ -307,7 +307,7 @@ Corpo de erro (RFC 9457, `application/problem+json`), com `codigo` estável:
 | `CERTIFICADO_AUSENTE` | 422 | sem A1 ativo |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | produção não habilitada para o tenant e o modelo |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | sem endpoint oficial da UF |
-| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault na emissão: o autorizador recusou o envelope; nada gravado. No evento (cancelamento, cancelamento por substituição) o Fault é 504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`: repita o mesmo pedido |
+| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault na consulta: nada gravado, repita a consulta. Na emissão e no evento (cancelamento, cancelamento por substituição) o Fault não prova que nada foi recebido: é 504 com `pode_ter_sido_processada`, a nota ou o pedido ficam sem desfecho e o número fica preso; consulte ou repita o mesmo pedido, nunca emita outra nota para a mesma venda antes da consulta |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave inexistente para este tenant |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | nota já cancelada por outro evento |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | outra justificativa já pedida para a mesma nota |

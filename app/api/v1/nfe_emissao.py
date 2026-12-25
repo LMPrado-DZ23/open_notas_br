@@ -60,7 +60,6 @@ from app.db.session import get_session
 from app.nfe import epec
 from app.nfe import servico as emissao
 from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
-from app.nfe.inutilizacao import tem_inutilizacao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
@@ -455,9 +454,10 @@ async def emitir_nfe(
                 f"tente em {exc.retry_after_s:.0f}s"
             ),
         ) from exc
-    except ErroTransporte as exc:
-        # O documento já foi commitado antes do envio: pode ter sido recebido. Conta como ambígua, nunca
-        # como indisponível — são alertas diferentes ("pode duplicar" x "não saiu").
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # O documento já foi commitado antes do envio: pode ter sido recebido (o SOAP Fault também não prova o
+        # contrário). Conta como ambígua, nunca como indisponível — são alertas diferentes ("pode duplicar" x "não
+        # saiu").
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
         await auditoria.registrar(
             db,
@@ -472,6 +472,7 @@ async def emitir_nfe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
+            pode_ter_sido_processada=True,
         ) from exc
 
     await auditoria.registrar(
@@ -807,20 +808,8 @@ async def _emitir_na_svc(
         ) from exc
     # `ao_persistir` roda uma vez, antes de qualquer envio (`emitir`: reserva, gera, persiste e só então transmite;
     # `executar` não repete a ação). Transporte e SOAP Fault só existem depois dele: `linhas` tem a linha.
-    except ErroSefazDefinitivo as exc:
-        contingencia.anotar_tentativa(linhas[0], cstat="", motivo=str(exc), autorizada=False)
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"a {svc} recusou o envelope (SOAP Fault); a NF-e não foi recebida",
-            motivo=str(exc),
-            proxima_acao=(
-                "inutilize o número reservado depois de corrigir a causa"
-                if tem_inutilizacao(uf)
-                else f"corrija a causa e emita de novo; em {uf} o número reservado não exige inutilização"
-            ),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o documento não foi recebido; o número fica preso até a consulta.
         contingencia.anotar_sem_confirmacao(linhas[0], motivo=str(exc) or "sem resposta")
         await db.commit()
         raise ErroDeCliente(
