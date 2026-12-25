@@ -152,13 +152,15 @@ fi
 if python -c 'import fastapi, sqlalchemy, arq, signxml, lxml' >/dev/null 2>&1; then
   ok "dependências já instaladas (pulando pip install)"
 else
-  if ! python -m pip install -e ".[app,dev]" --timeout 30 --retries 2 --progress-bar off; then
+  # As mesmas versões da CI e da imagem: só o que está em `uv.lock`, com hash (docs/OPERACAO.md, seção 10).
+  if ! { python -m pip install --require-hashes -r ops/uv-requirements.txt \
+         && UV_PROJECT_ENVIRONMENT="$VIRTUAL_ENV" uv sync --locked --inexact --extra app --extra dev --group construcao; }; then
     erro "Falha ao instalar dependências."
     erro "Se a mensagem for de timeout/conexão: este ambiente não alcança files.pythonhosted.org."
     erro "Teste com: curl -sI https://pypi.org/simple/  (índice) e tente de novo com proxy/rede liberada."
     exit 1
   fi
-  ok "dependências instaladas (-e .[app,dev])"
+  ok "dependências instaladas (uv.lock, extras app e dev)"
 fi
 
 # ---------------------------------------------------------------- 4. infraestrutura

@@ -11,10 +11,13 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rejeicoes import CSTAT_NAO_CONSTA
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument
 from app.nfe.reconciliacao import consulta_registra
@@ -132,7 +135,13 @@ async def aplicar_retorno(
         xml_autorizado = montar_proc(documento.xml_assinado.encode("utf-8"), protocolo_xml)
         validar_proc(xml_autorizado)
 
-    if xml_autorizado or consulta_registra(tipo_documento, str(retorno.cstat)):
+    # "Não consta" com o envio ainda na rede é a fotografia de antes da chegada: gravá-lo liberaria o reenvio.
+    na_rede = (
+        str(retorno.cstat) == CSTAT_NAO_CONSTA
+        and documento.mensagem_status == EM_VOO
+        and documento.updated_at > datetime.now(UTC) - RESERVA_DA_EMISSAO
+    )
+    if xml_autorizado or (not na_rede and consulta_registra(tipo_documento, str(retorno.cstat))):
         documento.codigo_status = "AUTORIZADA" if xml_autorizado else str(retorno.cstat)[:10]
         documento.mensagem_status = (getattr(retorno, "motivo", None) or "")[:500] or None
     if xml_autorizado:

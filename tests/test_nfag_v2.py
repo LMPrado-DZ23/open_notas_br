@@ -357,7 +357,7 @@ class TestEventos:
         registros = (await sessao_db.scalars(select(NfeEvento))).all()
         assert len(registros) == 1 and registros[0].proc_evento is not None
 
-    async def test_evento_recusado_por_fault_e_rejeitado(
+    async def test_evento_com_fault_fica_sem_desfecho(
         self, cliente, tenant, transporte_falso
     ) -> None:
         from app.nfe.transporte import ErroSefazDefinitivo
@@ -378,11 +378,12 @@ class TestEventos:
             PAGAMENTO,
             "vinc-0000000007",
         )
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault não prova que a vinculação ficou de fora: o pedido fica sem desfecho, como na queda.
+        assert resposta.json()["codigo"] == "AUTORIZADOR_TIMEOUT"
         lista = await cliente.get(
             f"/v2/nfag/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
         )
-        assert lista.json()[0]["estado"] == "rejeitado"
+        assert lista.json()[0]["estado"] == "situacao_incerta"
 
     async def test_rejeicao_do_evento_e_gravada(self, cliente, tenant, transporte_falso) -> None:
         _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))

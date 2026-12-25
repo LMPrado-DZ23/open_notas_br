@@ -109,9 +109,10 @@ class TestUf:
         assert itens["responsavel_tecnico"]["situacao"] == "opcional"
         assert "próximo número 1" in itens["serie"]["detalhe"]
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
-        assert await numeracao.proximo(sessao_db, tenant_id, modelo=55) == 1, (
-            "preflight não reserva"
-        )
+        assert (
+            await numeracao.proximo(sessao_db, tenant_id, emitente=CNPJ, ambiente="2", modelo=55)
+            == 1
+        ), "preflight não reserva"
 
     @pytest.mark.parametrize("uf", PENDENTES)
     @pytest.mark.parametrize("modelo", ["nfe", "nfce"])
@@ -329,6 +330,7 @@ class TestEmitente:
             json={
                 "municipio_ibge": GOIANIA,
                 "simples_nacional": False,
+                "regime_tributario": 3,
                 "cnpj_prestador": prestador,
             },
             headers=cab,
@@ -370,6 +372,7 @@ class TestMunicipio:
                 "municipio_ibge": GOIANIA,
                 "uf": "GO",
                 "simples_nacional": False,
+                "regime_tributario": 3,
                 "serie_dps": "7",
             },
             headers=cab,
@@ -405,7 +408,12 @@ class TestMunicipio:
         await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": FORTALEZA, "uf": "CE", "simples_nacional": False},
+            json={
+                "municipio_ibge": FORTALEZA,
+                "uf": "CE",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         await sessao_db.execute(
@@ -486,7 +494,12 @@ class TestMunicipio:
 
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            json={
+                "municipio_ibge": GOIANIA,
+                "ambiente": "producao",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         await sessao_db.execute(
@@ -515,7 +528,12 @@ class TestMunicipio:
         await _empresa(sessao_db, dados["tenant"]["id"])
         await cliente.put(
             "/v1/me/config-fiscal",
-            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            json={
+                "municipio_ibge": GOIANIA,
+                "ambiente": "producao",
+                "simples_nacional": False,
+                "regime_tributario": 3,
+            },
             headers=cab,
         )
         # Habilitado, e mesmo assim sem rota: o parâmetro municipal não foi confirmado.
@@ -534,3 +552,26 @@ class TestMunicipio:
             cliente, cab, modelo="nfse", ambiente="simulacao", municipio=GOIANIA
         )
         assert _situacao(simulacao, "ambiente") == "falta" and simulacao["pronto"] is False
+
+
+async def test_onb_071_preflight_da_nfse_usa_a_configuracao_da_filial(cliente, sessao_db) -> None:
+    """Duas filiais no município: a série é a do CNPJ conferido; sem uma dele, a que não diz o prestador."""
+    dados = await tenant_com_escopo(cliente)
+    cab = dados["cabecalho"]
+    await _empresa(sessao_db, dados["tenant"]["id"])
+    filial, terceira = "11222333000262", "11222333000343"
+    for prestador, proximo in ((None, 7), (CNPJ, 20), (filial, 30)):
+        sessao_db.add(
+            TenantFiscalConfig(
+                tenant_id=uuid.UUID(dados["tenant"]["id"]),
+                municipio_ibge=GOIANIA,
+                cnpj_prestador=prestador,
+                proximo_numero_dps=proximo,
+            )
+        )
+        await sessao_db.commit()
+    for cnpj, proximo in ((CNPJ, 20), (filial, 30), (terceira, 7)):
+        saida = await _preflight(
+            cliente, cab, modelo="nfse", ambiente="homologacao", municipio=GOIANIA, cnpj=cnpj
+        )
+        assert f"próximo número {proximo}" in _itens(saida)["serie"]["detalhe"]

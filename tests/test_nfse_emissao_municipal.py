@@ -757,6 +757,7 @@ class TestServico:
             valor_servico="1500.00",
             descricao_servico="Suporte técnico",
             competencia="2026-12",
+            payload={"data_competencia": "2026-12-15"},
             **campos,
         )
         sessao.add(fatura)

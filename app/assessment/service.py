@@ -16,8 +16,11 @@ Fatura cujo IBS/CBS não pôde ser calculado deixa a apuração **pendente**, n�
 fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria lido
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
 nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota (nem oficial, hoje só
-2026, nem informada) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
+2026, nem informada, nem o padrão de 2027) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
 motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRIBUTARIO_INVALIDO`.
+
+Competência entre o início que a lei previa e o da incidência (`app.tributario.incidencia`: 01 e 02/2027) não tem CBS nem
+IBS a recolher: `total_tributos` é zero apurado, sem pendência de alíquota, e o payload leva um aviso.
 
 Fatura com desconto acima do valor do serviço tem base de ISS negativa: o ISS dela é indeterminado. Ela vira
 pendência `CALCULO_TRIBUTARIO_INVALIDO` antes do motor, e `total_iss` fica nulo pelo mesmo motivo de
@@ -65,6 +68,7 @@ from app.tax.rtc import (
     SemAliquotaDeReferencia,
     calcular_ibscbs,
 )
+from app.tributario import incidencia
 
 logger = logging.getLogger(__name__)
 
@@ -167,8 +171,9 @@ async def consolidar(
     faturas = list(resultado.scalars().all())
 
     aliquota_iss = await _aliquota_iss(sessao, tenant_id, ambiente)
+    sem_incidencia = incidencia.em_transicao(date(ano, int(competencia[5:]), 1))
     # Oficial vence; sem oficial, a informada pelo tenant; sem nenhuma, o motor recusa e a fatura vira pendência.
-    fonte_aliquota = await aliquotas.resolver(sessao, tenant_id, ano)
+    fonte_aliquota = None if sem_incidencia else await aliquotas.resolver(sessao, tenant_id, ano)
     # Só a informada vai ao motor como parâmetro; a oficial ele lê da própria tabela (com a repartição do IBS).
     aliquotas_informadas: _AliquotasExplicitas = (
         {"aliquota_cbs": fonte_aliquota.aliquota_cbs, "aliquota_ibs": fonte_aliquota.aliquota_ibs}
@@ -182,6 +187,17 @@ async def consolidar(
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
+    if sem_incidencia:
+        avisos.append(
+            f"CBS e IBS de {competencia} zerados: a incidência começa em {incidencia.inicio_por_extenso()}, e o "
+            f"destaque nos documentos até a véspera é teste, sem recolhimento ({incidencia.DOCUMENTO}, itens 1 e 3.2). "
+            "PIS/Cofins, IPI e IOF-Seguros seguem devidos no regime atual (item 2) e não entram neste total"
+        )
+    elif fonte_aliquota is not None and fonte_aliquota.origem == aliquotas.ORIGEM_PADRAO:
+        avisos.append(
+            f"{incidencia.aviso_da_aliquota(ano)}. Com redução ou outra alíquota, grave a sua em PUT "
+            f"/v1/me/aliquotas-ibscbs/{ano} e consolide de novo"
+        )
 
     for fatura in faturas:
         valor = Decimal(fatura.valor_servico)
@@ -233,6 +249,8 @@ async def consolidar(
 
         iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
         total_iss += iss_fatura
+        if sem_incidencia:
+            continue
 
         try:
             calculo = calcular_ibscbs(

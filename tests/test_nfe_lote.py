@@ -19,6 +19,7 @@ from app.nfe.lote import (
 )
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 SCHEMAS = raiz_schemas() / "nfe-4.00"
@@ -35,6 +36,7 @@ def nota_assinada(certificado, numero: int = 1) -> bytes:
     nota = NotaFiscal(
         numero=numero,
         serie=1,
+        **NOTA_DOMINIO,
         emitente=Emitente(
             cnpj="11222333000181",
             nome="EMITENTE",
@@ -50,6 +52,7 @@ def nota_assinada(certificado, numero: int = 1) -> bytes:
         ),
         destinatario=Destinatario(
             documento="11144477735",
+            ind_ie_dest="9",
             nome="CONSUMIDOR",
             logradouro="RUA B",
             numero="2",
@@ -62,6 +65,7 @@ def nota_assinada(certificado, numero: int = 1) -> bytes:
         itens=[
             Item(
                 codigo="1",
+                **ITEM_DOMINIO,
                 descricao="P",
                 ncm="12345678",
                 cfop="5102",
@@ -69,8 +73,7 @@ def nota_assinada(certificado, numero: int = 1) -> bytes:
                 quantidade=Decimal("1"),
                 valor_unitario=Decimal("100.00"),
                 valor_total=Decimal("100.00"),
-                cst="00",
-                icms_situacao="102",
+                cst="102",
             )
         ],
         dh_emissao=datetime(2026, 11, 25, 12, 0),

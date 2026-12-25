@@ -130,6 +130,7 @@ class TestCaminhoInteiro:
         )
         assert item["emitente"] == {
             "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None

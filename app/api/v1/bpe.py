@@ -53,6 +53,12 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
 MEDIA_XML = "application/xml"
@@ -81,7 +87,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(BaseModel):
+class BPeOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -128,7 +134,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(BaseModel):
+class EventoBPeOut(ComAvisos):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -177,6 +183,7 @@ def saida(
         substituido=substituido,
         proxima_acao=proxima_acao,
         ja_existia=ja_existia,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 
@@ -241,7 +248,11 @@ async def _gerar(
     summary="Gera e assina um BP-e em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "BP-e assinado e validado no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "BP-e assinado e validado no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
         422: {"description": "Pedido, regra do leiaute, tributo ou valor divergente"},
     },
@@ -253,7 +264,11 @@ async def gerar_bpe(
 ) -> Response:
     documento = await _gerar(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
     await db.commit()
-    return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(documento.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(documento.xml_assinado),
+    )
 
 
 async def transmitir_gravado(
@@ -699,6 +714,7 @@ def evento_saida(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bo
         aceito=aceito,
         duplicado=duplicado,
         comprovado=registro.proc_evento is not None,
+        avisos=avisos_do_xml(registro.xml_evento),
     )
 
 
@@ -736,16 +752,15 @@ async def registrar_evento_documento(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o envelope do evento (SOAP Fault)",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+            detalhe=(
+                "o autorizador não respondeu ou respondeu SOAP Fault; a tentativa ficou gravada sem desfecho. "
+                "Repita o MESMO pedido"
+            ),
+            pode_ter_sido_processada=True,
         ) from exc
     return evento_saida(
         chave, resultado.registro, aceito=resultado.aceito, duplicado=resultado.duplicado
@@ -762,8 +777,9 @@ async def registrar_evento_documento(
         409: {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
         },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def registrar_evento_bpe(

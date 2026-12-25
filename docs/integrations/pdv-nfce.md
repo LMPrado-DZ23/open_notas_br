@@ -65,10 +65,20 @@ parâmetro de exemplo): ali vale a URL do pedido, e sem ela o pedido é recusado
     "municipio": "Goiania",
     "codigo_municipio": "5208707",
     "uf": "GO",
-    "cep": "74000000"
+    "cep": "74000000",
+    "indicador_ie": "9"
   },
+  "natureza_operacao": "Venda de mercadoria",
+  "forma_pagamento": "01",
   "itens": [
     {
+      "codigo": "SKU-1",
+      "origem": "0",
+      "cst": "00",
+      "aliquota_icms": "19",
+      "valor_icms": "1.90",
+      "pis": { "cst": "07" },
+      "cofins": { "cst": "07" },
       "descricao": "Produto",
       "ncm": "22030000",
       "cfop": "5102",
@@ -138,10 +148,20 @@ O mesmo corpo do passo 1, com `tipo_emissao` `"9"` e o grupo `contingencia` (`dh
     "municipio": "Goiania",
     "codigo_municipio": "5208707",
     "uf": "GO",
-    "cep": "74000000"
+    "cep": "74000000",
+    "indicador_ie": "9"
   },
+  "natureza_operacao": "Venda de mercadoria",
+  "forma_pagamento": "01",
   "itens": [
     {
+      "codigo": "SKU-1",
+      "origem": "0",
+      "cst": "00",
+      "aliquota_icms": "19",
+      "valor_icms": "1.90",
+      "pis": { "cst": "07" },
+      "cofins": { "cst": "07" },
       "descricao": "Produto",
       "ncm": "22030000",
       "cfop": "5102",
@@ -208,7 +228,9 @@ chave (respeita a reserva e a espera, consulta antes de reenviar; `status` `pend
 
 `POST /v1/nfce/{chave}/reconciliar?uf=GO` consulta a chave da tentativa do passo 2:
 
-- **não consta** (217): inutilize o número (`POST /v1/nfe/inutilizacao` com `modelo` `"65"`);
+- **não consta** (217): inutilize o número (`POST /v1/nfe/inutilizacao` com `modelo` `"65"`). Em AC, BA e SP a
+  inutilização acabou em 11/11/2026 (NT 2023.002 v1.02): a rota recusa, e o número pulado não pede providência
+  (Ajuste SINIEF 19/16, cl. 16ª, §6º);
 - **autorizada**: a venda tem duas NFC-e. Cancele a normal **por substituição**, referenciando a off-line
   (NT 2018.004, até 168 h da autorização):
 
@@ -285,7 +307,7 @@ Corpo de erro (RFC 9457, `application/problem+json`), com `codigo` estável:
 | `CERTIFICADO_AUSENTE` | 422 | sem A1 ativo |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | produção não habilitada para o tenant e o modelo |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | sem endpoint oficial da UF |
-| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault: o autorizador recusou o envelope; nada gravado |
+| `AUTORIZADOR_RECUSOU` | 502 | SOAP Fault na emissão: o autorizador recusou o envelope; nada gravado. No evento (cancelamento, cancelamento por substituição) o Fault é 504 `AUTORIZADOR_INACESSIVEL` com `pode_ter_sido_processada`: repita o mesmo pedido |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave inexistente para este tenant |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | nota já cancelada por outro evento |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | outra justificativa já pedida para a mesma nota |

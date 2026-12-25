@@ -421,7 +421,8 @@ class TestEventos:
             b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
             b"</soap:Envelope>"
         )
-        assert (await self._evento(cliente, tenant, ref)).json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        # O Fault na repetição também fica sem desfecho, como a queda.
+        assert (await self._evento(cliente, tenant, ref)).json()["codigo"] == "AUTORIZADOR_TIMEOUT"
 
         from app.core.circuit import CircuitoAberto
         from app.dfe_servicos import servico
@@ -565,7 +566,7 @@ async def test_evento_134_registra_sem_cancelar_a_nfcom(cliente, tenant, transpo
     assert documento.json()["estado"] == "autorizado"
 
 
-async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
+async def test_soap_fault_na_primeira_tentativa_do_evento_fica_sem_desfecho(
     cliente, tenant, transporte_falso
 ) -> None:
     _autorizador(transporte_falso, lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
@@ -580,12 +581,13 @@ async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
 
     fault = await TestEventos()._evento(cliente, tenant, ref)
 
-    assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    repetido = await TestEventos()._evento(cliente, tenant, ref)
-    assert repetido.status_code == 200 and repetido.json()["estado"] == "rejeitado"
-    assert repetido.json()["rejeicao"]["cStat"] is None
+    # Regra única do Fault: não prova que o autorizador não registrou. Fica sem desfecho, como a queda.
+    assert (fault.status_code, fault.json()["codigo"]) == (504, "AUTORIZADOR_TIMEOUT")
+    assert fault.json()["pode_ter_sido_processada"] is True
+    eventos = await cliente.get(f"/v2/nfcom/documentos/{ref}/eventos", headers=tenant["cabecalho"])
+    assert [e["estado"] for e in eventos.json()] == ["situacao_incerta"]
     documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
-    assert documento.json()["estado"] == "autorizado"
+    assert documento.json()["estado"] == "cancelamento_pendente"
 
 
 async def test_rejeicao_do_anexo_i_da_nfcom_vem_com_a_orientacao_do_catalogo(

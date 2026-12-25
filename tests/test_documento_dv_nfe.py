@@ -12,6 +12,8 @@ from decimal import Decimal
 import pytest
 from app.nfe.base import Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
+
 EMITENTE = Emitente(
     cnpj="11222333000181",
     nome="Emitente Teste",
@@ -31,9 +33,11 @@ def _nota(documento: str) -> NotaFiscal:
     return NotaFiscal(
         numero=1,
         serie=1,
+        **NOTA_DOMINIO,
         emitente=EMITENTE,
         destinatario=Destinatario(
             documento=documento,
+            ind_ie_dest="9",
             nome="Consumidor Teste",
             logradouro="Rua B",
             numero="2",
@@ -46,6 +50,7 @@ def _nota(documento: str) -> NotaFiscal:
         itens=[
             Item(
                 codigo="SKU-1",
+                **ITEM_DOMINIO,
                 descricao="Produto",
                 ncm="22030000",
                 cfop="5102",

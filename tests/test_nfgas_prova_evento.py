@@ -163,7 +163,8 @@ async def test_v2_cancelamento_sem_prova_do_evento_fica_incerto_e_a_consulta_fec
     assert resposta.status_code == 504, resposta.text
     assert (await sessao_db.scalars(select(EventoV2))).one().estado == "situacao_incerta"
     rota = f"/v2/nfgas/documentos/{referencia}"
-    assert (await cliente.get(rota, headers=tenant["cabecalho"])).json()["estado"] == "autorizado"
+    documento = (await cliente.get(rota, headers=tenant["cabecalho"])).json()
+    assert documento["estado"] == "cancelamento_pendente"
 
     await _consulta_completa(cliente, tenant, transporte_falso, sessao_db, chave)
     repetido = await v2._evento(cliente, tenant, referencia, "cancelamento", v2.JUSTIFICATIVA)

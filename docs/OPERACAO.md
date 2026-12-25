@@ -79,6 +79,54 @@ Verificação mínima depois do restore (nesta ordem):
 Ou seja: rollback de schema **não** é rollback de dados. Antes de descer, faça backup — o
 downgrade de uma tabela criada é irreversível para o conteúdo.
 
+### 4.1 Migration 0076: pare a versão anterior, e confira as séries que saltaram ou nasceram sem histórico
+
+A 0076 troca o contador de NF-e, NFC-e, CT-e, CT-e OS, CT-e Simplificado e MDF-e (`numeracao_nfe`, por tenant e série) por
+um por CNPJ, série e ambiente (`numeracao_identidade`).
+
+1. Pare **todos** os processos da versão anterior (`docker compose stop api worker`, ou o equivalente com réplicas). Não há
+   troca gradual nesta migration.
+2. Backup (§2), `alembic upgrade head`, e só então suba a versão nova.
+
+Se um processo antigo continuar no ar, um gatilho recusa a reserva dele em `numeracao_nfe` ("a versão anterior do serviço
+ainda está no ar; pare-a"): a emissão falha com 500 antes de assinar, e nenhum número sai duas vezes. A rota de transporte
+da v1 em que o cliente escolhe o número não usa contador e não é barrada.
+
+Quando há número abaixo do contador antigo sem documento nem emissão na trilha, não se sabe quem o usou, e todo CNPJ
+conhecido do tenant parte do contador antigo, nos dois ambientes. As séries que saltaram:
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 salto%' AND ambiente = '1'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+
+-- de onde parte o CNPJ, ou o produtor, que aparecer depois na mesma série
+SELECT tenant_id, modelo, serie, piso FROM numeracao_nfe WHERE piso IS NOT NULL;
+```
+
+As séries de produção que nascem sem histórico próprio: a série tinha o contador antigo adiante do 1, com todo número
+registrado, mas a identidade não tem nenhum número em produção (por exemplo, homologação usou de 1 a 200, e a produção do
+mesmo CNPJ não emitiu aqui). Ela parte do 1. Se emitiu a série em outro sistema, o autorizador recusa a repetição (539):
+**antes de emitir**, fixe o número de migração, a próxima nota com `numero` e `finalidade_numero: "migracao"` no `/v2`.
+
+```sql
+SELECT tenant_id, cnpj_emitente, modelo, serie, proximo_numero, nota
+  FROM numeracao_identidade
+ WHERE nota LIKE '0076 produção sem histórico%'
+ ORDER BY tenant_id, modelo, serie, cnpj_emitente;
+```
+
+A marca só lista: a emissão não é barrada até a fixação.
+
+A `nota` do salto diz a faixa (`salto de 101 a 4999`). Em NF-e e NFC-e, se o emitente não a usou em outro sistema, ela é quebra de
+sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou em 11/11/2026 (NT 2023.002 v1.02), e o
+número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
+emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
+
+**Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
+continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
+
 ## 5. Chaves
 
 ### 5.1 Chave de API do tenant
@@ -187,14 +235,43 @@ A causa é a imagem velha sem `alembic/versions`, não o banco. Diagnóstico: `a
 do container da API** (se responde `0011 (head)`, o banco está certo e o problema é imagem).
 
 ```bash
-docker compose build api worker migrate
+GIT_COMMIT=$(git rev-parse HEAD) docker compose build api worker migrate
 docker compose up -d
 ```
 
-Regra prática: depois de qualquer mudança em `app/`, `alembic/` ou `pyproject.toml`, rebuilde as
+`GIT_COMMIT` é o que `GET /v2/version` devolve em `commit`. Sem ele a imagem funciona e o campo sai nulo. No `docker build`
+direto: `--build-arg GIT_COMMIT=$(git rev-parse HEAD)`.
+
+Regra prática: depois de qualquer mudança em `app/`, `alembic/`, `pyproject.toml` ou `uv.lock`, rebuilde as
 **três**.
 
-## 10. Rede: TLS ou rede privada
+## 10. Atualizar as dependências travadas
+
+As versões e os hashes de tudo o que a CI e a imagem instalam estão em `uv.lock`. O `pyproject.toml` diz as faixas; a trava
+diz a versão exata. A instalação usa `uv sync --locked`, que confere o hash e falha se os dois não corresponderem.
+
+| Situação | Comando |
+|---|---|
+| Mudou uma faixa ou um pacote no `pyproject.toml` | `uv lock` |
+| Subir um pacote dentro da faixa | `uv lock --upgrade-package <nome>` |
+| Subir todos | `uv lock --upgrade` |
+| Conferir sem mudar nada | `uv lock --check` |
+
+Faça o commit de `pyproject.toml` e `uv.lock` juntos: `tests/test_trava_de_dependencias.py` reprova um sem o outro. Mudou o
+FastAPI, regenere o `openapi.json` no mesmo PR.
+
+- **Dependabot.** O ecossistema `uv` abre os PRs semanais e os de segurança, com os dois arquivos.
+- **Release.** O release-please atualiza a versão do projeto também em `uv.lock` (`extra-files`).
+- **O próprio `uv`.** A versão e os hashes ficam em `ops/uv-requirements.txt`; o comando que o regera está no topo do arquivo.
+- **Imagem base.** O digest no `Dockerfile` é o do índice multi-arquitetura
+  (`docker buildx imagetools inspect python:3.12-slim`). O Dependabot (`docker`) também o atualiza.
+- **BuildKit e QEMU da CI.** Os dois digests ficam em `.github/workflows/ci.yml` e sobem à mão:
+  `docker buildx imagetools inspect mirror.gcr.io/moby/buildkit:buildx-stable-1` e o mesmo com `tonistiigi/binfmt:latest`.
+- **`signxml`.** O teto da faixa só sobe depois de rodar os testes de assinatura na versão nova (DECISOES, 2026-12-23).
+
+Para montar um ambiente local igual ao da CI: `scripts/bootstrap_dev.sh`, ou só as dependências com `uv sync --locked --extra app --extra dev --group construcao`.
+
+## 11. Rede: TLS ou rede privada
 
 A API fala HTTP sem cifra e recebe chave de API, certificado A1 e senha. **Nunca a publique em HTTP aberto na
 internet** (ONB-074): ou ela fica em rede privada, ou um proxy com TLS fica na frente.

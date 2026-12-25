@@ -17,6 +17,8 @@ Sem SEFAZ real: transporte falso.
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 import pytest
 from app.db.models.invoice import NfeInutilizacao
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -151,7 +153,8 @@ async def test_102_sai_no_xsd_assinado_pelo_tenant_e_fica_gravado(
     assert url == URL_65, "a NFC-e inutiliza no endpoint do modelo 65"
     inut = etree.fromstring(enviado).find(f".//{{{NS}}}inutNFe")
     assert inut is not None
-    xml = etree.tostring(inut)
+    # Documento próprio, sem as declarações do envelope SOAP, que não fazem parte do que foi assinado.
+    xml = etree.tostring(deepcopy(inut))
     assert erros_xsd(xml, "nfe-4.00/inutNFe_v4.00.xsd") == []
     assert inut.findtext(f".//{{{NS}}}mod") == "65"
     assert inut.findtext(f".//{{{NS}}}CNPJ") == CNPJ, "o CNPJ sai do certificado"

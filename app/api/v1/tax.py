@@ -30,7 +30,8 @@ from app.tax.schemas import (
     SimulacaoIn,
     SimulacaoOut,
 )
-from app.tributario.regimes import LC214
+from app.tributario import incidencia
+from app.tributario.regimes import COMUNICADO, LC214
 
 HTTP_422 = 422
 
@@ -115,6 +116,7 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         )
 
     corpo = resultado.to_dict()
+    publicada = dados.aliquota_cbs is None and dados.ano_fato_gerador in incidencia.CBS_PUBLICADA
     return SimulacaoOut(
         base_calculo=str(corpo["base_calculo"]),
         ano_fato_gerador=resultado.ano_fato_gerador,
@@ -142,11 +144,12 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         ],
         versao_regra=VERSAO_REGRA,
         fontes=[
-            FonteRegimeOut(documento=LC214.documento, arquivo=LC214.arquivo, sha256=LC214.sha256)
+            FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
+            for f in ((LC214, COMUNICADO) if publicada else (LC214,))
         ],
         fonte_faltante=(
             FONTE_FALTANTE_REFERENCIA
-            if dados.aliquota_cbs is None or dados.aliquota_ibs is None
+            if (dados.aliquota_cbs is None or dados.aliquota_ibs is None) and not publicada
             else None
         ),
     )

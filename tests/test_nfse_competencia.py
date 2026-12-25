@@ -22,13 +22,13 @@ import pytest
 from app.batches.csv import ler_csv
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, get_settings
-from app.core.fiscal import hoje_em_brasilia
+from app.core.fiscal import FUSO_BRASILIA, hoje_em_brasilia
 from app.core.idempotencia_corpo import sem_nulos
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal
-from app.db.models.tenant import TenantFiscalConfig
+from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.db.models.vendas import Venda
 from app.integrations.base import ErroDeIntegracao
 from app.integrations.brizu.conector import ConectorBrizu
@@ -501,6 +501,159 @@ class TestV2EVenda:
         paga = await _pagar(cliente, quem, corpo["referencia"])
         assert paga.status_code == 200, paga.text
         assert d_compet((await _documento(sessao_db)).xml_assinado) == data.isoformat()
+
+
+class TestVendaAdiada:
+    """Venda registrada em 31/12/2026 e paga em 02/01/2027: o corpo gravado tem de servir na emissão do mês seguinte."""
+
+    REGISTRO = datetime(2026, 12, 31, 22, 0, tzinfo=FUSO_BRASILIA)
+    PAGAMENTO = datetime(2027, 1, 2, 10, 0, tzinfo=FUSO_BRASILIA)
+
+    @pytest.fixture
+    async def quem(self, cliente):
+        dados = await tenant_com_escopo(cliente)
+        await preparar_emissao_nfse(cliente, dados["cabecalho"])
+        await _regras(cliente, dados["cabecalho"], REGRA_NFSE)
+        return dados["cabecalho"]
+
+    def _venda(self, **servico: Any) -> dict[str, Any]:
+        corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+        corpo["servico"] = {
+            k: v for k, v in {**corpo["servico"], **servico}.items() if v is not None
+        }
+        return corpo
+
+    async def _pagar(self, cliente, cab, referencia: str, corpo: dict[str, Any] | None = None):
+        return await cliente.post(
+            f"/v2/vendas/{referencia}/pagamento-confirmado", json=corpo, headers=cab
+        )
+
+    async def _registrar_em(self, cliente, quem, monkeypatch, corpo):
+        acertar_relogio(monkeypatch, self.REGISTRO)
+        return await _registrar(cliente, quem, corpo)
+
+    async def test_com_a_data_sai_com_ela(self, cliente, quem, sessao_db, monkeypatch) -> None:
+        corpo = self._venda(competencia="2026-12", data_competencia="2026-12-31")
+        assert (await self._registrar_em(cliente, quem, monkeypatch, corpo)).status_code == 201
+
+        acertar_relogio(monkeypatch, self.PAGAMENTO)
+        paga = await self._pagar(cliente, quem, corpo["referencia"])
+
+        assert paga.status_code == 200, paga.text
+        assert paga.json()["documento"]["estado"] == StatusFatura.AUTORIZADA.value
+        assert d_compet((await _documento(sessao_db)).xml_assinado) == "2026-12-31"
+        assert (await _faturas(sessao_db))[0].competencia == "2026-12"
+
+    async def test_sem_competencia_sai_no_mes_da_emissao(
+        self, cliente, quem, sessao_db, monkeypatch
+    ) -> None:
+        corpo = self._venda(competencia=None, data_competencia=None)
+        assert (await self._registrar_em(cliente, quem, monkeypatch, corpo)).status_code == 201
+
+        acertar_relogio(monkeypatch, self.PAGAMENTO)
+        paga = await self._pagar(cliente, quem, corpo["referencia"])
+
+        assert paga.status_code == 200, paga.text
+        assert d_compet((await _documento(sessao_db)).xml_assinado) == "2027-01-02"
+        assert (await _faturas(sessao_db))[0].competencia == "2027-01"
+
+    async def test_so_o_mes_e_recusado_na_venda_adiada(
+        self, cliente, quem, sessao_db, monkeypatch
+    ) -> None:
+        corpo = self._venda(competencia="2026-12", data_competencia=None)
+
+        recusada = await self._registrar_em(cliente, quem, monkeypatch, corpo)
+
+        assert recusada.status_code == 422, recusada.text
+        assert recusada.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert recusada.json()["detalhes"][0]["campo"] == "servico.data_competencia"
+        assert "omita `servico.competencia`" in recusada.json()["proxima_acao"]
+        assert list(await sessao_db.scalars(select(Venda))) == []
+
+    async def test_so_o_mes_com_emissao_no_registro_continua_valendo(
+        self, cliente, quem, sessao_db, monkeypatch
+    ) -> None:
+        await _regras(cliente, quem, {**REGRA_NFSE, "gatilho": "venda_registrada"})
+        corpo = self._venda(competencia="2026-12", data_competencia=None)
+
+        registrada = await self._registrar_em(cliente, quem, monkeypatch, corpo)
+
+        assert registrada.status_code == 201, registrada.text
+        assert registrada.json()["documento"]["estado"] == StatusFatura.AUTORIZADA.value
+        assert d_compet((await _documento(sessao_db)).xml_assinado) == "2026-12-31"
+
+    async def _formato_antigo(self, sessao_db, quem) -> str:
+        """Venda gravada antes da regra: serviço só com o mês, aguardando o pagamento."""
+        corpo = self._venda(competencia="2026-12", data_competencia=None)
+        tenant = (await sessao_db.scalars(select(Tenant))).one()
+        sessao_db.add(
+            Venda(
+                tenant_id=tenant.id,
+                referencia=corpo["referencia"],
+                hash_pedido="0" * 64,
+                estado="aguardando_gatilho",
+                corpo=corpo,
+            )
+        )
+        await sessao_db.commit()
+        return corpo["referencia"]
+
+    async def test_formato_antigo_pede_a_data_e_sai_com_ela(
+        self, cliente, quem, sessao_db, monkeypatch
+    ) -> None:
+        referencia = await self._formato_antigo(sessao_db, quem)
+        acertar_relogio(monkeypatch, self.PAGAMENTO)
+
+        sem_data = await self._pagar(cliente, quem, referencia)
+        assert sem_data.status_code == 422, sem_data.text
+        assert sem_data.json()["detalhes"][0]["campo"] == "data_competencia"
+        assert "data_competencia" in sem_data.json()["proxima_acao"]
+        estado = (await cliente.get(f"/v2/vendas/{referencia}", headers=quem)).json()
+        assert (
+            estado["estado"] == "aguardando_gatilho" and estado["pagamento_confirmado_em"] is None
+        )
+
+        outro_mes = await self._pagar(cliente, quem, referencia, {"data_competencia": "2027-01-02"})
+        assert outro_mes.status_code == 422 and "meses diferentes" in outro_mes.text
+        assert await _faturas(sessao_db) == []
+
+        paga = await self._pagar(cliente, quem, referencia, {"data_competencia": "2026-12-31"})
+        assert paga.status_code == 200, paga.text
+        assert d_compet((await _documento(sessao_db)).xml_assinado) == "2026-12-31"
+        sessao_db.expire_all()
+        gravada = await sessao_db.scalar(select(Venda))
+        assert gravada.corpo["servico"]["data_competencia"] == "2026-12-31"
+        repetida = await self._pagar(cliente, quem, referencia, {"data_competencia": "2026-12-31"})
+        assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True
+
+    async def test_formato_antigo_no_mesmo_mes_dispensa_a_data(
+        self, cliente, quem, sessao_db, monkeypatch
+    ) -> None:
+        referencia = await self._formato_antigo(sessao_db, quem)
+        acertar_relogio(monkeypatch, self.REGISTRO)
+
+        paga = await self._pagar(cliente, quem, referencia)
+
+        assert paga.status_code == 200, paga.text
+        assert d_compet((await _documento(sessao_db)).xml_assinado) == "2026-12-31"
+
+    @pytest.mark.parametrize("caso", ["com_data", "mercadoria"])
+    async def test_data_na_confirmacao_so_para_venda_sem_ela(
+        self, cliente, quem, sessao_db, monkeypatch, caso: str
+    ) -> None:
+        if caso == "com_data":
+            corpo = self._venda(competencia="2026-12", data_competencia="2026-12-30")
+        else:
+            corpo = venda()
+            await _regras(cliente, quem, REGRA_NFSE)
+        assert (await self._registrar_em(cliente, quem, monkeypatch, corpo)).status_code == 201
+
+        recusada = await self._pagar(
+            cliente, quem, corpo["referencia"], {"data_competencia": "2026-12-31"}
+        )
+
+        assert recusada.status_code == 422, recusada.text
+        assert "só vale para venda de serviço gravada sem ela" in recusada.json()["detail"]
 
 
 class TestParceiro:

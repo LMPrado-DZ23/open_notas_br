@@ -130,7 +130,7 @@ async def exigir_sem_epec_vencido(
                 # O 485 diz que a SEFAZ tem o EPEC desta numeração, sem devolver o protocolo: também bloqueia.
                 or_(
                     DocumentoContingencia.epec_protocolo.is_not(None),
-                    DocumentoContingencia.epec_cstat == epec.CSTAT_EPEC_NFCE_DUPLICIDADE,
+                    DocumentoContingencia.epec_cstat == epec.CSTAT_EPEC_DUPLICIDADE_DE_NUMERO,
                 ),
                 DocumentoContingencia.prazo_transmissao < momento,
                 DocumentoContingencia.chave.like(f"______{cnpj}%"),
@@ -206,7 +206,7 @@ def anotar(linha: DocumentoContingencia, resultado: epec.ResultadoEPEC) -> None:
     motivo = resultado.motivo_evento or resultado.motivo_lote
     if (
         resultado.cstat_evento in epec.CSTAT_EPEC_NFCE_ACEITO
-        or resultado.cstat_evento == epec.CSTAT_EPEC_NFCE_DUPLICIDADE
+        or resultado.cstat_evento == epec.CSTAT_EPEC_DUPLICIDADE_DE_NUMERO
     ):
         # 136 e 485 só valem com lote processado e chave, tipo, sequência e ambiente vindos e iguais ao enviado.
         falta = resultado.divergencia(chave=linha.chave, ambiente=linha.ambiente)
@@ -222,7 +222,7 @@ def anotar(linha: DocumentoContingencia, resultado: epec.ResultadoEPEC) -> None:
             protocolo=resultado.protocolo,
             registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
         )
-    elif resultado.cstat_evento == epec.CSTAT_EPEC_NFCE_DUPLICIDADE:
+    elif resultado.cstat_evento == epec.CSTAT_EPEC_DUPLICIDADE_DE_NUMERO:
         contingencia.anotar_epec(
             linha,
             aceito=True,

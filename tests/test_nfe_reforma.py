@@ -35,6 +35,7 @@ from app.nfe.reforma import (
 from app.nfe.validacao import validar_xml
 from lxml import etree
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -53,6 +54,7 @@ EMITENTE = Emitente(
 )
 DESTINATARIO = Destinatario(
     documento="11144477735",
+    ind_ie_dest="9",
     nome="Consumidor Teste",
     logradouro="Rua B",
     numero="2",
@@ -80,6 +82,7 @@ def tributo(**extra: object) -> TributoReforma:
 def nota(reforma: TributoReforma | None) -> NotaFiscal:
     item = Item(
         codigo="P1",
+        **ITEM_DOMINIO,
         descricao="Produto Teste",
         ncm="12345678",
         cfop="5102",
@@ -93,6 +96,7 @@ def nota(reforma: TributoReforma | None) -> NotaFiscal:
     return NotaFiscal(
         numero=1,
         serie=1,
+        **NOTA_DOMINIO,
         emitente=EMITENTE,
         destinatario=DESTINATARIO,
         itens=[item],
@@ -172,6 +176,7 @@ class TestTotalizador:
         itens = [
             Item(
                 codigo=f"P{i}",
+                **ITEM_DOMINIO,
                 descricao=f"Produto {i}",
                 ncm="12345678",
                 cfop="5102",
@@ -187,6 +192,7 @@ class TestTotalizador:
         nf = NotaFiscal(
             numero=1,
             serie=1,
+            **NOTA_DOMINIO,
             emitente=EMITENTE,
             destinatario=DESTINATARIO,
             itens=itens,

@@ -101,6 +101,8 @@ class TestCatalogo:
             "series": False,
             "status_servico": False,
             "contingencia_transmitida": False,
+            "inutilizacao_encerrada": {},
+            "inutilizacao_fonte": None,
         }
         assert {e["tipo"]: e["implementado"] for e in nf3e["eventos"]} == {
             "cancelamento": True,

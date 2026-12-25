@@ -117,6 +117,17 @@
             "description": "BP-e assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -591,11 +602,8 @@
           "409": {
             "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -717,6 +725,17 @@
             "description": "BP-e TM assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -1057,11 +1076,8 @@
           "422": {
             "description": "Evento que o BP-e TM não aceita"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -1173,6 +1189,17 @@
             "description": "BP-e TA assinado e validado no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -1625,11 +1652,8 @@
           "422": {
             "description": "Evento que o BP-e TA não aceita"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -3943,7 +3967,7 @@
         "tags": [
           "tenants"
         ],
-        "summary": "Cria ou atualiza a configuração fiscal de um município",
+        "summary": "Cria ou atualiza a configuração fiscal de um prestador num município",
         "operationId": "definir_config_fiscal_v1_me_config_fiscal_put",
         "parameters": [
           {
@@ -8573,7 +8597,7 @@
           "tributacao"
         ],
         "summary": "Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
-        "description": "A apuração do ano passa a fechar com estas alíquotas, e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
+        "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão do comunicado conjunto RFB/CGIBS de 23/12/2026), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
         "operationId": "definir_v1_me_aliquotas_ibscbs__ano__put",
         "parameters": [
           {
@@ -12219,11 +12243,8 @@
           "422": {
             "description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"
           },
-          "502": {
-            "description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"
-          },
           "504": {
-            "description": "Autorizador inacessível; repetir é seguro"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
@@ -12526,11 +12547,8 @@
           "409": {
             "description": "NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado"
           },
-          "502": {
-            "description": "SOAP Fault no AN; nada gravado"
-          },
           "504": {
-            "description": "AN inacessível; repetir é seguro (573 = já registrado)"
+            "description": "AN inacessível ou SOAP Fault (o Fault não prova que o EPEC ficou de fora): repita o mesmo pedido (573 = já registrado)"
           },
           "422": {
             "description": "Validation Error",
@@ -14764,7 +14782,7 @@
           "apuracao"
         ],
         "summary": "Consolida a competência (só documentos autorizados)",
-        "description": "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
+        "description": "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de 23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT /v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão do mesmo comunicado (10,4% e 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com `status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. Fatura com desconto acima do valor deixa também `total_iss=null` (ISS indeterminado). Município sem `aliquota_iss` configurada no ambiente: cada fatura vira ALIQUOTA_ISS_AUSENTE, com `total_iss=null` e `total_tributos=null` (o ISS entra na base do IBS/CBS); alíquota configurada como zero calcula e fecha.",
         "operationId": "consolidar_v1_apuracoes_post",
         "parameters": [
           {
@@ -15754,6 +15772,17 @@
             "description": "XML do CT-e assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -17132,6 +17161,17 @@
             "description": "XML do CT-e OS assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -17638,6 +17678,17 @@
             "description": "XML do CTeSimp assinado e validado",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "422": {
@@ -18629,6 +18680,17 @@
             "description": "NFCom assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -19107,11 +19169,8 @@
           "409": {
             "description": "NFCom sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -19322,6 +19381,17 @@
             "description": "NFAg assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -19800,11 +19870,8 @@
           "409": {
             "description": "NFAg sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -20015,6 +20082,17 @@
             "description": "NFGás assinada e validada no XSD oficial",
             "content": {
               "application/xml": {}
+            },
+            "headers": {
+              "X-Aviso": {
+                "description": "só quando há aviso. `TOTAL_COM_CBS_IBS_DE_TESTE`: emitido de 01/01 a 28/02/2027, com IBS ou CBS somados ao vTotDFe que ainda não são cobrados. É o mesmo código do campo `avisos` das respostas em JSON",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "TOTAL_COM_CBS_IBS_DE_TESTE"
+                  ]
+                }
+              }
             }
           },
           "409": {
@@ -20493,11 +20571,8 @@
           "409": {
             "description": "NFGás sem protocolo ou já cancelada"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -21227,11 +21302,8 @@
           "409": {
             "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
           },
-          "502": {
-            "description": "O autorizador recusou o envelope (SOAP Fault)"
-          },
           "504": {
-            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
           },
           "422": {
             "description": "Validation Error",
@@ -30665,6 +30737,49 @@
             }
           },
           {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "emitente; dispensável quando só um usa a série",
+              "title": "Cnpj"
+            },
+            "description": "emitente; dispensável quando só um usa a série"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "simulacao",
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "dispensável quando a série só tem uso num deles",
+              "title": "Ambiente"
+            },
+            "description": "dispensável quando a série só tem uso num deles"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -30695,14 +30810,7 @@
             }
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "A série tem mais de uma sequência: faltam `cnpj` e `ambiente`"
           }
         }
       }
@@ -32267,6 +32375,15 @@
             "description": "API key do tenant"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagamentoConfirmadoIn"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -32282,7 +32399,10 @@
             "description": "VENDA_NAO_ENCONTRADA"
           },
           "422": {
-            "description": "A regra decidiu um modelo cujo corpo não veio na venda"
+            "description": "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -33843,11 +33963,19 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é 0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
           },
           "quantidade_documentos": {
             "type": "integer",
             "title": "Quantidade Documentos"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
           },
           "pendencias": {
             "items": {
@@ -33866,7 +33994,7 @@
                 "type": "null"
               }
             ],
-            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -34023,11 +34151,19 @@
               }
             ],
             "title": "Total Tributos",
-            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar."
+            "description": "Nulo quando `status` é `pending`: o IBS/CBS de alguma fatura não pôde ser calculado (ver `pendencias`), e a soma das outras não é o total da competência. Nunca 0,00 no lugar. Em 01 e 02/2027 é 0.00 apurado: a CBS e o IBS só incidem a partir de 01/03/2027."
           },
           "quantidade_documentos": {
             "type": "integer",
             "title": "Quantidade Documentos"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "Avisos da consolidação, que não impedem o fechamento: CBS e IBS zerados em 01 e 02/2027, alíquota padrão de 2027 e o motivo de cada fatura pendente."
           },
           "pendencias": {
             "items": {
@@ -34046,7 +34182,7 @@
                 "type": "null"
               }
             ],
-            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
+            "description": "Origem da alíquota de IBS/CBS usada na consolidação (oficial ou informada pelo contribuinte, com o ato). Nula quando não havia alíquota para o ano (apuração pendente), em 01 e 02/2027 (sem incidência) ou na apuração consolidada antes deste campo existir. Mudar a alíquota depois não altera este registro: só reconsolidar."
           },
           "guia_numero": {
             "anyOf": [
@@ -34177,7 +34313,7 @@
             "type": "array",
             "maxItems": 24,
             "title": "Historico",
-            "description": "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; de 2027 em diante, a competência de janeiro pede também o dezembro de dois anos antes"
+            "description": "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; quando a competência é janeiro de 2028 em diante, também o dezembro de dois anos antes"
           },
           "folha_do_mes": {
             "anyOf": [
@@ -34265,7 +34401,7 @@
           "ibs_cbs_regime_regular": {
             "type": "boolean",
             "title": "Ibs Cbs Regime Regular",
-            "description": "IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 2027 em diante",
+            "description": "IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 03/2027 em diante",
             "default": false
           }
         },
@@ -35119,6 +35255,31 @@
         ],
         "title": "AutorizacaoOut"
       },
+      "AvisoOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "identificador estável do aviso"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "fonte": {
+            "type": "string",
+            "title": "Fonte",
+            "description": "ato oficial que sustenta o aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem",
+          "fonte"
+        ],
+        "title": "AvisoOut"
+      },
       "BPeEmitirIn": {
         "properties": {
           "serie": {
@@ -35216,6 +35377,14 @@
       },
       "BPeOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -36130,6 +36299,14 @@
       },
       "CTeOSGravadoOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -41193,6 +41370,14 @@
           "regra_arredondamento": {
             "type": "string",
             "title": "Regra Arredondamento"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "o que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa"
           }
         },
         "type": "object",
@@ -48867,6 +49052,15 @@
             "maxLength": 60,
             "minLength": 1,
             "title": "Nome"
+          },
+          "indicador_ie": {
+            "type": "string",
+            "enum": [
+              "2",
+              "9"
+            ],
+            "title": "Indicador Ie",
+            "description": "indIEDest: 2 contribuinte isento de inscrição, 9 não contribuinte"
           }
         },
         "additionalProperties": false,
@@ -48880,7 +49074,8 @@
           "uf",
           "cep",
           "documento",
-          "nome"
+          "nome",
+          "indicador_ie"
         ],
         "title": "DestinatarioIn"
       },
@@ -49120,15 +49315,8 @@
             "title": "Xpais"
           },
           "indIEDest": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "pattern": "^[0-9]$",
             "title": "Indiedest"
           },
           "IE": {
@@ -49160,6 +49348,9 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "indIEDest"
+        ],
         "title": "DestinatarioV2In",
         "description": "Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).\n\nExatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior)."
       },
@@ -51476,6 +51667,14 @@
       },
       "DocumentoEmitidoOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -52090,6 +52289,14 @@
       },
       "DocumentoNfseV2Out": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "modelo": {
             "type": "string",
             "title": "Modelo"
@@ -52202,6 +52409,18 @@
               }
             ],
             "title": "Substitui Referencia"
+          },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -52496,6 +52715,14 @@
       },
       "DocumentoV2Out": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "modelo": {
             "type": "string",
             "title": "Modelo"
@@ -52608,6 +52835,18 @@
               }
             ],
             "title": "Substitui Referencia"
+          },
+          "outra_nota_da_venda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outra Nota Da Venda",
+            "description": "referência de outra tentativa da mesma venda (cadeia de substitui_referencia) que também está autorizada no autorizador: há duas notas para a mesma venda, e uma delas precisa ser cancelada pelo emitente dentro do prazo de cancelamento. O serviço mostra as duas e não escolhe. Qual cancelar: a que não acobertou a operação; com a substituta emitida em contingência (tpEmis 4, 5 ou 9), é a anterior. Na NFC-e, o cancelamento por substituição (evento 110112, referenciando a de contingência) vale só para a anterior em tpEmis 1 com a substituta em tpEmis 9 (rejeição 920), emitidas com até 2 h de diferença (rejeição 914), em até 168 h da autorização, prazo que a UF pode reduzir (MOC 7.0 §3.5; NT 2018.004 §2 e §2.7, regras P12-48 e 5P31-20); fora disso, o cancelamento comum. Só aparece quando as duas estão autorizadas: com a substituta ainda em contingência, os dois lados vêm nulos. Preenchido só na NF-e e na NFC-e; nos outros modelos é sempre nulo, mesmo com duas notas"
           },
           "sequencia_aviso": {
             "type": "integer",
@@ -53243,6 +53482,20 @@
             ],
             "title": "Municipio Ibge",
             "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "prestador_cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador Cnpj",
+            "description": "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no mesmo município e ambiente"
           }
         },
         "additionalProperties": false,
@@ -54155,7 +54408,19 @@
               }
             ],
             "title": "Documento",
-            "description": "CNPJ ou CPF do emitente"
+            "description": "CNPJ ou CPF (mascarado) do emitente"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj",
+            "description": "CNPJ do emitente; nulo quando ele é pessoa física"
           },
           "nome": {
             "anyOf": [
@@ -54172,6 +54437,7 @@
         "type": "object",
         "required": [
           "documento",
+          "CNPJ",
           "nome"
         ],
         "title": "EmitenteRecebidoOut"
@@ -57644,6 +57910,14 @@
       },
       "EventoBPeOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -58521,7 +58795,7 @@
               }
             ],
             "title": "Valor Ibs",
-            "description": "vIBS do item no evento"
+            "description": "vIBS do item no evento; obrigatório em 112120/130/140"
           },
           "valor_cbs": {
             "anyOf": [
@@ -58536,7 +58810,7 @@
               }
             ],
             "title": "Valor Cbs",
-            "description": "vCBS do item no evento"
+            "description": "vCBS do item no evento; obrigatório em 112120/130/140"
           },
           "valor_ibs_estorno": {
             "anyOf": [
@@ -58551,7 +58825,7 @@
               }
             ],
             "title": "Valor Ibs Estorno",
-            "description": "só 112130: crédito a estornar"
+            "description": "obrigatório em 112130: crédito a estornar"
           },
           "valor_cbs_estorno": {
             "anyOf": [
@@ -58566,7 +58840,7 @@
               }
             ],
             "title": "Valor Cbs Estorno",
-            "description": "só 112130: crédito a estornar"
+            "description": "obrigatório em 112130: crédito a estornar"
           },
           "ind_quitacao": {
             "anyOf": [
@@ -60287,10 +60561,11 @@
             "type": "string",
             "enum": [
               "oficial",
-              "informada_pelo_contribuinte"
+              "informada_pelo_contribuinte",
+              "padrao_do_comunicado"
             ],
             "title": "Origem",
-            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}."
+            "description": "`oficial`: tabela de referência da calculadora da Receita para o ano. `informada_pelo_contribuinte`: alíquota gravada em PUT /v1/me/aliquotas-ibscbs/{ano}. `padrao_do_comunicado`: 2027 sem alíquota gravada (CBS 10,4% e IBS 0,1%, comunicado conjunto RFB/CGIBS de 23/12/2026)."
           },
           "ano": {
             "type": "integer",
@@ -68114,8 +68389,7 @@
               "0",
               "3"
             ],
-            "title": "Tpbpe",
-            "default": "0"
+            "title": "Tpbpe"
           },
           "tpCompra": {
             "type": "string",
@@ -68124,8 +68398,7 @@
               "1",
               "2"
             ],
-            "title": "Tpcompra",
-            "default": "0"
+            "title": "Tpcompra"
           },
           "indPres": {
             "type": "string",
@@ -68176,6 +68449,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "tpBPe",
+          "tpCompra",
           "indPres",
           "UFIni",
           "cMunIni",
@@ -73249,8 +73524,7 @@
             "type": "string",
             "maxLength": 60,
             "minLength": 1,
-            "title": "Codigo",
-            "default": "SKU"
+            "title": "Codigo"
           },
           "descricao": {
             "type": "string",
@@ -73313,12 +73587,17 @@
             "title": "Desconto",
             "default": "0"
           },
+          "origem": {
+            "type": "string",
+            "pattern": "^[0-8]$",
+            "title": "Origem",
+            "description": "orig (N11): origem da mercadoria"
+          },
           "cst": {
             "type": "string",
-            "maxLength": 3,
-            "minLength": 2,
+            "const": "00",
             "title": "Cst",
-            "default": "00"
+            "description": "CST do ICMS: só 00; os demais CST e os CSOSN saem pelo /v2"
           },
           "aliquota_icms": {
             "anyOf": [
@@ -73331,8 +73610,7 @@
                 "type": "string"
               }
             ],
-            "title": "Aliquota Icms",
-            "default": "0"
+            "title": "Aliquota Icms"
           },
           "valor_icms": {
             "anyOf": [
@@ -73344,19 +73622,31 @@
                 "type": "string"
               }
             ],
-            "title": "Valor Icms",
-            "default": "0"
+            "title": "Valor Icms"
+          },
+          "pis": {
+            "$ref": "#/components/schemas/PisCofinsDoItemIn"
+          },
+          "cofins": {
+            "$ref": "#/components/schemas/PisCofinsDoItemIn"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "codigo",
           "descricao",
           "ncm",
           "cfop",
           "unidade",
           "quantidade",
-          "valor_unitario"
+          "valor_unitario",
+          "origem",
+          "cst",
+          "aliquota_icms",
+          "valor_icms",
+          "pis",
+          "cofins"
         ],
         "title": "ItemIn"
       },
@@ -74083,8 +74373,7 @@
           "indTot": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indtot",
-            "default": "1"
+            "title": "Indtot"
           },
           "DI": {
             "anyOf": [
@@ -74386,7 +74675,8 @@
           "CFOP",
           "uCom",
           "qCom_dec",
-          "vProd_cents"
+          "vProd_cents",
+          "indTot"
         ],
         "title": "ItemV2In"
       },
@@ -75463,7 +75753,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga, na unidade de `unidade_carga` (01 KG quando omitida)"
           },
           "unidade_carga": {
             "anyOf": [
@@ -75849,7 +76140,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga, na unidade de `unidade_carga` (01 KG quando omitida)"
           },
           "unidade_carga": {
             "anyOf": [
@@ -76087,7 +76379,8 @@
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Peso",
+            "description": "qCarga: peso bruto total da carga, na unidade de `unidade_carga` (01 KG quando omitida)"
           },
           "unidade_carga": {
             "anyOf": [
@@ -76314,7 +76607,7 @@
               "210240"
             ],
             "title": "Tipo",
-            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (exige justificativa); 210240 não realizada (exige justificativa)"
+            "description": "210200 confirmação da operação; 210210 ciência da operação; 210220 desconhecimento (justificativa opcional); 210240 não realizada (exige justificativa). Até 2 de cada"
           },
           "justificativa": {
             "anyOf": [
@@ -76327,7 +76620,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória em 210220 e 210240"
+            "description": "15 a 255 caracteres; obrigatória em 210240, opcional em 210220"
           },
           "ambiente": {
             "type": "string",
@@ -76431,7 +76724,7 @@
               }
             ],
             "title": "Justificativa",
-            "description": "obrigatória (15 a 255) em desconhecimento e nao_realizada; proibida nas outras"
+            "description": "15 a 255: obrigatória em nao_realizada, opcional em desconhecimento; proibida nas outras"
           }
         },
         "additionalProperties": false,
@@ -77861,8 +78154,7 @@
               "2",
               "3"
             ],
-            "title": "Finnf3E",
-            "default": "1"
+            "title": "Finnf3E"
           },
           "emit": {
             "$ref": "#/components/schemas/EmitenteNF3eIn"
@@ -77966,6 +78258,7 @@
           "serie",
           "dhEmi",
           "cMunFG",
+          "finNF3e",
           "emit",
           "dest",
           "acessante",
@@ -77978,6 +78271,14 @@
       },
       "NF3eOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -78135,8 +78436,7 @@
               "2",
               "3"
             ],
-            "title": "Finnf3E",
-            "default": "1"
+            "title": "Finnf3E"
           },
           "emit": {
             "$ref": "#/components/schemas/EmitenteNF3eIn"
@@ -78254,6 +78554,7 @@
           "serie",
           "dhEmi",
           "cMunFG",
+          "finNF3e",
           "emit",
           "dest",
           "acessante",
@@ -78375,6 +78676,14 @@
       },
       "NFAgOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -78610,6 +78919,14 @@
       },
       "NFComOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -78845,6 +79162,14 @@
       },
       "NFGasOut": {
         "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/AvisoOut"
+            },
+            "type": "array",
+            "title": "Avisos",
+            "description": "não impedem a emissão. `TOTAL_COM_CBS_IBS_DE_TESTE`: documento emitido de 01/01 a 28/02/2027 em que o vTotDFe soma IBS ou CBS, que ainda não são cobrados"
+          },
           "chave": {
             "type": "string",
             "title": "Chave"
@@ -79791,6 +80116,20 @@
             ],
             "title": "Municipio Ibge",
             "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "prestador_cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador Cnpj",
+            "description": "CNPJ do estabelecimento prestador. Obrigatório quando o tenant tem mais de uma filial configurada no mesmo município e ambiente"
           },
           "referencia": {
             "type": "string",
@@ -80795,6 +81134,30 @@
         ],
         "title": "PagamentoBpeIn"
       },
+      "PagamentoConfirmadoIn": {
+        "properties": {
+          "data_competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Competencia",
+            "description": "AAAA-MM-DD, a data da prestação do serviço. Só para venda de serviço gravada sem `data_competencia`: obrigatória quando a `competencia` gravada não é mais o mês corrente (venda registrada antes da regra que exige a data); tem de ser do mesmo mês. Venda que já tem a data não a troca.",
+            "examples": [
+              "2026-12-31"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PagamentoConfirmadoIn",
+        "description": "Corpo opcional da confirmação de pagamento."
+      },
       "PagamentoDaOperacaoIn": {
         "properties": {
           "nome": {
@@ -81481,7 +81844,7 @@
             "type": "array",
             "maxItems": 5,
             "title": "Exportacao Exceto",
-            "description": "exportação de serviço, de 2027 em diante: tributos cuja lei não a reconhece, que continuam devidos (Res. CGSN 140/2018, art. 25, §4º-B)"
+            "description": "exportação de serviço, de 03/2027 em diante: tributos cuja lei não a reconhece, que continuam devidos (Res. CGSN 140/2018, art. 25, §4º-B)"
           },
           "qualificacoes": {
             "items": {
@@ -81535,13 +81898,13 @@
           "ipi_mantido": {
             "type": "boolean",
             "title": "Ipi Mantido",
-            "description": "produto com IPI mantido (Anexo II) de 2027 em diante",
+            "description": "produto com IPI mantido (Anexo II) de 03/2027 em diante",
             "default": false
           },
           "contratante_publico": {
             "type": "boolean",
             "title": "Contratante Publico",
-            "description": "contratação pública (Res. CGSN 196/2026, art. 25-A), de 2027 em diante",
+            "description": "contratação pública (Res. CGSN 196/2026, art. 25-A), de 03/2027 em diante",
             "default": false
           }
         },
@@ -82801,8 +83164,38 @@
           "natureza_operacao": {
             "type": "string",
             "maxLength": 60,
-            "title": "Natureza Operacao",
-            "default": "VENDA DE MERCADORIA"
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "tipo_operacao": {
+            "type": "string",
+            "const": "1",
+            "title": "Tipo Operacao",
+            "default": "1"
+          },
+          "finalidade": {
+            "type": "string",
+            "const": "1",
+            "title": "Finalidade",
+            "default": "1"
+          },
+          "consumidor_final": {
+            "type": "string",
+            "const": "1",
+            "title": "Consumidor Final",
+            "default": "1"
+          },
+          "presenca": {
+            "type": "string",
+            "const": "1",
+            "title": "Presenca",
+            "default": "1"
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "pattern": "^(0[125-9]|1[0-35689]|2[0-2])$",
+            "title": "Forma Pagamento",
+            "description": "tPag (YA02) do valor total da nota. Cartão e Pix (03, 04 e 17) exigem o grupo `card` (391), que só o /v2 tem; 14 não existe na NFC-e (857)"
           },
           "modelo": {
             "type": "string",
@@ -82826,8 +83219,7 @@
           },
           "modalidade_frete": {
             "type": "string",
-            "maxLength": 1,
-            "minLength": 1,
+            "const": "9",
             "title": "Modalidade Frete",
             "default": "9"
           },
@@ -82975,7 +83367,9 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens"
+          "itens",
+          "natureza_operacao",
+          "forma_pagamento"
         ],
         "title": "PedidoNfceIn",
         "description": "Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."
@@ -83000,8 +83394,41 @@
           "natureza_operacao": {
             "type": "string",
             "maxLength": 60,
-            "title": "Natureza Operacao",
-            "default": "VENDA DE MERCADORIA"
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "tipo_operacao": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Tipo Operacao",
+            "description": "tpNF: 0 entrada, 1 saída"
+          },
+          "finalidade": {
+            "type": "string",
+            "const": "1",
+            "title": "Finalidade",
+            "description": "finNFe: só 1 (normal)"
+          },
+          "consumidor_final": {
+            "type": "string",
+            "const": "1",
+            "title": "Consumidor Final",
+            "description": "indFinal: só 1"
+          },
+          "presenca": {
+            "type": "string",
+            "const": "1",
+            "title": "Presenca",
+            "description": "indPres: só 1 (presencial)"
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-9]|2[0-2])$",
+            "title": "Forma Pagamento",
+            "description": "tPag (YA02) do valor total da nota, menos 90 e 99, que pedem campos do /v2"
           },
           "modelo": {
             "type": "string",
@@ -83029,7 +83456,7 @@
             "maxLength": 1,
             "minLength": 1,
             "title": "Modalidade Frete",
-            "default": "9"
+            "description": "modFrete: 9 sem ocorrência de transporte"
           },
           "informacoes_adicionais": {
             "anyOf": [
@@ -83120,7 +83547,14 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens"
+          "itens",
+          "natureza_operacao",
+          "tipo_operacao",
+          "finalidade",
+          "consumidor_final",
+          "presenca",
+          "forma_pagamento",
+          "modalidade_frete"
         ],
         "title": "PedidoNfeIn",
         "description": "Pedido do ERP. `modelo` existe só para recusar 65 de forma explícita."
@@ -83216,8 +83650,7 @@
             "type": "string",
             "maxLength": 60,
             "minLength": 1,
-            "title": "Natop",
-            "default": "VENDA DE MERCADORIA"
+            "title": "Natop"
           },
           "serie": {
             "type": "integer",
@@ -83229,8 +83662,7 @@
           "tpNF": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Tpnf",
-            "default": "1"
+            "title": "Tpnf"
           },
           "idDest": {
             "anyOf": [
@@ -83248,20 +83680,17 @@
           "finNFe": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Finnfe",
-            "default": "1"
+            "title": "Finnfe"
           },
           "indFinal": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indfinal",
-            "default": "1"
+            "title": "Indfinal"
           },
           "indPres": {
             "type": "string",
             "pattern": "^[0-9]$",
-            "title": "Indpres",
-            "default": "1"
+            "title": "Indpres"
           },
           "indIntermed": {
             "anyOf": [
@@ -83316,24 +83745,10 @@
             "$ref": "#/components/schemas/TotalV2In"
           },
           "transp": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TranspIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/TranspIn"
           },
           "pag": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PagIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/PagIn"
           },
           "infIntermed": {
             "anyOf": [
@@ -83511,9 +83926,16 @@
           "referencia",
           "ambiente",
           "calculo",
+          "natOp",
+          "tpNF",
+          "finNFe",
+          "indFinal",
+          "indPres",
           "emitente",
           "itens",
-          "total"
+          "total",
+          "transp",
+          "pag"
         ],
         "title": "PedidoV2NumeradoIn",
         "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
@@ -83982,6 +84404,54 @@
         ],
         "title": "PgtoVincIn",
         "description": "`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."
+      },
+      "PisCofinsDoItemIn": {
+        "properties": {
+          "cst": {
+            "type": "string",
+            "pattern": "^(01|02|0[4-9]|49|[5-9][0-9])$",
+            "title": "Cst",
+            "description": "CST (menos 03)"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cst"
+        ],
+        "title": "PisCofinsDoItemIn",
+        "description": "PIS ou COFINS do item (grupos Q e S): nada é presumido."
       },
       "PisCofinsIn": {
         "properties": {
@@ -84625,7 +85095,7 @@
               }
             ],
             "title": "Sublimite Excedido",
-            "description": "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS (e o IBS, de 2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
+            "description": "só na 6ª faixa (RBT12 acima de 3.600.000,00): se a receita acumulada no ano-calendário passou do sublimite de R$ 3.600.000,00 (Resolução CGSN 140/2018, arts. 9º, §1º, e 12). `false`: o ICMS/ISS (e o IBS, de 03/2027 em diante) segue a fórmula da 5ª faixa (art. 21, III, b, e IV); `true`: recusa com SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO (o art. 24 pede receita_acumulada_ano e sublimite_estadual); ausente na 6ª faixa: recusa com SIMPLES_SUBLIMITE_NAO_INFORMADO. Não combina com receita_acumulada_ano"
           },
           "substituicao_tributaria": {
             "type": "boolean",
@@ -84636,7 +85106,7 @@
           "monofasico": {
             "type": "boolean",
             "title": "Monofasico",
-            "description": "toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 2027 em diante)",
+            "description": "toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 03/2027 em diante)",
             "default": false
           }
         },
@@ -87113,6 +87583,19 @@
             ],
             "title": "Manifestacao Em"
           },
+          "prazo_manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Manifestacao",
+            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -87143,6 +87626,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "prazo_manifestacao",
           "xml_completo",
           "eventos"
         ],
@@ -87282,6 +87766,19 @@
             ],
             "title": "Manifestacao Em"
           },
+          "prazo_manifestacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prazo Manifestacao",
+            "description": "último dia da manifestação final: 90 dias da autorização (Ajuste SINIEF 07/05, cl. 15ª-C; NT 2020.001 v1.60); só NF-e, e nulo enquanto a data da autorização não chegou"
+          },
           "xml_completo": {
             "type": "boolean",
             "title": "Xml Completo",
@@ -87305,6 +87802,7 @@
           "autorizado_em",
           "manifestacao",
           "manifestacao_em",
+          "prazo_manifestacao",
           "xml_completo"
         ],
         "title": "RecebidoOut"
@@ -87375,7 +87873,7 @@
               }
             ],
             "title": "Rbt12",
-            "description": "null nos dois primeiros meses de atividade de 2027 em diante (1ª faixa)"
+            "description": "null nos dois primeiros meses de atividade de 03/2027 em diante (1ª faixa)"
           },
           "proporcionalizada": {
             "type": "boolean",
@@ -89385,6 +89883,34 @@
             "type": "integer",
             "title": "Serie"
           },
+          "emitente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente",
+            "description": "dono da sequência (CPF mascarado); nulo na série sem uso"
+          },
+          "tp_amb": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tp Amb",
+            "description": "1 produção, 2 homologação e simulação"
+          },
           "proximo_numero": {
             "type": "integer",
             "title": "Proximo Numero",
@@ -89430,19 +89956,34 @@
             },
             "type": "array",
             "title": "Lacunas",
-            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia` ou inutilize"
+            "description": "números reservados que o autorizador não guardou (rejeitados) e que não foram inutilizados: reaproveite com `substitui_referencia`; sobrando, inutilize só se `inutilizacao_disponivel`"
+          },
+          "inutilizacao_disponivel": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inutilizacao Disponivel",
+            "description": "a UF do emitente ainda tem o serviço; falso em AC, BA e SP desde 11/11/2026 (NT 2023.002 v1.02), onde o número pulado não exige pedido; nulo na série sem documento"
           }
         },
         "type": "object",
         "required": [
           "modelo",
           "serie",
+          "emitente",
+          "tp_amb",
           "proximo_numero",
           "ultimo_autorizado",
           "denegados",
           "em_aberto",
           "inutilizadas",
-          "lacunas"
+          "lacunas",
+          "inutilizacao_disponivel"
         ],
         "title": "SerieOut"
       },
@@ -91535,13 +92076,12 @@
             "maximum": 4.0,
             "minimum": 1.0,
             "title": "Regime Tributario",
-            "default": 1
+            "description": "CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare"
           },
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
-            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
-            "default": true
+            "description": "Optante do Simples Nacional: vira opSimpNac da DPS e OptanteSimplesNacional do RPS; declare, o motor não presume o regime. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor."
           },
           "optante_mei": {
             "type": "boolean",
@@ -91629,7 +92169,9 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "municipio_ibge"
+          "municipio_ibge",
+          "regime_tributario",
+          "simples_nacional"
         ],
         "title": "TenantFiscalConfigIn",
         "description": "Configuração fiscal de um município para o tenant."
@@ -91686,13 +92228,12 @@
             "maximum": 4.0,
             "minimum": 1.0,
             "title": "Regime Tributario",
-            "default": 1
+            "description": "CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare"
           },
           "simples_nacional": {
             "type": "boolean",
             "title": "Simples Nacional",
-            "description": "Optante do Simples Nacional. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor.",
-            "default": true
+            "description": "Optante do Simples Nacional: vira opSimpNac da DPS e OptanteSimplesNacional do RPS; declare, o motor não presume o regime. Na NFS-e nacional, ME/EPP precisa informar o valor aproximado dos tributos (regra E0712). Sem `p_tot_trib_sn` no `extra` da configuração fiscal (alíquota nominal da faixa do Simples, 0 a 99,99 com até 2 casas; FAQ NFS-e v1.5, 20.5; gravado pelo operador, sem campo nesta API), os percentuais saem 0,00 e a nota informa carga tributária zero ao consumidor."
           },
           "optante_mei": {
             "type": "boolean",
@@ -91795,6 +92336,8 @@
         "type": "object",
         "required": [
           "municipio_ibge",
+          "regime_tributario",
+          "simples_nacional",
           "id",
           "tenant_id",
           "created_at",
@@ -97671,7 +98214,7 @@
               }
             ],
             "title": "Aliquota Cbs",
-            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347); sem ela, pendente"
+            "description": "CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347). Sem ela, 2027 usa os 10,4% do comunicado conjunto RFB/CGIBS de 23/12/2026, e 2028 fica pendente"
           },
           "simples_regime_regular": {
             "anyOf": [
@@ -98805,20 +99348,20 @@
           "logradouro": {
             "type": "string",
             "maxLength": 60,
-            "title": "Logradouro",
-            "default": "RUA A"
+            "minLength": 2,
+            "title": "Logradouro"
           },
           "numero": {
             "type": "string",
             "maxLength": 60,
-            "title": "Numero",
-            "default": "S/N"
+            "minLength": 1,
+            "title": "Numero"
           },
           "bairro": {
             "type": "string",
             "maxLength": 60,
-            "title": "Bairro",
-            "default": "CENTRO"
+            "minLength": 2,
+            "title": "Bairro"
           },
           "nome_fantasia": {
             "anyOf": [
@@ -98892,7 +99435,10 @@
           "ie",
           "municipio_ibge",
           "municipio",
-          "uf"
+          "uf",
+          "logradouro",
+          "numero",
+          "bairro"
         ],
         "title": "EmitenteIn"
       },

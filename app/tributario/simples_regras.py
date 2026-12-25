@@ -17,6 +17,7 @@ from enum import StrEnum
 from fractions import Fraction
 from typing import TYPE_CHECKING, Final
 
+from app.tributario import incidencia
 from app.tributario.simples import (
     DivergenciaDeFontes,
     Faixa,
@@ -29,11 +30,10 @@ from app.tributario.simples import (
 if TYPE_CHECKING:
     from app.tributario.simples_previa import AnexoPartilha, TabelaSimples
 
-#: Primeira competência com a redação da LC 214/2025 (art. 544, III).
-REFORMA: Final = date(2027, 1, 1)
 #: Receita bruta anual no mercado interno e, à parte, na exportação (Res. CGSN 140/2018, art. 2º, §1º).
 LIMITE_ANUAL: Final = Decimal("4800000.00")
-#: Sublimites de ICMS e ISS (art. 9º, caput e §1º); de 2027 em diante só o primeiro (LC 123/2006, art. 13-A).
+#: Sublimites de ICMS e ISS (art. 9º, caput e §1º); do ano da incidência em diante só o primeiro (LC 123/2006, art.
+#: 13-A): o sublimite é do ano-calendário.
 SUBLIMITE_OBRIGATORIO: Final = Decimal("3600000.00")
 SUBLIMITE_FACULTATIVO: Final = Decimal("1800000.00")
 #: UFs com o sublimite facultativo, por ano com fonte no repositório: Anexo XII da Res. CGSN 140/2018 (2018 a 2020) e
@@ -48,6 +48,23 @@ UFS_COM_SUBLIMITE_FACULTATIVO: Final[dict[int, frozenset[str]]] = {
 #: Tributos que o sublimite tira do DAS.
 LOCAIS: Final = frozenset({"ICMS", "ISS", "IBS"})
 CORTE_FATOR_R: Final = Fraction(28, 100)
+
+
+def aviso_da_transicao(competencia: date) -> tuple[str, ...]:
+    """Aviso do DAS entre o início previsto na lei e o adiado: a norma do Simples ainda não foi ajustada."""
+    if not incidencia.em_transicao(competencia):
+        return ()
+    return (
+        f"competência {competencia:%Y-%m}: DAS pelas regras vigentes em 2026 (Anexos I a V da LC 123/2006, com PIS e "
+        "Cofins e sem CBS e IBS), porque a incidência da CBS e do IBS começa em "
+        f"{incidencia.inicio_por_extenso()} ({incidencia.DOCUMENTO}, itens 1 e 2). As Resoluções CGSN 190 e 196/2026 "
+        "ainda dizem 01/01/2027, e o ajuste anunciado no item 5 não foi publicado. Duas regras não voltam a 2026: o regime "
+        "de caixa segue encerrado em 12/2026 (Res. CGSN 140/2018, art. 144-C) e o sublimite é o de "
+        f"{competencia.year}, R$ 3.600.000,00 em toda UF (Res. CGSN 140/2018, art. 9º, na redação da Res. CGSN 190/2026). A janela da RBT12 e o Anexo II da indústria são leitura do item 2 "
+        "do comunicado, que não cita o Simples: confira com o PGDAS-D antes de pagar",
+    )
+
+
 TETO_ISS: Final = Decimal("5")
 
 #: Nota (*) dos Anexos III e IV: percentuais que recebem (alíquota efetiva - teto do ISS) na 5ª faixa, pelo ano em
@@ -138,13 +155,13 @@ def somar_meses(mes: date, quantos: int) -> date:
 def janela_da_receita(competencia: date, inicio: date) -> tuple[date, ...]:
     """Meses que formam a RBT12 e a FS12.
 
-    Até 2026 são os 12 anteriores ao PA, e o mês de início usa a si mesmo (Res. CGSN 140/2018, art. 22, §§1º a
-    4º). De 2027 em diante são os 12 que antecedem o mês anterior ao PA, com a média do 3º ao 13º mês (arts. 21, II,
+    Antes da incidência da CBS e do IBS (`app.tributario.incidencia`) são os 12 anteriores ao PA, e o mês de início usa
+    a si mesmo (Res. CGSN 140/2018, art. 22, §§1º a 4º). Dela em diante são os 12 que antecedem o mês anterior ao PA, com a média do 3º ao 13º mês (arts. 21, II,
     a, e 22, §§2º e 4º, na redação da Res. CGSN 190/2026); nos dois primeiros meses vale a 1ª faixa, sem RBT12: volta
     vazia.
     """
     primeiro = inicio.replace(day=1)
-    reforma = competencia >= REFORMA
+    reforma = incidencia.ha_incidencia(competencia)
     if not reforma and competencia == primeiro:
         return (competencia,)
     ultimo = somar_meses(competencia, -2 if reforma else -1)
@@ -191,7 +208,7 @@ def fator_r(folha: Decimal, receita: Decimal) -> FatorR:
 
 
 def fator_r_do_inicio() -> FatorR:
-    """Dois primeiros meses de atividade de 2027 em diante: 0,28, sem olhar a folha (art. 26, §6º)."""
+    """Dois primeiros meses de atividade, com a CBS e o IBS já devidos: 0,28, sem olhar a folha (art. 26, §6º)."""
     return FatorR(
         Decimal("0.00"),
         Decimal("0.00"),
@@ -203,7 +220,7 @@ def fator_r_do_inicio() -> FatorR:
 
 def sublimite_da_uf(uf: str, ano: int) -> Decimal:
     """Sublimite anual de ICMS e ISS (e IBS) da UF. Ano sem fonte no repositório é recusa."""
-    if ano >= REFORMA.year:
+    if ano >= incidencia.INICIO_DA_INCIDENCIA.year:
         return SUBLIMITE_OBRIGATORIO
     adotantes = UFS_COM_SUBLIMITE_FACULTATIVO.get(ano)
     if adotantes is None:
@@ -295,7 +312,7 @@ def trechos_do_mes(
 ) -> tuple[tuple[Trecho, Fraction], ...]:
     """Razão de cada trecho na receita do mês (art. 24, §§2º a 7º); a soma é 1.
 
-    De 2027 em diante o excesso é tributado junto com o resto (LC 123/2006, art. 18, §§16 a 17-C): um trecho só.
+    Com a CBS e o IBS devidos o excesso é tributado junto com o resto (LC 123/2006, art. 18, §§16 a 17-C): um trecho só.
     """
     if reforma or receita_mes == 0:
         return ((Trecho.NORMAL, Fraction(1)),)
@@ -341,7 +358,7 @@ def redistribuicao_do_iss(anexo: str, inicio: date, partilha: AnexoPartilha) -> 
     """Fração do excedente do ISS que cada tributo recebe; soma 1.
 
     Tabela da nota (*) quando a lei a traz; a diferença centesimal vai ao maior percentual (LC 123/2006, art. 18,
-    §1º-B, II). Sem nota (Anexo V), proporção exata dos federais da 5ª faixa e, de 2027 em diante, também do IBS
+    §1º-B, II). Sem nota (Anexo V), proporção exata dos federais da 5ª faixa e, quando devido, também do IBS
     (art. 21, III, na redação da Res. CGSN 196/2026).
     """
     tabela = REDISTRIBUICAO_ISS.get((anexo, inicio.year))
@@ -372,13 +389,13 @@ def percentuais_efetivos(
 
     `rbt12` zero vale R$ 1,00 (art. 21, parágrafo único). `impedido`: ICMS, ISS e IBS fora do DAS pelo sublimite.
     RBT12 acima do teto do anexo usa a última faixa com a receita real. Na 6ª faixa, sem impedimento, ICMS, ISS e
-    (de 2027 em diante) IBS saem da 5ª faixa: art. 21, III, b, até 2026 e art. 21, IV, depois.
+    (quando devido) IBS saem da 5ª faixa: art. 21, III, b, até 2026 e art. 21, IV, depois.
     """
     faixas = tabela.faixas[anexo]
     partilha = tabela.partilhas[anexo]
     base = rbt12 or Fraction(1)
     faixa = next((f for f in faixas if base <= f.ate), faixas[-1])
-    # Acima do limite (6ª faixa no teto) só existe até 2026: de 2027 em diante o excesso é um trecho só.
+    # Acima do limite (6ª faixa no teto) só existe antes da incidência da CBS e do IBS: depois o excesso é um trecho só.
     recusar_divergencia(tabela, anexo, faixa)
     efetiva = aliquota_efetiva_fracao(faixa, base)
     passos = [

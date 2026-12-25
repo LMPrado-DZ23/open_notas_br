@@ -18,7 +18,7 @@ from app.core import resiliencia
 from app.core.cota_emissao import EmissaoCota
 from app.danfe.comum import TEXTO_CTE_CONTINGENCIA, TEXTO_MDFE_CONTINGENCIA, TEXTO_SIMULACAO
 from app.db.models.invoice import FiscalDocument, NfeEvento
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import obter_sessionmaker
 from lxml import etree
@@ -78,7 +78,9 @@ async def sefaz(sessao_db, tenant_pronto, transporte_falso):
 async def _proximo(modelo: str) -> int | None:
     async with obter_sessionmaker()() as sessao:
         return await sessao.scalar(
-            select(NumeracaoNFe.proximo_numero).where(NumeracaoNFe.modelo == int(CODIGO[modelo]))
+            select(NumeracaoIdentidade.proximo_numero).where(
+                NumeracaoIdentidade.modelo == int(CODIGO[modelo])
+            )
         )
 
 
@@ -991,7 +993,7 @@ async def test_onb_040_evento_incerto_e_provado_pela_consulta(
     caiu = await pedir(cliente, tenant_pronto, modelo, ref, "cancelamento", CANCELAR)
     assert caiu.status_code == 504 and caiu.json()["codigo"] == "AUTORIZADOR_TIMEOUT", caiu.text
     rota = f"/v2/{modelo}/documentos/{ref}"
-    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "autorizado"
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "cancelamento_pendente"
     reconsulta = f"{rota}/eventos/evento-0001/reconsultar"
     feito = await ler(cliente, tenant_pronto, reconsulta, "post")
     assert feito.status_code == 200 and feito.json()["estado"] == "registrado", feito.text
@@ -1114,19 +1116,23 @@ async def test_onb_040_sequencia_ocupada_por_outra_origem_nao_prende_o_pedido(
     assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2)
 
 
-async def test_onb_040_soap_fault_no_evento_libera_a_chave(cliente, tenant_pronto, sefaz) -> None:
+async def test_onb_040_soap_fault_no_evento_fica_sem_desfecho(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """O Fault não prova que o evento ficou de fora: o pedido fica sem desfecho, e a repetição do mesmo pedido devolve o
+    pedido gravado, sem reenviar (a reconsulta decide)."""
     doc = await autorizado(cliente, tenant_pronto, "cteos")
     sefaz.fault_no_evento = True
-    recusado = await pedir(
+    incerto = await pedir(
         cliente, tenant_pronto, "cteos", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert recusado.status_code == 502 and recusado.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-    assert await contar(EventoV2) == 0
+    assert incerto.status_code == 504 and incerto.json()["pode_ter_sido_processada"] is True
+    assert (await linha(EventoV2)).estado == "situacao_incerta"
     sefaz.fault_no_evento = False
-    feito = await pedir(
+    repetido = await pedir(
         cliente, tenant_pronto, "cteos", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert feito.json()["estado"] == "registrado"
+    assert repetido.json()["estado"] == "situacao_incerta", repetido.text
 
 
 async def test_onb_040_evento_ja_registrado_pela_v1_nao_e_reenviado(
@@ -1269,7 +1275,7 @@ async def test_onb_040_duas_reconsultas_do_evento_ao_mesmo_tempo(
     sefaz.durante = durante
     fora = await ler(cliente, tenant_pronto, reconsulta, "post")
     assert (fora.json()["estado"], fora.json()["ja_existia"]) == ("registrado", True)
-    assert (await ler(cliente, tenant_pronto, rota)).json()["sequencia_aviso"] == 3
+    assert (await ler(cliente, tenant_pronto, rota)).json()["sequencia_aviso"] == 4
 
 
 async def test_onb_040_consulta_prova_antes_da_resposta_do_envio(
@@ -1311,7 +1317,7 @@ async def test_onb_040_resposta_que_chega_depois_da_decisao_nao_a_muda(
     resposta = await pedir(
         cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR
     )
-    assert resposta.status_code == (502 if fault else 201), resposta.text
+    assert resposta.status_code == (504 if fault else 201), resposta.text
     assert (await linha(EventoV2)).estado == "nao_registrado"
 
 
@@ -1365,6 +1371,8 @@ async def test_onb_003_041_capacidades_dizem_o_que_o_motor_faz(cliente, tenant_p
             "series": False,
             "status_servico": False,
             "contingencia_transmitida": True,
+            "inutilizacao_encerrada": {},
+            "inutilizacao_fonte": None,
         }
         assert item["conteudo_fiscal"]["tributos"] == "pedido"
         assert item["leiaute"]["versao"] in ("4.00", "3.00")
@@ -1419,3 +1427,30 @@ async def test_consulta_de_chave_fora_do_leiaute_nao_sai() -> None:
     with pytest.raises(ErroDeCliente) as erro:
         await perguntar(alvo, Proibido())
     assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
+
+
+async def test_onb_040_a1_que_nao_abre_antes_da_intencao_nao_mexe_no_pedido_decidido(
+    cliente, tenant_pronto, sefaz, monkeypatch
+) -> None:
+    """O pedido foi dado por não registrado (`nao_registrado`) e é repetido; o A1 não abre antes de a intenção nova ser
+    gravada. Nada saiu nem foi gravado: o pedido segue `nao_registrado`, e a repetição seguinte transmite."""
+    from app.certificates import service as certificados
+    from app.certificates.cofre import ErroCertificado
+
+    doc = await autorizado(cliente, tenant_pronto, "cte")
+    sefaz.fault_no_evento = True
+    await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    sefaz.fault_no_evento = False
+    await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
+    abrir = certificados.abrir_para_uso
+
+    async def nao_abre(*args, **kwargs):
+        raise ErroCertificado("o A1 não abriu")
+
+    monkeypatch.setattr(certificados, "abrir_para_uso", nao_abre)
+    falhou = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    assert falhou.status_code == 422, falhou.text
+    assert (await linha(EventoV2)).estado == "nao_registrado"
+    monkeypatch.setattr(certificados, "abrir_para_uso", abrir)
+    feito = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    assert feito.json()["estado"] == "registrado", feito.text
