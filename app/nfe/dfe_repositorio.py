@@ -205,6 +205,7 @@ async def guardar(
     resultado: ResultadoDistDFe,
     nsu_pedido: str | None = None,
     pontual: bool = False,
+    por_chave: bool = False,
 ) -> ResumoPersistencia:
     """Grava os documentos do lote e atualiza o controle do par — idempotente por NSU do interessado no ambiente.
 
@@ -219,15 +220,21 @@ async def guardar(
     await travar(db, tenant_id, "dfe:consulta")
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
 
-    # O `/v1` não valida o XSD: `NSU` que não é número vale como `docZip` sem `NSU`. O legível sem ele seria gravado
-    # como NSU zero em qualquer consulta; o ilegível só conta na fila.
+    # O `/v1` não valida o XSD: `NSU` que não é número vale como `docZip` sem `NSU`. Na consulta por chave o `NSU` é
+    # facultativo (NT 2014.002 v1.40 §3.7, p. 10; `use="optional"` no `retDistDFeInt_v1.01.xsd`): só o presente e não
+    # numérico recusa. O legível é conferido em qualquer consulta; o ilegível só conta na fila.
     conferir = recebidos if pontual else (*recebidos, *resultado.ilegiveis)
-    if not all(nsu.isascii() and nsu.isdigit() and len(nsu) <= 15 for nsu in conferir):
+    if por_chave:
+        conferir = tuple(nsu for nsu in conferir if nsu)
+    if (por_chave and resultado.nsu_vazio) or not all(
+        nsu.isascii() and nsu.isdigit() and len(nsu) <= 15 for nsu in conferir
+    ):
         raise LoteDFeSemNSU()
     por_nsu: dict[str, bytes] = {}
     for documento in resultado.documentos:
-        if por_nsu.setdefault(_normalizar(documento.nsu), documento.xml) != documento.xml:
-            raise LoteDFeComNSURepetido()
+        nsu = _normalizar(documento.nsu)
+        if nsu != NSU_INICIAL and por_nsu.setdefault(nsu, documento.xml) != documento.xml:
+            raise LoteDFeComNSURepetido(nsu)
 
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle
     # nova para trás.
@@ -238,7 +245,8 @@ async def guardar(
         ()
         if pontual
         else lacunas_do_lote(
-            recebidos=recebidos,
+            # O `NSU` zero não é posição na fila: não marca onde o lote começa.
+            recebidos=tuple(nsu for nsu in recebidos if _normalizar(nsu) != NSU_INICIAL),
             nsu_pedido=atual.ultimo_nsu if nsu_pedido is None else _normalizar(nsu_pedido),
             ultimo_nsu=_normalizar(resultado.ultimo_nsu),
             ilegiveis=resultado.ilegiveis,
@@ -252,17 +260,21 @@ async def guardar(
         DfeDocumento.ambiente == ambiente,
     )
 
+    # A identidade do documento do par é o `NSU`; sem ele, o conteúdo.
+    sem_nsu = [
+        documento.xml.decode("utf-8", errors="replace")
+        for documento in resultado.documentos
+        if _normalizar(documento.nsu) == NSU_INICIAL
+    ]
+    numeros = [_normalizar(nsu) for nsu in recebidos if _normalizar(nsu) != NSU_INICIAL]
     existentes = set(
-        (
-            await db.execute(
-                select(DfeDocumento.nsu).where(
-                    *do_par,
-                    DfeDocumento.nsu.in_([_normalizar(nsu) for nsu in recebidos] or [NSU_INICIAL]),
-                )
+        await db.scalars(select(DfeDocumento.nsu).where(*do_par, DfeDocumento.nsu.in_(numeros)))
+    ) | set(
+        await db.scalars(
+            select(DfeDocumento.xml).where(
+                *do_par, DfeDocumento.nsu == NSU_INICIAL, DfeDocumento.xml.in_(sem_nsu)
             )
         )
-        .scalars()
-        .all()
     )
 
     # Repetição de intervalo já gravado: um NSU descartado nesta resposta (docZip ilegível) pode estar no banco
@@ -305,10 +317,11 @@ async def guardar(
     for documento in resultado.documentos:
         nsu = _normalizar(documento.nsu)
         xml = documento.xml.decode("utf-8", errors="replace")
-        if nsu in existentes:
+        identidade = xml if nsu == NSU_INICIAL else nsu
+        if identidade in existentes:
             repetidos += 1
             continue
-        existentes.add(nsu)  # o mesmo documento outra vez no lote conta como repetido
+        existentes.add(identidade)  # o mesmo documento outra vez no lote conta como repetido
         if (herdado := herdados.pop((nsu, xml), None)) is not None:
             herdado.cnpj, herdado.ambiente = cnpj, ambiente
             repetidos += 1

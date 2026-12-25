@@ -77,9 +77,11 @@ class LoteDFeSemNSU(LoteDFeInconsistente):
 class LoteDFeComNSURepetido(LoteDFeInconsistente):
     """Dois documentos diferentes com o mesmo `NSU` no lote: gravar um só perderia o outro."""
 
-    def __init__(self) -> None:
+    def __init__(self, nsu: str) -> None:
         Exception.__init__(
-            self, "o lote traz dois documentos diferentes com o mesmo NSU: nada foi gravado"
+            self,
+            f"o lote traz dois documentos diferentes com o NSU {nsu}: nenhum documento dele foi gravado. Busque "
+            f"por `nsu` os outros NSUs do lote e siga a fila com `ult_nsu` igual a {nsu}",
         )
 
 
@@ -105,6 +107,8 @@ class ResultadoDistDFe:
     #: O `NSU` de todo `docZip`, na ordem em que veio.
     #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
     nsus: tuple[str, ...] = field(kw_only=True)
+    #: Algum `docZip` trouxe o atributo `NSU` vazio: diferente de ausente, que o leiaute permite.
+    nsu_vazio: bool = False
 
     @property
     def tem_documento(self) -> bool:
@@ -295,6 +299,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         documentos=tuple(documentos),
         ilegiveis=tuple(ilegiveis),
         nsus=tuple(no.get("NSU") or "" for no in nos),
+        nsu_vazio=any(no.get("NSU") == "" for no in nos),
     )
 
 

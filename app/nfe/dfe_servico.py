@@ -145,6 +145,7 @@ async def consultar(
             resultado=resultado,
             nsu_pedido=pedido.ult_nsu,
             pontual=pedido.ult_nsu is None,
+            por_chave=pedido.chave is not None,
         )
         await _anotar_resposta(sessao, resultado, tenant_id, cnpj, ambiente, pedido)
         # `guardar` só faz `flush`; sem commit a consulta responderia 200 e o documento sumiria ao fechar a
@@ -217,7 +218,10 @@ async def _anotar_resposta(
     )
     marca = {"ambiente": ambiente, "interessado": cnpj}
     intervalos = controle.intervalos_pulados
-    entregues = {int(d.nsu) for d in resultado.documentos if d.nsu.isascii() and d.nsu.isdigit()}
+    # Sem `NSU` (ou zero) o documento não é posição na fila: fora do cursor, dos intervalos e dos avulsos.
+    entregues = {
+        int(d.nsu) for d in resultado.documentos if d.nsu.isascii() and d.nsu.isdigit()
+    } - {0}
     for numero in entregues:
         intervalos = sem_nsu(intervalos, numero, **marca)
     if pedido.nsu is not None:

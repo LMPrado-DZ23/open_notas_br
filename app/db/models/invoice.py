@@ -352,7 +352,16 @@ class DfeDocumento(Base, MixinId, MixinTimestamps):
     xml: Mapped[str] = mapped_column(Text, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "cnpj", "ambiente", "nsu", name="uq_dfe_documentos_par_nsu"),
+        # Sem `NSU` (consulta por chave) fica fora: zero quer dizer "sem número", não um número repetido.
+        Index(
+            "uq_dfe_documentos_par_nsu",
+            "tenant_id",
+            "cnpj",
+            "ambiente",
+            "nsu",
+            unique=True,
+            postgresql_where=text("nsu <> '000000000000000'"),
+        ),
         Index("ix_dfe_documentos_tenant_chave", "tenant_id", "chave"),
     )
 

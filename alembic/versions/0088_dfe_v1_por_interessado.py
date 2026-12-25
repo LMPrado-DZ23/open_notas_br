@@ -5,8 +5,9 @@ Nacional por interessado e por ambiente (NT NF-e 2014.002): o documento de outro
 contava como repetido e se perdia. As duas passam a levar `cnpj` e `ambiente`. O que já estava gravado fica com os dois
 nulos (identidade desconhecida): nada é adivinhado. A exceção é o que o controle já anotava **por par** (`cursores`,
 migration 0083): cada par com `nsu` ganha a sua linha de controle, com o cursor e os intervalos pulados dele, o
-`max_nsu` antigo (ou o cursor, se maior) e o que barrava o controle. Com mais de um par não se sabe de quem eram: todos
-os recebem, para não afirmar que nada falta, e o máximo fica marcado (`max_herdado`) até o AN informar o do par.
+`max_nsu` antigo (ou o cursor, se maior) e o que barrava o controle: não se sabe de quem eram, então todos os pares os
+recebem, para não afirmar que nada falta, e o máximo fica marcado (`max_herdado`) até o AN informar o do par. A
+unicidade do documento deixa de contar o que veio sem `NSU`.
 
 A descida não apaga documento: é recusada se dois documentos do tenant têm o mesmo NSU (o esquema anterior não os
 representa). Os controles por par voltam a ser um por tenant, com o menor `ultimo_nsu` dos pares que têm cursor
@@ -27,6 +28,8 @@ branch_labels: str | None = None
 depends_on: str | None = None
 
 TABELAS = ("dfe_controle", "dfe_documentos")
+#: Documento entregue sem `NSU` (consulta por chave): fica fora da unicidade, e um tenant pode ter vários.
+SEM_NSU = "000000000000000"
 
 SEPARAR_PARES = """
 INSERT INTO dfe_controle (
@@ -35,11 +38,7 @@ INSERT INTO dfe_controle (
 )
 SELECT gen_random_uuid(), c.tenant_id, split_part(par.key, ':', 2), split_part(par.key, ':', 1),
        lpad(par.value ->> 'nsu', 15, '0'), greatest(c.max_nsu, lpad(par.value ->> 'nsu', 15, '0')),
-       jsonb_build_object(
-           par.key,
-           par.value || CASE WHEN (SELECT count(*) FROM jsonb_object_keys(c.cursores)) > 1
-                             THEN jsonb_build_object('max_herdado', true) ELSE '{}'::jsonb END
-       ),
+       jsonb_build_object(par.key, par.value || jsonb_build_object('max_herdado', true)),
        coalesce((
            SELECT jsonb_agg(i) FROM jsonb_array_elements(c.intervalos_pulados) AS i
            WHERE i ->> 'ambiente' = split_part(par.key, ':', 1)
@@ -102,8 +101,12 @@ def upgrade() -> None:
         op.add_column(tabela, sa.Column("cnpj", sa.String(length=14)))
         op.add_column(tabela, sa.Column("ambiente", sa.String(length=1)))
     op.drop_constraint("uq_dfe_documentos_tenant_nsu", "dfe_documentos", type_="unique")
-    op.create_unique_constraint(
-        "uq_dfe_documentos_par_nsu", "dfe_documentos", ["tenant_id", "cnpj", "ambiente", "nsu"]
+    op.create_index(
+        "uq_dfe_documentos_par_nsu",
+        "dfe_documentos",
+        ["tenant_id", "cnpj", "ambiente", "nsu"],
+        unique=True,
+        postgresql_where=sa.text(f"nsu <> '{SEM_NSU}'"),
     )
     op.drop_constraint("uq_dfe_controle_tenant", "dfe_controle", type_="unique")
     op.create_unique_constraint(
@@ -113,6 +116,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    sem_nsu = op.get_bind().scalar(
+        sa.text(
+            "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM dfe_documentos WHERE nsu = :sem_nsu "
+            "GROUP BY tenant_id HAVING count(*) > 1) AS r"
+        ),
+        {"sem_nsu": SEM_NSU},
+    )
+    if sem_nsu:
+        raise RuntimeError(
+            f"{sem_nsu} documento(s) sem NSU (consulta por chave) em dfe_documentos, mais de um no mesmo tenant: o "
+            "esquema anterior só representa um; exporte e remova antes do downgrade"
+        )
     repetidos = op.get_bind().scalar(
         sa.text(
             "SELECT count(*) FROM (SELECT 1 FROM dfe_documentos GROUP BY tenant_id, nsu HAVING count(*) > 1) AS r"
@@ -127,7 +142,7 @@ def downgrade() -> None:
     op.execute(APAGAR_OS_DEMAIS)
     op.drop_constraint("uq_dfe_controle_par", "dfe_controle", type_="unique")
     op.create_unique_constraint("uq_dfe_controle_tenant", "dfe_controle", ["tenant_id"])
-    op.drop_constraint("uq_dfe_documentos_par_nsu", "dfe_documentos", type_="unique")
+    op.drop_index("uq_dfe_documentos_par_nsu", "dfe_documentos")
     op.create_unique_constraint(
         "uq_dfe_documentos_tenant_nsu", "dfe_documentos", ["tenant_id", "nsu"]
     )

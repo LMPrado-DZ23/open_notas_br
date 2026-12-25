@@ -204,8 +204,42 @@ def test_com_um_so_par_o_maximo_e_o_bloqueio_antigos_passam_a_ele() -> None:
             "cnpj, ultimo_nsu, max_nsu, barrado_motivo, cursores, barrado_desde is not null"
         )
         assert par[:4] == (UM, _n(50), _n(700), "sem_documentos")
-        assert json.loads(str(par[4])) == {f"2:{UM}": {"nsu": _n(50)}}
+        assert json.loads(str(par[4])) == {f"2:{UM}": {"nsu": _n(50), "max_herdado": True}}
         assert par[5] is True
+    finally:
+        _sql("delete from tenants where id = $1", TENANT)
+        assert _alembic("upgrade", "head").returncode == 0
+
+
+def test_documentos_sem_nsu_convivem_e_a_descida_com_dois_e_recusada() -> None:
+    assert _alembic("upgrade", "head").returncode == 0
+    _sql("delete from tenants where id = $1", TENANT)
+    try:
+        _sql(
+            "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+            "values ($1, 'mig-0088', 'Migração 0088', 'mig-0088', 'mig-0088')",
+            TENANT,
+        )
+        for xml in ("<um/>", "<dois/>"):
+            _sql(
+                "insert into dfe_documentos (id, tenant_id, cnpj, ambiente, nsu, schema, xml) "
+                "values (gen_random_uuid(), $1, $2, '2', $3, 'resNFe', $4)",
+                TENANT,
+                UM,
+                _n(0),
+                xml,
+            )
+        antes = _documentos()
+        recusada = _alembic("downgrade", "0083")
+        assert recusada.returncode != 0
+        assert "2 documento(s) sem NSU" in recusada.stderr
+        assert _documentos() == antes
+
+        # Com um só, o esquema anterior o representa.
+        _sql("delete from dfe_documentos where tenant_id = $1 and xml = '<dois/>'", TENANT)
+        descida = _alembic("downgrade", "0083")
+        assert descida.returncode == 0, descida.stderr
+        assert len(_documentos()) == 1
     finally:
         _sql("delete from tenants where id = $1", TENANT)
         assert _alembic("upgrade", "head").returncode == 0
