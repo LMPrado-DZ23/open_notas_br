@@ -51,6 +51,7 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import delete, select, update
@@ -61,6 +62,7 @@ from app.core import auditoria, servicos_soap, xml_seguro
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import dh_emi, em_brasilia
 from app.core.idempotencia import travar
+from app.core.rejeicoes import orientacao_de
 from app.core.retorno_de_evento import (
     MARCA,
     RetornoSemProva,
@@ -94,6 +96,17 @@ from app.nfe.manifestacao import (
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
+#: A ação de cada classe do catálogo (`app.core.rejeicoes`) nas palavras da manifestação, que não tem `referencia` a trocar.
+_ACAO_DA_RECUSA = {
+    "CORRIGIR_PEDIDO": (
+        "Corrija no pedido o que `causa` aponta e manifeste de novo. Prazo vencido não se corrige: repetir o mesmo pedido "
+        "devolve a mesma recusa."
+    ),
+    "ESPERAR": (
+        "O autorizador está paralisado ou limitou o consumo. Aguarde, sem laço, e repita a mesma manifestação."
+    ),
+}
+
 #: 135: registrado e vinculado à NF-e; 136: registrado, com a vinculação prejudicada (NT 2020.001 v1.60, 6.3.9).
 CSTAT_REGISTRADO = frozenset({"135", "136"})
 #: Recusas que a NT 2020.001 v1.60 põe depois da duplicidade (573, regra 3P15-10, p. 15): autor que não é o destinatário
@@ -114,6 +127,14 @@ class ManifestacaoRecusada(Exception):
         super().__init__(f"manifestação recusada: {cstat} {motivo or ''}".strip())
         self.cstat = cstat
         self.motivo = motivo
+
+
+def orientacao_da_recusa(cstat: str) -> dict[str, Any] | None:
+    """Causa, ação e retentabilidade da recusa, iguais na v1 e no `/v2`; `None` para código fora da fonte oficial."""
+    orientacao = orientacao_de("55", cstat)
+    if orientacao is None:
+        return None
+    return {**orientacao, "acao": _ACAO_DA_RECUSA.get(orientacao["classe"], orientacao["acao"])}
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +248,10 @@ async def _exigir_prazo_da_ciencia(
             ),
             prazo=limite.isoformat(),
             fonte=FONTE_PRAZO_CIENCIA,
+            proxima_acao=(
+                "registre a manifestação final (confirmação, desconhecimento ou operação não realizada), que não depende "
+                "da ciência; o prazo dela é outro, e quem o confere é o autorizador"
+            ),
         )
 
 
@@ -571,6 +596,7 @@ __all__ = [
     "em_duvida",
     "manifestacoes_da_chave",
     "manifestar",
+    "orientacao_da_recusa",
     "proxima_acao",
     "ultima_registrada",
     "ultimas",

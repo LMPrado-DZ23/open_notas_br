@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.v1 import nfe_manifestacao as v1
 from app.api.v2 import recebidos as rota
+from app.certificates.cofre import ErroCertificado
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.invoice import NfeManifestacao
@@ -24,6 +26,7 @@ from app.recebidos.manifestacao_nfe import acertar_nota
 from lxml import etree
 from sqlalchemy import delete, select, text, update
 
+from tests.nfe_comum import tenant_com_escopo
 from tests.recebidos_comum import (
     CNPJ_INTERESSADO,
     NS,
@@ -336,11 +339,87 @@ async def test_onb_222_fault_pela_v1_e_504_e_deixa_a_intencao(
     assert falha.status_code == 504, falha.text
     assert falha.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
     assert falha.json()["pode_ter_sido_processada"] is True
+    assert falha.json()["proxima_acao"] == "repita o mesmo pedido, com a mesma justificativa"
     assert await _eventos(cliente, tenant_pronto, recebida) == [
         ("confirmacao", 1, "situacao_incerta")
     ]
     feita = await pela_v1()
     assert (feita.status_code, feita.json()["cstat"], feita.json()["sequencia"]) == (200, "135", 1)
+
+
+async def _pela_v1(cliente, dados, chave_nfe: str, tipo: str):
+    return await cliente.post(
+        f"/v1/nfe/{chave_nfe}/manifestar", json={"tipo": CODIGOS[tipo]}, headers=dados["cabecalho"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("cstat", "acao"),
+    [
+        ("596", "Prazo vencido não se corrige"),
+        ("108", "repita a mesma manifestação"),
+        ("999", "leve o `xMotivo` ao suporte do autorizador"),
+        ("998", None),
+    ],
+    ids=["prazo", "paralisado", "nao_catalogado", "fora_da_fonte_oficial"],
+)
+async def test_onb_222_recusa_pela_v1_traz_cstat_motivo_e_orientacao(
+    cliente, tenant_pronto, recebida, base, app_teste, cstat, acao
+) -> None:
+    """O mesmo erro do `/v2`: `MANIFESTACAO_RECUSADA`, com o código do autorizador num campo, e não só no texto."""
+    app_teste.dependency_overrides[v1.obter_transporte] = lambda: base
+    base.proximo = cstat
+    recusada = await _pela_v1(cliente, tenant_pronto, recebida, "confirmacao")
+    assert recusada.status_code == 422, recusada.text
+    corpo = recusada.json()
+    assert (corpo["codigo"], corpo["cstat"]) == ("MANIFESTACAO_RECUSADA", cstat)
+    assert corpo["motivo"] and corpo["motivo"] in corpo["detail"]
+    base.proximo = cstat
+    pela_v2 = await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    assert pela_v2.json().get("orientacao") == corpo.get("orientacao")
+    if acao is None:
+        assert corpo.get("orientacao") is None
+    else:
+        assert acao in corpo["orientacao"]["acao"]
+
+
+async def test_onb_222_a1_que_nao_abre_a_conexao_nao_deixa_a_intencao(
+    cliente, tenant_pronto, recebida, app_teste
+) -> None:
+    """O A1 falha na conexão mTLS, depois da intenção gravada: nada saiu, e a nota não fica em dúvida."""
+
+    class NaoAbre:
+        async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise ErroCertificado("o A1 não abriu")
+
+    app_teste.dependency_overrides[rota.obter_transporte] = NaoAbre
+    falha = await manifestar(cliente, tenant_pronto, recebida, "confirmacao")
+    assert falha.status_code == 422, falha.text
+    assert await _eventos(cliente, tenant_pronto, recebida) == []
+    nota = await cliente.get(f"/v2/recebidos/{recebida}", headers=tenant_pronto["cabecalho"])
+    assert nota.json()["manifestacao_incerta"] is False
+
+
+async def test_onb_222_prazo_da_ciencia_so_le_a_nota_do_proprio_tenant(
+    cliente, sessao_db, tenant_pronto, recebida, base, app_teste
+) -> None:
+    """A data da autorização é a da nota deste tenant: a que outro recebeu, com a mesma chave, não recusa nada aqui."""
+    app_teste.dependency_overrides[v1.obter_transporte] = lambda: base
+    await sessao_db.execute(
+        update(DocumentoRecebido).values(autorizado_em=datetime(2026, 1, 5, 12, tzinfo=UTC))
+    )
+    await sessao_db.commit()
+    propria = await _pela_v1(cliente, tenant_pronto, recebida, "ciencia")
+    assert propria.json()["codigo"] == "EVENTO_FORA_DO_PRAZO", propria.text
+    assert base.enviados == []
+
+    outro = await tenant_com_escopo(cliente)
+    await sessao_db.execute(
+        update(DocumentoRecebido).values(tenant_id=uuid.UUID(outro["tenant"]["id"]))
+    )
+    await sessao_db.commit()
+    alheia = await _pela_v1(cliente, tenant_pronto, recebida, "ciencia")
+    assert (alheia.status_code, len(base.enviados)) == (200, 1), alheia.text
 
 
 async def test_onb_222_recusa_da_primeira_tentativa_nao_deixa_rastro_nem_gasta_sequencia(

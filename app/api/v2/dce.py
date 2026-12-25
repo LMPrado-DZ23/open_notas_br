@@ -827,6 +827,10 @@ async def pedir_evento(
         pass
     elif resultado.aceito:
         await _marcar_registrado(db, tenant, registro, item, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif not resultado.duplicado:
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}

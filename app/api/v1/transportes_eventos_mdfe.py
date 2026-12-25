@@ -183,6 +183,13 @@ class EventoMDFeOut(BaseModel):
             "diz que o evento existe no autorizador, mas vem sem protocolo e sem prova"
         ),
     )
+    desfecho_pendente: bool = Field(
+        default=False,
+        description=(
+            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
+            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento"
+        ),
+    )
 
 
 def _hoje_em_brasilia() -> date:

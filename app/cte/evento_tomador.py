@@ -31,6 +31,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import select
@@ -45,6 +46,7 @@ from app.core.resiliencia import chave_sefaz, executar
 from app.core.retorno_de_evento import (
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
     reservar,
     transmitir,
 )
@@ -391,6 +393,10 @@ async def registrar(
 
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
     exigir_sem_reserva_vigente(registro)
+    nova = registro is None
+    # Tentativa anterior nossa nesta sequência, sem resposta: pode estar registrada.
+    pendente = registro is not None and registro.cstat is None
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -400,7 +406,8 @@ async def registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
-    elif registro.cstat is not None:
+    elif not pendente:
+        recusada = foto_do_desfecho(registro)
         registro.cstat = None
         registro.motivo = None
         registro.protocolo_evento = None
@@ -434,13 +441,19 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
+        db,
+        registro,
+        retomar_trava=lambda: travar(db, tenant_id, trava),
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
     )
     async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado, duplicado = resultado.registrado, resultado.duplicado
         aceito = registrado or (duplicado and repetida is not None)
         # A recusa de uma nova tentativa não diz se a anterior, sem resposta, foi registrada: a linha segue pendente.
-        em_duvida = repetida is not None and not aceito
+        em_duvida = pendente and not aceito
         if not em_duvida:
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
@@ -481,7 +494,9 @@ async def registrar(
         )
     resposta = resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
     if em_duvida:
-        return replace(resposta, cstat=resultado.cstat, motivo=resultado.motivo)
+        return replace(
+            resposta, cstat=resultado.cstat, motivo=resultado.motivo, desfecho_pendente=True
+        )
     return resposta
 
 

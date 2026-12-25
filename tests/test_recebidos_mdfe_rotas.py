@@ -133,6 +133,9 @@ class TestCaminhoInteiro:
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
+        assert item["autorizado_em"] is not None and item["prazo_manifestacao"] is None, (
+            "só da NF-e"
+        )
         assert lista["completo"] is False, "ultNSU atrás do maxNSU"
         nfe = (await cliente.get("/v2/recebidos", headers=cab)).json()
         assert nfe["itens"] == [] and nfe["completo"] is False, "a lista da NF-e não vê MDF-e"

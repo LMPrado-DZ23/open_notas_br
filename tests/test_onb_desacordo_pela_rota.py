@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from app.api.v2 import recebidos as rota
+from app.certificates.cofre import ErroCertificado
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import registro_padrao
 from app.cte import evento_tomador as tomador
@@ -583,6 +584,66 @@ async def test_onb_142_circuito_aberto_devolve_o_pedido_ao_que_era(
     assert len(sefaz.eventos) == enviados
     assert await _pedidos(sessao_db) == antes
     assert [estado for estado, *_ in antes] == (["nao_registrado"] if ja_pedido else [])
+
+
+@pytest.mark.parametrize("ja_pedido", [False, True])
+async def test_onb_142_a1_que_nao_abre_a_conexao_devolve_o_pedido_ao_que_era(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, monkeypatch, ja_pedido
+) -> None:
+    """O A1 falha na conexão mTLS, depois da intenção gravada: nada saiu, e o pedido não pode ficar incerto."""
+    await receber(sessao_db, tenant)
+    if ja_pedido:
+        sefaz.cstat = "787"
+        await pedir(cliente, tenant_pronto)
+        await sessao_db.execute(update(PedidoEventoRecebido).values(estado="nao_registrado"))
+        await sessao_db.commit()
+    antes = await _pedidos(sessao_db)
+    enviados = len(sefaz.eventos)
+    sefaz.cstat = ErroCertificado("o A1 não abriu")
+
+    falha = await pedir(cliente, tenant_pronto)
+
+    assert falha.status_code == 422, falha.text
+    assert len(sefaz.eventos) == enviados + 1, "a falha é na conexão, com a intenção já gravada"
+    assert await _pedidos(sessao_db) == antes
+    sessao_db.expire_all()
+    linhas = (await sessao_db.scalars(select(EventoRecebido))).all()
+    assert [linha.cstat for linha in linhas] == (["787"] if ja_pedido else [])
+    sefaz.cstat = "135"
+    assert (await pedir(cliente, tenant_pronto)).json()["estado"] == "registrado"
+
+
+async def test_onb_142_a1_que_nao_abre_antes_da_intencao_nao_grava_pedido(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, monkeypatch
+) -> None:
+    from app.certificates import service as certificados
+
+    async def nao_abre(*_args: Any, **_kwargs: Any) -> None:
+        raise ErroCertificado("o A1 não abriu")
+
+    await receber(sessao_db, tenant)
+    monkeypatch.setattr(certificados, "abrir_para_uso", nao_abre)
+    falha = await pedir(cliente, tenant_pronto)
+    assert falha.status_code == 422, falha.text
+    assert (sefaz.eventos, await _pedidos(sessao_db)) == ([], [])
+
+
+async def test_onb_142_a1_que_nao_abre_nao_desfaz_o_pedido_que_outra_requisicao_resolveu(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz
+) -> None:
+    """Durante o envio, outra requisição fechou o pedido: o desfecho dela fica."""
+    await receber(sessao_db, tenant)
+
+    async def outra() -> None:
+        await sessao_db.execute(update(PedidoEventoRecebido).values(estado="registrado"))
+        await sessao_db.execute(update(EventoRecebido).values(cstat="135"))
+        await sessao_db.commit()
+
+    sefaz.no_envio = outra
+    sefaz.cstat = ErroCertificado("o A1 não abriu")
+    falha = await pedir(cliente, tenant_pronto)
+    assert falha.status_code == 422, falha.text
+    assert [estado for estado, *_ in await _pedidos(sessao_db)] == ["registrado"]
 
 
 async def _pedidos(sessao_db) -> list[tuple[Any, ...]]:

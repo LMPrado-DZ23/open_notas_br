@@ -8,7 +8,7 @@ de cada teste sai da rota de emissão, com protocolo gravado. O registro é o co
 - 135 grava o `procEventoCTe` validado no XSD e a rota devolve protocolo e sequência; o evento enviado passa
   no `eventoCTe_v4.00.xsd` e no XSD do evento específico, e o protocolo do CT-e vem do documento gravado;
 - rejeição não consome sequência; o mesmo pedido repetido não é retransmitido; queda é 504 com a tentativa
-  pendente, e a repetição sai na mesma sequência; 631 sem pendente nossa é 409; SOAP Fault é 502;
+  pendente, e a repetição sai na mesma sequência; 631 sem pendente nossa é 409; SOAP Fault é 504 como a queda;
 - retorno que não bate com o enviado (chave, tipo, sequência, ambiente) não é prova;
 - as recusas do MOC que dão para conferir aqui não vão ao autorizador (679, 889, 869, 870, 920, 865, 921, 922,
   864, 866, 218);
@@ -289,6 +289,7 @@ class TestRegistroComum:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "desfecho_pendente": False,
         }
         evento = evento_enviado(enviados[0]["corpo"])
         assert evento.findtext(f".//{{{NS}}}tpEvento") == tipo

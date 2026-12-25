@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Depends, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -46,6 +46,7 @@ from app.api.v2.recebidos import (
     obter_transporte,
     prova_do_evento,
 )
+from app.certificates.cofre import ErroCertificado
 from app.contrato_v2.modelos import EVENTOS_DO_RECEBIDO, EventoModelo, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
@@ -226,6 +227,41 @@ def _decidir(item: PedidoEventoRecebido, evento: EventoRecebido) -> None:
         item.rejeicao = {"cStat": evento.cstat, "xMotivo": evento.motivo}
 
 
+#: O que volta ao pedido repetido quando o novo envio não saiu.
+_DO_PEDIDO_ANTERIOR = ("id", "evento_id", "detalhe", "rejeicao", "created_at")
+
+
+async def _pedido_nao_saiu(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    linha_id: uuid.UUID,
+    pedido: EventoRecebidoV2In,
+    hash_pedido: str,
+    anterior: dict[str, Any] | None,
+) -> None:
+    """Nada chegou ao autorizador: o pedido volta ao que era antes desta requisição (ou some, se ela o criou)."""
+    await travar(db, tenant_id, f"v2rec:{linha_id}:{pedido.idempotencia}")
+    atual = await _pedido_gravado(db, linha_id, pedido.idempotencia)
+    if atual is None or atual.estado == "situacao_incerta":
+        if atual is not None:
+            await db.delete(atual)
+            await db.flush()
+        if anterior is not None:
+            # Recriado, e não atualizado: a intenção desta tentativa, apagada, leva junto o pedido que apontava para ela.
+            db.add(
+                PedidoEventoRecebido(
+                    tenant_id=tenant_id,
+                    documento_recebido_id=linha_id,
+                    tipo=pedido.tipo,
+                    idempotencia=pedido.idempotencia,
+                    hash_pedido=hash_pedido,
+                    estado="nao_registrado",
+                    **anterior,
+                )
+            )
+    await db.commit()
+
+
 def _detalhe(xml_evento: str) -> str:
     return evento_cte.detalhe_canonico(xml_evento).decode("utf-8")
 
@@ -280,7 +316,7 @@ async def pedir_evento(
         hash_pedido=hash_pedido,
     )
     anterior = (
-        (existente.evento_id, existente.detalhe, existente.rejeicao, existente.created_at)
+        {campo: getattr(existente, campo) for campo in _DO_PEDIDO_ANTERIOR}
         if existente is not None
         else None
     )
@@ -312,6 +348,12 @@ async def pedir_evento(
         )
     except evento_cte.ErroLeiauteEventoCTe as exc:
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    except ErroCertificado:
+        # O A1 não abriu a conexão mTLS: nada saiu, como no circuito aberto.
+        await db.rollback()
+        if enviado:
+            await _pedido_nao_saiu(db, tenant_id, linha_id, pedido, hash_pedido, anterior)
+        raise
     except ErroDeCliente as exc:
         await db.rollback()
         if not enviado or exc.codigo is CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -322,27 +364,7 @@ async def pedir_evento(
         ):
             # Sequência ocupada por evento de outra origem, ou circuito aberto (nada saiu): a mesma `idempotencia` pode ir
             # de novo. O SOAP Fault não entra: fica sem desfecho, como a queda.
-            deste = (
-                PedidoEventoRecebido.documento_recebido_id == linha_id,
-                PedidoEventoRecebido.idempotencia == pedido.idempotencia,
-                PedidoEventoRecebido.estado == "situacao_incerta",
-            )
-            if anterior is None:
-                await db.execute(delete(PedidoEventoRecebido).where(*deste))
-            else:
-                evento_id, detalhe, rejeicao, criado_em = anterior
-                await db.execute(
-                    update(PedidoEventoRecebido)
-                    .where(*deste)
-                    .values(
-                        estado="nao_registrado",
-                        evento_id=evento_id,
-                        detalhe=detalhe,
-                        rejeicao=rejeicao,
-                        created_at=criado_em,
-                    )
-                )
-            await db.commit()
+            await _pedido_nao_saiu(db, tenant_id, linha_id, pedido, hash_pedido, anterior)
             raise
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,

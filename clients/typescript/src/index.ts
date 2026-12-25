@@ -711,7 +711,8 @@ export interface Recebido {
   /** `resumo` só existe na NF-e antes da ciência; o MDF-e e o CT-e chegam sempre `completo`. */
   tipo: "resumo" | "completo";
   situacao: "autorizada" | "denegada" | "cancelada";
-  emitente: { documento: string | null; nome: string | null };
+  /** `documento` mascara o CPF; `CNPJ` vem nulo quando o emitente é pessoa física. */
+  emitente: { documento: string | null; CNPJ: string | null; nome: string | null };
   emissao: string | null;
   /** `vNF` na NF-e; `vCarga` (valor da carga) no MDF-e; `vTPrest` (valor da prestação) no CT-e e no CT-e OS. */
   valor_cents: number | null;
@@ -722,6 +723,11 @@ export interface Recebido {
   /** A última manifestação pedida não tem prova: a de `manifestacao` pode já não ser a que vale. */
   manifestacao_incerta: boolean;
   manifestacao_em: string | null;
+  /**
+   * Só NF-e: último dia (`AAAA-MM-DD`) da confirmação, do desconhecimento e da operação não realizada. Informativo: não
+   * vale nas situações do Anexo II do Ajuste SINIEF 07/05, e quem decide é o autorizador.
+   */
+  prazo_manifestacao: string | null;
   /** XML e PDF só existem com `true` (na NF-e, depois da ciência e da sincronização seguinte). */
   xml_completo: boolean;
 }
@@ -1283,6 +1289,8 @@ export interface EventoTransporte {
    * com `false`.
    */
   comprovado?: boolean;
+  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
+  desfecho_pendente?: boolean;
 }
 
 /** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
@@ -1378,6 +1386,8 @@ export interface EventoDCe {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
+  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
+  desfecho_pendente?: boolean;
   proxima_acao?: string | null;
 }
 

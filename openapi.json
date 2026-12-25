@@ -58766,6 +58766,12 @@
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
             "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
+            "default": false
           }
         },
         "type": "object",
@@ -58837,6 +58843,12 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova que o anterior ficou de fora, e só a consulta decide",
+            "default": false
           },
           "proxima_acao": {
             "anyOf": [
@@ -59167,6 +59179,12 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoMDFe gravados; aceite por 631 (duplicidade) diz que o evento existe no autorizador, mas vem sem protocolo e sem prova",
+            "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
             "default": false
           }
         },
@@ -99713,6 +99731,12 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "true quando há protocolo de registro e procEventoCTe (validado no XSD) gravados",
+            "default": false
+          },
+          "desfecho_pendente": {
+            "type": "boolean",
+            "title": "Desfecho Pendente",
+            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
             "default": false
           }
         },

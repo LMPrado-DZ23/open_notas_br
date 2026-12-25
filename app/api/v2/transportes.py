@@ -1137,9 +1137,13 @@ async def _pedir_evento(
         if gravado.proc_evento is not None:
             await _marcar_registrado(db, tenant, registro, evento)
         elif not resultado.aceito:
-            evento.estado = "rejeitado"
-            evento.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
-            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+            evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+            if not resultado.desfecho_pendente:
+                evento.estado = "rejeitado"
+                await avisar(
+                    db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo
+                )
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
     await db.commit()

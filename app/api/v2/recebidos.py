@@ -50,7 +50,6 @@ from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.erro_seguro import cnpj_recebido
 from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
-from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
@@ -68,7 +67,12 @@ from app.nfe.manifestacao import (
     ErroManifestacaoCnpjAlfa,
     ultimo_dia_das_finais,
 )
-from app.nfe.manifestacao_servico import CSTAT_REGISTRADO, ManifestacaoRecusada, proxima_acao
+from app.nfe.manifestacao_servico import (
+    CSTAT_REGISTRADO,
+    ManifestacaoRecusada,
+    orientacao_da_recusa,
+    proxima_acao,
+)
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.recebidos import (
@@ -1088,7 +1092,7 @@ async def manifestar(
             detalhe=f"o Ambiente Nacional recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
             cstat=exc.cstat,
             motivo=exc.motivo,
-            orientacao=orientacao_de("55", exc.cstat),
+            orientacao=orientacao_da_recusa(exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
         # O SOAP Fault não prova que a manifestação ficou de fora: a tentativa fica sem resposta, como na queda.

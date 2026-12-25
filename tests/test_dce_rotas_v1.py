@@ -430,6 +430,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "desfecho_pendente": False,
             "proxima_acao": None,
         }
         assert enviados[0]["url"] == f"{URL_HOMOLOGACAO}/DCeRecepcaoEvento"
@@ -504,6 +505,57 @@ class TestCancelamento:
         assert (await cliente.get(f"/v1/dce/{chave}", headers=tenant["cabecalho"])).json()[
             "cancelado"
         ] is False
+
+    @pytest.mark.parametrize("duvida", ["queda", "573"])
+    async def test_recusa_da_repeticao_nao_encerra_a_duvida(
+        self, cliente, tenant, transporte_falso, sessao_db, duvida
+    ) -> None:
+        """Sem resposta (ou 573) e depois 108: o cancelamento pode estar registrado, e só a consulta decide."""
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        respostas: list[str | None] = [None if duvida == "queda" else "573", "108"]
+
+        def responder(corpo: bytes) -> bytes:
+            cstat = respostas.pop(0)
+            if cstat is None:
+                raise TimeoutError("sem resposta")
+            return c.ret_evento(_chave_evento(corpo), cstat=cstat, protocolo=None)
+
+        _autorizador(transporte_falso, evento=responder)
+        await self._cancelar(cliente, tenant, chave)
+        xml = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
+
+        recusado = await self._cancelar(cliente, tenant, chave)
+        assert recusado.status_code == 200, recusado.text
+        corpo = recusado.json()
+        assert (corpo["cstat"], corpo["aceito"], corpo["desfecho_pendente"]) == ("108", False, True)
+        assert corpo["proxima_acao"] == f"POST /v1/dce/{chave}/consultar"
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.xml_evento, linha.reservado_ate) == (None, xml, None)
+
+    async def test_circuito_aberto_devolve_o_cancelamento_recusado_ao_que_era(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core.circuit import CircuitoAberto
+
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(_chave_evento(corpo), cstat="501", protocolo=None),
+        )
+        assert (await self._cancelar(cliente, tenant, chave)).json()["desfecho_pendente"] is False
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        antes = (linha.cstat, linha.motivo, linha.xml_evento)
+
+        async def aberto(*args, **kwargs):
+            raise CircuitoAberto(10)
+
+        monkeypatch.setattr(servico, "executar", aberto)
+        assert (await self._cancelar(cliente, tenant, chave)).status_code == 504
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.motivo, linha.xml_evento) == antes
+        assert linha.reservado_ate is None
 
     async def test_retorno_de_outro_evento_nao_e_aceite(
         self, cliente, tenant, transporte_falso, sessao_db

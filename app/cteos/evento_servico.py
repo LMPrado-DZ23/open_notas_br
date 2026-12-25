@@ -4,7 +4,7 @@ O XML do evento, a assinatura, os dois XSD e o envio são os do CT-e 57 (`app.ct
 §3.7.1 define os dois eventos para os modelos 57 e 67, com o mesmo `eventoCTe` e o mesmo serviço
 `CTeRecepcaoEventoV4`. O registro à prova de repetição também é o mesmo, em `app.cte.evento_registro`, com as
 regras e as fontes citadas lá (sequência §6.2.1/§6.4.1 O01, registro 135/134/136, duplicidade 631 §5 N16,
-recusas 218 e 523 conferidas antes do envio, intenção gravada antes de transmitir, SOAP Fault 502).
+recusas 218 e 523 conferidas antes do envio, intenção gravada antes de transmitir, SOAP Fault como a queda: 504, com a intenção pendente).
 
 Este módulo só fixa o perfil do CT-e OS: documento `cteos`, endpoint do modelo 67, mensagens "CT-e OS",
 auditoria `cteos.evento` e circuito `cteos-evento`.

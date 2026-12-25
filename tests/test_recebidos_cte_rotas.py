@@ -154,6 +154,9 @@ class TestCaminhoInteiro:
             "nome": "TRANSPORTADORA FICTICIA LTDA",
         }
         assert item["xml_completo"] is True and item["manifestacao"] is None
+        assert item["autorizado_em"] is not None and item["prazo_manifestacao"] is None, (
+            "só da NF-e"
+        )
         assert lista["completo"] is False, "ultNSU atrás do maxNSU"
         for outro in ({}, {"modelo": "mdfe"}):
             alheia = (await cliente.get("/v2/recebidos", params=outro, headers=cab)).json()

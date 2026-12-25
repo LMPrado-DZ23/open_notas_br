@@ -1134,6 +1134,29 @@ async def test_onb_040_soap_fault_no_evento_fica_sem_desfecho(
     assert repetido.json()["estado"] == "situacao_incerta", repetido.text
 
 
+@pytest.mark.parametrize("modelo", ["cte", "cteos", "mdfe"])
+async def test_onb_040_recusa_da_repeticao_nao_decide_o_evento_sem_resposta(
+    cliente, tenant_pronto, sefaz, modelo
+) -> None:
+    """Fault, e outra `idempotencia` recebe 108: nenhum dos dois pedidos está decidido, e o cancelamento segue pendente."""
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    argumentos = (cliente, tenant_pronto, modelo, doc["referencia"], "cancelamento", CANCELAR)
+    sefaz.fault_no_evento = True
+    assert (await pedir(*argumentos)).status_code == 504
+    sefaz.fault_no_evento, sefaz.cstat_evento = False, "108"
+    sefaz.prova_do_evento = False
+
+    recusado = await pedir(*argumentos, idem="evento-0002")
+
+    assert recusado.status_code == 201, recusado.text
+    assert recusado.json()["estado"] == "situacao_incerta"
+    assert recusado.json()["rejeicao"]["cStat"] == "108"
+    rota = f"/v2/{modelo}/documentos/{doc['referencia']}"
+    lista = (await ler(cliente, tenant_pronto, f"{rota}/eventos")).json()
+    assert [e["estado"] for e in lista] == ["situacao_incerta"] * 2
+    assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "cancelamento_pendente"
+
+
 async def test_onb_040_evento_ja_registrado_pela_v1_nao_e_reenviado(
     cliente, tenant_pronto, sefaz
 ) -> None:

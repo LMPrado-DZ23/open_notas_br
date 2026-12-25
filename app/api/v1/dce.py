@@ -158,6 +158,13 @@ class EventoDCeOut(BaseModel):
     comprovado: bool = Field(
         description="há procEventoDCe gravado: só com ele o cancelamento é aceito"
     )
+    desfecho_pendente: bool = Field(
+        default=False,
+        description=(
+            "true quando esta recusa (`cstat`) é da repetição de um cancelamento que ficou sem resposta: ela não prova "
+            "que o anterior ficou de fora, e só a consulta decide"
+        ),
+    )
     proxima_acao: str | None = None
 
 
@@ -620,15 +627,16 @@ async def cancelar_dce(
         chave=chave,
         tipo_evento=registro.tipo_evento,
         sequencia=registro.sequencia,
-        cstat=registro.cstat,
-        motivo=registro.motivo,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
         protocolo=registro.protocolo_evento,
         aceito=resultado.aceito,
         duplicado=resultado.duplicado,
         comprovado=registro.proc_evento is not None,
+        desfecho_pendente=resultado.desfecho_pendente,
         proxima_acao=(
             f"POST /v1/dce/{chave}/consultar"
-            if resultado.duplicado and not resultado.aceito
+            if resultado.desfecho_pendente or (resultado.duplicado and not resultado.aceito)
             else None
         ),
     )

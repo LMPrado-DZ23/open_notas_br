@@ -207,6 +207,7 @@ async def test_onb_222_prazo_da_autorizacao(cliente, tenant_pronto, endpoints_an
     assert tarde.status_code == 409, tarde.text
     assert tarde.json()["codigo"] == "EVENTO_FORA_DO_PRAZO"
     assert tarde.json()["prazo"] == "2026-12-11" and "§4º" in tarde.json()["fonte"]
+    assert tarde.json()["proxima_acao"].startswith("registre a manifestação final")
     assert an.chamadas(URL_EVENTO_HOMOLOGACAO) == 0
     an.relogio["agora"] = FIM_DA_CIENCIA
     assert (await _manifestar(cliente, cab, an, "ciencia")).status_code == 200
@@ -230,6 +231,7 @@ async def test_onb_222_final_depois_dos_90_dias_e_enviada_e_o_autorizador_decide
     assert (recusada.json()["codigo"], recusada.json()["cstat"]) == ("MANIFESTACAO_RECUSADA", "596")
     assert recusada.json()["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
     assert "prazo" in recusada.json()["orientacao"]["causa"].lower()
+    assert "substitui_referencia" not in recusada.json()["orientacao"]["acao"]
     # A nota do Anexo II passa: a mesma manifestação, na mesma data, registrada.
     aceita = await _manifestar(cliente, cab, an, tipo, **corpo)
     assert (aceita.status_code, aceita.json()["estado"]) == (200, "registrado"), aceita.text

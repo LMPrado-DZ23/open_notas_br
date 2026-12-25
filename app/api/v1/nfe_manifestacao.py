@@ -37,6 +37,7 @@ from app.nfe.manifestacao_servico import (
     ManifestacaoRecusada,
     manifestacoes_da_chave,
     manifestar,
+    orientacao_da_recusa,
     proxima_acao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -214,8 +215,11 @@ async def manifestar_chave(
         # Recusa do autorizador: 422 com o `cStat` dele. Nem 500 (não é falha nossa) nem 5xx de
         # indisponibilidade (o autorizador respondeu, e responder "volte depois" esconderia o motivo).
         raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
+            CodigoErro.MANIFESTACAO_RECUSADA,
             detalhe=f"autorizador recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
+            cstat=exc.cstat,
+            motivo=exc.motivo,
+            orientacao=orientacao_da_recusa(exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise fault_no_evento(

@@ -150,6 +150,20 @@ class TestMDFeIn:
         dados.update(extra)
         return dados
 
+    @pytest.mark.parametrize(
+        ("campo", "ruim", "bom"), [("uf", "XX", "GO"), ("bairro", "A", "AB")], ids=["uf", "bairro"]
+    )
+    def test_endereco_do_emitente_recusado_na_entrada(
+        self, campo: str, ruim: str, bom: str
+    ) -> None:
+        """UF que não existe não chega à chave (`cUF`), e o bairro tem de 2 a 60 caracteres no `enderEmit` do XSD."""
+        base = self.base()
+        with pytest.raises(ValidationError) as erro:
+            MDFeIn(**{**base, "emitente": {**base["emitente"], campo: ruim}})
+        assert [item["loc"] for item in erro.value.errors()] == [("emitente", campo)]
+        aceito = MDFeIn(**{**base, "emitente": {**base["emitente"], campo: bom}})
+        assert getattr(aceito.emitente, campo) == bom
+
     def test_converte_para_dominio(self) -> None:
         dados = MDFeIn(**self.base()).para_dominio(ambiente="2")
         assert dados.ambiente == "2"
