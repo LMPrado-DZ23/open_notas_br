@@ -85,6 +85,49 @@ async def test_numero_ja_reaproveitado_nao_e_usado_de_novo(cliente, tenant_pront
     assert segunda.json()["numero"] == 2
 
 
+async def test_numero_reaproveitado_sem_ceder_a_chave_nao_e_usado_de_novo(
+    cliente, tenant_pronto, sessao_db
+):
+    """A rejeitada é do mês anterior: a substituta usa o número dela, mas a chave é outra (o mês está na chave), e a
+    anterior fica com a sua. Uma segunda substituta da mesma anterior acha o número já tomado e recebe outro."""
+    from notasbr.chave import ChaveAcesso, montar_chave
+
+    anterior = await _rejeitado(cliente, tenant_pronto, serie=16)
+    documento = await sessao_db.scalar(
+        select(FiscalDocument)
+        .join(DocumentoV2, DocumentoV2.fiscal_document_id == FiscalDocument.id)
+        .where(DocumentoV2.referencia == anterior["referencia"])
+    )
+    assert documento is not None
+    partes = ChaveAcesso.parse(documento.chave or "")
+    ano, mes = int(partes.aamm[:2]), int(partes.aamm[2:])
+    mes_anterior = f"{ano - (mes == 1):02d}{12 if mes == 1 else mes - 1:02d}"
+    documento.chave = montar_chave(
+        c_uf=partes.c_uf,
+        aamm=mes_anterior,
+        cnpj=partes.cnpj,
+        modelo=partes.modelo,
+        serie=partes.serie_int,
+        numero=partes.numero_int,
+        tp_emis=partes.tp_emis,
+        c_nf=partes.c_nf,
+    )
+    chave_da_anterior = documento.chave
+    await sessao_db.commit()
+
+    primeira = await _emitir(
+        cliente,
+        tenant_pronto,
+        pedido(serie=16, cenario_simulacao="rejeitar", substitui_referencia=anterior["referencia"]),
+    )
+    assert primeira.json()["numero"] == 1
+    assert primeira.json()["chave"] != chave_da_anterior
+    segunda = await _emitir(
+        cliente, tenant_pronto, pedido(serie=16, substitui_referencia=anterior["referencia"])
+    )
+    assert segunda.json()["numero"] == 2, segunda.text
+
+
 @pytest.mark.parametrize("cstat", ["205", "206", "218"])
 async def test_rejeicao_que_prende_o_numero_nao_reaproveita(
     cliente, tenant_pronto, sessao_db, cstat
