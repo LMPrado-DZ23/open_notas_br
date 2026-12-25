@@ -27,7 +27,7 @@ uma lacuna que ninguém pediria de volta.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
 
@@ -78,7 +78,8 @@ class ResultadoDistMDFe:
     #: Sempre vazio: aqui um `docZip` ilegível recusa o lote.
     ilegiveis: tuple[str, ...] = ()
     #: O `NSU` de todo `docZip`, na ordem em que veio.
-    nsus: tuple[str, ...] = ()
+    #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
+    nsus: tuple[str, ...] = field(kw_only=True)
 
 
 @lru_cache(maxsize=2)
@@ -189,6 +190,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistMDFe:
         ultimo_nsu=nsu_15(texto("ultNSU") or "0", rotulo="ultNSU"),
         max_nsu=nsu_15(texto("maxNSU") or "0", rotulo="maxNSU"),
         documentos=tuple(documentos),
+        nsus=tuple(no.get("NSU") or "" for no in nos),
     )
 
 

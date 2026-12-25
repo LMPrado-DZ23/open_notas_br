@@ -20,6 +20,8 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   antes da migration 0088 fica sem identidade: continua listado, não dispensa documento nem lacuna e, reentregue com o
   mesmo XML no mesmo NSU, passa a ser do par que o recebeu. Documento que se perdeu não volta sozinho: pede-se de novo
   com `ult_nsu` ou `nsu` (o AN guarda 90 dias).
+* `POST /v1/nfe/dfe/consultar`: lote com `docZip` legível de `NSU` não numérico responde 422 `LOTE_DFE_INCONSISTENTE`
+  e nada é gravado, como já acontecia com o ilegível (antes: gravado com NSU zero, ou 500 quando eram dois).
 
 ## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
 

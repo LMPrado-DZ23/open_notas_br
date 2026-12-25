@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
 from app.db.models.invoice import DfeControle, DfeDocumento
 from app.db.models.tenant import TenantCertificate
+from app.mdfe.dfe import ResultadoDistMDFe
+from app.mdfe.dfe import interpretar_retorno as interpretar_mdfe
+from app.nfe.dfe import ResultadoDistDFe
 from sqlalchemy import select, update
 
 from tests.recebidos_comum import chave, res_nfe, ret_dist
 from tests.test_fase2_certificado import SENHA, gerar_pfx
+from tests.test_mdfe_dfe import ret_dist as ret_mdfe
 from tests.test_onb_distribuicao_estados import _estragar, _producao, v1_nos_dois_ambientes
 from tests.test_onb_plataforma import _consultar_v1, _envelhecer_v1, _passar_as_esperas
 from tests.test_recebidos_rotas import an, endpoints_an
@@ -230,3 +235,39 @@ async def test_controle_recusa_ambiente_invalido(cliente, tenant_pronto) -> None
         "/v1/nfe/dfe/controle?ambiente=3", headers=tenant_pronto["cabecalho"]
     )
     assert resposta.status_code == 422, resposta.text
+
+
+@pytest.mark.parametrize("quantos", [1, 2])
+async def test_documento_legivel_com_nsu_nao_numerico_recusa_o_lote(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db, quantos
+) -> None:
+    an, cab = v1_nos_dois_ambientes, tenant_pronto["cabecalho"]
+    lote = _lote(*[(5 + i, 1 + i) for i in range(quantos)])
+    for i in range(quantos):
+        lote = lote.replace(f'NSU="{_n(5 + i)}"'.encode(), b'NSU="abc"')
+    assert lote.count(b'NSU="abc"') == quantos
+    an.distribuicao.append(lote)
+
+    resposta = await _consultar_v1(cliente, cab, ult_nsu="4")
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "LOTE_DFE_INCONSISTENTE"
+    assert await _recebidos(cliente, cab) == []
+    assert (await sessao_db.scalars(select(DfeDocumento))).all() == []
+
+
+@pytest.mark.parametrize("classe", [ResultadoDistDFe, ResultadoDistMDFe])
+def test_resultado_da_distribuicao_exige_os_nsus_do_lote(classe) -> None:
+    """Leitor que os esqueça não passa o lote sem conferência."""
+    campos = {"cstat": "137", "motivo": None, "ultimo_nsu": _n(0), "max_nsu": _n(0)}
+    if classe is ResultadoDistMDFe:
+        campos["ambiente"] = "2"
+    with pytest.raises(TypeError, match="nsus"):
+        classe(**campos)
+
+
+def test_leitor_do_mdfe_do_v1_preenche_os_nsus() -> None:
+    assert interpretar_mdfe(ret_mdfe("138", ult=5, maximo=5, nsus=(4, 5)).encode()).nsus == (
+        _n(4),
+        _n(5),
+    )

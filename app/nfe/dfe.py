@@ -22,7 +22,7 @@ import base64
 import binascii
 import zlib
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 
 from lxml import etree
@@ -94,7 +94,8 @@ class ResultadoDistDFe:
     #: do conteúdo compactado, e sem ele o documento sumiria em silêncio. Sem o atributo, fica `""`.
     ilegiveis: tuple[str, ...] = ()
     #: O `NSU` de todo `docZip`, na ordem em que veio.
-    nsus: tuple[str, ...] = ()
+    #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
+    nsus: tuple[str, ...] = field(kw_only=True)
 
     @property
     def tem_documento(self) -> bool:

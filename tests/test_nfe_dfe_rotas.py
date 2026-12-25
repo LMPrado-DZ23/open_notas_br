@@ -67,6 +67,14 @@ class TestRecebidos:
                 documentos=(
                     DocumentoDFe(nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()),
                 ),
+                nsus=tuple(
+                    d.nsu
+                    for d in (
+                        DocumentoDFe(
+                            nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()
+                        ),
+                    )
+                ),
             ),
         )
         await sessao_db.commit()
@@ -105,6 +113,14 @@ class TestRecebidos:
                 documentos=(
                     DocumentoDFe(nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()),
                 ),
+                nsus=tuple(
+                    d.nsu
+                    for d in (
+                        DocumentoDFe(
+                            nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()
+                        ),
+                    )
+                ),
             ),
         )
         await sessao_db.commit()
@@ -135,6 +151,14 @@ class TestControle:
                 max_nsu="000000000000003",
                 documentos=(
                     DocumentoDFe(nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()),
+                ),
+                nsus=tuple(
+                    d.nsu
+                    for d in (
+                        DocumentoDFe(
+                            nsu="000000000000001", schema="resNFe_v1.01.xsd", xml=res_nfe()
+                        ),
+                    )
                 ),
             ),
         )

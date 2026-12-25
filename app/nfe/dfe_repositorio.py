@@ -191,11 +191,12 @@ async def guardar(
     await travar(db, tenant_id, "dfe:consulta")
     recebidos = tuple(documento.nsu for documento in resultado.documentos)
 
-    # O `/v1` não valida o XSD: `NSU` do ilegível que não é número vale como `docZip` sem `NSU`.
-    ruins_sem_numero = any(
-        not (nsu.isascii() and nsu.isdigit() and len(nsu) <= 15) for nsu in resultado.ilegiveis
+    # O `/v1` não valida o XSD: `NSU` que não é número, legível ou não, vale como `docZip` sem `NSU`.
+    sem_numero = any(
+        not (nsu.isascii() and nsu.isdigit() and len(nsu) <= 15)
+        for nsu in (*recebidos, *resultado.ilegiveis)
     )
-    if not pontual and (ruins_sem_numero or not all(recebidos)):
+    if not pontual and sem_numero:
         raise LoteDFeSemNSU()
 
     # Conferência do lote primeiro, com o controle só lido: a recusa não pode deixar nem a linha de controle

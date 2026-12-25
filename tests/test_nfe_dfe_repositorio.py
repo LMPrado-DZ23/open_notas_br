@@ -132,6 +132,10 @@ class TestGuardar:
             ultimo_nsu="000000000000003",
             max_nsu="000000000000005",
             documentos=(DocumentoDFe(nsu="000000000000003", schema="resNFe", xml=res_nfe()),),
+            nsus=tuple(
+                d.nsu
+                for d in (DocumentoDFe(nsu="000000000000003", schema="resNFe", xml=res_nfe()),)
+            ),
         )
 
         resumo = await guardar(
@@ -150,7 +154,11 @@ class TestGuardar:
             cnpj=CNPJ_DO_A1,
             ambiente="2",
             resultado=ResultadoDistDFe(
-                cstat="138", motivo="ok", ultimo_nsu="000000000000010", max_nsu="000000000000010"
+                cstat="138",
+                motivo="ok",
+                ultimo_nsu="000000000000010",
+                max_nsu="000000000000010",
+                nsus=(),
             ),
         )
         resumo = await guardar(
@@ -159,7 +167,11 @@ class TestGuardar:
             cnpj=CNPJ_DO_A1,
             ambiente="2",
             resultado=ResultadoDistDFe(
-                cstat="137", motivo="sem", ultimo_nsu="000000000000004", max_nsu="000000000000004"
+                cstat="137",
+                motivo="sem",
+                ultimo_nsu="000000000000004",
+                max_nsu="000000000000004",
+                nsus=(),
             ),
         )
         assert resumo.ultimo_nsu == "000000000000010"
@@ -167,7 +179,9 @@ class TestGuardar:
 
     async def test_nsu_invalido_vira_inicial(self, sessao_db) -> None:
         tenant = await _tenant(sessao_db)
-        resultado = ResultadoDistDFe(cstat="137", motivo="sem", ultimo_nsu="abc", max_nsu="xyz")
+        resultado = ResultadoDistDFe(
+            cstat="137", motivo="sem", ultimo_nsu="abc", max_nsu="xyz", nsus=()
+        )
         resumo = await guardar(
             sessao_db, tenant_id=tenant.id, cnpj=CNPJ_DO_A1, ambiente="2", resultado=resultado
         )
@@ -296,6 +310,12 @@ def _lote(*nsus: int, ult: str, max_nsu: str | None = None) -> ResultadoDistDFe:
         max_nsu=max_nsu or ult,
         documentos=tuple(
             DocumentoDFe(nsu=f"{nsu:015d}", schema="resNFe", xml=res_nfe()) for nsu in nsus
+        ),
+        nsus=tuple(
+            d.nsu
+            for d in tuple(
+                DocumentoDFe(nsu=f"{nsu:015d}", schema="resNFe", xml=res_nfe()) for nsu in nsus
+            )
         ),
     )
 

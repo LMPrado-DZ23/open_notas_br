@@ -1640,6 +1640,29 @@ async def test_onb_221_lote_recusado_pela_rota_derruba_a_prova(
     assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
 
 
+async def test_onb_221_lote_recusado_no_mdfe_do_v1_derruba_o_completo(
+    cliente, tenant_pronto, endpoints_an, catalogo_mdfe, app_teste, an
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    modelo = _modelo("mdfe")
+    fila = _Fila(modelo.resposta("137", 0, 0))
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: fila
+    assert (await _sincronizar(cliente, cab, modelo="mdfe")).status_code == 200
+    (antes,) = await _controle_v2(cliente, cab, modelo="mdfe")
+    assert antes["completo"] is True
+
+    depois_da_espera = an.relogio["agora"] + HORA_E_POUCO
+    app_teste.dependency_overrides[rota_mdfe.agora] = lambda: depois_da_espera
+    app_teste.dependency_overrides[rota_mdfe.relogio_da_resposta] = lambda: lambda: depois_da_espera
+    duble = DubleMdfe()
+    duble.respostas.append(ret_mdfe("138", ult=4, maximo=4, nsus=(4, 4)))
+    app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: duble
+    recusado = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab)
+    assert recusado.status_code == 504, recusado.text
+    (depois,) = await _controle_v2(cliente, cab, modelo="mdfe")
+    assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
+
+
 async def _negar_605(sessao, tenant_id, cstat: str, maximo: int):
     modelo = _modelo("nfe")
     escopo = await _declarar(sessao, tenant_id, "nfe")
@@ -1727,6 +1750,8 @@ async def test_onb_221_gravado_de_outro_ambiente_nao_tira_lacuna(
     producao = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="1", modelo=nome)
     assert await servico.gravados_entre_as(sessao_db, homologacao, {_n(5)}) == {_n(5)}
     assert await servico.gravados_entre_as(sessao_db, producao, {_n(5)}) == set()
+    outro_cnpj = Escopo(tenant_id=tenant_id, cnpj="11444777000161", ambiente="2", modelo=nome)
+    assert await servico.gravados_entre_as(sessao_db, outro_cnpj, {_n(5)}) == set()
     assert await servico.nsus_gravados(sessao_db, producao, _n(1), _n(9)) == []
 
 

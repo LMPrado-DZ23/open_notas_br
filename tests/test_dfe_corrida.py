@@ -36,6 +36,7 @@ def _resultado() -> ResultadoDistDFe:
         ultimo_nsu=NSU,
         max_nsu=NSU,
         documentos=(DocumentoDFe(nsu=NSU, schema="resNFe", xml=b"<resNFe/>"),),
+        nsus=(NSU,),
     )
 
 
