@@ -31,6 +31,8 @@ async def _preparar(cliente, slug: str, ibge: str, uf: str) -> dict[str, Any]:
     config = await cliente.put(
         "/v1/me/config-fiscal",
         json={
+            "simples_nacional": True,
+            "regime_tributario": 1,
             "municipio_ibge": ibge,
             "uf": uf,
             "ambiente": "homologacao",

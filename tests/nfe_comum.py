@@ -8,10 +8,41 @@ from __future__ import annotations
 
 import re
 import uuid
+from decimal import Decimal
 
+from app.nfe.base import PisCofins
 from lxml import etree
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+
+#: O que o contrato v1 exige que o emissor declare: no item, no destinatário (`indicador_ie`) e na nota.
+ITEM_DECLARADO = {
+    "codigo": "SKU",
+    "origem": "0",
+    "cst": "00",
+    "aliquota_icms": "0",
+    "valor_icms": "0",
+    "pis": {"cst": "07"},
+    "cofins": {"cst": "07"},
+}
+NOTA_DECLARADA = {
+    "natureza_operacao": "Venda de mercadoria",
+    "tipo_operacao": "1",
+    "finalidade": "1",
+    "consumidor_final": "1",
+    "presenca": "1",
+    "forma_pagamento": "01",
+    "modalidade_frete": "9",
+}
+#: O mesmo nas classes do domínio (`Item` e `NotaFiscal`).
+ITEM_DOMINIO = {
+    "origem": "0",
+    "aliquota_icms": Decimal("0"),
+    "valor_icms": Decimal("0"),
+    "pis": PisCofins("07"),
+    "cofins": PisCofins("07"),
+}
+NOTA_DOMINIO = NOTA_DECLARADA
 
 
 async def autorizar_enviado(*, url: str, corpo: bytes, timeout_s: float) -> bytes:

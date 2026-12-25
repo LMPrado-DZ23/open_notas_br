@@ -41,6 +41,7 @@ from app.contrato_v2.vendas import (
     decidir,
 )
 from app.core import auditoria
+from app.core.auditoria_cadeia import resumo_do_chamador
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
@@ -314,9 +315,17 @@ async def _emitir(
         )
         return
     nfce = venda.nfce.model_dump(mode="json") if modelo == "nfce" and venda.nfce else None
-    pedido = PedidoV2NumeradoIn.model_validate(
-        {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
-    )
+    try:
+        pedido = PedidoV2NumeradoIn.model_validate(
+            {**(venda.mercadoria or {}), "referencia": venda.referencia, "nfce": nfce}
+        )
+    except ValidationError as exc:
+        # Venda registrada antes de o contrato exigir um campo: o documento não sai com o padrão de então.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="a venda foi registrada sem campos que hoje são obrigatórios: registre-a com outra referência",
+            detalhes=_erros(exc, "mercadoria"),
+        ) from exc
     await documentos.emitir_documento(
         modelo=ModeloV2(modelo),
         pedido=pedido,
@@ -338,7 +347,7 @@ async def _auditar(db: AsyncSession, tenant: Tenant, registro: Venda, acao: str)
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=registro.estado,
     )
 
@@ -385,7 +394,7 @@ async def _disparar(
         recurso_tipo="venda",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        recurso_id=registro.referencia,
+        recurso_id=resumo_do_chamador(tenant.id, registro.referencia),
         resultado=f"{modelo}:{gatilho}:r{posicao}",
         detalhe={"modelo": modelo},
     )

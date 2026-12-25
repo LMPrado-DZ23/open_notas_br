@@ -366,6 +366,7 @@ async def test_nfse_nacional_tomador_com_letra_e_dv_errado_recusa_sem_emitir(
                 "serie_dps": "7",
                 "aliquota_iss": 0.05,
                 "simples_nacional": False,
+                "regime_tributario": 3,
             },
             headers=cab,
         )

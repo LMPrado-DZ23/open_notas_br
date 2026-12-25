@@ -20,7 +20,7 @@ EPEC da NFC-e (só SP): mesmo fluxo, com o evento e o serviço da SEFAZ-SP (`app
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -73,15 +73,27 @@ async def emitir_sem_autorizacao(
     ator: str,
     ajustar_nota: Callable[[NotaFiscal], None] | None = None,
     refeita: DocumentoContingencia | None = None,
+    antes_de_auditar: Callable[[], Awaitable[None]] | None = None,
 ) -> EmitidoEmContingencia:
     """Reserva número, gera, assina, valida e grava documento + contingência. Não transmite e não faz commit.
+
+    `antes_de_auditar` roda com o documento e a linha gravados e antes da trilha, que trava a cabeça da trilha do
+    tenant e vem depois das outras travas (`app.core.auditoria.registrar`): no `/v2`, a venda conferida de novo com
+    os documentos da cadeia travados.
 
     `ajustar_nota` recebe a nota antes do XML, como em `app.nfe.servico.emitir` (o contrato v2 põe ali o `dhEmi` e o
     número reaproveitado). `refeita` é a linha da nota rejeitada na regularização que esta corrige com o mesmo número: a
     linha, com o EPEC que ela já tem, passa para o documento novo."""
     eh_nfce = isinstance(pedido, PedidoNfceIn)
     modelo = "65" if eh_nfce else "55"
-    numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
+    numero = await numeracao.reservar(
+        sessao,
+        tenant_id,
+        emitente=pedido.emitente.identificador,
+        ambiente=tp_amb(ambiente),
+        serie=pedido.serie,
+        modelo=int(modelo),
+    )
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
     # Contingência também leva o `infRespTec` do tenant, com o CSRT da UF (V7 §10.10, NT 2018.005).
@@ -125,6 +137,8 @@ async def emitir_sem_autorizacao(
         justificativa=pedido.contingencia.justificativa.strip(),
         refeita=refeita,
     )
+    if antes_de_auditar is not None:
+        await antes_de_auditar()
     # Trilha na mesma transação do documento: toda emissão em contingência fica registrada, seja qual for a rota.
     await auditoria.registrar(
         sessao,
@@ -257,8 +271,8 @@ async def registrar_epec_da_nfe(
 ) -> None:
     """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo. `url` só na simulação do `/v2`.
 
-    Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
-    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
+    Queda e SOAP Fault (504; o Fault não prova que o EPEC ficou de fora) gravam o que já existe — o documento e a
+    linha sem EPEC — e mandam repetir `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
     repetição de um EPEC que chegou volta `485`, que deixa a linha pendente sem inventar protocolo.
 
     Nada fica travado durante a rede: o EPEC é marcado na linha e confirmado antes (`contingencia.reservar_epec`), e
@@ -340,19 +354,17 @@ async def registrar_epec_da_nfe(
                 url=url or "",
                 antes_de_anotar=antes_de_anotar,
             )
-    except ErroSefazDefinitivo as exc:
-        await soltar()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"{autoridade} recusou o EPEC (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-            proxima_acao=f"corrija a causa e repita {repetir}",
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # O SOAP Fault não prova que o EPEC ficou de fora: como a queda, a linha fica sem desfecho e a repetição (ou a
+        # consulta da regularização) decide.
         await soltar()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"{autoridade} não respondeu ao EPEC; o documento está gravado sem EPEC",
+            detalhe=(
+                f"{autoridade} não respondeu ao EPEC ou respondeu SOAP Fault; o documento está gravado e o EPEC "
+                "ficou sem desfecho"
+            ),
+            motivo=str(exc) or None,
             proxima_acao=f"repita {repetir}",
         ) from exc
     except (ErroDeCliente, ErroCertificado):

@@ -338,8 +338,9 @@ def montar_router(
                 "description": "Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso"
             },
             422: {"description": f"Evento que o {nome} não aceita"},
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+            504: {
+                "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+            },
         },
     )
     async def registrar_evento(

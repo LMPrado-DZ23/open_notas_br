@@ -16,6 +16,8 @@ from datetime import date
 import pytest
 from app.tax import ncm
 
+from tests.nfe_comum import ITEM_DOMINIO, NOTA_DOMINIO
+
 #: Código usado em toda a suíte como exemplo genérico. Existe na NCM? Não — e é isso que este arquivo
 #: documenta: os testes antigos validavam **formato** de 8 dígitos, não existência.
 CODIGO_DE_TESTE_DA_SUITE = "12345678"
@@ -98,6 +100,7 @@ def test_gerador_recusa_ncm_inexistente_quando_o_chamador_pede() -> None:
     )
     destinatario = Destinatario(
         documento="11144477735",
+        ind_ie_dest="9",
         nome="Consumidor Teste",
         logradouro="Rua B",
         numero="2",
@@ -112,11 +115,13 @@ def test_gerador_recusa_ncm_inexistente_quando_o_chamador_pede() -> None:
         return NotaFiscal(
             numero=1,
             serie=1,
+            **NOTA_DOMINIO,
             emitente=emitente,
             destinatario=destinatario,
             itens=[
                 Item(
                     codigo="SKU-1",
+                    **ITEM_DOMINIO,
                     descricao="Produto",
                     ncm=ncm_item,
                     cfop="5102",

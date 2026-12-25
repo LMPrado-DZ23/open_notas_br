@@ -153,7 +153,7 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/regularizar` | Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
-| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
 
 ## Corpos de entrada
@@ -943,7 +943,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `serie` | integer | sim |
 | `dhEmi` | string | sim |
 | `cMunFG` | string | sim |
-| `finNF3e` | `1` \| `2` \| `3` | não |
+| `finNF3e` | `1` \| `2` \| `3` | sim |
 | `emit` | EmitenteNF3eIn | sim |
 | `dest` | DestinatarioNF3eIn | sim |
 | `acessante` | AcessanteNF3eIn | sim |
@@ -1041,6 +1041,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `origem` | OrigemFatura | não |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `municipio_ibge` | string ou null | não |
+| `prestador_cnpj` | string ou null | não |
 | `referencia` | string | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `substitui_referencia` | string ou null | não |
@@ -1094,21 +1095,21 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
 | `dhEmi` | string ou null | não |
-| `natOp` | string | não |
+| `natOp` | string | sim |
 | `serie` | integer | não |
-| `tpNF` | string | não |
+| `tpNF` | string | sim |
 | `idDest` | string ou null | não |
-| `finNFe` | string | não |
-| `indFinal` | string | não |
-| `indPres` | string | não |
+| `finNFe` | string | sim |
+| `indFinal` | string | sim |
+| `indPres` | string | sim |
 | `indIntermed` | string ou null | não |
 | `NFref` | lista de NfRefIn ou null | não |
 | `emitente` | app__nfe__pedido__EmitenteIn | sim |
 | `destinatario` | DestinatarioV2In ou null | não |
 | `itens` | lista de ItemV2In | sim |
 | `total` | TotalV2In | sim |
-| `transp` | TranspIn ou null | não |
-| `pag` | PagIn ou null | não |
+| `transp` | TranspIn | sim |
+| `pag` | PagIn | sim |
 | `infIntermed` | InfIntermedIn ou null | não |
 | `infCpl` | string ou null | não |
 | `nfce` | NfceV2In ou null | não |
@@ -1146,13 +1147,14 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.entrou`, `contingencia.prazo_vencido`, `contingencia.saiu`, `documento.autorizacao_divergente`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, bpe, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, dce, integra-contador) e do escopo `producao` na chave |
+| `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
@@ -1186,7 +1188,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `REGRA_LEIAUTE` | 422 | não | corrija o campo citado em `detalhes` |
 | `REPRESENTACAO_BLOQUEADA` | 409 | não | emita com o certificado do próprio emitente; o modelo não guarda o CNPJ do emitente separado do certificado (ADR 0005) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | não | habilite SIMULACAO_FISCAL_HABILITADA somente em ambiente não produtivo controlado |
-| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | não | reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir |
+| `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | não | reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda já tem nota e não há o que substituir |
 | `TOTAL_DIVERGENTE` | 422 | não | corrija o total citado em `detalhes` (diferença em centavos) e envie de novo |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | não | use a rota de geração e transmita pelo seu próprio meio; transmissão exige credenciamento do emitente na UF |
 | `TRIBUTO_INCONSISTENTE` | 422 | não | confira o item e a tag citados em `detalhes`; o serviço não recalcula |

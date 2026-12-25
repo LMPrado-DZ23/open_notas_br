@@ -1132,7 +1132,8 @@ _CELULAS_NFE = (
         evidencia="tests/test_nfe_inutilizacao_rota.py",
         nota=(
             "rota com faixa única no banco, cUF pela tabela do IBGE e 102/256 tratados; "
-            "HOMOLOGATED depende de credenciamento (D2)"
+            "HOMOLOGATED depende de credenciamento (D2). AC, BA e SP: eliminada em 11/11/2026 (NT 2023.002 v1.02), "
+            "recusa local com a fonte em v1, v2 e MCP (tests/test_inutilizacao_encerrada.py)"
         ),
     ),
     _c(
@@ -1149,7 +1150,9 @@ _CELULAS_NFE = (
             "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py "
             "e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para "
             "transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de "
-            "homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave"
+            "homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave. Dois eventos de cada "
+            "tipo, prazo de 90 dias (10 na ciência) e justificativa só na não realizada (Ajuste SINIEF 07/05, cl. "
+            "15ª-C; NT 2020.001 v1.60): tests/test_onb_recebidos_pela_rota.py"
         ),
     ),
     _c(
@@ -1218,7 +1221,7 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
         evidencia="tests/test_nfe_emitir_rota.py",
-        nota="reserva atômica por tenant+série+modelo chamada pela rota; dois clientes simultâneos em "
+        nota="reserva atômica por tenant+CNPJ+modelo+série+ambiente chamada pela rota; dois clientes simultâneos em "
         "POST /v1/nfe/emitir recebem 1 e 2; sequência e número consumido sem confirmação em "
         "tests/test_nfe_emissao_servico.py",
     ),
@@ -1390,7 +1393,8 @@ _CELULAS_NFCE = (
             "grava protocolo e retInutNFe (XSD), relidos depois de descartar o pool; faixa por modelo e por "
             "tenant, repetida é 422 sem transmitir. Defeito corrigido: um 102 de outra faixa (modelo, série ou "
             "números) era gravado como prova; agora nada é gravado e a rota responde 504 retentável. "
-            "Transporte falso; HOMOLOGATED depende de credenciamento (D2)"
+            "Transporte falso; HOMOLOGATED depende de credenciamento (D2). AC, BA e SP: eliminada em 11/11/2026 "
+            "(NT 2023.002 v1.02), recusa local com a fonte (tests/test_inutilizacao_encerrada.py)"
         ),
     ),
     _c(
@@ -1489,7 +1493,7 @@ _CELULAS_NFCE = (
         Dependencia.NONE,
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
-            "reserva por tenant + série + modelo; cinco POST /v1/nfce/gerar simultâneos, cada um com app, cliente "
+            "reserva por tenant + CNPJ + modelo + série + ambiente; cinco POST /v1/nfce/gerar simultâneos, cada um com app, cliente "
             "e sessão próprios, recebem 1 a 5 sem repetir nem pular, e o contador termina em 6"
         ),
     ),
@@ -1510,7 +1514,7 @@ _NOTA_ARMAZENAMENTO_TRANSPORTE = (
     "resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir"
 )
 _NOTA_NUMERACAO_TRANSPORTE = (
-    "reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão "
+    "reserva atômica por tenant+CNPJ+modelo+série+ambiente; cinco requisições simultâneas, cada uma com app, cliente e sessão "
     "próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida"
 )
 
@@ -4448,7 +4452,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "tests/test_consumidores_vinculo.py",
             "o tenant autoriza (POST /v1/me/vinculos, auditado) e o consumidor emite a própria credencial; dono e "
             "vinculado emitem NFS-e e NF-e no mesmo tenant com o mesmo A1 (1 linha no cofre) e o mesmo "
-            "contador (DPS e numeracao_nfe), também em paralelo; vinculado não administra o tenant nem herda o "
+            "contador (DPS e numeracao_identidade), também em paralelo; vinculado não administra o tenant nem herda o "
             "escopo do dono; revogar mata a credencial",
         ),
         CAPACIDADES_UNIVERSAIS[16]: (
@@ -5807,7 +5811,7 @@ _CELULAS_CONTRATO_V2 = (
             "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: "
             "referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), "
             "rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, "
-            "DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
+            "DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
             "serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota "
             "municipal ABRASF só na v1"
         ),

@@ -469,11 +469,21 @@ class TestIdentificadores:
     ) -> None:
         from app.tenants.schemas import TenantFiscalConfigIn
 
-        config = TenantFiscalConfigIn(municipio_ibge="5208707", cnpj_prestador=informado)
+        config = TenantFiscalConfigIn(
+            simples_nacional=True,
+            regime_tributario=1,
+            municipio_ibge="5208707",
+            cnpj_prestador=informado,
+        )
         assert config.cnpj_prestador == gravado
 
     def test_cnpj_do_prestador_com_letra_e_dv_errado_e_recusado(self) -> None:
         from app.tenants.schemas import TenantFiscalConfigIn
 
         with pytest.raises(ValueError, match="dígito verificador não confere"):
-            TenantFiscalConfigIn(municipio_ibge="5208707", cnpj_prestador="12ABC34501DE36")
+            TenantFiscalConfigIn(
+                simples_nacional=True,
+                regime_tributario=1,
+                municipio_ibge="5208707",
+                cnpj_prestador="12ABC34501DE36",
+            )

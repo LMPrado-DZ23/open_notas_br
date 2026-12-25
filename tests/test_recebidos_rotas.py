@@ -52,7 +52,8 @@ from tests.recebidos_comum import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-AGORA = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
+#: Dentro dos 10 dias da ciência, contados da autorização das notas de `recebidos_comum` (01/12).
+AGORA = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
 #: SOAP Fault: o autorizador respondeu e recusou o pedido (`ErroSefazDefinitivo`), não é queda de rede.
 FAULT = (
     b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
@@ -185,7 +186,11 @@ class TestCaminhoInteiro:
             10000,
             "autorizada",
         )
-        assert item["emitente"] == {"documento": CNPJ_EMITENTE, "nome": "EMITENTE FICTICIO LTDA"}
+        assert item["emitente"] == {
+            "documento": CNPJ_EMITENTE,
+            "CNPJ": CNPJ_EMITENTE,
+            "nome": "EMITENTE FICTICIO LTDA",
+        }
 
         for sufixo in ("xml", "pdf"):
             resumo = await cliente.get(f"/v2/recebidos/{chave_nfe}/{sufixo}", headers=cab)
@@ -746,9 +751,13 @@ class TestManifestacao:
         )
         assert outra_justificativa.json()["ja_estava_registrada"] is False
         assert outra_justificativa.json()["sequencia"] == 2
-        # A repetição idêntica de uma anterior não reverte a atual nem transmite.
+        # A repetição da que vale não transmite de novo.
         repetida = await self._manifestar(
-            cliente, tenant_pronto, chave_nfe, tipo="nao_realizada", justificativa=JUSTIFICATIVA
+            cliente,
+            tenant_pronto,
+            chave_nfe,
+            tipo="desconhecimento",
+            justificativa="Outra justificativa com mais de quinze letras",
         )
         assert repetida.json()["ja_estava_registrada"] is True
         assert repetida.json()["documento"]["manifestacao"] == "desconhecimento"
@@ -756,7 +765,12 @@ class TestManifestacao:
 
     @pytest.mark.parametrize(
         "corpo",
-        [{"tipo": "desconhecimento"}, {"tipo": "ciencia", "justificativa": JUSTIFICATIVA}],
+        [
+            {"tipo": "nao_realizada"},
+            {"tipo": "desconhecimento", "justificativa": "curta"},
+            {"tipo": "ciencia", "justificativa": JUSTIFICATIVA},
+            {"tipo": "confirmacao", "justificativa": JUSTIFICATIVA},
+        ],
     )
     async def test_justificativa_fora_da_regra_e_422_sem_transmitir(
         self, cliente, tenant_pronto, endpoints_an, an, corpo
@@ -787,9 +801,10 @@ class TestManifestacao:
         recusada_no_envelope = await self._manifestar(
             cliente, tenant_pronto, chave_nfe, tipo="ciencia"
         )
-        assert recusada_no_envelope.status_code == 502, recusada_no_envelope.text
-        assert recusada_no_envelope.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert recusada_no_envelope.json()["retryable"] is False
+        # O Fault não prova que a manifestação ficou de fora: 504, repita a mesma.
+        assert recusada_no_envelope.status_code == 504, recusada_no_envelope.text
+        assert recusada_no_envelope.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert recusada_no_envelope.json()["pode_ter_sido_processada"] is True
         detalhe = (
             await cliente.get(f"/v2/recebidos/{chave_nfe}", headers=tenant_pronto["cabecalho"])
         ).json()

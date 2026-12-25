@@ -469,7 +469,7 @@ class TestTrilhaFiscal:
         NF-e: mesma numeração (`numeracao_nfe`), cada evento com o consumidor e o prefixo de quem agiu.
         """
         from app.db.models.consumidor import CONSUMIDOR_PADRAO_ID
-        from app.db.models.numeracao import NumeracaoNFe
+        from app.db.models.numeracao import NumeracaoIdentidade
 
         from tests.nfe_comum import autorizar_enviado
         from tests.test_nfe_emitir_rota import _corpo
@@ -510,8 +510,8 @@ class TestTrilhaFiscal:
         contadores = (
             (
                 await sessao_db.execute(
-                    select(NumeracaoNFe.proximo_numero).where(
-                        NumeracaoNFe.tenant_id == uuid.UUID(tenant["id"])
+                    select(NumeracaoIdentidade.proximo_numero).where(
+                        NumeracaoIdentidade.tenant_id == uuid.UUID(tenant["id"])
                     )
                 )
             )

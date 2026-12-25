@@ -197,6 +197,7 @@ class TestPreflightNaRota:
             "serie_dps": "1",
             "aliquota_iss": 0.05,
             "simples_nacional": False,
+            "regime_tributario": 3,
         }
         payload.update(config_extra)
         await cliente.put("/v1/me/config-fiscal", json=payload, headers=cabecalho)

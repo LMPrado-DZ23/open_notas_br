@@ -93,13 +93,17 @@ class EventoRTCIn(Estrito):
     unidade: str | None = Field(
         default=None, max_length=6, description="obrigatória em 112120/130/140"
     )
-    valor_ibs: Decimal | None = Field(default=None, description="vIBS do item no evento")
-    valor_cbs: Decimal | None = Field(default=None, description="vCBS do item no evento")
+    valor_ibs: Decimal | None = Field(
+        default=None, description="vIBS do item no evento; obrigatório em 112120/130/140"
+    )
+    valor_cbs: Decimal | None = Field(
+        default=None, description="vCBS do item no evento; obrigatório em 112120/130/140"
+    )
     valor_ibs_estorno: Decimal | None = Field(
-        default=None, description="só 112130: crédito a estornar"
+        default=None, description="obrigatório em 112130: crédito a estornar"
     )
     valor_cbs_estorno: Decimal | None = Field(
-        default=None, description="só 112130: crédito a estornar"
+        default=None, description="obrigatório em 112130: crédito a estornar"
     )
     ind_quitacao: str | None = Field(default=None, max_length=1, description="só 112110")
     data_previsao_entrega: str | None = Field(

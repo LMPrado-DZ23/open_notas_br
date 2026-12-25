@@ -20,6 +20,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.core.competencia import AnoMes
+from app.core.idempotencia_corpo import Antes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 
 Centavos = Annotated[int, Field(ge=0, le=10**15)]
@@ -249,7 +250,7 @@ class NF3eIn(Estrito):
     serie: int = Field(ge=0, le=999)
     dhEmi: AwareDatetime
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
-    finNF3e: Literal["1", "2", "3"] = "1"
+    finNF3e: Annotated[Literal["1", "2", "3"], Antes("1")]
     emit: EmitenteNF3eIn
     dest: DestinatarioNF3eIn
     acessante: AcessanteNF3eIn

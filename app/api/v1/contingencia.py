@@ -472,8 +472,9 @@ async def transmitir_linha(
                 "na rede por outra requisição, e nada foi reenviado"
             )
         },
-        502: {"description": "SOAP Fault no AN; nada gravado"},
-        504: {"description": "AN inacessível; repetir é seguro (573 = já registrado)"},
+        504: {
+            "description": "AN inacessível ou SOAP Fault (o Fault não prova que o EPEC ficou de fora): repita o mesmo pedido (573 = já registrado)"
+        },
     },
 )
 async def enviar_epec(

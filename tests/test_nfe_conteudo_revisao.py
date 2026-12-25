@@ -46,7 +46,7 @@ def _recusa(corpo: dict, modelo: str = "55") -> ErroDeCliente:
 )
 def test_nfce_com_consumidor_sem_nome_gera_xml_valido_no_xsd(destinatario, certificado):
     corpo = c.nfce_pagamentos()
-    corpo["destinatario"] = destinatario
+    corpo["destinatario"] = {**destinatario, "indIEDest": "9"}
     xml = c.gerar(corpo, "65")
     validar_xsd(assinar_nfe(xml, certificado))
     dest = etree.fromstring(xml).find(f".//{NS}dest")
@@ -56,7 +56,11 @@ def test_nfce_com_consumidor_sem_nome_gera_xml_valido_no_xsd(destinatario, certi
 
 def test_endereco_parcial_e_recusado_com_os_campos_ausentes():
     corpo = c.nfce_pagamentos()
-    corpo["destinatario"] = {"documento": "11144477735", "logradouro": "Rua B"}
+    corpo["destinatario"] = {
+        "documento": "11144477735",
+        "indIEDest": "9",
+        "logradouro": "Rua B",
+    }
     erro = _recusa(corpo, "65")
     assert erro.codigo == CodigoErro.REGRA_LEIAUTE
     tags = {d["tag"] for d in erro.extras["detalhes"]}

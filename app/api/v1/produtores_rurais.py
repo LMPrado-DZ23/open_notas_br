@@ -29,7 +29,8 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfe.identidade import mascarar, serie_usada, travar_serie_do_produtor
+from app.nfe.identidade import mascarar, serie_usada
+from app.nfe.numeracao import travar_serie_de_cpf
 from notasbr.cadastros import apenas_digitos, cpf_valido
 
 router = APIRouter(tags=["produtores-rurais"])
@@ -130,7 +131,7 @@ async def gravar_produtor(
         )
 
     await travar(db, tenant.id, f"{RECURSO}:{serie}")
-    await travar_serie_do_produtor(db, tenant.id, serie)
+    await travar_serie_de_cpf(db, tenant.id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant.id, ProdutorRural.serie == serie
@@ -199,7 +200,7 @@ async def apagar_produtor(
 ) -> Response:
     # Lê depois das duas travas, como o PUT: um PUT ou DELETE concorrente da mesma série termina antes desta leitura.
     await travar(db, tenant.id, f"{RECURSO}:{serie}")
-    await travar_serie_do_produtor(db, tenant.id, serie)
+    await travar_serie_de_cpf(db, tenant.id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant.id, ProdutorRural.serie == serie

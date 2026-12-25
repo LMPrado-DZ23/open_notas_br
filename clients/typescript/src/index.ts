@@ -373,6 +373,7 @@ export type CodigoErro =
   | "APURACAO_PENDENTE"
   | "AUTORIZADOR_INACESSIVEL"
   | "AUTORIZADOR_RECUSOU"
+  | "AUTORIZACAO_DE_OUTRO_XML"
   | "AUTORIZADOR_TIMEOUT"
   | "CALCULO_TRIBUTARIO_INVALIDO"
   | "CANCELAMENTO_NFCE_CONFLITO"
@@ -620,6 +621,9 @@ export interface DocumentoV2 {
   leiaute: Record<string, string>;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
+  /** Outra tentativa da mesma venda que também tem nota autorizada (NF-e e NFC-e): o emitente cancela uma no prazo.
+   * `null` quando não há, e nos outros modelos. */
+  outra_nota_da_venda: string | null;
   sequencia_aviso: number;
 }
 
@@ -895,7 +899,10 @@ export interface ConfigFiscal {
   codigo_tributacao_nacional: string;
   serie_dps: string;
   aliquota_iss: number;
-  simples_nacional?: boolean;
+  /** Optante do Simples Nacional: declare, o motor não presume o regime. */
+  simples_nacional: boolean;
+  /** CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare. */
+  regime_tributario: 1 | 2 | 3 | 4;
 }
 
 /** Alíquotas de IBS/CBS que o contribuinte informa para um ano sem referência oficial (frações 0..1). */
@@ -1094,8 +1101,16 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+/** PIS ou COFINS do item: 01 e 02 levam `aliquota` e `valor`; 04 a 09, só o `cst`. */
+export interface PisCofinsDoItem {
+  cst: string;
+  aliquota?: number | string;
+  valor?: number | string;
+}
+
+/** Nada é presumido: o que o emissor não declara é 422 com o campo. */
 export interface ItemPedidoNfe {
-  codigo?: string;
+  codigo: string;
   descricao: string;
   ncm: string;
   cfop: string;
@@ -1103,9 +1118,13 @@ export interface ItemPedidoNfe {
   quantidade: number | string;
   valor_unitario: number | string;
   desconto?: number | string;
-  cst?: string;
-  aliquota_icms?: number | string;
-  valor_icms?: number | string;
+  /** Origem da mercadoria (tabela A do MOC), `0` a `8`. */
+  origem: string;
+  cst: string;
+  aliquota_icms: number | string;
+  valor_icms: number | string;
+  pis: PisCofinsDoItem;
+  cofins: PisCofinsDoItem;
 }
 
 export interface Endereco {
@@ -1124,14 +1143,20 @@ export interface PedidoNfe {
       | { cnpj: string; cpf?: never }
       | { cpf: string; cnpj?: never }
     );
-  destinatario: Endereco & { documento: string; nome: string };
+  /** `indicador_ie`: 1 contribuinte, 2 isento, 9 não contribuinte. */
+  destinatario: Endereco & { documento: string; nome: string; indicador_ie: "1" | "2" | "9" };
   itens: ItemPedidoNfe[];
   /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
   serie?: number;
-  natureza_operacao?: string;
+  natureza_operacao: string;
+  tipo_operacao: "0" | "1";
+  finalidade: string;
+  consumidor_final: "0" | "1";
+  presenca: string;
+  forma_pagamento: string;
+  modalidade_frete: string;
   modelo?: "55";
   ambiente?: "1" | "2";
-  modalidade_frete?: string;
   informacoes_adicionais?: string;
   incluir_ibscbs?: boolean;
   validar_ncm?: boolean;
@@ -4578,7 +4603,7 @@ export class Rotas {
     return this.#chamar("GET", `/v1/me/config-fiscal`, opcoes);
   }
 
-  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município */
+  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um prestador num município */
   putV1MeConfigFiscal(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v1/me/config-fiscal`, opcoes);
   }

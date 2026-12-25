@@ -57,13 +57,21 @@ MEDIA_XML = "application/xml"
 
 
 async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession, modelo: int):
-    """Reserva número por tenant/série/modelo e completa a chave quando omitida.
+    """Reserva número por emitente, modelo, série e ambiente e completa a chave quando omitida.
 
     A chave fornecida pelo consumidor continua aceita para compatibilidade. Nesse caso ela precisa
     representar exatamente o número reservado; não existe caminho para escolher uma sequência já
     consumida. O cNF é apenas o componente aleatório da chave, não é segredo nem autorização.
     """
-    reservado = await numeracao.reservar(sessao, tenant.id, serie=payload.serie, modelo=modelo)
+    reservado = await numeracao.reservar(
+        sessao,
+        tenant.id,
+        emitente=payload.emitente.cnpj,
+        # As rotas que chamam aqui só geram, em homologação.
+        ambiente=tp_amb(AmbienteFiscal.HOMOLOGACAO),
+        serie=payload.serie,
+        modelo=modelo,
+    )
     numero = payload.numero
     if numero is None and payload.chave is not None:
         numero = ChaveAcesso.parse(payload.chave).numero_int
@@ -73,7 +81,7 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
         await sessao.rollback()
         raise HTTPException(
             status_code=409,
-            detail="número fora da próxima sequência fiscal do tenant, série e modelo",
+            detail="número fora da próxima sequência fiscal do emitente, série e modelo",
         )
 
     chave = payload.chave
