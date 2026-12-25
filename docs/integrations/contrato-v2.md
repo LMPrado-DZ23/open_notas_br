@@ -803,7 +803,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `chaves_complementadas` | lista de string ou null | não |
 | `chave_substituido` | string ou null | não |
 | `chave_cancelado` | string ou null | não |
-| `seguros` | lista de app__cteos__schemas__SeguroIn ou null | não |
+| `seguros` | lista de SeguroCTeOSIn ou null | não |
 | `cobranca` | CobrancaIn ou null | não |
 | `gtves` | lista de GTVeIn ou null | não |
 | `autorizados_xml` | lista de string ou null | não |
@@ -941,7 +941,7 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 | `tipo_emitente` | `1` \| `2` \| `3` | sim |
 | `tipo_transportador` | `1` \| `2` \| `3` ou null | não |
 | `ufs_percurso` | lista de `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | não |
-| `seguros` | lista de app__mdfe__schemas__SeguroIn | não |
+| `seguros` | lista de SeguroIn | não |
 | `produto_predominante` | ProdutoPredominanteIn ou null | não |
 | `lacres` | lista de string ou null | não |
 | `carregamento_posterior` | `True` ou null | não |

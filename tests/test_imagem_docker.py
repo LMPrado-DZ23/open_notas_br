@@ -127,6 +127,18 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/legislacao/lcp116-2003-lista-servicos-ISS.htm": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
+    "sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/nfcom-2026-12-13/NT-2026.005-v1.01.pdf": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
+    "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/nfse-cronograma-nt009.html": (
+        "app/contrato_v2/vigencia.py: `Fonte.arquivo` da vigência do leiaute, procedência; só os testes abrem"
+    ),
     "data/fontes/ACBrNFeServicos.ini": (
         "app/core/servicos_soap.py: `Fonte.arquivo` da procedência de uma entrada do registro; só os testes abrem"
     ),

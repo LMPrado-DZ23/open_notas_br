@@ -36910,7 +36910,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__cteos__schemas__SeguroIn"
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
                 },
                 "type": "array"
               },
@@ -37570,7 +37570,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__cteos__schemas__SeguroIn"
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
                 },
                 "type": "array"
               },
@@ -38101,7 +38101,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__cteos__schemas__SeguroIn"
+                  "$ref": "#/components/schemas/SeguroCTeOSIn"
                 },
                 "type": "array"
               },
@@ -76708,7 +76708,7 @@
           },
           "seguros": {
             "items": {
-              "$ref": "#/components/schemas/app__mdfe__schemas__SeguroIn"
+              "$ref": "#/components/schemas/SeguroIn"
             },
             "type": "array",
             "title": "Seguros",
@@ -77163,7 +77163,7 @@
           },
           "seguros": {
             "items": {
-              "$ref": "#/components/schemas/app__mdfe__schemas__SeguroIn"
+              "$ref": "#/components/schemas/SeguroIn"
             },
             "type": "array",
             "title": "Seguros",
@@ -77470,7 +77470,7 @@
           },
           "seguros": {
             "items": {
-              "$ref": "#/components/schemas/app__mdfe__schemas__SeguroIn"
+              "$ref": "#/components/schemas/SeguroIn"
             },
             "type": "array",
             "title": "Seguros",
@@ -90751,6 +90751,129 @@
         "title": "SeguradoraIn",
         "description": "`infSeg`: nome (`xSeg`) e CNPJ da seguradora."
       },
+      "SeguroCTeOSIn": {
+        "properties": {
+          "responsavel": {
+            "type": "string",
+            "enum": [
+              "4",
+              "5"
+            ],
+            "title": "Responsavel"
+          },
+          "seguradora": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguradora"
+          },
+          "apolice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apolice"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "responsavel"
+        ],
+        "title": "SeguroCTeOSIn",
+        "description": "`seg`: seguro da viagem ou da carga."
+      },
+      "SeguroIn": {
+        "properties": {
+          "responsavel": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Responsavel",
+            "description": "respSeg: 1 emitente do MDF-e, 2 responsável pela contratação do transporte (contratante)"
+          },
+          "cnpj_responsavel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Responsavel"
+          },
+          "cpf_responsavel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf Responsavel"
+          },
+          "seguradora": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeguradoraIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "apolice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apolice"
+          },
+          "averbacoes": {
+            "items": {
+              "type": "string",
+              "maxLength": 40,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Averbacoes",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "responsavel"
+        ],
+        "title": "SeguroIn",
+        "description": "`seg`: seguro da carga. Para `tipo_emitente` 1 e 3 o MOC o exige completo (F91 a F93)."
+      },
       "SeguroMultimodalIn": {
         "properties": {
           "seguradora": {
@@ -100188,51 +100311,6 @@
         ],
         "title": "ValoresIbsCbsIn"
       },
-      "app__cteos__schemas__SeguroIn": {
-        "properties": {
-          "responsavel": {
-            "type": "string",
-            "enum": [
-              "4",
-              "5"
-            ],
-            "title": "Responsavel"
-          },
-          "seguradora": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 30,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Seguradora"
-          },
-          "apolice": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Apolice"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "responsavel"
-        ],
-        "title": "SeguroIn",
-        "description": "`seg`: seguro da viagem ou da carga."
-      },
       "app__cteos__schemas__VeiculoIn": {
         "properties": {
           "placa": {
@@ -100500,84 +100578,6 @@
           "valor"
         ],
         "title": "ParcelaIn"
-      },
-      "app__mdfe__schemas__SeguroIn": {
-        "properties": {
-          "responsavel": {
-            "type": "string",
-            "enum": [
-              "1",
-              "2"
-            ],
-            "title": "Responsavel",
-            "description": "respSeg: 1 emitente do MDF-e, 2 responsável pela contratação do transporte (contratante)"
-          },
-          "cnpj_responsavel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-                "description": "CNPJ (14 posições; letras aceitas)"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj Responsavel"
-          },
-          "cpf_responsavel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{11}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf Responsavel"
-          },
-          "seguradora": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SeguradoraIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "apolice": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Apolice"
-          },
-          "averbacoes": {
-            "items": {
-              "type": "string",
-              "maxLength": 40,
-              "minLength": 1
-            },
-            "type": "array",
-            "title": "Averbacoes",
-            "default": []
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "responsavel"
-        ],
-        "title": "SeguroIn",
-        "description": "`seg`: seguro da carga. Para `tipo_emitente` 1 e 3 o MOC o exige completo (F91 a F93)."
       },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {

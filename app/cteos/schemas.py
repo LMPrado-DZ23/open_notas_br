@@ -185,7 +185,7 @@ class ModalRodoviarioOSIn(Estrito):
         )
 
 
-class SeguroIn(Estrito):
+class SeguroCTeOSIn(Estrito):
     """`seg`: seguro da viagem ou da carga."""
 
     #: 4 emitente do CT-e, 5 tomador de serviço.
@@ -327,7 +327,7 @@ class CTeOSIn(Estrito):
     chave_cancelado: ChaveDeAcesso | None = Field(
         default=None, description="refCTeCanc: só no transporte de valores"
     )
-    seguros: list[SeguroIn] | None = None
+    seguros: list[SeguroCTeOSIn] | None = None
     cobranca: CobrancaIn | None = None
     gtves: list[GTVeIn] | None = Field(
         default=None,
