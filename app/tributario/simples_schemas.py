@@ -62,7 +62,7 @@ class ParcelaReceitaIn(_Entrada):
     exportacao_exceto: list[NomeTributo] = Field(
         default_factory=list,
         max_length=5,
-        description="exportação de serviço, de 2027 em diante: tributos cuja lei não a reconhece, que continuam "
+        description="exportação de serviço, de 03/2027 em diante: tributos cuja lei não a reconhece, que continuam "
         "devidos (Res. CGSN 140/2018, art. 25, §4º-B)",
     )
     qualificacoes: list[QualificacaoSimplesIn] = Field(
@@ -83,11 +83,11 @@ class ParcelaReceitaIn(_Entrada):
         ),
     )
     ipi_mantido: bool = Field(
-        default=False, description="produto com IPI mantido (Anexo II) de 2027 em diante"
+        default=False, description="produto com IPI mantido (Anexo II) de 03/2027 em diante"
     )
     contratante_publico: bool = Field(
         default=False,
-        description="contratação pública (Res. CGSN 196/2026, art. 25-A), de 2027 em diante",
+        description="contratação pública (Res. CGSN 196/2026, art. 25-A), de 03/2027 em diante",
     )
 
 
@@ -129,8 +129,8 @@ class ApuracaoSimplesIn(_Entrada):
         default_factory=list,
         max_length=24,
         description=(
-            "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; de 2027 em "
-            "diante, a competência de janeiro pede também o dezembro de dois anos antes"
+            "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; quando a "
+            "competência é janeiro de 2028 em diante, também o dezembro de dois anos antes"
         ),
     )
     folha_do_mes: FolhaSimplesIn | None = Field(
@@ -147,7 +147,7 @@ class ApuracaoSimplesIn(_Entrada):
     valor_fixo_iss: Reais | None = None
     ibs_cbs_regime_regular: bool = Field(
         default=False,
-        description="IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 2027 em diante",
+        description="IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 03/2027 em diante",
     )
 
     def para_apuracao(self) -> Apuracao:
@@ -249,7 +249,7 @@ class ReceitaAcumuladaOut(_Saida):
     mercado: str
     janela: list[str] = Field(description="meses da RBT12")
     rbt12: Decimal | None = Field(
-        description="null nos dois primeiros meses de atividade de 2027 em diante (1ª faixa)"
+        description="null nos dois primeiros meses de atividade de 03/2027 em diante (1ª faixa)"
     )
     proporcionalizada: bool
     rba: Decimal = Field(description="receita do ano até o mês")

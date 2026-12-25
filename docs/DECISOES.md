@@ -2697,3 +2697,131 @@ autorizador; agora é 422 antes de numerar.
 
 **`cUF` dos não encerrados na simulação.** Fica 43. O MOC MDF-e 3.00b (§4.4.2, ER07) o define como a "UF que atendeu à
 solicitação", e não a consultada; quem atende o MDF-e é a SVRS.
+
+## 2026-12-24 — Adiamento da incidência da CBS, do IBS e do IS para 1º/03/2027
+
+**O fato.** Comunicado conjunto da Receita Federal e do Comitê Gestor do IBS de 23/12/2026, em cumprimento a acordo judicial
+homologado no STF com eficácia imediata e sujeito a referendo do Plenário. Fontes em
+`sources/oficiais/adiamento-rtc-2026-12-24/`: o comunicado, o Ato Conjunto RFB/CGIBS 27/2026 e o cronograma da Receita.
+
+- Item 1: a CBS, o IBS e o IS incidem e são cobrados a partir de 1º/03/2027.
+- Item 2: até 28/02/2027 seguem PIS/Cofins, IPI e IOF-Seguros, no "mesmo regime jurídico".
+- Item 3.2: o destaque de CBS e IBS "continuará como teste até 28/02/2027, sem incidência ou recolhimento".
+- Perguntas e respostas, "Atenção!": a partir de 01/01/2027 os documentos destacam a CBS a 10,4% e o IBS a 0,1%,
+  "aplicando-se eventuais redutores". O Simples sem a opção pelo regime regular não é obrigado a destacar até 28/02/2027.
+- Item 5: os atos normativos e técnicos já publicados serão ajustados "nos próximos dias". Ainda não foram.
+
+**Decisão.** Nada do regime novo sai. A data fica em um lugar só, `INICIO_DA_INCIDENCIA` em `app/tributario/incidencia.py`, e o
+regime é escolhido pelo fato gerador ou pela competência. Se a data mudar de novo, troca-se a constante e a fonte:
+`tests/test_adiamento_incidencia.py` prova que todos os pontos acompanham e reprova a data que não estiver no comunicado.
+
+### A. Determinado pela fonte: mudou
+
+| Ponto | Até 28/02/2027 (ou 02/2027) | De 01/03/2027 (ou 03/2027) em diante | Sustenta |
+|---|---|---|---|
+| CBS e IBS por item, `app/tributario/regimes.py` (`_ibs_cbs`) | em 01 e 02/2027, destaque de teste com 10,4% e 0,05% + 0,05%, dito na memória | mesmas alíquotas, sem a marca de teste | itens 1 e 3.2; "Atenção!" |
+| Optante do Simples e MEI por item, `regimes.py` (`_fora_do_regular`) | `nao_aplicavel` sem a opção; com ela, destaque de teste | no DAS (`IBS_CBS_SN_NO_DAS`), valor fixo do MEI ou regime regular | "Exceção"; Ato 27, art. 1º, § 1º |
+| Imposto Seletivo, `regimes.py` (`_is`) | `nao_aplicavel`, sem travar a base da CBS e do IBS | pendente, como antes | item 1; pergunta sobre o IS |
+| Tabela e partilha do DAS, `app/tributario/simples_previa.py` (`exigir_vigencia`, `tabela_vigente`) | Anexos da LC 123 com PIS e Cofins | Anexos da Resolução CGSN 196/2026 com CBS e IBS | itens 1 e 2 |
+| Prévia do DAS, `simples_previa.py` (`_excesso`, `calcular_previa`) | monofásica tira PIS e Cofins; excesso em trecho à parte | monofásica tira CBS e IBS; excesso junto | item 2 |
+| Janela da RBT12, `app/tributario/simples_regras.py` (`janela_da_receita`) | 12 meses anteriores ao mês | 12 meses que antecedem o mês anterior | item 2 (ver a decisão 1) |
+| Apuração do DAS, `app/tributario/simples_apuracao.py` (`_abrir_mes`, `apurar_avulsa`) | indústria no Anexo II; campos da reforma recusados | indústria no Anexo I; campos aceitos | item 2 |
+| Conferência do PGDAS-D, `app/integra_contador/conferencia_simples.py` (`_valores`) | confere PIS e Cofins | CBS e IBS sem código no PGDAS-D: recusa, como antes | item 2 |
+| Padrão de 2027, `app/tax/rtc.py` (`TABELA_ALIQUOTAS`, `padrao`) | simulação com 10,4% e 0,1% e aviso de teste | mesma alíquota; na apuração do tenant, a informada prevalece | "Atenção!" |
+| Apuração do tenant, `app/assessment/service.py` (`consolidar`) | em 01 e 02/2027, `total_tributos` 0.00 e aviso, no POST, na lista e no detalhe; o ISS segue | CBS e IBS somados | item 3.2 |
+
+### B. Depende do ajuste dos atos técnicos anunciado no item 5: não mudou
+
+Todos seguem o texto publicado. A matriz tem uma célula por grupo, no domínio "Adiamento da CBS, do IBS e do IS (01 e 02/2027)".
+
+| Ponto | Onde | O que falta saber |
+|---|---|---|
+| `vTotDFe` soma IBS e CBS desde 01/01/2027 | `app/bpe/pedido.py:633`, `app/bpe/pedido_ta.py:366`, `app/bpe/evento.py:230`, `app/cte/ibscbs.py:592` (CT-e e CT-e OS), `app/ctesimp/gerador.py:453`, `app/nf3e/gerador.py:498`, `app/nfag/pedido.py:854`, `app/nfcom/pedido.py:954`, `app/nfgas/pedido.py:1143` | se o autorizador soma em janeiro e fevereiro, com o tributo só em teste (rejeição 365). Enquanto isso a resposta avisa: `app/tributario/aviso_total_dfe.py` |
+| Alíquota da CBS de 2027 no documento | `app/rtc/regras.py:241` | o número que o autorizador confere; por isso o motor não recusa outro, nem os 0,9% de 2026, e não avisa |
+| CBS zero obrigatória na ZFM/ALC e exceções por ano | `app/rtc/regras.py:337`, `app/rtc/nfe.py:263`, `app/cte/ibscbs.py:470` | se a regra de 2027 vale já em janeiro |
+| Homologação de 2026 aceita as alíquotas de 2027; compra governamental em 2027 e 2028 | `app/rtc/regras.py:248` e `:253` | idem |
+| Etapas 2 e 3 da NT 2025.002 e data mínima da perda (UB118a-30) | `app/contrato_v2/regras_rtc.py:57`, `:58` e `:66` | cronograma e data novos |
+| Eventos 211122 e 211134, e a venda "anterior a janeiro/2027" | `app/nfe/eventos_rtc.py:95`, `:96` e `:72`; `app/rtc/nfe.py:210` | datas de habilitação e o corte da devolução |
+| cClassTrib com vigência desde 01/01/2027 | `app/tax/data/classificacoes_ibscbs.json` (29 linhas), `app/rtc/tabelas.py:125` | tabela republicada |
+| Impressos com IBS e CBS por fora | `app/danfe/bpe.py:173`, `app/danfe/nf3e.py:200`, `app/danfe/nfcom.py:130`, `app/danfe/nfag.py:238` e `app/danfe/nfgas.py:288` ("VALOR TOTAL DA FATURA"), `app/danfe/cte.py:497`, `app/danfe/cteos.py:261`, `app/danfe/ctesimp.py:291` | nada próprio: imprimem o que está no XML (decisão 5) |
+| Regime de caixa e datas das Resoluções CGSN 190 e 196/2026 | `app/tributario/simples_apuracao.py:85` (`FIM_DO_CAIXA`) | ato do CGSN |
+
+### C. Não afetado
+
+| Ponto | Motivo |
+|---|---|
+| PIS, Cofins e IPI por item, `regimes.py` (`_pis_cofins`, `_ipi`) | calculados quando pedidos, sem corte de data: já atendem ao item 2 |
+| Alíquotas fixadas na lei, `app/tributario/reforma.py` | a lei não mudou: o IBS é por ano e a CBS de 2027 continua sem número nela |
+| Sublimite do Simples, `simples_regras.py` (`sublimite_da_uf`) | é do ano-calendário: em 2027, R$ 3,6 milhões nos dois regimes |
+| NF-e do Simples sem o grupo IBS/CBS, `app/rtc/nfe.py:387` | o motor só o exige do CRT 3: a dispensa já é respeitada |
+| ICMS monofásico da NFGás em 01/03/2027, `app/nfgas/pedido.py:1042` | cronograma próprio da NT 2026.004; a data igual é coincidência |
+| Exceção do MEI na DC-e, `app/dce/pedido.py:63` | cronograma da NT 2024.001, sem relação com a incidência |
+| Vinculação de pagamento e split payment, `app/dfe_servicos/vinculacao.py`, `app/nf3e/evento.py`, `app/bpe/evento.py:56` | os eventos têm cronograma próprio; o comunicado não o altera |
+| DCTFWeb, MIT e demais serviços do Integra Contador | repassam a competência; o item 2 mantém as escriturações atuais |
+| NFS-e: grupo `IBSCBS` da DPS | leva só a classificação; os valores vêm da SEFIN |
+
+### Decisões de leitura
+
+1. **O DAS de 01 e 02/2027 sai inteiro pelas regras de 2026.** O comunicado não fala do Simples ao tratar do cálculo, mas diz que o
+   PIS/Cofins e o IPI ficam no mesmo regime jurídico. No DAS eles saem da mesma alíquota efetiva dos outros tributos: não dá
+   para usar uma janela de receita para eles e outra para o resto. As Resoluções CGSN 190 e 196/2026 ainda dizem 01/01/2027,
+   então a resposta leva um aviso para conferir com o PGDAS-D.
+2. **O regime de caixa não volta em 01 e 02/2027.** O art. 144-C da Resolução CGSN 140/2018 já manda integrar em 12/2026 o que
+   falta receber. Reabrir o caixa sem ato novo mudaria a base duas vezes.
+3. **10,4% é a alíquota a destacar, já final.** O comunicado a chama de "alíquota real", então o motor não tira de novo o 0,1 ponto
+   do art. 347. Vale para 2027; o comunicado não cita o ato de origem nem fala de 2028. A alíquota informada no cálculo por
+   item e na simulação continua prevalecendo.
+4. **O número do comunicado é o padrão de 2027, não tabela oficial.** O que o tenant gravou ou gravar em
+   `PUT /v1/me/aliquotas-ibscbs/2027` prevalece: o comunicado manda aplicar "eventuais redutores", e a apuração não tem onde
+   informá-los. A primeira versão deste lote recusava com 409 e descartava o gravado; a revisão mostrou que uma redução de
+   60% saía de 39,90 para 99,75. A precedência da tabela da calculadora (2026) não mudou.
+5. **O aviso do total fica na resposta, não no impresso.** O DANFE de cada modelo reproduz o XML autorizado no leiaute do
+   Anexo II, e texto que não está no XML poria no documento oficial algo que o autorizador não viu. Quem quiser a observação
+   impressa a envia em `infCpl` (ou no campo de observação do modelo), que o impresso já mostra.
+6. **O ato que fixa a alíquota de referência da CBS de 2027 é pendência nomeada**: célula própria na matriz e aviso em toda
+   resposta que usa os 10,4%. Sai quando a resolução do Senado estiver versionada.
+
+### Contrato
+
+- `POST /v1/tributario/regime/calcular`: CBS de 2027 calculada sem alíquota informada; `versao_regra` `regimes-2026.12-v5`;
+  campo novo `avisos`, com a origem dos 10,4%.
+- `POST /v1/tributario/simples/previa` e `/apuracao`: `vigencia_fim_exclusivo` das regras de 2026 passa a `2027-03-01`, e a
+  `vigencia_inicio` das novas também; `avisos` em 01 e 02/2027, com as duas regras que não voltam a 2026 (caixa e sublimite).
+- `POST /v1/tax/simular` e `GET /v1/tax/aliquotas`: 2027 tem o padrão do comunicado; o ano sem referência passa a ser 2028.
+- `/v1/apuracoes` (POST, lista e detalhe): campo novo `avisos`. 01 e 02/2027 fecham com `total_tributos` 0.00, sem pendência
+  de alíquota, e o aviso diz que PIS/Cofins, IPI e IOF-Seguros seguem devidos fora desse total.
+- `fonte_aliquota_ibscbs.origem` ganha o valor `padrao_do_comunicado`: 2027 sem alíquota gravada. `PUT
+  /v1/me/aliquotas-ibscbs/2027` continua aceitando, como antes.
+- Emissão e consulta de BP-e, CT-e, CT-e OS, CT-e Simplificado, NF3e, NFCom, NFAg e NFGás, na v1 e no v2: campo novo `avisos`
+  (`codigo`, `mensagem`, `fonte`). `TOTAL_COM_CBS_IBS_DE_TESTE` sai no documento emitido de 01/01 a 28/02/2027 (data de
+  Brasília) em que o `vTotDFe` soma IBS ou CBS maior que zero, e no evento de excesso de bagagem do BP-e na v1. No v2 esse
+  evento não tem o que avisar: `dados` só leva texto simples, o grupo `IBSCBS` não cabe nele e o total é o da bagagem. As rotas da v1 que devolvem só o XML trazem o código no
+  cabeçalho `X-Aviso`. `GET /v1/transportes/consulta` não traz o aviso: responde o veredito do autorizador, não o documento.
+- Os outros modelos do v2 trazem `avisos` vazio.
+
+### Fora do escopo
+
+Temas do comunicado sem código correspondente no motor: crédito de PIS/Cofins de 01 e 02/2027 usado na CBS de março em
+diante, Programa Nacional de Conformidade Tributária (Ato Conjunto 5/2026, com prorrogação anunciada), cashback, CNPJ técnico,
+PIS/Cofins na importação e os ambientes Beta e Piloto da apuração assistida.
+
+### Limites registrados
+
+- `/v1/tax/simular` recebe só o ano: em 2027 o aviso de destaque de teste é condicional ("se o fato gerador for anterior a").
+- Os textos do OpenAPI trazem a data por extenso. `test_o_contrato_publicado_cita_a_data_do_motor` reprova se eles e a
+  constante divergirem.
+
+### Cronograma de obrigatoriedade
+
+Atos Conjuntos RFB/CGIBS 4, 7 e 27/2026, todos versionados, pelo cronograma da Receita atualizado em 24/12/2026 às 11h12. É dado para o
+integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do comunicado mantém todas as datas.
+
+| Início | Documentos e operações |
+|---|---|
+| 03/08/2026 | BP-e (exceto aéreo, urbano, semiurbano e metropolitano), CT-e, CT-e OS, DC-e, GTV-e, MDF-e, NF3e, NF-e, NFC-e, NFS-e Via |
+| 01/10/2026 | NFS-e (serviços em geral), NFCom, DIR, DeRE 1ª fase |
+| 01/12/2026 | NF-e de não contribuinte do ICMS |
+| 15/12/2026 | DeRE, primeira entrega dos eventos periódicos mensais |
+| 01/01/2027 | NFS-e (demais fornecimentos), NFGás, NFAg, DeRE (eventos transacionais), Duimp, NF-e de importação, NF-e de combustíveis (monofásica) |
+| 15/02/2027 | DeRE, primeira entrega dos eventos D-1121 e D-2102 |
+| 01/03/2027 | NFS-e de locações, bens imateriais, condomínios, subitens 16.01, 1.03, 1.05 e 1.09 e plataformas digitais; BP-e semiurbano, metropolitano e aéreo; NF-e ABI; Simples Nacional sem a opção pelo regime regular |

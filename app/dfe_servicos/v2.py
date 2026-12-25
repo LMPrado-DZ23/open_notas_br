@@ -95,6 +95,7 @@ from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import TP_EMIS_OFFLINE, EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.cadastros import normalizar_cnpj
 from notasbr.chave import cnpj_da_chave
 
@@ -207,6 +208,7 @@ async def saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 

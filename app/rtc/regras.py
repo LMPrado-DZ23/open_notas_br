@@ -25,7 +25,7 @@ Contas (os rótulos dizem a regra de cada documento):
 
 "Alíquota" é a efetiva quando há `gRed` (Observação 2 das regras). Alíquota do ano (316, 321, 326) pela LC 214/25
 (`app.tributario.reforma`), com as exceções da NT 2026.004 v1.02 §3 (homologação em 2026 aceita as de 2027; CBS de 2027
-sem número publicado; compra governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com
+não conferida, até a NT ajustada trazer o número que o autorizador usa; compra governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com
 `gALCZFMCBS`). Ano sem número na lei não é conferido: quem confere é o autorizador.
 """
 

@@ -34,8 +34,8 @@ from tests.simples_comum import (
 )
 
 HISTORICO_2026 = serie("2026-10", [25_000] * 22, folhas=[7_000] * 22)
-#: PA 02/2027: janela de 2026 inteiro.
-HISTORICO_2027 = serie("2027-01", [25_000] * 13, folhas=[7_000] * 13)
+#: PA 04/2027, já com a CBS e o IBS devidos: janela de 03/2026 a 02/2027.
+HISTORICO_2027 = serie("2027-03", [25_000] * 15, folhas=[7_000] * 15)
 
 
 def em_2026(*parcelas: ParcelaReceita, **extras: Any) -> Apuracao:
@@ -43,7 +43,7 @@ def em_2026(*parcelas: ParcelaReceita, **extras: Any) -> Apuracao:
 
 
 def em_2027(*parcelas: ParcelaReceita, **extras: Any) -> Apuracao:
-    return apuracao("2027-02", HISTORICO_2027, estabelecimento(*parcelas), **extras)
+    return apuracao("2027-04", HISTORICO_2027, estabelecimento(*parcelas), **extras)
 
 
 def uma(*parcelas: ParcelaReceita, **extras: Any) -> dict[str, str]:
@@ -663,20 +663,20 @@ def test_valor_fixo_com_inicio_no_ano_anterior_proporcionaliza(receita: str, cab
 
 
 def test_virada_de_vigencia_troca_tributos_e_janela() -> None:
-    historico = serie("2026-11", [25_000] * 22 + [99_999])
-    dezembro = apurar(apuracao("2026-12", historico, estabelecimento(parcela("revenda", 100_000))))
-    completo = (*historico, *serie("2026-12", [88_888]))
-    janeiro = apurar(apuracao("2027-01", completo, estabelecimento(parcela("revenda", 100_000))))
-    assert "Cofins" in totais(dezembro) and "CBS" not in totais(dezembro)
-    assert "CBS" in totais(janeiro) and "Cofins" not in totais(janeiro)
-    assert dezembro.receitas[0].rbt12 == janeiro.receitas[0].rbt12  # 12/2025 a 11/2026 nos dois
-    assert dezembro.versao_regra != janeiro.versao_regra
-    assert janeiro.receitas[0].rbaa == sum((m.receita_interna for m in completo[-12:]), d(0))
+    historico = serie("2027-01", [25_000] * 12 + [99_999])
+    fevereiro = apurar(apuracao("2027-02", historico, estabelecimento(parcela("revenda", 100_000))))
+    completo = (*historico, *serie("2027-02", [88_888]))
+    marco = apurar(apuracao("2027-03", completo, estabelecimento(parcela("revenda", 100_000))))
+    assert "Cofins" in totais(fevereiro) and "CBS" not in totais(fevereiro)
+    assert "CBS" in totais(marco) and "Cofins" not in totais(marco)
+    assert fevereiro.receitas[0].rbt12 == marco.receitas[0].rbt12  # 02/2026 a 01/2027 nos dois
+    assert fevereiro.versao_regra != marco.versao_regra
+    assert marco.receitas[0].rbaa == sum((m.receita_interna for m in completo[:12]), d(0))
 
 
-def test_janeiro_de_2027_pede_dezembro_de_2025() -> None:
-    pedido = apuracao("2027-01", serie("2026-12", [1] * 12), estabelecimento(parcela("revenda", 1)))
-    assert "2025-12" in str(recusa(pedido, "SIMPLES_HISTORICO_INCOMPLETO"))
+def test_janeiro_de_2028_pede_dezembro_de_2026() -> None:
+    pedido = apuracao("2028-01", serie("2027-12", [1] * 12), estabelecimento(parcela("revenda", 1)))
+    assert "2026-12" in str(recusa(pedido, "SIMPLES_HISTORICO_INCOMPLETO"))
 
 
 def test_industria_de_2027_vai_ao_anexo_i_salvo_ipi_mantido() -> None:
@@ -712,19 +712,19 @@ def test_contratante_publico_so_identifica() -> None:
 
 def test_2027_acima_do_sublimite_tributa_junto_e_avisa_o_efeito() -> None:
     """LC 123/2006, art. 18, §§17 a 17-C: sem trecho separado, e ICMS, ISS e IBS saem no mês seguinte."""
-    historico = serie("2027-01", [10_000] * 12 + ["3500000.00"])
-    r = apurar(apuracao("2027-02", historico, estabelecimento(parcela("revenda", 900_000))))
+    historico = serie("2027-03", [10_000] * 14 + ["3500000.00"])
+    r = apurar(apuracao("2027-04", historico, estabelecimento(parcela("revenda", 900_000))))
     assert [p for p in r.parcelas[0].passos if p.startswith("trecho")] == [
         "trecho normal: receita 900000.00"
     ]
     linha = next(x for x in r.limites if (x.teto, x.mercado) == ("sublimite", "interno"))
-    assert linha.inicio_efeito == date(2027, 3, 1)
-    assert r.valor_devido == Decimal("36000.00")  # RBT12 de 2026: 120 mil, 1ª faixa
+    assert linha.inicio_efeito == date(2027, 5, 1)
+    assert r.valor_devido == Decimal("36000.00")  # RBT12 de 03/2026 a 02/2027: 120 mil, 1ª faixa
 
 
 def test_2027_impedida_tira_tambem_o_ibs() -> None:
-    historico = serie("2027-01", [10_000] * 12 + ["4320000.01"])
-    r = apurar(apuracao("2027-02", historico, estabelecimento(parcela("revenda", 100))))
+    historico = serie("2027-03", [10_000] * 14 + ["4300000.01"])
+    r = apurar(apuracao("2027-04", historico, estabelecimento(parcela("revenda", 100))))
     assert list(valores(r.parcelas[0])) == ["IRPJ", "CSLL", "CBS", "CPP"]
 
 
@@ -742,8 +742,8 @@ def test_2027_na_sexta_faixa_com_o_ano_dentro_do_sublimite() -> None:
 
 def test_2027_receita_acima_do_limite_e_tributada_junto() -> None:
     """Art. 24, II: sem trecho próprio; a exclusão vem em 2028 (até 20%)."""
-    historico = serie("2027-01", [25_000] * 12 + ["4000000.00"])
-    r = apurar(apuracao("2027-02", historico, estabelecimento(parcela("revenda", "800000.01"))))
+    historico = serie("2027-03", [25_000] * 14 + ["3950000.00"])
+    r = apurar(apuracao("2027-04", historico, estabelecimento(parcela("revenda", "800000.01"))))
     linha = next(x for x in r.limites if (x.teto, x.mercado) == ("limite", "interno"))
     assert (linha.excesso_no_mes, linha.inicio_efeito) == (d("0.01"), date(2028, 1, 1))
     assert sum(passo.startswith("trecho") for passo in r.parcelas[0].passos) == 1
@@ -800,7 +800,7 @@ def test_exportacao_de_servico_que_um_tributo_nao_reconhece() -> None:
         em_2027(parcela("servico_anexo_iii", 1_000, exportacao=True, exportacao_exceto=("ISS",)))
     )
     assert list(valores(r.parcelas[0])) == ["IRPJ", "CSLL", "CPP", "ISS"]
-    assert (r.receitas[0].rba, r.receitas[1].rba) == (d(25_000), d(1_000))
+    assert (r.receitas[0].rba, r.receitas[1].rba) == (d(75_000), d(1_000))
 
 
 @pytest.mark.parametrize(
@@ -834,8 +834,8 @@ def test_tributo_abaixo_de_um_centavo_no_mes_vale_um_centavo() -> None:
 
 
 def test_fator_r_nos_dois_primeiros_meses_de_2027_e_028_sem_folha() -> None:
-    inicio = date(2027, 1, 4)
-    for competencia, historico in (("2027-01", ()), ("2027-02", serie("2027-01", [100]))):
+    inicio = date(2027, 3, 4)
+    for competencia, historico in (("2027-03", ()), ("2027-04", serie("2027-03", [100]))):
         r = apurar(
             apuracao(
                 competencia,
@@ -846,13 +846,13 @@ def test_fator_r_nos_dois_primeiros_meses_de_2027_e_028_sem_folha() -> None:
         )
         assert (r.situacao, r.parcelas[0].anexo, r.valor_devido) == ("calculada", "III", d("6.00"))
     terceiro = apuracao(
-        "2027-03",
-        serie("2027-02", [100, 100], folhas=[28, 0]),
+        "2027-05",
+        serie("2027-04", [100, 100], folhas=[28, 0]),
         estabelecimento(parcela("servico_fator_r", 100)),
         inicio=inicio,
     )
-    assert apurar(terceiro).parcelas[0].anexo == "III"  # só janeiro conta: 28 / 100
-    sem_folha = replace(terceiro, historico=serie("2027-02", [100, 100]))
+    assert apurar(terceiro).parcelas[0].anexo == "III"  # só março conta: 28 / 100
+    sem_folha = replace(terceiro, historico=serie("2027-04", [100, 100]))
     assert apurar(sem_folha).pendencias[0].codigo == "SIMPLES_FOLHA_AUSENTE"
 
 
@@ -941,7 +941,9 @@ def _parcelas(draw: st.DrawFn) -> ParcelaReceita:
     parcelas=st.lists(_parcelas(), min_size=1, max_size=5),
     mensal=st.integers(min_value=0, max_value=35_000_000),
     externa=st.integers(min_value=0, max_value=35_000_000),
-    quando=st.sampled_from(["2026-02", "2026-11", "2018-07", "2027-02", "2029-11", "2033-02"]),
+    quando=st.sampled_from(
+        ["2026-02", "2026-11", "2018-07", "2027-02", "2027-03", "2029-11", "2033-02"]
+    ),
     uf=st.sampled_from(["SP", "AC"]),
 )
 def test_propriedade_somas_fecham_e_nada_e_negativo(
