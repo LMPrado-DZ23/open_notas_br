@@ -2217,21 +2217,33 @@ reentrega com o mesmo XML no mesmo NSU atribui a linha ao par que a recebeu, em 
 **Cursor antigo.** Enquanto nenhum par tem cursor próprio (`nsu` em `cursores`, de um `distNSU` aceito), `GET` e `POST`
 mostram o `ultimo_nsu` e o `max_nsu` antigos: um 429, um 656 ou uma consulta por `nsu` ou `chave` não os zeram. Depois
 que um par tem cursor, o antigo some para todos: mostrá-lo a outro CNPJ faria o cliente pular documentos dele, o que é
-perda; ver zero só repete consulta.
+perda; ver zero só repete consulta. Logo, o primeiro `ult_nsu` aceito de um par zera a vista dos outros que ainda não
+têm cursor: quem usa dois pares parte, em cada um, do último NSU que ele mesmo guardou.
 
 **Migration.** Cada par com `nsu` anotado em `cursores` ganha a sua linha; par sem `nsu` não ganha. Ela leva o `max_nsu`
-antigo (ou o cursor, se maior) e o `barrado_*`. Com um par só, são dele. Com mais de um não se sabe de quem eram: todos
-os recebem, para não afirmar que nada falta; o máximo fica marcado (`max_herdado`) e vale só até o AN informar o do par
-num `distNSU`.
+antigo (ou o cursor, se maior) e o `barrado_*`. Não se sabe de quem eram, nem com um par só em `cursores` (o controle
+era do tenant): todos os pares os recebem, para não afirmar que nada falta; o máximo fica marcado (`max_herdado`) e vale
+só até o AN informar o do par num `distNSU`.
 
 **Efeitos aceitos.** Documento antigo não dispensa lacuna até ser reentregue. Com mais de um par, depois da migration um
 par pode mostrar lacunas e `barrado_desde` que eram de outro, até o seu primeiro `ult_nsu`. `GET /recebidos` não
 identifica o par de cada documento. A pendência de ilegível não consulta `dfe_documentos`.
 
-**Lote que não se grava.** `NSU` não numérico em documento legível, em qualquer consulta, e dois documentos diferentes
-com o mesmo `NSU` no lote: 422, nada gravado. O ilegível de consulta por `nsu` ou `chave` segue como estava.
+**Documento sem `NSU`.** A NT 2014.002 v1.40 tornou o retorno do `NSU` facultativo (§3.7, p. 10, consulta por chave) e
+o `retDistDFeInt_v1.01.xsd` declara `docZip/@NSU` com `use="optional"`. Na consulta por `chave`, o documento sem `NSU`
+(ou com o de 15 zeros) é gravado com `000000000000000`, que quer dizer "sem número": fica fora da unicidade (índice
+parcial), do cursor, das lacunas e dos avulsos, e dentro do par a identidade dele é o conteúdo. O XSD é o mesmo para as
+três consultas; no `distNSU` e no `consNSU` o documento sem número continua recusado, porque são consultas pelo número
+(NT §3.4 e §3.6) e gravá-lo deixaria o cursor afirmar uma posição que ninguém informou.
 
-**Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU. Os controles voltam a ser um por tenant,
+**Lote que não se grava.** 422 `LOTE_DFE_INCONSISTENTE` quando: documento legível sem `NSU` numérico no `distNSU` ou no
+`consNSU`; `NSU` presente e não numérico na consulta por `chave` (fora do padrão `[0-9]{15}` do XSD); ou dois documentos
+diferentes com o mesmo `NSU` (a NT, p. 7, o define como sequencial único por interessado). Nenhum documento do lote é
+gravado; a tentativa e a espera ficam. No NSU repetido a saída é buscar por `nsu` os outros NSUs do lote e seguir com
+`ult_nsu` igual ao número repetido, que fica sem registro. O ilegível de consulta por `nsu` ou `chave` segue como estava.
+
+**Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU, ou quando um tenant tem mais de um
+documento sem `NSU`. Os controles voltam a ser um por tenant,
 com o menor `ultimo_nsu` entre os pares que têm cursor.
 
 **MDF-e e CT-e no `/v1`.** O MDF-e já usa `dfe_distribuicao_documentos` e `dfe_distribuicao_controle`, com tenant,
