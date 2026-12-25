@@ -47,8 +47,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from lxml import etree
-from sqlalchemy import ColumnElement, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ColumnElement, String, any_, func, literal, select, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import auditoria
@@ -106,6 +106,10 @@ ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
 Conteudo = NotaRecebida | EventoRecebido
 
 
+#: A saída de quem teve o lote recusado. Nada no controle impõe a espera: repetir em seguida vai mesmo ao AN.
+ESPERE_ANTES_DE_REPETIR = "não repita em seguida, que cada pedido vai ao Ambiente Nacional e arrisca o 656: espere uma hora"
+
+
 class RetornoForaDoLeiaute(Exception):
     """O `retDistDFeInt` não valida no XSD oficial: nada do lote é aproveitado."""
 
@@ -133,6 +137,11 @@ class ResultadoLote(Protocol):
     def documentos(self) -> tuple[DocumentoDFe, ...]: ...
     @property
     def ilegiveis(self) -> tuple[str, ...]: ...
+
+    @property
+    def nsus(self) -> tuple[str, ...]:
+        """O `NSU` de todo `docZip`, legível ou não, na ordem em que veio."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,15 +258,12 @@ def _conferir_lote(
     `ultNSU` zerado. O controle simplesmente não anda (regra 1); um documento fora do intervalo, esse sim, é
     recusa.
     """
-    recebidos = [documento.nsu for documento in resultado.documentos]
-    if not all((*recebidos, *resultado.ilegiveis)):
+    if not all(resultado.nsus):
         # `NSU` é opcional no `docZip` só para o `consChNFe` (NT NF-e v1.15); por NSU ele sempre vem.
         raise LoteIncoerente("docZip sem NSU numa consulta por NSU")
-    legiveis = [int(nsu) for nsu in recebidos]
-    ruins = [int(nsu) for nsu in resultado.ilegiveis]
     # Todo `docZip` conta, legível ou não: a conferência parte do que o AN mandou, e não do que sobrou.
-    numeros = sorted({*legiveis, *ruins})
-    if legiveis != sorted(legiveis) or len(numeros) != len(legiveis) + len(ruins):
+    numeros = [int(nsu) for nsu in resultado.nsus]
+    if numeros != sorted(set(numeros)):
         raise LoteIncoerente("lote com NSU repetido ou fora da ordem crescente (NT §3.5)")
     if por_nsu is not None:
         if numeros not in ([], [int(por_nsu)]):
@@ -382,25 +388,30 @@ async def sincronizar(
 
     `relogio` é lido depois da resposta: é dela que contam as esperas (sem ele, `agora`).
     """
-    async with vez_no_an(
-        sessao,
-        Interessado(escopo.modelo, escopo.cnpj, escopo.ambiente),
-        agora=agora,
-        distribuicao=nsu is None,
-        limite=None if nsu is None else motor.consultas_pontuais_por_hora,
-        abrir=abrir,
-    ) as vez:
-        return await _na_vez(
+    try:
+        async with vez_no_an(
             sessao,
-            escopo,
-            vez,
-            motor=motor,
-            url=url,
-            cliente=cliente,
+            Interessado(escopo.modelo, escopo.cnpj, escopo.ambiente),
             agora=agora,
-            nsu=nsu,
-            relogio=relogio or (lambda: agora),
-        )
+            distribuicao=nsu is None,
+            limite=None if nsu is None else motor.consultas_pontuais_por_hora,
+            abrir=abrir,
+        ) as vez:
+            return await _na_vez(
+                sessao,
+                escopo,
+                vez,
+                motor=motor,
+                url=url,
+                cliente=cliente,
+                agora=agora,
+                nsu=nsu,
+                relogio=relogio or (lambda: agora),
+            )
+    except (RetornoForaDoLeiaute, LoteIncoerente) as exc:
+        # Resposta do AN que não se aplica desmente a prova. Decidido aqui, e não na rota: quem consulta passa por aqui.
+        await anotar_espera_propria(sessao, escopo, getattr(exc, "espera_ate", None))
+        raise
 
 
 async def _retomar(
@@ -475,9 +486,25 @@ async def nsus_gravados(sessao: AsyncSession, escopo: Escopo, de: str, ate: str)
     return [int(nsu) for nsu in resultado.scalars()]
 
 
+async def gravados_entre_as(sessao: AsyncSession, escopo: Escopo, nsus: set[str]) -> set[str]:
+    """Quais destes NSUs já estão gravados neste escopo. Um parâmetro só (array), qualquer que seja a lista."""
+    resultado = await sessao.execute(
+        select(DistribuicaoDfeDocumento.nsu).where(
+            DistribuicaoDfeDocumento.tenant_id == escopo.tenant_id,
+            DistribuicaoDfeDocumento.documento == escopo.modelo,
+            DistribuicaoDfeDocumento.tipo_interessado == escopo.tipo,
+            DistribuicaoDfeDocumento.cnpj == escopo.cnpj,
+            DistribuicaoDfeDocumento.ambiente == escopo.ambiente,
+            DistribuicaoDfeDocumento.nsu == any_(literal(sorted(nsus), ARRAY(String))),
+        )
+    )
+    return set(resultado.scalars())
+
+
 def limpar_negativa(estado: DistribuicaoDfeControle) -> None:
     estado.nsu_negado_cstat = estado.nsu_negado_motivo = None
     estado.nsu_negado_max = estado.nsu_negado_em = estado.nsu_negado_declarado = None
+    estado.nsu_negado_teto = None
 
 
 def pode_declarar(estado: DistribuicaoDfeControle) -> bool:
@@ -485,25 +512,27 @@ def pode_declarar(estado: DistribuicaoDfeControle) -> bool:
     return not estado.recebeu_da_fila
 
 
-def declarar(estado: DistribuicaoDfeControle, nsu: str) -> None:
+def declarar(
+    estado: DistribuicaoDfeControle, nsu: str, *, instante: datetime | None = None
+) -> None:
     """O cliente diz que já recebeu até `nsu`: nada do AN o comprova ainda.
 
-    Repetir o número vigente não muda nada: a negativa e o que se sabe ficam. Outro número só apaga a negativa se
-    couber no `maxNSU` que o AN informou ao negar; acima dele, a negativa passa a valer para o novo. Sem `maxNSU`
-    informado (589 com zeros), a correção é aceita, e o próximo `distNSU` volta a negar se for o caso.
+    Repetir o número vigente não muda nada. A negativa que o AN deu não se apaga por uma declaração menor: fica
+    **suspensa** (`nsu_negado_em` vazio) e volta a valer quando é declarado um número acima de `nsu_negado_teto`, o
+    maior que o AN pode ter pelo que respondeu: o `maxNSU` informado ou, num 589 sem ele, o anterior ao número negado.
     """
     if estado.nsu_informado == nsu and estado.ultimo_nsu == nsu:
         return
     estado.ultimo_nsu = estado.max_nsu = estado.nsu_informado = nsu
     estado.ultimo_cstat = estado.consultado_em = None
-    if (
-        estado.nsu_negado_declarado is not None
-        and estado.nsu_negado_max is not None
-        and nsu > estado.nsu_negado_max
-    ):
+    if estado.nsu_negado_cstat is None:
+        return
+    assert estado.nsu_negado_teto is not None
+    if nsu > estado.nsu_negado_teto:
         estado.nsu_negado_declarado = nsu
+        estado.nsu_negado_em = estado.nsu_negado_em or instante or datetime.now(UTC)
     else:
-        limpar_negativa(estado)
+        estado.nsu_negado_em = None
 
 
 def declarado_em_aberto(estado: DistribuicaoDfeControle) -> str | None:
@@ -531,7 +560,8 @@ async def acertar_declaracao(
     - A declaração acaba quando o cursor sai do número declarado ou chega documento pela fila.
     """
     maximo = int(resultado.max_nsu)
-    negado = estado.nsu_negado_declarado
+    # Negativa suspensa (declaração menor) não fecha nem registra nada; só o `maxNSU` dela continua a ser anotado.
+    negado = None if estado.nsu_negado_em is None else estado.nsu_negado_declarado
     if negado is not None:
         alcancou = resultado.cstat in (CSTAT_COM_DOCUMENTO, CSTAT_SEM_DOCUMENTO) and (
             max(int(resultado.ultimo_nsu), maximo) >= int(negado)
@@ -548,6 +578,8 @@ async def acertar_declaracao(
     ):
         estado.nsu_negado_declarado = pedido_declarado
         estado.nsu_negado_em = instante
+        estado.nsu_negado_max = None
+        estado.nsu_negado_teto = f"{maximo or int(pedido_declarado) - 1:015d}"
         await avisar_nsu_negado(
             sessao,
             escopo.tenant_id,
@@ -559,12 +591,16 @@ async def acertar_declaracao(
             cstat=resultado.cstat,
         )
     if estado.nsu_negado_declarado is not None:
-        if resultado.cstat in (CSTAT_ACIMA_DO_MAIOR, CSTAT_SEM_DOCUMENTO):
+        if estado.nsu_negado_em is not None and resultado.cstat in (
+            CSTAT_ACIMA_DO_MAIOR,
+            CSTAT_SEM_DOCUMENTO,
+        ):
             estado.nsu_negado_cstat = resultado.cstat
             estado.nsu_negado_motivo = None if resultado.motivo is None else resultado.motivo[:255]
         # Toda resposta informa até onde o AN tem, o 656 também: é o que diz se outro número declarado cabe.
         if maximo > 0:
             estado.nsu_negado_max = max(estado.nsu_negado_max or "", f"{maximo:015d}")
+            estado.nsu_negado_teto = max(estado.nsu_negado_teto or "", estado.nsu_negado_max)
     if chegou_da_fila:
         estado.recebeu_da_fila = True
     if chegou_da_fila or estado.ultimo_nsu != estado.nsu_informado:
@@ -781,6 +817,7 @@ async def _na_vez(
             exc.espera_ate = espera_ate
             raise
         aceitos, recusados = _validar_documentos(motor, resultado)
+        recusados = sorted([*recusados, *(f"{int(numero):015d}" for numero in resultado.ilegiveis)])
         gravados, repetidos, novas, atualizados = await _gravar(sessao, escopo, aceitos)
         entregues = {int(documento.nsu) for documento, _ in aceitos}
         lacunas = set(estado.lacunas) | {
@@ -789,8 +826,7 @@ async def _na_vez(
         # O que chegou agora não é lacuna, nem o que já estava gravado (por `consNSU`, ou repetido pela fila).
         lacunas -= {f"{numero:015d}" for numero in entregues}
         if lacunas:
-            gravados_no_trecho = await nsus_gravados(sessao, escopo, min(lacunas), max(lacunas))
-            lacunas -= {f"{numero:015d}" for numero in gravados_no_trecho}
+            lacunas -= await gravados_entre_as(sessao, escopo, lacunas)
         for numero in entregues:
             estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, numero)
         if por_nsu is not None:

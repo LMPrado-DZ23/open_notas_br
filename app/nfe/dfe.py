@@ -93,6 +93,8 @@ class ResultadoDistDFe:
     #: `NSU` de cada `docZip` que não se deixou ler (vazio, base64 ou gzip inválido): o número está no elemento, fora
     #: do conteúdo compactado, e sem ele o documento sumiria em silêncio. Sem o atributo, fica `""`.
     ilegiveis: tuple[str, ...] = ()
+    #: O `NSU` de todo `docZip`, na ordem em que veio.
+    nsus: tuple[str, ...] = ()
 
     @property
     def tem_documento(self) -> bool:
@@ -255,7 +257,8 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
 
     documentos: list[DocumentoDFe] = []
     ilegiveis: list[str] = []
-    for no in raiz.xpath("./nfe:loteDistDFeInt/nfe:docZip", namespaces=ns):
+    nos = list(raiz.xpath("./nfe:loteDistDFeInt/nfe:docZip", namespaces=ns))
+    for no in nos:
         conteudo = (no.text or "").strip()
         if not conteudo:
             ilegiveis.append(no.get("NSU") or "")
@@ -281,6 +284,7 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         max_nsu=texto("./nfe:maxNSU") or "0",
         documentos=tuple(documentos),
         ilegiveis=tuple(ilegiveis),
+        nsus=tuple(no.get("NSU") or "" for no in nos),
     )
 
 

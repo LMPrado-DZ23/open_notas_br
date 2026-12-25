@@ -77,6 +77,8 @@ class ResultadoDistMDFe:
     documentos: tuple[DocumentoDFe, ...] = ()
     #: Sempre vazio: aqui um `docZip` ilegível recusa o lote.
     ilegiveis: tuple[str, ...] = ()
+    #: O `NSU` de todo `docZip`, na ordem em que veio.
+    nsus: tuple[str, ...] = ()
 
 
 @lru_cache(maxsize=2)

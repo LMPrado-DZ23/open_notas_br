@@ -1197,7 +1197,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
-| `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
+| `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | não | confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional só emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse` |

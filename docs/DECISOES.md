@@ -2134,10 +2134,16 @@ adulteração, mesmo com a ordem errada.
   `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
   (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
   o controle deixa de se afirmar `completo`.
-- **Declarar de novo.** O mesmo número não muda nada. Outro número só apaga a negativa se couber no `maxNSU` que o AN
-  informou ao negar; acima, a negativa passa a valer para ele. Quando o AN nega sem informar `maxNSU` (589 com zeros), a
-  correção é aceita e o próximo `distNSU` volta a negar se for o caso: se o AN alcançar o número novo antes, o trecho
-  não é registrado, o mesmo limite do número que o AN nunca nega.
+- **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
+  suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
+  ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado). O `maxNSU` de um 656 também conta; sem teste
+  que o exija, porque a falta dele só faria o controle continuar negando.
+- **Lote recusado.** Decidido no serviço (`sincronizar` do `/v2` e `consultar` do MDF-e no `/v1`), não nas rotas: tanto
+  o lote incoerente quanto a resposta fora do XSD desmentem a prova anterior. O `/v2` **não impõe intervalo** entre
+  tentativas: as esperas que existem são as do 656 e do 137, cada uma com motivo próprio no contrato, e criar uma
+  terceira é mecanismo novo, que não foi construído; a mensagem de erro manda esperar uma hora. Com `docZip` sem NSU
+  repetido pelo AN, a NF-e sai pelo 656 (intervalo pulado, a buscar por `consNSU`); CT-e e MDF-e não têm ponto de
+  retomada e ficam parados até o AN mandar um lote legível.
 - **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
   para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
 - **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um

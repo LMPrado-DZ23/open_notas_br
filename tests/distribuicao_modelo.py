@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cache, lru_cache
@@ -152,8 +153,9 @@ class Mundo:
     m_na_declaracao: int = 0
     #: o último número que o cliente declarou
     declarado: int | None = None
-    #: maior `maxNSU` que o AN informou enquanto negava
-    informado: int = 0
+    #: até onde o AN disse que tem, desde que negou um número: sai das respostas dele, não do controle. `None` sem
+    #: negativa (ou depois de desmentida)
+    teto: int | None = None
     #: a última resposta da fila foi um 137 ou 138 aceito, e nada a desmentiu depois
     prova: bool = False
     #: NSU que o AN citou ou entregou em resposta aceita
@@ -226,6 +228,8 @@ class _Fio:
     entregues: set
     avisos: list
     durante_a_rede = None
+    #: o que `anotar_espera_propria` recebeu (uma tupla), quando o serviço a chamou
+    recusa: tuple | None = None
 
 
 FIO = _Fio()
@@ -297,6 +301,16 @@ def instalar(monkeypatch) -> None:
         # Como no banco: o que este lote gravou ainda não passou pelo `flush`.
         return sorted(n for n in FIO.mundo.gravados if int(de) <= n <= int(ate))
 
+    async def gravados_entre(_sessao, _escopo, nsus):
+        return {n for n in nsus if int(n) in FIO.mundo.gravados}
+
+    async def anotar(_sessao, _escopo, ate):
+        FIO.recusa = (ate,)
+
+    @asynccontextmanager
+    async def vez_no_an(*_a, **_k):
+        yield _Vez()
+
     def avisar(tipo):
         async def registrar(*_a, **_k):
             FIO.avisos.append(tipo)
@@ -305,7 +319,12 @@ def instalar(monkeypatch) -> None:
 
     for alvo, nome, falso in (
         (servico, "nsus_gravados", gravados),
-        (dfe_servico, "nsus_gravados", gravados),
+        (servico, "gravados_entre_as", gravados_entre),
+        (dfe_servico, "gravados_entre_as", gravados_entre),
+        (servico, "anotar_espera_propria", anotar),
+        (dfe_servico, "anotar_espera_propria", anotar),
+        (servico, "vez_no_an", vez_no_an),
+        (dfe_servico, "vez_no_an", vez_no_an),
         (servico, "travar", nada),
         (servico, "ler_controle", ler),
         (servico, "controle_ou_novo", criar),
@@ -450,9 +469,8 @@ async def _consultar(mundo: Mundo, pedido: Pedido, agora: datetime) -> None:
     escopo = Escopo(tenant_id=TENANT, cnpj=CNPJ_INTERESSADO, ambiente="2", modelo=mundo.tipo)
     cliente = ClienteSefaz(_Transporte(resposta))
     if mundo.maquina == "mdfe-v1":
-        await dfe_servico._na_vez(
+        await dfe_servico.consultar(
             _Sessao(),
-            _Vez(),
             tenant_id=TENANT,
             cnpj=CNPJ_INTERESSADO,
             ambiente="2",
@@ -463,10 +481,9 @@ async def _consultar(mundo: Mundo, pedido: Pedido, agora: datetime) -> None:
             relogio=lambda: agora,
         )
         return
-    await servico._na_vez(
+    await servico.sincronizar(
         _Sessao(),
         escopo,
-        _Vez(),
         motor=_motor(mundo.tipo),
         url="https://an.exemplo.test",
         cliente=cliente,
@@ -484,7 +501,7 @@ def _configurar(estado: DistribuicaoDfeControle, numero: int) -> bool:
             return False
     elif not pode(estado):
         return False
-    servico.declarar(estado, _n(numero))
+    servico.declarar(estado, _n(numero), instante=FIO.mundo.relogio)
     return True
 
 
@@ -576,6 +593,7 @@ async def passo(anterior: Mundo, evento: str) -> Mundo | None:
                 FIO.estado, declarou = estado, True
                 _declarou(mundo, novo_numero, m=anterior.m)
 
+        FIO.recusa = None
         if corrida:
             FIO.durante_a_rede = declarar_no_meio
         try:
@@ -588,20 +606,21 @@ async def passo(anterior: Mundo, evento: str) -> Mundo | None:
             servico.LoteIncoerente,
             servico.RetornoForaDoLeiaute,
             mdfe_dfe.ErroDistribuicao,
-        ) as exc:
-            # A rota desfaz a transação e grava só a espera que a resposta criou.
+        ):
+            # A transação é desfeita; o que sobra é o que `anotar_espera_propria` grava, se o serviço a chamou.
             FIO.estado = None if antes is None else _estado(antes)
             FIO.entregues = entregues_antes
             FIO.avisos = []
             # Um lote recusado desmente a prova anterior.
             mundo.prova = False
-            if FIO.estado is not None:
-                FIO.estado.consultado_em = None
-            ate = getattr(exc, "espera_ate", None)
-            if ate is not None:
-                FIO.estado = FIO.estado or _nova_linha(mundo.maquina)
-                FIO.estado.proxima_consulta_em = ate
-                FIO.estado.motivo_espera = "sem_documentos"
+            if FIO.recusa is not None:
+                (ate,) = FIO.recusa
+                if FIO.estado is not None:
+                    FIO.estado.consultado_em = None
+                if ate is not None:
+                    FIO.estado = FIO.estado or _nova_linha(mundo.maquina)
+                    FIO.estado.proxima_consulta_em = ate
+                    FIO.estado.motivo_espera = "sem_documentos"
         except servico.EmEspera as exc:
             raise Quebra("h", f"barrado depois de vencida a espera: {exc}") from exc
         except Exception as exc:
@@ -635,11 +654,11 @@ def _declarou(mundo: Mundo, numero: int, *, m: int | None = None) -> None:
     """O que o modelo passa a saber quando o cliente declara **outro** número."""
     mundo.declarado, mundo.prova = numero, False
     mundo.confiado = numero
-    if mundo.negado is not None and mundo.informado and numero > mundo.informado:
+    if mundo.teto is not None and numero > mundo.teto:
         # O AN já disse até onde tinha: o número novo está acima, e a negativa vale para ele.
         mundo.negado = numero
         return
-    mundo.negado, mundo.informado = None, 0
+    mundo.negado = None
     mundo.m_na_declaracao = mundo.m if m is None else m
 
 
@@ -670,8 +689,8 @@ def _depois_da_resposta(
         return
     assert estado is not None
     consumo = pedido.cstat in ("656", "678")
-    negado_antes = antes is not None and antes["nsu_negado_declarado"] is not None
-    negado_agora = estado.nsu_negado_declarado is not None
+    negado_antes = antes is not None and antes["nsu_negado_em"] is not None
+    negado_agora = estado.nsu_negado_em is not None
     esperados = sorted(
         ["negado"] * (negado_agora and not negado_antes)
         + ["corrigido"] * (cursor < cursor_antes)
@@ -708,10 +727,23 @@ def _depois_da_resposta(
         mundo.da_fila = True
     if cursor < cursor_antes:
         mundo.confiado = min(mundo.confiado, cursor)
-        mundo.negado, mundo.informado = None, 0
+        mundo.negado, mundo.teto = None, None
+    # A resposta do AN, sem olhar o que o controle fez com ela: 589, ou 137 com `maxNSU` atrás, sobre o número
+    # declarado e ainda não confirmado, nega-o. Sem `maxNSU` (589 zerado), o que se sabe é que ele tem menos.
+    declarado = mundo.declarado
+    nega = pedido.cstat == "589" or (pedido.cstat == "137" and 0 < pedido.maximo < (declarado or 0))
+    if declarado is not None and not mundo.da_fila and cursor == declarado and nega:
+        mundo.teto = max(mundo.teto or 0, pedido.maximo or declarado - 1)
+    if mundo.teto is not None:
+        mundo.teto = max(mundo.teto, pedido.maximo)
+        if not mundo.da_fila and cursor == declarado and declarado > mundo.teto:
+            ativa = estado.nsu_negado_em is not None and estado.nsu_negado_declarado
+            if not ativa or int(estado.nsu_negado_declarado) != declarado:
+                raise Quebra(
+                    "n", f"{declarado} está acima do que o AN tem ({mundo.teto}) e nada o nega"
+                )
     if negado_agora:
         mundo.negado = int(estado.nsu_negado_declarado)
-        mundo.informado = max(mundo.informado, pedido.maximo)
     if pedido.cstat in ("137", "589") and 0 < mundo.m < cursor and cursor == cursor_antes:
         informou = pedido.cstat == "589" or 0 < pedido.maximo < cursor
         if informou and estado.nsu_informado is not None and estado.nsu_negado_cstat is None:
@@ -761,7 +793,7 @@ async def conferir(mundo: Mundo) -> None:
         raise Quebra(
             "e", f"negativa pela metade: {estado.nsu_negado_declarado} {estado.nsu_negado_cstat}"
         )
-    if estado.nsu_negado_cstat is not None:
+    if estado.nsu_negado_em is not None:
         negado = int(getattr(estado, "nsu_negado_declarado", None) or estado.nsu_informado or 0)
         if estado.nsu_negado_cstat not in ("589", "137"):
             raise Quebra("e", f"negativa com cStat {estado.nsu_negado_cstat}")
@@ -836,6 +868,8 @@ def chave_de(mundo: Mundo) -> tuple:
             linha["nsu_informado"],
             linha.get("nsu_negado_declarado"),
             linha["nsu_negado_cstat"],
+            linha["nsu_negado_em"] is not None,
+            linha["nsu_negado_teto"],
             linha["ultimo_cstat"],
             linha["motivo_espera"],
             linha["barrado_desde"] is not None,
@@ -855,7 +889,7 @@ def chave_de(mundo: Mundo) -> tuple:
         mundo.negado,
         mundo.m_na_declaracao,
         mundo.declarado,
-        mundo.informado,
+        mundo.teto,
         mundo.prova,
         mundo.citados,
         mundo.expirados,

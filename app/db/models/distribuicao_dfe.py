@@ -107,6 +107,8 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
     nsu_negado_cstat: Mapped[str | None] = mapped_column(String(4))
     nsu_negado_motivo: Mapped[str | None] = mapped_column(String(255))
     nsu_negado_max: Mapped[str | None] = mapped_column(String(15))
+    #: Maior NSU que o AN pode ter pelo que negou: decide se outro número declarado continua negado.
+    nsu_negado_teto: Mapped[str | None] = mapped_column(String(15))
     nsu_negado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Desde quando o pedido é recusado antes de sair por consulta que não é deste controle, e por quê.
     barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

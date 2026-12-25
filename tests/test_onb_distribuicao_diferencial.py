@@ -39,6 +39,7 @@ CAMPOS = (
     "nsu_negado_declarado",
     "nsu_negado_cstat",
     "nsu_negado_max",
+    "nsu_negado_teto",
     "ultimo_cstat",
     "motivo_espera",
     "proxima_consulta_em",
@@ -132,8 +133,9 @@ async def _executar(sessao, escopo: Escopo, tipo: str, v1: bool, pedido, agora: 
         await sessao.commit()
     except ErroTransporte:
         await sessao.rollback()
-    except (servico.LoteIncoerente, servico.RetornoForaDoLeiaute, mdfe_dfe.ErroDistribuicao) as exc:
-        await servico.anotar_espera_propria(sessao, escopo, getattr(exc, "espera_ate", None))
+    except (servico.LoteIncoerente, servico.RetornoForaDoLeiaute, mdfe_dfe.ErroDistribuicao):
+        # O que fazer com o lote recusado é do serviço: aqui não se imita nada.
+        pass
 
 
 async def _retrato(sessao, tenant_id: uuid.UUID) -> tuple:
@@ -209,7 +211,7 @@ async def test_onb_221_memoria_e_banco_real_concordam_e_os_tenants_nao_se_veem(
                     estado = await servico.controle_ou_novo(sessao_db, escopo)
                     assert servico.pode_declarar(estado) == fato[2], trilha
                     if fato[2]:
-                        servico.declarar(estado, md._n(fato[1]))
+                        servico.declarar(estado, md._n(fato[1]), instante=agora)
                     await sessao_db.commit()
                     continue
                 agora = fato[2]

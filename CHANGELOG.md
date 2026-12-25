@@ -13,6 +13,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 ## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
 
 
+### Distribuição DF-e
+
+* Resposta fora do leiaute em `POST /v2/recebidos/sincronizar` passa a tirar o `completo` do controle também no CT-e e
+  no MDF-e. A mensagem de lote recusado manda esperar uma hora antes de repetir.
+* `nsus_recusados` passa a incluir o `docZip` ilegível, e não só o fora do XSD.
+
 ### Funcionalidades
 
 * **adr-016:** modelo e verificacao de procuracao - outorgante separado do titular do certificado ([#124](https://github.com/LMPrado-DZ23/open_notas_br/issues/124)) ([bc5062b](https://github.com/LMPrado-DZ23/open_notas_br/commit/bc5062b826b8534fea92a73c80b72638970fcaad))

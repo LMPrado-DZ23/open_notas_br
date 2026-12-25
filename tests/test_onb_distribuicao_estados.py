@@ -22,6 +22,7 @@ from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.mdfe import dfe_servico as mdfe_dfe_servico
+from app.nfe import dfe as nfe_dfe_motor
 from app.nfe import dfe_repositorio, dfe_servico
 from app.nfe import dfe_servico as dfe_servico_nfe
 from app.nfe.transporte import ClienteSefaz
@@ -134,7 +135,7 @@ async def _estado(sessao, escopo) -> dict:
         "espera": estado.motivo_espera,
         "intervalos": [(int(i["de"]), int(i["ate"])) for i in estado.intervalos_pulados],
         "barrado": estado.barrado_motivo,
-        "negado": estado.nsu_negado_cstat,
+        "negado": None if estado.nsu_negado_em is None else estado.nsu_negado_cstat,
     }
 
 
@@ -1100,7 +1101,7 @@ async def test_onb_221_a_negativa_sozinha_tira_o_completo(sessao_db, tenant_id) 
     linha = await servico.controle_ou_novo(sessao_db, escopo)
     linha.consultado_em = datetime.now(UTC)
     assert await rota._completo(sessao_db, linha) is True
-    linha.nsu_negado_cstat = "589"
+    linha.nsu_negado_cstat, linha.nsu_negado_em = "589", datetime.now(UTC)
     assert await rota._completo(sessao_db, linha) is False
 
 
@@ -1395,7 +1396,8 @@ async def test_onb_221_outro_numero_so_apaga_a_negativa_se_couber_no_que_o_an_in
     await _consultar(sessao_db, escopo, modelo, modelo.resposta("137", 600, 600))
     linha = await servico.controle_ou_novo(sessao_db, escopo)
     servico.declarar(linha, _n(novo))
-    assert linha.nsu_negado_declarado == (_n(novo) if segue_negado else None)
+    negativa = rota._negativa(linha)
+    assert (negativa and negativa.nsu_declarado) == (_n(novo) if segue_negado else None)
     assert linha.ultimo_nsu == _n(novo)
 
 
@@ -1586,3 +1588,141 @@ async def test_onb_221_mdfe_do_v1_tira_das_lacunas_o_que_a_fila_entrega_depois(
     await sessao_db.commit()
     linha = await servico.ler_controle(sessao_db, escopo)
     assert (linha.ultimo_nsu, linha.lacunas) == (_n(5), [])
+
+
+@pytest.mark.parametrize("defeito", ["doczip_sem_nsu", "fora_do_xsd"])
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_lote_recusado_pela_rota_derruba_a_prova(
+    cliente, tenant_pronto, endpoints_an, catalogo_mdfe, app_teste, an, nome, defeito
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    modelo = _modelo(nome)
+    em_dia = modelo.resposta("137", 0, 0)
+    if defeito == "fora_do_xsd":
+        ruim = em_dia.replace(b"</cStat>", b"</cStat><campoNovo/>", 1)
+    else:
+        docs = tuple((n, modelo.documento(n)) for n in (1, 2, 3))
+        ruim = _md._estragar(modelo.resposta("138", 3, 3, docs), ("", "semnsu", ""))
+    fila = _Fila(em_dia, ruim)
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: fila
+    pedido = {"modelo": nome, **({"uf_autor": "GO"} if nome == "cte" else {})}
+    primeira = await _sincronizar(cliente, cab, **pedido)
+    assert primeira.status_code == 200, primeira.text
+    (antes,) = await _controle_v2(cliente, cab, modelo=nome)
+    assert antes["completo"] is True
+    an.relogio["agora"] += HORA_E_POUCO
+    recusado = await _sincronizar(cliente, cab, **pedido)
+    assert recusado.status_code in (422, 504), recusado.text
+    assert "espere uma hora" in recusado.text
+    (depois,) = await _controle_v2(cliente, cab, modelo=nome)
+    assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
+
+
+async def _negar_605(sessao, tenant_id, cstat: str, maximo: int):
+    modelo = _modelo("nfe")
+    escopo = await _declarar(sessao, tenant_id, "nfe")
+    await _redeclarar(sessao, escopo, 605)
+    await _consultar(sessao, escopo, modelo, modelo.resposta(cstat, maximo, maximo))
+    return modelo, escopo
+
+
+async def _redeclarar(sessao, escopo, numero: int):
+    linha = await servico.controle_ou_novo(sessao, escopo)
+    servico.declarar(linha, _n(numero))
+    await sessao.commit()
+    negativa = rota._negativa(linha)
+    return None if negativa is None else int(negativa.nsu_declarado)
+
+
+async def test_onb_221_declarar_menor_e_voltar_nao_apaga_a_negativa(sessao_db, tenant_id) -> None:
+    modelo, escopo = await _negar_605(sessao_db, tenant_id, "137", 600)
+    # Abaixo do que o AN tem, a negativa não vale; acima, volta a valer, com o `maxNSU` que ele informou.
+    assert await _redeclarar(sessao_db, escopo, 590) is None
+    assert await _redeclarar(sessao_db, escopo, 605) == 605
+    await _consultar(
+        sessao_db,
+        escopo,
+        modelo,
+        modelo.resposta("137", 605, 605),
+        agora=AGORA + ESPERA,
+    )
+    estado = await _estado(sessao_db, escopo)
+    assert (estado["intervalos"], estado["completo"]) == ([(1, 605)], False)
+
+
+async def test_onb_221_589_sem_maxnsu_segue_negando_do_numero_negado_para_cima(
+    sessao_db, tenant_id
+) -> None:
+    _, escopo = await _negar_605(sessao_db, tenant_id, "589", 0)
+    assert await _redeclarar(sessao_db, escopo, 700) == 700
+    assert await _redeclarar(sessao_db, escopo, 590) is None
+    assert await _redeclarar(sessao_db, escopo, 701) == 701
+
+
+@pytest.mark.parametrize("nsu", ["abc", "²", ""])
+async def test_onb_221_v1_da_nfe_recusa_doczip_ilegivel_sem_numero(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, nsu
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    lote = _estragar(_lote_de_tres(), 2).replace(f'NSU="{_n(2)}"'.encode(), f'NSU="{nsu}"'.encode())
+    v1_nos_dois_ambientes.distribuicao.append(lote)
+    recusado = await _consultar_v1(cliente, cab, ult_nsu="0")
+    assert recusado.status_code == 422, recusado.text
+
+
+@pytest.mark.parametrize(
+    "nsus", [(1, 2, 2), (1, 3, 2)], ids=["ilegivel_repetido", "ilegivel_fora_de_ordem"]
+)
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_a_ordem_conta_o_ilegivel(sessao_db, tenant_id, nome, nsus) -> None:
+    modelo = _modelo(nome)
+    escopo = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2", modelo=nome)
+    docs = tuple((n, modelo.documento(1)) for n in nsus)
+    ruim = _md._estragar(modelo.resposta("138", 3, 3, docs), ("", "", "ileg"))
+    if nsus == (1, 3, 2):
+        ruim = _md._estragar(modelo.resposta("138", 3, 3, docs), ("", "ileg", ""))
+    with pytest.raises(servico.LoteIncoerente, match="repetido ou fora da ordem"):
+        await _consultar(sessao_db, escopo, modelo, ruim)
+
+
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_o_ilegivel_aparece_entre_os_recusados(sessao_db, tenant_id, nome) -> None:
+    modelo = _modelo(nome)
+    escopo = await _declarar(sessao_db, tenant_id, nome)
+    pontual = modelo.resposta("138", 6, 7, ((6, modelo.documento(6)),))
+    resumo = await _consultar(sessao_db, escopo, modelo, _md._estragar(pontual, ("ileg",)), nsu="6")
+    assert (resumo.gravados, resumo.recusados) == (0, (_n(6),))
+
+
+@pytest.mark.parametrize("nome", ["nfe", "cte", "mdfe"])
+async def test_onb_221_gravado_de_outro_ambiente_nao_tira_lacuna(
+    sessao_db, tenant_id, nome
+) -> None:
+    modelo = _modelo(nome)
+    homologacao = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="2", modelo=nome)
+    pontual = modelo.resposta("138", 5, 5, ((5, modelo.documento(5)),))
+    await _consultar(sessao_db, homologacao, modelo, pontual, nsu="5")
+    producao = Escopo(tenant_id=tenant_id, cnpj=CNPJ_INTERESSADO, ambiente="1", modelo=nome)
+    assert await servico.gravados_entre_as(sessao_db, homologacao, {_n(5)}) == {_n(5)}
+    assert await servico.gravados_entre_as(sessao_db, producao, {_n(5)}) == set()
+    assert await servico.nsus_gravados(sessao_db, producao, _n(1), _n(9)) == []
+
+
+async def test_onb_221_v1_nao_cria_pendencia_do_que_ja_esta_gravado(
+    cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
+) -> None:
+    cab = tenant_pronto["cabecalho"]
+    v1_nos_dois_ambientes.distribuicao += [_lote_de_tres(), _estragar(_lote_de_tres(), 2)]
+    assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
+    await _envelhecer_v1(sessao_db)
+    await _passar_as_esperas(sessao_db)
+    repetido = await _consultar_v1(cliente, cab, ult_nsu="0")
+    assert repetido.status_code == 200, repetido.text
+    assert repetido.json()["intervalos_pulados"] == []
+
+
+def test_onb_221_o_ilegivel_nao_gasta_o_teto_da_lista_de_lacunas() -> None:
+    faltam = nfe_dfe_motor.lacunas_do_lote(
+        recebidos=("53",), nsu_pedido="0", ultimo_nsu="53", ilegiveis=("1", "2")
+    )
+    assert faltam == tuple(str(n) for n in range(1, 53))

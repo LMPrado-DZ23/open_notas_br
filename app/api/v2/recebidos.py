@@ -233,9 +233,9 @@ class NsuNegadoOut(BaseModel):
 
 
 def _negativa(controle: DistribuicaoDfeControle) -> NsuNegadoOut | None:
-    if controle.nsu_negado_cstat is None:
+    if controle.nsu_negado_em is None:
         return None
-    assert controle.nsu_negado_declarado is not None and controle.nsu_negado_em is not None
+    assert controle.nsu_negado_declarado is not None and controle.nsu_negado_cstat is not None
     return NsuNegadoOut(
         nsu_declarado=controle.nsu_negado_declarado,
         cstat=controle.nsu_negado_cstat,
@@ -436,7 +436,7 @@ async def _completo(sessao: AsyncSession, controle: DistribuicaoDfeControle) -> 
         or controle.ultimo_nsu != controle.max_nsu
         or controle.consultado_em is None
         or controle.barrado_desde is not None
-        or controle.nsu_negado_cstat is not None
+        or controle.nsu_negado_em is not None
     ):
         return False
     outra = await uso_do_an.respondida_em(
@@ -741,11 +741,13 @@ async def sincronizar(
     except distribuicao.RetornoForaDoLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"resposta fora do leiaute, nada gravado; repita o mesmo pedido: {exc}",
+            detalhe=f"resposta fora do leiaute, nada gravado; {distribuicao.ESPERE_ANTES_DE_REPETIR}: {exc}",
         ) from exc
     except distribuicao.LoteIncoerente as exc:
-        await distribuicao.anotar_espera_propria(sessao, escopo, exc.espera_ate)
-        raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.LOTE_DFE_INCONSISTENTE,
+            detalhe=f"{exc}; {distribuicao.ESPERE_ANTES_DE_REPETIR}",
+        ) from exc
     await sessao.commit()
     return SincronizacaoRecebidosOut(
         modelo=motor.documento,
@@ -817,7 +819,7 @@ async def configurar(
                 "com `nsu` em /v2/recebidos/sincronizar"
             ),
         )
-    distribuicao.declarar(estado, pedido.nsu_inicial.zfill(15))
+    distribuicao.declarar(estado, pedido.nsu_inicial.zfill(15), instante=relogio)
     await auditoria.registrar(
         sessao,
         acao="configurar_nsu_inicial",

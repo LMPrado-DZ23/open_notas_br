@@ -117,7 +117,7 @@ def test_espera_em_curso_vira_um_bloqueio_por_interessado_e_a_descida_preserva_o
         novas = [linha[len(antes[0]) :] for linha in depois]
         # Só quem já tinha andado na fila passa a constar como tendo recebido dela.
         andado = next(i for i, linha in enumerate(depois) if "33000167000101" in linha)
-        assert novas == [("[]", *(None,) * 10, i == andado) for i in range(len(antes))]
+        assert novas == [("[]", *(None,) * 11, i == andado) for i in range(len(antes))]
 
         descida = _alembic("downgrade", "0068")
         assert descida.returncode == 0, descida.stderr

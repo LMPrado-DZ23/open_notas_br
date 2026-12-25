@@ -300,8 +300,8 @@ class TestSemDuplicataSemLacuna:
         )
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), _Duble(lote))
 
-        # O ilegível nem chega ao leitor; os outros dois o leitor recusa no XSD.
-        assert resumo.recusados == tuple(_n(3, 4))
+        # O ilegível (2) nem chega ao leitor e os outros dois o leitor recusa no XSD.
+        assert resumo.recusados == tuple(_n(2, 3, 4))
         assert resumo.lacunas == tuple(_n(2, 3, 4))
         assert (resumo.gravados, resumo.ultimo_nsu, resumo.deve_continuar) == (
             1,
@@ -366,7 +366,12 @@ class TestLoteRecusado:
             await _sincronizar(sessao_db, _escopo(tenant_id), _Duble(retorno))
         await sessao_db.rollback()
         assert await _nsus(sessao_db, tenant_id) == []
-        assert await servico.ler_controle(sessao_db, _escopo(tenant_id)) is None
+        linha = await servico.ler_controle(sessao_db, _escopo(tenant_id))
+        # Do lote recusado só fica a espera que o próprio 137 criou.
+        assert (linha is not None) == (mensagem == "cabe num lote")
+        if linha is not None:
+            assert (int(linha.ultimo_nsu), linha.lacunas, linha.consultado_em) == (0, [], None)
+            assert linha.motivo_espera == "sem_documentos"
 
     async def test_consnsu_que_devolve_outro_nsu_e_recusado(self, sessao_db, tenant_id) -> None:
         duble = _Duble(ret_dist("138", ult=0, maximo=0, docs=((8, _mdfe(8)),)))

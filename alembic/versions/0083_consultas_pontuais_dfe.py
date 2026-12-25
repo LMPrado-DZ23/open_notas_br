@@ -27,6 +27,7 @@ NEGATIVA = (
     ("nsu_negado_cstat", sa.String(length=4)),
     ("nsu_negado_motivo", sa.String(length=255)),
     ("nsu_negado_max", sa.String(length=15)),
+    ("nsu_negado_teto", sa.String(length=15)),
     ("nsu_negado_em", sa.DateTime(timezone=True)),
     ("nsu_negado_declarado", sa.String(length=15)),
 )

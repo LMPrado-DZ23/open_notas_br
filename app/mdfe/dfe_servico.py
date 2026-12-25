@@ -66,9 +66,10 @@ from app.recebidos.conteudo import DocumentoRecebidoInvalido
 from app.recebidos.distribuicao import (
     Conteudo,
     acertar_declaracao,
+    anotar_espera_propria,
     comprova,
     declarado_em_aberto,
-    nsus_gravados,
+    gravados_entre_as,
     projetar,
 )
 from app.recebidos.intervalos import sem_nsu
@@ -255,28 +256,35 @@ async def consultar(
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
 
     Só faz `flush`: quem chama comita. Exceção no meio deixa a transação para o rollback — é a retomada da regra 2.
+    Com o lote recusado, a transação já sai desfeita e a perda da prova, confirmada.
 
     `relogio` é lido depois da resposta: é dela que contam as esperas (sem ele, `agora`).
     """
-    async with vez_no_an(
-        sessao,
-        Interessado(DOCUMENTO, cnpj, ambiente),
-        agora=agora,
-        distribuicao=nsu is None,
-        abrir=abrir,
-    ) as vez:
-        return await _na_vez(
+    try:
+        async with vez_no_an(
             sessao,
-            vez,
-            tenant_id=tenant_id,
-            cnpj=cnpj,
-            ambiente=ambiente,
-            url=url,
-            cliente=cliente,
+            Interessado(DOCUMENTO, cnpj, ambiente),
             agora=agora,
-            nsu=nsu,
-            relogio=relogio or (lambda: agora),
-        )
+            distribuicao=nsu is None,
+            abrir=abrir,
+        ) as vez:
+            return await _na_vez(
+                sessao,
+                vez,
+                tenant_id=tenant_id,
+                cnpj=cnpj,
+                ambiente=ambiente,
+                url=url,
+                cliente=cliente,
+                agora=agora,
+                nsu=nsu,
+                relogio=relogio or (lambda: agora),
+            )
+    except dfe.ErroDistribuicao as exc:
+        # Como no `/v2`: resposta do AN que não se aplica desmente a prova (desfaz a transação e grava só isso).
+        escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+        await anotar_espera_propria(sessao, escopo, exc.espera_ate)
+        raise
 
 
 async def _na_vez(
@@ -369,10 +377,7 @@ async def _na_vez(
         lacunas -= {documento.nsu for documento in resultado.documentos}
         if lacunas:
             escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
-            lacunas -= {
-                dfe.nsu_15(str(numero))
-                for numero in await nsus_gravados(sessao, escopo, min(lacunas), max(lacunas))
-            }
+            lacunas -= await gravados_entre_as(sessao, escopo, lacunas)
         # Como no `/v2`: o que chegou sai dos intervalos pulados, e o 137 do `consNSU` fecha o NSU pedido.
         for documento in resultado.documentos:
             estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, documento.nsu)

@@ -1059,13 +1059,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         status=422,
         titulo="Lote DF-e inconsistente",
         mensagem=(
-            "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
-            "nada do lote foi gravado"
+            "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
+            "`docZip` sem NSU, ou mais NSUs faltando do que um lote comporta); nada do lote foi gravado"
         ),
         proxima_acao=(
-            "não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira "
-            "o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com "
-            "consNSU"
+            "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "
+            "se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, "
+            "a buscar com consNSU. Se persistir, registre o caso com o autorizador"
         ),
         retryable=False,
     ),
