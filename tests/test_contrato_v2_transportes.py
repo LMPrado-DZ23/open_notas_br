@@ -1426,3 +1426,30 @@ async def test_consulta_de_chave_fora_do_leiaute_nao_sai() -> None:
     with pytest.raises(ErroDeCliente) as erro:
         await perguntar(alvo, Proibido())
     assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO
+
+
+async def test_onb_040_a1_que_nao_abre_antes_da_intencao_nao_mexe_no_pedido_decidido(
+    cliente, tenant_pronto, sefaz, monkeypatch
+) -> None:
+    """O pedido foi dado por não registrado (`nao_registrado`) e é repetido; o A1 não abre antes de a intenção nova ser
+    gravada. Nada saiu nem foi gravado: o pedido segue `nao_registrado`, e a repetição seguinte transmite."""
+    from app.certificates import service as certificados
+    from app.certificates.cofre import ErroCertificado
+
+    doc = await autorizado(cliente, tenant_pronto, "cte")
+    sefaz.fault_no_evento = True
+    await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    sefaz.fault_no_evento = False
+    await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
+    abrir = certificados.abrir_para_uso
+
+    async def nao_abre(*args, **kwargs):
+        raise ErroCertificado("o A1 não abriu")
+
+    monkeypatch.setattr(certificados, "abrir_para_uso", nao_abre)
+    falhou = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    assert falhou.status_code == 422, falhou.text
+    assert (await linha(EventoV2)).estado == "nao_registrado"
+    monkeypatch.setattr(certificados, "abrir_para_uso", abrir)
+    feito = await pedir(cliente, tenant_pronto, "cte", doc["referencia"], "cancelamento", CANCELAR)
+    assert feito.json()["estado"] == "registrado", feito.text

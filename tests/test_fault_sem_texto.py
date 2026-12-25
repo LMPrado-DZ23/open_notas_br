@@ -106,11 +106,17 @@ TRATADORES: dict[str, int] = {
     "app/contingencia/nfe.py": 1,
     "app/contingencia/regularizacao_nfce.py": 1,
     "app/cte/evento_registro.py": 1,
-    "app/dce/servico.py": 2,
+    # Um só: o do envio. O do evento (`except (CircuitoAberto, ErroSefazDefinitivo)`, que apagava a intenção) virou
+    # `except CircuitoAberto`: o Fault no evento não prova que o autorizador não registrou, e a intenção fica
+    # (`docs/DECISOES.md`, regra única do SOAP Fault no evento).
+    "app/dce/servico.py": 1,
     "app/dfe_servicos/v1.py": 4,
     "app/dfe_servicos/v2.py": 4,
     "app/mdfe/evento_servico.py": 1,
-    "app/nf3e/servico.py": 2,
+    # Um só: o do envio. O do evento (`except (CircuitoAberto, ErroSefazDefinitivo)`, que apagava a intenção) virou
+    # `except CircuitoAberto`: o Fault no evento não prova que o autorizador não registrou, e a intenção fica
+    # (`docs/DECISOES.md`, regra única do SOAP Fault no evento).
+    "app/nf3e/servico.py": 1,
     "app/nfe/evento_servico.py": 2,
 }
 
