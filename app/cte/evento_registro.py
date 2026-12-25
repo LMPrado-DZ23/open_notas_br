@@ -32,7 +32,7 @@ Regras, com a fonte de cada uma (MOC CT-e 4.00, Visão Geral):
 9. **a intenção é gravada antes do envio** e o retorno é conferido com o que foi enviado (ambiente, chave,
    tipo e sequência, só os que vierem). Registro grava o `procEventoCTe` validado no XSD;
 10. **falha de transporte é 504 `AUTORIZADOR_INACESSIVEL`** (retentável, a tentativa fica pendente); SOAP Fault
-    é 502 `AUTORIZADOR_RECUSOU` (não retentável); recusa do autorizador volta como resposta com
+    é tratado como a queda (504 `AUTORIZADOR_INACESSIVEL`, desfecho desconhecido); recusa do autorizador volta como resposta com
     `aceito = false`, sem retentativa.
 
 `travar` e `executar` chegam por parâmetro: cada serviço (`app.cte.evento_servico`,
@@ -503,22 +503,17 @@ async def enviar_evento(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
-        # mesmo pedido daria a mesma recusa.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe="o autorizador recusou o pedido de evento (SOAP Fault); nada foi registrado",
-            motivo=str(exc),
-        ) from None
-    except ErroTransporte as exc:
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
                 f"o autorizador não respondeu ({exc}); a tentativa ficou gravada com desfecho desconhecido. "
                 "Repita o MESMO pedido para conferir o desfecho"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
 

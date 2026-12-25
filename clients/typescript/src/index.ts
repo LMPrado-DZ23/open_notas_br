@@ -258,6 +258,8 @@ export interface CalculoPorRegime {
   grupos_nfe: Record<string, Record<string, unknown>> | null;
   versao_regra: string;
   regra_arredondamento: string;
+  /** O que conferir antes de usar o valor, como a CBS de 2027 sem o ato que a fixa. */
+  avisos: string[];
 }
 
 export interface SimulacaoDocumento {
@@ -373,6 +375,7 @@ export type CodigoErro =
   | "APURACAO_PENDENTE"
   | "AUTORIZADOR_INACESSIVEL"
   | "AUTORIZADOR_RECUSOU"
+  | "AUTORIZACAO_DE_OUTRO_XML"
   | "AUTORIZADOR_TIMEOUT"
   | "CALCULO_TRIBUTARIO_INVALIDO"
   | "CANCELAMENTO_NFCE_CONFLITO"
@@ -594,6 +597,13 @@ export type ModeloV2 =
   | "bpe-tm"
   | "bpe-ta";
 
+/** Aviso da resposta de um documento: código estável, texto e o ato oficial que o sustenta. */
+export interface AvisoDeDocumento {
+  codigo: string;
+  mensagem: string;
+  fonte: string;
+}
+
 /** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
 export interface DocumentoV2 {
   modelo: string;
@@ -623,7 +633,12 @@ export interface DocumentoV2 {
   leiaute: Record<string, string>;
   calculo: Record<string, unknown>;
   substitui_referencia: string | null;
+  /** Outra tentativa da mesma venda que também tem nota autorizada (NF-e e NFC-e): o emitente cancela uma no prazo.
+   * `null` quando não há, e nos outros modelos. */
+  outra_nota_da_venda: string | null;
   sequencia_aviso: number;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos: AvisoDeDocumento[];
 }
 
 /** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */
@@ -838,6 +853,8 @@ export interface BPeOut {
   proxima_acao?: string | null;
   /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
@@ -851,6 +868,8 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
+  /** Excesso de bagagem com IBS e CBS em 01 e 02/2027: o mesmo aviso do documento. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
@@ -942,7 +961,10 @@ export interface ConfigFiscal {
   codigo_tributacao_nacional: string;
   serie_dps: string;
   aliquota_iss: number;
-  simples_nacional?: boolean;
+  /** Optante do Simples Nacional: declare, o motor não presume o regime. */
+  simples_nacional: boolean;
+  /** CRT do prestador: 1 Simples, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI; declare. */
+  regime_tributario: 1 | 2 | 3 | 4;
 }
 
 /** Alíquotas de IBS/CBS que o contribuinte informa para um ano sem referência oficial (frações 0..1). */
@@ -1141,8 +1163,16 @@ export interface ListaCest {
   procedencia: Procedencia;
 }
 
+/** PIS ou COFINS do item: 01 e 02 levam `aliquota` e `valor`; 04 a 09, só o `cst`. */
+export interface PisCofinsDoItem {
+  cst: string;
+  aliquota?: number | string;
+  valor?: number | string;
+}
+
+/** Nada é presumido: o que o emissor não declara é 422 com o campo. */
 export interface ItemPedidoNfe {
-  codigo?: string;
+  codigo: string;
   descricao: string;
   ncm: string;
   cfop: string;
@@ -1150,9 +1180,13 @@ export interface ItemPedidoNfe {
   quantidade: number | string;
   valor_unitario: number | string;
   desconto?: number | string;
-  cst?: string;
-  aliquota_icms?: number | string;
-  valor_icms?: number | string;
+  /** Origem da mercadoria (tabela A do MOC), `0` a `8`. */
+  origem: string;
+  cst: string;
+  aliquota_icms: number | string;
+  valor_icms: number | string;
+  pis: PisCofinsDoItem;
+  cofins: PisCofinsDoItem;
 }
 
 export interface Endereco {
@@ -1171,14 +1205,20 @@ export interface PedidoNfe {
       | { cnpj: string; cpf?: never }
       | { cpf: string; cnpj?: never }
     );
-  destinatario: Endereco & { documento: string; nome: string };
+  /** `indicador_ie`: 1 contribuinte, 2 isento, 9 não contribuinte. */
+  destinatario: Endereco & { documento: string; nome: string; indicador_ie: "1" | "2" | "9" };
   itens: ItemPedidoNfe[];
   /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
   serie?: number;
-  natureza_operacao?: string;
+  natureza_operacao: string;
+  tipo_operacao: "0" | "1";
+  finalidade: string;
+  consumidor_final: "0" | "1";
+  presenca: string;
+  forma_pagamento: string;
+  modalidade_frete: string;
   modelo?: "55";
   ambiente?: "1" | "2";
-  modalidade_frete?: string;
   informacoes_adicionais?: string;
   incluir_ibscbs?: boolean;
   validar_ncm?: boolean;
@@ -1261,6 +1301,8 @@ export interface DocumentoTransporte {
   /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
   contingencia?: Contingencia | null;
   em_processamento?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `EventoOut`/`EventoMDFeOut` — desfecho de evento de CT-e ou de MDF-e. */
@@ -1328,6 +1370,8 @@ export interface NFComOut {
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 /** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
@@ -1439,6 +1483,8 @@ export interface CteOsGravado {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoGravado[];
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface EventoNf3e {
@@ -1469,6 +1515,8 @@ export interface Nf3e {
   /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
+  /** Não impedem a emissão; `TOTAL_COM_CBS_IBS_DE_TESTE` em 01 e 02/2027. */
+  avisos?: AvisoDeDocumento[];
 }
 
 export interface Opcoes {
@@ -3662,9 +3710,10 @@ export class ClienteNotas {
   }
 
   /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — gatilho de emissão; repetir não emite de novo. */
-  confirmarPagamento(referencia: string): Promise<Venda> {
+  confirmarPagamento(referencia: string, dados?: { data_competencia?: string }): Promise<Venda> {
     return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, {
       method: "POST",
+      ...(dados ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(dados) } : {}),
     });
   }
 
@@ -4632,7 +4681,7 @@ export class Rotas {
     return this.#chamar("GET", `/v1/me/config-fiscal`, opcoes);
   }
 
-  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município */
+  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um prestador num município */
   putV1MeConfigFiscal(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("PUT", `/v1/me/config-fiscal`, opcoes);
   }

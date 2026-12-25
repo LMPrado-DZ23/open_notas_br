@@ -60,6 +60,7 @@ from app.db.session import get_session
 from app.nfe import epec
 from app.nfe import servico as emissao
 from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
+from app.nfe.inutilizacao import tem_inutilizacao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
@@ -813,7 +814,11 @@ async def _emitir_na_svc(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"a {svc} recusou o envelope (SOAP Fault); a NF-e não foi recebida",
             motivo=str(exc),
-            proxima_acao="inutilize o número reservado depois de corrigir a causa",
+            proxima_acao=(
+                "inutilize o número reservado depois de corrigir a causa"
+                if tem_inutilizacao(uf)
+                else f"corrija a causa e emita de novo; em {uf} o número reservado não exige inutilização"
+            ),
         ) from None
     except ErroTransporte as exc:
         contingencia.anotar_sem_confirmacao(linhas[0], motivo=str(exc) or "sem resposta")

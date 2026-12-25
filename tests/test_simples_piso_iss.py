@@ -69,7 +69,9 @@ def test_subitem_sem_piso_reduz_abaixo_de_dois() -> None:
     assert valores(com.parcelas[0])["ISS"] == "129.28"
 
 
-@pytest.mark.parametrize("pa", ["2026-11", "2027-02", "2028-07", "2029-02", "2031-06", "2032-12"])
+@pytest.mark.parametrize(
+    "pa", ["2026-11", "2027-02", "2027-03", "2028-07", "2029-02", "2031-06", "2032-12"]
+)
 @pytest.mark.parametrize("atividade", ["servico_anexo_iii", "servico_anexo_iv", "servico_fator_r"])
 @pytest.mark.parametrize("mensal", [5_000, 25_000, 100_000, 150_000])
 def test_reducao_nunca_aumenta_o_valor_devido(pa: str, atividade: str, mensal: int) -> None:

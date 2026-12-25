@@ -96,7 +96,7 @@ async def test_apuracao_com_memoria_fundamento_e_fontes(cliente, tenant_pronto) 
     assert corpo["limites"][0]["inicio_efeito"] is None
     assert (corpo["vigencia_inicio"], corpo["vigencia_fim_exclusivo"]) == (
         "2018-01-01",
-        "2027-01-01",
+        "2027-03-01",
     )
     assert corpo["regra_arredondamento"].strip() and corpo["versao_regra"].strip()
     assert len(corpo["fontes"]) >= 6
@@ -107,7 +107,7 @@ async def test_apuracao_com_memoria_fundamento_e_fontes(cliente, tenant_pronto) 
 
 async def test_fontes_de_2027_conferem_com_o_manifesto(cliente, tenant_pronto) -> None:
     pedido = _pedido()
-    pedido.update(competencia="2027-02", historico=_meses(2026, 13, "25000.00", "7000.00"))
+    pedido.update(competencia="2027-03", historico=_meses(2026, 14, "25000.00", "7000.00"))
     resposta = await cliente.post(ROTA, json=pedido, headers=tenant_pronto["cabecalho"])
     assert resposta.status_code == 200, resposta.text
     assert {t["tributo"] for t in resposta.json()["total_por_tributo"]} >= {"CBS", "IBS"}
@@ -221,16 +221,16 @@ def _limite(corpo: dict[str, Any], teto: str) -> dict[str, Any]:
     return next(x for x in corpo["limites"] if (x["teto"], x["mercado"]) == (teto, "interno"))
 
 
-ANTES, DEPOIS = "2026-11", "2027-02"
+ANTES, DEPOIS = "2026-11", "2027-04"
 INICIO_2026 = {"inicio_atividade": "2026-11-03", "historico": []}
-INICIO_2027 = {"inicio_atividade": "2027-02-03", "historico": []}
+INICIO_2027 = {"inicio_atividade": "2027-04-03", "historico": []}
 FOLHA_DO_MES = {"folha_do_mes": {"remuneracoes": "280.00", **ZERO_FOLHA}}
 ISS_EXCEDENTE = {"mensal": "175000.00"}
 CAIXA = {"regime": "caixa", "recebida_interna": "1000.00", "recebida_externa": "0"}
 REDUCAO = _p("revenda")
 REDUCAO["qualificacoes"] = [{"tributo": "ICMS", "tipo": "reducao", "percentual_reducao": "50"}]
 
-#: (regra, 0 = até 2026 ou 1 = 2027 em diante) -> pedido e o que a resposta 200 tem de mostrar.
+#: (regra, 0 = até 02/2027 ou 1 = 03/2027 em diante) -> pedido e o que a resposta 200 tem de mostrar.
 CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]], bool]]] = {
     ("anexo por atividade e soma da segregação", 0): (
         _mes(ANTES, _p("industria"), _p("servico_anexo_iv")),
@@ -339,8 +339,8 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
         lambda c: _limite(c, "sublimite")["excesso_no_mes"] == "0.01",
     ),
     ("sublimite por UF e ano", 1): (
-        _mes(DEPOIS, _p("revenda", receita="4295000.01")),
-        lambda c: _limite(c, "sublimite")["inicio_efeito"] == "2027-03-01",
+        _mes(DEPOIS, _p("revenda", receita="4245000.01")),
+        lambda c: _limite(c, "sublimite")["inicio_efeito"] == "2027-05-01",
     ),
     ("RBT12 na 6ª faixa sem sublimite excedido", 0): (
         _mes("2026-02", _p("revenda"), mensal="300000.00", historico=None),
@@ -355,8 +355,8 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
         lambda c: _limite(c, "limite")["inicio_efeito"] == "2027-01-01",
     ),
     ("limite anual e exclusão", 1): (
-        _mes(DEPOIS, _p("revenda", receita="5735000.01")),
-        lambda c: _limite(c, "limite")["inicio_efeito"] == "2027-03-01",
+        _mes(DEPOIS, _p("revenda", receita="5685000.01")),
+        lambda c: _limite(c, "limite")["inicio_efeito"] == "2027-05-01",
     ),
     ("ISS acima do teto na partilha", 0): (
         _mes(ANTES, _p("servico_anexo_iii"), **ISS_EXCEDENTE),
@@ -445,7 +445,7 @@ def test_toda_celula_da_matriz_tem_a_prova_pela_rota() -> None:
     for celula in do_dominio:
         chave = (
             celula.capacidade.removeprefix("regra do Simples: "),
-            # 0 até 2026; 1 de 01/2027 (ou 01/2029); 2 de 01/2033 em diante
+            # 0 até 02/2027; 1 de 03/2027 (ou 01/2029); 2 de 01/2033 em diante
             int(celula.escopo.vigencia.startswith("de ")) + ("01/2033" in celula.escopo.vigencia),
         )
         (implementadas if celula.implementacao == "IMPLEMENTED" else outras).add(chave)

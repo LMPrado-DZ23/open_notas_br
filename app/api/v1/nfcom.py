@@ -43,6 +43,7 @@ from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfcom", tags=["nfcom"])
 MOTOR = v1.Motor(
@@ -70,7 +71,7 @@ class NFComEmitirIn(NFComIn, EmissaoV1):
     """Emissão: o pedido da NFCom com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFComOut(BaseModel):
+class NFComOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -146,6 +147,7 @@ class EventoNFComOut(BaseModel):
     responses={
         200: {
             "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
             "description": "NFCom assinada e validada no XSD oficial",
         },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
@@ -304,8 +306,9 @@ async def danfecom(
     summary="Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom",
     responses={
         409: {"description": "NFCom sem protocolo ou já cancelada"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_nfcom(

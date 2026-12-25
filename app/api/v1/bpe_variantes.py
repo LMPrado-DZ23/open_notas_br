@@ -52,6 +52,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 MEDIA_XML = "application/xml"
 
@@ -166,6 +167,7 @@ def montar_router(
         responses={
             200: {
                 "content": {MEDIA_XML: {}},
+                "headers": CABECALHO_OPENAPI,
                 "description": f"{nome} assinado e validado no XSD oficial",
             },
             409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
@@ -180,7 +182,9 @@ def montar_router(
         documento = await gerar_documento(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
         await db.commit()
         return Response(
-            content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(documento.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(documento.xml_assinado),
         )
 
     @router.post(
@@ -338,8 +342,9 @@ def montar_router(
                 "description": "Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso"
             },
             422: {"description": f"Evento que o {nome} não aceita"},
-            502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-            504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+            504: {
+                "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+            },
         },
     )
     async def registrar_evento(

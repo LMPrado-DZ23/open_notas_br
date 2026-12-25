@@ -484,10 +484,10 @@ class TestCancelamento:
         assert (await _documento(sessao_db)).cancelado_em is None
         assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
 
-    async def test_soap_fault_e_recusa_502_nao_retentavel(
+    async def test_soap_fault_fica_sem_desfecho_como_a_queda(
         self, cliente, emitido, capturar, sessao_db
     ) -> None:
-        """SOAP Fault é recusa do autorizador (`AUTORIZADOR_RECUSOU`), não falha de transporte."""
+        """SOAP Fault no evento é tratado como a queda: não prova que o evento ficou de fora."""
         estado, _enviados = capturar
         estado["resposta"] = (
             b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
@@ -496,10 +496,11 @@ class TestCancelamento:
             b"</soap:Fault></soap:Body></soap:Envelope>"
         )
         resposta = await cancelar(cliente, emitido)
-        assert resposta.status_code == 502, resposta.text
-        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
-        assert resposta.json()["retryable"] is False
-        assert "SOAP Fault" in resposta.json()["detail"]
+        # O Fault no evento não prova que ele ficou de fora: como a queda, desfecho desconhecido e retentável.
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert resposta.json()["retryable"] is True
+        assert "desfecho desconhecido" in resposta.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
 
     async def test_resposta_que_nao_e_retevento_e_504(self, cliente, emitido, capturar) -> None:

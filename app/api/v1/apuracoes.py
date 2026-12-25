@@ -65,6 +65,7 @@ def _saida(apuracao, *, mostrar_guia: bool) -> ApuracaoOut:
         total_iss=_valor(apuracao.total_iss),
         total_tributos=_valor(apuracao.total_tributos),
         quantidade_documentos=apuracao.quantidade_documentos,
+        avisos=list((apuracao.payload or {}).get("avisos", [])),
         pendencias=service.pendencias_de(apuracao),
         fonte_aliquota_ibscbs=(apuracao.payload or {}).get("fonte_aliquota_ibscbs"),
         guia_numero=apuracao.guia_numero if mostrar_guia else None,
@@ -81,8 +82,9 @@ def _saida(apuracao, *, mostrar_guia: bool) -> ApuracaoOut:
     response_model=ApuracaoOut,
     summary="Consolida a competência (só documentos autorizados)",
     description=(
-        "IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT "
-        "/v1/me/aliquotas-ibscbs/{ano}, e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo "
+        "Em 01 e 02/2027 a CBS e o IBS são zero: a incidência começa em 01/03/2027 (comunicado conjunto RFB/CGIBS de "
+        "23/12/2026). IBS/CBS pela tabela oficial do ano; sem ela, pela alíquota informada em PUT "
+        "/v1/me/aliquotas-ibscbs/{ano} ou, em 2027, pelo padrão do mesmo comunicado (10,4% e 0,1%), e a origem sai em `fonte_aliquota_ibscbs`. Apuração com fatura cujo "
         "IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada: ALIQUOTA_REFERENCIA_AUSENTE; "
         "qualquer outra recusa do motor ou desconto acima do valor: CALCULO_TRIBUTARIO_INVALIDO) sai com "
         "`status=pending`, `total_tributos=null` e a causa por fatura em `pendencias`; não é fechamento. "

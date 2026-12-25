@@ -43,6 +43,7 @@ from app.nfe.transporte import TransporteSOAP
 from app.nfgas import servico
 from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, conferir
 from app.nfgas.perfil import PERFIL
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfgas", tags=["nfgas"])
 #: `POST /v1/nfgas` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
@@ -71,7 +72,7 @@ class NFGasEmitirIn(NFGasIn, EmissaoV1):
     """Emissão: o pedido da NFGás com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFGasOut(BaseModel):
+class NFGasOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -159,6 +160,7 @@ class EventoNFGasOut(BaseModel):
     responses={
         200: {
             "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
             "description": "NFGás assinada e validada no XSD oficial",
         },
         409: {"description": "Capacidade fora desta entrega"},
@@ -303,8 +305,9 @@ async def danfgas(
     summary="Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas",
     responses={
         409: {"description": "NFGás sem protocolo ou já cancelada"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+        504: {
+            "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+        },
     },
 )
 async def cancelar_nfgas(

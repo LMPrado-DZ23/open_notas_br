@@ -154,6 +154,7 @@ class CodigoErro(StrEnum):
     #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
     #: rede, repetir devolve a mesma recusa. Hoje só em `/v2/recebidos`.
     AUTORIZADOR_RECUSOU = "AUTORIZADOR_RECUSOU"
+    AUTORIZACAO_DE_OUTRO_XML = "AUTORIZACAO_DE_OUTRO_XML"
     #: NFS-e de rota municipal (ABRASF 2.04) sem emissor utilizável. Mesmos valores de
     #: `app.nfse.abrasf204.roteamento.CodigoRotaMunicipal`; a `pendencia` vai no corpo.
     NFSE_ROTA_INDEFINIDA = "NFSE_ROTA_INDEFINIDA"
@@ -540,7 +541,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "em POST /v1/tax/simular, informe `aliquota_cbs` e `aliquota_ibs` explicitamente; na apuração, "
             "grave as alíquotas do ano com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
-            "consolide de novo. A calculadora oficial só tem referência para 2026 e o motor não usa "
+            "consolide de novo. Só há número publicado para 2026 e 2027, e o motor não usa "
             "alíquota padrão no lugar"
         ),
     ),
@@ -628,9 +629,17 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
-        titulo="Tentativa anterior não terminou sem nota",
-        mensagem="`substitui_referencia` só vale para documento rejeitado ou com erro de envio",
-        proxima_acao="reconsulte a referência anterior; se ela estiver autorizada, não há o que substituir",
+        titulo="A venda já tem nota, ou tentativa sem desfecho",
+        mensagem=(
+            "`substitui_referencia` só vale para documento rejeitado ou com erro de envio. Na NF-e e na NFC-e, também só "
+            "se nenhuma tentativa da mesma venda (a cadeia de substitui_referencia, no mesmo ambiente) está autorizada, "
+            "sem desfecho ou com a chave autorizada para outro XML; duas substitutas simultâneas: uma sai, a outra recebe "
+            "este 409. Nos outros modelos o serviço confere só a tentativa anterior direta"
+        ),
+        proxima_acao=(
+            "reconsulte a tentativa citada em `referencia` (pode não ser a anterior); se ela estiver autorizada, a venda "
+            "já tem nota e não há o que substituir"
+        ),
     ),
     CodigoErro.TOTAL_DIVERGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -1110,6 +1119,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa "
             "(certificado, CNPJ consultado, ambiente) antes de tentar de novo"
+        ),
+        retryable=False,
+    ),
+    CodigoErro.AUTORIZACAO_DE_OUTRO_XML: Definicao(
+        origem=OrigemErro.SEFAZ,
+        status=409,
+        titulo="Chave autorizada para outro XML",
+        mensagem=(
+            "o autorizador tem esta chave autorizada, mas para um XML que nenhuma tentativa da cadeia de "
+            "substituição assinou; nada foi gravado como autorizado"
+        ),
+        proxima_acao=(
+            "não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o "
+            "caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao`"
         ),
         retryable=False,
     ),

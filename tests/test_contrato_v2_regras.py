@@ -142,7 +142,7 @@ NFCE = [
             _set(
                 indPres="4", indIntermed="0", transp={"modFrete": "0", "transporta": {"xNome": "T"}}
             ),
-            _set(destinatario={"documento": "11144477735", "nome": "Consumidor"}),
+            _set(destinatario={"documento": "11144477735", "nome": "Consumidor", "indIEDest": "9"}),
         ),
     ),
     ("789", _set(destinatario={"documento": "11144477735", "indIEDest": "1", "IE": "1098765432"})),
@@ -278,7 +278,7 @@ NFE = [
         ),
     ),
     ("871", _set(finNFe="3")),
-    ("deve informar pag com tPag=90", _set(finNFe="4", pag=None, NFref=[{"refNFe": REF_OUTRA}])),
+    ("deve usar tPag=90", _set(finNFe="4", NFref=[{"refNFe": REF_OUTRA}])),
     ("354", _item(impostoDevol={"pDevol_ppm": 1000000, "IPI": {"vIPIDevol_cents": 0}})),
     ("254", _set(finNFe="2")),
     (
@@ -535,7 +535,8 @@ ARITMETICA = [
 )
 def test_aritmetica_recusa_e_diz_o_esperado(tag, cenario, mudar):
     corpo = getattr(c, cenario)()
-    corpo.pop("pag")  # sem as regras de pagamento, que olham o vNF
+    # Sem pagamento: as regras do `pag`, que olham o vNF, não entram na conta.
+    corpo["pag"] = {"detPag": [{"tPag": "90", "vPag_cents": 0}]}
     mudar(corpo)
     erro = _recusa(corpo, "55")
     assert erro.codigo == T, erro.extras

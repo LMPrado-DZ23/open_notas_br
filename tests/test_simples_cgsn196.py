@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 import yaml
 from app.core.ufs import siglas
+from app.tributario import incidencia
 from app.tributario.simples import DivergenciaDeFontes
 from app.tributario.simples_previa import (
     ARQUIVO_DE_2027,
@@ -122,7 +123,9 @@ def test_formula_acima_da_quinta_faixa_e_a_que_o_motor_aplica(anexo: str) -> Non
     """{[(RBT12 x aliq) - PD] / RBT12} x repartição, com os números impressos em cada anexo e ano."""
     rbt12 = Fraction(3_700_000)
     for partilha in _anexos(ARQUIVO_DE_2027)[anexo]["partilhas"]:
-        tabela = tabela_vigente(date.fromisoformat(partilha["inicio"]))
+        # A primeira vigência (01/01/2027) só vale do início da incidência em diante.
+        inicio = max(date.fromisoformat(partilha["inicio"]), incidencia.INICIO_DA_INCIDENCIA)
+        tabela = tabela_vigente(inicio)
         if anexo == "I" and tabela.inicio >= INICIO_DIVERGENCIA_ANEXO_I:
             # A 6ª faixa do comércio diverge da lei de 2029 em diante: recusa (`test_simples_divergencia_2029.py`).
             with pytest.raises(DivergenciaDeFontes):

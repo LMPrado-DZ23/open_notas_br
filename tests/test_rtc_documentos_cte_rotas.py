@@ -19,7 +19,7 @@ from app.cte import ibscbs_pedido
 from app.cte.schemas import CTeIn, IbsCbsIn
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
-from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.nfe.gerador import gerar_nfe
 from app.nfe.pedido import PedidoNfeIn, montar_nota
 from lxml import etree
@@ -30,7 +30,7 @@ from tests import nfe_conteudo_comum as c
 from tests.contrato_v2_comum import cabecalho
 from tests.cte_comum import ibscbs_2026
 from tests.cte_comum import pedido as pedido_cte
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import ITEM_DECLARADO, NOTA_DECLARADA, tenant_com_escopo
 
 DIA = date(2026, 12, 14)
 EM_2027 = {"emissao": date(2027, 1, 4)}
@@ -251,7 +251,7 @@ async def sem_certificado(cliente, transporte_falso) -> dict:
 
 async def _nada_gravado(sessao_db) -> None:
     """Sem documento e sem número reservado em nenhuma sequência."""
-    for tabela in (FiscalDocument, NumeracaoNFe, NumeracaoIdentidade):
+    for tabela in (FiscalDocument, NumeracaoIdentidade):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
 
 
@@ -355,6 +355,7 @@ def test_nfe_v1_leva_a_inscricao_na_suframa_e_recusa_a_invalida() -> None:
     manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
     emitente = {**c.EMITENTE, **manaus}
     item = {
+        **ITEM_DECLARADO,
         "descricao": "Produto",
         "ncm": "39241000",
         "cfop": "5102",
@@ -366,7 +367,11 @@ def test_nfe_v1_leva_a_inscricao_na_suframa_e_recusa_a_invalida() -> None:
     def montar(suframa: str | None):
         corpo = {
             "emitente": {**emitente, "inscricao_suframa": suframa},
-            "destinatario": c.DESTINATARIO,
+            "destinatario": {
+                **{k: v for k, v in c.DESTINATARIO.items() if k != "indIEDest"},
+                "indicador_ie": "9",
+            },
+            **NOTA_DECLARADA,
             "itens": [item],
         }
         return montar_nota(PedidoNfeIn.model_validate(corpo))

@@ -21,7 +21,7 @@ import uuid
 from collections import defaultdict
 
 from app.db.models.invoice import Invoice
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.session import obter_sessionmaker
 from app.nfe import numeracao
 from hypothesis import example, given
@@ -30,7 +30,7 @@ from sqlalchemy import func, select
 
 from tests.propriedades import BANCO
 from tests.test_idempotencia_concorrencia import CORPO, pronto  # noqa: F401 - fixture
-from tests.test_numeracao_nfe import _tenant
+from tests.test_numeracao_nfe import CNPJ, _tenant
 
 PLANO_NUMERACAO = st.lists(
     st.tuples(st.integers(1, 3), st.booleans()),  # (série, faz commit?)
@@ -49,7 +49,9 @@ async def test_numeracao_sem_repetir_nem_pular_em_todo_plano(
 
     async def reservar(serie: int, commit: bool) -> tuple[int, int, bool]:
         async with fabrica() as sessao:
-            numero = await numeracao.reservar(sessao, tenant_id, serie=serie)
+            numero = await numeracao.reservar(
+                sessao, tenant_id, emitente=CNPJ, ambiente="2", serie=serie
+            )
             await (sessao.commit() if commit else sessao.rollback())
             return serie, numero, commit
 
@@ -63,12 +65,15 @@ async def test_numeracao_sem_repetir_nem_pular_em_todo_plano(
         numeros = sorted(confirmados[serie])
         assert numeros == list(range(1, len(numeros) + 1)), (serie, resultados)
         async with fabrica() as sessao:
-            assert await numeracao.proximo(sessao, tenant_id, serie=serie) == len(numeros) + 1
+            assert (
+                await numeracao.proximo(sessao, tenant_id, emitente=CNPJ, ambiente="2", serie=serie)
+                == len(numeros) + 1
+            )
     async with fabrica() as sessao:
         linhas = await sessao.scalar(
             select(func.count())
-            .select_from(NumeracaoNFe)
-            .where(NumeracaoNFe.tenant_id == tenant_id)
+            .select_from(NumeracaoIdentidade)
+            .where(NumeracaoIdentidade.tenant_id == tenant_id)
         )
     assert linhas == len({s for s, c in plano if c})
 

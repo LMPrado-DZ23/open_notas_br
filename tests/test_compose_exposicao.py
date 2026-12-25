@@ -36,7 +36,8 @@ def _arquivos_de_compose() -> list[Path]:
             "compose*.yaml",
         )
         for caminho in RAIZ.rglob(padrao)
-        if not {".venv", "node_modules", ".git", "worktrees"} & set(caminho.relative_to(RAIZ).parts)
+        if not {".venv", ".cache", "node_modules", ".git", "worktrees"}
+        & set(caminho.relative_to(RAIZ).parts)
     ]
     return sorted(set(achados))
 

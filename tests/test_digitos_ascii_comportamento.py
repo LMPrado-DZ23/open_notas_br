@@ -35,7 +35,7 @@ def _credencial(valor: str) -> None:
 
 
 def _cep_do_destinatario(valor: str) -> None:
-    DestinatarioV2In(cep=valor)
+    DestinatarioV2In(indIEDest="9", cep=valor)
 
 
 def _recibo(valor: str) -> None:

@@ -511,7 +511,8 @@ async def test_epec_recusado_bloqueia_o_danfe_e_o_reenvio_resolve(
     ("falha", "status_http", "codigo"),
     [
         (TimeoutError("sem resposta"), 504, "AUTORIZADOR_INACESSIVEL"),
-        (FAULT, 502, "AUTORIZADOR_RECUSOU"),
+        # O Fault não prova que o EPEC ficou de fora: como a queda.
+        (FAULT, 504, "AUTORIZADOR_INACESSIVEL"),
     ],
 )
 async def test_epec_sem_resposta_grava_a_nfe_e_manda_repetir(
