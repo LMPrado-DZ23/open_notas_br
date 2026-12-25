@@ -415,7 +415,10 @@ def test_previa_da_transicao_e_a_de_2026(anexo: str) -> None:
         assert (
             "o regime de caixa segue encerrado em 12/2026 (Res. CGSN 140/2018, art. 144-C)" in aviso
         )
-        assert "o sublimite é o de 2027, R$ 3.600.000,00 em toda UF" in aviso
+        assert (
+            "o sublimite é o de 2027, R$ 3.600.000,00 em toda UF (Res. CGSN 140/2018, art. 9º, na "
+            "redação da Res. CGSN 190/2026)"
+        ) in aviso
         assert incidencia.ARQUIVO in {fonte.arquivo for fonte in previa.fontes}
     marco = _previa(PRIMEIRO_DIA, anexo)
     assert (dezembro.avisos, marco.avisos) == ((), ())

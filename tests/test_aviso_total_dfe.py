@@ -10,6 +10,7 @@ import copy
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,11 +18,14 @@ from app.api.v1.bpe import evento_saida
 from app.contrato_v2.tipos import arredonda_par
 from app.core.resiliencia import registro_padrao
 from app.db.models.invoice import NfeEvento
+from app.main import criar_app
 from app.tributario import aviso_total_dfe, incidencia
 from lxml import etree
 
+from notasbr.chave import montar_chave
 from tests import (
     bpe_comum,
+    bpe_variantes,
     cte_comum,
     ctesimp_comum,
     nf3e_comum,
@@ -31,6 +35,7 @@ from tests import (
 )
 from tests import contrato_v2_transportes_comum as transportes
 from tests.test_bpe_evento_ibscbs import _dados, _montar
+from tests.test_bpe_variantes_rotas_v1 import _ret as _ret_da_variante
 from tests.test_cteos_ibscbs import ibscbs as ibscbs_os
 from tests.test_transportes_repeticao import ROTAS
 
@@ -273,18 +278,210 @@ async def test_v1_avisa_na_emissao_na_repeticao_e_na_consulta(
     if modelo != "nf3e":  # a NF3e não tem rota que só gera
         corpo.pop("chave", None)
         corpo.pop("numero", None)
-        gerada = await cliente.post(
-            base, json=corpo, headers={**cabecalho, "Idempotency-Key": uuid.uuid4().hex}
-        )
+        outra_chave = {**cabecalho, "Idempotency-Key": uuid.uuid4().hex}
+        gerada = await cliente.post(base, json=corpo, headers=outra_chave)
         assert gerada.status_code == 200, gerada.text
         esperado = "TOTAL_COM_CBS_IBS_DE_TESTE" if quando in (PRIMEIRO, VESPERA) else None
         assert gerada.headers.get("X-Aviso") == esperado
+        if modelo in TRANSPORTES:  # a repetição devolve o XML gravado, com o mesmo cabeçalho
+            repetida = await cliente.post(base, json=corpo, headers=outra_chave)
+            assert repetida.content == gerada.content
+            assert repetida.headers.get("X-Aviso") == esperado
+
+
+@pytest.mark.parametrize("variante", ["bpe-ta", "bpe-tm"])
+@pytest.mark.parametrize("quando", [VESPERA, INCIDENCIA])
+async def test_variantes_do_bpe(
+    cliente, sessao_db, transporte_falso, variante: str, quando: str
+) -> None:
+    """O BP-e TA soma IBS e CBS e avisa, na emissão e no `X-Aviso`; o TM não monta o grupo e nunca avisa."""
+    tenant = await bpe_comum.tenant_bpe(cliente, sessao_db)
+    await bpe_variantes.cadastrar_endpoints_variantes(sessao_db)
+    sufixo = variante[-2:]
+    corpo = {**bpe_variantes.pedido(sufixo), "dhEmi": quando}
+    if variante == "bpe-ta":
+        embarque = datetime.fromisoformat(quando) + timedelta(hours=8)
+        documento = corpo["documento"]
+        documento["infPassagem"] |= {
+            "dhEmb": embarque.isoformat(),
+            "dhValidade": (embarque + timedelta(days=365)).isoformat(),
+        }
+        documento["infViagem"][0]["dhViagem"] = embarque.isoformat()
+        _recalcular(documento["imp"]["IBSCBS"]["gIBSCBS"], quando)
+    avisa = variante == "bpe-ta" and quando == VESPERA
+    gerada = await cliente.post(f"/v1/{variante}", json=corpo, headers=tenant["cabecalho"])
+    assert gerada.status_code == 200, gerada.text
+    assert gerada.headers.get("X-Aviso") == (aviso_total_dfe.CODIGO if avisa else None)
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return _ret_da_variante(corpo)
+
+    transporte_falso["impl"] = responder
+    emitida = await cliente.post(
+        f"/v1/{variante}/emitir",
+        json=corpo,
+        headers={**tenant["cabecalho"], "Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert emitida.status_code == 200, emitida.text
+    assert [a["codigo"] for a in emitida.json()["avisos"]] == [aviso_total_dfe.CODIGO] * avisa
+
+
+# ------------------------------------------------------------------------------------------------- contingência
+
+#: Modelos com emissão off-line pelo v2; o BP-e e a NF3e só a têm na v1.
+OFFLINE_NO_V2 = ("nfcom", "nfag", "nfgas", *TRANSPORTES)
+
+
+def _offline(modelo: str, quando: str) -> dict[str, Any]:
+    """O pedido do modelo com `tpEmis` 2, entrada em contingência uma hora antes da emissão."""
+    entrada = (datetime.fromisoformat(quando) - timedelta(hours=1)).isoformat()
+    justificativa = "Sem conexao com o autorizador"
+    corpo = _pedido(modelo, quando)
+    if modelo in TRANSPORTES:
+        return corpo | {
+            "tipo_emissao": "2",
+            "contingencia": {"dh_cont": entrada, "justificativa": justificativa},
+        }
+    return corpo | {"tpEmis": "2", "dhCont": entrada, "xJust": justificativa}
+
+
+@pytest.mark.parametrize("quando", [VESPERA, INCIDENCIA])
+@pytest.mark.parametrize("modelo", OFFLINE_NO_V2)
+async def test_v2_em_contingencia_avisa_ate_a_regularizacao(
+    cliente, sessao_db, transporte_falso, tenant_pronto, modelo: str, quando: str
+) -> None:
+    """Off-line, consulta, reconsulta e regularização: o documento é o mesmo XML, e o aviso também."""
+    cabecalho = await _preparar(modelo, cliente, sessao_db, transporte_falso, tenant_pronto)
+    referencia = uuid.uuid4().hex
+    corpo = {
+        **_offline(modelo, quando),
+        "referencia": referencia,
+        "ambiente": "homologacao",
+        "calculo": CALCULO,
+    }
+    rota = f"/v2/{modelo}/documentos"
+    emitida = await cliente.post(
+        rota, json=corpo, headers={**cabecalho, "Idempotency-Key": referencia}
+    )
+    assert emitida.status_code == 201, emitida.text
+    assert emitida.json()["estado"] == "em_contingencia"
+    _confere(emitida.json()["avisos"], quando)
+    for metodo, caminho, estado in (
+        ("GET", "", "em_contingencia"),
+        ("POST", "/reconsultar", "em_contingencia"),
+        ("POST", "/regularizar", "autorizado"),
+        ("GET", "", "autorizado"),
+    ):
+        lida = await cliente.request(metodo, f"{rota}/{referencia}{caminho}", headers=cabecalho)
+        assert lida.status_code == 200, lida.text
+        assert lida.json()["estado"] == estado
+        assert lida.json()["avisos"] == emitida.json()["avisos"]
+
+
+@pytest.mark.parametrize("quando", [VESPERA, INCIDENCIA])
+@pytest.mark.parametrize("modelo", TRANSPORTES)
+async def test_v1_em_contingencia_do_transporte_avisa(
+    cliente, sessao_db, transporte_falso, tenant_pronto, modelo: str, quando: str
+) -> None:
+    cabecalho = await _preparar(modelo, cliente, sessao_db, transporte_falso, tenant_pronto)
+    corpo = _offline(modelo, quando)
+    for campo in ("referencia", "ambiente", "calculo"):
+        corpo.pop(campo)
+    corpo |= {
+        "numero": 1,
+        "chave": montar_chave(
+            c_uf="52",
+            aamm=f"{datetime.fromisoformat(quando):%y%m}",
+            cnpj=cte_comum.CNPJ,
+            modelo=transportes.CODIGO[modelo],
+            serie="1",
+            numero="1",
+            tp_emis="2",
+            c_nf="12345678",
+        ),
+    }
+    emitida = await cliente.post(
+        f"/v1/transportes/{TRANSPORTES[modelo]}/emitir",
+        json=corpo,
+        headers={**cabecalho, "Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert emitida.status_code == 200, emitida.text
+    assert emitida.json()["contingencia"] is not None and emitida.json()["autorizado"] is False
+    _confere(emitida.json()["avisos"], quando)
 
 
 # ------------------------------------------------------------------------------------------------ o que não avisa
 
 
-def _xml(momento: str = VESPERA, meio: str = "<IBSCBS/><vTotDFe>1.00</vTotDFe>") -> str:
+def _sem_tributo(modelo: str) -> dict[str, Any]:
+    """O pedido de 28/02/2027 com CST 410 (imunidade e não incidência): há grupo IBSCBS, mas nada a somar."""
+    corpo = _pedido(modelo, VESPERA)
+    if modelo in TRANSPORTES:
+        grupo = {"cst": "410", "c_class_trib": "410001"}
+        if modelo == "cte-simplificado":
+            for entrega in corpo["entregas"]:
+                entrega["ibscbs"] = grupo
+        else:
+            corpo["ibscbs"] = grupo
+        corpo["valor_total_dfe"] = corpo["valor_total"]
+        return corpo
+    grupo = {"CST": "410", "cClassTrib": "410999"}
+    if modelo == "nf3e":
+        corpo["itens"][0]["IBSCBS"] = grupo
+        return corpo
+    documento = corpo["documento"]
+    if modelo == "bpe":
+        documento["imp"] |= {"IBSCBS": grupo, "vTotDFe_cents": 8500}  # sem valor ele é opcional
+        return corpo
+    documento["det"][0]["imposto"]["IBSCBS"] = grupo
+    totais = documento["total"].pop("IBSCBSTot")
+    if modelo != "nfcom":
+        documento["total"]["IBSCBSTot"] = dict.fromkeys(totais, 0)
+    return corpo
+
+
+@pytest.mark.parametrize("modelo", MODELOS)
+async def test_cst_sem_tributo_nao_avisa(
+    cliente, sessao_db, transporte_falso, tenant_pronto, modelo: str
+) -> None:
+    """Achado da revisão: o total não soma nada, então não há o que avisar, na v2 e na v1."""
+    cabecalho = await _preparar(modelo, cliente, sessao_db, transporte_falso, tenant_pronto)
+    referencia = uuid.uuid4().hex
+    corpo = {
+        **_sem_tributo(modelo),
+        "referencia": referencia,
+        "ambiente": "simulacao",
+        "calculo": CALCULO,
+    }
+    emitida = await cliente.post(
+        f"/v2/{modelo}/documentos",
+        json=corpo,
+        headers={**cabecalho, "Idempotency-Key": referencia},
+    )
+    assert emitida.status_code == 201, emitida.text
+    assert emitida.json()["avisos"] == []
+    xml = await cliente.get(f"/v2/{modelo}/documentos/{referencia}/xml", headers=cabecalho)
+    assert b"<IBSCBS>" in xml.content and not _total_por_fora(xml.content)
+
+
+async def test_o_excesso_de_bagagem_do_v2_nao_leva_ibs_nem_cbs(
+    cliente, sessao_db, transporte_falso, tenant_pronto
+) -> None:
+    """Por que o evento do v2 não tem `avisos`: `dados` só leva texto, e o grupo `IBSCBS` não cabe nele."""
+    cabecalho = await _preparar("bpe", cliente, sessao_db, transporte_falso, tenant_pronto)
+    recusado = await cliente.post(
+        f"/v2/bpe/documentos/{uuid.uuid4().hex}/eventos",
+        json={"tipo": "excesso_bagagem", "idempotencia": "bagagem-0001", "dados": _dados()},
+        headers=cabecalho,
+    )
+    assert recusado.status_code == 422, recusado.text
+    assert "IBSCBS" in recusado.text
+
+
+SOMA = "<vIBS>0.10</vIBS><vCBS>10.40</vCBS><vTotDFe>1.00</vTotDFe>"
+
+
+def _xml(momento: str = VESPERA, meio: str = SOMA) -> str:
     return f"<x><ide><dhEmi>{momento}</dhEmi></ide>{meio}</x>"
 
 
@@ -294,8 +491,14 @@ def _xml(momento: str = VESPERA, meio: str = "<IBSCBS/><vTotDFe>1.00</vTotDFe>")
         None,
         "",
         _xml(meio="<vTotDFe>1.00</vTotDFe>"),  # sem IBS e CBS, o total não os soma
-        _xml(meio="<IBSCBS/>"),  # NF-e: sem vTotDFe
-        "<x><IBSCBS/><vTotDFe>1.00</vTotDFe></x>",  # sem data não há como dizer
+        _xml(meio="<IBSCBS/><vTotDFe>1.00</vTotDFe>"),
+        _xml(meio="<vIBS>0.00</vIBS><vCBS>0.00</vCBS><vTotDFe>1.00</vTotDFe>"),
+        # itens que se anulam (devolução): vale o total do documento, não a parcela do item
+        _xml(meio=f"{SOMA}<IBSCBSTot><vIBS>0.00</vIBS><vCBS>0.00</vCBS></IBSCBSTot>"),
+        # Simples (gTribSN): tags próprias, fora da regra do total
+        _xml(meio="<vIBSSN>1.00</vIBSSN><vCBSSN>1.00</vCBSSN><vTotDFe>1.00</vTotDFe>"),
+        _xml(meio="<vIBS>0.10</vIBS>"),  # NF-e: sem vTotDFe
+        f"<x>{SOMA}</x>",  # sem data não há como dizer
     ],
 )
 def test_sem_total_por_fora_nao_ha_aviso(xml: str | None) -> None:
@@ -315,6 +518,44 @@ def test_sem_total_por_fora_nao_ha_aviso(xml: str | None) -> None:
 )
 def test_a_data_do_aviso_e_a_de_brasilia(momento: str, avisa: bool) -> None:
     assert bool(aviso_total_dfe.avisos_do_xml(_xml(momento))) is avisa
+
+
+@pytest.mark.parametrize("tag", ["vIBS", "vCBS"])
+def test_basta_uma_das_parcelas(tag: str) -> None:
+    xml = _xml(meio=f"<IBSCBSTot><{tag}>0.01</{tag}></IBSCBSTot><vTotDFe>1.00</vTotDFe>")
+    assert [aviso.codigo for aviso in aviso_total_dfe.avisos_do_xml(xml)] == [
+        aviso_total_dfe.CODIGO
+    ]
+
+
+def test_o_cabecalho_esta_no_openapi_das_rotas_que_o_emitem() -> None:
+    caminhos = criar_app().openapi()["paths"]
+    com_cabecalho = {
+        rota
+        for rota, metodos in caminhos.items()
+        for operacao in metodos.values()
+        if "X-Aviso" in operacao["responses"].get("200", {}).get("headers", {})
+    }
+    assert com_cabecalho == {
+        *(f"/v1/{m}" for m in ("bpe", "bpe-ta", "bpe-tm", "nfcom", "nfag", "nfgas")),
+        *(f"/v1/transportes/{rota}" for rota in TRANSPORTES.values()),
+    }
+
+
+def test_o_cliente_typescript_tem_o_campo_em_toda_resposta_que_o_ganhou() -> None:
+    fonte = Path("clients/typescript/src/index.ts").read_text(encoding="utf-8")
+    for tipo, campo in {
+        "DocumentoV2": "avisos: AvisoDeDocumento[];",
+        "BPeOut": "avisos?: AvisoDeDocumento[];",
+        "EventoBPeOut": "avisos?: AvisoDeDocumento[];",
+        "NFComOut": "avisos?: AvisoDeDocumento[];",
+        "DocumentoTransporte": "avisos?: AvisoDeDocumento[];",
+        "CteOsGravado": "avisos?: AvisoDeDocumento[];",
+        "Nf3e": "avisos?: AvisoDeDocumento[];",
+        "CalculoPorRegime": "avisos: string[];",
+    }.items():
+        corpo = fonte.split(f"export interface {tipo} {{\n", 1)[1].split("\n}\n", 1)[0]
+        assert f"  {campo}" in corpo.splitlines(), tipo
 
 
 def test_o_aviso_acompanha_a_data_da_incidencia(monkeypatch) -> None:
