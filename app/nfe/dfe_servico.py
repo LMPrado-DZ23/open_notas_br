@@ -25,11 +25,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import servicos_soap
-from app.db.models.invoice import DfeDocumento
 from app.nfe import dfe_repositorio
 from app.nfe.dfe import (
     CSTAT_COM_DOCUMENTO,
@@ -220,17 +218,9 @@ async def _anotar_resposta(
         elif int(pedido.nsu) not in entregues:
             intervalos = ilegivel(intervalos, pedido.nsu, **marca)
     if pedido.ult_nsu is not None:
-        # O ilegível da fila fica registrado: o `/v1` não guarda lacunas, e o cursor já passou dele.
+        # O ilegível da fila fica registrado: o `/v1` não guarda lacunas, e o cursor já passou dele. O que está em
+        # `dfe_documentos` não serve de prova: a tabela não diz de qual CNPJ nem de qual ambiente é o NSU.
         ja = set(controle.cursores.get(par(ambiente, cnpj), {}).get("avulsos", []))
-        if resultado.ilegiveis:
-            # Já gravado (pela fila, repetida de um `ultNSU` menor) e reentregue ilegível: não há o que buscar.
-            gravados = await sessao.scalars(
-                select(DfeDocumento.nsu).where(
-                    DfeDocumento.tenant_id == tenant_id,
-                    DfeDocumento.nsu.in_([nsu.zfill(15) for nsu in resultado.ilegiveis]),
-                )
-            )
-            ja |= {int(nsu) for nsu in gravados}
         for nsu in resultado.ilegiveis:
             if int(nsu) not in ja:
                 intervalos = pendente_ilegivel(intervalos, nsu, **marca)

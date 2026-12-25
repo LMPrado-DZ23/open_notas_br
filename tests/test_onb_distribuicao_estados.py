@@ -1708,17 +1708,22 @@ async def test_onb_221_gravado_de_outro_ambiente_nao_tira_lacuna(
     assert await servico.nsus_gravados(sessao_db, producao, _n(1), _n(9)) == []
 
 
-async def test_onb_221_v1_nao_cria_pendencia_do_que_ja_esta_gravado(
+async def test_onb_221_v1_ilegivel_fica_pendente_mesmo_com_o_nsu_gravado_no_outro_ambiente(
     cliente, tenant_pronto, endpoints_an, v1_nos_dois_ambientes, sessao_db
 ) -> None:
+    """O NSU é por interessado e ambiente: o documento de homologação não prova que o de produção chegou."""
     cab = tenant_pronto["cabecalho"]
-    v1_nos_dois_ambientes.distribuicao += [_lote_de_tres(), _estragar(_lote_de_tres(), 2)]
+    v1_nos_dois_ambientes.distribuicao += [
+        _lote_de_tres(),
+        _producao(_estragar(_lote_de_tres(), 2)),
+    ]
     assert (await _consultar_v1(cliente, cab, ult_nsu="0")).status_code == 200
     await _envelhecer_v1(sessao_db)
     await _passar_as_esperas(sessao_db)
-    repetido = await _consultar_v1(cliente, cab, ult_nsu="0")
-    assert repetido.status_code == 200, repetido.text
-    assert repetido.json()["intervalos_pulados"] == []
+    producao = await _consultar_v1(cliente, cab, ambiente="1", ult_nsu="0")
+    assert producao.status_code == 200, producao.text
+    pendentes = producao.json()["intervalos_pulados"]
+    assert [(int(p["de"]), int(p["ate"])) for p in pendentes] == [(2, 2)], pendentes
 
 
 def test_onb_221_o_ilegivel_nao_gasta_o_teto_da_lista_de_lacunas() -> None:
