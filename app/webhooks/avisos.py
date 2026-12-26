@@ -6,7 +6,9 @@
   certificado que já está a 10 dias recebe o de 15 e nunca, depois, o de 30. `sequencia_aviso` é a posição do
   limiar (30 → 1, 15 → 2, 7 → 3, 1 → 4): cresce a cada aviso do mesmo certificado.
 - `servico.degradado` — o circuito de um autorizador abriu ou fechou durante uma chamada do tenant, em qualquer motor
-  (todos passam por `app.core.resiliencia.executar`). Um aviso por circuito, estado e janela de `JANELA_CIRCUITO`.
+  (todos passam por `app.core.resiliencia.executar`). Não repete o estado do último aviso do tenant para o circuito
+  dentro de `JANELA_CIRCUITO`; quem ficou com um aviso desmentido (outro tenant fechou o circuito) também é avisado.
+  O corpo leva o estado do circuito na hora da gravação e `sequencia_aviso`, que ordena os avisos.
 - `recebido.novo` — a distribuição DF-e trouxe um documento que o tenant ainda não tinha (V7 E12, "webhook de
   documento recebido"): **um** aviso por linha nova na visão por chave (`documentos_recebidos`, escopo tenant +
   modelo + interessado + ambiente + chave). Atualização da mesma linha (resumo → completo, cancelamento), NSU
@@ -28,20 +30,24 @@ a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webh
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, Integer, cast, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores import contexto
 from app.core.ambiente import ambiente_fiscal
+from app.core.idempotencia import travar
 from app.core.resiliencia import registro_padrao
 from app.db.models.documento_recebido import DocumentoRecebido
+from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
-from app.db.session import obter_sessionmaker
+from app.db.session import obter_sessionmaker_avisos
 from app.nfe.identidade import mascarar
 from app.webhooks import service as webhooks
 
@@ -49,6 +55,11 @@ logger = logging.getLogger(__name__)
 
 #: Janela em que o mesmo circuito no mesmo estado não é avisado de novo (o circuito aberto é reprovado a cada 30 s).
 JANELA_CIRCUITO = timedelta(minutes=15)
+#: Até quando quem ouviu `normalizado` ainda é avisado de que o circuito voltou a cair.
+MEMORIA_DA_VOLTA = timedelta(hours=24)
+#: Teto da gravação de um aviso de serviço; passou, o aviso se perde (métrica e log).
+TETO_DO_AVISO_S = 2.0
+_SEQUENCIA = cast(WebhookDelivery.payload["sequencia_aviso"].astext, Integer)
 
 #: Limiares em dias, do menos ao mais urgente (ONB-072).
 LIMIARES_DIAS = (30, 15, 7, 1)
@@ -96,23 +107,50 @@ async def avisar_certificados_vencendo(
     return enfileirados
 
 
+async def _ultimo_do_circuito(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave_circuito: str
+) -> WebhookDelivery | None:
+    return await sessao.scalar(
+        select(WebhookDelivery)
+        .where(*_do_circuito(chave_circuito), WebhookDelivery.tenant_id == tenant_id)
+        .order_by(_SEQUENCIA.desc())
+        .limit(1)
+    )
+
+
+def _do_circuito(chave_circuito: str) -> tuple[ColumnElement[bool], ...]:
+    return (
+        WebhookDelivery.consumidor_id.is_(None),
+        WebhookDelivery.tipo_evento == "servico.degradado",
+        WebhookDelivery.payload["servico"].astext == chave_circuito,
+    )
+
+
+def _ha_menos_de(aviso: WebhookDelivery, prazo: timedelta, momento: datetime) -> bool:
+    return momento - datetime.fromisoformat(aviso.payload["ocorrido_em"]) < prazo
+
+
 async def avisar_circuito(
     sessao: AsyncSession,
     tenant: Tenant,
     *,
     chave_circuito: str,
-    antes: str,
-    depois: str,
+    estado: str,
     agora: datetime | None = None,
 ) -> None:
-    """`servico.degradado` quando o circuito passa a aberto ou volta a fechado. Sem mudança, nada."""
-    abriu = depois == "aberto" and antes != "aberto"
-    fechou = depois == "fechado" and antes != "fechado"
-    if not (abriu or fechou):
-        return
+    """`servico.degradado` com o `estado` do circuito, salvo se o último aviso do tenant já diz isso há pouco.
+
+    `sequencia_aviso` ordena os avisos do tenant para o circuito: vale o de maior número.
+    """
     momento = agora or datetime.now(UTC)
-    estado = "degradado" if abriu else "normalizado"
-    janela = int(momento.timestamp() // JANELA_CIRCUITO.total_seconds())
+    ultimo = await _ultimo_do_circuito(sessao, tenant.id, chave_circuito)
+    if (
+        ultimo is not None
+        and ultimo.payload["estado"] == estado
+        and _ha_menos_de(ultimo, JANELA_CIRCUITO, momento)
+    ):
+        return
+    sequencia = 1 if ultimo is None else ultimo.payload["sequencia_aviso"] + 1
     await webhooks.enfileirar(
         sessao,
         tenant,
@@ -120,35 +158,111 @@ async def avisar_circuito(
         payload={
             "servico": chave_circuito,
             "estado": estado,
+            "sequencia_aviso": sequencia,
             "ocorrido_em": momento.isoformat(timespec="seconds"),
         },
-        chave_evento=f"servico:{chave_circuito}:{estado}:{janela}",
+        chave_evento=f"servico:{chave_circuito}:{sequencia}",
     )
 
 
-async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str) -> None:
-    """Avisa o tenant da chamada em curso (`app.consumidores.contexto`); sem tenant, ninguém é avisado.
+def _estado_atual(chave_circuito: str) -> str:
+    fechado = str(registro_padrao.obter(chave_circuito).estado) == "fechado"
+    return "normalizado" if fechado else "degradado"
 
-    Transação própria: a da chamada pode ser desfeita, e a queda do autorizador aconteceu mesmo assim. Uma falha
-    aqui não troca o resultado da chamada ao autorizador.
+
+async def _com_aviso_desatualizado(sessao: AsyncSession, chave_circuito: str) -> list[uuid.UUID]:
+    """Quem ficou com um aviso que o estado atual desmente: outro tenant fechou (ou reabriu) o circuito.
+
+    Quem tem `degradado` por último sempre sabe da volta; a nova queda só vai a quem ouviu `normalizado` há pouco.
     """
-    tenant_id = contexto.tenant_atual()
-    if tenant_id is None:
-        return
-    try:
-        async with obter_sessionmaker()() as sessao:
+    momento = datetime.now(UTC)
+    ultimos = await sessao.scalars(
+        select(WebhookDelivery)
+        .where(*_do_circuito(chave_circuito))
+        .ext(distinct_on(WebhookDelivery.tenant_id))
+        .order_by(WebhookDelivery.tenant_id, _SEQUENCIA.desc())
+    )
+    estado = _estado_atual(chave_circuito)
+    return [
+        aviso.tenant_id
+        for aviso in ultimos
+        if aviso.payload["estado"] != estado
+        and (
+            aviso.payload["estado"] == "degradado" or _ha_menos_de(aviso, MEMORIA_DA_VOLTA, momento)
+        )
+    ]
+
+
+async def _gravar_aviso(chamador: uuid.UUID, chave_circuito: str) -> None:
+    async with obter_sessionmaker_avisos()() as sessao:
+        destinatarios = [chamador]
+        # O circuito do simulador é de teste: o que um tenant simula não é notícia para outro.
+        if not chave_circuito.startswith("simulador:"):
+            destinatarios += await _com_aviso_desatualizado(sessao, chave_circuito)
+        for tenant_id in dict.fromkeys(destinatarios):
+            await travar(sessao, tenant_id, f"aviso:{chave_circuito}")
             tenant = await sessao.get(Tenant, tenant_id)
             if tenant is None:
-                return
+                continue
+            # O estado é lido com a trava: o último aviso gravado diz o que o circuito é agora.
             await avisar_circuito(
-                sessao, tenant, chave_circuito=chave_circuito, antes=antes, depois=depois
+                sessao,
+                tenant,
+                chave_circuito=chave_circuito,
+                estado=_estado_atual(chave_circuito),
             )
             await sessao.commit()
+
+
+#: Gravações em curso e, delas, as que ainda não começaram (uma por tenant e circuito).
+_em_curso: set[asyncio.Task[None]] = set()
+_a_comecar: dict[tuple[uuid.UUID, str], asyncio.Task[None]] = {}
+_perdidos = 0
+
+
+def perdidos() -> int:
+    """Avisos de serviço que este processo não conseguiu gravar (teto ou erro)."""
+    return _perdidos
+
+
+async def _entregar(chamador: uuid.UUID, chave_circuito: str) -> None:
+    global _perdidos
+    # A partir daqui uma nova mudança agenda outra gravação.
+    _a_comecar.pop((chamador, chave_circuito), None)
+    try:
+        async with asyncio.timeout(TETO_DO_AVISO_S):
+            await _gravar_aviso(chamador, chave_circuito)
     except Exception as exc:
+        _perdidos += 1
         logger.warning(
             "servico_degradado_nao_avisado",
             extra={"circuito": chave_circuito, "erro": type(exc).__name__},
         )
+
+
+async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str) -> None:
+    """Agenda o aviso ao tenant da chamada em curso (`app.consumidores.contexto`); sem tenant, ninguém é avisado.
+
+    Não espera o banco: a chamada ao autorizador pode estar com a prova da nota ainda sem commit. A gravação tem
+    pool, transação e teto próprios, e a falha dela nunca chega à emissão.
+    """
+    tenant_id = contexto.tenant_atual()
+    if tenant_id is None:
+        return
+    alvo = (tenant_id, chave_circuito)
+    pendente = _a_comecar.get(alvo)
+    if pendente is not None and not pendente.done():
+        return
+    tarefa = asyncio.create_task(_entregar(tenant_id, chave_circuito))
+    _a_comecar[alvo] = tarefa
+    _em_curso.add(tarefa)
+    tarefa.add_done_callback(_em_curso.discard)
+
+
+async def esperar_avisos() -> None:
+    """Espera as gravações agendadas neste laço (encerramento do processo e testes)."""
+    while _em_curso:
+        await asyncio.gather(*list(_em_curso), return_exceptions=True)
 
 
 registro_padrao.observador = ao_mudar_de_circuito
@@ -297,6 +411,8 @@ async def avisar_recebidos_novos(
 __all__ = [
     "JANELA_CIRCUITO",
     "LIMIARES_DIAS",
+    "MEMORIA_DA_VOLTA",
+    "TETO_DO_AVISO_S",
     "ao_mudar_de_circuito",
     "avisar_certificados_vencendo",
     "avisar_circuito",
@@ -304,5 +420,7 @@ __all__ = [
     "avisar_nsu_negado",
     "avisar_nsu_pulado",
     "avisar_recebidos_novos",
+    "esperar_avisos",
     "limiar_alcancado",
+    "perdidos",
 ]

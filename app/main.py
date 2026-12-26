@@ -59,7 +59,7 @@ from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
-from app.webhooks import avisos  # noqa: F401 -- o import liga o `servico.degradado` ao circuito
+from app.webhooks import avisos
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +271,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         yield
     finally:
+        await avisos.esperar_avisos()
         await dispose_engine()
         await fechar_redis()
         await asyncio.to_thread(rastreamento.desligar)
@@ -438,14 +439,19 @@ def criar_app() -> FastAPI:
                 logger.warning("metricas_avisos_indisponivel")
             avisos_estado = (agora, certificados, contingencia)
             app.state.metricas_avisos = avisos_estado
-        lacunas: int | None = None
-        try:
-            contadas = await obter_redis().get(proativos.CHAVE_LACUNAS)
-            lacunas = None if contadas is None else int(contadas)
-        except Exception:  # Redis fora já aparece em /health
-            logger.warning("metricas_lacunas_indisponivel")
+        da_rodada: list[int | None] = [None, None]
+        for posicao, chave in enumerate((proativos.CHAVE_LACUNAS, proativos.CHAVE_SERIES_COM_ERRO)):
+            try:
+                contadas = await obter_redis().get(chave)
+                da_rodada[posicao] = None if contadas is None else int(contadas)
+            except Exception:  # Redis fora já aparece em /health
+                logger.warning("metricas_lacunas_indisponivel")
         corpo += renderizar_avisos(
-            certificados=avisos_estado[1], contingencia=avisos_estado[2], lacunas=lacunas
+            certificados=avisos_estado[1],
+            contingencia=avisos_estado[2],
+            lacunas=da_rodada[0],
+            series_com_erro=da_rodada[1],
+            avisos_perdidos=avisos.perdidos(),
         )
 
         # Faixas expostas como comentário: o bucket é contrato do histograma, e quem consulta

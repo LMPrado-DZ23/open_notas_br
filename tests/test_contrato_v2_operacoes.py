@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from app.api.v2 import operacoes
+from app.contrato_v2 import serie as serie_do_modelo
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import InutilizacaoV2
 from app.db.models.invoice import NfeInutilizacao
@@ -292,9 +292,9 @@ async def test_serie_vazia(cliente, tenant_pronto):
 
 
 def test_lacunas_por_faixa_sem_enumerar():
-    assert operacoes._lacunas(10, [(1, 2), (2, 3), (8, 20)]) == [(4, 7)]
-    assert operacoes._lacunas(0, []) == []
-    assert operacoes._lacunas(5, [(3, 3)]) == [(1, 2), (4, 5)]
+    assert serie_do_modelo.lacunas(10, [(1, 2), (2, 3), (8, 20)]) == [(4, 7)]
+    assert serie_do_modelo.lacunas(0, []) == []
+    assert serie_do_modelo.lacunas(5, [(3, 3)]) == [(1, 2), (4, 5)]
 
 
 # ------------------------------------------------------------------ status do serviço

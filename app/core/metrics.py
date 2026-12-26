@@ -48,7 +48,12 @@ def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
 
 
 def renderizar_avisos(
-    *, certificados: dict[int, int], contingencia: dict[tuple[str, str], int], lacunas: int | None
+    *,
+    certificados: dict[int, int],
+    contingencia: dict[tuple[str, str], int],
+    lacunas: int | None,
+    series_com_erro: int | None,
+    avisos_perdidos: int,
 ) -> str:
     """Séries do que os avisos proativos acompanham. Sem rótulo de tenant: só limiar, modelo e situação.
 
@@ -74,6 +79,17 @@ def renderizar_avisos(
     linhas.append("# TYPE opennotas_numeracao_lacunas gauge")
     if lacunas is not None:
         linhas.append(f"opennotas_numeracao_lacunas {lacunas}")
+    linhas.append(
+        "# HELP opennotas_numeracao_series_com_erro Séries que a última rodada não conseguiu processar."
+    )
+    linhas.append("# TYPE opennotas_numeracao_series_com_erro gauge")
+    if series_com_erro is not None:
+        linhas.append(f"opennotas_numeracao_series_com_erro {series_com_erro}")
+    linhas.append(
+        "# HELP opennotas_avisos_de_servico_perdidos_total Avisos `servico.degradado` não gravados (teto ou erro)."
+    )
+    linhas.append("# TYPE opennotas_avisos_de_servico_perdidos_total counter")
+    linhas.append(f"opennotas_avisos_de_servico_perdidos_total {avisos_perdidos}")
     return "\n".join(linhas) + "\n"
 
 

@@ -4,6 +4,11 @@ motores e as métricas de estado. PostgreSQL real; o relógio entra por parâmet
 from __future__ import annotations
 
 import asyncio
+import random
+import subprocess
+import sys
+import time
+import tracemalloc
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -12,15 +17,16 @@ from app.consumidores import contexto
 from app.core.resiliencia import executar, registro_padrao
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, InutilizacaoV2
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
-from app.db.session import obter_sessionmaker
+from app.db.session import obter_engine, obter_sessionmaker
+from app.nfe.identidade import mascarar
 from app.webhooks import avisos, proativos
 from app.worker import main as worker
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from tests import contrato_v2_transportes_comum as transportes
 from tests.contingencia_v2_comum import (
@@ -37,6 +43,9 @@ AGORA = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)
 PROXIMO = "contingencia.prazo_proximo"
 LACUNA = "numeracao.lacuna"
 DEGRADADO = "servico.degradado"
+CNPJ = "11222333000181"
+_TP_AMB = {"producao": "1", "homologacao": "2"}
+_MODELO = {TipoDocumento.NFE: 55, TipoDocumento.NFCE: 65, TipoDocumento.CTE: 57}
 
 
 @pytest.fixture(autouse=True)
@@ -76,11 +85,17 @@ async def _documento(
     codigo_status: str | None = None,
     v2: str | None = None,
     consumidor_id: uuid.UUID | None = None,
+    cnpj: str = CNPJ,
+    ambiente: str = "homologacao",
+    cuf: str = "52",
 ) -> FiscalDocument:
+    meio = f"{_MODELO[tipo]:02d}{serie:03d}{numero or 0:09d}"
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=tipo,
-        chave=uuid.uuid4().int.__str__()[:44].ljust(44, "0"),
+        chave=f"{cuf}2701{cnpj}{meio}{uuid.uuid4().int % 10**10:010d}",
+        ambiente=AmbienteFiscal(ambiente),
+        updated_at=criado_em,
         numero=None if numero is None else str(numero),
         serie=str(serie),
         protocolo=protocolo,
@@ -142,6 +157,7 @@ async def _contingencia(
 
 
 async def _avisos(sessao_db, tipo: str, tenant: Tenant | None = None) -> list[WebhookDelivery]:
+    await avisos.esperar_avisos()
     consulta = select(WebhookDelivery).where(WebhookDelivery.tipo_evento == tipo)
     if tenant is not None:
         consulta = consulta.where(WebhookDelivery.tenant_id == tenant.id)
@@ -298,12 +314,30 @@ async def test_prazo_proximo_de_documento_emitido_pela_rota(
 async def _lacunas(agora: datetime = AGORA) -> tuple[int, int]:
     """(avisos enfileirados, faixas abertas)."""
     async with obter_sessionmaker()() as sessao:
-        return await proativos.avisar_lacunas(sessao, agora=agora)
+        enfileirados, abertas, com_erro = await proativos.avisar_lacunas(sessao, agora=agora)
+    assert com_erro == 0
+    return enfileirados, abertas
 
 
-async def _serie(sessao_db, tenant: Tenant, *, serie: int = 1, modelo: int = 55) -> None:
+async def _serie(
+    sessao_db,
+    tenant: Tenant,
+    *,
+    serie: int = 1,
+    modelo: int = 55,
+    cnpj: str = CNPJ,
+    ambiente: str = "homologacao",
+    proximo: int = 100_000,
+) -> None:
     sessao_db.add(
-        NumeracaoNFe(tenant_id=tenant.id, serie=serie, modelo=modelo, proximo_numero=100_000)
+        NumeracaoIdentidade(
+            tenant_id=tenant.id,
+            cnpj_emitente=cnpj,
+            modelo=modelo,
+            serie=serie,
+            ambiente=_TP_AMB[ambiente],
+            proximo_numero=proximo,
+        )
     )
     await sessao_db.commit()
 
@@ -330,6 +364,8 @@ async def test_lacuna_avisa_uma_vez_por_faixa(sessao_db) -> None:
     assert aviso.payload == {
         "modelo": "55",
         "serie": 1,
+        "cnpj": CNPJ,
+        "ambiente": "homologacao",
         "inicio": 2,
         "fim": 4,
         "inutilizacao_disponivel": True,
@@ -379,9 +415,19 @@ async def test_lacuna_so_com_mais_de_24_horas(sessao_db, idade, avisa) -> None:
         {"codigo_status": "SEM_CONF"},
         {"codigo_status": "110"},
         {"codigo_status": "218"},
-        {"codigo_status": "225", "v2": "simulacao"},
+        {"codigo_status": "100"},
+        {"codigo_status": "104"},
+        {"codigo_status": "150"},
     ],
-    ids=["sem-veredito", "sem-confirmacao", "denegada", "numero-preso", "simulada"],
+    ids=[
+        "sem-veredito",
+        "sem-confirmacao",
+        "denegada",
+        "numero-preso",
+        "autorizada-sem-protocolo",
+        "lote-processado",
+        "fora-de-prazo-sem-protocolo",
+    ],
 )
 async def test_numero_ocupado_nao_e_lacuna(sessao_db, extra) -> None:
     tenant = await _tenant(sessao_db)
@@ -401,20 +447,32 @@ async def test_serie_so_de_simulacao_nao_avisa(sessao_db) -> None:
 
 
 async def _inutilizada(
-    sessao_db, tenant: Tenant, inicio: int, fim: int, *, cstat: str = "102", v2: str | None = None
+    sessao_db,
+    tenant: Tenant,
+    inicio: int,
+    fim: int,
+    *,
+    cstat: str = "102",
+    v2: str | None = None,
+    serie: int = 1,
+    modelo: int = 55,
+    cnpj: str = CNPJ,
+    ambiente: str = "homologacao",
+    criado_em: datetime = AGORA - timedelta(days=2),
 ) -> None:
     linha = NfeInutilizacao(
         tenant_id=tenant.id,
         cuf="52",
         ano="27",
-        cnpj="11222333000181",
-        modelo="55",
-        serie="1",
+        cnpj=cnpj,
+        modelo=str(modelo),
+        serie=str(serie),
+        xml_pedido=f"<inutNFe><tpAmb>{_TP_AMB[ambiente]}</tpAmb></inutNFe>",
         numero_inicial=str(inicio),
         numero_final=str(fim),
         justificativa="falha no sistema do emissor",
         cstat=cstat,
-        created_at=AGORA - timedelta(days=2),
+        created_at=criado_em,
     )
     sessao_db.add(linha)
     await sessao_db.flush()
@@ -533,32 +591,32 @@ async def test_onb_060_servico_degradado_na_emissao_dos_outros_motores(
     assert aviso.payload["estado"] == "degradado" and f":{codigo}:" in aviso.payload["servico"]
 
 
-async def test_servico_degradado_nao_repete_na_janela_e_volta_na_seguinte(sessao_db) -> None:
+async def test_servico_degradado_nao_repete_o_mesmo_estado_na_janela(sessao_db) -> None:
     tenant = await _tenant(sessao_db)
     chave = "sefaz:GO:homologacao:58:autorizacao"
 
-    async def avisar(agora: datetime, depois: str = "aberto") -> None:
+    async def avisar(minutos: float, estado: str = "degradado") -> None:
         async with obter_sessionmaker()() as sessao:
             await avisos.avisar_circuito(
                 sessao,
                 tenant,
                 chave_circuito=chave,
-                antes="meio_aberto",
-                depois=depois,
-                agora=agora,
+                estado=estado,
+                agora=AGORA + timedelta(minutes=minutos),
             )
             await sessao.commit()
 
-    await avisar(AGORA)
-    await avisar(AGORA + timedelta(minutes=14, seconds=59))
+    await avisar(0)
+    await avisar(14.98)
     assert len(await _avisos(sessao_db, DEGRADADO)) == 1
-    await avisar(AGORA, depois="fechado")
-    await avisar(AGORA + timedelta(minutes=15))
-    assert [a.payload["estado"] for a in await _avisos(sessao_db, DEGRADADO)] == [
-        "degradado",
-        "normalizado",
-        "degradado",
-    ]
+    await avisar(14.99, "normalizado")
+    await avisar(14.99)
+    await avisar(29.99)
+    recebidos = sorted(
+        (a.payload["sequencia_aviso"], a.payload["estado"])
+        for a in await _avisos(sessao_db, DEGRADADO)
+    )
+    assert recebidos == [(1, "degradado"), (2, "normalizado"), (3, "degradado"), (4, "degradado")]
 
 
 async def test_circuito_sem_tenant_no_contexto_nao_avisa(sessao_db) -> None:
@@ -669,7 +727,11 @@ async def test_metricas_de_estado_sem_identificacao_de_cliente(
     await _serie(sessao_db, tenant)
     await _autorizada(sessao_db, tenant, 1, criado_em=agora - timedelta(days=3))
     await _autorizada(sessao_db, tenant, 3, criado_em=agora - timedelta(days=3))
-    assert await worker.avisar_lacunas_de_numeracao({}) == {"enfileirados": 1, "abertas": 1}
+    assert await worker.avisar_lacunas_de_numeracao({}) == {
+        "enfileirados": 1,
+        "abertas": 1,
+        "series_com_erro": 0,
+    }
 
     texto = (await cliente.get("/metrics")).text
 
@@ -681,6 +743,7 @@ async def test_metricas_de_estado_sem_identificacao_de_cliente(
         'opennotas_contingencia_pendentes{modelo="65",situacao="pendente"} 1',
         'opennotas_contingencia_pendentes{modelo="57",situacao="sem_confirmacao"} 1',
         "opennotas_numeracao_lacunas 1",
+        "opennotas_numeracao_series_com_erro 0",
     ):
         assert amostra in texto.splitlines(), amostra
     for segredo in (
@@ -696,7 +759,7 @@ async def test_metricas_de_estado_sem_identificacao_de_cliente(
 async def test_lacunas_sem_contagem_do_worker_nao_viram_zero(cliente) -> None:
     from app.core.redis import obter_redis
 
-    await obter_redis().delete(proativos.CHAVE_LACUNAS)
+    await obter_redis().delete(proativos.CHAVE_LACUNAS, proativos.CHAVE_SERIES_COM_ERRO)
     texto = (await cliente.get("/metrics")).text
     assert "# TYPE opennotas_numeracao_lacunas gauge" in texto
     assert not [linha for linha in texto.splitlines() if linha.startswith("opennotas_numeracao")]
@@ -709,6 +772,7 @@ async def test_metricas_seguem_respondendo_quando_a_contagem_falha(cliente, monk
         raise RuntimeError("banco fora")
 
     monkeypatch.setattr(proativos, "contar_estado", quebra)
+    await obter_redis().delete(proativos.CHAVE_SERIES_COM_ERRO)
     await obter_redis().set(proativos.CHAVE_LACUNAS, "ilegivel")
     resposta = await cliente.get("/metrics")
     assert resposta.status_code == 200
@@ -742,3 +806,538 @@ async def test_worker_da_nfce_off_line_avisa_o_dono(
     await _rodar(sefaz, await _agora(chaves[-1]))
     [aviso] = await _avisos(sessao_db, DEGRADADO)
     assert str(aviso.tenant_id) == tenant_pronto["tenant"]["id"]
+
+
+# ------------------------------------------------------------------ lacuna: identidade, a mesma regra da rota
+
+
+async def _payloads(sessao_db, tenant: Tenant | None = None) -> list[dict]:
+    return [a.payload for a in await _avisos(sessao_db, LACUNA, tenant)]
+
+
+async def test_numero_de_teste_em_homologacao_nao_vira_lacuna_de_producao(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _serie(sessao_db, tenant, ambiente="producao")
+    for numero in (1, 2, 3):
+        await _autorizada(sessao_db, tenant, numero)
+    for numero in (5000, 5001):
+        await _autorizada(sessao_db, tenant, numero, ambiente="producao")
+    assert await _lacunas() == (0, 0)
+
+
+async def test_homologacao_e_simulacao_nao_escondem_lacuna_de_producao(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _serie(sessao_db, tenant, ambiente="producao")
+    await _autorizada(sessao_db, tenant, 1, ambiente="producao")
+    await _autorizada(sessao_db, tenant, 3, ambiente="producao")
+    await _autorizada(sessao_db, tenant, 2)
+    await _autorizada(sessao_db, tenant, 2, v2="simulacao")
+    await _inutilizada(sessao_db, tenant, 2, 2, v2="simulacao")
+    assert await _lacunas() == (1, 1)
+    [corpo] = await _payloads(sessao_db)
+    assert (corpo["ambiente"], corpo["inicio"], corpo["fim"]) == ("producao", 2, 2)
+
+
+async def test_inutilizacao_simulada_nao_abre_a_serie(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _inutilizada(sessao_db, tenant, 1, 1, v2="simulacao", criado_em=AGORA - timedelta(days=5))
+    await _autorizada(sessao_db, tenant, 5)
+    assert await _lacunas() == (0, 0)
+
+
+async def test_inutilizacao_real_abre_a_serie(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _inutilizada(sessao_db, tenant, 1, 2)
+    await _autorizada(sessao_db, tenant, 4, criado_em=AGORA - timedelta(days=1, hours=12))
+    assert await _lacunas() == (1, 1)
+    assert await _faixas_avisadas(sessao_db) == [(3, 3)]
+    # A que fecha o fim da série também é fato: a faixa abaixo dela já passou.
+    await _inutilizada(sessao_db, tenant, 8, 9)
+    assert await _faixas_avisadas(sessao_db) == [(3, 3)]
+    assert await _lacunas() == (1, 2)
+    assert await _faixas_avisadas(sessao_db) == [(3, 3), (5, 7)]
+
+
+async def test_so_o_que_e_da_sequencia_ocupa_e_so_o_aviso_dela_cala(sessao_db) -> None:
+    tenant, outro = await _tenant(sessao_db), await _tenant(sessao_db)
+    filial = "11222333000262"
+    for dono, extra in (
+        (tenant, {}),
+        (tenant, {"serie": 2}),
+        (tenant, {"modelo": 65}),
+        (tenant, {"cnpj": filial}),
+        (outro, {}),
+    ):
+        await _serie(sessao_db, dono, **extra)
+    # Os números de uma sequência tapariam o buraco da outra se os filtros as misturassem.
+    for numeros, extra in (
+        ((1, 3), {}),
+        ((2, 4), {"serie": 2}),
+        ((2, 4), {"tipo": TipoDocumento.NFCE}),
+        ((1, 3), {"cnpj": filial}),
+    ):
+        for numero in numeros:
+            await _autorizada(sessao_db, tenant, numero, **extra)
+    await _autorizada(sessao_db, outro, 1)
+    await _autorizada(sessao_db, outro, 3)
+    await _inutilizada(sessao_db, outro, 2, 2)
+    assert await _lacunas() == (4, 4)
+    ditas = {
+        (c["cnpj"], c["modelo"], c["serie"], c["inicio"], c["fim"])
+        for c in await _payloads(sessao_db, tenant)
+    }
+    assert ditas == {
+        (CNPJ, "55", 1, 2, 2),
+        (CNPJ, "55", 2, 3, 3),
+        (CNPJ, "65", 1, 3, 3),
+        (filial, "55", 1, 2, 2),
+    }
+    assert await _payloads(sessao_db, outro) == []
+
+
+@pytest.mark.parametrize("outra", [{"serie": 2}, {"modelo": 65}, {"cnpj": "11222333000262"}])
+async def test_inutilizacao_de_outra_sequencia_nao_ocupa(sessao_db, outra) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await _autorizada(sessao_db, tenant, 3)
+    await _inutilizada(sessao_db, tenant, 2, 2, **outra)
+    assert await _lacunas() == (1, 1)
+
+
+async def test_cpf_do_produtor_vai_mascarado(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    cpf = "00052998224725"
+    await _serie(sessao_db, tenant, serie=920, cnpj=cpf)
+    await _autorizada(sessao_db, tenant, 1, serie=920, cnpj=cpf)
+    await _autorizada(sessao_db, tenant, 3, serie=920, cnpj=cpf)
+    assert await _lacunas() == (1, 1)
+    [aviso] = await _avisos(sessao_db, LACUNA)
+    assert cpf[3:] not in str(aviso.payload) and cpf[3:] not in (aviso.chave_evento or "")
+    assert aviso.payload["cnpj"] == mascarar(cpf[3:])
+
+
+async def test_uf_sem_o_servico_nao_recebe_sugestao_de_inutilizar(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1, cuf="35")
+    await _autorizada(sessao_db, tenant, 3, cuf="35")
+    assert await _lacunas() == (1, 1)
+    [corpo] = await _payloads(sessao_db)
+    assert corpo["inutilizacao_disponivel"] is False
+    assert "inutilize" not in corpo["orientacao"]
+
+
+async def test_a_idade_e_a_da_lacuna_e_nao_a_do_vizinho(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    liberado = await _documento(sessao_db, tenant, numero=2, codigo_status="225")
+    await _autorizada(sessao_db, tenant, 3)
+    liberado.updated_at = AGORA - timedelta(hours=1)
+    await sessao_db.commit()
+    assert await _lacunas() == (0, 0)
+    assert await _lacunas(AGORA + timedelta(hours=23, seconds=1)) == (1, 1)
+
+
+async def test_faixa_do_fim_que_cresce_so_volta_quando_fecha(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    for dia, numero in enumerate((2, 3, 4)):
+        momento = AGORA + timedelta(days=dia)
+        await _documento(
+            sessao_db,
+            tenant,
+            numero=numero,
+            codigo_status="225",
+            criado_em=momento - timedelta(days=2),
+        )
+        assert await _lacunas(momento) == ((1, 1) if dia == 0 else (0, 1))
+    assert await _faixas_avisadas(sessao_db) == [(2, 2)]
+    await _autorizada(sessao_db, tenant, 5)
+    assert await _lacunas(AGORA + timedelta(days=3)) == (1, 1)
+    assert await _faixas_avisadas(sessao_db) == [(2, 2), (2, 4)]
+
+
+async def test_erro_numa_serie_nao_para_as_seguintes(sessao_db, cliente) -> None:
+    tenants = sorted([await _tenant(sessao_db), await _tenant(sessao_db)], key=lambda t: str(t.id))
+    for tenant in tenants:
+        await _serie(sessao_db, tenant)
+        await _autorizada(sessao_db, tenant, 1)
+        await _autorizada(sessao_db, tenant, 3)
+    ruim = await _autorizada(sessao_db, tenants[0], 7)
+    ruim.numero = "x7"
+    await sessao_db.commit()
+    assert await worker.avisar_lacunas_de_numeracao({"agora": AGORA}) == {
+        "enfileirados": 1,
+        "abertas": 1,
+        "series_com_erro": 1,
+    }
+    assert await _faixas_avisadas(sessao_db, tenants[1]) == [(2, 2)]
+    texto = (await cliente.get("/metrics")).text
+    assert "opennotas_numeracao_series_com_erro 1" in texto.splitlines()
+
+
+async def test_serie_grande_e_agregada_no_banco(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await sessao_db.execute(
+        text(
+            "insert into fiscal_documents (id, tenant_id, tipo_documento, ambiente, chave, numero, serie,"
+            " protocolo, created_at, updated_at) select gen_random_uuid(), tenant_id, tipo_documento, ambiente,"
+            " substr(chave, 1, 25) || lpad(g::text, 9, '0') || substr(chave, 35), g::text, serie, protocolo,"
+            " created_at, updated_at from fiscal_documents, generate_series(3, 60000) g where tenant_id = :t"
+        ),
+        {"t": tenant.id},
+    )
+    await sessao_db.commit()
+    tracemalloc.start()
+    try:
+        assert await _lacunas() == (1, 1)
+        pico = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert pico < 8 * 2**20, pico
+    assert await _faixas_avisadas(sessao_db) == [(2, 2)]
+
+
+async def test_o_aviso_nunca_diz_o_que_a_rota_de_serie_nao_diz(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    tenant = await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    tenant.webhook_url = "https://erp.example.com/hook"
+    await sessao_db.commit()
+    sorteio = random.Random(4)
+    for serie in range(1, 7):
+        await _serie(sessao_db, tenant, serie=serie, proximo=31)
+        for numero in range(1, 31):
+            caso = sorteio.choice(
+                ["autorizada", "pulado", "225", "110", "218", "100", "sem", "inutilizado"]
+            )
+            if caso == "pulado":
+                continue
+            if caso == "inutilizado":
+                await _inutilizada(sessao_db, tenant, numero, numero, serie=serie)
+            elif caso == "autorizada":
+                await _autorizada(sessao_db, tenant, numero, serie=serie)
+            else:
+                await _documento(
+                    sessao_db,
+                    tenant,
+                    serie=serie,
+                    numero=numero,
+                    codigo_status=None if caso == "sem" else caso,
+                )
+    await _lacunas()
+    avisadas = await _payloads(sessao_db, tenant)
+    assert avisadas
+    for serie in range(1, 7):
+        rota = (
+            await cliente.get(f"/v2/nfe/series/{serie}", headers=tenant_pronto["cabecalho"])
+        ).json()
+        abertas = {n for f in rota["lacunas"] for n in range(f["inicio"], f["fim"] + 1)}
+        ditas = {
+            n for c in avisadas if c["serie"] == serie for n in range(c["inicio"], c["fim"] + 1)
+        }
+        # O aviso é a rota recortada no primeiro e no último fato conhecidos.
+        assert ditas <= abertas
+        assert ditas == {n for n in abertas if min(ditas, default=31) <= n <= max(ditas, default=0)}
+
+
+# ------------------------------------------------------------------ prazo, métricas e ligação
+
+
+async def test_nota_refeita_com_prazo_novo_recebe_outro_aviso(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    linha = await _contingencia(sessao_db, tenant, prazo=AGORA + timedelta(hours=1, seconds=0.7))
+    assert await _prazo() == 1
+    assert await _prazo() == 0
+    linha.prazo_transmissao = AGORA + timedelta(days=3)
+    await sessao_db.commit()
+    assert await _prazo(AGORA + timedelta(days=3, hours=-1)) == 1
+    assert len(await _avisos(sessao_db, PROXIMO)) == 2
+
+
+async def test_entrega_de_consumidor_nao_marca_o_tenant_como_avisado(sessao_db) -> None:
+    from app.db.models.consumidor import Consumidor
+
+    tenant = await _tenant(sessao_db)
+    linha = await _contingencia(sessao_db, tenant, prazo=AGORA + timedelta(hours=1))
+    consumidor = Consumidor(slug=f"c-{uuid.uuid4().hex[:8]}", nome="C")
+    sessao_db.add(consumidor)
+    await sessao_db.flush()
+    sessao_db.add(
+        WebhookDelivery(
+            tenant_id=tenant.id,
+            consumidor_id=consumidor.id,
+            tipo_evento=PROXIMO,
+            chave_evento=proativos._chave_do_prazo(linha.chave, linha.prazo_transmissao),
+            url_destino="https://parceiro.example.com/hook",
+            payload={},
+        )
+    )
+    await sessao_db.commit()
+    assert await _prazo() == 1
+
+
+async def test_certificado_inativo_fora_da_metrica_e_contagem_vence(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    from app.core.redis import obter_redis
+
+    certificado = await sessao_db.scalar(select(TenantCertificate))
+    certificado.valido_ate = datetime.now(UTC) + timedelta(days=10)
+    certificado.ativo = False
+    await sessao_db.commit()
+    await worker.avisar_lacunas_de_numeracao({})
+    texto = (await cliente.get("/metrics")).text
+    assert 'opennotas_certificados_vencendo{limiar="15"} 0' in texto.splitlines()
+    for chave in (proativos.CHAVE_LACUNAS, proativos.CHAVE_SERIES_COM_ERRO):
+        assert 47 * 3600 < await obter_redis().ttl(chave) <= 48 * 3600
+
+
+@pytest.mark.parametrize("processo", ["app.main", "app.worker.main"])
+def test_o_processo_liga_o_aviso_ao_circuito(processo) -> None:
+    programa = (
+        f"import {processo}\n"
+        "from app.core.resiliencia import registro_padrao\n"
+        "assert registro_padrao.observador is not None\n"
+    )
+    subprocess.run([sys.executable, "-c", programa], check=True, timeout=120)
+
+
+# ------------------------------------------------------------------ servico.degradado: o último aviso diz a verdade
+
+
+def _passou_a_espera(chave: str) -> None:
+    circuito = registro_padrao.obter(chave)
+    circuito._aberto_em -= circuito.espera_s
+
+
+async def _sucesso(chave: str) -> None:
+    async def ok() -> None:
+        return None
+
+    await executar(registro_padrao, chave, ok)
+
+
+async def _ultimo_estado(sessao_db, tenant: Tenant) -> str | None:
+    avisos_do_tenant = await _avisos(sessao_db, DEGRADADO, tenant)
+    if not avisos_do_tenant:
+        return None
+    return max(avisos_do_tenant, key=lambda a: a.payload["sequencia_aviso"]).payload["estado"]
+
+
+@pytest.mark.parametrize("semente", range(12))
+async def test_ultimo_aviso_diz_a_verdade_em_qualquer_sequencia(
+    sessao_db, monkeypatch, semente
+) -> None:
+    tenants = [await _tenant(sessao_db), await _tenant(sessao_db)]
+    sorteio = random.Random(semente)
+    chave = f"sefaz:GO:homologacao:{semente}:autorizacao"
+    circuito = registro_padrao.obter(chave)
+    relogio = [AGORA]
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return relogio[0]
+
+    monkeypatch.setattr(avisos, "datetime", Relogio)
+    historia = []
+    for _ in range(10):
+        passo = sorteio.choice(["abre", "fecha", "falha_aberto"])
+        quem = sorteio.choice(tenants)
+        relogio[0] += timedelta(minutes=sorteio.choice([0, 1, 16]))
+        historia.append((passo, tenants.index(quem)))
+        with contexto.usando(None, quem.id):
+            if str(circuito.estado) != "fechado":
+                _passou_a_espera(chave)
+                await (_sucesso(chave) if passo == "fecha" else _falha(chave))
+            elif passo == "fecha":
+                await _sucesso(chave)
+            else:
+                _quase_aberto(chave)
+                await _falha(chave)
+        atual = "normalizado" if str(circuito.estado) == "fechado" else "degradado"
+        for tenant in tenants:
+            ultimo = await _ultimo_estado(sessao_db, tenant)
+            assert ultimo in (None, atual), (historia, tenants.index(tenant))
+        if passo != "fecha":
+            assert await _ultimo_estado(sessao_db, quem) == "degradado", historia
+
+
+async def test_quem_ouviu_degradado_sabe_que_outro_tenant_fechou(sessao_db) -> None:
+    um, outro, alheio = [await _tenant(sessao_db) for _ in range(3)]
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    _quase_aberto(chave)
+    with contexto.usando(None, um.id):
+        await _falha(chave)
+    assert await _ultimo_estado(sessao_db, um) == "degradado"
+    _passou_a_espera(chave)
+    with contexto.usando(None, outro.id):
+        await _sucesso(chave)
+    assert await _ultimo_estado(sessao_db, um) == "normalizado"
+    assert await _ultimo_estado(sessao_db, outro) == "normalizado"
+    assert await _ultimo_estado(sessao_db, alheio) is None
+
+
+async def test_normalizado_antigo_nao_recebe_a_queda_alheia(sessao_db) -> None:
+    antigo, atual = await _tenant(sessao_db), await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:57:autorizacao"
+    async with obter_sessionmaker()() as sessao:
+        await avisos.avisar_circuito(
+            sessao,
+            antigo,
+            chave_circuito=chave,
+            estado="normalizado",
+            agora=datetime.now(UTC) - timedelta(hours=25),
+        )
+        await sessao.commit()
+    _quase_aberto(chave)
+    with contexto.usando(None, atual.id):
+        await _falha(chave)
+    assert len(await _avisos(sessao_db, DEGRADADO, antigo)) == 1
+
+
+async def test_circuito_do_simulador_nao_vai_a_outro_tenant(sessao_db) -> None:
+    um, outro = await _tenant(sessao_db), await _tenant(sessao_db)
+    chave = "simulador:autorizacao"
+    _quase_aberto(chave)
+    with contexto.usando(None, um.id):
+        await _falha(chave)
+    await avisos.esperar_avisos()
+    _passou_a_espera(chave)
+    with contexto.usando(None, outro.id):
+        await _sucesso(chave)
+    assert await _ultimo_estado(sessao_db, um) == "degradado"
+
+
+async def test_sucesso_lento_que_fecha_o_circuito_avisa(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    solta = asyncio.Event()
+
+    async def lenta() -> None:
+        await solta.wait()
+
+    _quase_aberto(chave)
+    with contexto.usando(None, tenant.id):
+        tarefa = asyncio.create_task(executar(registro_padrao, chave, lenta))
+        await asyncio.sleep(0)
+        await _falha(chave)
+        assert await _ultimo_estado(sessao_db, tenant) == "degradado"
+        solta.set()
+        await tarefa
+    assert await _ultimo_estado(sessao_db, tenant) == "normalizado"
+
+
+async def test_retomada_com_o_pool_cheio_nao_prende_as_chamadas(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    _quase_aberto(chave)
+    with contexto.usando(None, tenant.id):
+        await _falha(chave)
+    await avisos.esperar_avisos()
+    _passou_a_espera(chave)
+    motor = obter_engine()
+    livres = motor.pool.size() + motor.pool._max_overflow - motor.pool.checkedout()
+    conexoes = [await motor.connect() for _ in range(livres)]
+    try:
+        inicio = time.monotonic()
+        with contexto.usando(None, tenant.id):
+            await asyncio.gather(*(_sucesso(chave) for _ in range(30)))
+        assert time.monotonic() - inicio < 1
+        # O aviso tem pool próprio: sai mesmo com o da aplicação esgotado.
+        await asyncio.wait_for(avisos.esperar_avisos(), 5)
+    finally:
+        for conexao in conexoes:
+            await conexao.close()
+    assert await _ultimo_estado(sessao_db, tenant) == "normalizado"
+
+
+async def test_banco_travado_nao_atrasa_a_chamada_e_o_aviso_perdido_e_contado(
+    sessao_db, cliente
+) -> None:
+    tenant = await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    _quase_aberto(chave)
+    antes = avisos.perdidos()
+    async with obter_sessionmaker()() as trava:
+        await trava.execute(text("lock table webhook_deliveries in access exclusive mode"))
+        inicio = time.monotonic()
+        with contexto.usando(None, tenant.id):
+            await _falha(chave)
+        assert time.monotonic() - inicio < 0.5
+        await asyncio.wait_for(avisos.esperar_avisos(), avisos.TETO_DO_AVISO_S + 1)
+    assert avisos.perdidos() == antes + 1
+    texto = (await cliente.get("/metrics")).text
+    assert f"opennotas_avisos_de_servico_perdidos_total {antes + 1}" in texto.splitlines()
+
+
+async def test_serie_sem_buraco_nem_abaixo_do_contador_nao_avisa(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant, proximo=3)
+    await _autorizada(sessao_db, tenant, 1)
+    await _autorizada(sessao_db, tenant, 2)
+    assert await _lacunas() == (0, 0)
+
+
+async def test_mudancas_seguidas_antes_da_gravacao_viram_um_so_aviso(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    with contexto.usando(None, tenant.id):
+        for _ in range(3):
+            await avisos.ao_mudar_de_circuito(chave, "fechado", "aberto")
+        assert len(avisos._em_curso) == 1
+    assert len(await _avisos(sessao_db, DEGRADADO, tenant)) == 1
+
+
+async def test_o_fato_mais_antigo_e_o_que_abre_a_serie_mesmo_com_numero_maior(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 5000, criado_em=AGORA - timedelta(days=5))
+    await _inutilizada(sessao_db, tenant, 100, 101)
+    assert await _lacunas() == (0, 0)
+
+
+async def test_falha_que_volta_com_o_circuito_ja_aberto_avisa_o_tenant_dela(sessao_db) -> None:
+    um, outro = await _tenant(sessao_db), await _tenant(sessao_db)
+    chave = "sefaz:GO:homologacao:55:autorizacao"
+    solta = asyncio.Event()
+
+    async def cai_depois() -> None:
+        await solta.wait()
+        raise TimeoutError
+
+    _quase_aberto(chave)
+    with contexto.usando(None, outro.id):
+        tarefa = asyncio.create_task(executar(registro_padrao, chave, cai_depois))
+        await asyncio.sleep(0)
+    with contexto.usando(None, um.id):
+        await _falha(chave)
+    await avisos.esperar_avisos()
+    solta.set()
+    with pytest.raises(TimeoutError):
+        await tarefa
+    assert await _ultimo_estado(sessao_db, outro) == "degradado"
+
+
+async def test_gravacao_lenta_para_no_teto(sessao_db, monkeypatch) -> None:
+    async def lenta(*_args: object) -> None:
+        await asyncio.sleep(20)
+
+    monkeypatch.setattr(avisos, "_gravar_aviso", lenta)
+    antes = avisos.perdidos()
+    inicio = time.monotonic()
+    with contexto.usando(None, uuid.uuid4()):
+        await avisos.ao_mudar_de_circuito("sefaz:x", "fechado", "aberto")
+    await avisos.esperar_avisos()
+    assert time.monotonic() - inicio < 5
+    assert avisos.perdidos() == antes + 1

@@ -44,11 +44,12 @@ class RegistroCircuitos:
         self._espera = espera_s
         self._janela = janela_s
         self._circuitos: dict[str, CircuitBreaker] = {}
-        #: Chamado com (chave, antes, depois) quando uma chamada de `executar` muda o estado de um circuito.
+        #: Chamado com (chave, antes, depois) quando uma chamada de `executar` muda o estado de um circuito ou o deixa
+        #: fora de `fechado`. Não pode esperar E/S: a chamada ao autorizador está no meio.
         self.observador: Callable[[str, str, str], Awaitable[None]] | None = None
 
     async def notificar(self, chave: str, antes: str, depois: str) -> None:
-        if self.observador is not None and antes != depois:
+        if self.observador is not None and (antes != depois or depois != "fechado"):
             await self.observador(chave, antes, depois)
 
     def obter(self, chave: str) -> CircuitBreaker:
@@ -116,10 +117,11 @@ async def executar[T](
     if not circuito.permite():
         raise CircuitoAberto(circuito.retry_after_s())
 
-    antes = str(circuito.estado)
     try:
         resultado = await acao()
     except erros_transitorios:
+        # Lido aqui, e não antes da rede: outra chamada pode ter mudado o circuito enquanto esta esperava.
+        antes = str(circuito.estado)
         circuito.registrar_falha()
         await registro.notificar(chave, antes, str(circuito.estado))
         raise
@@ -127,6 +129,7 @@ async def executar[T](
         # Erro definitivo: não conta como falha do serviço. Propaga sem abrir.
         raise
     else:
+        antes = str(circuito.estado)
         circuito.registrar_sucesso()
         await registro.notificar(chave, antes, str(circuito.estado))
         return resultado

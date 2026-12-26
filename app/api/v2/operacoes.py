@@ -26,7 +26,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Integer, cast, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -42,7 +42,18 @@ from app.contingencia import regras
 from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
+from app.contrato_v2.numeracao import CSTAT_INUTILIZADA
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
+from app.contrato_v2.serie import (
+    COM_PROTOCOLO,
+    CSTAT_DENEGADA,
+    NUMERO,
+    SEM_PROTOCOLO,
+    STATUS_EM_ABERTO,
+    Identidade,
+    emitente_exibido,
+    estado_da_serie,
+)
 from app.contrato_v2.simulador import SefazSimulada
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb_do_contrato_v2
@@ -57,15 +68,13 @@ from app.core.resiliencia import executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.db.models.contrato_v2 import InutilizacaoV2
-from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe import contingencia, numeracao
-from app.nfe.base import SERIES_EMITENTE_CPF
-from app.nfe.identidade import mascarar, recusar_inutilizacao_de_cpf
+from app.nfe import contingencia
+from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import (
     MAX_JUSTIFICATIVA,
     MIN_JUSTIFICATIVA,
@@ -81,16 +90,6 @@ from app.nfe.validacao import ErroValidacaoNFe
 router = APIRouter(tags=["contrato-v2"])
 
 NS = "http://www.portalfiscal.inf.br/nfe"
-#: Inutilização com o fato registrado no autorizador: 102 homologada, 256 já inutilizada.
-CSTAT_INUTILIZADA = ("102", "256")
-#: Uso denegado: o autorizador guarda a NF-e e o número está consumido (MOC 7.0 §5.1.6).
-CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA)
-#: Sem veredito ainda (envio sem confirmação, lote em processamento, duplicidade): o número pode existir lá.
-STATUS_EM_ABERTO = frozenset({"SEM_CONF", "103", "105", *provas.CSTAT_INCERTA})
-
-
-def _tipo(modelo: str) -> TipoDocumento:
-    return TipoDocumento.NFCE if modelo == "65" else TipoDocumento.NFE
 
 
 def _transporte(ambiente: str, real: TransporteSOAP) -> TransporteSOAP:
@@ -413,29 +412,6 @@ class SerieOut(BaseModel):
     )
 
 
-def _faixas(numeros: list[int]) -> list[tuple[int, int]]:
-    faixas: list[tuple[int, int]] = []
-    for numero in sorted(set(numeros)):
-        if faixas and numero == faixas[-1][1] + 1:
-            faixas[-1] = (faixas[-1][0], numero)
-        else:
-            faixas.append((numero, numero))
-    return faixas
-
-
-def _lacunas(ate: int, ocupadas: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Faixas de 1..`ate` fora das ocupadas, sem enumerar número a número."""
-    lacunas: list[tuple[int, int]] = []
-    seguinte = 1
-    for inicio, fim in sorted(ocupadas):
-        if inicio > seguinte:
-            lacunas.append((seguinte, min(inicio - 1, ate)))
-        seguinte = max(seguinte, fim + 1)
-    if seguinte <= ate:
-        lacunas.append((seguinte, ate))
-    return [(inicio, fim) for inicio, fim in lacunas if inicio <= fim]
-
-
 async def _sequencia(
     db: AsyncSession,
     tenant: Tenant,
@@ -467,18 +443,13 @@ async def _sequencia(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"a série {serie} tem mais de uma sequência: informe `cnpj` e `ambiente`",
             detalhes=[
-                {"campo": "cnpj, ambiente", "cnpj": _emitente(serie, c), "tp_amb": a}
+                {"campo": "cnpj, ambiente", "cnpj": emitente_exibido(serie, c), "tp_amb": a}
                 for c, a in achadas
             ],
         )
     if achadas:
         return achadas[0][0], achadas[0][1]
     return (cnpj, tp_amb) if cnpj is not None and tp_amb is not None else None
-
-
-def _emitente(serie: int, documento: str) -> str:
-    """O CPF (séries 920 a 969) vai na chave com zeros à esquerda; na resposta, mascarado."""
-    return mascarar(documento[3:]) if serie in SERIES_EMITENTE_CPF else documento
 
 
 @router.get(
@@ -509,63 +480,33 @@ async def serie_do_modelo(
     )
     # Sem sequência, vale o que foi pedido, mesmo só um dos dois: nada de outro emitente ou ambiente aparece.
     dono, tp_amb = sequencia or (cnpj, pedido_tp_amb)
-    do_documento = numeracao.documento_da_identidade(emitente=dono, ambiente=tp_amb)
-    da_inutilizacao = numeracao.inutilizacao_da_identidade(emitente=dono, ambiente=tp_amb)
-    proximo = await numeracao.proximo(
-        db, tenant.id, emitente=dono, ambiente=tp_amb, serie=serie, modelo=int(codigo)
-    )
-    linhas = (
-        await db.execute(
-            select(
-                FiscalDocument.numero,
-                FiscalDocument.protocolo,
-                FiscalDocument.codigo_status,
-                FiscalDocument.chave,
-            ).where(
-                FiscalDocument.tenant_id == tenant.id,
-                FiscalDocument.tipo_documento == _tipo(codigo),
-                FiscalDocument.serie == str(serie),
-                FiscalDocument.numero.is_not(None),
-                do_documento,
-            )
-        )
-    ).all()
-    autorizados = [int(n or 0) for n, protocolo, *_ in linhas if protocolo]
-    denegados = [
-        int(n or 0) for n, protocolo, s, _ in linhas if not protocolo and s in CSTAT_DENEGADA
-    ]
-    em_aberto = [
-        int(n or 0)
-        for n, protocolo, s, _ in linhas
-        if not protocolo and (s is None or s in STATUS_EM_ABERTO)
-    ]
-    inutilizadas = [
-        (int(inicio), int(fim))
-        for inicio, fim in (
-            await db.execute(
-                select(NfeInutilizacao.numero_inicial, NfeInutilizacao.numero_final).where(
-                    NfeInutilizacao.tenant_id == tenant.id,
-                    NfeInutilizacao.modelo == codigo,
-                    cast(NfeInutilizacao.serie, Integer) == serie,
-                    NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
-                    da_inutilizacao,
-                )
-            )
-        ).all()
-    ]
-    uf = next((sigla_de(chave[:2]) for *_, chave in linhas if chave), None)
-    ocupadas = _faixas([*autorizados, *denegados, *em_aberto]) + inutilizadas
+    identidade = Identidade(tenant.id, int(codigo), serie, dono, tp_amb)
+    estado = await estado_da_serie(db, identidade)
+    do_documento = identidade.documentos()
+
+    async def numeros(*condicoes: ColumnElement[bool]) -> list[int]:
+        achados = await db.scalars(select(NUMERO).where(*do_documento, SEM_PROTOCOLO, *condicoes))
+        return sorted(achados)
+
+    uf = sigla_de(estado.chave[:2]) if estado.chave else None
     return SerieOut(
         modelo=str(modelo),
         serie=serie,
-        emitente=_emitente(serie, sequencia[0]) if sequencia else None,
+        emitente=emitente_exibido(serie, sequencia[0]) if sequencia else None,
         tp_amb=sequencia[1] if sequencia else None,
-        proximo_numero=proximo,
-        ultimo_autorizado=max(autorizados, default=None),
-        denegados=sorted(denegados),
-        em_aberto=sorted(em_aberto),
-        inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(inutilizadas)],
-        lacunas=[FaixaOut(inicio=i, fim=f) for i, f in _lacunas(proximo - 1, ocupadas)],
+        proximo_numero=estado.proximo,
+        ultimo_autorizado=await db.scalar(
+            select(func.max(NUMERO)).where(*do_documento, COM_PROTOCOLO)
+        ),
+        denegados=await numeros(FiscalDocument.codigo_status.in_(CSTAT_DENEGADA)),
+        em_aberto=await numeros(
+            or_(
+                FiscalDocument.codigo_status.is_(None),
+                FiscalDocument.codigo_status.in_(STATUS_EM_ABERTO),
+            )
+        ),
+        inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.inutilizadas)],
+        lacunas=[FaixaOut(inicio=i, fim=f) for i, f in estado.lacunas],
         inutilizacao_disponivel=tem_inutilizacao(uf) if uf else None,
     )
 

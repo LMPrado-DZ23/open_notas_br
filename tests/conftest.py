@@ -373,11 +373,13 @@ async def banco_limpo(banco_teste: str) -> str:
     tem o próprio loop.
     """
     from app.db.session import dispose_engine, reset_engine
+    from app.webhooks.avisos import esperar_avisos
 
     await dispose_engine()
     reset_engine()
     await suporte.limpar_tabelas(banco_teste)
     yield banco_teste
+    await esperar_avisos()
     await dispose_engine()
     reset_engine()
 
@@ -411,10 +413,17 @@ def _aplicacoes_soltas():
 @pytest.fixture
 async def cliente(app_teste):
     """Cliente HTTP ligado ao app ASGI, sem abrir porta."""
+    from app.webhooks.avisos import esperar_avisos
     from httpx import ASGITransport, AsyncClient
 
+    async def avisos_gravados(_resposta: object) -> None:
+        # O aviso de serviço é gravado fora do caminho da resposta; o teste que lê o banco espera por ele.
+        await esperar_avisos()
+
     transporte = ASGITransport(app=app_teste)
-    async with AsyncClient(transport=transporte, base_url="http://test") as http:
+    async with AsyncClient(
+        transport=transporte, base_url="http://test", event_hooks={"response": [avisos_gravados]}
+    ) as http:
         yield http
 
 

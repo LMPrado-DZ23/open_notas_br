@@ -40,6 +40,7 @@ from arq.connections import RedisSettings
 from app.core import rastreamento
 from app.core.config import get_settings
 from app.core.logging import configurar_logging
+from app.webhooks import avisos  # noqa: F401 -- o import liga o `servico.degradado` ao circuito
 
 logger = logging.getLogger(__name__)
 
@@ -136,15 +137,21 @@ async def avisar_lacunas_de_numeracao(ctx: dict[str, Any]) -> dict[str, int]:
     """`numeracao.lacuna` e a contagem das faixas abertas para o `/metrics`."""
     from app.core.redis import obter_redis
     from app.db.session import obter_sessionmaker_worker
-    from app.webhooks.proativos import CHAVE_LACUNAS, TTL_LACUNAS_SEGUNDOS, avisar_lacunas
+    from app.webhooks.proativos import (
+        CHAVE_LACUNAS,
+        CHAVE_SERIES_COM_ERRO,
+        TTL_LACUNAS_SEGUNDOS,
+        avisar_lacunas,
+    )
 
     async with obter_sessionmaker_worker()() as sessao:
-        enfileirados, abertas = await avisar_lacunas(sessao, agora=ctx.get("agora"))
-    await obter_redis().set(CHAVE_LACUNAS, abertas, ex=TTL_LACUNAS_SEGUNDOS)
-    logger.info(
-        "job_lacunas_de_numeracao", extra={"enfileirados": enfileirados, "abertas": abertas}
-    )
-    return {"enfileirados": enfileirados, "abertas": abertas}
+        enfileirados, abertas, com_erro = await avisar_lacunas(sessao, agora=ctx.get("agora"))
+    redis = obter_redis()
+    await redis.set(CHAVE_LACUNAS, abertas, ex=TTL_LACUNAS_SEGUNDOS)
+    await redis.set(CHAVE_SERIES_COM_ERRO, com_erro, ex=TTL_LACUNAS_SEGUNDOS)
+    contagem = {"enfileirados": enfileirados, "abertas": abertas, "series_com_erro": com_erro}
+    logger.info("job_lacunas_de_numeracao", extra=contagem)
+    return contagem
 
 
 @rastreamento.job
@@ -242,9 +249,6 @@ async def expirar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
 
 
 async def ao_iniciar(ctx: dict[str, Any]) -> None:
-    # Liga o `servico.degradado` ao circuito deste processo, mesmo antes do primeiro job que o importe.
-    import app.webhooks.avisos  # noqa: F401
-
     settings = get_settings()
     configurar_logging(settings.log_level, json_output=settings.log_json)
     # Falha alto, como a API: fora de development e test, sem chave-mestra própria o worker não abre cofre nenhum.
@@ -254,6 +258,9 @@ async def ao_iniciar(ctx: dict[str, Any]) -> None:
 
 
 async def ao_encerrar(ctx: dict[str, Any]) -> None:
+    from app.webhooks.avisos import esperar_avisos
+
+    await esperar_avisos()
     await asyncio.to_thread(rastreamento.desligar)
     logger.info("worker_encerrado")
 

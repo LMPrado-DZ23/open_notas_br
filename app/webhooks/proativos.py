@@ -3,8 +3,10 @@
 - `contingencia.prazo_proximo` — documento em contingência sem desfecho a até `ANTECEDENCIA_PRAZO` do prazo de
   transmissão (o do `/v1` também; o simulado e o substituído não). Um por chave; vencido o prazo, o aviso é o
   `contingencia.prazo_vencido`.
-- `numeracao.lacuna` — faixa de números sem documento nem inutilização há mais de `IDADE_DA_LACUNA`, nas séries de
-  `numeracao_nfe` (55, 57, 58, 65 e 67).
+- `numeracao.lacuna` — faixa de números sem documento nem inutilização há mais de `IDADE_DA_LACUNA`, por sequência
+  (tenant, CNPJ, modelo, série e ambiente) de `numeracao_identidade`, nos modelos 55, 57, 58, 65 e 67. A situação da
+  série é a da rota `GET /v2/{modelo}/series/{serie}` (`app.contrato_v2.serie`); o aviso só recorta dela o que já
+  passou do prazo, a partir do primeiro número conhecido.
 
 A marca de "já avisado" é a própria entrega (`chave_evento`, única por tenant): marcar e enfileirar são a mesma
 linha, então a queda no meio não perde nem duplica. Por isso, tenant sem webhook não fica marcado. São avisos do
@@ -13,59 +15,71 @@ tenant: não vão ao consumidor vinculado. A antecedência e a idade são escolh
 
 from __future__ import annotations
 
-import uuid
+import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, Integer, cast, exists, func, literal, select
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    Integer,
+    String,
+    cast,
+    exists,
+    func,
+    literal,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v2.operacoes import (
-    CSTAT_DENEGADA,
-    CSTAT_INUTILIZADA,
-    STATUS_EM_ABERTO,
-    _faixas,
-    _lacunas,
-)
 from app.contingencia import servico as contingencia
 from app.contingencia.desfecho import status_efetivo
 from app.contrato_v2 import contingencia as contrato
-from app.contrato_v2.numeracao import CSTAT_NUMERO_PRESO
+from app.contrato_v2.serie import (
+    NUMERO,
+    OCUPA,
+    TIPO_DO_MODELO,
+    Identidade,
+    emitente_exibido,
+    estado_da_serie,
+    faixas_dos_documentos,
+)
+from app.core.ambiente import ambiente_fiscal
+from app.core.ufs import sigla_de
 from app.db.models.contingencia import (
     STATUS_PENDENTE,
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
 )
 from app.db.models.contrato_v2 import DocumentoV2, InutilizacaoV2
-from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
+from app.nfe.inutilizacao import tem_inutilizacao
 from app.webhooks import service as webhooks
 from app.webhooks.avisos import LIMIARES_DIAS, limiar_alcancado
+
+logger = logging.getLogger(__name__)
 
 ANTECEDENCIA_PRAZO = timedelta(hours=6)
 IDADE_DA_LACUNA = timedelta(hours=24)
 
 #: Contagem de faixas abertas da última rodada, para o `/metrics` não varrer as séries a cada scrape.
 CHAVE_LACUNAS = "notasbr:metricas:numeracao_lacunas"
+#: Séries que a última rodada não conseguiu processar.
+CHAVE_SERIES_COM_ERRO = "notasbr:metricas:numeracao_series_com_erro"
 TTL_LACUNAS_SEGUNDOS = 48 * 3600
 
-_TIPO_DO_MODELO = {
-    55: TipoDocumento.NFE,
-    57: TipoDocumento.CTE,
-    58: TipoDocumento.MDFE,
-    65: TipoDocumento.NFCE,
-    67: TipoDocumento.CTE_OS,
-}
 #: Só a NF-e e a NFC-e têm inutilização (MOC 7.0 §5.3); o CT-e e o CT-e OS a perderam (NT CT-e 2023.001) e o MDF-e
 #: também (Ajuste SINIEF 21/2010, cláusula décima quarta).
 _COM_INUTILIZACAO = frozenset({55, 65})
 ORIENTACAO_COM_INUTILIZACAO = "confira a faixa no seu sistema; reaproveite o número com `substitui_referencia` ou inutilize a faixa"
-ORIENTACAO_SEM_INUTILIZACAO = (
-    "confira a faixa no seu sistema emissor; este modelo não tem serviço de inutilização"
-)
-_OCUPA_SEM_PROTOCOLO = CSTAT_DENEGADA | STATUS_EM_ABERTO | CSTAT_NUMERO_PRESO
+ORIENTACAO_SEM_INUTILIZACAO = "confira a faixa no seu sistema emissor; não há serviço de inutilização para este modelo nesta UF"
+
+
+def _chave_do_prazo(chave: str, prazo: datetime) -> str:
+    """Com o prazo: a nota refeita com a mesma chave e prazo novo é outro fato."""
+    return f"contingencia:{chave}:contingencia.prazo_proximo:{int(prazo.timestamp())}"
 
 
 def _na_fila() -> tuple[ColumnElement[bool], ...]:
@@ -87,7 +101,14 @@ async def avisar_prazos_proximos(sessao: AsyncSession, *, agora: datetime | None
         == func.concat(
             literal("contingencia:"),
             DocumentoContingencia.chave,
-            literal(":contingencia.prazo_proximo:prazo_proximo"),
+            literal(":contingencia.prazo_proximo:"),
+            cast(
+                cast(
+                    func.floor(func.extract("epoch", DocumentoContingencia.prazo_transmissao)),
+                    BigInteger,
+                ),
+                String,
+            ),
         ),
     )
     linhas = (
@@ -121,138 +142,184 @@ async def avisar_prazos_proximos(sessao: AsyncSession, *, agora: datetime | None
                 "prazo_transmissao": linha.prazo_transmissao.isoformat(),
                 "prazo_regra": contingencia.para_saida(linha, agora=momento).prazo_regra,
             },
+            chave_evento=_chave_do_prazo(linha.chave, linha.prazo_transmissao),
         )
         await sessao.commit()
         enfileirados += 1
     return enfileirados
 
 
-async def _faixas_abertas(
-    sessao: AsyncSession, tenant_id: uuid.UUID, *, serie: int, modelo: int, corte: datetime
-) -> list[tuple[int, int]]:
-    """Lacunas da série que já existiam antes de `corte`, contadas do primeiro número conhecido.
-
-    "Primeiro conhecido" é o do registro mais antigo, não o menor: quem migrou de outro emissor e depois regulariza
-    um número antigo não passa a dever o intervalo todo. Simulação ocupa número (o contador é o mesmo), mas não é
-    fato: não abre a série nem envelhece lacuna.
-    """
+def _fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...]:
+    """Os documentos da sequência que aconteceram de verdade: a simulação ocupa número, mas não é fato."""
     simulado = exists().where(
         DocumentoV2.tenant_id == FiscalDocument.tenant_id,
         DocumentoV2.fiscal_document_id == FiscalDocument.id,
         DocumentoV2.ambiente == "simulacao",
     )
-    documentos = (
-        await sessao.execute(
-            select(
-                cast(FiscalDocument.numero, Integer),
-                FiscalDocument.protocolo,
-                FiscalDocument.codigo_status,
-                FiscalDocument.created_at,
-                simulado,
-            ).where(
-                FiscalDocument.tenant_id == tenant_id,
-                FiscalDocument.tipo_documento == _TIPO_DO_MODELO[modelo],
-                FiscalDocument.serie == str(serie),
-                FiscalDocument.numero.is_not(None),
-            )
-        )
-    ).all()
-    inutilizacao_simulada = exists().where(
+    return (*identidade.documentos(), ~simulado)
+
+
+def _inutilizacoes_fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElement[bool], ...]:
+    simulada = exists().where(
         InutilizacaoV2.tenant_id == NfeInutilizacao.tenant_id,
         InutilizacaoV2.nfe_inutilizacao_id == NfeInutilizacao.id,
         InutilizacaoV2.ambiente == "simulacao",
     )
-    inutilizacoes = (
-        await sessao.execute(
-            select(
-                NfeInutilizacao.numero_inicial,
-                NfeInutilizacao.numero_final,
-                NfeInutilizacao.created_at,
-                inutilizacao_simulada,
-            ).where(
-                NfeInutilizacao.tenant_id == tenant_id,
-                NfeInutilizacao.modelo == str(modelo),
-                cast(NfeInutilizacao.serie, Integer) == serie,
-                NfeInutilizacao.cstat.in_(CSTAT_INUTILIZADA),
-            )
+    return (*identidade.inutilizacoes(), ~simulada)
+
+
+async def _faixas_a_avisar(
+    sessao: AsyncSession, identidade: Identidade, lacunas: list[tuple[int, int]], corte: datetime
+) -> list[tuple[int, int]]:
+    """Das lacunas da série, as que já existiam antes de `corte`, a partir do primeiro número conhecido.
+
+    "Primeiro conhecido" é o do registro mais antigo, não o menor: quem migrou de outro emissor e depois regulariza
+    um número antigo não passa a dever o intervalo todo. A idade é a da lacuna: o número que um documento liberou
+    há pouco (rejeição) espera o mesmo prazo do número pulado.
+    """
+    documentos = _fora_da_simulacao(identidade)
+    inutilizacoes = _inutilizacoes_fora_da_simulacao(identidade)
+    primeiros = [
+        linha
+        for consulta in (
+            select(FiscalDocument.created_at, NUMERO)
+            .where(*documentos)
+            .order_by(FiscalDocument.created_at, NUMERO),
+            select(NfeInutilizacao.created_at, cast(NfeInutilizacao.numero_inicial, Integer))
+            .where(*inutilizacoes)
+            .order_by(NfeInutilizacao.created_at, cast(NfeInutilizacao.numero_inicial, Integer)),
         )
-    ).all()
-    # (quando, menor número, maior número) do que aconteceu de verdade.
-    fatos = [(d[3], d[0], d[0]) for d in documentos if not d[4]]
-    fatos += [(i[2], int(i[0]), int(i[1])) for i in inutilizacoes if not i[3]]
-    ate = max((maior for quando, _, maior in fatos if quando < corte), default=0)
+        for linha in await sessao.execute(consulta.limit(1))
+    ]
+    maiores = (
+        await sessao.scalar(
+            select(func.max(NUMERO)).where(*documentos, FiscalDocument.created_at < corte)
+        ),
+        await sessao.scalar(
+            select(func.max(cast(NfeInutilizacao.numero_final, Integer))).where(
+                *inutilizacoes, NfeInutilizacao.created_at < corte
+            )
+        ),
+    )
+    ate = max((maior for maior in maiores if maior is not None), default=0)
     if not ate:
         return []
-    primeiro = min(fatos)[1]
-    ocupados = [
-        numero
-        for numero, protocolo, cstat, _, da_simulacao in documentos
-        if da_simulacao or protocolo or cstat is None or cstat in _OCUPA_SEM_PROTOCOLO
+    primeiro = min(primeiros)[1]
+    liberados = await faixas_dos_documentos(
+        sessao, *documentos, ~func.coalesce(OCUPA, False), FiscalDocument.updated_at >= corte
+    )
+    recortadas = [(max(inicio, primeiro), min(fim, ate)) for inicio, fim in lacunas]
+    return [
+        (inicio, fim)
+        for inicio, fim in recortadas
+        if inicio <= fim and not any(de <= fim and inicio <= a for de, a in liberados)
     ]
-    ocupadas = [(int(i[0]), int(i[1])) for i in inutilizacoes]
-    return _lacunas(ate, [(1, primeiro - 1), *_faixas(ocupados), *ocupadas])
 
 
-async def avisar_lacunas(sessao: AsyncSession, *, agora: datetime | None = None) -> tuple[int, int]:
-    """`numeracao.lacuna` para cada faixa aberta ainda não avisada. Devolve (enfileirados, faixas abertas).
+async def _avisar_serie(
+    sessao: AsyncSession, sequencia_id: str, identidade: Identidade, momento: datetime
+) -> tuple[int, int]:
+    """Os avisos de uma sequência. Devolve (enfileirados, faixas abertas)."""
+    estado = await estado_da_serie(sessao, identidade)
+    if not estado.lacunas:
+        return 0, 0
+    faixas = await _faixas_a_avisar(sessao, identidade, estado.lacunas, momento - IDADE_DA_LACUNA)
+    if not faixas:
+        return 0, 0
+    tenant = await sessao.get(Tenant, identidade.tenant_id)
+    assert tenant is not None  # chave estrangeira com CASCADE
+    if not tenant.webhook_url:
+        return 0, len(faixas)
+    prefixo = f"numeracao:{sequencia_id}-"
+    avisadas = [
+        (int(corpo["inicio"]), int(corpo["fim"]))
+        for corpo in await sessao.scalars(
+            select(WebhookDelivery.payload).where(
+                WebhookDelivery.tenant_id == identidade.tenant_id,
+                WebhookDelivery.consumidor_id.is_(None),
+                WebhookDelivery.chave_evento.startswith(prefixo),
+            )
+        )
+    ]
+    assert (
+        identidade.emitente is not None and identidade.ambiente is not None
+    )  # da linha do contador
+    uf = sigla_de(estado.chave[:2]) if estado.chave else None
+    com_inutilizacao = identidade.modelo in _COM_INUTILIZACAO and (
+        uf is None or tem_inutilizacao(uf, hoje=momento.date())
+    )
+    enfileirados = 0
+    for inicio, fim in faixas:
+        if any(de <= inicio and fim <= ate for de, ate in avisadas):
+            continue
+        # A faixa do fim da série cresce a cada rejeição: já avisada, só volta quando um número acima a fecha.
+        cresce = not any(de > fim for de, _ in (*estado.ocupadas, *estado.inutilizadas))
+        if cresce and any(de <= fim and inicio <= ate for de, ate in avisadas):
+            continue
+        await webhooks.enfileirar(
+            sessao,
+            tenant,
+            tipo_evento="numeracao.lacuna",
+            payload={
+                "modelo": str(identidade.modelo),
+                "serie": identidade.serie,
+                "cnpj": emitente_exibido(identidade.serie, identidade.emitente),
+                "ambiente": ambiente_fiscal(identidade.ambiente).value,
+                "inicio": inicio,
+                "fim": fim,
+                "inutilizacao_disponivel": com_inutilizacao,
+                "orientacao": ORIENTACAO_COM_INUTILIZACAO
+                if com_inutilizacao
+                else ORIENTACAO_SEM_INUTILIZACAO,
+                "ocorrido_em": momento.isoformat(timespec="seconds"),
+            },
+            chave_evento=f"{prefixo}{inicio}-{fim}:numeracao.lacuna",
+        )
+        enfileirados += 1
+    return enfileirados, len(faixas)
 
-    Uma faixa contida numa já avisada (o resto de uma inutilização parcial) não é aviso novo.
+
+async def avisar_lacunas(
+    sessao: AsyncSession, *, agora: datetime | None = None
+) -> tuple[int, int, int]:
+    """`numeracao.lacuna` para cada faixa aberta ainda não avisada. Devolve (enfileirados, abertas, séries com erro).
+
+    Uma faixa contida numa já avisada (o resto de uma inutilização parcial) não é aviso novo. O erro numa série não
+    para as seguintes.
     """
     momento = agora or datetime.now(UTC)
-    series = (
+    contador = NumeracaoIdentidade
+    sequencias = (
         await sessao.execute(
-            select(NumeracaoNFe.tenant_id, NumeracaoNFe.serie, NumeracaoNFe.modelo)
-            .where(NumeracaoNFe.modelo.in_(_TIPO_DO_MODELO))
-            .order_by(NumeracaoNFe.tenant_id, NumeracaoNFe.modelo, NumeracaoNFe.serie)
+            select(
+                contador.id,
+                contador.tenant_id,
+                contador.modelo,
+                contador.serie,
+                contador.cnpj_emitente,
+                contador.ambiente,
+            )
+            .where(contador.modelo.in_(TIPO_DO_MODELO))
+            .order_by(contador.tenant_id, contador.modelo, contador.serie, contador.id)
         )
     ).all()
-    enfileirados = abertas = 0
-    for tenant_id, serie, modelo in series:
-        faixas = await _faixas_abertas(
-            sessao, tenant_id, serie=serie, modelo=modelo, corte=momento - IDADE_DA_LACUNA
-        )
-        abertas += len(faixas)
-        if not faixas:
-            continue
-        tenant = await sessao.get(Tenant, tenant_id)
-        assert tenant is not None  # chave estrangeira com CASCADE
-        if not tenant.webhook_url:
-            continue
-        avisadas = [
-            (int(corpo["inicio"]), int(corpo["fim"]))
-            for corpo in await sessao.scalars(
-                select(WebhookDelivery.payload).where(
-                    WebhookDelivery.tenant_id == tenant_id,
-                    WebhookDelivery.consumidor_id.is_(None),
-                    WebhookDelivery.tipo_evento == "numeracao.lacuna",
-                )
+    enfileirados = abertas = com_erro = 0
+    for sequencia_id, tenant_id, modelo, serie, cnpj, ambiente in sequencias:
+        identidade = Identidade(tenant_id, modelo, serie, cnpj, ambiente)
+        try:
+            novos, faixas = await _avisar_serie(sessao, str(sequencia_id), identidade, momento)
+            await sessao.commit()
+        except Exception as exc:
+            await sessao.rollback()
+            com_erro += 1
+            logger.warning(
+                "numeracao_lacunas_serie_falhou",
+                extra={"sequencia": str(sequencia_id), "erro": type(exc).__name__},
             )
-            if corpo["modelo"] == str(modelo) and corpo["serie"] == serie
-        ]
-        com_inutilizacao = modelo in _COM_INUTILIZACAO
-        for inicio, fim in faixas:
-            if any(de <= inicio and fim <= ate for de, ate in avisadas):
-                continue
-            await webhooks.enfileirar(
-                sessao,
-                tenant,
-                tipo_evento="numeracao.lacuna",
-                payload={
-                    "modelo": str(modelo),
-                    "serie": serie,
-                    "inicio": inicio,
-                    "fim": fim,
-                    "inutilizacao_disponivel": com_inutilizacao,
-                    "orientacao": ORIENTACAO_COM_INUTILIZACAO
-                    if com_inutilizacao
-                    else ORIENTACAO_SEM_INUTILIZACAO,
-                    "ocorrido_em": momento.isoformat(timespec="seconds"),
-                },
-                chave_evento=f"numeracao:{modelo}-{serie}-{inicio}-{fim}:numeracao.lacuna",
-            )
-            enfileirados += 1
-        await sessao.commit()
-    return enfileirados, abertas
+            continue
+        enfileirados += novos
+        abertas += faixas
+    return enfileirados, abertas, com_erro
 
 
 async def contar_estado(
@@ -284,6 +351,7 @@ async def contar_estado(
 __all__ = [
     "ANTECEDENCIA_PRAZO",
     "CHAVE_LACUNAS",
+    "CHAVE_SERIES_COM_ERRO",
     "IDADE_DA_LACUNA",
     "ORIENTACAO_COM_INUTILIZACAO",
     "ORIENTACAO_SEM_INUTILIZACAO",
