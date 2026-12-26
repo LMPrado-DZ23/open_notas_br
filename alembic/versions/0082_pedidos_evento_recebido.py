@@ -82,10 +82,11 @@ def upgrade() -> None:
             name="uq_pedidos_evento_recebido_documento_idempotencia",
         ),
     )
+    # O índice vem antes: o `add_column` tranca as tabelas de evento até para leitura até o fim da transação.
+    op.create_index(INDICE, "auditoria_eventos", ["tenant_id", "recurso_id"])
     for tabela in TABELAS_DE_EVENTO:
         op.add_column(tabela, sa.Column(COLUNA, sa.DateTime(timezone=True), nullable=True))
         op.execute(f"update {tabela} set {COLUNA} = clock_timestamp() where proc_evento is null")
-    op.create_index(INDICE, "auditoria_eventos", ["tenant_id", "recurso_id"])
 
 
 def downgrade() -> None:

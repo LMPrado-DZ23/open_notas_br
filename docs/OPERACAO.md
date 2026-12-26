@@ -124,7 +124,7 @@ sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou e
 número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
 emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
 
-**Publicação da 0082.** Tire do ar todo processo da versão anterior em até 10 minutos depois da migration: ele não grava
+**Publicação da 0082.** Pare todo processo da versão anterior antes da migration e só suba a nova depois dela: o antigo não grava
 `ultimo_envio_em`, e a reconsulta poderia dar por ausente um evento que ele acabou de enviar. Criar o índice da trilha
 bloqueia a gravação em `auditoria_eventos` enquanto dura; com trilha grande, publique fora do horário de emissão.
 
