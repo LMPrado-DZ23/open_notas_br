@@ -67,10 +67,12 @@ from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
 from app.core.retorno_de_evento import (
     EM_VOO,
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
     transmitir,
 )
@@ -644,8 +646,12 @@ async def _transmitir_evento(
     # Tentativa anterior sem resposta, ou que o 631 disse existir: o evento pode estar registrado, e a linha guarda o XML
     # dela até um desfecho deste envio que a substitua.
     pendente = (
-        not nova and not ausencia_provada and evento.cstat in (None, evento_nf3e.CSTAT_DUPLICADO)
+        not nova
+        and not ausencia_provada
+        and (pode_estar_registrado(evento) or evento.cstat == evento_nf3e.CSTAT_DUPLICADO)
     )
+    #: Ligada também se outra tentativa tomar a reserva durante a rede (`transmitir`).
+    duvida = Duvida(pendente)
     recusada: dict[str, Any] | None = None
     if not pendente:
         recusada = None if nova else foto_do_desfecho(evento)
@@ -699,6 +705,7 @@ async def _transmitir_evento(
             dono=dono,
             nova=nova,
             recusada=recusada,
+            duvida=duvida,
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
@@ -710,9 +717,10 @@ async def _transmitir_evento(
             raise
         return RegistroEvento(evento=evento, ja_registrado=True)
     # A recusa da repetição fala só dela: a linha segue sem desfecho, com o XML que tinha.
-    em_duvida = pendente and proc is None and retorno.cstat != evento_nf3e.CSTAT_DUPLICADO
+    em_duvida = duvida.existe and proc is None and retorno.cstat != evento_nf3e.CSTAT_DUPLICADO
     async with concluindo(db, evento, retomar, dono):
         if not em_duvida:
+            evento.reservado_ate = None
             evento.cstat = retorno.cstat
             evento.motivo = retorno.motivo
         if proc is not None:

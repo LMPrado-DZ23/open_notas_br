@@ -374,6 +374,9 @@ class ResultadoEvento:
     motivo: str | None
     protocolo: str | None
     evento_xml: bytes | None = None
+    #: `nSeqEvento` (0-1 no `TRetEvento`) e `tpAmb` (1) do retorno: com a chave e o tipo, casam o retorno com o pedido.
+    sequencia: str | None = None
+    tp_amb: str | None = None
 
     @property
     def registrado(self) -> bool:
@@ -446,6 +449,8 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoLoteEventos:
                 motivo=texto(alvo, "./nfe:xMotivo"),
                 protocolo=texto(alvo, "./nfe:nProt"),
                 evento_xml=etree.tostring(retorno, encoding="utf-8"),
+                sequencia=texto(alvo, "./nfe:nSeqEvento"),
+                tp_amb=texto(alvo, "./nfe:tpAmb"),
             )
         )
 

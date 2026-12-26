@@ -580,6 +580,27 @@ async def registrar(
     desfecho = next(
         (item for item in resultado.eventos if item.chave == chave and item.tp_evento == tipo), None
     )
+    if (
+        desfecho is not None
+        # Registro e 573 já passam pela prova completa (sequência, ambiente, protocolo) ou pela consulta.
+        and desfecho.cstat
+        not in CSTAT_JA_REGISTRADO | CSTAT_SUCESSO | reconsulta.CSTAT_EVENTO_REGISTRADO
+        and (
+            desfecho.tp_amb != tp_amb(documento.ambiente)
+            or (desfecho.sequencia is not None and desfecho.sequencia.lstrip("0") != str(sequencia))
+        )
+    ):
+        # A recusa é de outra sequência ou de outro ambiente: não é a deste envio. A linha fica sem desfecho, e a
+        # repetição ou a consulta decide.
+        await tentativa.soltar()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o retorno do autorizador não é deste evento (sequência ou ambiente divergente): nada foi gravado como "
+                "desfecho. Repita o mesmo pedido ou consulte a nota"
+            ),
+            pode_ter_sido_processada=True,
+        )
     #: A carta reenvia a tentativa sem resposta do mesmo texto: a recusa deste envio não diz se aquela foi registrada.
     repete_pendente = not cancela and pendente is not None
     havia_duvida = bool(em_duvida) or repete_pendente

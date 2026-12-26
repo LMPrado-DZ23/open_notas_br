@@ -2734,15 +2734,25 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
     - B7: ver M2.
     - NF3e com circuito aberto: o bloco próprio que apagava a intenção nova saiu; `transmitir` recebe `nova` e só apaga
       a linha cuja reserva ainda é desta tentativa (a que outra tentativa tomou no meio da rede fica).
-    - Junção com o trem 1 (`78b0b053`): lá a ausência conta do último envio (`ultimo_envio_em`, `limite_da_ausencia`,
-      `enviado_desde`, `descartar_intencao_ausente`). Aqui, sem a coluna, `ultimo_pedido_da_linha` e
-      `soltar_intencoes_ausentes` contam do pedido mais recente e da criação da linha. Na junção, os do trem 1 ficam, e
-      estes dois saem, com os testes daqui passando sobre eles.
+    - Junção com o trem 2 (`c4ffa675`, com o trem 1): ficam as funções do trem 1 (`ultimo_envio_em`,
+      `limite_da_ausencia`, `enviado_desde`, `descartar_intencao_ausente`, `AUSENTE`, `pode_estar_registrado`, `Duvida`);
+      `ultimo_pedido_da_linha` e `soltar_intencoes_ausentes` saíram. A decisão dos outros eventos na reconsulta do
+      documento e a saída da v1 (`descartar_ausentes_da_consulta`, laço sobre `descartar_intencao_ausente`) contam do
+      último envio, de qualquer rota. NFCom, NFAg, NFGás, BP-e e NF3e passam `Duvida` e `recusada` a `transmitir`.
+    - M4 na NF-e e na NFC-e (v1): fica de fora. A v1 não tem consulta que leia os eventos sem enviar (`/situacao` não
+      grava nada, `/reconciliar` é da emissão), e a repetição do pedido reenvia e renova o `ultimo_envio_em`, então não
+      prova a ausência. A saída é a reconsulta do evento no `/v2`.
+    - `retEvento` da NF-e e da NFC-e: a recusa casa com o pedido também pela sequência e pelo ambiente; a de outra
+      sequência ou de outro ambiente não é a deste envio (504 sem desfecho). Registro e 573 já passavam pela prova
+      completa ou pela consulta.
+    - Conteúdo do evento: uma comparação só, `detalhe_do_evento` (`detEvento` em C14N exclusiva), usada pela reconsulta
+      da carta da NF-e, pela prova dos eventos do BP-e e pela dos transportes; a vinculação da NFCom, NFAg e NFGás
+      confere a própria assinatura, que é mais estrita.
   - **Mudança de comportamento (v1):** a recusa em dúvida é 504 `AUTORIZADOR_INACESSIVEL` com `desfecho_pendente`,
     `cstat`, `motivo`, `pode_ter_sido_processada: true` e a rota de consulta, em todo modelo deste lote (NF-e, NFC-e,
     NF3e, NFCom, NFAg, NFGás e BP-e). Antes, NFCom, NFAg, NFGás e BP-e devolviam 200 com `desfecho_pendente`, e quem
-    olhava só o status tomava a dúvida por aceite. O trem 1 devolve 200 no CT-e, CT-e OS, MDF-e e DC-e: a junção decide
-    se eles seguem esta regra.
+    olhava só o status tomava a dúvida por aceite. Na junção com o trem 2, CT-e, CT-e OS, MDF-e e DC-e também (antes
+    200 com `desfecho_pendente`): uma regra só na v1, e o campo saiu das respostas de sucesso.
 - **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
   para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
 

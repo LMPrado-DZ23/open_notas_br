@@ -59,10 +59,13 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
+    detalhe_do_evento,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
 )
 from app.core.retorno_de_evento import transmitir as transmitir_evento
@@ -539,9 +542,9 @@ def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambie
     """O `eventoBPe` do `procEventoBPe` é o pedido **deste** evento: o bilhete e o ambiente (tipo e sequência já
     escolheram a linha, e o retorno os repete: `_confere`) e o mesmo `detEvento` que enviamos. Pedido de outro bilhete,
     de outro ambiente ou com outro conteúdo não prova a linha."""
-    return _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente) and _detalhe(
-        etree.tostring(proc, encoding="unicode")
-    ) == _detalhe(linha.xml_evento)
+    return _pedido_do_bilhete(proc, chave=chave, ambiente=ambiente) and detalhe_do_evento(
+        proc
+    ) == detalhe_do_evento(linha.xml_evento)
 
 
 def _registrado(linha: NfeEvento) -> bool:
@@ -903,6 +906,8 @@ async def registrar_evento(
         # `tenant_id` capturado antes: depois de um rollback o objeto `tenant` expira e não se lê sem E/S.
         return travar(db, tenant_id, trava)
 
+    # O reenvio da tentativa sem resposta pode estar registrado; outra que tome a reserva na rede também liga.
+    duvida = Duvida(pendente is not None and pode_estar_registrado(pendente))
     resultado, proc = await transmitir_evento(
         db,
         registro,
@@ -911,6 +916,7 @@ async def registrar_evento(
         dono=dono,
         nova=nova,
         recusada=recusada,
+        duvida=duvida,
     )
     async with concluindo(db, registro, retomar_trava, dono):
         # A trava voltou e a linha foi relida: o desfecho que outra transação gravou nunca é sobrescrito. O
@@ -918,8 +924,9 @@ async def registrar_evento(
         atual = await _reler(db, documento)
         aceito = proc is not None
         # A recusa do reenvio da tentativa sem resposta fala só dele: a linha segue pendente, com o XML que tinha.
-        em_duvida = pendente is not None and not aceito
+        em_duvida = duvida.existe and not aceito
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo if aceito else None

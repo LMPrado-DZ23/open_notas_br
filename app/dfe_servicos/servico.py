@@ -34,10 +34,12 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
+    Duvida,
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
     foto_do_desfecho,
+    pode_estar_registrado,
     reservar,
 )
 from app.core.transmissao import exigir_producao_habilitada
@@ -897,7 +899,9 @@ async def cancelar(
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
     nova = registro is None
     #: Tentativa anterior sem resposta, reenviada igual: o cancelamento pode estar registrado.
-    pendente = registro is not None and registro.cstat is None
+    pendente = pode_estar_registrado(registro)
+    #: Ligada também se outra tentativa tomar a reserva durante a rede (`transmitir`).
+    duvida = Duvida(pendente)
     recusada: dict[str, Any] | None = None
     if registro is None:
         registro = NfeEvento(
@@ -930,6 +934,7 @@ async def cancelar(
         dono=dono,
         nova=nova,
         recusada=recusada,
+        duvida=duvida,
     )
     if enviado is None:
         return Cancelamento(
@@ -939,11 +944,13 @@ async def cancelar(
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     cancelou = resultado.cstat == evento.CSTAT_VINCULADO
     # A recusa da repetição fala só dela: a linha segue pendente, com o XML que tinha.
-    em_duvida = pendente and proc is None and not duplicado
+    em_duvida = duvida.existe and proc is None and not duplicado
     async with concluindo(
         db, registro, retomada(perfil, db, tenant, documento, trava, registro), dono
     ):
         if not em_duvida:
+            # Com a reserva de outra tentativa (`duvida`), o desfecho gravado a encerra.
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
@@ -1019,6 +1026,7 @@ async def enviar_evento(
     dono: datetime,
     nova: bool = False,
     recusada: Mapping[str, Any] | None = None,
+    duvida: Duvida | None = None,
 ) -> tuple[evento.ResultadoEvento, str | None] | None:
     """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
     retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
@@ -1071,6 +1079,7 @@ async def enviar_evento(
             dono=dono,
             nova=nova,
             recusada=recusada,
+            duvida=duvida,
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:

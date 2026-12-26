@@ -123,6 +123,28 @@ def nada_saiu(erro: BaseException) -> bool:
     )
 
 
+def detalhe_do_evento(evento: str | bytes | etree._Element | None) -> bytes:
+    """O `detEvento` do pedido em C14N exclusiva: o que o evento pede, igual dentro ou fora do envelope do autorizador
+    (`procEvento*`) e sem `dhEvento`, sequência nem assinatura. A comparação única de conteúdo dos eventos: dois pedidos
+    são o mesmo evento só com o mesmo detalhe (a carta de correção de outro texto, a vinculação de outro pagamento, o
+    desacordo de outro motivo não são). Vazio sem XML legível ou sem `detEvento`."""
+    if evento is None:
+        return b""
+    if isinstance(evento, etree._Element):
+        raiz = evento
+    else:
+        bruto = evento.encode("utf-8") if isinstance(evento, str) else evento
+        try:
+            # Na chamada: o parser endurecido mora fora do núcleo do evento.
+            from app.core.xml_seguro import parser_endurecido
+
+            raiz = etree.fromstring(bruto, parser_endurecido())
+        except etree.XMLSyntaxError:
+            return b""
+    detalhe = next(raiz.iterfind(".//{*}detEvento"), None)
+    return b"" if detalhe is None else etree.tostring(detalhe, method="c14n", exclusive=True)
+
+
 def recusa_em_duvida(
     cstat: str | None, motivo: str | None, *, consultar: str | None = None
 ) -> ErroDeCliente:
@@ -442,6 +464,7 @@ __all__ = [
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "detalhe_do_evento",
     "enviado_desde",
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",

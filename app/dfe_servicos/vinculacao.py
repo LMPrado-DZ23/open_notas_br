@@ -34,7 +34,13 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import concluindo, exigir_sem_reserva_vigente, reservar
+from app.core.retorno_de_evento import (
+    Duvida,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    pode_estar_registrado,
+    reservar,
+)
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
@@ -191,6 +197,8 @@ async def _transmitir(
     """Envia a intenção reservada sem trava e grava o desfecho com documento e evento relidos com trava. `nova`: a
     intenção nasceu nesta tentativa (sai se nada sair)."""
     chave = documento.chave or ""
+    # O reenvio da tentativa sem resposta pode estar registrado; outra tentativa que tome a reserva na rede também liga.
+    duvida = Duvida(not nova and pode_estar_registrado(registro))
     enviado = await servico.enviar_evento(
         perfil,
         db,
@@ -202,6 +210,7 @@ async def _transmitir(
         url=url,
         dono=dono,
         nova=nova,
+        duvida=duvida,
     )
     if enviado is None:
         return Registro(registro, aceito=True, duplicado=True)
@@ -209,10 +218,11 @@ async def _transmitir(
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     # O reenvio da tentativa sem resposta (`nova` falso) recusado: a recusa fala só dele, e a linha segue pendente,
     # com o XML que tinha. O 631 fica gravado: a repetição consulta.
-    em_duvida = not nova and proc is None and not duplicado
+    em_duvida = duvida.existe and proc is None and not duplicado
     retomar = servico.retomada(perfil, db, tenant, documento, trava, registro)
     async with concluindo(db, registro, retomar, dono):
         if not em_duvida:
+            registro.reservado_ate = None
             registro.cstat = resultado.cstat
             registro.motivo = resultado.motivo
             registro.protocolo_evento = resultado.protocolo if resultado.registrado else None

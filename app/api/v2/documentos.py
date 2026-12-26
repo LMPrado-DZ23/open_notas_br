@@ -90,6 +90,7 @@ from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.retorno_de_evento import (
     RESERVA_DO_EVENTO,
+    detalhe_do_evento,
     enviado_desde,
     limite_da_ausencia,
 )
@@ -3030,6 +3031,14 @@ async def _registro_local_orfao(
     return None
 
 
+def _mesmo_pedido(evento: EventoV2, gravado: NfeEvento | None, xml: str | None) -> bool:
+    """O evento listado (`xml`) é o deste pedido? Com a intenção gravada, o mesmo `detEvento` dela
+    (`detalhe_do_evento`, a comparação única); sem ela, o texto que reproduz o hash do pedido."""
+    if gravado is not None and gravado.xml_evento:
+        return detalhe_do_evento(xml) == detalhe_do_evento(gravado.xml_evento)
+    return _reproduz_o_pedido(evento, xml)
+
+
 def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
     """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
     raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
@@ -3156,7 +3165,7 @@ async def reconsultar_evento(
                 for item in situacao.eventos
                 if item.tp_evento == definicao.codigo
                 and item.sequencia not in conhecidas
-                and (not carta or _reproduz_o_pedido(evento, item.xml_evento))
+                and (not carta or _mesmo_pedido(evento, orfao, item.xml_evento))
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
             key=lambda item: (not item.com_prova, item.sequencia),
@@ -3171,7 +3180,7 @@ async def reconsultar_evento(
                 and item.com_prova
                 and item.tp_evento == definicao.codigo
                 and item.sequencia == orfao.sequencia
-                and not _reproduz_o_pedido(evento, item.xml_evento)
+                and not _mesmo_pedido(evento, orfao, item.xml_evento)
             ),
             None,
         )
