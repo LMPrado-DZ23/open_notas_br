@@ -308,8 +308,7 @@ async def criar_previa(
 ) -> tuple[Importacao, list[ImportacaoLinha]]:
     exigir_ambiente(contexto.ambiente, settings, tenant, ModeloV2(contexto.modelo))
     exigir_escopo_de_emissao(tenant)
-    # Devolve a conexão ao pool: a leitura pode esperar a vez.
-    await db.commit()
+    # A autenticação já confirmou a transação dela: quem espera a vez aqui não segura conexão do banco.
     preparado = await _fora_do_laco(
         _preparar, contexto, nome_arquivo, conteudo, settings.importacao_max_linhas
     )

@@ -23,10 +23,9 @@ from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
-from app.db.session import obter_sessionmaker
 from app.importacao import servico
 from fastapi import UploadFile
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from tests.contrato_v2_nfse_comum import corpo
 from tests.importacao_comum import (
@@ -237,7 +236,7 @@ async def test_a_api_responde_durante_a_leitura_e_a_validacao(cliente, pronto, m
 
 
 async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
-    cliente, pronto, monkeypatch
+    cliente, pronto, sessao_db, monkeypatch
 ) -> None:
     """Os envios além do teto esperam a vez sem conexão do banco presa e sem ocupar as threads dos outros."""
     solta, trava = threading.Event(), threading.Lock()
@@ -261,7 +260,11 @@ async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
             or agora[0] < servico.LEITURAS_SIMULTANEAS
         ):
             await asyncio.sleep(0.01)
-    assert obter_sessionmaker().kw["bind"].sync_engine.pool.checkedout() == 0
+    presas = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND state = 'idle in transaction'"
+    )
+    assert await sessao_db.scalar(presas) == 0
     solta.set()
     assert {r.status_code for r in await asyncio.gather(*envios)} == {201}
     assert maximo[0] == servico.LEITURAS_SIMULTANEAS
@@ -284,6 +287,12 @@ def test_referencia_repetida_em_todas_as_linhas_custa_uma_passada() -> None:
         li.erros[0]["motivo"] == "repetida no arquivo, linhas 2, 3, 4, 5, 6, 7, 8, 9, 10, 11"
         for li in lidas
     )
+
+
+async def test_linhas_gravadas_em_blocos_ficam_todas(cliente, pronto, monkeypatch) -> None:
+    monkeypatch.setattr(servico, "_POR_GRAVACAO", 2)
+    uma = await previa(cliente, pronto, *(nota() for _ in range(5)))
+    assert [li["linha"] for li in await linhas(cliente, pronto, uma)] == [2, 3, 4, 5, 6]
 
 
 # ------------------------------------------------------------------------------------------- envio

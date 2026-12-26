@@ -91,17 +91,11 @@ def _fisicas(texto: str) -> Iterator[str]:
         yield linha
 
 
-def _primeira(texto: str, max_brancos: int) -> str:
-    for brancos, linha in enumerate(_fisicas(texto)):
+def _primeira(texto: str) -> str:
+    for linha in _fisicas(texto):
         if linha.strip():
             return linha
-        _exigir_poucos_brancos(brancos + 1, max_brancos)
     raise _invalido("arquivo vazio")
-
-
-def _exigir_poucos_brancos(brancos: int, maximo: int) -> None:
-    if brancos > maximo:
-        raise _invalido(f"mais de {maximo} linhas em branco: apague-as e envie de novo")
 
 
 def _separador(cabecalho: str, formato: str) -> str:
@@ -193,14 +187,17 @@ def ler(nome: str, conteudo: bytes, *, modelo: str, max_linhas: int) -> Arquivo:
         raise _invalido("o nome do arquivo tem de terminar em .csv ou .txt")
     texto, codificacao = _decodificar(conteudo)
     max_brancos = max_linhas * BRANCOS_POR_LINHA
-    separador = _separador(_primeira(texto, max_brancos), formato)
+    separador = _separador(_primeira(texto), formato)
     cabecalho: list[str] | None = None
     linhas: list[LinhaLida] = []
     em_branco = 0
     for numero, celulas in _registros(texto, separador):
         if not any(celula.strip() for celula in celulas):
             em_branco += 1
-            _exigir_poucos_brancos(em_branco, max_brancos)
+            if em_branco > max_brancos:
+                raise _invalido(
+                    f"mais de {max_brancos} linhas em branco: apague-as e envie de novo"
+                )
         elif cabecalho is None:
             cabecalho = _cabecalho(celulas, modelo)
         elif len(linhas) == max_linhas:

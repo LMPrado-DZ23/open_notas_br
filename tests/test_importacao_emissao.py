@@ -225,14 +225,15 @@ async def test_cadastro_mudou_entre_a_previa_e_a_emissao(
 
 async def test_referencia_usada_por_outro_pedido_depois_da_previa(cliente, pronto, sefin) -> None:
     de_uma = nota()
-    primeira = await previa(cliente, pronto, de_uma)
+    primeira = await previa(cliente, pronto, de_uma, nota())
     await confirmada(cliente, pronto, {**de_uma, "valor_servico": "99"})
     assert await worker() == 1
     assert (await confirmar(cliente, pronto, primeira)).status_code == 202
-    assert await worker() == 1
-    (linha,) = await linhas(cliente, pronto, primeira)
+    assert await worker() == 2
+    linha, outra = await linhas(cliente, pronto, primeira)
     assert (linha["situacao"], _erros(linha)) == ("nao_emitida", ["IDEMPOTENCIA_CONFLITO"])
-    assert linha["documento"] is None and sefin.chamadas["emitir"] == 1
+    assert linha["documento"] is None and outra["situacao"] == "enviada"
+    assert sefin.chamadas["emitir"] == 2
 
 
 async def test_pedido_que_mudou_desde_a_previa_nao_e_emitido(
@@ -334,6 +335,7 @@ def test_certificado_que_nao_abre_e_definitivo_e_a_trava_ocupada_e_passageira() 
         "nao_emitida",
         "CERTIFICADO_VENCIDO",
     )
+    assert certificado.do_lote
     assert da(ErroCertificado("x"), _vez(), opcoes()).erros[0]["codigo"] == "CERTIFICADO_AUSENTE"
     ocupada = da(ErroDeCliente(CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO), _vez(), opcoes())
     assert ocupada == Desfecho(None, espera_s=60)
