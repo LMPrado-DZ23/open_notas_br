@@ -206,7 +206,7 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | Rate limit não bloqueia | Redis indisponível | **fail-open por desenho** (`app/core/ratelimit.py`: storage fora ⇒ permite) |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
-| **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões (35 no padrão) |
+| **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões, mais 2 fixas dos avisos de serviço (37 no padrão) |
 
 ### Fail-open / fail-closed, declarado
 
