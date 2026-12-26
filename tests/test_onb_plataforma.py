@@ -1354,6 +1354,26 @@ async def test_onb_221_controle_mostra_a_vez_em_uso_e_nada_a_quem_nao_tem_o_cert
     assert (await primeira).status_code == 200
 
 
+async def test_onb_221_controle_com_dois_certificados_ativos_segue_legivel_sem_as_esperas(
+    cliente, tenant_pronto, endpoints_an, an, sessao_db
+) -> None:
+    """O certificado só autoriza ver as esperas do interessado; o cursor guardado é do tenant e não depende dele."""
+    cab = tenant_pronto["cabecalho"]
+    an.distribuicao.append(_sem_documento(5))
+    assert (await _sincronizar(cliente, cab)).status_code == 200
+    (antes,) = (await cliente.get("/v2/recebidos/controle", headers=cab)).json()["controles"]
+    assert [e["motivo"] for e in antes["esperas"]] == ["sem_documentos"]
+    await _enviar_a1(cliente, cab)
+    await sessao_db.execute(update(TenantCertificate).values(ativo=True))
+    await sessao_db.commit()
+
+    resposta = await cliente.get("/v2/recebidos/controle", headers=cab)
+
+    assert resposta.status_code == 200, resposta.text
+    (depois,) = resposta.json()["controles"]
+    assert depois == {**antes, "esperas": []}
+
+
 def test_onb_221_intervalos_encurtam_partem_e_somem() -> None:
     def pares(lista):
         return [(int(i["de"]), int(i["ate"])) for i in lista]
