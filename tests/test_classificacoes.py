@@ -306,6 +306,16 @@ class TestEndpoints:
     async def test_exige_credencial(self, cliente) -> None:
         assert (await cliente.get("/v1/tax/classificacoes")).status_code == 401
 
+    @pytest.mark.parametrize("ano", [-1, 0, 10000, 99999])
+    @pytest.mark.parametrize("rota", ["", "/000001"])
+    async def test_ano_fora_do_calendario_e_422(
+        self, cliente, tenant_autenticado, rota: str, ano: int
+    ) -> None:
+        resposta = await cliente.get(
+            f"/v1/tax/classificacoes{rota}?ano={ano}", headers={"X-API-Key": tenant_autenticado}
+        )
+        assert resposta.status_code == 422, resposta.text
+
 
 @pytest.fixture
 async def tenant_autenticado(cliente) -> str:

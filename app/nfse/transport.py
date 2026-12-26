@@ -18,6 +18,7 @@ import httpx
 
 from app.certificates.cofre import CertificadoA1
 from app.core.rede_real import exigir_rede_real
+from app.nfe.dfe import descomprimir_doc_zip
 from app.nfse.constants import host_permitido
 from app.nfse.errors import ErroSefin, TipoErroFiscal, extrair_mensagens
 from app.versao import APP_VERSION
@@ -42,12 +43,13 @@ def gzip_b64(dados: bytes) -> str:
 
 
 def ungzip_b64(valor: str) -> bytes:
-    """Decodifica base64 e descomprime gzip.
+    """Decodifica base64 e descomprime gzip, com o teto de tamanho do `docZip` da NF-e.
 
     Levanta :class:`ErroSefin` de resposta inválida se o campo não for base64/gzip.
     """
     try:
-        return gzip.decompress(base64.b64decode(valor))
+        # O teto exige base64 estrito; quebra de linha no campo continua aceita.
+        return descomprimir_doc_zip("".join(valor.split()))
     except Exception as exc:
         raise ErroSefin(
             TipoErroFiscal.RESPOSTA_INVALIDA,
