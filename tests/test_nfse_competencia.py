@@ -481,8 +481,8 @@ class TestV2EVenda:
 
         assert (await self._emitir(cliente, quem, pedido_v2())).status_code == 201
         antes = await self._emitir(cliente, quem, pedido_v2(data_competencia="2026-10-31"))
-        assert antes.status_code == 409, antes.text
-        assert antes.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        assert antes.status_code == 422, antes.text
+        assert antes.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
 
     async def test_venda_de_outro_mes_so_entra_com_a_data(self, cliente, quem, sessao_db) -> None:
         data = no_mes_anterior()
