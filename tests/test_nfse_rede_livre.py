@@ -199,7 +199,11 @@ async def _conferir_banco_livre(invoice_id: uuid.UUID) -> None:
             (TenantFiscalConfig, TenantFiscalConfig.id.is_not(None)),
         ):
             await sessao.execute(select(modelo.id).where(filtro).with_for_update(nowait=True))
-        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        # Só as deste banco: o servidor de teste é compartilhado com outras suítes, que têm as travas delas.
+        travas = (
+            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        )
         assert await sessao.scalar(text(travas)) == 0
 
 

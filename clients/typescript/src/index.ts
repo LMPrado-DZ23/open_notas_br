@@ -808,6 +808,8 @@ export interface EventoBPeOut {
   aceito: boolean;
   duplicado: boolean;
   comprovado: boolean;
+  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
+  desfecho_pendente?: boolean;
 }
 
 /** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
@@ -1256,6 +1258,8 @@ export interface EventoTransporte {
    * com `false`.
    */
   comprovado?: boolean;
+  /** Esta recusa é da repetição de uma tentativa que ficou sem resposta: o evento segue sem desfecho. */
+  desfecho_pendente?: boolean;
 }
 
 /** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */

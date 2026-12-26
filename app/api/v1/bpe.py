@@ -138,6 +138,13 @@ class EventoBPeOut(BaseModel):
     aceito: bool
     duplicado: bool
     comprovado: bool = Field(description="há procEventoBPe gravado; o aceite por 631 não tem")
+    desfecho_pendente: bool = Field(
+        default=False,
+        description=(
+            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
+            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento"
+        ),
+    )
 
 
 class StatusBPeOut(BaseModel):
@@ -740,9 +747,15 @@ async def registrar_evento_documento(
             ),
             pode_ter_sido_processada=True,
         ) from exc
-    return evento_saida(
+    saida = evento_saida(
         chave, resultado.registro, aceito=resultado.aceito, duplicado=resultado.duplicado
     )
+    if resultado.desfecho_pendente:
+        # O que o autorizador respondeu a este envio; a linha segue sem desfecho.
+        return saida.model_copy(
+            update={"cstat": resultado.cstat, "motivo": resultado.motivo, "desfecho_pendente": True}
+        )
+    return saida
 
 
 @router.post(

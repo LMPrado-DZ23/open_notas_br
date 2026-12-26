@@ -1830,3 +1830,67 @@ def _evento_de_cancelamento(chave: str) -> bytes:
         ),
         CertificadoA1.de_pfx(gerar_pfx(), SENHA),
     )
+
+
+class TestRecusaEmDuvida:
+    """A recusa da repetição de um evento sem resposta não diz se ele foi registrado (`app.core.retorno_de_evento`)."""
+
+    async def test_sem_resposta_108_631_a_consulta_prova_a_primeira(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[bytes] = []
+        respostas = [None, "108", "631"]
+
+        def sefaz(corpo: bytes) -> bytes:
+            enviados.append(corpo)
+            cstat = respostas.pop(0)
+            if cstat is None:
+                raise TimeoutError("registrado no autorizador, resposta perdida")
+            return c.ret_evento(chave, cstat=cstat, protocolo=None, tpEvento="110116")
+
+        _autorizador(transporte_falso, evento=sefaz)
+        assert (
+            await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        ).status_code == 504
+        sessao_db.expire_all()
+        primeira = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
+        duvida = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        assert duvida.status_code == 200, duvida.text
+        assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
+        sessao_db.expire_all()
+        linha = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert (linha.cstat, linha.reservado_ate, linha.xml_evento) == (None, None, primeira)
+        # O 631 fala da primeira: sem a prova, segue pendente, e a consulta traz a prova dela.
+        assert (
+            await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        ).status_code == 504
+        retorno = desenvelopar(
+            c.ret_evento(chave, tpEvento="110116"), servicos_soap.BPE_RECEPCAO_EVENTO
+        )
+        proc = evento.montar_proc(primeira.encode(), retorno).decode().split("?>", 1)[1]
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="100", eventos=proc),
+        )
+        consultada = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+        assert consultada.status_code == 200, consultada.text
+        sessao_db.expire_all()
+        [gravado] = (await sessao_db.scalars(select(NfeEvento))).all()
+        assert (gravado.sequencia, gravado.protocolo_evento) == (1, c.PROTOCOLO_EVENTO)
+        assert len(enviados) == 3 and respostas == []
+
+    async def test_recusa_sem_duvida_anterior_continua_encerrando(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(
+                chave, cstat="108", protocolo=None, tpEvento="110116"
+            ),
+        )
+        recusada = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        assert (recusada.json()["desfecho_pendente"], recusada.json()["cstat"]) == (False, "108")
+        sessao_db.expire_all()
+        assert [e.cstat for e in (await sessao_db.scalars(select(NfeEvento))).all()] == ["108"]

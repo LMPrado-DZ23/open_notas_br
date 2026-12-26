@@ -825,6 +825,30 @@ class TestCancelamento:
         assert segunda.json()["situacao"] == "cancelado"
         assert len(await _eventos()) == 1
 
+    async def test_recusa_da_repeticao_nao_encerra_e_a_consulta_prova_a_primeira(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Sem resposta (registrado lá); a repetição recebe 108, que não diz se o primeiro foi registrado: 504 com
+        `desfecho_pendente`, e a linha guarda o XML do primeiro. A seguinte ouve 631, e a consulta prova o primeiro."""
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+        (primeiro,) = await _eventos()
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "108", protocolo=None)
+        duvida = await self._cancelar(cliente, emissor, chave)
+        assert duvida.status_code == 504, duvida.text
+        assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
+        (linha,) = await _eventos()
+        assert (linha.cstat, linha.xml_evento) == (None, primeiro.xml_evento)
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "631", protocolo=None)
+        await self._cancelar(cliente, emissor, chave)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            chave, eventos=_proc_evento(primeiro.xml_evento, chave)
+        )
+        consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert consultada.json()["situacao"] == "cancelado", consultada.text
+        assert len(await _eventos()) == 1
+
     async def test_queda_deixa_pendente_e_repete(self, cliente, emissor, autorizador) -> None:
         chave = await _autorizada(cliente, emissor)
         autorizador.respostas["evento"] = TimeoutError("caiu")

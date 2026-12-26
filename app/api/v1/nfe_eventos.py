@@ -325,10 +325,12 @@ async def registrar_evento(
             recurso_id=chave,
             ator=tenant.api_key_prefix,
             tenant_id=tenant.id,
-            resultado="recusado",
+            resultado="desfecho_pendente" if exc.desfecho_pendente else "recusado",
             detalhe={"cstat": exc.cstat, "motivo": exc.motivo},
         )
         await db.commit()
+        if exc.desfecho_pendente:
+            raise exc.em_duvida() from exc
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"evento recusado pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),

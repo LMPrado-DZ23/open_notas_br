@@ -2349,6 +2349,15 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
     consulta oficial traz o `procEvento` do evento: listado, `registrado`; a nota conhecida sem o evento depois da
     janela de evento ativo, `nao_registrado` (a intenção sem cStat e sem reserva viva é apagada). Antes da janela,
     segue sem desfecho e a saída continua sendo repetir o mesmo pedido.
+  - **Recusa em dúvida** (acréscimo do lote, a mesma regra do trem 1 em `app/core/retorno_de_evento.py`): depois de um
+    envio sem resposta, a recusa da repetição (108 ou outra que não prova nada) fala só dela. A linha segue pendente,
+    com o XML da tentativa anterior, e a resposta traz `desfecho_pendente` com o cStat desta recusa; no `/v2`, o pedido
+    fica `situacao_incerta`. Vale para o cancelamento e a vinculação da NFCom, NFAg e NFGás
+    (`app/dfe_servicos/servico.py`, `vinculacao.py`), os eventos do BP-e (`app/bpe/servico.py`), os da NF3e
+    (`app/nf3e/servico.py`; a linha em 631 também conta como dúvida, como na DC-e) e a carta de correção e os
+    cancelamentos da NF-e e da NFC-e (`app/nfe/evento_servico.py`; na v1 da NF-e, 504 com `desfecho_pendente`). A linha
+    recusada reaproveitada por uma tentativa nova guarda o desfecho (`foto_do_desfecho`) e o recebe de volta se nada sair.
+    Recusa sem dúvida anterior continua encerrando.
 - **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
   para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
 

@@ -18,7 +18,7 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -37,6 +37,7 @@ from app.core.retorno_de_evento import (
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
     reservar,
 )
 from app.core.transmissao import exigir_producao_habilitada
@@ -712,6 +713,11 @@ class Cancelamento:
     #: O documento ficou cancelado: 135 (evento vinculado), ou o 631 com o `procEvento*` vinculado que a consulta
     #: trouxe. 134 e 136 registram o evento sem vinculá-lo a um documento autorizado (§5.1.7) e não cancelam.
     cancelou: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def cnpj_emitente(perfil: Perfil, documento: FiscalDocument) -> str:
@@ -884,6 +890,9 @@ async def cancelar(
     else:
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
     nova = registro is None
+    #: Tentativa anterior sem resposta, reenviada igual: o cancelamento pode estar registrado.
+    pendente = registro is not None and registro.cstat is None
+    recusada: dict[str, Any] | None = None
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant.id,
@@ -892,6 +901,8 @@ async def cancelar(
             sequencia=evento.SEQUENCIA_CANCELAMENTO,
         )
         db.add(registro)
+    elif not pendente:
+        recusada = foto_do_desfecho(registro)
     registro.cstat = None
     registro.motivo = None
     registro.xml_evento = assinado.decode("utf-8")
@@ -912,6 +923,7 @@ async def cancelar(
         url=url,
         dono=dono,
         nova=nova,
+        recusada=recusada,
     )
     if enviado is None:
         return Cancelamento(
@@ -920,13 +932,16 @@ async def cancelar(
     resultado, proc = enviado
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     cancelou = resultado.cstat == evento.CSTAT_VINCULADO
+    # A recusa da repetição fala só dela: a linha segue pendente, com o XML que tinha.
+    em_duvida = pendente and proc is None and not duplicado
     async with concluindo(
         db, registro, retomada(perfil, db, tenant, documento, trava, registro), dono
     ):
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-        registro.proc_evento = proc
+        if not em_duvida:
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+            registro.proc_evento = proc
         if cancelou:
             documento.cancelado_em = datetime.now(UTC)
             await acompanhar_fatura(db, documento)
@@ -949,7 +964,15 @@ async def cancelar(
         return await _provar_duplicidade(
             perfil, db, documento, registro, transporte=transporte, url=url_consulta
         )
-    return Cancelamento(registro, aceito=resultado.registrado, duplicado=False, cancelou=cancelou)
+    return Cancelamento(
+        registro,
+        aceito=resultado.registrado,
+        duplicado=False,
+        cancelou=cancelou,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+    )
 
 
 def retomada(
@@ -989,6 +1012,7 @@ async def enviar_evento(
     url: str,
     dono: datetime,
     nova: bool = False,
+    recusada: Mapping[str, Any] | None = None,
 ) -> tuple[evento.ResultadoEvento, str | None] | None:
     """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
     retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
@@ -1034,7 +1058,13 @@ async def enviar_evento(
 
     try:
         resultado, proc = await retorno_de_evento.transmitir(
-            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono, nova=nova
+            db,
+            registro,
+            retomar_trava=retomar,
+            enviar=enviar,
+            dono=dono,
+            nova=nova,
+            recusada=recusada,
         )
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:

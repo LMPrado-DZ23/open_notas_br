@@ -112,12 +112,30 @@ class EventoEmAndamento(ErroDeCliente):
 
 
 class EventoRecusado(Exception):
-    """Autorizador recusou o evento; a mensagem carrega o `cStat` para o chamador decidir."""
+    """Autorizador recusou o evento; a mensagem carrega o `cStat` para o chamador decidir.
 
-    def __init__(self, cstat: str, motivo: str | None) -> None:
+    `desfecho_pendente`: a recusa é da repetição de uma tentativa sem resposta e não diz se a anterior foi registrada;
+    a linha segue pendente, e quem chama não a trata como rejeição (`app.core.retorno_de_evento`)."""
+
+    def __init__(self, cstat: str, motivo: str | None, *, desfecho_pendente: bool = False) -> None:
         super().__init__(f"evento recusado: {cstat} {motivo or ''}".strip())
         self.cstat = cstat
         self.motivo = motivo
+        self.desfecho_pendente = desfecho_pendente
+
+    def em_duvida(self) -> ErroDeCliente:
+        """A resposta da v1 à recusa em dúvida: 504 sem desfecho, com o `cStat` deste envio e `desfecho_pendente`."""
+        return ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"o autorizador recusou a repetição (cStat {self.cstat}), e a recusa não diz se a tentativa anterior, "
+                "sem resposta, foi registrada: o evento segue sem desfecho. Repita o MESMO pedido ou consulte a nota"
+            ),
+            cstat=self.cstat,
+            motivo=self.motivo,
+            pode_ter_sido_processada=True,
+            desfecho_pendente=True,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -583,7 +601,9 @@ async def registrar(
     recusado = not (ja_registrado or comprovado or sem_prova)
 
     prova: reconsulta.EventoConsultado | None = None
-    if ja_registrado or sem_prova or (recusado and em_duvida):
+    #: A carta reenvia a tentativa sem resposta do mesmo texto: a recusa deste envio não diz se aquela foi registrada.
+    repete_pendente = not cancela and pendente is not None
+    if ja_registrado or sem_prova or (recusado and (em_duvida or repete_pendente)):
         # O 573 não traz prova própria. A recusa de um cancelamento depois de outro sem desfecho pode ser a da nota que
         # o primeiro já cancelou. Na carta de correção, só serve o evento com este mesmo texto.
         tipos = em_duvida | {tipo}
@@ -600,11 +620,11 @@ async def registrar(
     if recusado and prova is None:
         # Com dúvida anterior, a consulta que não respondeu não a resolve, e a linha fica pendente. O mesmo para a carta de
         # correção com 136 ou 155, que falam de evento registrado.
-        if em_duvida or cstat in reconsulta.CSTAT_EVENTO_REGISTRADO:
+        if em_duvida or repete_pendente or cstat in reconsulta.CSTAT_EVENTO_REGISTRADO:
             await tentativa.soltar()
         else:
             await tentativa.desistir(veredito=True)
-        raise EventoRecusado(cstat, motivo)
+        raise EventoRecusado(cstat, motivo, desfecho_pendente=bool(em_duvida) or repete_pendente)
     if sem_prova and prova is None:
         # Nem recusado nem registrado: a linha fica pendente, e a repetição do pedido (573) consulta de novo.
         await tentativa.soltar()

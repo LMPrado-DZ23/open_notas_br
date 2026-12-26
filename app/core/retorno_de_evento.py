@@ -12,6 +12,11 @@ evento pode ser reenviado, e o 631 do autorizador resolve a dúvida.
 A única troca permitida é a prova (135 com `procEvento` no XSD) no lugar de um desfecho sem prova (o 631 ou a
 rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 
+**Recusa da repetição.** A recusa (108, por exemplo) de um envio que repete tentativa sem resposta fala só dele: não diz
+se o envio anterior foi registrado. A linha segue pendente, com o XML que tinha, e a resposta avisa (`desfecho_pendente`).
+Gravá-la encerraria a dúvida, e o 631 seguinte seria lido como evento de outra origem, com um segundo evento na sequência
+seguinte.
+
 **Retorno sem prova.** O autorizador respondeu (135/136 sem `procEvento` válido no XSD, retorno de outro evento,
 `retEvento` ilegível): isso não vira aceite, mas o retorno bruto não se perde. Fica na linha pendente (`motivo`,
 `cstat` nulo), para a consulta ou o operador resolverem.
@@ -19,7 +24,7 @@ rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
@@ -95,7 +100,11 @@ def nada_saiu(erro: BaseException) -> bool:
 
     if isinstance(erro, ErroCertificado | CircuitoAberto):
         return True
-    return isinstance(erro, ErroDeCliente) and erro.codigo in RECUSAS_ANTES_DA_REDE
+    return isinstance(erro, ErroDeCliente) and (
+        erro.codigo in RECUSAS_ANTES_DA_REDE
+        # O circuito aberto que o serviço do evento já traduziu.
+        or erro.extras.get("pode_ter_sido_processada") is False
+    )
 
 
 def fault_no_evento(erro: BaseException, **extras: object) -> ErroDeCliente:
@@ -119,6 +128,15 @@ class _Linha(Protocol):
     motivo: str | None
     proc_evento: str | None
     reservado_ate: datetime | None
+
+
+#: O que a linha recusada tinha antes de a nova tentativa a reaproveitar.
+CAMPOS_DO_DESFECHO = ("cstat", "motivo", "protocolo_evento", "proc_evento", "xml_evento")
+
+
+def foto_do_desfecho(linha: Any) -> dict[str, Any]:
+    """Tirada antes de a linha recusada virar a intenção da nova tentativa; `transmitir` a devolve se nada saiu."""
+    return {campo: getattr(linha, campo) for campo in CAMPOS_DO_DESFECHO}
 
 
 class _Resultado(Protocol):
@@ -160,12 +178,16 @@ async def _soltar(
     linha: _Linha,
     retomar_trava: Callable[[], Awaitable[None]],
     dono: datetime,
+    *,
+    volta: Mapping[str, Any] | None = None,
 ) -> None:
     """Fim de uma tentativa que não resolveu a linha: solta a reserva SE ainda for dela, sob a trava e com a linha
-    relida. Reserva de outra tentativa (ou linha já resolvida) não é tocada."""
+    relida. Reserva de outra tentativa (ou linha já resolvida) não é tocada. `volta`: o desfecho a devolver."""
     await retomar_trava()
     await db.refresh(linha)
     if _e_dono(linha, dono):
+        for campo, valor in (volta or {}).items():
+            setattr(linha, campo, valor)
         linha.reservado_ate = None
         await db.commit()
     else:
@@ -226,12 +248,16 @@ async def transmitir[R: _Resultado](
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
     dono: datetime,
     nova: bool = False,
+    recusada: Mapping[str, Any] | None = None,
 ) -> tuple[R, bytes | None]:
     """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta.
 
     `nova`: a linha nasceu nesta tentativa. Se a falha garante que nada saiu (`nada_saiu`), ela some, se a reserva ainda é
     desta tentativa e ela continua sem desfecho, como na NF-e: só a intenção que a própria tentativa gravou, nunca a de
-    outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta."""
+    outra nem a que a consulta provou no meio. O que pode ter chegado ao autorizador fica, com a reserva solta.
+
+    `recusada`: o desfecho (`foto_do_desfecho`) da linha que esta tentativa reaproveitou. Se nada saiu, ele volta: sem isso
+    a linha ficaria pendente, e a próxima recusa seria lida como dúvida sobre um envio que não houve."""
 
     try:
         resultado, proc = await enviar()
@@ -257,7 +283,7 @@ async def transmitir[R: _Resultado](
             await db.commit()
             if cast(Any, apagada).rowcount:
                 raise
-        await _soltar(db, linha, retomar_trava, dono)
+        await _soltar(db, linha, retomar_trava, dono, volta=recusada if nada_saiu(erro) else None)
         raise
     await retomar_e_reler(
         db,
@@ -294,6 +320,7 @@ __all__ = [
     "agora",
     "concluindo",
     "exigir_sem_reserva_vigente",
+    "foto_do_desfecho",
     "guardar",
     "reservar",
     "retomar_e_reler",

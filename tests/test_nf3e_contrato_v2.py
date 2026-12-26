@@ -769,6 +769,20 @@ class TestEventos:
         de_novo = (await cliente.post(rota, headers=emissor["cabecalho"])).json()
         assert de_novo["ja_existia"] is True and de_novo["estado"] == "registrado"
 
+    async def test_recusa_da_repeticao_sem_resposta_deixa_o_pedido_incerto(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O cancelamento ficou sem resposta; o pedido seguinte reenvia e recebe 108, que não diz se o primeiro foi
+        registrado: o pedido segue `situacao_incerta`, com o cStat da recusa, nunca `rejeitado`."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        assert (
+            await self._pedir(cliente, emissor, corpo["referencia"], _evento())
+        ).status_code == 504
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "108", protocolo=None)
+        outro = (await self._pedir(cliente, emissor, corpo["referencia"], _evento())).json()
+        assert outro["estado"] == "situacao_incerta" and outro["rejeicao"]["cStat"] == "108", outro
+
     async def test_reconsulta_do_evento_com_soap_fault_e_502_e_nada_muda(
         self, cliente, emissor, autorizador
     ) -> None:

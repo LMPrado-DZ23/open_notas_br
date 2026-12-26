@@ -438,11 +438,12 @@ class TestEventos:
         _autorizador(
             transporte_falso, lambda pedido_xml: c.ret_evento(chave, cstat="220", protocolo=None)
         )
+        # A recusa da repetição não diz se a tentativa sem resposta foi registrada: segue incerto, com o cStat dela.
         rejeitado = await self._evento(cliente, tenant, ref)
-        assert rejeitado.json()["estado"] == "rejeitado"
+        assert rejeitado.json()["estado"] == "situacao_incerta"
         assert rejeitado.json()["rejeicao"] == {"cStat": "220", "xMotivo": "Evento 220"}
         documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
-        assert documento.json()["estado"] == "autorizado"
+        assert documento.json()["estado"] == "cancelamento_pendente"
 
 
 class TestRotasGenericas:

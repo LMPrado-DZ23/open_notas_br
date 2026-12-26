@@ -385,6 +385,30 @@ class TestEventos:
         )
         assert lista.json()[0]["estado"] == "situacao_incerta"
 
+    async def test_recusa_da_repeticao_sem_resposta_deixa_o_pedido_incerto(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """A vinculação ficou sem resposta; o pedido seguinte do mesmo pagamento reenvia e recebe 108, que não diz se
+        a primeira foi registrada: o pedido segue `situacao_incerta`, com o cStat da recusa, nunca `rejeitado`."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_nfag(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        await _emitir(cliente, tenant, corpo)
+
+        def cai(_corpo):
+            raise TimeoutError("sem resposta")
+
+        _autorizador(transporte_falso, cai)
+        caiu = await _evento(
+            cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO
+        )
+        assert caiu.status_code == 504, caiu.text
+        _autorizador(transporte_falso, lambda corpo: c.ret_do_evento_enviado(corpo, cstat="108"))
+        outro = await _evento(
+            cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO
+        )
+        assert outro.json()["estado"] == "situacao_incerta", outro.text
+        assert outro.json()["rejeicao"]["cStat"] == "108"
+
     @pytest.mark.parametrize(
         ("caso", "estado"),
         [

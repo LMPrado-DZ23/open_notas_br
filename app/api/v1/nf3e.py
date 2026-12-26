@@ -494,7 +494,7 @@ async def cancelar_nf3e(
     )
     certificado = await servico.certificado_do_emitente(db, tenant.id, cnpj_da_chave(chave))
     try:
-        await servico.cancelar(
+        resultado = await servico.cancelar(
             db,
             documento,
             justificativa=pedido.justificativa,
@@ -516,6 +516,20 @@ async def cancelar_nf3e(
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # SOAP Fault como a queda: o Fault não prova que o evento ficou de fora; ele fica sem desfecho até a consulta.
         raise _incerto(exc, chave) from exc
+    if resultado.desfecho_pendente:
+        # A recusa da repetição não diz se o cancelamento sem resposta foi registrado: segue sem desfecho.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"o autorizador recusou a repetição (cStat {resultado.cstat}), e a recusa não diz se o cancelamento "
+                "anterior, sem resposta, foi registrado: segue sem desfecho"
+            ),
+            cstat=resultado.cstat,
+            motivo=resultado.motivo,
+            pode_ter_sido_processada=True,
+            desfecho_pendente=True,
+            proxima_acao=f"POST /v1/nf3e/{chave}/consultar",
+        )
     return await _saida(db, documento)
 
 

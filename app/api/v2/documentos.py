@@ -2640,10 +2640,13 @@ async def pedir_evento(
         await db.commit()
         raise
     except evento_servico.EventoRecusado as exc:
-        evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        if not exc.desfecho_pendente:
+            evento.estado = "rejeitado"
         await fechar_cancelamento(db, tenant, registro, antes=antes)
-        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        if not exc.desfecho_pendente:
+            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=False)
     except ErroValidacaoNFe as exc:

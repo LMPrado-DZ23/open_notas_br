@@ -913,6 +913,7 @@ async def pedir_evento(
                 cancelamento.cancelou,
             )
             duplicado = cancelamento.duplicado
+            desfecho: servico.Cancelamento | vinculacao.Registro = cancelamento
         else:
             if pagamento is not None:
                 desfecho = await vinculacao.vincular(
@@ -977,7 +978,7 @@ async def pedir_evento(
     # O serviço gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso. Uma régua para os
     # três eventos: sem desfecho é só o 631 sem a prova da consulta; queda de rede levanta antes (504) e o pedido
     # fica `situacao_incerta`, e a rejeição é o resto.
-    incerto = duplicado and not aceito
+    incerto = (duplicado and not aceito) or desfecho.desfecho_pendente
     await _fechado(perfil, db, registro, documento)
     if aceito:
         item.estado = "registrado"
@@ -998,6 +999,9 @@ async def pedir_evento(
         await fechar_cancelamento(db, tenant, registro, antes=antes)
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     else:
+        if desfecho.desfecho_pendente:
+            # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+            item.rejeicao = {"cStat": desfecho.cstat, "xMotivo": desfecho.motivo}
         await fechar_cancelamento(db, tenant, registro, antes=antes)
     await db.commit()
     return await _saida_evento(perfil, db, item, ja_existia=False)

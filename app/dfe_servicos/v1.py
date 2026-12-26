@@ -760,16 +760,19 @@ def campos_evento(
     chave: str, resultado: servico.Cancelamento | vinculacao.Registro
 ) -> dict[str, Any]:
     registro = resultado.registro
+    pendente = resultado.desfecho_pendente
     return {
         "chave": chave,
         "tipo_evento": registro.tipo_evento,
         "sequencia": registro.sequencia,
-        "cstat": registro.cstat,
-        "motivo": registro.motivo,
+        # Na recusa em dúvida, o que o autorizador respondeu a este envio (a linha segue sem desfecho).
+        "cstat": resultado.cstat if pendente else registro.cstat,
+        "motivo": resultado.motivo if pendente else registro.motivo,
         "protocolo": registro.protocolo_evento,
         "aceito": resultado.aceito,
         "duplicado": resultado.duplicado,
         "comprovado": registro.proc_evento is not None,
+        "desfecho_pendente": pendente,
     }
 
 

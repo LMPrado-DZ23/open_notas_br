@@ -54,6 +54,11 @@ class Registro:
     registro: NfeEvento
     aceito: bool
     duplicado: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def exigir_vigencia(perfil: Perfil, tp: str, momento: datetime) -> None:
@@ -201,12 +206,17 @@ async def _transmitir(
     if enviado is None:
         return Registro(registro, aceito=True, duplicado=True)
     resultado, proc = enviado
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    # O reenvio da tentativa sem resposta (`nova` falso) recusado: a recusa fala só dele, e a linha segue pendente,
+    # com o XML que tinha. O 631 fica gravado: a repetição consulta.
+    em_duvida = not nova and proc is None and not duplicado
     retomar = servico.retomada(perfil, db, tenant, documento, trava, registro)
     async with concluindo(db, registro, retomar, dono):
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-        registro.proc_evento = proc
+        if not em_duvida:
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+            registro.proc_evento = proc
         await auditoria.registrar(
             db,
             acao=f"{perfil.slug}.evento",
@@ -224,7 +234,12 @@ async def _transmitir(
         )
         await db.commit()
     return Registro(
-        registro, aceito=proc is not None, duplicado=resultado.cstat == evento.CSTAT_DUPLICADO
+        registro,
+        aceito=proc is not None,
+        duplicado=duplicado,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
     )
 
 

@@ -61,6 +61,7 @@ from app.core.retorno_de_evento import (
     RetornoSemProva,
     concluindo,
     exigir_sem_reserva_vigente,
+    foto_do_desfecho,
     reservar,
 )
 from app.core.retorno_de_evento import transmitir as transmitir_evento
@@ -640,6 +641,11 @@ class RegistroEvento:
     #: O BP-e ficou cancelado: cancelamento 135 ou 631 (o evento é único por bilhete). 134 e 136 registram o
     #: evento sem vinculá-lo a um BP-e autorizado (§6, "Final do Processamento") e não cancelam.
     cancelou: bool
+    #: Recusa da repetição de tentativa sem resposta: não diz se a anterior foi registrada, e a linha segue pendente
+    #: (`app.core.retorno_de_evento`). `cstat` e `motivo` são os desta recusa, que a linha não grava.
+    desfecho_pendente: bool = False
+    cstat: str | None = None
+    motivo: str | None = None
 
 
 def tipo_disponivel(nome: str, variante: Variante = COMUM) -> evento.TipoEvento:
@@ -807,6 +813,8 @@ async def registrar_evento(
     )
     #: A linha nasce nesta tentativa: se o A1 não abre a conexão, ela some (`transmitir`).
     nova = False
+    #: O desfecho da linha recusada que esta tentativa reaproveita; volta se nada sair (`transmitir`).
+    recusada: dict[str, Any] | None = None
     if pendente is not None:
         # Reenviado igual: os bytes da tentativa que pode ter chegado ao autorizador (um 631 fala dela).
         registro, sequencia = pendente, pendente.sequencia
@@ -827,6 +835,8 @@ async def registrar_evento(
             sequencia=sequencia,
         )
         nova = inspecionar(registro).transient
+        if not nova:
+            recusada = foto_do_desfecho(registro)
         cnpj = _cnpj_emitente(documento)
         certificado = await certificado_do_emitente(db, tenant, cnpj)
         assinado = evento.assinar(
@@ -881,17 +891,26 @@ async def registrar_evento(
         return travar(db, tenant_id, trava)
 
     resultado, proc = await transmitir_evento(
-        db, registro, retomar_trava=retomar_trava, enviar=enviar, dono=dono, nova=nova
+        db,
+        registro,
+        retomar_trava=retomar_trava,
+        enviar=enviar,
+        dono=dono,
+        nova=nova,
+        recusada=recusada,
     )
     async with concluindo(db, registro, retomar_trava, dono):
         # A trava voltou e a linha foi relida: o desfecho que outra transação gravou nunca é sobrescrito. O
         # documento é relido agora, com trava, antes de marcar o cancelamento.
         atual = await _reler(db, documento)
         aceito = proc is not None
-        registro.cstat = resultado.cstat
-        registro.motivo = resultado.motivo
-        registro.protocolo_evento = resultado.protocolo if aceito else None
-        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        # A recusa do reenvio da tentativa sem resposta fala só dele: a linha segue pendente, com o XML que tinha.
+        em_duvida = pendente is not None and not aceito
+        if not em_duvida:
+            registro.cstat = resultado.cstat
+            registro.motivo = resultado.motivo
+            registro.protocolo_evento = resultado.protocolo if aceito else None
+            registro.proc_evento = proc.decode("utf-8") if proc is not None else None
         # Aceite sem prova já levantou `RetornoSemProva` acima: aqui 135 sempre tem `procEventoBPe`.
         cancelou = definicao.cancela and resultado.cstat == evento.CSTAT_VINCULADO
         if cancelou:
@@ -907,7 +926,15 @@ async def registrar_evento(
             detalhe={"chave": chave, "tipo_evento": definicao.codigo, "aceito": aceito},
         )
         await db.commit()
-    return RegistroEvento(registro, aceito=aceito, duplicado=False, cancelou=cancelou)
+    return RegistroEvento(
+        registro,
+        aceito=aceito,
+        duplicado=False,
+        cancelou=cancelou,
+        desfecho_pendente=em_duvida,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+    )
 
 
 async def evento_ja_desfechado(

@@ -430,3 +430,113 @@ async def test_v2_recusa_pagamento_fora_do_leiaute_sem_deixar_evento(
     assert f"dados.{campo}" in resposta.json()["detail"]
     async with obter_sessionmaker()() as outra:
         assert (await outra.scalars(select(EventoV2))).all() == []
+
+
+@pytest.mark.parametrize("operacao", ["cancelar", "vincular"])
+async def test_recusa_da_repeticao_sem_resposta_nao_encerra_e_nao_duplica(
+    cliente, sessao_db, transporte_falso, doc, operacao
+) -> None:
+    """Sem resposta (registrado lá); a repetição recebe 108, que não diz se a primeira foi registrada: a linha segue
+    pendente, com `desfecho_pendente`. A seguinte ouve 631 e a consulta prova a primeira; o pedido seguinte não
+    registra outro evento. Antes, a 108 encerrava a linha e o pedido seguinte saía de novo (na vinculação, em outra
+    sequência)."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+    tipo = "110111" if operacao == "cancelar" else "110300"
+    enviados: list[bytes] = []
+    respostas = [None, "108", "631"]
+
+    async def pedir():
+        if operacao == "cancelar":
+            return await cliente.post(
+                f"/v1/{doc.slug}/{chave}/cancelar",
+                json={"justificativa": JUSTIFICATIVA},
+                headers=tenant["cabecalho"],
+            )
+        return await _vincular(cliente, tenant, doc, chave)
+
+    async def sefaz(*, url, corpo, timeout_s):
+        if f"consSit{doc.perfil.radical}".encode() in corpo:
+            proc = doc.proc((await _eventos(tipo))[0].xml_evento, chave, tpEvento=tipo)
+            return doc.comum.ret_cons_sit(chave, cstat="100", eventos=proc)
+        enviados.append(corpo)
+        cstat = respostas.pop(0)
+        if cstat is None:
+            raise TimeoutError("registrado no autorizador, resposta perdida")
+        return _retorno(doc, corpo, cstat=cstat, protocolo=None)
+
+    transporte_falso["impl"] = sefaz
+    assert (await pedir()).status_code == 504
+    duvida = await pedir()
+    assert duvida.status_code == 200, duvida.text
+    assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
+    assert duvida.json()["aceito"] is False
+    [pendente] = await _eventos(tipo)
+    assert pendente.cstat is None and pendente.reservado_ate is None
+    for _ in range(3):
+        final = await pedir()
+    assert final.json()["comprovado"] is True, final.text
+    assert len(enviados) == 3 and respostas == []
+    assert [(e.sequencia, e.protocolo_evento is not None) for e in await _eventos(tipo)] == [
+        (1, True)
+    ]
+
+
+@pytest.mark.parametrize("operacao", ["cancelar", "vincular"])
+async def test_recusa_sem_duvida_anterior_continua_encerrando(
+    cliente, sessao_db, transporte_falso, doc, operacao
+) -> None:
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+    doc.autorizador(
+        transporte_falso, evento=lambda corpo: _retorno(doc, corpo, cstat="108", protocolo=None)
+    )
+    if operacao == "cancelar":
+        recusada = await cliente.post(
+            f"/v1/{doc.slug}/{chave}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant["cabecalho"],
+        )
+    else:
+        recusada = await _vincular(cliente, tenant, doc, chave)
+    assert recusada.status_code == 200, recusada.text
+    assert (recusada.json()["desfecho_pendente"], recusada.json()["cstat"]) == (False, "108")
+    assert [e.cstat for e in await _eventos()] == ["108"]
+
+
+async def test_circuito_aberto_devolve_o_desfecho_da_linha_recusada(
+    cliente, sessao_db, transporte_falso, monkeypatch, doc
+) -> None:
+    """O cancelamento recusado é reaproveitado pela tentativa seguinte; com o circuito aberto nada sai, e a linha volta
+    ao 108 que tinha (`foto_do_desfecho`), em vez de ficar pendente como se algo tivesse ido ao autorizador."""
+    from app.core.circuit import CircuitoAberto
+    from app.dfe_servicos import servico
+
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+    doc.autorizador(
+        transporte_falso, evento=lambda corpo: _retorno(doc, corpo, cstat="108", protocolo=None)
+    )
+
+    async def cancelar():
+        return await cliente.post(
+            f"/v1/{doc.slug}/{chave}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant["cabecalho"],
+        )
+
+    assert (await cancelar()).json()["cstat"] == "108"
+    [antes] = await _eventos()
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(servico, "executar", aberto)
+    assert (await cancelar()).status_code == 504
+    [depois] = await _eventos()
+    assert (depois.cstat, depois.motivo, depois.xml_evento, depois.reservado_ate) == (
+        "108",
+        antes.motivo,
+        antes.xml_evento,
+        None,
+    )

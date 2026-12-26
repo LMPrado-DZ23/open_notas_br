@@ -793,6 +793,10 @@ async def pedir_evento_nf3e(
         pass
     elif gravado.proc_evento:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        evento.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif gravado.cstat != evento_nf3e.CSTAT_DUPLICADO:
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
         evento.estado = "rejeitado"

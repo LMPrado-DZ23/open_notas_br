@@ -892,6 +892,10 @@ def montar_router(
             if resultado.cancelou and registro.estado != "cancelado":
                 registro.estado = "cancelado"
                 await avisar(db, tenant, registro)
+        elif resultado.desfecho_pendente:
+            # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+            item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+            await fechar_cancelamento(db, tenant, registro, antes=antes)
         else:
             item.estado = "rejeitado"
             item.rejeicao = {

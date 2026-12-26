@@ -428,12 +428,18 @@ async def test_schema_do_proc_por_tipo(cliente, tenant_pronto, sefaz) -> None:
     assert proc_evento_valido(proc.encode(), tipo="110112") is False
 
 
-async def test_recusa_da_carta_repetida_libera_a_sequencia(cliente, tenant_pronto, sefaz) -> None:
+async def test_recusa_da_carta_repetida_nao_libera_a_sequencia(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """A recusa da repetição não diz se a tentativa sem resposta foi registrada: a sequência segue com ela, e a consulta
+    (que aqui não lista a carta) não basta para soltá-la enquanto a dúvida existir."""
     sefaz.processa, sefaz.resposta = False, TimeoutError("sem resposta")
     await _carta(cliente, tenant_pronto)
     sefaz.resposta, sefaz.cstat = None, "594"
-    assert (await _carta(cliente, tenant_pronto)).status_code == 422
-    assert await _eventos() == []
+    resposta = await _carta(cliente, tenant_pronto)
+    assert resposta.status_code == 504 and resposta.json()["desfecho_pendente"] is True
+    [linha] = await _eventos()
+    assert (linha.cstat, linha.reservado_ate) == (None, None)
 
 
 @pytest.mark.parametrize("consulta", ["acha", "cai"])
@@ -451,7 +457,7 @@ async def test_recusa_do_cancelamento_depois_de_duvida_e_conferida(
         assert resposta.status_code == 200 and resposta.json()["registrado"] is True, resposta.text
         assert linha.protocolo_evento == PROTOCOLO and await _status() == "CANCELADA"
     else:
-        assert resposta.status_code == 422
+        assert resposta.status_code == 504 and resposta.json()["desfecho_pendente"] is True
         assert (linha.cstat, linha.reservado_ate) == (None, None), "a dúvida continua"
 
 
@@ -728,3 +734,75 @@ async def test_v2_cancelamento_155_sem_prova_fica_incerto(
     assert resposta.json()["estado"] == "situacao_incerta", resposta.text
     estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
     assert estado.json()["estado"] == "cancelamento_pendente"
+
+
+# ---------------------------------------------------------------- recusa em dúvida (onb-fault-emissao)
+
+
+async def test_recusa_da_repeticao_da_carta_sem_resposta_nao_encerra_e_nao_duplica(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    """Carta sem resposta (registrada no autorizador); a repetição recebe 108, que não prova nada sobre a anterior: a
+    linha segue pendente. A seguinte recebe 573 e a consulta prova a primeira: nenhuma carta em dobro."""
+    sefaz.resposta = TimeoutError("sem resposta")
+    assert (await _carta(cliente, tenant_pronto)).status_code == 504
+    sefaz.resposta, sefaz.processa, sefaz.cstat = None, False, "108"
+    sefaz.consulta = TimeoutError("consulta sem resposta")
+    duvida = await _carta(cliente, tenant_pronto)
+    assert duvida.status_code == 504, duvida.text
+    assert duvida.json()["desfecho_pendente"] is True and duvida.json()["cstat"] == "108"
+    [pendente] = await _eventos()
+    assert pendente.cstat is None and CARTA in (pendente.xml_evento or "")
+    sefaz.processa, sefaz.cstat, sefaz.consulta = True, "135", None
+    # A terceira recebe 573 (a primeira está lá), e a consulta prova a sequência 1: nada sai na sequência 2. Antes, a
+    # 108 encerrava a linha e esta ia à sequência 2, com uma segunda carta do mesmo texto.
+    terceira = await _carta(cliente, tenant_pronto)
+    assert terceira.status_code == 200, terceira.text
+    assert terceira.json()["sequencia"] == 1 and terceira.json()["registrado"] is True
+    assert list(sefaz.registrados) == [("110110", 1)]
+    assert [(e.sequencia, e.protocolo_evento is not None) for e in await _eventos()] == [(1, True)]
+
+
+async def test_recusa_sem_duvida_anterior_continua_encerrando_a_carta(
+    cliente, tenant_pronto, sefaz
+) -> None:
+    sefaz.processa, sefaz.cstat = False, "108"
+    recusada = await _carta(cliente, tenant_pronto)
+    assert recusada.status_code == 422, recusada.text
+    # Sem dúvida anterior, a recusa encerra: nada fica pendente e não há consulta.
+    assert [e for e in await _eventos() if e.cstat is None] == [] and sefaz.consultas == 0
+
+
+async def test_v2_recusa_da_repeticao_deixa_o_pedido_sem_desfecho(
+    cliente, tenant_pronto, transporte_falso
+) -> None:
+    """No `/v2`: a carta ficou sem resposta; o pedido seguinte do mesmo texto reenvia e recebe 108. O pedido segue `situacao_incerta`
+    (com o cStat dessa recusa), nunca `rejeitado`, e não há aviso de rejeição."""
+    corpo, saida = await _emitido(cliente, tenant_pronto, transporte_falso)
+    respostas: list[Any] = [TimeoutError("sem resposta"), "108"]
+
+    async def sefaz(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if b"<consSitNFe" in corpo:
+            raise TimeoutError("consulta sem resposta")
+        proxima = respostas.pop(0)
+        if isinstance(proxima, BaseException):
+            raise proxima
+        return retorno_evento(chave=saida["chave"], tipo="110110", cstat=proxima, sequencia=1)
+
+    transporte_falso["impl"] = sefaz
+    pedido = {
+        "tipo": "carta_correcao",
+        "idempotencia": uuid.uuid4().hex,
+        "dados": {"correcao": CARTA},
+    }
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/eventos"
+    caiu = await cliente.post(rota, json=pedido, headers=tenant_pronto["cabecalho"])
+    assert caiu.status_code == 504, caiu.text
+    # A mesma `idempotencia` só devolve o pedido; outro pedido do mesmo texto reenvia a tentativa sem resposta.
+    outro = {**pedido, "idempotencia": uuid.uuid4().hex}
+    repetida = await cliente.post(rota, json=outro, headers=tenant_pronto["cabecalho"])
+    assert repetida.status_code in (200, 201), repetida.text
+    assert repetida.json()["estado"] == "situacao_incerta"
+    assert repetida.json()["rejeicao"]["cStat"] == "108" and respostas == []
+    [linha] = await _eventos()
+    assert linha.cstat is None and linha.reservado_ate is None
