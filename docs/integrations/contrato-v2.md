@@ -1330,8 +1330,8 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
 - Competência retroativa: o regime é o da data de competência. `regTrib.opSimpNac` do pedido é conferido com o
   cadastro (`regime_inicio` e `regimes_anteriores` em `PUT /v1/me/config-fiscal`); divergência é 422 E0160.
 - A prova não tem `nProt`: traz `chave` (50 posições, com a inscrição do prestador da DPS), `nNFSe`, `dhProc`
-  e `tpAmb`. Município de rota municipal com driver: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para
-  `POST /v2/nfse-municipal/documentos`; sem driver registrado, 422 `MUNICIPIO_SEM_DRIVER`.
+  e `tpAmb`. Município de rota municipal: 422 `MUNICIPIO_NAO_ADERENTE`, que aponta para
+  `POST /v2/nfse-municipal/documentos`; sem driver registrado, é lá que sai 422 `MUNICIPIO_SEM_DRIVER`.
 - Evento sem desfecho provado (queda, tempo esgotado ou SOAP Fault do município depois do envio) é `situacao_incerta`, com 504
   `AUTORIZADOR_INACESSIVEL` e `pode_ter_sido_processada`. Só a consulta feita depois do último envio, que não
   acha o evento, o torna `nao_registrado`.
@@ -1430,7 +1430,6 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
-| `MUNICIPIO_SEM_DRIVER` | 422 | não | não repita o pedido: emita no portal da prefeitura até o município ter driver, o que exige o manual, o XSD e a URL oficiais dele (leia `pendencia`) |
 | `NFSE_ROTA_INDEFINIDA` | 422 | não | confirme o parâmetro `aderenteEmissorNacional` do município em fonte oficial e registre `aderente_confirmado_em` na configuração fiscal |
 | `NUMERO_EM_USO` | 409 | não | consulte GET /v2/{modelo}/series/{serie}; para reaproveitar número rejeitado use `substitui_referencia` |
 | `PEDIDO_INVALIDO` | 422 | não | corrija o campo citado em `detail` e envie de novo |

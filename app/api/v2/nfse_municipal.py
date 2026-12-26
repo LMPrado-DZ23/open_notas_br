@@ -109,7 +109,7 @@ async def conferir_municipio(
         opcao = conteudo.emitente.regTrib.opSimpNac
         # No lote, a recusa diz qual documento a causou: a posição e a referência dele.
         referencia = getattr(conteudo, "referencia", None)
-        documento = f"documento {posicao} (referência {referencia}): " if lote else ""
+        no_lote = f"documento {posicao} (referência {referencia}): " if lote else ""
         onde = {"documento": posicao, "referencia": referencia} if lote else {}
         try:
             # A mesma decisão da emissão (`servico.decidir_rota_da_emissao`): o regime do pedido, conferido com o do
@@ -124,20 +124,19 @@ async def conferir_municipio(
         except servico.ErroDeEmissao as exc:
             raise ErroDeCliente(
                 CodigoErro.PEDIDO_INVALIDO,
-                detalhe=f"{documento}{exc}",
+                detalhe=f"{no_lote}{exc}",
                 detalhes=[{"campo": "emitente.regTrib.opSimpNac", "recebido": opcao, **onde}],
             ) from exc
+        d_compet = conteudo.documento.dCompet
         try:
-            exigir_rota(
-                config, competencia.mes(conteudo.documento.dCompet), rota.regime, municipal=True
-            )
+            exigir_rota(config, competencia.mes(d_compet), rota.regime, municipal=True)
         except ErroDeCliente as exc:
             # A rota sai do regime que o pedido declara: a recusa diz qual campo a decidiu.
             recusa = ErroDeCliente(
                 exc.codigo,
                 detalhe=(
-                    f"{documento}`emitente.regTrib.opSimpNac` {opcao} na competência "
-                    f"{conteudo.documento.dCompet}: {exc}"
+                    f"{no_lote}`emitente.regTrib.opSimpNac` {opcao} na competência "
+                    f"{d_compet}: {exc}"
                 ),
                 retry_after=exc.retry_after,
             )

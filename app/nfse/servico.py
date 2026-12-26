@@ -1438,6 +1438,7 @@ async def _registrar_evento(
     resposta: dict[str, Any] | None = None,
     requisicao: dict[str, Any] | None = None,
     fiscal_document_id: Any = None,
+    xml: str | None = None,
 ) -> None:
     sessao.add(
         InvoiceEvent(
@@ -1449,6 +1450,7 @@ async def _registrar_evento(
             mensagem=mensagem,
             resposta=resposta,
             requisicao=requisicao,
+            xml_evento=xml,
         )
     )
     await sessao.flush()

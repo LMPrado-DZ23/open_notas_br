@@ -524,8 +524,8 @@ async def serie_do_modelo(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> SerieOut:
-    cfg = _modelo_com_motor(modelo)
-    codigo = str(cfg.codigo)
+    _com_motor(modelo)
+    codigo = str(MODELOS[modelo].codigo)
     pedido_tp_amb = tp_amb_do_contrato_v2(ambiente) if ambiente is not None else None
     da_inutilizacao: tuple[Any, ...] = ()
     if modelo in MOTORES_PROPRIOS:

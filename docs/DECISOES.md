@@ -3359,3 +3359,21 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   responde `nao_registrado`, sem procurar prova: o autorizador recusou o conteúdo deste pedido.
 - **Recusa da manifestação na v1.** `POST /v1/nfe/{chave}/manifestar` passa a responder o mesmo erro do `/v2`: `MANIFESTACAO_RECUSADA`
   (422), com `cstat`, `motivo` e `orientacao`. Antes era `PEDIDO_INVALIDO`, com o código só no texto; o status HTTP não mudou.
+
+## 2026-12-26 — Junção do trem 1 no trem 2
+
+- **Rota municipal pedida no `/v2/nfse-nacional`.** `422 MUNICIPIO_NAO_ADERENTE`, que aponta para `POST
+  /v2/nfse-municipal/documentos` (trem 2), não mais para a v1, igual ao preflight do mesmo modelo. O `MUNICIPIO_SEM_DRIVER`
+  do trem 1 (ONB-080) passa a sair do modelo municipal e do preflight dele, onde a falta de driver é decidida; no
+  nacional ele mandaria o cliente a um lugar diferente do que o preflight manda.
+- **Filial no pedido com conteúdo fiscal.** A configuração é a do `emitente.CNPJ` (ONB-071), ou a que não diz o prestador; o
+  corpo obsoleto segue com `prestador_cnpj`.
+- **Prova da NFS-e nacional** exige a inscrição do prestador da DPS na chave (trem 1). DPS gravada ilegível não tem
+  prestador lido, e não há prova, como o XML ilegível da nota. A prova municipal (ABRASF) não tem chave e segue como era.
+- **Eventos da NFS-e, nas duas rotas** (cancelamento, manifestação, cancelamento municipal e cancelamento por substituição):
+  só a consulta feita depois de todo envio do evento prova a ausência (`limite_da_ausencia` e `_enviado_desde`). No
+  municipal, a nota ativa na consulta continua sendo condição. Documento com cancelamento sem desfecho fica
+  `cancelamento_pendente`, e a reconsulta do documento reconsulta o evento, também na rota municipal.
+- **Aviso único da autorização** (ONB-060/126): `acompanhar_fatura` reconhece a fatura das duas vias do v2.
+- **Série.** Com a numeração por emitente e ambiente em todo modelo (trem 1), `cnpj` e `ambiente` escolhem a sequência
+  também no transporte e na NF-e; a recusa do recorte, que valia para o contador do tenant, saiu.

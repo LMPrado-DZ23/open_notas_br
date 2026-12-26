@@ -970,6 +970,7 @@ async def _regime(cliente, quem, **campos: Any):
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
+            "regime_tributario": 3,
             **campos,
         },
         headers=cabecalho(quem),
