@@ -200,7 +200,7 @@ class Settings(BaseSettings):
     importacao_trava_segundos: int = 600
     #: Espera da importação depois de a autoridade não responder, para uma queda dela não consumir as outras linhas.
     importacao_pausa_segundos: int = 60
-    #: Tentativas de uma linha que nunca chegou à autoridade antes de ela virar `nao_emitida`.
+    #: Falhas internas de uma linha antes de ela virar `nao_emitida`; cota e autoridade fora do ar não contam.
     importacao_max_tentativas: int = 5
 
     rate_limit_habilitado: bool = False

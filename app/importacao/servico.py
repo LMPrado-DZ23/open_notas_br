@@ -11,10 +11,13 @@ o worker (`app.importacao.processamento`).
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import hashlib
 import uuid
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -65,6 +68,18 @@ NAO_CONFERIDO: Final = (
 MOTOR: Final = "importacao-arquivo:v1"
 ARREDONDAMENTO: Final = "informado-no-arquivo"
 _MAIOR_REFERENCIA: Final = 64
+#: Arquivos lidos e validados ao mesmo tempo por processo. Os outros esperam a vez, sem conexão do banco presa.
+LEITURAS_SIMULTANEAS: Final = 2
+_LEITURAS: Final = ThreadPoolExecutor(LEITURAS_SIMULTANEAS, thread_name_prefix="importacao")
+#: Linhas gravadas por vez: a montagem do INSERT roda no laço de eventos.
+_POR_GRAVACAO: Final = 100
+
+
+async def _fora_do_laco[**P, T](funcao: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """O trabalho de CPU do arquivo inteiro. No laço de eventos, ele pararia a API para todas as empresas."""
+    return await asyncio.get_running_loop().run_in_executor(
+        _LEITURAS, functools.partial(funcao, *args, **kwargs)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,18 +177,40 @@ async def _conferir(
 def _repetidas(linhas: list[leitura.LinhaLida]) -> None:
     """Referência repetida no arquivo: não há como saber qual é a certa, e as duas (ou mais) são recusadas."""
     for coluna in ("referencia", "substitui_referencia"):
-        contagem = Counter(linha.celulas.get(coluna, "") for linha in linhas)
+        onde: dict[str, list[leitura.LinhaLida]] = {}
         for linha in linhas:
-            valor = linha.celulas.get(coluna, "")
-            if valor and contagem[valor] > 1:
-                onde = [str(o.numero) for o in linhas if o.celulas.get(coluna) == valor][:10]
+            if valor := linha.celulas.get(coluna, ""):
+                onde.setdefault(valor, []).append(linha)
+        for iguais in onde.values():
+            if len(iguais) == 1:
+                continue
+            numeros = ", ".join(str(linha.numero) for linha in iguais[:10])
+            for linha in iguais:
                 linha.erros.append(
                     erro(
-                        CodigoErro.PEDIDO_INVALIDO,
-                        coluna,
-                        f"repetida no arquivo, linhas {', '.join(onde)}",
+                        CodigoErro.PEDIDO_INVALIDO, coluna, f"repetida no arquivo, linhas {numeros}"
                     )
                 )
+
+
+@dataclass(frozen=True, slots=True)
+class _Preparado:
+    """O que se sabe do arquivo sem consultar o banco."""
+
+    arquivo: leitura.Arquivo
+    sha256: str
+    #: Na ordem das linhas do arquivo.
+    pedidos: list[tuple[PedidoNfseV2In | None, list[ErroDaLinha]]]
+
+
+def _preparar(contexto: Contexto, nome: str, conteudo: bytes, max_linhas: int) -> _Preparado:
+    arquivo = leitura.ler(nome, conteudo, modelo=contexto.modelo, max_linhas=max_linhas)
+    _repetidas(arquivo.linhas)
+    return _Preparado(
+        arquivo,
+        hashlib.sha256(conteudo).hexdigest(),
+        [montar_pedido(contexto, lida.celulas) for lida in arquivo.linhas],
+    )
 
 
 async def _linha_da_previa(
@@ -181,6 +218,8 @@ async def _linha_da_previa(
     tenant: Tenant,
     contexto: Contexto,
     lida: leitura.LinhaLida,
+    pedido: PedidoNfseV2In | None,
+    erros: list[ErroDaLinha],
     settings: Settings,
 ) -> ImportacaoLinha:
     linha = ImportacaoLinha(
@@ -192,7 +231,6 @@ async def _linha_da_previa(
         celulas=lida.celulas,
         erros=[],
     )
-    pedido, erros = montar_pedido(contexto, lida.celulas)
     erros = [*lida.erros, *(e for e in erros if e["campo"] not in {o["campo"] for o in lida.erros})]
     if pedido is not None and not erros:
         try:
@@ -270,14 +308,17 @@ async def criar_previa(
 ) -> tuple[Importacao, list[ImportacaoLinha]]:
     exigir_ambiente(contexto.ambiente, settings, tenant, ModeloV2(contexto.modelo))
     exigir_escopo_de_emissao(tenant)
-    arquivo = leitura.ler(
-        nome_arquivo, conteudo, modelo=contexto.modelo, max_linhas=settings.importacao_max_linhas
+    # Devolve a conexão ao pool: a leitura pode esperar a vez.
+    await db.commit()
+    preparado = await _fora_do_laco(
+        _preparar, contexto, nome_arquivo, conteudo, settings.importacao_max_linhas
     )
-    _repetidas(arquivo.linhas)
+    arquivo, sha256 = preparado.arquivo, preparado.sha256
     linhas = [
-        await _linha_da_previa(db, tenant, contexto, lida, settings) for lida in arquivo.linhas
+        await _linha_da_previa(db, tenant, contexto, lida, pedido, erros, settings)
+        for lida, (pedido, erros) in zip(arquivo.linhas, preparado.pedidos, strict=True)
     ]
-    sha256 = hashlib.sha256(conteudo).hexdigest()
+    hash_previa = await _fora_do_laco(_hash_da_previa, contexto, sha256, linhas)
     validas = [linha for linha in linhas if linha.situacao == "valida"]
     # Uma trava por tenant: envios simultâneos contam o limite em fila.
     await travar(db, tenant.id, "importacao:previa")
@@ -312,7 +353,7 @@ async def criar_previa(
         colunas=arquivo.colunas,
         colunas_ignoradas=arquivo.colunas_ignoradas,
         linhas_em_branco=arquivo.linhas_em_branco,
-        hash_previa=_hash_da_previa(contexto, sha256, linhas),
+        hash_previa=hash_previa,
         total_linhas=len(linhas),
         validas=len(validas),
         valor_total_cents=sum(linha.valor_cents or 0 for linha in validas),
@@ -324,8 +365,9 @@ async def criar_previa(
     await db.refresh(importacao)
     for linha in linhas:
         linha.importacao_id = importacao.id
-    db.add_all(linhas)
-    await db.flush()
+    for inicio in range(0, len(linhas), _POR_GRAVACAO):
+        db.add_all(linhas[inicio : inicio + _POR_GRAVACAO])
+        await db.flush()
     await _auditar(
         db,
         importacao,

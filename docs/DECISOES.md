@@ -3400,6 +3400,13 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Fórmula de planilha.** A célula que começa com `=`, `+`, `-`, `@`, tabulação ou CR sai com apóstrofo, e a leitura o tira. O dado
   que já começava com apóstrofo e fórmula ganha outro, para a volta ser exata.
 - **Número ambíguo é recusado.** `1.234` e `1,234` podem ser mil ou um e pouco. Aceita `1234`, `1234,56`, `1234.56` e `1.234,56`.
+- **O arquivo não para a API.** Leitura, montagem dos pedidos e hash da prévia rodam em threads próprias, no máximo dois arquivos por
+  processo; os outros esperam sem conexão do banco. O custo é linear, com teto de colunas, de caracteres por linha e de linhas em branco
+  antes do passo que cada um encareceria.
+- **Recusa definitiva sai com o código e o motivo da rota unitária.** Se o motivo é do arquivo inteiro (acesso, escopo, ambiente,
+  certificado, procuração), as linhas restantes saem com ele de uma vez, menos a que já tem documento. Autoridade fora do ar ou
+  circuito aberto antes de registrar o documento não gasta tentativa: a linha espera o quanto for.
 - **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
-  em emissão. Cada processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.
+  em emissão, decidida sob trava consultiva da empresa (`FOR UPDATE` sozinho não vê a trava recém-gravada em outra importação). Cada
+  processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.
 - **TXT** é texto delimitado com cabeçalho (`;`, tabulação ou `|`) e as mesmas colunas. Leiaute posicional de prefeitura não é aceito.

@@ -11,9 +11,10 @@ garante uma nota só: o registro do documento vai ao banco **antes** da rede. Po
 
 - há documento desta referência com este conteúdo: a linha está `enviada`, autorizada ou não. Se ele ficou incerto, a
   reconsulta e o varredor decidem; a linha não volta à fila;
-- não há documento e a recusa é definitiva: `nao_emitida`, com o motivo;
-- não há documento e a causa passa (cota, trava, falha interna): a linha espera e tenta de novo. Só a falha que não é
-  de cota gasta tentativa.
+- não há documento e a recusa é definitiva: `nao_emitida`, com o código e o motivo da rota unitária. Se o motivo é do
+  arquivo inteiro (acesso, certificado, procuração), as outras linhas da fila saem com ele, sem uma tentativa cada;
+- não há documento e a causa passa (cota, autoridade fora, trava, falha interna): a linha espera e tenta de novo. Só a
+  trava e a falha interna gastam tentativa.
 
 Depois de a autoridade não responder, a importação espera `importacao_pausa_segundos`: uma queda dela não pode levar
 o arquivo inteiro a `erro_envio`.
@@ -31,8 +32,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Final
 
-from fastapi import Response
-from sqlalchemy import func, or_, select, update
+from fastapi import HTTPException, Response
+from sqlalchemy import BigInteger, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import set_committed_value
@@ -41,6 +42,7 @@ from app.api.deps import consumidor_ativo
 from app.api.v2.nfse import emitir_nfse_v2, hash_do_pedido
 from app.api.v2.nfse_municipal import emitir_nfse_municipal_v2
 from app.certificates.cofre import ErroCertificado
+from app.certificates.service import CertificadoAmbiguo
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores.service import vinculo_vigente
 from app.contrato_v2.nfse import PedidoNfseV2In
@@ -49,6 +51,8 @@ from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, definicao
 from app.core.config import Settings
 from app.core.cota_emissao import COTA_PADRAO, EmissaoCota
+from app.core.errors import de_http_exception
+from app.core.idempotencia import identificador
 from app.core.transmissao import exigir_escopo_de_emissao
 from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
@@ -72,6 +76,22 @@ _DE_QUEDA: Final = frozenset({CodigoErro.AUTORIZADOR_INACESSIVEL, CodigoErro.AUT
 #: Jobs de importação ao mesmo tempo por processo do worker: as outras vagas ficam para webhook, contingência e o resto.
 MAX_SIMULTANEOS: Final = 3
 _em_curso = 0
+#: O que impede toda linha da importação, e não esta: emitente, credencial e ambiente são do arquivo.
+_DO_LOTE: Final = frozenset(
+    {
+        CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
+        CodigoErro.CERTIFICADO_AMBIGUO,
+        CodigoErro.CERTIFICADO_AUSENTE,
+        CodigoErro.CERTIFICADO_CADEIA_INVALIDA,
+        CodigoErro.CERTIFICADO_REVOGADO,
+        CodigoErro.CERTIFICADO_VENCIDO,
+        CodigoErro.ESCOPO_INSUFICIENTE,
+        CodigoErro.REPRESENTACAO_BLOQUEADA,
+        CodigoErro.SIMULACAO_FISCAL_DESABILITADA,
+    }
+)
+#: Trava consultiva, por tenant, de quem está escolhendo a próxima linha.
+CHAVE_DA_FILA: Final = "importacao:fila"
 FALHA_INTERNA: Final = "falha interna repetida ao emitir a linha; nada foi enviado"
 
 FabricaDeTransporte = Callable[[AsyncSession, uuid.UUID], TransporteSoapAbrasf]
@@ -101,6 +121,8 @@ class Desfecho:
     erros: tuple[ErroDaLinha, ...] = ()
     espera_s: int = 0
     conta_tentativa: bool = True
+    #: O motivo é do arquivo inteiro (acesso, certificado, procuração): vale já para as outras linhas da fila.
+    do_lote: bool = False
 
 
 # ------------------------------------------------------------------------------------------- fila
@@ -109,7 +131,8 @@ class Desfecho:
 async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
     """A próxima linha do tenant que espera há mais tempo, com a trava gravada. Faz commit.
 
-    O tenant com uma importação em emissão agora não ocupa outra vaga.
+    O tenant com uma importação em emissão agora não ocupa outra vaga. O retrato da busca pode ser anterior à trava que
+    outro worker gravou em outra importação dele; por isso a conferência se repete sob a trava consultiva do tenant.
     A importação sem linha na fila é concluída aqui, e a busca continua.
     """
     outra = aliased(Importacao)
@@ -123,6 +146,7 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
         .where(outra.tenant_id == Importacao.tenant_id, outra.travada_ate >= func.now())
         .exists()
     )
+    ocupados: set[uuid.UUID] = set()
     while True:
         importacao = await db.scalar(
             select(Importacao)
@@ -132,6 +156,7 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
                 # da consulta e o bloqueio dela; a subconsulta continua com o retrato antigo.
                 or_(Importacao.travada_ate.is_(None), Importacao.travada_ate < func.now()),
                 ~tenant_em_emissao,
+                Importacao.tenant_id.not_in(ocupados),
                 or_(Importacao.retomar_em.is_(None), Importacao.retomar_em <= func.now()),
             )
             .order_by(ultima_do_tenant.asc().nulls_first(), Importacao.confirmada_em, Importacao.id)
@@ -141,6 +166,10 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
         if importacao is None:
             await db.commit()
             return None
+        if not await _tenant_livre(db, importacao):
+            ocupados.add(importacao.tenant_id)
+            await db.rollback()
+            continue
         linha = await db.scalar(
             select(ImportacaoLinha)
             .where(
@@ -172,6 +201,22 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
         )
         await db.commit()
         return vez
+
+
+async def _tenant_livre(db: AsyncSession, importacao: Importacao) -> bool:
+    """Só um worker por vez decide a vez do tenant, e ele vê o que os anteriores gravaram. Não espera ninguém."""
+    chave = identificador(importacao.tenant_id, CHAVE_DA_FILA)
+    if not await db.scalar(select(func.pg_try_advisory_xact_lock(cast(chave, BigInteger)))):
+        return False
+    return not await db.scalar(
+        select(
+            select(Importacao.id)
+            .where(
+                Importacao.tenant_id == importacao.tenant_id, Importacao.travada_ate >= func.now()
+            )
+            .exists()
+        )
+    )
 
 
 async def _concluir(db: AsyncSession, importacao: Importacao, settings: Settings) -> None:
@@ -213,6 +258,23 @@ async def _soltar(db: AsyncSession, vez: Vez, desfecho: Desfecho) -> bool:
     if valores:
         await db.execute(
             update(ImportacaoLinha).where(ImportacaoLinha.id == vez.linha_id).values(valores)
+        )
+    if desfecho.do_lote:
+        # A que já tem documento fica na fila: a repetição dela acha a nota.
+        await db.execute(
+            update(ImportacaoLinha)
+            .where(
+                ImportacaoLinha.importacao_id == vez.importacao_id,
+                ImportacaoLinha.situacao == "na_fila",
+                ~select(DocumentoV2.id)
+                .where(
+                    DocumentoV2.tenant_id == vez.tenant_id,
+                    DocumentoV2.modelo == vez.contexto.modelo,
+                    DocumentoV2.referencia == ImportacaoLinha.referencia,
+                )
+                .exists(),
+            )
+            .values(valores)
         )
     minha.processador = None
     minha.travada_ate = None
@@ -279,24 +341,50 @@ async def _emitir(
     )
 
 
-def _nao_emitida(codigo: CodigoErro | str, motivo: str) -> Desfecho:
-    return Desfecho("nao_emitida", (erro(codigo, None, motivo),))
+def _nao_emitida(codigo: CodigoErro | str, motivo: str, *, do_lote: bool = False) -> Desfecho:
+    return Desfecho("nao_emitida", (erro(codigo, None, motivo),), do_lote=do_lote)
+
+
+def _da_recusa_http(exc: HTTPException) -> Desfecho:
+    """A recusa que a rota unitária devolve sem passar pelo catálogo: o texto dela, com o código do cabeçalho."""
+    codigo = (exc.headers or {}).get("X-Codigo-Erro", "")
+    if isinstance(exc.__context__, CertificadoAmbiguo):
+        codigo = CodigoErro.CERTIFICADO_AMBIGUO
+    if codigo not in set(CodigoErro):
+        codigo = CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA
+    motivo = de_http_exception(exc.status_code, exc.detail).detalhe
+    return _nao_emitida(codigo, motivo, do_lote=codigo in _DO_LOTE)
 
 
 def _da_falha(exc: Exception, vez: Vez, settings: Settings) -> Desfecho:
     """O desfecho da falha que não deixou documento."""
     if isinstance(exc, TenantSuspenso):
-        return _nao_emitida(CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA, str(exc))
+        return _nao_emitida(CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA, str(exc), do_lote=True)
     if isinstance(exc, ErroCertificado):
-        return _nao_emitida(exc.codigo or CodigoErro.CERTIFICADO_AUSENTE, str(exc))
+        return _nao_emitida(exc.codigo or CodigoErro.CERTIFICADO_AUSENTE, str(exc), do_lote=True)
+    if isinstance(exc, HTTPException) and _e_recusa(exc):
+        return _da_recusa_http(exc)
     if isinstance(exc, ErroDeCliente):
         if exc.codigo in _DE_COTA:
             return Desfecho(None, espera_s=exc.retry_after or 1, conta_tentativa=False)
+        if exc.codigo in _DE_QUEDA:
+            return Desfecho(
+                None, espera_s=settings.importacao_pausa_segundos, conta_tentativa=False
+            )
         if not definicao(exc.codigo).retryable:
-            return Desfecho("nao_emitida", tuple(erros_do_contrato(exc)))
+            return Desfecho(
+                "nao_emitida", tuple(erros_do_contrato(exc)), do_lote=exc.codigo in _DO_LOTE
+            )
     if vez.tentativas + 1 >= settings.importacao_max_tentativas:
         return _nao_emitida(CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA, FALHA_INTERNA)
     return Desfecho(None, espera_s=settings.importacao_pausa_segundos)
+
+
+def _e_recusa(exc: Exception) -> bool:
+    """A rota unitária disse não ao pedido. O resto é defeito, e vai ao log de erro."""
+    if isinstance(exc, HTTPException):
+        return exc.status_code < 500
+    return isinstance(exc, ErroDeCliente | ErroCertificado | TenantSuspenso)
 
 
 async def _tentar(
@@ -321,7 +409,7 @@ async def _tentar(
     except Exception as exc:
         # Qualquer falha: o que decide é o que ficou gravado, conferido abaixo.
         falha = exc
-        if not isinstance(exc, ErroDeCliente | ErroCertificado | TenantSuspenso):
+        if not _e_recusa(exc):
             # Sem a mensagem: a do banco e a do validador citam o conteúdo da linha.
             logger.error(
                 "importacao_linha_erro",

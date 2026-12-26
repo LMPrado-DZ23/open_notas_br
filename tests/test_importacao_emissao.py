@@ -6,17 +6,20 @@ A SEFIN é falsa e conta cada chamada: "não duplicou" é o número de chamadas 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from app.api.v1 import emissoes as rota_v1
 from app.api.v2 import nfse as rota_nfse
 from app.certificates.cofre import ErroCertificado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.idempotencia import identificador
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusTenant
@@ -32,8 +35,10 @@ from app.importacao.processamento import (
     apagar_vencidas,
     pegar_proxima,
 )
-from sqlalchemy import event, func, select, update
+from fastapi import HTTPException
+from sqlalchemy import BigInteger, cast, event, func, select, text, update
 
+from tests.contrato_v2_nfse_comum import corpo
 from tests.importacao_comum import (
     confirmada,
     confirmar,
@@ -53,6 +58,7 @@ from tests.test_contrato_v2_nfse import (
     _estrito,
     _indisponivel,
     _rejeicao,
+    emitir,
     pronto,
     sefin,
     tenant,
@@ -249,7 +255,7 @@ async def test_pedido_que_mudou_desde_a_previa_nao_e_emitido(
 async def test_acesso_acabou_depois_da_confirmacao(
     cliente, pronto, sefin, sessao_db, caso: str
 ) -> None:
-    uma = await confirmada(cliente, pronto, nota())
+    uma = await confirmada(cliente, pronto, nota(), nota())
     dono = await sessao_db.get(Tenant, uuid.UUID(pronto["id"]))
     if caso == "tenant_suspenso":
         dono.status = StatusTenant.SUSPENSO
@@ -260,10 +266,11 @@ async def test_acesso_acabou_depois_da_confirmacao(
         dono.api_key_escopos = ["leitura"]
     await sessao_db.commit()
     assert await worker() == 1
-    linha = await sessao_db.scalar(
+    lidas = await sessao_db.scalars(
         select(ImportacaoLinha).execution_options(populate_existing=True)
     )
-    assert linha.situacao == "nao_emitida" and uma["id"]
+    linha, outra = lidas
+    assert linha.situacao == outra.situacao == "nao_emitida" and uma["id"]
     esperado = (
         "ESCOPO_INSUFICIENTE" if caso == "chave_so_leitura" else "IMPORTACAO_LINHA_NAO_EMITIDA"
     )
@@ -332,6 +339,148 @@ def test_certificado_que_nao_abre_e_definitivo_e_a_trava_ocupada_e_passageira() 
     assert ocupada == Desfecho(None, espera_s=60)
     cota = da(ErroDeCliente(CodigoErro.COTA_EXCEDIDA), _vez(tentativas=99), opcoes())
     assert cota == Desfecho(None, espera_s=1, conta_tentativa=False)
+
+
+def test_recusa_http_da_rota_unitaria_e_definitiva_e_a_falha_dela_nao() -> None:
+    """4xx leva o código do cabeçalho, quando o catálogo o tem, e o texto da rota; 5xx continua sendo falha."""
+    da = processamento._da_falha
+    simples = da(HTTPException(409, "conflito de idempotência ao criar a fatura"), _vez(), opcoes())
+    assert (simples.situacao, simples.do_lote, simples.espera_s) == ("nao_emitida", False, 0)
+    assert simples.erros[0] == {
+        "codigo": "IMPORTACAO_LINHA_NAO_EMITIDA",
+        "campo": None,
+        "motivo": "conflito de idempotência ao criar a fatura",
+    }
+    estranho = HTTPException(422, {"mensagem": "corpo"}, headers={"X-Codigo-Erro": "NAO_EXISTE"})
+    assert da(estranho, _vez(), opcoes()).erros[0] == {
+        "codigo": "IMPORTACAO_LINHA_NAO_EMITIDA",
+        "campo": None,
+        "motivo": "corpo",
+    }
+    assert da(HTTPException(502, "caiu"), _vez(), opcoes()) == Desfecho(None, espera_s=60)
+
+
+async def _outro_emitente(sessao) -> str:
+    """O município configurado para um CNPJ que não é o do A1, sem procuração registrada."""
+    from app.db.models.tenant import TenantFiscalConfig
+
+    outro = "11444777000161"
+    await sessao.execute(update(TenantFiscalConfig).values(cnpj_prestador=outro))
+    await sessao.commit()
+    return outro
+
+
+async def test_sem_procuracao_o_lote_inteiro_sai_com_o_motivo_da_rota_unitaria(
+    cliente, pronto, sefin: Sefin, sessao_db, caplog
+) -> None:
+    """A recusa vale para o arquivo todo: é descoberta uma vez, e não a cada linha com 60 s de espera."""
+    outro = await _outro_emitente(sessao_db)
+    unitaria = await emitir(
+        cliente,
+        pronto,
+        corpo(
+            documento__valores__trib__totTrib=None,
+            emitente__CNPJ=outro,
+            emitente__regTrib={"opSimpNac": "3", "regApTribSN": "1", "regEspTrib": "0"},
+        ),
+    )
+    assert unitaria.status_code == 409 and "procuração" in unitaria.json()["detail"]
+    assert unitaria.headers["X-Codigo-Erro"] == "REPRESENTACAO_BLOQUEADA"
+    uma = await confirmada(
+        cliente, pronto, nota(), nota(), nota(), nota(valor_servico="x"), emitente_cnpj=outro
+    )
+    assert await worker() == 1
+    lidas = await linhas(cliente, pronto, uma)
+    motivo = {
+        "codigo": "REPRESENTACAO_BLOQUEADA",
+        "campo": None,
+        "motivo": unitaria.json()["detail"],
+    }
+    *da_fila, recusada = lidas
+    assert [(li["situacao"], li["erros"]) for li in da_fila] == [("nao_emitida", [motivo])] * 3
+    assert recusada["situacao"] == "recusada" and _erros(recusada) == ["PEDIDO_INVALIDO"]
+    assert (await ler(cliente, pronto, uma)).json()["estado"] == "concluida"
+    assert len(await recusadas(cliente, pronto, uma)) == 4
+    assert "importacao_linha_erro" not in caplog.text  # a recusa não é defeito do motor
+    assert sefin.chamadas["emitir"] == 0 and await contar_documentos() == 0
+
+
+async def test_certificado_ambiguo_e_dito_na_linha(cliente, pronto, sefin, monkeypatch) -> None:
+    async def ambiguo(*_a: object, **_k: object) -> None:
+        raise rota_v1.CertificadoAmbiguo("há dois certificados A1 ativos")
+
+    monkeypatch.setattr(rota_v1.emissao_service, "emitir", ambiguo)
+    uma = await confirmada(cliente, pronto, nota(), nota())
+    await confirmada(cliente, pronto, nota(), nota())
+    assert await worker() == 2  # uma tentativa em cada importação
+    assert [li["erros"] for li in await linhas(cliente, pronto, uma)] == [
+        [
+            {
+                "codigo": "CERTIFICADO_AMBIGUO",
+                "campo": None,
+                "motivo": "há dois certificados A1 ativos",
+            }
+        ]
+    ] * 2
+
+
+async def test_motivo_do_lote_nao_passa_por_cima_da_nota_que_ja_existe(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """O certificado acabou no meio, e a terceira linha já tem nota pela rota unitária: ela continua sendo a nota."""
+    from app.db.models.tenant import TenantCertificate
+
+    terceira = nota()
+    await confirmada(cliente, pronto, terceira)
+    assert await worker() == 1
+    uma = await confirmada(cliente, pronto, nota(), nota(), terceira)
+    await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+    await sessao_db.commit()
+    assert await worker() == 2
+    lidas = await linhas(cliente, pronto, uma)
+    assert [li["situacao"] for li in lidas] == ["nao_emitida", "nao_emitida", "enviada"]
+    assert _erros(lidas[1]) == ["CERTIFICADO_AUSENTE"] and _erros(lidas[2]) == []
+    assert lidas[2]["documento"]["estado"] == "autorizado" and sefin.chamadas["emitir"] == 1
+
+
+async def test_recusa_de_uma_linha_nao_derruba_as_outras(cliente, pronto, sefin, sessao_db) -> None:
+    uma = await confirmada(cliente, pronto, nota(), nota())
+    primeira = await sessao_db.scalar(select(ImportacaoLinha).order_by(ImportacaoLinha.linha))
+    primeira.celulas = {**primeira.celulas, "valor_servico": "1"}
+    await sessao_db.commit()
+    assert await worker() == 2
+    assert [li["situacao"] for li in await linhas(cliente, pronto, uma)] == [
+        "nao_emitida",
+        "enviada",
+    ]
+
+
+async def test_circuito_aberto_espera_sem_gastar_a_linha(
+    cliente, pronto, sefin, sessao_db, monkeypatch
+) -> None:
+    """Autoridade fora por muito tempo: a linha espera o quanto for, e sai quando ela volta."""
+    aberto = [True]
+    original = rota_v1.emitir_com_circuito
+
+    async def circuito(*args: Any, **opcoes_: Any) -> Any:
+        if aberto:
+            raise rota_nfse.CircuitoAberto(30)
+        return await original(*args, **opcoes_)
+
+    monkeypatch.setattr(rota_v1, "emitir_com_circuito", circuito)
+    uma = await confirmada(cliente, pronto, nota())
+    for _ in range(4):
+        await _liberar_espera(sessao_db)
+        assert await worker(importacao_max_tentativas=2) == 1
+        assert await worker(importacao_max_tentativas=2) == 0  # em pausa
+        lida = await sessao_db.scalar(
+            select(ImportacaoLinha).execution_options(populate_existing=True)
+        )
+        assert (lida.situacao, lida.tentativas) == ("na_fila", 0)
+    aberto.clear()
+    await _liberar_espera(sessao_db)
+    assert await worker() == 1
+    assert (await linhas(cliente, pronto, uma))[0]["documento"]["estado"] == "autorizado"
 
 
 async def test_emissao_sem_erro_e_sem_documento_e_defeito(
@@ -404,33 +553,82 @@ async def test_dois_workers_ao_mesmo_tempo_nao_duplicam(cliente, pronto, sefin: 
     assert sefin.chamadas["emitir"] == 12 and await contar_documentos() == 12
 
 
-async def test_trava_gravada_depois_do_retrato_da_consulta_e_vista(cliente, pronto) -> None:
-    """Um worker lê a fila, o outro pega a linha e grava, e só então o primeiro tenta bloqueá-la: ele não a leva.
+@contextlib.asynccontextmanager
+async def _busca_parada_no_retrato(sessao):
+    """A próxima busca da fila lê o banco e para antes de bloquear a linha, até o bloco soltá-la.
 
-    A espera entra na própria consulta do primeiro, depois do retrato dela e antes do bloqueio.
+    A parada é uma trava do Postgres dentro da própria consulta: o retrato dela já foi tirado.
     """
-    await confirmada(cliente, pronto, nota())
+    chave = 90_001
+    await sessao.execute(select(func.pg_advisory_lock(chave)))
     motor = obter_sessionmaker().kw["bind"].sync_engine
-    atrasar = [True]
+    parar = [True]
 
-    def com_espera(_con, _cur, comando, parametros, _ctx, _muitos):
-        if atrasar and "SKIP LOCKED" in comando:
-            atrasar.clear()
+    def com_parada(_con, _cur, comando, parametros, _ctx, _muitos):
+        if parar and "SKIP LOCKED" in comando:
+            parar.clear()
             assert comando.count("WHERE importacoes.estado") == 1
             comando = comando.replace(
                 "WHERE importacoes.estado",
-                "WHERE (SELECT pg_sleep(1)) IS NOT NULL AND importacoes.estado",
+                f"WHERE (SELECT pg_advisory_xact_lock_shared({chave})::text) IS NOT NULL "
+                "AND importacoes.estado",
             )
         return comando, parametros
 
-    event.listen(motor, "before_cursor_execute", com_espera, retval=True)
+    event.listen(motor, "before_cursor_execute", com_parada, retval=True)
+    lenta = asyncio.create_task(_pegar())
     try:
-        lento = asyncio.create_task(_pegar())
-        await asyncio.sleep(0.4)
-        assert not atrasar and await _pegar() is not None
-        assert await lento is None
+        async with asyncio.timeout(20):
+            esperando = text(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted "
+                "AND objid = :chave"
+            )
+            while not await sessao.scalar(esperando, {"chave": chave}):
+                await asyncio.sleep(0.02)
+        yield lenta
     finally:
-        event.remove(motor, "before_cursor_execute", com_espera)
+        await sessao.execute(select(func.pg_advisory_unlock(chave)))
+        event.remove(motor, "before_cursor_execute", com_parada)
+        await lenta
+
+
+async def test_trava_gravada_depois_do_retrato_da_consulta_e_vista(
+    cliente, pronto, sessao_db
+) -> None:
+    """Um worker lê a fila, o outro pega a linha e grava, e só então o primeiro tenta bloqueá-la: ele não a leva."""
+    await confirmada(cliente, pronto, nota())
+    async with _busca_parada_no_retrato(sessao_db) as lenta:
+        assert await _pegar() is not None
+    assert await lenta is None
+
+
+async def test_dois_workers_nao_pegam_duas_importacoes_da_mesma_empresa(
+    cliente, pronto, sessao_db
+) -> None:
+    """O retrato do primeiro não vê a trava que o segundo gravou em outra importação da empresa."""
+    await confirmada(cliente, pronto, nota())
+    await confirmada(cliente, pronto, nota())
+    async with _busca_parada_no_retrato(sessao_db) as lenta:
+        assert await _pegar() is not None
+    assert await lenta is None
+
+
+async def test_empresa_sendo_escolhida_por_outro_worker_e_pulada(
+    cliente, pronto, sessao_db
+) -> None:
+    """Outro worker está decidindo a vez desta empresa agora: este atende a seguinte, sem esperar."""
+    uma = await confirmada(cliente, pronto, nota())
+    dona = await sessao_db.scalar(select(Importacao.tenant_id))
+    pequena = await _outra_empresa(sessao_db, uma["id"])
+    chave = identificador(dona, processamento.CHAVE_DA_FILA)
+    await sessao_db.execute(select(func.pg_advisory_xact_lock(cast(chave, BigInteger))))
+    async with asyncio.timeout(5):
+        vez = await _pegar()
+        assert vez is not None and vez.tenant_id == pequena
+        assert await _pegar() is None
+    await sessao_db.rollback()
+    vez = await _pegar()
+    assert vez is not None and vez.tenant_id == dona
 
 
 async def test_a_mesma_linha_pega_duas_vezes_emite_uma(cliente, pronto, sefin, sessao_db) -> None:
@@ -469,50 +667,56 @@ async def test_orcamento_de_tempo_devolve_a_vez(cliente, pronto, sefin) -> None:
 # ------------------------------------------------------------------------------------------- rodízio, guarda e job
 
 
-async def test_empresa_com_lote_grande_nao_segura_a_outra(cliente, pronto, sessao_db) -> None:
-    """Depois de uma linha da empresa grande, a vez é da outra, mesmo confirmada depois e em outra importação."""
-    grande = await confirmada(cliente, pronto, nota(), nota(), nota())
-    await confirmada(cliente, pronto, nota())
-    primeira = await _pegar()
-    assert primeira is not None and str(primeira.importacao_id) == grande["id"]
-    modelo = await sessao_db.scalar(
-        select(Importacao).where(Importacao.id == primeira.importacao_id)
+async def _outra_empresa(sessao, importacao_id: str) -> uuid.UUID:
+    """Uma cópia da importação, confirmada uma hora depois, em outro tenant. Devolve o tenant."""
+    modelo = await sessao.scalar(
+        select(Importacao).where(Importacao.id == uuid.UUID(importacao_id))
     )
-    dono = await sessao_db.get(Tenant, primeira.tenant_id)
-    pequena = Tenant(
+    dono = await sessao.get(Tenant, modelo.tenant_id)
+    outra = Tenant(
         slug="pequena",
         nome="Pequena",
         api_key_prefix="pequena",
         api_key_hash="p" * 64,
         consumidor_id=dono.consumidor_id,
     )
-    sessao_db.add(pequena)
-    await sessao_db.flush()
+    sessao.add(outra)
+    await sessao.flush()
     copia = {
         coluna.name: getattr(modelo, coluna.name)
         for coluna in Importacao.__table__.columns
         if coluna.name not in ("id", "tenant_id", "processador", "travada_ate", "atendida_em")
     }
     copia["confirmada_em"] = modelo.confirmada_em + timedelta(hours=1)
-    nova = Importacao(id=uuid.uuid4(), tenant_id=pequena.id, **copia)
-    sessao_db.add(nova)
-    await sessao_db.flush()
-    sessao_db.add(
+    nova = Importacao(id=uuid.uuid4(), tenant_id=outra.id, **copia)
+    sessao.add(nova)
+    await sessao.flush()
+    sessao.add(
         ImportacaoLinha(
             importacao_id=nova.id,
-            tenant_id=pequena.id,
+            tenant_id=outra.id,
             linha=2,
             situacao="na_fila",
             ja_existia=False,
             erros=[],
         )
     )
-    await sessao_db.commit()
+    await sessao.commit()
+    return outra.id
+
+
+async def test_empresa_com_lote_grande_nao_segura_a_outra(cliente, pronto, sessao_db) -> None:
+    """Depois de uma linha da empresa grande, a vez é da outra, mesmo confirmada depois e em outra importação."""
+    grande = await confirmada(cliente, pronto, nota(), nota(), nota())
+    await confirmada(cliente, pronto, nota())
+    primeira = await _pegar()
+    assert primeira is not None and str(primeira.importacao_id) == grande["id"]
+    pequena = await _outra_empresa(sessao_db, grande["id"])
     # A linha da grande acabou e a trava foi solta: a ordem, e não a trava, é que dá a vez à outra.
     async with obter_sessionmaker()() as sessao:
         assert await processamento._soltar(sessao, primeira, Desfecho("enviada"))
     segunda = await _pegar()
-    assert segunda is not None and segunda.tenant_id == pequena.id
+    assert segunda is not None and segunda.tenant_id == pequena
     terceira = await _pegar()
     assert terceira is not None and terceira.tenant_id == primeira.tenant_id
 

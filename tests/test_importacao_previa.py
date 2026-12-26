@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -22,6 +23,7 @@ from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
+from app.db.session import obter_sessionmaker
 from app.importacao import servico
 from fastapi import UploadFile
 from sqlalchemy import func, select, update
@@ -29,6 +31,7 @@ from sqlalchemy import func, select, update
 from tests.contrato_v2_nfse_comum import corpo
 from tests.importacao_comum import (
     CPF,
+    EMITENTE,
     MUNICIPAL,
     NACIONAL,
     arquivo,
@@ -201,7 +204,110 @@ async def test_linha_com_defeito_de_leitura_soma_os_outros_erros_sem_repetir_a_c
     assert sorted(c for _, c in _erros(saida["linhas"][0])) == ["tomador_cpf", "tomador_nome"]
 
 
+# ------------------------------------------------------------------------------------------- laço de eventos
+
+
+async def test_a_api_responde_durante_a_leitura_e_a_validacao(cliente, pronto, monkeypatch) -> None:
+    """A leitura e a montagem dos pedidos só terminam depois que outra requisição é atendida: no laço, travariam."""
+    entrou = {nome: threading.Event() for nome in ("ler", "montar_pedido", "_hash_da_previa")}
+    atendida = {nome: threading.Event() for nome in entrou}
+
+    def espera(modulo: Any, nome: str) -> None:
+        original = getattr(modulo, nome)
+
+        def com_espera(*args: Any, **opcoes_: Any) -> Any:
+            entrou[nome].set()
+            assert atendida[nome].wait(20), f"{nome} rodou no laço de eventos"
+            return original(*args, **opcoes_)
+
+        monkeypatch.setattr(modulo, nome, com_espera)
+
+    espera(servico.leitura, "ler")
+    espera(servico, "montar_pedido")
+    espera(servico, "_hash_da_previa")
+    envio = asyncio.create_task(enviar(cliente, pronto, arquivo(nota(), nota())))
+    for nome in entrou:
+        async with asyncio.timeout(60):
+            while not entrou[nome].is_set():
+                assert not envio.done(), await envio
+                await asyncio.sleep(0.01)
+        assert (await cliente.get("/health/live")).status_code == 200
+        atendida[nome].set()
+    assert (await envio).status_code == 201
+
+
+async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
+    cliente, pronto, monkeypatch
+) -> None:
+    """Os envios além do teto esperam a vez sem conexão do banco presa e sem ocupar as threads dos outros."""
+    solta, trava = threading.Event(), threading.Lock()
+    agora, maximo = [0], [0]
+    original = servico.leitura.ler
+
+    def contada(*args: Any, **opcoes_: Any) -> Any:
+        with trava:
+            agora[0] += 1
+            maximo[0] = max(maximo[0], agora[0])
+        assert solta.wait(20)
+        with trava:
+            agora[0] -= 1
+        return original(*args, **opcoes_)
+
+    monkeypatch.setattr(servico.leitura, "ler", contada)
+    envios = [asyncio.create_task(enviar(cliente, pronto, arquivo(nota()))) for _ in range(6)]
+    async with asyncio.timeout(60):
+        while (
+            servico._LEITURAS._work_queue.qsize() < 6 - servico.LEITURAS_SIMULTANEAS
+            or agora[0] < servico.LEITURAS_SIMULTANEAS
+        ):
+            await asyncio.sleep(0.01)
+    assert obter_sessionmaker().kw["bind"].sync_engine.pool.checkedout() == 0
+    solta.set()
+    assert {r.status_code for r in await asyncio.gather(*envios)} == {201}
+    assert maximo[0] == servico.LEITURAS_SIMULTANEAS
+
+
+def test_referencia_repetida_em_todas_as_linhas_custa_uma_passada() -> None:
+    """Com o arquivo inteiro repetido, cada linha varria o arquivo todo para dizer onde."""
+
+    class Contadas(dict[str, str]):
+        lidas = 0
+
+        def get(self, *args: Any) -> Any:
+            Contadas.lidas += 1
+            return super().get(*args)
+
+    lidas = [servico.leitura.LinhaLida(n, Contadas(referencia="igual")) for n in range(2, 302)]
+    servico._repetidas(lidas)
+    assert Contadas.lidas <= 4 * len(lidas)
+    assert all(
+        li.erros[0]["motivo"] == "repetida no arquivo, linhas 2, 3, 4, 5, 6, 7, 8, 9, 10, 11"
+        for li in lidas
+    )
+
+
 # ------------------------------------------------------------------------------------------- envio
+
+
+async def test_campo_repetido_no_envio_e_recusado(cliente, pronto, sessao_db) -> None:
+    """Dois arquivos no mesmo envio: um seria ignorado sem aviso."""
+    parte = ("notas.csv", arquivo(nota()), "text/csv")
+    resposta = await cliente.post(
+        NACIONAL,
+        files=[("arquivo", parte), ("arquivo", parte)],
+        data=EMITENTE,
+        headers=cab(pronto),
+    )
+    assert (resposta.status_code, resposta.json()["codigo"]) == (422, "PEDIDO_INVALIDO")
+    assert "arquivo" in resposta.json()["detail"] and "um arquivo" in resposta.json()["detail"]
+    resposta = await cliente.post(
+        NACIONAL,
+        files={"arquivo": parte},
+        data={**EMITENTE, "ambiente": ["homologacao", "simulacao"]},
+        headers=cab(pronto),
+    )
+    assert resposta.status_code == 422 and "ambiente" in resposta.json()["detail"]
+    assert await _contar(sessao_db, Importacao) == 0
 
 
 async def test_emitente_e_arquivo_invalidos(cliente, pronto, monkeypatch) -> None:

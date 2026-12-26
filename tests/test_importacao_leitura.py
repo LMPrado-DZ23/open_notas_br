@@ -175,6 +175,22 @@ def test_codificacoes_aceitas(codificacao: str, nome: str) -> None:
     assert arquivo.linhas[0].celulas["tomador_nome"] == "João Ação"
 
 
+@pytest.mark.parametrize("ordem", ["le", "be"])
+def test_texto_unicode_do_excel_e_aceito(ordem: str) -> None:
+    """O "Texto Unicode" do Excel é UTF-16 com BOM, separado por tabulação, em `.txt`."""
+    texto = f"\ufeff{CABECALHO};tomador_nome\r\n{LINHA};João Ação\r\n".replace(";", "\t")
+    arquivo = ler(texto.encode(f"utf-16-{ordem}"), nome="notas.txt")
+    assert (arquivo.codificacao, arquivo.separador) == ("utf-16", "\t")
+    assert arquivo.linhas[0].celulas["tomador_nome"] == "João Ação"
+    assert arquivo.colunas[0] == OBRIGATORIAS[0]
+
+
+@pytest.mark.parametrize("bom", [b"\xff\xfe", b"\xef\xbb\xbf"])
+def test_bom_que_o_conteudo_desmente_diz_como_gravar(bom: bytes) -> None:
+    motivo = recusa(bom + b"a\xffb")
+    assert "codificação" in motivo and "UTF-8" in motivo and "ilegível" not in motivo
+
+
 def test_byte_fora_do_cp1252_e_recusado() -> None:
     assert "codificação" in recusa(CABECALHO.encode() + b"\n\x81\xff")
 
@@ -207,6 +223,40 @@ def test_cabecalho_com_coluna_desconhecida_repetida_sem_nome_ou_faltando() -> No
         f"{CABECALHO};municipio_incidencia\n{LINHA};x"
     )
     assert ler(f"{CABECALHO};municipio_incidencia\n{LINHA};x", modelo="nfse-municipal").linhas
+
+
+def test_cabecalho_com_colunas_demais_para_antes_de_comparar_os_nomes() -> None:
+    """Comparar 40 mil nomes entre si levava 25 s e devolvia todos eles na mensagem."""
+    motivo = recusa("a;" * 40_000 + "a\n1\n")
+    assert "40001 colunas" in motivo and str(leitura.MAIS_COLUNAS) in motivo and len(motivo) < 200
+    # O arquivo de 5 MiB numa linha só nem chega a ser separado em células.
+    for texto in ("a;" * (5 * 512 * 1024), f"{CABECALHO}\n" + ";" * (5 * 1024 * 1024)):
+        assert f"mais de {leitura.MAIOR_LINHA} caracteres" in recusa(texto)
+
+
+def test_mensagem_do_cabecalho_cita_poucos_nomes() -> None:
+    estranhas = ";".join(f"cor{i}" for i in range(25))
+    motivo = recusa(f"{CABECALHO};{estranhas}\n{LINHA}")
+    assert "cor9" in motivo and "cor10" not in motivo and "e mais 15" in motivo
+
+
+def test_linhas_em_branco_tem_teto() -> None:
+    """Só as em branco passavam do teto de linhas: 5 MiB delas ocupavam 3 s e o arquivo era aceito."""
+    teto = 3 * leitura.BRANCOS_POR_LINHA
+    no_teto = [CABECALHO, LINHA, *[""] * teto, LINHA]
+    assert ler("\n".join(no_teto), limite=3).linhas_em_branco == teto
+    for texto in (
+        "\n".join([CABECALHO, LINHA, *[""] * (teto + 1), LINHA]),
+        "\n".join([CABECALHO, *[" ; "] * (teto + 1), LINHA]),
+        "\n" * (teto + 1) + CABECALHO + "\n" + LINHA,
+    ):
+        assert f"mais de {teto} linhas em branco" in recusa(texto, limite=3)
+
+
+def test_linha_longa_so_e_recusada_acima_do_teto() -> None:
+    grande = "x" * (leitura.MAIOR_LINHA - len(LINHA) + 1)
+    assert ler(f"{CABECALHO}\n{LINHA[:-1]}{grande}").linhas[0].celulas[OBRIGATORIAS[-1]] == grande
+    assert "linha 2" in recusa(f"{CABECALHO}\n{LINHA[:-1]}{grande}x")
 
 
 def test_colunas_da_recusa_sao_aceitas_e_avisadas() -> None:

@@ -130,9 +130,15 @@ def _colunas_da_importacao() -> list[str]:
         "percentual": "percentual (`5` é 5%)",
     }
     return [
-        "CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8 ou cp1252. Coluna fora desta",
-        "lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do",
+        "CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8, cp1252 ou UTF-16 com BOM (o",
+        '"Texto Unicode" do Excel). Coluna fora desta lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do',
         "pedido unitário ao lado; as regras são as dele.",
+        "",
+        "**Zero à esquerda.** A planilha tira o zero do começo quando a célula é número. CPF, CNPJ, CEP e código de tributação",
+        "encurtados são recusados, porque têm tamanho certo. Campo livre, como `tomador_inscricao_municipal` e",
+        "`codigo_interno`, não tem: `00123` chega como `123` e a nota sai assim. Formate a coluna como texto antes de preencher.",
+        "",
+        "O arquivo tem até 5 MiB, 100 mil caracteres por linha e 10 linhas em branco para cada linha do teto de linhas.",
         "",
         "| Coluna | Campo do contrato | Formato | No cabeçalho |",
         "|---|---|---|---|",

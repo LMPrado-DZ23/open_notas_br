@@ -11,6 +11,7 @@ que pediu. Só NFS-e nesta versão: NF-e, NFC-e e os outros modelos não têm im
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -173,6 +174,19 @@ def _emitente(campos: dict[str, str | None]) -> dict[str, Any]:
     return emitente.model_dump(mode="json", exclude_none=True)
 
 
+async def _exigir_campos_unicos(request: Request) -> None:
+    """Com dois arquivos (ou dois ambientes), só o último valeria, e o outro seria ignorado sem aviso."""
+    formulario = await request.form()
+    repetidos = [
+        nome for nome, vezes in Counter(n for n, _ in formulario.multi_items()).items() if vezes > 1
+    ]
+    if repetidos:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"mande um arquivo e um valor por campo; repetidos: {', '.join(repetidos)[:200]}",
+        )
+
+
 async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
     """Nome e conteúdo, com o teto conferido antes de guardar mais do que ele na memória."""
     conteudo = await arquivo.read(TAMANHO_MAXIMO + 1)
@@ -227,6 +241,7 @@ async def criar_importacao(
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> PreviaOut:
+    await _exigir_campos_unicos(request)
     contexto = servico.Contexto(
         modelo=modelo,
         ambiente=ambiente,
