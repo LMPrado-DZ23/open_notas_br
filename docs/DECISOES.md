@@ -2673,6 +2673,21 @@ NT 2026.008 v1.02 com o PL_010h_v1.03 (`insumos-2026-12-03/nfe/`); NT 2025.002-R
 - **`gPgtoVinc` (grupo YC, NT 2026.006 v1.02, p. 7 e 8)** é opcional e não substitui o `pag`. Recusas: `nPag` repetido
   (YC03-10, 215), `idTransacao` repetido (YC04-20, 215), meio fora de 15, 17, 18, 20, 23 e 24 (YC05-10, 1273) e DV do
   CNPJ do recebedor (YC06-10, 1274).
+- **Evento da NF-e: 110300, e o cancelamento é o 110001.** O 110301 dos outros DF-e não existe na NF-e: a NT 2026.006 v1.02,
+  §5 (p. 10), manda usar o evento genérico "Cancelamento de Evento" (NT 2026.011 v1.00, §2.32, p. 52 e 53), com o
+  `nSeqEvento` e o protocolo do evento cancelado. Os dois vão à **SVRS**, não à UF da chave (NT 2026.011, §2.1, p. 7, e
+  P23-30, 1356); sem a linha da SVRS na tabela de endereços, `TRANSMISSAO_NAO_DISPONIVEL`.
+- **Os dois pacotes oficiais divergem sobre o 110001.** O `e110001_v1.00.xsd` do PL_010h_v1.03 lista o 110300 em
+  `tpEventoAut`; o do PL 010i e a lista da regra P23-10 (NT 2026.011, 215) não. Vale o do 010h, que é o pacote da NT que
+  manda cancelar assim. Os arquivos em `nfe-evento-1.00/` são os bytes desse pacote. Se a SVRS recusar com 215, a recusa
+  chega ao cliente como rejeição do evento, e a vinculação continua registrada. Conferir em homologação.
+- **136 vale como registro** no 110300 e no 110001: é evento registrado sem vínculo com a NF-e (MOC 7.0, Visão Geral,
+  §5.8.5), e a SVRS pode não ter a nota de outra UF. Exige a mesma prova do 135 (chave, tipo, sequência, ambiente,
+  protocolo e `procEventoNFe` no XSD).
+- **573 não é aceite.** O evento fica em `situacao_incerta` até a reconsulta achar a prova. A consulta usada é a da UF da
+  nota (`consSitNFe`), e nenhuma fonte diz que ela lista os eventos da SVRS: pode não achar um evento que existe, e o
+  `nao_registrado` deste evento quer dizer "a UF não o lista". Pedir de novo com a mesma `idempotencia` usa a mesma
+  sequência e o mesmo `Id`, e o autorizador responde 573 em vez de registrar em dobro.
 - **Valor líquido (NT 2026.008 v1.02).** `vUnComLiq` e `vProdLiq` são opcionais. Conferidas: I11c-20 (1279, só `finNFe` 1,
   tolerância de R$ 0,01), 1282 e 1283 (total). Não conferidas, por serem "implementação futura": I11c-10 (1278), VB01-10 e
   VB01-20.

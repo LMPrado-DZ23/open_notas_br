@@ -100,7 +100,7 @@ from app.db.session import get_session
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento as eventos_nfe
-from app.nfe import evento_servico, qrcode_uf
+from app.nfe import evento_servico, qrcode_uf, vinculacao_pagamento
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
 from app.nfe.identidade import (
@@ -200,7 +200,13 @@ class EventoV2In(BaseModel):
 
     tipo: str = Field(min_length=1, max_length=30)
     idempotencia: str = Field(min_length=8, max_length=64)
-    dados: dict[str, str] = Field(default_factory=dict)
+    dados: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "conteúdo do evento. `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e "
+            "`CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada"
+        ),
+    )
 
 
 class ProvaEventoOut(BaseModel):
@@ -1665,7 +1671,10 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     "/{modelo}/documentos/{referencia}/eventos",
     response_model=EventoV2Out,
     status_code=HTTP_201,
-    summary="Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+    summary=(
+        "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o "
+        "cancelamento dela) com prova"
+    ),
 )
 async def pedir_evento(
     modelo: ModeloV2,
@@ -1688,6 +1697,20 @@ async def pedir_evento(
         raise ErroDeCliente(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
             detalhe=f"o evento {pedido.tipo} ({definicao.codigo}) ainda não é transmitido pelo v2",
+        )
+    if definicao.codigo in vinculacao_pagamento.TIPOS:
+        # Importado na chamada: `vinculacao_nfe` usa este módulo.
+        from app.api.v2 import vinculacao_nfe
+
+        return await vinculacao_nfe.pedir(
+            cfg,
+            definicao,
+            referencia,
+            pedido,
+            response,
+            tenant=tenant,
+            db=db,
+            transporte_real=transporte_real,
         )
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))

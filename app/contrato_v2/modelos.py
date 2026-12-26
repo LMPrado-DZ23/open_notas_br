@@ -81,6 +81,14 @@ _CANCELAMENTO_NFE = EventoModelo(
 )
 
 
+#: NT 2026.006 v1.02 §4 e §5 (p. 9 e 10): a vinculação depois da emissão, e o cancelamento dela pelo evento genérico
+#: 110001 (nos outros DF-e é o 110301).
+_VINCULACAO_NFE = (
+    EventoModelo("vinculacao_pagamento", "110300", True),
+    EventoModelo("cancelamento_vinculacao", "110001", True),
+)
+
+
 class ConteudoFiscal(BaseModel):
     """Como o conteúdo fiscal entra no pedido de um modelo com motor próprio."""
 
@@ -152,6 +160,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             _CANCELAMENTO_NFE,
             EventoModelo("carta_correcao", "110110", True),
             EventoModelo("epec", "110140", False),
+            *_VINCULACAO_NFE,
         ),
     ),
     ModeloV2.NFCE: Modelo(
@@ -164,6 +173,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo(
                 "cancelamento_substituicao", "110112", True, prazo=PRAZO, fonte_prazo=FONTE_PRAZO
             ),
+            *_VINCULACAO_NFE,
         ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(

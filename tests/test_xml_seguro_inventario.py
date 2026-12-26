@@ -48,6 +48,7 @@ EXCECOES: dict[tuple[str, str], str] = {
         _GUARDADO
         + "; o `proc_evento` foi lido do autorizador com o parser endurecido e reserializado"
     ),
+    ("app/api/v2/vinculacao_nfe.py", "pedir"): _GUARDADO,
     ("app/contingencia/nfe.py", "emitir_sem_autorizacao"): _GERADO,
     ("app/contingencia/nfe.py", "montar_epec"): _GERADO,
     ("app/contingencia/nfe.py", "registrar_epec"): _GERADO,
@@ -73,6 +74,7 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/nfe/lote.py", "montar_enviNFe"): _GERADO,
     ("app/nfe/manifestacao.py", "assinar_env_evento"): _GERADO,
     ("app/nfe/servico.py", "_montar_procnfe"): _GERADO,
+    ("app/nfe/vinculacao_pagamento.py", "assinar"): _GERADO,
     ("app/nfse/abrasf204/assinatura.py", "assinar"): _COPIA,
     ("app/nfse/assinatura_rps.py", "assinar_rps"): _GERADO,
     ("app/nfse/dps.py", "extrair_id"): _GERADO,
