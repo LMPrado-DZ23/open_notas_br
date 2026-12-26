@@ -188,11 +188,16 @@ def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
 
 
 @pytest.mark.parametrize(
-    ("aliquota", "valor", "recusa"),
-    [(0, 0, None), (104000, 2600, None), (9000, 225, [0, 104000])],
-    ids=["zero", "10,4", "0,9-de-2026"],
+    ("emissao", "aliquota", "valor", "recusa"),
+    [
+        (EMISSAO_2027, 0, 0, None),
+        (EMISSAO_2027, 104000, 2600, None),
+        (EMISSAO_2027, 9000, 225, [0, 104000]),
+        (EMISSAO_2026, 0, 0, [9000, 104000]),
+    ],
+    ids=["zero", "10,4", "0,9-de-2026", "zero-em-2026"],
 )
-def test_cbs_de_2027_sem_o_crt_do_emitente(aliquota: int, valor: int, recusa) -> None:
+def test_cbs_sem_o_crt_do_emitente(emissao, aliquota: int, valor: int, recusa) -> None:
     """O leiaute da NFGás não traz o CRT: o zero pode ser do Simples em excesso de sublimite e passa; número diferente do
     vigente continua recusado (NT 2026.004 v1.02 §3, rejeição 326). Em 2026, o zero segue a regra da NT 2026.002."""
     documento = c.documento()
@@ -206,9 +211,9 @@ def test_cbs_de_2027_sem_o_crt_do_emitente(aliquota: int, valor: int, recusa) ->
     )
 
     if recusa is None:
-        _conferir(documento, emissao=EMISSAO_2027)
+        _conferir(documento, emissao=emissao)
         return
     with pytest.raises(ErroDeCliente) as erro:
-        _conferir(documento, emissao=EMISSAO_2027)
+        _conferir(documento, emissao=emissao)
     (detalhe,) = erro.value.extras["detalhes"]
     assert (detalhe["esperado"], detalhe["recebido"]) == (recusa, aliquota)

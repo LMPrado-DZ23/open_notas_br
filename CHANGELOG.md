@@ -7,6 +7,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* CBS de 2027 conferida antes do envio (rejeições 1037 e 326): no cClassTrib de alíquota padrão só passa 10,4%, com as exceções
+  de cada nota técnica (tributação regular, `gALCZFMCBS`, compra da União e Simples em excesso de sublimite).
+* NFAg e NFGás recusam `gCompraGov` com redutor diferente do publicado (39,7% em 2027) ou de zero no fornecimento que inicia a operação.
+  `GET /v1/tax/aliquotas` ganha `redutor_compra_governamental`.
+* `GET /v1/tabelas/cclasstrib/{codigo}` (IT 2025.002 v1.80) e `GET /v1/tabelas/imposto-seletivo/*`: classificações, NCM e
+  conferência, por data. O motivo `IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA` vira `IS_CALCULO_NAO_IMPLEMENTADO`.
 * CFOP conferido pela tabela na data de emissão, antes de numerar: inexistente, de grupo ou fora de vigência é 422 na NF-e e na
   NFC-e (770), no CT-e, CT-e OS e CT-e Simplificado (676) e na NFCom, NFGás e NF3e (433). No `/v2/nfe` entram também as
   regras 722, 327, 328, 508, 693, 694 e 698. Repetição e consulta de documento já emitido não mudam.
