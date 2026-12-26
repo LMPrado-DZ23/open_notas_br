@@ -56,6 +56,7 @@ from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.distribuicao_dfe import NSU_ZERO, DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
@@ -1224,7 +1225,9 @@ async def pdf_recebido(
         _representacao(linha) if formato == "a4" else (linha.modelo, "danfe_simplificado")
     )
     try:
-        pdf = gerar_representacao(documento, xml.encode("utf-8"), formato=representacao)
+        pdf = await gerar_pdf(
+            gerar_representacao, documento, xml.encode("utf-8"), formato=representacao
+        )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"

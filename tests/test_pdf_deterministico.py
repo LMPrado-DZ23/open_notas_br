@@ -9,12 +9,11 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 from io import BytesIO
-from types import SimpleNamespace
 
 import pytest
 from app.danfe import deterministico, gerar
 from app.danfe.nfe import registrar_todas
-from app.danfse.service import gerar_pdf_do_documento
+from app.danfse.service import gerar_do_xml
 from pypdf import PdfReader
 
 from tests.construir import nfe
@@ -56,9 +55,9 @@ def test_data_do_pdf_e_o_recebimento_do_protocolo():
 
 
 def test_danfse_pelo_servico_usa_o_dh_proc():
-    pdf = gerar_pdf_do_documento(SimpleNamespace(xml_autorizado=NFSE_XML))
+    pdf = gerar_do_xml(NFSE_XML)
     assert _data_do_pdf(pdf).startswith("D:20261125161243")
-    assert pdf == gerar_pdf_do_documento(SimpleNamespace(xml_autorizado=NFSE_XML))
+    assert pdf == gerar_do_xml(NFSE_XML)
 
 
 @pytest.mark.parametrize(

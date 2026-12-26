@@ -430,6 +430,25 @@ async def test_gerar_off_line_devolve_a_contingencia_e_grava_trilha(
 # ---------------------------------------------------------------- item 13 e menores
 
 
+async def test_pdf_que_nao_sai_e_erro_do_catalogo(cliente, tenant_pronto, monkeypatch) -> None:
+    from app.api.v1 import contingencia
+    from app.danfe import ErroRepresentacao
+
+    chave = (await _emitir_offline(cliente, tenant_pronto, "cp-pdf-0001"))["chave"]
+
+    def falha(*_a, **_k) -> bytes:
+        raise ErroRepresentacao("a geração do PDF passou de 30 s e foi interrompida")
+
+    monkeypatch.setattr(contingencia, "gerar_representacao", falha)
+    resposta = await cliente.get(
+        f"/v1/contingencia/{chave}/representacao", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 409, resposta.text
+    assert resposta.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+    assert "passou de 30 s" in resposta.json()["detail"]
+
+
 async def test_sem_xml_assinado_e_erro_do_catalogo(cliente, tenant_pronto, sessao_db) -> None:
     chave = (await _emitir_offline(cliente, tenant_pronto, "cp-xml-0001"))["chave"]
     documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))

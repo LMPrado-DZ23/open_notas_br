@@ -92,6 +92,7 @@ from app.core.transmissao import (
 )
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
+from app.danfe.fora_do_laco import gerar_pdf
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -626,8 +627,12 @@ async def pdf_documento(
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
         )
     try:
-        pdf = gerar_representacao(
-            "dce", xml.encode("utf-8"), formato=formato or "dace", simulacao=_simulacao(registro)
+        pdf = await gerar_pdf(
+            gerar_representacao,
+            "dce",
+            xml.encode("utf-8"),
+            formato=formato or "dace",
+            simulacao=_simulacao(registro),
         )
     except ErroRepresentacao as exc:
         raise ErroDeCliente(

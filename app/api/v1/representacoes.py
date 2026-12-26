@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 
 from app.api.deps import tenant_atual
 from app.danfe import ErroRepresentacao, RepresentacaoImpressa, disponiveis, obter
+from app.danfe.fora_do_laco import gerar_pdf
 from app.danfe.nfe import Danfse, EtiquetasVolume, registrar_todas
 from notasbr.erros import XmlInvalido
 
@@ -103,7 +104,7 @@ async def gerar_representacao(
             raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     try:
-        pdf = representacao.gerar(conteudo)
+        pdf = await gerar_pdf(representacao.gerar, conteudo)
     except XmlInvalido as exc:
         raise HTTPException(status_code=HTTP_422, detail=f"XML inválido: {exc}") from exc
     except ErroRepresentacao as exc:
