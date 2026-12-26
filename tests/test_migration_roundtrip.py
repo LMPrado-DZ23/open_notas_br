@@ -399,7 +399,7 @@ def test_migration_0080_e_reversivel_e_nao_toca_o_que_ja_existia() -> None:
     _preparar_banco()
     # O banco de migrações chega aqui na cabeça, deixado pelo teste anterior.
     assert _alembic("upgrade", "head").returncode == 0
-    assert _alembic("downgrade", "0078").returncode == 0
+    assert _alembic("downgrade", "0088").returncode == 0
     tenant = uuid.uuid4()
     csc = (
         "insert into credenciais_nfce (id, tenant_id, uf, ambiente, id_token, csc_selado) "
@@ -417,7 +417,7 @@ def test_migration_0080_e_reversivel_e_nao_toca_o_que_ja_existia() -> None:
     assert _rodar(_sql(gravar, "select count(*) from credenciais_transportador")) == 1
     assert _rodar(_sql(contar_csc)) == 1
 
-    descida = _alembic("downgrade", "0078")
+    descida = _alembic("downgrade", "0088")
     assert descida.returncode == 0, descida.stderr
     assert _rodar(_sql(_existe("credenciais_transportador"))) == 0
     assert _rodar(_sql(contar_csc)) == 1

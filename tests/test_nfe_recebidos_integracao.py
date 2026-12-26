@@ -8,9 +8,10 @@ Rota HTTP `/v2/recebidos`, PostgreSQL real, transporte falso com respostas monta
 2. **retomada após falha no meio do lote**: a gravação cai no terceiro de quatro documentos; a rota não deixa
    nada (nem documento, nem visão por chave, nem controle), e o mesmo pedido grava os quatro uma vez;
 3. **espera persistida**: 137 grava uma hora e a próxima chamada é `429` sem tocar o transporte; 656 barra o
-   `distNSU` e o `consNSU`, não adota o `ultNSU` dele e, passada a hora, o pedido sai do NSU de antes;
+   `distNSU` e o `consNSU`, retoma do `ultNSU` dele registrando o intervalo pulado (NT 2014.002 §3.11.4.1) e, passada a
+   hora, o pedido sai desse NSU;
 4. **dois workers**: duas instâncias da aplicação, cada uma com o seu cliente e a sua conexão de banco,
-   sincronizam o mesmo interessado ao mesmo tempo. A segunda encontra a trava ocupada (evento observado, sem
+   sincronizam o mesmo interessado ao mesmo tempo. A segunda encontra a vez ocupada (evento observado, sem
    relógio), espera, e pede a partir do que a primeira gravou: nenhum NSU em dobro, nenhum regresso;
 5. **manifestação** nos quatro tipos (210200, 210210, 210220, 210240): o `envEvento` que sai valida no
    `envConfRecebto_v1.00.xsd`, a assinatura confere com o certificado do tenant (sem signxml), e o registro
@@ -50,7 +51,7 @@ from tests.recebidos_comum import (
     ret_env_evento,
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.trava_controlada import ate, controlar_trava
+from tests.trava_controlada import ate
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
     adulterar_um_byte,
@@ -60,6 +61,8 @@ from tests.verificacao_xmldsig import (
 )
 
 AGORA = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
+#: Uma hora contada da resposta, mais a folga de 2 minutos.
+ESPERA = timedelta(hours=1, minutes=2)
 JUSTIFICATIVA = "Mercadoria nunca foi encomendada por esta empresa"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -133,6 +136,7 @@ class _AmbienteNacional:
 def _ligar(app, autorizador: _AmbienteNacional, relogio: dict) -> None:
     app.dependency_overrides[rota.obter_transporte] = lambda: autorizador
     app.dependency_overrides[rota.agora] = lambda: relogio["agora"]
+    app.dependency_overrides[rota.relogio_da_resposta] = lambda: lambda: relogio["agora"]
 
 
 @pytest.fixture
@@ -204,7 +208,7 @@ class TestNsuContinuo:
         assert zerado.status_code == 200, zerado.text
         assert zerado.json()["ultimo_nsu"] == f"{4:015d}"
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         ultimo = await _sincronizar(cliente, cab)
         assert ultimo.status_code == 200 and ultimo.json()["ultimo_nsu"] == f"{5:015d}"
 
@@ -267,11 +271,11 @@ class TestEsperaPersistida:
         assert barrada.status_code == 429 and barrada.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert len(an.pedidos) == 1, "dentro da espera a recusa é local"
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         assert (await _sincronizar(cliente, cab)).status_code == 200
         assert len(an.pedidos) == 2
 
-    async def test_656_barra_distnsu_e_consnsu_e_nao_adota_o_ultnsu_dele(
+    async def test_656_barra_distnsu_e_consnsu_e_retoma_do_ultnsu_dele(
         self, cliente, app_teste, destinatario, relogio
     ) -> None:
         base = {numero: res_nfe(chave(numero)) for numero in range(1, 4)}
@@ -283,20 +287,27 @@ class TestEsperaPersistida:
         an.roteiro.append(ret_dist("656", ult=9, maximo=9, motivo="Rejeicao: Consumo Indevido"))
         indevido = await _sincronizar(cliente, cab)
         assert indevido.status_code == 200, indevido.text
-        assert indevido.json()["motivo_espera"] == "consumo_indevido"
-        assert indevido.json()["ultimo_nsu"] == f"{2:015d}", "o ultNSU do 656 não é adotado"
+        corpo = indevido.json()
+        assert corpo["motivo_espera"] == "consumo_indevido"
+        # NT 2014.002 §3.11.4.1, p. 15: o ultNSU do 656 é o ponto de retomada; o que ficou para trás é registrado.
+        assert (corpo["ultimo_nsu"], corpo["ultimo_nsu_do_an"]) == (f"{9:015d}", f"{9:015d}")
+        (pulado,) = corpo["intervalos_pulados"]
+        assert (pulado["de"], pulado["ate"]) == (f"{3:015d}", f"{9:015d}")
+        assert "consNSU" in pulado["orientacao"]
 
         relogio["agora"] = AGORA + timedelta(minutes=30)
-        for corpo in ({}, {"nsu": "1"}):
-            barrada = await _sincronizar(cliente, cab, **corpo)
+        for pedido in ({}, {"nsu": "1"}):
+            barrada = await _sincronizar(cliente, cab, **pedido)
             assert barrada.status_code == 429, barrada.text
             assert barrada.json()["motivo_espera"] == "consumo_indevido"
         assert len(an.pedidos) == 2
 
-        relogio["agora"] = AGORA + timedelta(hours=1)
+        relogio["agora"] = AGORA + ESPERA
         depois = await _sincronizar(cliente, cab)
-        assert depois.status_code == 200 and depois.json()["ultimo_nsu"] == f"{3:015d}"
-        assert an.ult_nsu_pedidos() == _n(0, 2, 2)
+        assert depois.status_code == 200 and depois.json()["ultimo_nsu"] == f"{9:015d}"
+        assert an.ult_nsu_pedidos() == _n(0, 2, 9)
+        controle = await _controle(cliente, cab)
+        assert controle["completo"] is False, "com intervalo pulado a lista não está completa"
 
 
 class TestDoisWorkers:
@@ -304,8 +315,16 @@ class TestDoisWorkers:
         self, app_teste, destinatario, relogio, monkeypatch
     ) -> None:
         from app.main import criar_app
+        from app.recebidos import uso_do_an
 
-        trava = controlar_trava(monkeypatch)
+        esperando = asyncio.Event()
+        original = uso_do_an._aguardar
+
+        async def aguardar() -> None:
+            esperando.set()
+            await original()
+
+        monkeypatch.setattr(uso_do_an, "_aguardar", aguardar)
         base = {numero: res_nfe(chave(numero)) for numero in range(1, 5)}
         an = _AmbienteNacional(base, por_lote=2)
         an.segurar = asyncio.Event()
@@ -320,9 +339,9 @@ class TestDoisWorkers:
             AsyncClient(transport=ASGITransport(app=outro_worker), base_url="http://b") as dois,
         ):
             primeira = asyncio.create_task(_sincronizar(um, cab))
-            await ate(an.na_rede, primeira)  # a primeira está "na rede", segurando a trava
+            await ate(an.na_rede, primeira)  # a primeira está "na rede", com a vez
             segunda = asyncio.create_task(_sincronizar(dois, cab))
-            await trava.ate_ficar_ocupada(segunda)  # a segunda chegou à trava e a encontrou ocupada
+            await ate(esperando, segunda)  # a segunda pediu a vez e a encontrou ocupada
             assert an.ult_nsu_pedidos() == _n(0), (
                 "a segunda não saiu enquanto a primeira não gravou"
             )

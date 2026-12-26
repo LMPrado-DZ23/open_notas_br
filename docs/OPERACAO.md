@@ -124,8 +124,32 @@ sequência: inutilize, se a UF ainda tem o serviço. Em AC, BA e SP ele acabou e
 número pulado não gera pedido. CT-e 4.00 e MDF-e não têm inutilização. Se o número anterior do emitente era outro, maior,
 emita a próxima nota com o número explícito (`numero` e `finalidade_numero` no `/v2`).
 
+**Publicação da 0082.** Tire do ar todo processo da versão anterior em até 10 minutos depois da migration: ele não grava
+`ultimo_envio_em`, e a reconsulta poderia dar por ausente um evento que ele acabou de enviar. Criar o índice da trilha
+bloqueia a gravação em `auditoria_eventos` enquanto dura; com trilha grande, publique fora do horário de emissão.
+
 **Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
 continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
+
+O mesmo comando desfaz antes as que vieram depois:
+
+- **0082** recusa a descida se há pedido em `pedidos_evento_recebido`: sem ele, repetir o pedido deixa de ser reconhecido.
+- **0081** recusa a descida se `nfe_manifestacoes` tem prova de registro ou tentativa sem desfecho.
+- **0080** apaga os RNTRC, TAF e registros estaduais do cofre, que o dono grava de novo.
+
+Depois delas vêm a 0088 e a 0083, que mexem na distribuição DF-e. Guarde antes `intervalos_pulados` de
+`dfe_controle` e `dfe_distribuicao_controle`: depois da volta o controle não sabe mais quais intervalos de NSU faltam
+buscar.
+
+- **0088** junta os controles do `/v1` da NF-e num só por tenant (menor `ultimo_nsu` entre os pares) e apaga os demais e
+  o `cnpj` e o `ambiente` dos documentos. É recusada, sem apagar documento, se dois pares têm o mesmo NSU ou um tenant
+  tem mais de um documento sem NSU. Nesse caso, exporte os documentos citados na mensagem (`GET /v1/nfe/dfe/recebidos`,
+  com `?chave=` para os sem NSU), remova do banco os que o esquema antigo não representa e repita o comando.
+- **0083** apaga `dfe_uso_por_interessado` (contagem da última hora e as esperas recebidas só pelo `/v1` da NF-e),
+  `intervalos_pulados`, o bloqueio, os cursores e a negativa de `nsu_inicial`.
+- **0077** devolve `cancelamento_pendente` a `autorizado`.
+- **0078** recusa a descida se há duas filiais com configuração de NFS-e no mesmo município e ambiente: o comando falha
+  inteiro, numa transação só, e o banco fica onde estava, sem perda.
 
 ## 5. Chaves
 
@@ -270,3 +294,17 @@ FastAPI, regenere o `openapi.json` no mesmo PR.
 - **`signxml`.** O teto da faixa só sobe depois de rodar os testes de assinatura na versão nova (DECISOES, 2026-12-23).
 
 Para montar um ambiente local igual ao da CI: `scripts/bootstrap_dev.sh`, ou só as dependências com `uv sync --locked --extra app --extra dev --group construcao`.
+
+## 11. Rede: TLS ou rede privada
+
+A API fala HTTP sem cifra e recebe chave de API, certificado A1 e senha. **Nunca a publique em HTTP aberto na
+internet** (ONB-074): ou ela fica em rede privada, ou um proxy com TLS fica na frente.
+
+- O `docker-compose.yml` publica a API só em `127.0.0.1`. Para outra máquina alcançá-la, defina `API_HOST_BIND`
+  com o IP da interface da **rede privada** (nunca uma interface pública).
+- Com proxy de TLS no mesmo host, mantenha o padrão e aponte o proxy para `127.0.0.1:8081`.
+- O corpo da requisição vai até 1 MiB (413 `CORPO_GRANDE_DEMAIS`); as rotas de arquivo têm teto próprio
+  (`app/core/middleware_corpo.py`). O proxy precisa aceitar o maior deles, 15 MiB.
+
+- O Prometheus de `ops/observability` lê `host.docker.internal:8081`. No Docker Desktop isso alcança o loopback; num
+  Linux, defina `API_HOST_BIND` com o IP da ponte do Docker.

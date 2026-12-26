@@ -62,6 +62,7 @@ from app.api.v2.transportes import (
     evento_implementado,
     evento_obrigatorio,
 )
+from app.certificates import service as certificados
 from app.contrato_v2 import prova as provas
 from app.contrato_v2 import vigencia
 from app.contrato_v2.modelos import MODELOS, ModeloV2
@@ -80,11 +81,18 @@ from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
+from app.nfse import cancelamento, cancelamento_em_voo, emissao_municipal, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
+from app.nfse.abrasf204.roteamento import (
+    PROVEDOR_ABRASF_204,
+    ErroRotaMunicipal,
+    conferir_mecanismo_de_credencial,
+    configuracao_do_registro,
+)
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.competencia import mes_pedido
 from app.nfse.errors import ErroSefin
@@ -401,13 +409,38 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
     decisao = nfse.rota_da_configuracao(
         config, mes_pedido(pedido.competencia, pedido.data_competencia, hoje_em_brasilia())
     )
-    if decisao.rota == "municipal":
+    if decisao.rota != "municipal":
+        return
+    registro = await db.get(MunicipioNFSe, config.municipio_ibge)
+    if registro is None or registro.provedor != PROVEDOR_ABRASF_204:
         raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe=(
-                f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem: "
-                f"use POST /v1/emissoes ({decisao.motivo})"
-            ),
+            CodigoErro.MUNICIPIO_SEM_DRIVER,
+            detalhe=f"o município {config.municipio_ibge} não tem driver municipal ({decisao.motivo})",
+        )
+    # Só manda ao `/v1` o município que o registro deixa emitir lá: a mesma conferência do roteamento.
+    try:
+        configuracao_do_registro(registro, ambiente=config.ambiente.value)
+        conferir_mecanismo_de_credencial(
+            registro, credencial_suportada=emissao_municipal.CREDENCIAL_SUPORTADA
+        )
+    except ErroRotaMunicipal as exc:
+        saida = f"o /v1 também não o atende ainda: {exc.pendencia}"
+    else:
+        saida = "use POST /v1/emissoes"
+    raise ErroDeCliente(
+        CodigoErro.MUNICIPIO_NAO_ADERENTE,
+        detalhe=(
+            f"o município {config.municipio_ibge} emite pela rota municipal, que o v2 ainda não tem; "
+            f"{saida} ({decisao.motivo})"
+        ),
+    )
+
+
+async def _exigir_certificado(db: AsyncSession, tenant: Tenant) -> None:
+    if await certificados.ativo(db, tenant.id) is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado por quem responde pela nota",
         )
 
 
@@ -820,6 +853,7 @@ async def pedir_evento_nfse_v2(
         eventos_nfse.conferir_pedido(definicao.codigo, campos, documento)
     except ErroDeEventoCatalogo as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    await _exigir_certificado(db, tenant)
     pendente = await db.scalar(
         select(EventoV2.idempotencia).where(
             EventoV2.documento_id == registro_id,

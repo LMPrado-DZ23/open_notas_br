@@ -49,18 +49,18 @@ async def test_onb_221_sem_documento_a_proxima_consulta_espera_uma_hora_sem_toca
     assert primeira.status_code == 200, primeira.text
     assert primeira.json()["motivo_espera"] == "sem_documentos"
     assert primeira.json()["proxima_consulta_em"] == (
-        (AGORA + timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+        (AGORA + timedelta(hours=1, minutes=2)).isoformat().replace("+00:00", "Z")
     )
     assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
 
-    for minutos in (0, 1, 59):
+    for minutos in (0, 1, 59, 61):
         an.relogio["agora"] = AGORA + timedelta(minutes=minutos)
         barrada = await _sincronizar(cliente, cab)
         assert barrada.status_code == 429, (minutos, barrada.text)
         assert barrada.json()["codigo"] == "DISTRIBUICAO_EM_ESPERA"
         assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1, "a espera é local: o AN não é consultado"
 
-    an.relogio["agora"] = AGORA + timedelta(hours=1)
+    an.relogio["agora"] = AGORA + timedelta(hours=1, minutes=2)
     an.distribuicao.append(ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado"))
     liberada = await _sincronizar(cliente, cab)
     assert liberada.status_code == 200, liberada.text
@@ -82,7 +82,7 @@ async def test_onb_221_consumo_indevido_656_barra_os_dois_modos_ate_passar_a_esp
     assert barrada.json()["motivo_espera"] == "consumo_indevido"
     assert an.chamadas(URL_DIST_HOMOLOGACAO) == 1
 
-    an.relogio["agora"] = AGORA + timedelta(hours=1)
+    an.relogio["agora"] = AGORA + timedelta(hours=1, minutes=2)
     an.distribuicao.append(ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado"))
     assert (await _sincronizar(cliente, cab, **pedido)).status_code == 200
     assert an.chamadas(URL_DIST_HOMOLOGACAO) == 2

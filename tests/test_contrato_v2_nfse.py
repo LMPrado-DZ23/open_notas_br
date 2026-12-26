@@ -15,11 +15,13 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2 import nfse as rota_nfse
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.models.municipio import MunicipioNFSe
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
 from app.db.session import obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
@@ -364,11 +366,21 @@ async def test_municipio_de_rota_municipal_e_recusado_antes_de_tudo(
             "aderente_confirmado_em = now()"
         )
     )
+    sessao_db.add(
+        MunicipioNFSe(
+            codigo_ibge=await sessao_db.scalar(select(TenantFiscalConfig.municipio_ibge)),
+            nome="Municipio de Teste",
+            uf="GO",
+            provedor="abrasf_2_04",
+            url_homologacao="https://prefeitura.example/ws",
+            fonte_url="https://prefeitura.example/manual",
+        )
+    )
     await sessao_db.commit()
     resposta = await emitir(cliente, pronto, pedido())
-    assert resposta.status_code == 409, resposta.text
-    assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
-    assert "/v1/emissoes" in resposta.text and await contar(Invoice) == 0
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "MUNICIPIO_NAO_ADERENTE"
+    assert "/v1/emissoes" in resposta.json()["detail"] and await contar(Invoice) == 0
 
 
 async def test_cota_depois_da_repeticao(cliente, pronto, sefin, app_teste) -> None:
@@ -511,8 +523,33 @@ async def test_onb_040_certificado_ausente_no_evento(cliente, pronto, sefin, ses
     await sessao_db.execute(update(TenantCertificate).values(ativo=False))
     await sessao_db.commit()
     resposta = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
-    assert resposta.status_code == 409, resposta.text
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
     assert await contar(EventoV2) == 0
+
+
+async def test_onb_040_certificado_retirado_no_meio_do_pedido_desfaz_o_evento(
+    cliente, pronto, sefin, sessao_db, monkeypatch
+) -> None:
+    """O A1 sai entre a conferência e a assinatura: nada foi enviado, e a mesma `idempotencia` serve depois."""
+    doc = await autorizada(cliente, pronto)
+    conferir = rota_nfse._exigir_certificado
+
+    async def conferir_e_retirar(db, tenant) -> None:
+        await conferir(db, tenant)
+        await sessao_db.execute(update(TenantCertificate).values(ativo=False))
+        await sessao_db.commit()
+
+    monkeypatch.setattr(rota_nfse, "_exigir_certificado", conferir_e_retirar)
+    recusado = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert 400 <= recusado.status_code < 500, recusado.text
+    assert "certificado" in recusado.text
+    assert await contar(EventoV2) == 0 and sefin.chamadas["evento"] == 0
+
+    monkeypatch.undo()
+    await sessao_db.execute(update(TenantCertificate).values(ativo=True))
+    await sessao_db.commit()
+    feito = await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    assert feito.status_code == 201 and feito.json()["estado"] == "registrado", feito.text
 
 
 async def test_onb_040_evento_rejeitado(cliente, pronto, sefin) -> None:

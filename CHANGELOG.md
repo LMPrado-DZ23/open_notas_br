@@ -3,8 +3,48 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## Não lançado
+
+### Mudança de contrato
+
+* `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
+  `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
+* `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant.
+  `GET /v1/nfe/dfe/controle` aceita `ambiente`; `GET /v1/nfe/dfe/recebidos` pode trazer dois documentos com o mesmo
+  `nsu`, de pares diferentes. O tenant de antes continua a ver o `ultimo_nsu` antigo até o primeiro `ult_nsu` aceito, e esse aceite, de um par, zera a vista dos outros que ainda não têm cursor (quem usa dois pares parte, em
+  cada um, do último NSU que guardou);
+  documento antigo não dispensa lacuna até ser reentregue.
+* `/v1/nfe/dfe/consultar` responde 422 `LOTE_DFE_INCONSISTENTE` também quando o lote traz dois documentos diferentes
+  com o mesmo `NSU`, quando `nsu` devolve mais de um `docZip` e algum documento legível sem `NSU` numérico, e quando
+  `nsu` ou `chave` devolvem `NSU` presente e não numérico. Nenhum documento do lote é gravado; a tentativa e a espera ficam.
+* `/v1/nfe/dfe/consultar` por `chave`: documento sem `NSU` (facultativo na NT 2014.002) é gravado com `nsu`
+  `000000000000000`, que quer dizer "sem número". Na lista por NSU ele é o último e, além do `limite` (máximo 100), não
+  aparece: lê-se por `GET /v1/nfe/dfe/recebidos?chave=`.
+* `/v1/nfe/dfe/consultar` por `nsu`: o documento único que vier sem `NSU` é gravado com o número pedido, sem andar o
+  cursor, se o `ultNSU` da resposta vier zero ou igual ao pedido.
+* `/v1/nfe/dfe`: documento com `NSU` já gravado para o par com outro conteúdo é gravado sem número, em vez de contado
+  como repetido.
+* `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
+  nota e eventos), sem aplicar `limite`.
+
+### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
+
+* Num tenant com mais de um CNPJ, ou com homologação e produção, o documento cujo NSU já existia para outro par era
+  contado como repetido e **não era gravado**; o mesmo engano tirava lacunas e misturava o cursor. O que foi gravado
+  antes da migration 0088 fica sem identidade: continua listado, não dispensa documento nem lacuna e, reentregue com o
+  mesmo XML no mesmo NSU, passa a ser do par que o recebeu. Documento que se perdeu não volta sozinho: pede-se de novo
+  com `ult_nsu` ou `nsu` (o AN guarda 90 dias).
+* `POST /v1/nfe/dfe/consultar`: lote com `docZip` legível de `NSU` não numérico responde 422 `LOTE_DFE_INCONSISTENTE`
+  e nenhum documento do lote é gravado, como já acontecia com o ilegível (antes: gravado com NSU zero, ou 500 quando eram dois).
+
 ## [0.7.0](https://github.com/LMPrado-DZ23/open_notas_br/compare/v0.6.0...v0.7.0) (2026-12-05)
 
+
+### Distribuição DF-e
+
+* Resposta fora do leiaute em `POST /v2/recebidos/sincronizar` passa a tirar o `completo` do controle também no CT-e e
+  no MDF-e. A mensagem de lote recusado manda esperar uma hora antes de repetir.
+* `nsus_recusados` passa a incluir o `docZip` ilegível, e não só o fora do XSD.
 
 ### Funcionalidades
 

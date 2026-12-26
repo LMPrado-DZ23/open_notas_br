@@ -7057,6 +7057,44 @@
           }
         },
         {
+          "name": "Informa o último NSU que o interessado já recebeu em outro sistema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/recebidos/configurar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "recebidos",
+                "configurar"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"modelo\": \"nfe\",\n  \"ambiente\": \"homologacao\",\n  \"interessado\": \"\",\n  \"nsu_inicial\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
           "request": {
             "method": "GET",
@@ -7082,7 +7120,7 @@
                 "controle"
               ]
             },
-            "description": ""
+            "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo."
           }
         },
         {
@@ -12095,7 +12133,7 @@
                 "consultar"
               ]
             },
-            "description": "",
+            "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"ult_nsu\": \"\",\n  \"nsu\": \"\",\n  \"chave\": \"\",\n  \"ambiente\": \"2\"\n}",
@@ -12108,7 +12146,7 @@
           }
         },
         {
-          "name": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+          "name": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
           "request": {
             "method": "GET",
             "header": [

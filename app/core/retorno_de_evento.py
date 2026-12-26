@@ -121,7 +121,7 @@ def nada_saiu(erro: BaseException) -> bool:
     )
 
 
-def fault_no_evento(erro: BaseException, **extras: object) -> ErroDeCliente:
+def fault_no_evento(erro: BaseException, **extras: Any) -> ErroDeCliente:
     """O SOAP Fault no envio de um evento: não prova que o autorizador deixou de registrá-lo (`soap:Receiver` acusa o
     servidor), então o evento fica sem desfecho, com a intenção guardada, como na queda. Regra única do Fault em evento."""
     return ErroDeCliente(

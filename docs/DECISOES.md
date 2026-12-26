@@ -2311,6 +2311,224 @@ adulteração, mesmo com a ordem errada.
 - **NFS-e 1.02 em produção começa em 07/12/2026**, pelo cronograma oficial das releases da NT 009. O motor usava 08/12/2026, que é
   só o "Atualizado em" da página de endereços.
 - **XSD de CT-e e MDF-e** passam a ser os bytes do ZIP, sem troca de fim de linha, e o MDF-e sobe para o pacote 1.04.
+## 2026-12-23 — Regras de plataforma do contrato v2 (ONB-001, 074, 080 e 221)
+
+- **Corpo (ONB-074).** 1 MiB, com o texto literal do requisito. Os bytes recebidos são sempre contados; `Content-Length`
+  repetido ou que não é inteiro sem sinal é 400. Emissão do MDF-e (`/v1` e `/v2`): 2 MiB, porque o MOC MDF-e 3.00b
+  (Visão Geral, p. 33, `sources/oficiais/insumos-2026-12-03/mdfe/manuais/MOC-MDFe-VisaoGeral-v3.00b.pdf`) aceita mensagem
+  de até 2048 KB, e 20.000 chaves no corpo em tags têm 1.143.884 bytes. Rotas de arquivo: A1 (2 MiB), CSV e XML (6 MiB),
+  termo do procurador (3 MiB), XML assinado do Integra Contador (o teto do `docZip` mais 1 MiB) e a imagem de entrega do
+  CT-e, também pelo evento do `/v2` (15 MiB).
+- **NF-e no teto de 1 MiB.** O MOC 7.0 (Visão Geral, regra B01, p. 101, `sources/oficiais/MOC7_Visao_Geral.pdf`) limita o
+  XML de dados a 500 KB; quando o JSON chega a 1 MiB, o XML já tem de 1,4 a 1,65 MB. Logo o limite não barra NF-e que a
+  fonte aceite. **Ressalva:** esse PDF está marcado "Projeto"; se algum autorizador aceitar mais, as linhas 413 abaixo
+  passam a ser barreira real. Medidas da revisão independente de 2026-12-23 (JSON compacto):
+
+  | NF-e, 990 itens | JSON (bytes) | XML | 1 MiB |
+  |---|---|---|---|
+  | mínimo | 384.896 | 697.442 | passa |
+  | com IBS/CBS | 660.116 | ~1,04 MB | passa |
+  | mais CEST, cBenef, IPI, vTotTrib | 875.936 | ~1,30 MB | passa |
+  | mais ICMS-ST e FCP | 1.083.836 | ~1,54 MB | 413 (cabem 958) |
+  | mais `infAdProd` de 232 | 1.328.366 | ~1,79 MB | 413 (cabem 781) |
+  | `infAdProd` de 500 e `xProd` de 120 | 1.652.096 | não medido | 413 (cabem 628) |
+- **API no loopback.** O compose publica em `127.0.0.1`; `API_HOST_BIND` abre para a rede privada.
+- **Limite de consultas pontuais (ONB-221).** NT 2014.002 v1.40 §3.11.4.2
+  (`sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2014.002-v.1.40.pdf`): 20 consultas por NSU ou chave por
+  hora, senão 656, e "o CNPJ é bloqueado por 1 hora". Um contador só para `consNSU` e `consChNFe`, por CNPJ interessado e
+  ambiente **entre tenants** (`dfe_uso_por_interessado`): o limite da SEFAZ é do CNPJ, e dois tenants com o mesmo
+  CNPJ dividem a cota, como dividem no Ambiente Nacional. A recusa não diz quem consultou. Janela deslizante de 1 h mais
+  2 minutos de folga (o instante é gravado antes da rede, e o AN conta quando recebe). A consulta que falha no transporte
+  conta, depois de o certificado abrir. Só a NF-e tem o número; as NT do CT-e e do MDF-e não o trazem.
+- **Esperas do 656 e do 137.** Por documento, interessado e ambiente, entre tenants, respeitadas por `/v1` e `/v2`
+  (§3.11.4.1 e §3.11.4.2). O 656 barra todo tipo de consulta; o 137 (ou o lote que entrega o último NSU) barra só a
+  contínua. Contam de **depois da resposta**, mais os 2 minutos de folga: retomar antes da hora zera o prazo. O 656 e o 137
+  são gravados antes de qualquer conferência do lote.
+- **Retomada pelo `ultNSU` do 656 (NF-e).** A observação do §3.11.4.1 (p. 15) diz que o 656 de um `distNSU` traz o
+  número da última consulta do CNPJ e que quem não conhece o `ultNSU` "pode realizar a consulta a partir deste número".
+  O controle adota esse número quando está adiante do que tem e do que foi pedido (nunca volta), em `/v1` e `/v2`,
+  registra o intervalo que ficou sem buscar (`intervalos_pulados`, nas respostas e no `GET .../controle`), avisa por
+  `recebido.nsu_pulado` e orienta a buscá-lo por `consNSU` (20 por hora e até 90 dias, §3.11.4.2, p. 15). `consNSU`
+  respondido encurta o intervalo. O `ultNSU` do 656 também vai na resposta (`ultimo_nsu_do_an`). As NT do MDF-e
+  (2015.002 v1.03) e do CT-e (2015.002) não têm essa observação: neles o `ultNSU` do 656/678 não é adotado.
+- **NSU inicial é declaração, não fato.** `POST /v2/recebidos/configurar` grava, com trilha a cada troca, o último NSU
+  que o cliente diz já ter recebido. A declaração só se encerra com documento que chegue pela **fila** (`distNSU`); o de
+  um `consNSU` não diz nada sobre o cursor. Enquanto aberta, o dono pode trocá-la, e, na NF-e, um 656 com `ultNSU` menor
+  que o declarado faz a distribuição adotar o do AN, com trilha e aviso `recebido.nsu_corrigido` (um por recuo). É o
+  único caso em que o cursor recua. Depois do primeiro documento da fila, 409 `DISTRIBUICAO_JA_CONFIGURADA`.
+- **`completo` só com prova, e só no `/v2`.** Exige resposta 137 ou 138 do AN a um `distNSU` do próprio tenant, sem
+  lacuna, sem intervalo pulado e sem consulta posterior do mesmo interessado, de quem for. Com a declaração aberta, a
+  resposta só prova se o `maxNSU` alcançar o declarado: a NT 2014.002 §3.11.4.1 (p. 14 e 15) lê "não há mais
+  documentos" em `ultNSU` igual a `maxNSU`; um 137 com `maxNSU` menor, ou zerado como no Exemplo 2 do `distNSU` (p. 17),
+  não diz que o AN tem o que o cliente declarou. O cursor não recua por 137: nada na NT diz que o número dele é ponto de
+  retomada. O pedido recusado (429) por consulta que não é a própria espera fica no controle (`barrado_desde`,
+  `barrado_motivo`), sem identificar o outro. **O `/v1` da NF-e não afirma `completo`:** o controle dele é um só para os
+  dois ambientes e não guarda o que faltou em cada lote.
+- **NSU declarado negado pelo AN.** 589 (NT 2014.002 §3.10.2, regra H06) ou `maxNSU` maior que zero e menor que o
+  declarado negam o número; o zerado do Exemplo 2 não diz nada. O cursor não recua (só o 656 dá ponto de retomada), mas
+  a negativa fica no controle (`nsu_inicial_negado`: `cStat`, texto, maior número informado, desde quando), avisa uma
+  vez (`recebido.nsu_negado`), tira o `completo` e deixa o dono declarar outro. Se a fila alcançar o declarado, o trecho
+  de 1 até ele entra como intervalo pulado, com motivo `nsu_inicial_negado`: nada dele veio pela distribuição (o último
+  NSU recebido pela fila antes da declaração é zero em todo caso em que se pode declarar). Um declarado alto demais que o
+  AN nunca chegue a negar não é detectável.
+- **"Respondeu" e "comprovou" são campos diferentes.** `ultima_consulta_em` é a última resposta do AN a um `distNSU` do
+  tenant, qualquer que seja; a prova do `completo` é guardada à parte.
+- **Lote recusado depois do 137.** A rota grava a espera como deste tenant, para a recusa seguinte não parecer alheia.
+- **Máquina de estados conferida por sequências geradas.** Depois de sete reprovações por sequência não prevista, a
+  declaração e a negativa passaram a ser abertas e fechadas num ponto só (`acertar_declaracao`), e
+  `tests/test_onb_distribuicao_sequencias.py` percorre as sequências contra um AN simulado, conferindo invariantes.
+  Com isso mudaram quatro regras: a negativa guarda o próprio número e fecha quando o cursor passa dele por qualquer
+  via; o 656 não é negativa (§3.11.4.1: consumo indevido); resposta a um pedido superado por nova declaração é
+  descartada; o 409 do `configurar` depende de documento gravado vindo da fila, e não do cursor. Intervalos não se
+  sobrepõem nem incluem NSU já gravado.
+- **`consNSU` e chave não andam o cursor no `/v1`.** O `ultNSU` deles é o NSU pesquisado (NT 2014.002, campo B08), não o
+  ponto de continuação da sequência (§3.11.4.1); tratá-lo como cursor pulava tudo o que havia no meio.
+- **`docZip` que não se lê conta no lote.** O `NSU` está no elemento, fora do conteúdo compactado: o leitor o devolve em
+  `ilegiveis`, a conferência parte do menor NSU **mandado** (§3.5) e ele vira lacuna (`/v2`) ou intervalo com motivo
+  (`/v1` da NF-e). `docZip` sem `NSU` numa consulta por NSU recusa o lote. Todo lote recusado desmente a prova anterior:
+  o controle deixa de se afirmar `completo`.
+- **Declarar de novo.** O mesmo número não muda nada. A negativa do AN não se apaga por uma declaração menor: fica
+  suspensa e volta a valer quando é declarado um número acima do que o AN pode ter (`nsu_negado_teto`: o `maxNSU` que
+  ele informou ou, num 589 sem `maxNSU`, o anterior ao número negado, até ele informar um). O `maxNSU` de um 656 (678 no
+  MDF-e) também conta: sem ele, um número acima do que o AN tem passaria pela estimativa.
+- **Lote recusado.** Decidido no serviço (`sincronizar` do `/v2` e `consultar` do MDF-e no `/v1`), não nas rotas: tanto
+  o lote incoerente quanto a resposta fora do XSD desmentem a prova anterior. O `/v2` **não impõe intervalo** entre
+  tentativas: as esperas que existem são as do 656 e do 137, cada uma com motivo próprio no contrato, e criar uma
+  terceira é mecanismo novo, que não foi construído; a mensagem de erro manda esperar uma hora. Com `docZip` sem NSU
+  repetido pelo AN, a NF-e sai pelo 656 (intervalo pulado, a buscar por `consNSU`); CT-e e MDF-e não têm ponto de
+  retomada e ficam parados até o AN mandar um lote legível.
+- **Intervalo pulado.** Por documento, interessado e ambiente. Só encurta com o documento daquele NSU gravado ou com 137
+  para ele; documento ilegível ou fora do XSD continua no intervalo, com `motivo`.
+- **Uma consulta por interessado de cada vez.** A entrada confere esperas e cota e marca a consulta em curso com um
+  identificador, confirmada antes da rede; só a dona devolve a vez. Abertura do A1, transmissão e gravação têm um prazo
+  só, de 45 s, menor que a marca de 90 s; o limite de 30 s do SOAP vale por operação de rede. Erro, prazo ou
+  cancelamento, em qualquer ponto, devolve a vez por uma sessão nova. Consulta cortada depois de o AN processá-la custa o
+  lote: o `distNSU` seguinte recebe 656 e o lote vira intervalo pulado. A seguinte espera até 5 s e, sem a vez, recebe
+  429 `consulta_em_andamento`.
+- **`/v1` em dois ambientes ao mesmo tempo.** A linha de controle é uma só; depois da resposta ela é travada e relida
+  antes de gravar.
+- **Limites conhecidos deste controle.** A recusa por cota de `consNSU` gasta pelo próprio tenant, ou por consulta dele
+  em curso, também é anotada em `barrado_*` (o contador e a vez são do CNPJ, sem dono): erra para o lado de não afirmar,
+  e o `distNSU` seguinte limpa. Intervalo que o cliente depois declara ter continua pendente: erra para o lado de não
+  afirmar, e só repete `consNSU`. NSU obtido por `consNSU` no `/v1` antes da migration 0083, ou fora dos 1.000 últimos
+  obtidos assim, pode entrar num intervalo: também só repete `consNSU`. Um 137 com `ultNSU` à frente do pedido lista como
+  lacuna números que o AN não distribui. A mesma resposta abre lacunas no `/v2` do MDF-e e nenhuma no `/v1`; qual vale
+  está por conferir na fonte. No `/v1` da NF-e, um buraco no meio do lote aparece só em `lacunas` da resposta. No MDF-e e no CT-e não há recuo automático; a saída de um NSU declarado errado é declarar de novo.
+- **Pedido barrado não abre o A1.** O CNPJ e a validade vêm do cadastro do certificado; o PFX só é aberto, e o uso só é
+  gravado, com a vez tomada e a consulta indo sair. Se a abertura falhar (vencido, revogado), a vaga contada é devolvida
+  e a marca, liberada.
+- **Controle diz o motivo.** `GET /v2/recebidos/controle` lista as esperas do interessado, causadas por quem for, sem
+  identificar o outro tenant, só para quem tem A1 ativo e válido daquele CNPJ. Os prazos devolvidos são arredondados ao
+  segundo.
+- **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
+  contagem de consultas a copiar, porque o esquema anterior a ela não a guardava; as esperas em curso nos controles são copiadas.
+- **Limitação aceita até o lote do cursor único: dois tenants com o mesmo CNPJ.** A sequência de NSU é por tenant, mas
+  o AN a controla por CNPJ (§3.11.4.1, p. 14 e 15). Um dos dois pode não receber nada pela distribuição. Medido com AN
+  simulado, 8 janelas de uma hora:
+
+  | Cenário | Tenant A | Tenant B |
+  |---|---|---|
+  | B consulta primeiro | 429 nas 8 | 656 na 1ª, documentos nas outras 7 |
+  | Alternam quem vai primeiro | documentos em 4, 429 em 4 | 656 em 4, 429 em 4, nenhum documento |
+  | A pontual | documentos nas 8 | 429 nas 8 |
+
+  O que se perde fica visível (`completo` falso, `barrado_desde`, intervalos), não é recuperado sozinho, e o `consNSU`
+  divide os 20 por hora entre os dois. **Decidido:** retenção compartilhada dos documentos por interessado, em lote
+  próprio.
+- **Pendente: descarte das linhas por interessado.** `dfe_uso_por_interessado` não tem rotina de descarte; no CPF, a
+  linha fica depois de o tenant sair.
+- **`AUTORIZADOR_INACESSIVEL`.** O requisito diz "não saiu"; várias rotas v1 e as reconsultas usam o código também sem
+  essa certeza. O texto do catálogo só manda repetir com `pode_ter_sido_processada` false.
+- **NFS-e de município não aderente no `/v2`.** Deixa de ser 409 `CAPACIDADE_INDISPONIVEL`: 422
+  `MUNICIPIO_NAO_ADERENTE` quando há registro ABRASF 2.04 (a v1 emite) e `MUNICIPIO_SEM_DRIVER` sem ele.
+- **Sem código novo sem quem o levante.** `LEIAUTE_INDISPONIVEL_NA_DATA` depende da vigência por data (ONB-090),
+  `RNTRC_AUSENTE` do cadastro do RNTRC (ONB-073) e `CREDENCIAL_MUNICIPAL_AUSENTE` da rota municipal no `/v2`; a v1
+  mantém `NFSE_CREDENCIAL_MUNICIPAL_AUSENTE` (renomear quebra o contrato).
+- **Trilha.** `TRILHA_INDISPONIVEL` só quando o banco não grava por estado dele (conexão, recurso, trava, cancelamento);
+  SQL errado, restrição violada e erro de código sobem como 500.
+- **Mapa ONB.** Teste com `pytest.skip`, `xfail` ou `importorskip` em qualquer ponto não conta.
+- **Documentos à mão do DZ23 (ONB-001).** `dz23.md` e `ENTREGA-DZ23.md` perderam as tabelas e descrições de estado; o
+  gate recusa código de erro e afirmação de ausência neles.
+
+## 2026-12-25 — DF-e do `/v1` da NF-e por interessado e ambiente (ONB-221)
+
+**Defeito.** `dfe_documentos` era única por `(tenant_id, nsu)` e `dfe_controle` por tenant; o NSU é do interessado e do
+ambiente. O `/v1` consulta pelo CNPJ do A1 ativo, então trocar de certificado, ou usar os dois ambientes, fazia o
+documento de NSU igual contar como repetido e se perder.
+
+**Decisão: consertar as tabelas do `/v1`, sem unificar com as do `/v2`.** `dfe_documentos` ganha `cnpj` e `ambiente` na
+unicidade; `dfe_controle` passa a ter uma linha por par (migration 0088), e o resto do código do `/v1` continua o mesmo.
+Passar o `/v1` para as tabelas e a máquina do `/v2` mudaria o contrato dele (validação por XSD, esperas gravadas no
+controle, `consChNFe`, que o `/v2` não tem) e exigiria reescrever os testes: mais código e mais mudança. O cursor segue
+separado entre `/v1` e `/v2`; cota e esperas já são do interessado (`app.recebidos.uso_do_an`). A retenção de
+documentos compartilhada entre tenants do mesmo CNPJ continua no lote próprio.
+
+**Linha antiga.** Identidade desconhecida (`cnpj` e `ambiente` nulos), nunca adivinhada: é listada e não prova nada. A
+reentrega com o mesmo XML no mesmo NSU atribui a linha ao par que a recebeu, em vez de gravar outra igual; XML diferente
+é outro documento.
+
+**Cursor antigo.** Enquanto nenhum par tem cursor próprio (`nsu` em `cursores`, de um `distNSU` aceito), `GET` e `POST`
+mostram o `ultimo_nsu` e o `max_nsu` antigos: um 429, um 656 ou uma consulta por `nsu` ou `chave` não os zeram. Depois
+que um par tem cursor, o antigo some para todos: mostrá-lo a outro CNPJ faria o cliente pular documentos dele, o que é
+perda; ver zero só repete consulta. Logo, o primeiro `ult_nsu` aceito de um par zera a vista dos outros que ainda não
+têm cursor: quem usa dois pares parte, em cada um, do último NSU que ele mesmo guardou.
+
+**Migration.** Cada par com `nsu` anotado em `cursores` ganha a sua linha; par sem `nsu` não ganha. Ela leva o `max_nsu`
+antigo (ou o cursor, se maior) e o `barrado_*`. Não se sabe de quem eram, nem com um par só em `cursores` (o controle
+era do tenant): todos os pares os recebem, para não afirmar que nada falta; o máximo fica marcado (`max_herdado`) e vale
+só até o AN informar o do par num `distNSU`.
+
+**Efeitos aceitos.** Documento antigo não dispensa lacuna até ser reentregue. Com mais de um par, depois da migration um
+par pode mostrar lacunas e `barrado_desde` que eram de outro, até o seu primeiro `ult_nsu`. `GET /recebidos` não
+identifica o par de cada documento. A pendência de ilegível não consulta `dfe_documentos`.
+
+**Documento sem `NSU`.** A NT 2014.002 v1.40 tornou o retorno do `NSU` facultativo (§3.7, p. 10, consulta por chave) e
+o `retDistDFeInt_v1.01.xsd` declara `docZip/@NSU` com `use="optional"`. Na consulta por `chave`, o documento sem `NSU`
+(ou com o de 15 zeros) é gravado com `000000000000000`, que quer dizer "sem número": fica fora da unicidade (índice
+parcial), do cursor, das lacunas e dos avulsos, e dentro do par a identidade dele é o conteúdo. O XSD é o mesmo para as
+três consultas; o que muda é a NT:
+
+* `consNSU`: devolve um único documento, "referente ao NSU informado" (§3.6, p. 9). Sem número (atributo ausente ou 15
+  zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor, desde que o
+  `ultNSU` venha zero ou igual ao pedido (campo B08, p. 6: "Último NSU pesquisado"). Com outro `ultNSU`, os 15 zeros
+  entram sem número e o atributo ausente recusa o lote (422). Com mais de
+  um `docZip` não há como saber qual é o pedido: nada se atribui, e o legível sem número recusa o lote.
+* `distNSU`: o lote é de documentos "e seu respectivo NSU" (§3.5, p. 8), e o documento sem o atributo recusa o lote,
+  porque gravá-lo deixaria o cursor afirmar uma posição que ninguém informou. A saída: se o AN responder 656 ao pedido
+  seguinte, o controle adota o `ultNSU` dele e registra o trecho em `intervalos_pulados`, a buscar com `nsu`; a fila
+  segue. Se o AN repetir o mesmo lote em vez do 656, o 422 se repete: quem precisa seguir busca por `nsu` os números
+  do trecho e pede a fila com `ult_nsu` depois dele (salto de quem chama, que não fica em `intervalos_pulados`).
+
+**Quinze zeros na fila.** `NSU="000000000000000"` é numérico: no `distNSU` o documento é aceito e gravado sem número, a
+fila anda pelo `ultNSU` e o número que faltar aparece em `lacunas`. Um `docZip` **ilegível** com 15 zeros cria o
+intervalo pulado `0 a 0`, que nenhuma consulta fecha; já era assim, e a NT não prevê esse número.
+
+**Número já ocupado.** Documento cujo NSU já está gravado no par com **outro** conteúdo entra sem número (15 zeros),
+em vez de contar como repetido: um dos dois números pode ter sido deduzido no `consNSU`, e a fila que traz o verdadeiro
+não pode perder o documento. O primeiro a chegar fica com o número.
+
+**Leitura pela chave.** `GET /recebidos` ordena por NSU decrescente com teto de 100, e o documento sem número é o último:
+o filtro `chave` devolve todos os documentos dela, sem teto (são os de uma nota).
+Sem `limite` de propósito: são os documentos de uma nota só, com índice por tenant e chave, e cortar em silêncio
+esconderia documento. A ordem não mudou, porque
+`GET /controle` lê pela mesma função e precisa do NSU.
+
+**Mesmo documento com e sem número.** Recebido por chave sem `NSU` e depois pela fila (ou o contrário), fica em duas
+linhas. Juntá-las exigiria comparar o conteúdo com as linhas numeradas nos dois sentidos, e a identidade do documento
+numerado passaria a ser duas; a repetição é visível e não perde nada.
+
+**Lote que não se grava.** 422 `LOTE_DFE_INCONSISTENTE` quando: documento legível sem `NSU` numérico no `distNSU`, ou no
+`consNSU` com mais de um `docZip`; `NSU` presente e não numérico na consulta por `chave` (fora do padrão `[0-9]{15}` do XSD); ou dois documentos
+diferentes com o mesmo `NSU` (a NT, p. 7, o define como sequencial único por interessado). Nenhum documento do lote é
+gravado; a tentativa e a espera ficam. No NSU repetido a saída é buscar por `nsu` os outros NSUs do lote e seguir com
+`ult_nsu` igual ao número repetido, que fica sem registro. O ilegível de consulta por `nsu` ou `chave` segue como estava.
+
+**Descida.** Não apaga documento: é recusada quando dois pares têm o mesmo NSU, ou quando um tenant tem mais de um
+documento sem `NSU`. Os controles voltam a ser um por tenant,
+com o menor `ultimo_nsu` entre os pares que têm cursor.
+
+**MDF-e e CT-e no `/v1`.** O MDF-e já usa `dfe_distribuicao_documentos` e `dfe_distribuicao_controle`, com tenant,
+documento, interessado e ambiente na chave. O CT-e não tem distribuição no `/v1`.
 
 ## 2026-12-24 — "Uma venda, uma nota" nos outros modelos (desenho; lote próprio)
 

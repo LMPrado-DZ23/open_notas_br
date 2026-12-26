@@ -1,7 +1,9 @@
 """Mapa ONB -> teste, gerado dos próprios testes, e a lista do que ainda não foi atendido.
 
 A Emenda 01 exige "teste que cita o id": cada requisito ONB-NNN atendido precisa de pelo menos um teste de verdade
-que o cite no código: função `test*` coletável pelo pytest, não pulada (`skip`, `skipif`, `xfail`) e com corpo, cujo
+que o cite no código: função `test*` coletável pelo pytest, que afirme algo (`assert`, `raises`, direto ou por auxiliar do
+arquivo) e não se pule (marcador de `pytest` ou `unittest`, `pytest.skip`/`xfail`/`importorskip`, fixture ou auxiliar do
+arquivo que pule, `return` antes da primeira afirmação), cujo
 nome (`test_onb_031_...`) ou literal de texto traga o id. Menção em comentário, em docstring, no cabeçalho do módulo
 ou em auxiliar que não é teste não conta. Este gerador varre `tests/test_*.py`, acha em que testes cada id aparece e
 escreve `docs/ONB-TESTES.md`. O `--check` reprova quando:
@@ -28,6 +30,8 @@ import ast
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -43,10 +47,7 @@ EM_CONSTRUCAO = "em_construcao"
 
 #: id -> (estado, o que falta ou observação). Só `atendido` exige teste; os outros entram na lista de pendências.
 ESTADOS: dict[str, tuple[str, str]] = {
-    "001": (
-        PARCIAL,
-        "`docs/integrations/dz23.md` e `docs/ENTREGA-DZ23.md` continuam escritos à mão, sem gate",
-    ),
+    "001": (ATENDIDO, "os documentos à mão só apontam para a página gerada"),
     "002": (ATENDIDO, ""),
     "003": (
         PARCIAL,
@@ -119,7 +120,8 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "074": (ATENDIDO, ""),
     "080": (
         PARCIAL,
-        "falta `MUNICIPIO_SEM_DRIVER`",
+        "falta o nome `CREDENCIAL_MUNICIPAL_AUSENTE` (a rota municipal é só da v1, "
+        "`NFSE_CREDENCIAL_MUNICIPAL_AUSENTE`)",
     ),
     "090": (
         PARCIAL,
@@ -201,38 +203,160 @@ ESTADOS: dict[str, tuple[str, str]] = {
 }
 
 
-PULA = frozenset({"skip", "skipif", "xfail"})
+#: Nomes que, em marcador, pulam ou dispensam o resultado: `pytest.mark.*` e os de `unittest`.
+MARCAS = frozenset({"skip", "skipif", "skipIf", "skipUnless", "xfail", "expectedFailure"})
+#: Chamadas do `pytest` que encerram o teste sem veredito.
+PULOS = frozenset({"skip", "xfail", "importorskip"})
+
+Funcao = ast.FunctionDef | ast.AsyncFunctionDef
 
 
-def _marca_que_pula(no: ast.AST) -> bool:
-    """`@pytest.mark.skip`, `skipif` e `xfail` (com ou sem chamada): o teste não prova nada."""
-    alvo = no.func if isinstance(no, ast.Call) else no
-    return isinstance(alvo, ast.Attribute) and alvo.attr in PULA
-
-
-def _pulado_no_modulo(arvore: ast.Module) -> bool:
-    """`pytestmark` com skip/xfail, ou `pytest.skip(..., allow_module_level=True)` direto no módulo."""
-    if _pula_ao_entrar(arvore.body):
-        return True
-    for no in arvore.body:
-        if isinstance(no, ast.Assign) and any(
-            isinstance(a, ast.Name) and a.id == "pytestmark" for a in no.targets
+def _sem_definicoes(no: ast.AST) -> Iterator[ast.AST]:
+    """`no` e o que ele executa: não entra em função, classe nem `lambda` definidas dentro."""
+    yield no
+    for filho in ast.iter_child_nodes(no):
+        if not isinstance(
+            filho, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
         ):
-            valores = no.value.elts if isinstance(no.value, ast.List | ast.Tuple) else [no.value]
-            if any(_marca_que_pula(v) for v in valores):
-                return True
-    return False
+            yield from _sem_definicoes(filho)
 
 
-def _pula_ao_entrar(corpo: list[ast.stmt]) -> bool:
-    """`pytest.skip(...)`/`pytest.xfail(...)` como instrução direta do corpo: o teste nunca chega a afirmar."""
-    return any(
-        isinstance(i, ast.Expr)
-        and isinstance(i.value, ast.Call)
-        and isinstance(i.value.func, ast.Attribute)
-        and i.value.func.attr in {"skip", "xfail"}
-        for i in corpo
+def _nomes(no: ast.AST) -> set[str]:
+    return {f.id for f in ast.walk(no) if isinstance(f, ast.Name)}
+
+
+@dataclass(frozen=True)
+class Modulo:
+    """O que o arquivo diz sobre si: apelidos do `pytest` e das marcas, e auxiliares que pulam ou afirmam."""
+
+    pytest: frozenset[str]
+    #: `from pytest import skip` (com ou sem `as`).
+    pulos: frozenset[str]
+    #: `unittest.skip*` importados e atribuições como `sem_banco = pytest.mark.skipif(...)`.
+    marcas: frozenset[str]
+    #: Funções e fixtures do próprio arquivo que, direta ou indiretamente, pulam.
+    pulam: frozenset[str]
+    #: Funções do próprio arquivo que, direta ou indiretamente, afirmam algo.
+    afirmam: frozenset[str]
+
+    def e_pulo(self, no: ast.AST) -> bool:
+        """`pytest.skip`/`xfail`/`importorskip`, por qualquer dos nomes (também em `raise pytest.skip.Exception`)."""
+        if isinstance(no, ast.Attribute):
+            return (
+                no.attr in PULOS and isinstance(no.value, ast.Name) and no.value.id in self.pytest
+            )
+        return isinstance(no, ast.Name) and no.id in self.pulos
+
+    def e_marca(self, expressao: ast.AST) -> bool:
+        """A expressão (decorador ou `pytestmark`) traz marca de pular, inclusive dentro de `pytest.param`."""
+        return any(
+            (isinstance(no, ast.Attribute) and no.attr in MARCAS)
+            or (isinstance(no, ast.Name) and no.id in self.marcas)
+            for no in ast.walk(expressao)
+        )
+
+    def marcado(self, corpo: list[ast.stmt]) -> bool:
+        """`pytestmark` (simples ou anotado) com marca de pular, no módulo ou na classe."""
+        for no in corpo:
+            alvos = no.targets if isinstance(no, ast.Assign) else []
+            if isinstance(no, ast.AnnAssign):
+                alvos = [no.target]
+            if any(isinstance(a, ast.Name) and a.id == "pytestmark" for a in alvos):
+                valor = getattr(no, "value", None)
+                if valor is not None and self.e_marca(valor):
+                    return True
+        return False
+
+    def _e_afirmacao(self, no: ast.AST) -> bool:
+        """`assert`, `raises`/`warns`/`fail`, método `assert*`, ou chamada a auxiliar do arquivo que os tem."""
+        if isinstance(no, ast.Assert):
+            return True
+        if not isinstance(no, ast.Call):
+            return False
+        nome = no.func.attr if isinstance(no.func, ast.Attribute) else getattr(no.func, "id", "")
+        return (
+            nome in {"raises", "warns", "fail"}
+            or nome.startswith(("assert", "_assert"))
+            or nome in self.afirmam
+        )
+
+    def afirma(self, funcao: ast.AST) -> bool:
+        return any(self._e_afirmacao(no) for no in ast.walk(funcao))
+
+    def sai_antes(self, funcao: Funcao) -> bool:
+        """Algum `return` vem, no texto, antes da primeira afirmação: há caminho que termina sem conferir nada."""
+        nos = list(_sem_definicoes_do_corpo(funcao))
+        primeira = min((n.lineno for n in ast.walk(funcao) if self._e_afirmacao(n)), default=0)
+        return any(isinstance(n, ast.Return) and n.lineno < primeira for n in nos)
+
+    def pode_nao_provar(self, funcao: Funcao) -> bool:
+        """Pula em algum ponto, sai antes por `return`, usa fixture ou auxiliar que pula, ou nada afirma."""
+        parametros = {a.arg for a in funcao.args.args + funcao.args.kwonlyargs}
+        return (
+            any(self.e_pulo(no) for no in ast.walk(funcao))
+            or self.sai_antes(funcao)
+            or bool((_nomes(funcao) | parametros) & self.pulam)
+            or not self.afirma(funcao)
+        )
+
+
+def _sem_definicoes_do_corpo(funcao: Funcao) -> Iterator[ast.AST]:
+    for instrucao in funcao.body:
+        if not isinstance(instrucao, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            yield from _sem_definicoes(instrucao)
+
+
+def _fecho(
+    funcoes: list[Funcao], direto: Callable[[Funcao, frozenset[str]], bool]
+) -> frozenset[str]:
+    """Nomes das funções em que `direto` vale, contando as que chamam outra em que já vale."""
+    achados: frozenset[str] = frozenset()
+    while True:
+        novos = frozenset(f.name for f in funcoes if direto(f, achados))
+        if novos <= achados:
+            return achados
+        achados |= novos
+
+
+def _ler_modulo(arvore: ast.Module) -> Modulo:
+    pytest_, pulos, marcas = {"pytest"}, set(), set()
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.Import):
+            pytest_ |= {a.asname or a.name for a in no.names if a.name == "pytest"}
+        elif isinstance(no, ast.ImportFrom) and no.module == "pytest":
+            pulos |= {a.asname or a.name for a in no.names if a.name in PULOS}
+        elif isinstance(no, ast.ImportFrom) and no.module == "unittest":
+            marcas |= {a.asname or a.name for a in no.names if a.name in MARCAS}
+    base = Modulo(frozenset(pytest_), frozenset(pulos), frozenset(marcas), frozenset(), frozenset())
+    for no in arvore.body:
+        if isinstance(no, ast.Assign) and base.e_marca(no.value):
+            marcas |= {a.id for a in no.targets if isinstance(a, ast.Name) and a.id != "pytestmark"}
+    base = replace(base, marcas=frozenset(marcas))
+    funcoes = [
+        no
+        for no in ast.walk(arvore)
+        if isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef) and not no.name.startswith("test")
+    ]
+    pulam = _fecho(
+        funcoes,
+        lambda f, ja: any(base.e_pulo(no) for no in ast.walk(f)) or bool(_nomes(f) & ja),
     )
+    afirmam = _fecho(funcoes, lambda f, ja: replace(base, afirmam=ja).afirma(f))
+    return replace(base, pulam=pulam, afirmam=afirmam)
+
+
+def _pulado_no_modulo(arvore: ast.Module, modulo: Modulo) -> bool:
+    """`pytestmark` de pular, ou pulo em qualquer instrução do módulo (também dentro de `if` e `try`)."""
+    return modulo.marcado(arvore.body) or any(
+        modulo.e_pulo(no)
+        for instrucao in arvore.body
+        for no in _sem_definicoes_do_corpo_de(instrucao)
+    )
+
+
+def _sem_definicoes_do_corpo_de(instrucao: ast.stmt) -> Iterator[ast.AST]:
+    if not isinstance(instrucao, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+        yield from _sem_definicoes(instrucao)
 
 
 def _docstrings(no: ast.AST) -> set[int]:
@@ -249,14 +373,6 @@ def _docstrings(no: ast.AST) -> set[int]:
     return achados
 
 
-def _vazio(funcao: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Só docstring, `pass` e `...`: nada é exercitado."""
-    return all(
-        isinstance(i, ast.Pass) or (isinstance(i, ast.Expr) and isinstance(i.value, ast.Constant))
-        for i in funcao.body
-    )
-
-
 def _ids_no_codigo(funcao: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
     """Ids no nome (`test_onb_031_x`) ou em literal de texto do código; comentário e docstring não contam."""
     ids = set(NOME.findall(funcao.name))
@@ -270,6 +386,7 @@ def _ids_no_codigo(funcao: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
 def _visitar(
     no: ast.AST,
     prefixo: str,
+    modulo: Modulo,
     mapa: dict[str, set[str]],
 ) -> None:
     """Testes coletáveis e não pulados dentro de `no` (classes `Test*` aninhadas incluídas)."""
@@ -278,14 +395,17 @@ def _visitar(
             coletavel = filho.name.startswith("Test") and not any(
                 isinstance(m, ast.FunctionDef) and m.name == "__init__" for m in filho.body
             )
-            if coletavel and not any(_marca_que_pula(d) for d in filho.decorator_list):
-                _visitar(filho, f"{prefixo}::{filho.name}", mapa)
+            if (
+                coletavel
+                and not any(modulo.e_marca(d) for d in filho.decorator_list)
+                and not modulo.marcado(filho.body)
+            ):
+                _visitar(filho, f"{prefixo}::{filho.name}", modulo, mapa)
         elif (
             isinstance(filho, ast.FunctionDef | ast.AsyncFunctionDef)
             and filho.name.startswith("test")
-            and not any(_marca_que_pula(d) for d in filho.decorator_list)
-            and not _pula_ao_entrar(filho.body)
-            and not _vazio(filho)
+            and not any(modulo.e_marca(d) for d in filho.decorator_list)
+            and not modulo.pode_nao_provar(filho)
         ):
             for numero in _ids_no_codigo(filho):
                 mapa[numero].add(f"{prefixo}::{filho.name}")
@@ -301,8 +421,9 @@ def citacoes(pasta: Path | None = None) -> dict[str, list[str]]:
     mapa: dict[str, set[str]] = defaultdict(set)
     for arquivo in sorted(pasta.glob("test_*.py")):
         arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
-        if not _pulado_no_modulo(arvore):
-            _visitar(arvore, arquivo.relative_to(RAIZ).as_posix(), mapa)
+        modulo = _ler_modulo(arvore)
+        if not _pulado_no_modulo(arvore, modulo):
+            _visitar(arvore, arquivo.relative_to(RAIZ).as_posix(), modulo, mapa)
     return {numero: sorted(testes) for numero, testes in mapa.items()}
 
 

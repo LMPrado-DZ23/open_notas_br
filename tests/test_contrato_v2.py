@@ -445,6 +445,7 @@ async def test_cota(cliente, tenant_pronto, app_teste, erro, codigo):
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
     assert resposta.json()["codigo"] == codigo
+    assert resposta.headers["retry-after"] == str(erro.retry_after_s)
 
 
 # ------------------------------------------------------------------ falha de envio e reconsulta
@@ -486,6 +487,17 @@ async def test_circuito_aberto_e_erro_envio_sem_documento(cliente, tenant_pronto
         f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
     )
     assert reconsulta.json()["estado"] == "erro_envio"
+
+    # Repetir o mesmo pedido só devolve o gravado, sem transmitir: a ação do catálogo precisa dizer o caminho.
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200, repetida.text
+    assert (repetida.json()["ja_existia"], repetida.json()["estado"]) == (True, "erro_envio")
+    assert "substitui_referencia" in resposta.json()["proxima_acao"]
+    registro_padrao.obter(
+        "simulador:autorizacao"
+    ).resetar()  # o caminho novo, com o circuito já fechado
+    _, novo = await _emitido(cliente, tenant_pronto, substitui_referencia=corpo["referencia"])
+    assert novo["estado"] == "autorizado"
 
 
 async def test_reconsultar_documento_final_nao_vai_a_autoridade(cliente, tenant_pronto):

@@ -47,7 +47,8 @@ from tests.recebidos_cte_comum import (
 )
 
 AGORA = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
-UMA_HORA = timedelta(hours=1)
+#: Uma hora contada da resposta, mais a folga de 2 minutos.
+ESPERA = timedelta(hours=1, minutes=2)
 MOTOR = com_uf("GO")
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
 
@@ -198,14 +199,14 @@ class TestEsperaPersistida:
     ) -> None:
         duble = _Duble(ret_dist("137", ult=0, maximo=0, motivo="Nenhum documento localizado"))
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble)
-        assert resumo.proxima_consulta_em == AGORA + UMA_HORA
+        assert resumo.proxima_consulta_em == AGORA + ESPERA
         assert resumo.motivo_espera == servico.SEM_DOCUMENTOS and not resumo.deve_continuar
 
         with pytest.raises(servico.EmEspera) as erro:
             await _sincronizar(
                 sessao_db, _escopo(tenant_id), duble, agora=AGORA + timedelta(minutes=59)
             )
-        assert erro.value.ate == AGORA + UMA_HORA and erro.value.motivo == servico.SEM_DOCUMENTOS
+        assert erro.value.ate == AGORA + ESPERA and erro.value.motivo == servico.SEM_DOCUMENTOS
         assert len(duble.pedidos) == 1, "a recusa é local: o transporte não foi chamado"
 
     async def test_ultnsu_igual_ao_maxnsu_com_documento_tambem_espera(
@@ -215,7 +216,7 @@ class TestEsperaPersistida:
         duble = _Duble(ret_dist("138", ult=1, maximo=1, docs=((1, _cte(1)),)))
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble)
         assert (resumo.proxima_consulta_em, resumo.motivo_espera) == (
-            AGORA + UMA_HORA,
+            AGORA + ESPERA,
             servico.SEM_DOCUMENTOS,
         )
 
@@ -227,7 +228,7 @@ class TestEsperaPersistida:
             ret_dist("138", ult=1, maximo=3, docs=((1, _cte(1)),)),
         )
         await _sincronizar(sessao_db, _escopo(tenant_id), duble)
-        resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble, agora=AGORA + UMA_HORA)
+        resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble, agora=AGORA + ESPERA)
         assert resumo.proxima_consulta_em is None and resumo.motivo_espera is None
         assert resumo.deve_continuar
 
@@ -242,7 +243,7 @@ class TestEsperaPersistida:
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), duble)
         assert (resumo.cstat, resumo.ultimo_nsu) == ("656", f"{1:015d}")
         assert resumo.motivo_espera == servico.CONSUMO_INDEVIDO
-        assert resumo.proxima_consulta_em == AGORA + UMA_HORA
+        assert resumo.proxima_consulta_em == AGORA + ESPERA
 
         for nsu in (None, "5"):
             with pytest.raises(servico.EmEspera, match="consumo_indevido"):
@@ -268,7 +269,7 @@ class TestEsperaPersistida:
         fechada = await _sincronizar(sessao_db, _escopo(tenant_id), duble, nsu="2")
         assert duble.nsu_pedido() == ("consNSU", f"{2:015d}")
         assert (fechada.modo, fechada.lacunas, fechada.gravados) == ("consNSU", (), 1)
-        assert fechada.proxima_consulta_em == AGORA + UMA_HORA, "o consNSU não desfaz a espera"
+        assert fechada.proxima_consulta_em == AGORA + ESPERA, "o consNSU não desfaz a espera"
 
 
 class TestSemDuplicataSemLacuna:
@@ -315,8 +316,8 @@ class TestSemDuplicataSemLacuna:
         )
         resumo = await _sincronizar(sessao_db, _escopo(tenant_id), _Duble(lote))
 
-        # O ilegível nem chega ao leitor; os outros três o leitor recusa (XSD, raiz fora do leiaute).
-        assert resumo.recusados == tuple(_n(3, 4, 5))
+        # O ilegível (2) nem chega ao leitor e os outros três o leitor recusa (XSD, raiz fora do leiaute).
+        assert resumo.recusados == tuple(_n(2, 3, 4, 5))
         assert resumo.lacunas == tuple(_n(2, 3, 4, 5))
         assert (resumo.gravados, resumo.ultimo_nsu, resumo.deve_continuar) == (
             1,
@@ -381,7 +382,12 @@ class TestLoteRecusado:
             await _sincronizar(sessao_db, _escopo(tenant_id), _Duble(retorno))
         await sessao_db.rollback()
         assert await _nsus(sessao_db, tenant_id) == []
-        assert await servico.ler_controle(sessao_db, _escopo(tenant_id)) is None
+        linha = await servico.ler_controle(sessao_db, _escopo(tenant_id))
+        # Do lote recusado só fica a espera que o próprio 137 criou.
+        assert (linha is not None) == (mensagem == "cabe num lote")
+        if linha is not None:
+            assert (int(linha.ultimo_nsu), linha.lacunas, linha.consultado_em) == (0, [], None)
+            assert linha.motivo_espera == "sem_documentos"
 
     async def test_retorno_fora_do_xsd_do_cte_nao_grava_nada(self, sessao_db, tenant_id) -> None:
         """Sem `verAplic`, `dhResp`, `ultNSU` e `maxNSU`, obrigatórios no `retDistDFeInt_v1.00.xsd` do CT-e."""
@@ -504,7 +510,9 @@ class TestEscopo:
             _escopo(outro_id),
         )
         for escopo in escopos:
-            resumo = await _sincronizar(sessao_db, escopo, _Duble(lote))
+            # O outro tenant divide as esperas do mesmo CNPJ: consulta depois delas.
+            quando = AGORA + ESPERA if escopo.tenant_id == outro_id else AGORA
+            resumo = await _sincronizar(sessao_db, escopo, _Duble(lote), agora=quando)
             assert (resumo.gravados, resumo.documentos_novos) == (1, 1), escopo
 
         controles = await sessao_db.scalar(

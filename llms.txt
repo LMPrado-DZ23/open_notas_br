@@ -271,6 +271,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `PUT /v2/transportador/credenciais`: Grava (ou troca) o RNTRC, o TAF ou o registro estadual de um CNPJ; o número nunca volta
 - `GET /v2/transportador/credenciais`: RNTRC, TAF e registro estadual configurados por CNPJ: só metadados
 - `POST /v2/recebidos/sincronizar`: Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
+- `POST /v2/recebidos/configurar`: Informa o último NSU que o interessado já recebeu em outro sistema
 - `GET /v2/recebidos`: Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
 - `GET /v2/recebidos/controle`: Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
 - `GET /v2/recebidos/{chave}`: Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave
@@ -465,7 +466,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/nfe/{chave}/danfe`: Gera o DANFE (PDF) de uma NF-e autorizada
 - `POST /v1/nfe/dfe/consultar`: Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
 - `GET /v1/nfe/dfe/recebidos`: Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
-- `GET /v1/nfe/dfe/controle`: Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+- `GET /v1/nfe/dfe/controle`: Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta
 - `POST /v1/nfe/{chave}/manifestar`: Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
 - `GET /v1/nfe/{chave}/manifestacoes`: Histórico de manifestações registradas do tenant para a chave
 - `POST /v1/nfe/{chave}/eventos-rtc`: Registra um evento da reforma (IBS/CBS) na NF-e já emitida

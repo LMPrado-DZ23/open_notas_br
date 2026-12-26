@@ -13,6 +13,14 @@
   nem um segundo enfileiramento do mesmo documento vira outra entrega. O corpo tem só chave, modelo, direção,
   ambiente, interessado e tipo de conteúdo (resumo ou completo): nada do XML nem do emitente.
 
+- `recebido.nsu_pulado` — a distribuição retomou pelo `ultNSU` de um 656 e deixou um intervalo de NSU sem buscar
+  (`app/recebidos/intervalos.py`), ou a fila alcançou um NSU inicial negado (`motivo` diz qual dos dois).
+
+- `recebido.nsu_corrigido` — o AN respondeu 656 com um `ultNSU` atrás do NSU inicial declarado, sem documento recebido
+  desde a declaração: a distribuição passou a usar o do AN.
+
+- `recebido.nsu_negado` — o AN negou o NSU inicial declarado (589, ou `maxNSU` atrás dele); um por negativa.
+
 Corpo mínimo e sem dado sensível, como o de documento: quem recebe consulta a API para saber o resto. A entrega,
 a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webhook (`app/webhooks/service.py`).
 """
@@ -98,6 +106,106 @@ async def avisar_circuito(
     )
 
 
+async def avisar_nsu_pulado(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    controle_id: uuid.UUID,
+    modelo: str,
+    interessado: str,
+    ambiente: str,
+    de: str,
+    ate: str,
+    orientacao: str,
+    motivo: str | None = None,
+) -> None:
+    """`recebido.nsu_pulado`: o intervalo de `de` a `ate` não veio pela distribuição (656 adiante, ou NSU negado)."""
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None, "o controle pertence a um tenant que existe (FK)"
+    nome = ambiente_fiscal(ambiente).value
+    await webhooks.enfileirar(
+        sessao,
+        tenant,
+        tipo_evento="recebido.nsu_pulado",
+        payload={
+            "modelo": modelo,
+            "ambiente": nome,
+            "interessado": mascarar(interessado),
+            "de": de,
+            "ate": ate,
+            "orientacao": orientacao,
+            "motivo": motivo,
+            "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
+        },
+        # O identificador do controle no lugar do documento: o CPF não entra na chave do fato.
+        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{de}-{ate}:recebido.nsu_pulado",
+    )
+
+
+async def avisar_nsu_corrigido(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    controle_id: uuid.UUID,
+    modelo: str,
+    interessado: str,
+    ambiente: str,
+    de: str,
+    para: str,
+) -> None:
+    """`recebido.nsu_corrigido`: o AN desmentiu o NSU inicial declarado, e a distribuição passou a usar o dele."""
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None, "o controle pertence a um tenant que existe (FK)"
+    nome = ambiente_fiscal(ambiente).value
+    await webhooks.enfileirar(
+        sessao,
+        tenant,
+        tipo_evento="recebido.nsu_corrigido",
+        payload={
+            "modelo": modelo,
+            "ambiente": nome,
+            "interessado": mascarar(interessado),
+            "de": de,
+            "para": para,
+            "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
+        },
+        # Com o instante: o dono pode declarar o mesmo número errado de novo, e é outro fato.
+        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{de}-{para}-{datetime.now(UTC).isoformat()}",
+    )
+
+
+async def avisar_nsu_negado(
+    sessao: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    controle_id: uuid.UUID,
+    modelo: str,
+    interessado: str,
+    ambiente: str,
+    declarado: str,
+    cstat: str,
+) -> None:
+    """`recebido.nsu_negado`: o AN negou o NSU inicial declarado; o dono ainda pode declarar outro."""
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None, "o controle pertence a um tenant que existe (FK)"
+    nome = ambiente_fiscal(ambiente).value
+    momento = datetime.now(UTC)
+    await webhooks.enfileirar(
+        sessao,
+        tenant,
+        tipo_evento="recebido.nsu_negado",
+        payload={
+            "modelo": modelo,
+            "ambiente": nome,
+            "interessado": mascarar(interessado),
+            "nsu_declarado": declarado,
+            "cstat": cstat,
+            "ocorrido_em": momento.isoformat(timespec="seconds"),
+        },
+        chave_evento=f"recebido:{modelo}-{nome}-{controle_id}-{declarado}-{momento.isoformat()}:recebido.nsu_negado",
+    )
+
+
 def _escopo_do_aviso(linha: DocumentoRecebido) -> str:
     """Parte da chave de idempotência do aviso: o CNPJ como antes; o CPF não entra (a chave fica em banco e pode
     aparecer em log de entrega), o id da linha é único por (tipo, documento, modelo, ambiente, chave)."""
@@ -142,6 +250,9 @@ __all__ = [
     "LIMIARES_DIAS",
     "avisar_certificados_vencendo",
     "avisar_circuito",
+    "avisar_nsu_corrigido",
+    "avisar_nsu_negado",
+    "avisar_nsu_pulado",
     "avisar_recebidos_novos",
     "limiar_alcancado",
 ]

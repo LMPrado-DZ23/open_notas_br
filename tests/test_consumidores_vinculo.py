@@ -897,6 +897,8 @@ _ADMINISTRACAO = [
     "GET /v1/admin/tenants-alvo",
     "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
     "PUT /v2/nfce/credenciais/csc",
+    # NSU inicial da distribuição: configuração do tenant, que faz pular documentos.
+    "POST /v2/recebidos/configurar",
     "GET /v2/nfce/credenciais/csc",
     "PUT /v2/transportador/credenciais",
     "GET /v2/transportador/credenciais",

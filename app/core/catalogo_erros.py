@@ -12,8 +12,7 @@ Contrato do corpo (RFC 7807 + três campos nossos):
 - `retryable` — `false` significa "não insista"; `true` significa "pode tentar de novo".
 
 **Regra de honestidade desta tabela:** só entra código para caminho que existe de verdade. Capacidade sem
-rota não vira rota por causa do catálogo — ela fica registrada como pendência de contrato em
-`docs/integrations/dz23.md`, com o código que o cliente deve tratar **se** a rota for criada. Criar
+rota não vira rota por causa do catálogo — ela fica registrada como pendência na matriz de capacidades. Criar
 endpoint de emissão para "ter o erro" seria pior que não ter o erro.
 """
 
@@ -50,6 +49,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
+    #: Município de rota municipal sem driver que o atenda (ONB-080).
+    MUNICIPIO_SEM_DRIVER = "MUNICIPIO_SEM_DRIVER"
+    #: Corpo da requisição acima do teto da rota (ONB-074).
+    CORPO_GRANDE_DEMAIS = "CORPO_GRANDE_DEMAIS"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
     #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
@@ -142,6 +145,8 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
+    #: O NSU inicial só é informado uma vez, antes de a distribuição andar.
+    DISTRIBUICAO_JA_CONFIGURADA = "DISTRIBUICAO_JA_CONFIGURADA"
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
@@ -329,6 +334,23 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`"
         ),
     ),
+    CodigoErro.MUNICIPIO_SEM_DRIVER: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município sem driver de NFS-e",
+        mensagem="o município do emitente está fora do padrão nacional e não há driver que o atenda",
+        proxima_acao=(
+            "não repita: a NFS-e deste município não tem emissão automática até haver registro e driver com fonte "
+            "oficial em `municipios_nfse`"
+        ),
+    ),
+    CodigoErro.CORPO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=413,
+        titulo="Corpo da requisição grande demais",
+        mensagem="o corpo passa do limite de 1 MiB; rotas que recebem arquivo têm limite próprio",
+        proxima_acao="reduza o corpo ou divida o pedido; nada foi processado",
+    ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
         origem=OrigemErro.INTERNO,
         status=422,
@@ -394,10 +416,12 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.SEFAZ,
         status=504,
         titulo="Autorizador inacessível",
-        mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
+        mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação "
-            "pelo identificador devolvido"
+            "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
+            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
+            "antes de reenviar"
         ),
         retryable=True,
     ),
@@ -1075,18 +1099,29 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
         retryable=True,
     ),
+    CodigoErro.DISTRIBUICAO_JA_CONFIGURADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Distribuição DF-e já configurada",
+        mensagem="o NSU inicial só pode ser informado ou corrigido antes do primeiro documento recebido",
+        proxima_acao=(
+            "siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu`"
+        ),
+    ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,
         status=422,
         titulo="Lote DF-e inconsistente",
         mensagem=(
-            "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
-            "nada do lote foi gravado"
+            "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
+            "NSU repetido com documentos diferentes, documento da NF-e sem NSU onde o número é necessário, ou mais "
+            "NSUs faltando do que um lote comporta); nenhum documento do lote foi gravado"
         ),
         proxima_acao=(
-            "não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira "
-            "o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com "
-            "consNSU"
+            "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "
+            "se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, "
+            "a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o "
+            "autorizador"
         ),
         retryable=False,
     ),
@@ -1252,9 +1287,12 @@ class ErroDeCliente(Exception):
         codigo: CodigoErro,
         *,
         detalhe: str | None = None,
+        retry_after: int | None = None,
         **extras: object,
     ) -> None:
         super().__init__(detalhe or definicao(codigo).mensagem)
+        #: Segundos do cabeçalho `Retry-After`.
+        self.retry_after = retry_after
         self.codigo = codigo
         self.detalhe = detalhe
         self.extras = extras

@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """458 rotas públicas do contrato, uma por método."""
+    """459 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -2823,12 +2823,14 @@ class Rotas:
     def get_v1_nfe_dfe_controle(
         self,
         *,
+        consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa"""
+        """`GET /v1/nfe/dfe/controle` — Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta"""
         return self._chamar(
             "GET",
             "/v1/nfe/dfe/controle",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 
@@ -5967,6 +5969,20 @@ class Rotas:
             "GET",
             "/v2/recebidos",
             consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_configurar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/configurar` — Informa o último NSU que o interessado já recebeu em outro sistema"""
+        return self._chamar(
+            "POST",
+            "/v2/recebidos/configurar",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 

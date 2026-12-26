@@ -135,6 +135,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -216,6 +219,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -608,6 +614,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -734,6 +743,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -815,6 +827,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1063,6 +1078,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -1189,6 +1207,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1270,6 +1291,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -1630,6 +1654,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -1779,6 +1806,9 @@
           },
           "504": {
             "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -2096,6 +2126,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -2878,6 +2911,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3316,6 +3352,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3625,6 +3664,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3702,6 +3744,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -3910,6 +3955,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -3971,6 +4019,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4268,6 +4319,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -4391,6 +4445,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4620,6 +4677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -4805,6 +4865,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5020,6 +5083,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5522,6 +5588,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5608,6 +5677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5694,6 +5766,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -5755,6 +5830,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -5939,6 +6017,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -6248,6 +6329,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -6630,6 +6714,9 @@
           },
           "502": {
             "description": "A SEFIN recusou ou está indisponível"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -7043,6 +7130,9 @@
           },
           "422": {
             "description": "Motivo inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7188,6 +7278,9 @@
           },
           "422": {
             "description": "Tipo reservado, de ofício ou campo inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7279,6 +7372,9 @@
           },
           "502": {
             "description": "A SEFIN ou o município recusou ou não confirmou a substituição"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -7353,6 +7449,9 @@
           },
           "422": {
             "description": "Rota não municipal, configuração, certificado ou RPS inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -8192,6 +8291,9 @@
           },
           "422": {
             "description": "Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -8556,6 +8658,9 @@
           },
           "422": {
             "description": "Ano fora de 2026..2100, alíquota fora de 0..1 ou `fonte_ato` vazio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -8750,6 +8855,9 @@
           },
           "422": {
             "description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -8917,6 +9025,9 @@
           },
           "422": {
             "description": "Campo fora do tipo do XSD ou CNPJ com dígito inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -9023,6 +9134,9 @@
           },
           "422": {
             "description": "UF, idCSRT ou CSRT fora do formato (o valor recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9142,6 +9256,9 @@
           },
           "422": {
             "description": "CNPJ do contratante inválido (o segredo recebido não é ecoado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -9417,6 +9534,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9733,6 +9853,9 @@
           },
           "422": {
             "description": "Conferência que o motor não cobre, ou recusa da Receita"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9807,6 +9930,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -9946,6 +10072,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10007,6 +10136,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -10161,6 +10293,9 @@
           },
           "422": {
             "description": "Termo que não é XML base64 com raiz termoDeAutorizacao"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10222,6 +10357,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10296,6 +10434,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10370,6 +10511,9 @@
           },
           "504": {
             "description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -10424,6 +10568,9 @@
           },
           "422": {
             "description": "Regra com campo, operador ou valor incoerente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -10976,6 +11123,9 @@
           },
           "409": {
             "description": "Pré-requisito do tenant (certificado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11112,6 +11262,9 @@
           },
           "504": {
             "description": "Autorizador inacessível — repetir a mesma chave"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11170,6 +11323,9 @@
           },
           "409": {
             "description": "Pré-requisito do tenant (certificado)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11375,6 +11531,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11448,6 +11607,9 @@
           },
           "504": {
             "description": "Autorizador inacessível; repetir o mesmo pedido é seguro"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -11639,6 +11801,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -11710,6 +11875,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -11839,6 +12007,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12074,6 +12245,9 @@
           },
           "504": {
             "description": "Sem resposta ou SOAP Fault (`AUTORIZADOR_INACESSIVEL`, `pode_ter_sido_processada`): o evento pode ter sido registrado; repita o MESMO pedido ou consulte o documento antes de pedir outro texto"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12695,6 +12869,7 @@
           "nfe"
         ],
         "summary": "Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou",
+        "description": "Um pedido por vez: `ult_nsu` (distNSU, a fila), `nsu` (consNSU) ou `chave` (consChNFe).\n\n**Mudança de contrato:** `nsu` e `chave` gravam o documento e **não andam mais `ultimo_nsu`** (o `ultNSU` dessas respostas é o NSU pesquisado, NT 2014.002, campo B08). Quem fazia laço com `nsu = ultimo_nsu + 1` recebe sempre o mesmo número: siga a fila com `ult_nsu = ultimo_nsu`, enquanto `deve_continuar`, e use `nsu` só para os números de `lacunas` e `intervalos_pulados`.",
         "operationId": "consultar_dfe_v1_nfe_dfe_consultar_post",
         "parameters": [
           {
@@ -12749,6 +12924,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -12772,6 +12950,25 @@
               "default": 20,
               "title": "Limite"
             }
+          },
+          {
+            "name": "chave",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 posições): traz todos os documentos dela, de todos os pares do tenant; `limite` não se aplica"
           },
           {
             "name": "X-API-Key",
@@ -12821,9 +13018,28 @@
         "tags": [
           "nfe"
         ],
-        "summary": "Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa",
+        "summary": "Último NSU, lacunas e intervalos pulados; lacunas vazias não provam que nada falta",
         "operationId": "consultar_controle_v1_nfe_dfe_controle_get",
         "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[12]$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente",
+              "title": "Ambiente"
+            },
+            "description": "1 produção, 2 homologação; sem ele, o da consulta mais recente"
+          },
           {
             "name": "X-API-Key",
             "in": "header",
@@ -12949,6 +13165,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13119,6 +13338,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -13560,6 +13782,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13644,6 +13869,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13705,6 +13933,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13759,6 +13990,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13813,6 +14047,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13867,6 +14104,9 @@
           },
           "422": {
             "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO, SIMPLES_SEM_TABELA_VIGENTE ou SIMPLES_DIVERGENCIA_DE_FONTES, com `motivo` e `fonte_faltante` no corpo"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13928,6 +14168,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -13989,6 +14232,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -14313,6 +14559,9 @@
           },
           "504": {
             "description": "Autorizador inacessível — repetir a mesma chave"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -14638,6 +14887,9 @@
           },
           "422": {
             "description": "Competência inválida"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -15102,6 +15354,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -15332,6 +15587,9 @@
           },
           "422": {
             "description": "Payload inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15394,6 +15652,9 @@
           },
           "422": {
             "description": "Payload inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15586,6 +15847,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15656,6 +15920,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento, XSD do modal rodoviário ou regra do MOC)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15729,6 +15996,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15802,6 +16072,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15875,6 +16148,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -15948,6 +16224,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16021,6 +16300,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16094,6 +16376,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16167,6 +16452,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16240,6 +16528,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16313,6 +16604,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16386,6 +16680,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16459,6 +16756,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16532,6 +16832,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16605,6 +16908,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16678,6 +16984,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16759,6 +17068,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16840,6 +17152,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -16921,6 +17236,9 @@
           },
           "422": {
             "description": "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17002,6 +17320,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17075,6 +17396,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17148,6 +17472,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17222,6 +17549,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17424,6 +17754,9 @@
           },
           "422": {
             "description": "Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17498,6 +17831,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17571,6 +17907,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17644,6 +17983,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17717,6 +18059,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -17790,6 +18135,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18172,6 +18520,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18408,6 +18759,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18488,6 +18842,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18885,6 +19242,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -18954,6 +19314,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19030,6 +19393,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19094,6 +19460,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19174,6 +19543,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19571,6 +19943,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19640,6 +20015,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19716,6 +20094,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19780,6 +20161,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -19860,6 +20244,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20257,6 +20644,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20326,6 +20716,9 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20402,6 +20795,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20456,6 +20852,9 @@
           },
           "422": {
             "description": "Pedido, regra do leiaute (inclusive a de aplicabilidade C02-30) ou total divergente"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20544,6 +20943,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -20973,6 +21375,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -21449,6 +21854,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -21798,6 +22206,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -22011,6 +22422,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -22263,6 +22677,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -22476,6 +22893,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -22884,6 +23304,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -23097,6 +23520,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -23408,6 +23834,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -23699,6 +24128,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -24025,6 +24457,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -24315,6 +24750,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -24641,6 +25079,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -24931,6 +25372,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -25257,6 +25701,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -25547,6 +25994,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -25873,6 +26323,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -26283,6 +26736,9 @@
           },
           "504": {
             "description": "SEFIN sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -26609,6 +27065,9 @@
           },
           "422": {
             "description": "Evento inexistente no modelo ou `dados` inválido"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -26970,6 +27429,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -27383,6 +27845,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -27674,6 +28139,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -28087,6 +28555,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -28378,6 +28849,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -28791,6 +29265,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -29005,6 +29482,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -29357,6 +29837,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -29747,6 +30230,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -30031,6 +30517,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -30422,6 +30911,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -30955,6 +31447,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -31069,6 +31564,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -31183,6 +31681,73 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/recebidos/configurar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Informa o último NSU que o interessado já recebeu em outro sistema",
+        "operationId": "configurar_v2_recebidos_configurar_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurarDistribuicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControleRecebidosOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -31447,6 +32012,7 @@
           "contrato-v2"
         ],
         "summary": "Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente",
+        "description": "`completo` só é verdadeiro com prova do AN e sem consulta posterior do mesmo CNPJ.\n\nLimitação atual: a sequência de NSU é por tenant, e o Ambiente Nacional a controla por CNPJ. Com dois tenants no\nmesmo CNPJ, um deles pode não receber nada pela distribuição; o que o controle faz é não escondê-lo.",
         "operationId": "controle_v2_recebidos_controle_get",
         "parameters": [
           {
@@ -32018,6 +32584,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -32135,6 +32704,9 @@
           },
           "504": {
             "description": "Autorizador sem resposta: reconsulte o evento antes de repetir"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       },
@@ -32549,6 +33121,9 @@
           },
           "422": {
             "description": "Venda inválida, ou a regra decidiu um modelo cujo corpo não veio"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -32615,6 +33190,9 @@
           },
           "422": {
             "description": "A regra decidiu um modelo cujo corpo não veio na venda, ou a venda de serviço gravada só com o mês precisa de `data_competencia` porque o mês virou"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
           }
         }
       }
@@ -45066,6 +45644,50 @@
         ],
         "title": "ConferenciaPrevia"
       },
+      "ConfigurarDistribuicaoIn": {
+        "properties": {
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloV2",
+            "default": "nfe"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "default": "homologacao"
+          },
+          "interessado": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CNPJ (14 posições; letras aceitas) ou CPF (11 dígitos)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interessado",
+            "description": "como em `/v2/recebidos/sincronizar`"
+          },
+          "nsu_inicial": {
+            "type": "string",
+            "maxLength": 15,
+            "pattern": "^0*[1-9][0-9]*$",
+            "title": "Nsu Inicial",
+            "description": "último NSU que o sistema anterior já recebeu: a distribuição contínua parte dele. É declaração do cliente. Se estiver acima do que o AN tem, a negativa aparece em `nsu_inicial_negado`; um número acima do real que o AN nunca chegue a negar (a fila passou dele antes da primeira consulta) não é detectável, e os documentos até ele não vêm pela distribuição"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nsu_inicial"
+        ],
+        "title": "ConfigurarDistribuicaoIn"
+      },
       "Confirmacao": {
         "properties": {
           "contribuinte": {
@@ -45340,7 +45962,7 @@
               }
             ],
             "title": "Nsu",
-            "description": "consNSU: um NSU específico, para fechar lacuna"
+            "description": "consNSU: um NSU específico, só para fechar lacuna. Não anda `ultimo_nsu`: para seguir a fila, use `ult_nsu`"
           },
           "chave": {
             "anyOf": [
@@ -45460,6 +46082,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu; num `distNSU`, retome a partir dele"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",
@@ -47142,6 +47783,50 @@
             "type": "boolean",
             "title": "Lacunas Truncadas",
             "description": "true quando `lacunas` mostra menos que `lacunas_total`: a lista não está completa"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste interessado no ambiente"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
           }
         },
         "type": "object",
@@ -47224,6 +47909,67 @@
           "completo": {
             "type": "boolean",
             "title": "Completo"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
+          },
+          "ultima_consulta_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Consulta Em",
+            "description": "quando o AN respondeu o último `distNSU` deste tenant"
+          },
+          "barrado_desde": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Desde",
+            "description": "desde quando o pedido é recusado sem chegar ao AN, por consulta que não é deste tenant"
+          },
+          "barrado_motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barrado Motivo"
+          },
+          "nsu_inicial_negado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NsuNegadoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "esperas": {
+            "items": {
+              "$ref": "#/components/schemas/EsperaOut"
+            },
+            "type": "array",
+            "title": "Esperas"
           }
         },
         "type": "object",
@@ -47236,7 +47982,9 @@
           "proxima_consulta_em",
           "motivo_espera",
           "ultimo_cstat",
-          "completo"
+          "completo",
+          "intervalos_pulados",
+          "esperas"
         ],
         "title": "ControleRecebidosOut"
       },
@@ -57947,6 +58695,32 @@
           "tipo"
         ],
         "title": "EspecieGTVIn"
+      },
+      "EsperaOut": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "consumo_indevido",
+              "sem_documentos",
+              "limite_consultas",
+              "consulta_em_andamento"
+            ],
+            "title": "Motivo",
+            "description": "`consumo_indevido` barra toda consulta; `sem_documentos`, a sem `nsu`; `limite_consultas`, a com `nsu`"
+          },
+          "ate": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo",
+          "ate"
+        ],
+        "title": "EsperaOut"
       },
       "Estabelecimento": {
         "properties": {
@@ -73425,6 +74199,53 @@
         "type": "object",
         "title": "IntervaloData"
       },
+      "IntervaloPuladoOut": {
+        "properties": {
+          "de": {
+            "type": "string",
+            "title": "De"
+          },
+          "ate": {
+            "type": "string",
+            "title": "Ate"
+          },
+          "orientacao": {
+            "type": "string",
+            "title": "Orientacao"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "no `/v1`, o `tpAmb` do intervalo (o controle é um só por tenant)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "`documento_ilegivel`: o AN respondeu o NSU, mas o documento não pôde ser gravado; `nsu_inicial_negado`: o AN negou o NSU inicial declarado e a fila depois o alcançou"
+          }
+        },
+        "type": "object",
+        "required": [
+          "de",
+          "ate",
+          "orientacao"
+        ],
+        "title": "IntervaloPuladoOut"
+      },
       "IntervaloValor": {
         "properties": {
           "valorInicial": {
@@ -81635,6 +82456,55 @@
         ],
         "title": "NotaMunicipalOut",
         "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
+      },
+      "NsuNegadoOut": {
+        "properties": {
+          "nsu_declarado": {
+            "type": "string",
+            "title": "Nsu Declarado"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "max_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Nsu Do An"
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Desde"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nsu_declarado",
+          "cstat",
+          "motivo",
+          "max_nsu_do_an",
+          "desde"
+        ],
+        "title": "NsuNegadoOut",
+        "description": "O AN negou o NSU inicial declarado. Declare outro em `/v2/recebidos/configurar` enquanto nada chegou da fila."
       },
       "ObsDCeIn": {
         "properties": {
@@ -91768,6 +92638,25 @@
           "deve_continuar": {
             "type": "boolean",
             "title": "Deve Continuar"
+          },
+          "ultimo_nsu_do_an": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Nsu Do An",
+            "description": "só no consumo indevido (656): o `ultNSU` que o AN devolveu (na NF-e, é dele que o controle retoma)"
+          },
+          "intervalos_pulados": {
+            "items": {
+              "$ref": "#/components/schemas/IntervaloPuladoOut"
+            },
+            "type": "array",
+            "title": "Intervalos Pulados"
           }
         },
         "type": "object",

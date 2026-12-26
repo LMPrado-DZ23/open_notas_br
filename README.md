@@ -380,6 +380,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
 | `CERTIFICADO_REVOGADO` | 422 | A1 ou AC da cadeia na LCR do emissor (ADR 0040) |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
+| `MUNICIPIO_SEM_DRIVER` | 422 | NFS-e no `/v2`: município fora do padrão nacional e sem driver |
+| `CORPO_GRANDE_DEMAIS` | 413 | corpo acima de 1 MiB (rotas de arquivo têm teto próprio) |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
@@ -393,7 +395,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | modalidade sem rota (CT-e/CT-e OS; FS/FS-DA da NF-e) — SVC, EPEC e off-line de NF-e, NFC-e e MDF-e estão em `/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/transportes/mdfe/emitir` e `/v1/contingencia` |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e ou carta de correção de CT-e OS: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
-| `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sem resposta do autorizador; repita a mesma chave só com `pode_ter_sido_processada: false`, senão consulte antes |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | chave de outro tenant ou inexistente |
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
@@ -411,12 +413,13 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `ALIQUOTA_INFORMADA_NAO_ENCONTRADA` | 404 | `GET`/`DELETE /v1/me/aliquotas-ibscbs/{ano}` sem alíquota informada pelo tenant para o ano — `ano` no corpo |
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | contrato v2 (`/v2`): o tenant não tem produção habilitada para este modelo |
 | `AUTORIZADOR_TIMEOUT` | 504 | contrato v2 (`/v2`): o pedido saiu e o autorizador não respondeu: o documento pode ter sido processado |
-| `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote comporta (50, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`, o mesmo pedido devolve o mesmo lote; respeitar o intervalo mínimo |
+| `LOTE_DFE_INCONSISTENTE` | 422 | distribuição DF-e: o lote devolvido não confere com o pedido (NSU fora do intervalo ou da ordem, `docZip` da NF-e sem NSU, ou mais NSUs faltando do que um lote comporta, NT 2014.002 §3.5); nada do lote é gravado — `retryable: false`; não repetir em seguida (arrisca o 656), esperar uma hora. No CT-e e no MDF-e, `docZip` sem NSU falha no XSD e sai `504 AUTORIZADOR_INACESSIVEL`, com `Retry-After` de uma hora |
+| `DISTRIBUICAO_JA_CONFIGURADA` | 409 | `POST /v2/recebidos/configurar`: o NSU inicial só pode ser informado ou corrigido antes do primeiro documento da fila; depois, siga com `POST /v2/recebidos/sincronizar` e busque NSU anterior um a um, com `nsu` |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | distribuição DF-e do MDF-e, da NF-e e do CT-e (`POST /v2/recebidos/sincronizar`): o autorizador mandou esperar (uma hora sem documentos novos, NT MDF-e 2015.002 §3.5, NT 2014.002 §3.5 e NT CT-e 2015.002 §2.5; consumo indevido 678 no MDF-e e 656 na NF-e e no CT-e) e a espera está gravada no banco; recusado sem chamar o autorizador — `retryable: true`, repetir depois de `proxima_consulta_em` (no corpo) |
 | `RECEBIDO_SEM_XML_COMPLETO` | 409 | `GET /v2/recebidos/{chave}/xml` e `/pdf` quando só o resumo (`resNFe`) chegou: manifeste ciência e sincronize de novo; nunca sai PDF em branco |
 | `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO` | 404 | desacordo do tomador (`POST /v1/transportes/cte/{chave}/desacordo`, CT-e OS) e confirmação do serviço do contratante (`POST /v1/transportes/mdfe/{chave}/confirmacao-servico`): a chave não consta entre os documentos recebidos (distribuição DF-e) do tenant; sincronize e confira a chave |
 | `MANIFESTACAO_RECUSADA` | 422 | `POST /v2/recebidos/{chave}/manifestacao`: o Ambiente Nacional recusou a manifestação — `cstat` e `motivo` dele no corpo, `retryable: false` |
-| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |
+| `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL`, como o SOAP Fault em `POST /v2/recebidos/{chave}/manifestacao` (não prova que ela ficou de fora: repita a mesma) |
 | `AUTORIZACAO_DE_OUTRO_XML` | 409 | `POST /v2/{nfe,nfce}/documentos/{referencia}/reconsultar`: o autorizador tem a chave autorizada para um XML que nenhuma tentativa da cadeia de substituição assinou; nada é gravado como autorizado, a causa e o protocolo vão para `rejeicao`, a venda não aceita outra nota e a reconsulta para de perguntar |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
@@ -477,7 +480,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
-está declarada em [`docs/integrations/dz23.md`](docs/integrations/dz23.md).
+aparece como pendência em [`docs/MATRIZ-CAPACIDADES.md`](docs/MATRIZ-CAPACIDADES.md).
 
 ## Production readiness: o que pode e o que não pode ir a produção
 
