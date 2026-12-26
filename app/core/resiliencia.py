@@ -44,12 +44,12 @@ class RegistroCircuitos:
         self._espera = espera_s
         self._janela = janela_s
         self._circuitos: dict[str, CircuitBreaker] = {}
-        #: Chamado com (chave, antes, depois, sucesso) quando uma chamada de `executar` dá certo, muda o estado de um
-        #: circuito ou o deixa fora de `fechado`. Não pode esperar E/S: a chamada ao autorizador está no meio.
+        #: Chamado com (chave, antes, depois, sucesso) a cada chamada de `executar` que dá certo ou falha por erro
+        #: transitório. Não pode esperar E/S: a chamada ao autorizador está no meio.
         self.observador: Callable[[str, str, str, bool], Awaitable[None]] | None = None
 
     async def notificar(self, chave: str, antes: str, depois: str, *, sucesso: bool) -> None:
-        if self.observador is not None and (sucesso or antes != depois or depois != "fechado"):
+        if self.observador is not None:
             await self.observador(chave, antes, depois, sucesso)
 
     def obter(self, chave: str) -> CircuitBreaker:
