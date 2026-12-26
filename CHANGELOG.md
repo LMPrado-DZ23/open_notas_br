@@ -21,7 +21,9 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   `000000000000000`, que quer dizer "sem número". Na lista por NSU ele é o último e, além do `limite` (máximo 100), não
   aparece: lê-se por `GET /v1/nfe/dfe/recebidos?chave=`.
 * `/v1/nfe/dfe/consultar` por `nsu`: o documento único que vier sem `NSU` é gravado com o número pedido, sem andar o
-  cursor.
+  cursor, se o `ultNSU` da resposta vier zero ou igual ao pedido.
+* `/v1/nfe/dfe`: documento com `NSU` já gravado para o par com outro conteúdo é gravado sem número, em vez de contado
+  como repetido.
 * `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
   nota e eventos), sem aplicar `limite`.
 

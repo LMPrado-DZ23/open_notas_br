@@ -1153,6 +1153,9 @@ Obsoleto: os campos da rota v1, em texto decimal. Continua aceito; use o corpo c
 
 **Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `em_contingencia`, `cancelamento_pendente`, `cancelado`, `encerrado`, `situacao_incerta`, `erro_envio`.
 
+`em_contingencia`: documento emitido em contingência, até a transmissão. `cancelamento_pendente` (todo modelo):
+o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o documento ou o evento.
+
 **Evento:** `registrado`, `rejeitado`, `situacao_incerta`, `nao_registrado`.
 
 ## Uma venda, uma nota
@@ -1228,7 +1231,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 |---|---|---|---|
 | `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, bpe, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, dce, integra-contador) e do escopo `producao` na chave |
 | `AUTORIZACAO_DE_OUTRO_XML` | 409 | não | não emita de novo com este número: confira no portal do autorizador a nota desta chave e trate o caso com o suporte; o documento fica como está, com a causa e o protocolo recebido em `rejeicao` |
-| `AUTORIZADOR_INACESSIVEL` | 504 | sim | se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma Idempotency-Key. Nos demais casos, consulte a situação antes de reenviar |
+| `AUTORIZADOR_INACESSIVEL` | 504 | sim | se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação antes de reenviar |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
@@ -1238,6 +1241,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
+| `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DISTRIBUICAO_JA_CONFIGURADA` | 409 | não | siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu` |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |

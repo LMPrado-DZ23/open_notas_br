@@ -127,6 +127,19 @@ emita a próxima nota com o número explícito (`numero` e `finalidade_numero` n
 **Volta.** `alembic downgrade 0068` leva cada contador antigo ao maior número entre as identidades, e a sequência única
 continua sem repetir. Pare antes a versão nova. Subir de novo, com números novos, faz mais séries saltarem.
 
+O mesmo comando desfaz antes a 0088 e a 0083, que mexem na distribuição DF-e. Guarde antes `intervalos_pulados` de
+`dfe_controle` e `dfe_distribuicao_controle`: depois da volta o controle não sabe mais quais intervalos de NSU faltam
+buscar.
+
+- **0088** junta os controles do `/v1` da NF-e num só por tenant (menor `ultimo_nsu` entre os pares) e apaga os demais e
+  o `cnpj` e o `ambiente` dos documentos. É recusada, sem apagar documento, se dois pares têm o mesmo NSU ou um tenant
+  tem mais de um documento sem NSU.
+- **0083** apaga `dfe_uso_por_interessado` (contagem da última hora e as esperas recebidas só pelo `/v1` da NF-e),
+  `intervalos_pulados`, o bloqueio, os cursores e a negativa de `nsu_inicial`.
+- **0077** devolve `cancelamento_pendente` a `autorizado`.
+- **0078** recusa a descida se há duas filiais com configuração de NFS-e no mesmo município e ambiente: o comando falha
+  inteiro, numa transação só, e o banco fica onde estava, sem perda.
+
 ## 5. Chaves
 
 ### 5.1 Chave de API do tenant

@@ -33,6 +33,7 @@ FONTES = (
     "app/contrato_v2",
     "app/webhooks/avisos.py",
     "app/contingencia/regularizacao_nfce.py",
+    "app/recebidos/uso_do_an.py",
 )
 METODOS = ("get", "post", "put", "delete", "patch")
 
@@ -137,6 +138,9 @@ def _estados() -> list[str]:
     eventos = typing.get_args(EventoV2Out.model_fields["estado"].annotation)
     return [
         "**Documento:** " + ", ".join(f"`{e}`" for e in ESTADOS_DOCUMENTO) + ".",
+        "",
+        "`em_contingencia`: documento emitido em contingência, até a transmissão. `cancelamento_pendente` (todo modelo):",
+        "o cancelamento foi pedido e ainda não há desfecho provado; reconsulte o documento ou o evento.",
         "",
         "**Evento:** " + ", ".join(f"`{e}`" for e in eventos) + ".",
     ]

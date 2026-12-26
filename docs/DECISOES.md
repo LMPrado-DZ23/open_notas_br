@@ -2397,7 +2397,7 @@ adulteração, mesmo com a ordem errada.
   identificar o outro tenant, só para quem tem A1 ativo e válido daquele CNPJ. Os prazos devolvidos são arredondados ao
   segundo.
 - **Migration 0083.** Nunca saiu do branch `claude/onb-plataforma`: nenhum banco aplicou as formas anteriores dela. Não há
-  contagem de consultas a copiar, porque no esquema 0068 nada a guardava; as esperas em curso nos controles são copiadas.
+  contagem de consultas a copiar, porque o esquema anterior a ela não a guardava; as esperas em curso nos controles são copiadas.
 - **Limitação aceita até o lote do cursor único: dois tenants com o mesmo CNPJ.** A sequência de NSU é por tenant, mas
   o AN a controla por CNPJ (§3.11.4.1, p. 14 e 15). Um dos dois pode não receber nada pela distribuição. Medido com AN
   simulado, 8 janelas de uma hora:
@@ -2465,7 +2465,8 @@ parcial), do cursor, das lacunas e dos avulsos, e dentro do par a identidade del
 três consultas; o que muda é a NT:
 
 * `consNSU`: devolve um único documento, "referente ao NSU informado" (§3.6, p. 9). Sem número (atributo ausente ou 15
-  zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor. Com mais de
+  zeros) e sozinho na resposta, ele é gravado com o número **pedido** e fecha a lacuna, sem mover o cursor, desde que o
+  `ultNSU` venha zero ou igual ao pedido (campo B08, p. 6: "Último NSU pesquisado"). Com mais de
   um `docZip` não há como saber qual é o pedido: nada se atribui, e o legível sem número recusa o lote.
 * `distNSU`: o lote é de documentos "e seu respectivo NSU" (§3.5, p. 8), e o documento sem o atributo recusa o lote,
   porque gravá-lo deixaria o cursor afirmar uma posição que ninguém informou. A saída: se o AN responder 656 ao pedido
@@ -2477,8 +2478,14 @@ três consultas; o que muda é a NT:
 fila anda pelo `ultNSU` e o número que faltar aparece em `lacunas`. Um `docZip` **ilegível** com 15 zeros cria o
 intervalo pulado `0 a 0`, que nenhuma consulta fecha; já era assim, e a NT não prevê esse número.
 
+**Número já ocupado.** Documento cujo NSU já está gravado no par com **outro** conteúdo entra sem número (15 zeros),
+em vez de contar como repetido: um dos dois números pode ter sido deduzido no `consNSU`, e a fila que traz o verdadeiro
+não pode perder o documento. O primeiro a chegar fica com o número.
+
 **Leitura pela chave.** `GET /recebidos` ordena por NSU decrescente com teto de 100, e o documento sem número é o último:
-o filtro `chave` devolve todos os documentos dela, sem teto (são os de uma nota). A ordem não mudou, porque
+o filtro `chave` devolve todos os documentos dela, sem teto (são os de uma nota).
+Sem `limite` de propósito: são os documentos de uma nota só, com índice por tenant e chave, e cortar em silêncio
+esconderia documento. A ordem não mudou, porque
 `GET /controle` lê pela mesma função e precisa do NSU.
 
 **Mesmo documento com e sem número.** Recebido por chave sem `NSU` e depois pela fila (ou o contrário), fica em duas
