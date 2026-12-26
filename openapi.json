@@ -28353,6 +28353,433 @@
         }
       }
     },
+    "/v2/{modelo}/importacoes": {
+      "post": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido",
+        "operationId": "criar_importacao_v2__modelo__importacoes_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_criar_importacao_v2__modelo__importacoes_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaOut"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Arquivo acima de 5 MiB"
+          },
+          "422": {
+            "description": "Arquivo ilegível, coluna desconhecida ou emitente inválido"
+          },
+          "429": {
+            "description": "O tenant já tem o máximo de importações abertas"
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/importacoes/{importacao_id}": {
+      "get": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "Progresso da importação: linhas por situação e documentos por estado",
+        "operationId": "detalhar_importacao_v2__modelo__importacoes__importacao_id__get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "importacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Importacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/importacoes/{importacao_id}/linhas": {
+      "get": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "Resultado por linha: situação, motivo e documento",
+        "operationId": "listar_linhas_da_importacao_v2__modelo__importacoes__importacao_id__linhas_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "importacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Importacao Id"
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "recusada",
+                    "valida",
+                    "na_fila",
+                    "enviada",
+                    "nao_emitida"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "deslocamento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Deslocamento"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinhasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/importacoes/{importacao_id}/confirmar": {
+      "post": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker",
+        "operationId": "confirmar_importacao_v2__modelo__importacoes__importacao_id__confirmar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "importacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Importacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já confirmada, ou hash diferente do da prévia"
+          },
+          "410": {
+            "description": "Prévia vencida"
+          },
+          "422": {
+            "description": "Nenhuma linha válida"
+          },
+          "413": {
+            "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/importacoes/{importacao_id}/recusadas": {
+      "get": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar",
+        "operationId": "baixar_recusadas_da_importacao_v2__modelo__importacoes__importacao_id__recusadas_get",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "importacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Importacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Separador `;`, UTF-8 com BOM; célula que a planilha leria como fórmula vem com apóstrofo",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "410": {
+            "description": "O conteúdo das linhas passou do prazo de guarda e foi apagado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/status-servico": {
       "get": {
         "tags": [
@@ -37897,6 +38324,81 @@
         ],
         "title": "BmIn",
         "description": "`BM`: benefício municipal parametrizado pelo município de incidência."
+      },
+      "Body_criar_importacao_v2__modelo__importacoes_post": {
+        "properties": {
+          "arquivo": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Arquivo",
+            "description": "`.csv` (`,` ou `;`) ou `.txt` (`;`, tabulação ou `|`), com cabeçalho"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "emitente_cnpj": {
+            "type": "string",
+            "title": "Emitente Cnpj",
+            "description": "`emitente.CNPJ` do pedido unitário"
+          },
+          "emitente_municipio": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Emitente Municipio",
+            "description": "`documento.cLocEmi`: município emissor (IBGE)"
+          },
+          "emitente_simples": {
+            "type": "string",
+            "title": "Emitente Simples",
+            "description": "`regTrib.opSimpNac`: 1 não optante, 2 MEI, 3 ME/EPP"
+          },
+          "emitente_regime_especial": {
+            "type": "string",
+            "title": "Emitente Regime Especial",
+            "description": "`regTrib.regEspTrib`: 0 é nenhum"
+          },
+          "emitente_simples_apuracao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente Simples Apuracao",
+            "description": "`regTrib.regApTribSN`, obrigatório com ME/EPP"
+          },
+          "emitente_inscricao_municipal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emitente Inscricao Municipal",
+            "description": "`emitente.IM`; a da configuração fiscal não a completa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "arquivo",
+          "ambiente",
+          "emitente_cnpj",
+          "emitente_municipio",
+          "emitente_simples",
+          "emitente_regime_especial"
+        ],
+        "title": "Body_criar_importacao_v2__modelo__importacoes_post"
       },
       "Body_criar_lote_v1_lotes_post": {
         "properties": {
@@ -47458,6 +47960,22 @@
         "title": "ConfirmacaoAto",
         "description": "Repete o que o ato faz: o contribuinte e a referência (ano-calendário ou período) do próprio pedido."
       },
+      "ConfirmacaoIn": {
+        "properties": {
+          "hash_previa": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Hash Previa",
+            "description": "o `hash_previa` da prévia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hash_previa"
+        ],
+        "title": "ConfirmacaoIn"
+      },
       "ConfirmacaoServicoMDFeIn": {
         "properties": {
           "ambiente": {
@@ -55178,6 +55696,45 @@
         ],
         "title": "DocumentoDFeIn"
       },
+      "DocumentoDaLinhaOut": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "title": "Estado"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave",
+            "description": "chave de acesso da NFS-e nacional, quando já existe"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErroDaLinhaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "por que não há nota, em `rejeitado` e `erro_envio`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "chave",
+          "motivo"
+        ],
+        "title": "DocumentoDaLinhaOut",
+        "description": "O documento da linha enviada, com o estado que `GET /v2/{modelo}/documentos/{referencia}` mostra agora."
+      },
       "DocumentoDaVendaOut": {
         "properties": {
           "modelo": {
@@ -61378,6 +61935,38 @@
         },
         "type": "object",
         "title": "EpecV2Out"
+      },
+      "ErroDaLinhaOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "código do catálogo de erros"
+          },
+          "campo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campo",
+            "description": "coluna do arquivo ou, quando não há uma só, o campo do contrato; nulo quando é a linha inteira"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "campo",
+          "motivo"
+        ],
+        "title": "ErroDaLinhaOut"
       },
       "ErroOut": {
         "properties": {
@@ -73831,6 +74420,188 @@
         "title": "ImpTMIn",
         "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."
       },
+      "ImportacaoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfse-nacional",
+              "nfse-municipal"
+            ],
+            "title": "Modelo"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "previa",
+              "confirmada",
+              "concluida",
+              "expirada"
+            ],
+            "title": "Estado",
+            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação"
+          },
+          "nome_arquivo": {
+            "type": "string",
+            "title": "Nome Arquivo"
+          },
+          "arquivo_sha256": {
+            "type": "string",
+            "title": "Arquivo Sha256"
+          },
+          "codificacao": {
+            "type": "string",
+            "title": "Codificacao"
+          },
+          "separador": {
+            "type": "string",
+            "title": "Separador"
+          },
+          "colunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colunas"
+          },
+          "colunas_ignoradas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colunas Ignoradas",
+            "description": "colunas do CSV de recusadas aceitas no reenvio, sem efeito na emissão"
+          },
+          "linhas_em_branco": {
+            "type": "integer",
+            "title": "Linhas Em Branco"
+          },
+          "hash_previa": {
+            "type": "string",
+            "title": "Hash Previa",
+            "description": "o que a confirmação tem de citar"
+          },
+          "total_linhas": {
+            "type": "integer",
+            "title": "Total Linhas"
+          },
+          "validas": {
+            "type": "integer",
+            "title": "Validas"
+          },
+          "recusadas": {
+            "type": "integer",
+            "title": "Recusadas"
+          },
+          "valor_total_cents": {
+            "type": "integer",
+            "title": "Valor Total Cents",
+            "description": "soma do valor do serviço das linhas válidas"
+          },
+          "situacoes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Situacoes",
+            "description": "linhas por situação agora"
+          },
+          "documentos": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Documentos",
+            "description": "linhas enviadas por estado do documento, com o que a reconsulta já decidiu"
+          },
+          "nao_conferido": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nao Conferido",
+            "description": "o que só a emissão confere"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em",
+            "description": "até quando a prévia pode ser confirmada; depois de concluída, até quando há CSV de recusadas"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criada Em"
+          },
+          "confirmada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmada Em"
+          },
+          "concluida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluida Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "modelo",
+          "ambiente",
+          "estado",
+          "nome_arquivo",
+          "arquivo_sha256",
+          "codificacao",
+          "separador",
+          "colunas",
+          "colunas_ignoradas",
+          "linhas_em_branco",
+          "hash_previa",
+          "total_linhas",
+          "validas",
+          "recusadas",
+          "valor_total_cents",
+          "situacoes",
+          "documentos",
+          "nao_conferido",
+          "expira_em",
+          "criada_em",
+          "confirmada_em",
+          "concluida_em"
+        ],
+        "title": "ImportacaoOut"
+      },
       "ImpostoDevolIn": {
         "properties": {
           "pDevol_ppm": {
@@ -79971,6 +80742,111 @@
           "longGPS"
         ],
         "title": "LigacaoIn"
+      },
+      "LinhaOut": {
+        "properties": {
+          "linha": {
+            "type": "integer",
+            "title": "Linha",
+            "description": "número da linha no arquivo"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "recusada",
+              "valida",
+              "na_fila",
+              "enviada",
+              "nao_emitida"
+            ],
+            "title": "Situacao"
+          },
+          "valor_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cents"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "a referência já tinha documento com este mesmo conteúdo: confirmar não emite outro"
+          },
+          "erros": {
+            "items": {
+              "$ref": "#/components/schemas/ErroDaLinhaOut"
+            },
+            "type": "array",
+            "title": "Erros"
+          },
+          "documento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentoDaLinhaOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "linha",
+          "referencia",
+          "situacao",
+          "valor_cents",
+          "ja_existia",
+          "erros"
+        ],
+        "title": "LinhaOut"
+      },
+      "LinhasOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "deslocamento": {
+            "type": "integer",
+            "title": "Deslocamento"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/LinhaOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "deslocamento",
+          "itens"
+        ],
+        "title": "LinhasOut"
       },
       "ListaCestOut": {
         "properties": {
@@ -90950,6 +91826,196 @@
           "itens"
         ],
         "title": "PreflightOut"
+      },
+      "PreviaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "modelo": {
+            "type": "string",
+            "enum": [
+              "nfse-nacional",
+              "nfse-municipal"
+            ],
+            "title": "Modelo"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "previa",
+              "confirmada",
+              "concluida",
+              "expirada"
+            ],
+            "title": "Estado",
+            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação"
+          },
+          "nome_arquivo": {
+            "type": "string",
+            "title": "Nome Arquivo"
+          },
+          "arquivo_sha256": {
+            "type": "string",
+            "title": "Arquivo Sha256"
+          },
+          "codificacao": {
+            "type": "string",
+            "title": "Codificacao"
+          },
+          "separador": {
+            "type": "string",
+            "title": "Separador"
+          },
+          "colunas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colunas"
+          },
+          "colunas_ignoradas": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Colunas Ignoradas",
+            "description": "colunas do CSV de recusadas aceitas no reenvio, sem efeito na emissão"
+          },
+          "linhas_em_branco": {
+            "type": "integer",
+            "title": "Linhas Em Branco"
+          },
+          "hash_previa": {
+            "type": "string",
+            "title": "Hash Previa",
+            "description": "o que a confirmação tem de citar"
+          },
+          "total_linhas": {
+            "type": "integer",
+            "title": "Total Linhas"
+          },
+          "validas": {
+            "type": "integer",
+            "title": "Validas"
+          },
+          "recusadas": {
+            "type": "integer",
+            "title": "Recusadas"
+          },
+          "valor_total_cents": {
+            "type": "integer",
+            "title": "Valor Total Cents",
+            "description": "soma do valor do serviço das linhas válidas"
+          },
+          "situacoes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Situacoes",
+            "description": "linhas por situação agora"
+          },
+          "documentos": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Documentos",
+            "description": "linhas enviadas por estado do documento, com o que a reconsulta já decidiu"
+          },
+          "nao_conferido": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nao Conferido",
+            "description": "o que só a emissão confere"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em",
+            "description": "até quando a prévia pode ser confirmada; depois de concluída, até quando há CSV de recusadas"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criada Em"
+          },
+          "confirmada_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmada Em"
+          },
+          "concluida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluida Em"
+          },
+          "linhas": {
+            "items": {
+              "$ref": "#/components/schemas/LinhaOut"
+            },
+            "type": "array",
+            "title": "Linhas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "modelo",
+          "ambiente",
+          "estado",
+          "nome_arquivo",
+          "arquivo_sha256",
+          "codificacao",
+          "separador",
+          "colunas",
+          "colunas_ignoradas",
+          "linhas_em_branco",
+          "hash_previa",
+          "total_linhas",
+          "validas",
+          "recusadas",
+          "valor_total_cents",
+          "situacoes",
+          "documentos",
+          "nao_conferido",
+          "expira_em",
+          "criada_em",
+          "confirmada_em",
+          "concluida_em",
+          "linhas"
+        ],
+        "title": "PreviaOut"
       },
       "PreviaSimplesIn": {
         "properties": {

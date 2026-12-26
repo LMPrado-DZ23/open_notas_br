@@ -93,7 +93,8 @@ def _corpos(spec: dict[str, Any]) -> list[str]:
             corpo = (operacoes.get(metodo) or {}).get("requestBody")
             if not corpo:
                 continue
-            raiz = corpo["content"]["application/json"]["schema"]
+            # JSON, ou o formulário (`multipart/form-data`) da rota que recebe arquivo.
+            raiz = next(iter(corpo["content"].values()))["schema"]
             for parte in raiz.get("oneOf") or raiz.get("anyOf") or [raiz]:
                 nome = _tipo(spec, parte)
                 if nome not in vistos:
@@ -117,6 +118,30 @@ def _corpo(spec: dict[str, Any], nome: str, rota: str) -> list[str]:
         exemplo = json.dumps(schema["example"], ensure_ascii=False, indent=2)
         linhas += ["", "```json", *exemplo.splitlines(), "```"]
     return linhas
+
+
+def _colunas_da_importacao() -> list[str]:
+    from app.importacao.colunas import COLUNAS
+
+    formatos = {
+        "texto": "texto",
+        "data": "`AAAA-MM-DD`",
+        "centavos": "reais, com até 2 casas",
+        "percentual": "percentual (`5` é 5%)",
+    }
+    return [
+        "CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8 ou cp1252. Coluna fora desta",
+        "lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do",
+        "pedido unitário ao lado; as regras são as dele.",
+        "",
+        "| Coluna | Campo do contrato | Formato | No cabeçalho |",
+        "|---|---|---|---|",
+        *(
+            f"| `{c.nome}` | `{c.caminho}` | {formatos[c.tipo]} | "
+            f"{'obrigatória' if c.obrigatoria else 'opcional'}{', só municipal' if c.so_municipal else ''} |"
+            for c in COLUNAS
+        ),
+    ]
 
 
 def _erros(fontes: str) -> list[str]:
@@ -178,6 +203,10 @@ def montar() -> str:
         "",
         "## Corpos de entrada",
         *_corpos(spec),
+        "",
+        "## Colunas da importação em lote da NFS-e",
+        "",
+        *_colunas_da_importacao(),
         "",
         "## Estados",
         "",

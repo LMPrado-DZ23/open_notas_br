@@ -101,6 +101,8 @@ async def test_emite_so_as_validas_e_conclui(cliente, pronto, sefin: Sefin) -> N
     assert unitaria.json()["chave"] == lidas[0]["documento"]["chave"]
     assert sefin.chamadas["emitir"] == 2 and await contar_documentos() == 2
     assert await worker() == 0
+    de_novo = await confirmar(cliente, pronto, uma)
+    assert (de_novo.status_code, de_novo.json()["codigo"]) == (409, "IMPORTACAO_JA_CONFIRMADA")
 
 
 async def test_reenviar_o_arquivo_e_confirmar_de_novo_nao_duplica(cliente, pronto, sefin) -> None:
@@ -491,6 +493,7 @@ async def test_empresa_com_lote_grande_nao_segura_a_outra(cliente, pronto, sessa
         for coluna in Importacao.__table__.columns
         if coluna.name not in ("id", "tenant_id", "processador", "travada_ate", "atendida_em")
     }
+    copia["confirmada_em"] = modelo.confirmada_em + timedelta(hours=1)
     nova = Importacao(id=uuid.uuid4(), tenant_id=pequena.id, **copia)
     sessao_db.add(nova)
     await sessao_db.flush()

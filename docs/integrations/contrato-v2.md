@@ -176,6 +176,11 @@
 | `POST` | `/v2/{modelo}/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/documentos/{referencia}/regularizar` | Regulariza agora o documento emitido em contingência, com a mesma chave (o worker faz o mesmo sozinho) | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes` | Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido | `modelo` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}` | Progresso da importação: linhas por situação e documentos por estado | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes/{importacao_id}/confirmar` | Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}/linhas` | Resultado por linha: situação, motivo e documento | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório), `situacao` (query), `limite` (query), `deslocamento` (query) |
+| `GET` | `/v2/{modelo}/importacoes/{importacao_id}/recusadas` | CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/inutilizacoes` | Inutiliza uma faixa de numeração, idempotente por referência, com prova | `modelo` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/series/{serie}` | Próximo número, último autorizado e lacunas conhecidas da série | `modelo` (path, obrigatório), `serie` (path, obrigatório), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/{modelo}/status-servico` | Status do autorizador da UF (consStatServ); nunca emite | `modelo` (path, obrigatório), `uf` (query, obrigatório), `ambiente` (query) |
@@ -1244,6 +1249,25 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
 
+### `Body_criar_importacao_v2__modelo__importacoes_post` — `POST /v2/{modelo}/importacoes`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `arquivo` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `emitente_cnpj` | string | sim |
+| `emitente_municipio` | string | sim |
+| `emitente_simples` | string | sim |
+| `emitente_regime_especial` | string | sim |
+| `emitente_simples_apuracao` | string ou null | não |
+| `emitente_inscricao_municipal` | string ou null | não |
+
+### `ConfirmacaoIn` — `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `hash_previa` | string | sim |
+
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 
 | Campo | Tipo | Obrigatório |
@@ -1256,6 +1280,73 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 | `numero_final` | integer | sim |
 | `justificativa` | string | sim |
 | `ano` | string ou null | não |
+
+## Colunas da importação em lote da NFS-e
+
+CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8 ou cp1252. Coluna fora desta
+lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do
+pedido unitário ao lado; as regras são as dele.
+
+| Coluna | Campo do contrato | Formato | No cabeçalho |
+|---|---|---|---|
+| `referencia` | `referencia` | texto | obrigatória |
+| `substitui_referencia` | `substitui_referencia` | texto | opcional |
+| `data_competencia` | `documento.dCompet` | `AAAA-MM-DD` | obrigatória |
+| `codigo_tributacao_nacional` | `documento.serv.cServ.cTribNac` | texto | obrigatória |
+| `codigo_tributacao_municipal` | `documento.serv.cServ.cTribMun` | texto | opcional |
+| `codigo_nbs` | `documento.serv.cServ.cNBS` | texto | opcional |
+| `codigo_interno` | `documento.serv.cServ.cIntContrib` | texto | opcional |
+| `descricao` | `documento.serv.cServ.xDescServ` | texto | obrigatória |
+| `municipio_prestacao` | `documento.serv.locPrest.cLocPrestacao` | texto | obrigatória |
+| `valor_servico` | `documento.valores.vServPrest.vServ_cents` | reais, com até 2 casas | obrigatória |
+| `desconto_incondicionado` | `documento.valores.vDescCondIncond.vDescIncond_cents` | reais, com até 2 casas | opcional |
+| `desconto_condicionado` | `documento.valores.vDescCondIncond.vDescCond_cents` | reais, com até 2 casas | opcional |
+| `tributacao_issqn` | `documento.valores.trib.tribMun.tribISSQN` | texto | obrigatória |
+| `retencao_issqn` | `documento.valores.trib.tribMun.tpRetISSQN` | texto | obrigatória |
+| `aliquota_issqn` | `documento.valores.trib.tribMun.pAliq_ppm` | percentual (`5` é 5%) | opcional |
+| `municipio_incidencia` | `documento.valores.trib.tribMun.cLocIncid` | texto | opcional, só municipal |
+| `imunidade_tipo` | `documento.valores.trib.tribMun.tpImunidade` | texto | opcional |
+| `suspensao_tipo` | `documento.valores.trib.tribMun.exigSusp.tpSusp` | texto | opcional |
+| `suspensao_processo` | `documento.valores.trib.tribMun.exigSusp.nProcesso` | texto | opcional |
+| `tomador_cnpj` | `documento.toma.CNPJ` | texto | opcional |
+| `tomador_cpf` | `documento.toma.CPF` | texto | opcional |
+| `tomador_nif` | `documento.toma.NIF` | texto | opcional |
+| `tomador_motivo_sem_nif` | `documento.toma.cNaoNIF` | texto | opcional |
+| `tomador_inscricao_municipal` | `documento.toma.IM` | texto | opcional |
+| `tomador_nome` | `documento.toma.xNome` | texto | opcional |
+| `tomador_telefone` | `documento.toma.fone` | texto | opcional |
+| `tomador_email` | `documento.toma.email` | texto | opcional |
+| `tomador_municipio` | `documento.toma.end.endNac.cMun` | texto | opcional |
+| `tomador_cep` | `documento.toma.end.endNac.CEP` | texto | opcional |
+| `tomador_logradouro` | `documento.toma.end.xLgr` | texto | opcional |
+| `tomador_numero` | `documento.toma.end.nro` | texto | opcional |
+| `tomador_complemento` | `documento.toma.end.xCpl` | texto | opcional |
+| `tomador_bairro` | `documento.toma.end.xBairro` | texto | opcional |
+| `retencao_inss` | `documento.valores.trib.tribFed.vRetCP_cents` | reais, com até 2 casas | opcional |
+| `retencao_irrf` | `documento.valores.trib.tribFed.vRetIRRF_cents` | reais, com até 2 casas | opcional |
+| `retencao_contribuicoes` | `documento.valores.trib.tribFed.vRetCSLL_cents` | reais, com até 2 casas | opcional |
+| `pis_cofins_cst` | `documento.valores.trib.tribFed.piscofins.CST` | texto | opcional |
+| `pis_cofins_base` | `documento.valores.trib.tribFed.piscofins.vBCPisCofins_cents` | reais, com até 2 casas | opcional |
+| `pis_aliquota` | `documento.valores.trib.tribFed.piscofins.pAliqPis_ppm` | percentual (`5` é 5%) | opcional |
+| `cofins_aliquota` | `documento.valores.trib.tribFed.piscofins.pAliqCofins_ppm` | percentual (`5` é 5%) | opcional |
+| `pis_valor` | `documento.valores.trib.tribFed.piscofins.vPis_cents` | reais, com até 2 casas | opcional |
+| `cofins_valor` | `documento.valores.trib.tribFed.piscofins.vCofins_cents` | reais, com até 2 casas | opcional |
+| `pis_cofins_retencao` | `documento.valores.trib.tribFed.piscofins.tpRetPisCofins` | texto | opcional |
+| `total_tributos_federal` | `documento.valores.trib.totTrib.vTotTrib.vTotTribFed_cents` | reais, com até 2 casas | opcional |
+| `total_tributos_estadual` | `documento.valores.trib.totTrib.vTotTrib.vTotTribEst_cents` | reais, com até 2 casas | opcional |
+| `total_tributos_municipal` | `documento.valores.trib.totTrib.vTotTrib.vTotTribMun_cents` | reais, com até 2 casas | opcional |
+| `percentual_tributos_federal` | `documento.valores.trib.totTrib.pTotTrib.pTotTribFed_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_estadual` | `documento.valores.trib.totTrib.pTotTrib.pTotTribEst_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_municipal` | `documento.valores.trib.totTrib.pTotTrib.pTotTribMun_ppm` | percentual (`5` é 5%) | opcional |
+| `percentual_tributos_simples` | `documento.valores.trib.totTrib.pTotTribSN_ppm` | percentual (`5` é 5%) | opcional |
+| `tributos_nao_informados` | `documento.valores.trib.totTrib.indTotTrib` | texto | opcional |
+| `ibscbs_consumidor_final` | `documento.IBSCBS.indFinal` | texto | opcional |
+| `ibscbs_indicador_operacao` | `documento.IBSCBS.cIndOp` | texto | opcional |
+| `ibscbs_cst` | `documento.IBSCBS.valores.trib.CST` | texto | opcional |
+| `ibscbs_classificacao` | `documento.IBSCBS.valores.trib.cClassTrib` | texto | opcional |
+| `pedido_numero` | `documento.serv.infoCompl.xPed` | texto | opcional |
+| `documento_referencia` | `documento.serv.infoCompl.docRef` | texto | opcional |
+| `informacoes_complementares` | `documento.serv.infoCompl.xInfComp` | texto | opcional |
 
 ## Estados
 
@@ -1408,6 +1499,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `CONTINGENCIA_NAO_SUPORTADA` | 501 | não | aguarde a fonte oficial de contingência por documento; nenhum modo alternativo é ativado por parâmetro |
+| `CORPO_GRANDE_DEMAIS` | 413 | não | reduza o corpo ou divida o pedido; nada foi processado |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `CREDENCIAL_MUNICIPAL_AUSENTE` | 422 | não | cadastre a credencial do tenant no município em POST /v1/credenciais-municipais |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
@@ -1425,6 +1517,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
+| `IMPORTACAO_ARQUIVO_INVALIDO` | 422 | não | corrija o que `detail` aponta (cabeçalho, separador, codificação, aspas ou tamanho) e envie de novo |
 | `LEIAUTE_INDISPONIVEL_NA_DATA` | 422 | não | transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o autorizador |

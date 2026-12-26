@@ -4245,7 +4245,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 475 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 480 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6610,6 +6610,31 @@ export class Rotas {
   /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc); em contingência, o assinado */
   getV2PorModeloDocumentosPorReferenciaXml(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes` — Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido */
+  postV2PorModeloImportacoes(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}` — Progresso da importação: linhas por situação e documentos por estado */
+  getV2PorModeloImportacoesPorImportacaoId(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar` — Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker */
+  postV2PorModeloImportacoesPorImportacaoIdConfirmar(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/confirmar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}/linhas` — Resultado por linha: situação, motivo e documento */
+  getV2PorModeloImportacoesPorImportacaoIdLinhas(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/linhas`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas` — CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar */
+  getV2PorModeloImportacoesPorImportacaoIdRecusadas(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/recusadas`, opcoes);
   }
 
   /** `POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova */
