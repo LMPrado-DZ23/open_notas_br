@@ -30990,7 +30990,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o cancelamento dela) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -44902,6 +44902,39 @@
         ],
         "title": "CoberturaOut"
       },
+      "CobrIn": {
+        "properties": {
+          "fat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FatIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dup": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DupIn"
+                },
+                "type": "array",
+                "maxItems": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CobrIn",
+        "description": "Cobrança (grupo Y): fatura e duplicatas. Só na NF-e: a NFC-e a recusa (Y01-10, 760)."
+      },
       "CobrTag": {
         "properties": {
           "fat": {
@@ -55699,6 +55732,48 @@
         ],
         "title": "DocumentosAjusteIn"
       },
+      "DupIn": {
+        "properties": {
+          "nDup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ndup"
+          },
+          "dVenc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dvenc"
+          },
+          "vDup_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdup Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vDup_cents"
+        ],
+        "title": "DupIn",
+        "description": "Parcela (Y07): `nDup` com três algarismos, em sequência desde 001 (Y08-10), e `dVenc` (Y09-20)."
+      },
       "DupTag": {
         "properties": {
           "nDup": {
@@ -62657,7 +62732,8 @@
               "type": "string"
             },
             "type": "object",
-            "title": "Dados"
+            "title": "Dados",
+            "description": "conteúdo do evento. `vinculacao_pagamento` (110300): `idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`; `cancelamento_vinculacao` (110001): `idempotencia_vinculacao`, a da vinculação registrada"
           }
         },
         "additionalProperties": false,
@@ -63207,6 +63283,66 @@
         ],
         "title": "FatConjuntoIn",
         "description": "`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."
+      },
+      "FatIn": {
+        "properties": {
+          "nFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfat"
+          },
+          "vOrig_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vorig Cents"
+          },
+          "vDesc_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vdesc Cents"
+          },
+          "vLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vliq Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FatIn",
+        "description": "Fatura (Y02). `nFat`, `vOrig` e `vLiq` são opcionais no XSD, mas a Y01-20 (905) os exige."
       },
       "FatTag": {
         "properties": {
@@ -77611,6 +77747,54 @@
             "title": "Desconto",
             "default": "0"
           },
+          "frete": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frete",
+            "description": "`vFrete` do item"
+          },
+          "seguro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seguro",
+            "description": "`vSeg` do item"
+          },
+          "outras_despesas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outras Despesas",
+            "description": "`vOutro` do item"
+          },
           "cst": {
             "type": "string",
             "maxLength": 3,
@@ -78708,15 +78892,51 @@
             "title": "Vitem Cents",
             "description": "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item com gIBSCBS a partir de 26/04/2027 (VB01-05)"
           },
+          "vUnComLiq_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuncomliq Dec",
+            "description": "valor unitário sem tributos (NT 2026.008 v1.02, I11b); vai junto com vProdLiq_cents"
+          },
           "vProdLiq_cents": {
             "anyOf": [
-              {},
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
               {
                 "type": "null"
               }
             ],
             "title": "Vprodliq Cents",
-            "description": "não montado: 409"
+            "description": "valor líquido do item, sem tributos (NT 2026.008 v1.02, I11c): vUnComLiq x qCom, com tolerância de um centavo na NF-e normal (1279); com ele, total.vProdLiqTot_cents é a soma dos itens (1282 e 1283)"
+          },
+          "cAtivSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "01",
+                  "02",
+                  "03",
+                  "04",
+                  "90"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cativsn",
+            "description": "atividade do Simples Nacional (NT 2026.005 v1.01, I17d): só de optante (CRT 1, 2 ou 4) ou do CRT 3 com tpRegimeIBSCBS"
           }
         },
         "additionalProperties": false,
@@ -86091,6 +86311,72 @@
         ],
         "title": "PagamentoOperacaoMDFeIn"
       },
+      "PagamentoVinculadoIn": {
+        "properties": {
+          "idTransacao": {
+            "type": "string",
+            "maxLength": 35,
+            "minLength": 2,
+            "pattern": "^[!-ÿ][ -ÿ]*[!-ÿ]$",
+            "title": "Idtransacao"
+          },
+          "tpMeioPgto": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpmeiopgto",
+            "description": "meio de pagamento da IT 2026.001 v1.01: 15, 17, 18, 20, 23 ou 24 (outro código: 1273)"
+          },
+          "CNPJReceb": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpjreceb",
+            "description": "quem recebe do adquirente (pode não ser o emitente)"
+          },
+          "CNPJBasePSP": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{8}$",
+            "title": "Cnpjbasepsp",
+            "description": "CNPJ base da instituição usada pelo recebedor"
+          },
+          "nPag": {
+            "type": "integer",
+            "maximum": 990.0,
+            "minimum": 1.0,
+            "title": "Npag",
+            "description": "numerador único do pagamento na nota"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idTransacao",
+          "tpMeioPgto",
+          "CNPJReceb",
+          "CNPJBasePSP",
+          "nPag"
+        ],
+        "title": "PagamentoVinculadoIn"
+      },
+      "PagamentosVinculadosIn": {
+        "properties": {
+          "gPgto": {
+            "items": {
+              "$ref": "#/components/schemas/PagamentoVinculadoIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Gpgto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gPgto"
+        ],
+        "title": "PagamentosVinculadosIn",
+        "description": "`gPgtoVinc` (grupo YC): pagamentos iniciados antes da emissão. Não substitui o grupo `pag`."
+      },
       "PaginaTenants": {
         "properties": {
           "total": {
@@ -87741,6 +88027,7 @@
               }
             ],
             "title": "Frete",
+            "description": "total do frete: com um item, vai para ele; com vários, informe `frete` em cada item (só no total é 422) e, se vier também aqui, tem de ser a soma",
             "default": "0"
           },
           "seguro": {
@@ -87754,6 +88041,7 @@
               }
             ],
             "title": "Seguro",
+            "description": "total do seguro, com a mesma regra do `frete`",
             "default": "0"
           },
           "outras_despesas": {
@@ -87767,6 +88055,7 @@
               }
             ],
             "title": "Outras Despesas",
+            "description": "total de outras despesas acessórias, com a mesma regra do `frete`",
             "default": "0"
           },
           "incluir_ibscbs": {
@@ -87941,6 +88230,7 @@
               }
             ],
             "title": "Frete",
+            "description": "total do frete: com um item, vai para ele; com vários, informe `frete` em cada item (só no total é 422) e, se vier também aqui, tem de ser a soma",
             "default": "0"
           },
           "seguro": {
@@ -87954,6 +88244,7 @@
               }
             ],
             "title": "Seguro",
+            "description": "total do seguro, com a mesma regra do `frete`",
             "default": "0"
           },
           "outras_despesas": {
@@ -87967,6 +88258,7 @@
               }
             ],
             "title": "Outras Despesas",
+            "description": "total de outras despesas acessórias, com a mesma regra do `frete`",
             "default": "0"
           },
           "incluir_ibscbs": {
@@ -88403,13 +88695,23 @@
           },
           "cobr": {
             "anyOf": [
-              {},
+              {
+                "$ref": "#/components/schemas/CobrIn"
+              },
               {
                 "type": "null"
               }
-            ],
-            "title": "Cobr",
-            "description": "não montado: 409 CAPACIDADE_INDISPONIVEL"
+            ]
+          },
+          "gPgtoVinc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PagamentosVinculadosIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retirada": {
             "anyOf": [
@@ -99082,6 +99384,20 @@
       },
       "TotalV2In": {
         "properties": {
+          "vProdLiqTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vprodliqtot Cents",
+            "description": "soma dos vProdLiq dos itens (NT 2026.008 v1.02, W01a); obrigatório quando algum item o informa"
+          },
           "vBC_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -105992,6 +106308,19 @@
             ],
             "title": "Inscricao Suframa",
             "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-4]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs",
+            "description": "regime de apuração do IBS e da CBS (C21a, NT 2026.005 v1.01, §2.1): 1 = optante do Simples (CRT 1 ou 2) no regime regular; CRT 3 com a opção pendente: 2 (CRT 1) e 3 (CRT 2) sem o regime regular, 4 com ele. Nas demais situações não é informado"
           }
         },
         "additionalProperties": false,

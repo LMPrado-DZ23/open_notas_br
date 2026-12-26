@@ -270,7 +270,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/{modelo}/documentos/{referencia}`: Estado do documento com prova, sem ir à autoridade
 - `POST /v2/{modelo}/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `GET /v2/{modelo}/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfeProc); em contingência, o assinado
-- `POST /v2/{modelo}/documentos/{referencia}/eventos`: Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
+- `POST /v2/{modelo}/documentos/{referencia}/eventos`: Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o cancelamento dela) com prova
 - `GET /v2/{modelo}/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
 - `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFe)

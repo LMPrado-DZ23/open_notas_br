@@ -6324,7 +6324,7 @@ export class Rotas {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }
 
-  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova */
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o cancelamento dela) com prova */
   postV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
   }

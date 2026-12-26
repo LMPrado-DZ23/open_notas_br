@@ -8231,7 +8231,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"tpEmis\": \"1\",\n  \"dhCont\": \"\",\n  \"xJust\": \"\",\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": {},\n  \"gPgtoVinc\": {},\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8282,7 +8282,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o cancelamento dela) com prova",
           "request": {
             "method": "POST",
             "header": [

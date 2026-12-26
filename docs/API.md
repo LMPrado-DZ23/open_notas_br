@@ -2729,7 +2729,7 @@ XML autorizado com o protocolo (nfeProc); em contingência, o assinado
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção, vinculação de pagamento e o cancelamento dela) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|

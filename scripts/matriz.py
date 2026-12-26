@@ -999,6 +999,28 @@ def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
     return tuple(celulas)
 
 
+def _celula_vinculacao_nfe(documento: str) -> Celula:
+    """110300 e o cancelamento dele pelo evento genérico 110001: os mesmos na NF-e e na NFC-e."""
+    slug = "nfe" if documento.startswith("NF-e") else "nfce"
+    return _c(
+        documento,
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_onb_102_vinculacao_evento.py",
+        nota=(
+            f"POST /v2/{slug}/documentos/{{referencia}}/eventos: 110300 (NT 2026.006 v1.02 §4) e cancelamento pelo evento "
+            "genérico 110001 (§5 da mesma NT e NT 2026.011 v1.00 §2.32), com o detEvento nos XSD do PL_010h_v1.03, "
+            "transmitidos à SVRS; P26-10 (1273) e P27-10 (1274) antes da rede; 135/136 só com prova, 573 fica "
+            "situacao_incerta; rejeição, queda, reenvio, SOAP Fault, circuito aberto e repetição durante a rede. O grupo "
+            "gPgtoVinc da emissão (grupo YC) em tests/test_onb_102_103_nfe_conteudo.py. Autorizador falso, sem "
+            "homologação; o PL 010i não lista o 110300 no 110001 (docs/DECISOES.md)"
+        ),
+        escopo=Escopo(operacao="110300 e 110001", vigencia="produção 2026-12-14"),
+    )
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -1016,10 +1038,14 @@ _CELULAS_NFE = (
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
-            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. Pelo /v2, em "
+            "tests/test_onb_102_103_nfe_conteudo.py: cobrança e duplicatas (grupo Y), gPgtoVinc, finNFe 1 a 4 com NFref, "
+            "transporte e volumes, infCpl, vUnComLiq/vProdLiq/vProdLiqTot (NT 2026.008 v1.02), tpRegimeIBSCBS, cAtivSN e "
+            "gTribSN pela tabela da NT 2026.005 v1.01 §2.3"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
+    _celula_vinculacao_nfe("NF-e (55)"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -1252,6 +1278,7 @@ _CELULAS_NFCE = (
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
+    _celula_vinculacao_nfe("NFC-e (65)"),
     _c(
         "NFC-e (65)",
         "validação XSD",

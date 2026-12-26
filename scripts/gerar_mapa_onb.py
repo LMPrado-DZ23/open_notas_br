@@ -107,8 +107,14 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "091": (ATENDIDO, ""),
     "100": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
     "101": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
-    "102": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
-    "103": (PARCIAL, "goldens do conteúdo pronto; falta remessa"),
+    "102": (
+        ATENDIDO,
+        "NF-e e NFC-e; o evento 110300 e o cancelamento dele (110001) contra a SVRS falsa",
+    ),
+    "103": (
+        ATENDIDO,
+        "a falta de `gTribSN`, `cAtivSN` e `tpRegimeIBSCBS` não é recusada: a NT não tem rejeição para ela",
+    ),
     "104": (ATENDIDO, "EPEC, SVC-AN, SVC-RS e FS-DA"),
     "105": (FALTA, "CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado"),
     "106": (EXTERNO, "D2"),
