@@ -262,6 +262,10 @@ async def consultar_dfe(
             abrir=transporte.abrir if isinstance(transporte, TransporteDoTenant) else None,
         ) as vez:
 
+            async def chegou() -> None:
+                if alvo.ult_nsu is not None:
+                    await vez.distribuiu(datetime.now(UTC))
+
             async def registrar(resultado: ResultadoDistDFe) -> None:
                 nonlocal espera_ate
                 espera_ate = await vez.respondida(
@@ -283,6 +287,7 @@ async def consultar_dfe(
                 ambiente=pedido.ambiente,
                 transporte=transporte,
                 uf=None,
+                ao_chegar=chegou,
                 ao_responder=registrar,
             )
             # O lote gravado entregou o último NSU: a espera do 137 vale também para a próxima contínua.
@@ -295,8 +300,6 @@ async def consultar_dfe(
                     instante=datetime.now(UTC), espera=ESPERA_SEM_DOCUMENTOS
                 )
             await _anotar_espera(db, tenant_id, cnpj, pedido.ambiente, espera_ate)
-            if alvo.ult_nsu is not None:
-                await vez.distribuiu(datetime.now(UTC))
         await db.commit()
     except EmEspera as exc:
         await _anotar_recusa(db, tenant_id, cnpj, pedido.ambiente, exc)

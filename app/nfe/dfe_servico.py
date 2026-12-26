@@ -101,13 +101,15 @@ async def consultar(
     transporte: TransporteSOAP,
     uf: str | None = None,
     persistir: bool = True,
+    ao_chegar: Callable[[], Awaitable[None]] | None = None,
     ao_responder: Callable[[ResultadoDistDFe], Awaitable[None]] | None = None,
 ) -> ResumoConsulta:
     """Monta o pedido, envia ao autorizador, interpreta o retorno e persiste o que veio.
 
-    `ao_responder` vê o retorno antes de qualquer conferência do lote. No consumo indevido (656) nada do lote é
-    gravado; o `ultNSU` de um `distNSU` é o ponto de retomada (NT 2014.002 §3.11.4.1, p. 15) e o controle o adota,
-    registrando o intervalo pulado (`app.recebidos.intervalos`).
+    `ao_chegar` roda com a resposta na mão, antes de interpretá-la: o retorno ilegível também conta. `ao_responder` vê
+    o retorno antes de qualquer conferência do lote. No consumo indevido (656) nada do lote é gravado; o `ultNSU` de um
+    `distNSU` é o ponto de retomada (NT 2014.002 §3.11.4.1, p. 15) e o controle o adota, registrando o intervalo pulado
+    (`app.recebidos.intervalos`).
     """
     xml = montar_pedido(cnpj=cnpj, pedido=pedido, ambiente=ambiente, uf=uf)
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
@@ -115,6 +117,8 @@ async def consultar(
         xml_fiscal=xml,
         servico=SERVICO,
     )
+    if ao_chegar is not None:
+        await ao_chegar()
     resultado = interpretar_retorno(resposta.elemento)
     if pedido.nsu is not None:
         resultado = _com_o_nsu_pedido(resultado, pedido.nsu)
