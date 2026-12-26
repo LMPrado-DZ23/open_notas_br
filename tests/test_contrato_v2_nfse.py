@@ -703,6 +703,26 @@ async def test_evento_de_outros_campos_na_sequencia_nao_prova_o_do_v2(
     assert gravado.requisicao["campos"] == {"cMotivo": "2"}
 
 
+async def test_onb_040_outro_envio_recente_do_evento_nao_deixa_provar_a_ausencia(
+    cliente, pronto, sefin
+) -> None:
+    """A série da nota é uma só: o passo que a `/v1` gravou antes da rede, há menos de dez minutos, segura o pedido."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.erro_do_evento, sefin.processa = _ambiguo(), False
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await _envelhecer()
+    await gravar(
+        "INSERT INTO invoice_events (id, tenant_id, invoice_id, tipo, sequencia, requisicao, created_at) "
+        "SELECT gen_random_uuid(), tenant_id, invoice_id, tipo, sequencia, requisicao, clock_timestamp() "
+        "FROM invoice_events WHERE tipo = 'cancelamento_iniciado'"
+    )
+    reconsulta = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "situacao_incerta"
+    await _envelhecer()
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "nao_registrado"
+
+
 async def test_queda_antes_de_o_servico_gravar_o_pedido(cliente, pronto, sefin) -> None:
     """O `EventoV2` foi confirmado e o processo caiu antes do pedido do serviço: nada saiu, nada a perguntar."""
     doc = await autorizada(cliente, pronto)

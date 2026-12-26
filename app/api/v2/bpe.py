@@ -84,7 +84,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import nada_saiu
+from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -535,6 +535,7 @@ def montar_router(
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_CONSULTA)
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
+        limite = await limite_da_ausencia(db)
         try:
             situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
         except ErroSefazDefinitivo as exc:
@@ -568,6 +569,7 @@ def montar_router(
                 documento,
                 ausente=situacao.cstat in CSTAT_AUTORIZADA
                 and all(item.tipo != CODIGO_CANCELAMENTO for item in situacao.eventos),
+                limite=limite,
             )
         elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
             # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.

@@ -7,6 +7,8 @@ import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
 from lxml import etree
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 EMITENTE = {
     "cnpj": "11222333000181",
@@ -37,6 +39,14 @@ DESTINATARIO = {
 
 def referencia() -> str:
     return uuid.uuid4().hex
+
+
+async def envelhecer_envios(sessao: AsyncSession) -> None:
+    """O último envio de cada evento foi há mais de dez minutos (quem chama confirma a transação)."""
+    for tabela in ("nfe_eventos", "eventos_recebido"):
+        await sessao.execute(
+            text(f"UPDATE {tabela} SET ultimo_envio_em = ultimo_envio_em - interval '1 hour'")
+        )
 
 
 def item(**extra) -> dict:

@@ -82,6 +82,11 @@ from app.core.fiscal import FUSO_BRASILIA, em_brasilia, hoje_em_brasilia
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import (
+    RESERVA_DO_EVENTO,
+    enviado_desde,
+    limite_da_ausencia,
+)
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import fechar_fatura, reler_com_trava
@@ -163,9 +168,6 @@ A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: consta") da consulta não prova que nada vai chegar à autoridade. O teto cobre com folga o envio (30 s
 #: por tentativa, com as novas tentativas do `executar`); passado dele, a emissão morreu sem gravar desfecho.
 EMISSAO_ATIVA_MAXIMA = timedelta(minutes=10)
-#: Por quanto tempo um evento recém-gravado como incerto ainda pode ter a transmissão original em andamento:
-#: o pedido grava `situacao_incerta` e faz commit antes da rede. Mesmo teto da emissão.
-EVENTO_ATIVO_MAXIMO = EMISSAO_ATIVA_MAXIMA
 
 
 class ProvaOut(BaseModel):
@@ -642,13 +644,18 @@ async def fechar_cancelamento(
 
 
 async def descartar_intencao_ausente(
-    db: AsyncSession, intencao_id: uuid.UUID | None, *, duplicidade: str | None = None
+    db: AsyncSession,
+    intencao_id: uuid.UUID | None,
+    *,
+    limite: datetime,
+    duplicidade: str | None = None,
 ) -> bool:
-    """A consulta provou que o evento não está no autorizador: a intenção gravada antes da rede sai, e a próxima recusa do
-    mesmo pedido volta a ser final (`app.core.retorno_de_evento`).
+    """A consulta não listou o evento: a intenção gravada antes da rede sai, e a próxima recusa do mesmo pedido volta a ser
+    final (`app.core.retorno_de_evento`). `limite`: o de `limite_da_ausencia`, tirado antes de a consulta sair.
 
-    Falso, sem mexer em nada, se a linha tem desfecho, prova ou reserva vigente, ou se outro pedido recente aponta para
-    ela: essa tentativa ainda pode chegar lá. `duplicidade` é o `cStat` que não conta como desfecho (o 573 sem prova da DC-e).
+    Falso, sem mexer em nada, se a linha tem desfecho, prova ou reserva vigente, ou se um envio dela, de qualquer rota,
+    ou outro pedido que aponta para ela é posterior ao `limite`: essa tentativa ainda pode chegar lá. `duplicidade` é o
+    `cStat` que não conta como desfecho (o 573 sem prova da DC-e).
     Os outros pedidos em dúvida da mesma linha, já antigos, ficam `nao_registrado`: a prova é sobre o mesmo evento.
     """
     intencao = await db.scalar(
@@ -659,11 +666,11 @@ async def descartar_intencao_ausente(
     )
     if intencao is None:
         return True
-    agora = datetime.now(UTC)
     if (
         intencao.cstat not in (None, duplicidade)
         or intencao.proc_evento is not None
-        or (intencao.reservado_ate is not None and intencao.reservado_ate > agora)
+        or enviado_desde(intencao, limite)
+        or (intencao.reservado_ate is not None and intencao.reservado_ate > datetime.now(UTC))
     ):
         return False
     ligados = (
@@ -672,7 +679,7 @@ async def descartar_intencao_ausente(
         )
     ).all()
     em_duvida = [ligado for ligado in ligados if ligado.estado == "situacao_incerta"]
-    if any(agora - ligado.created_at < EVENTO_ATIVO_MAXIMO for ligado in em_duvida):
+    if any(ligado.created_at >= limite for ligado in em_duvida):
         return False
     for ligado in em_duvida:
         ligado.estado = "nao_registrado"
@@ -684,6 +691,23 @@ async def descartar_intencao_ausente(
     return True
 
 
+async def envio_recente(
+    db: AsyncSession, documento_id: uuid.UUID, tipo_evento: str, limite: datetime
+) -> bool:
+    """Algum envio deste tipo de evento do documento, ainda sem prova, é posterior ao `limite`: a consulta não o prova ausente."""
+    linhas = await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento_id,
+            NfeEvento.tipo_evento == tipo_evento,
+            NfeEvento.proc_evento.is_(None),
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return any(enviado_desde(linha, limite) for linha in linhas.all())
+
+
 async def decidir_cancelamentos(
     db: AsyncSession,
     tenant: Tenant,
@@ -691,13 +715,18 @@ async def decidir_cancelamentos(
     documento: FiscalDocument,
     *,
     ausente: bool,
+    limite: datetime | None = None,
 ) -> None:
     """Depois da consulta de situação, nos modelos sem rota de reconsulta do evento (NFCom, NFAg, NFGás e BP-e).
 
     Cancelamento com prova gravada no documento: o pedido é `registrado`. A autoridade conhece o documento, não lista
-    o cancelamento (`ausente`) e a transmissão já terminou: `nao_registrado`. O resto continua sem desfecho. O estado
+    o cancelamento (`ausente`) e nenhum envio dele, de qualquer rota, é posterior ao `limite` (`limite_da_ausencia`, tirado
+    antes de a consulta sair): `nao_registrado`. Sem o `limite`, a consulta conta como de `RESERVA_DO_EVENTO` atrás, seis
+    vezes o que ela pode durar. O resto continua sem desfecho. O estado
     do registro, que quem chama acabou de derivar do documento, acompanha.
     """
+    if limite is None:
+        limite = await limite_da_ausencia(db) - RESERVA_DO_EVENTO
     for pedido in await db.scalars(
         select(EventoV2)
         .where(
@@ -721,8 +750,11 @@ async def decidir_cancelamentos(
                 await avisar(
                     db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
                 )
-        elif ausente and datetime.now(UTC) - pedido.created_at >= EVENTO_ATIVO_MAXIMO:
-            pedido.estado = "nao_registrado"
+        elif (
+            ausente
+            and pedido.created_at < limite
+            and not await envio_recente(db, documento.id, CODIGO_CANCELAMENTO, limite)
+        ):
             # A intenção que o serviço gravou antes da rede (sem `cstat`) não chegou lá: sai, como na reconsulta do
             # evento da NF-e. Ficando, prendia o próximo cancelamento ao texto deste (409 "outra justificativa").
             intencoes = await db.scalars(
@@ -732,8 +764,12 @@ async def decidir_cancelamentos(
                     NfeEvento.cstat.is_(None),
                 )
             )
-            for intencao_id in intencoes.all():
-                await descartar_intencao_ausente(db, intencao_id)
+            descartadas = [
+                await descartar_intencao_ausente(db, item, limite=limite)
+                for item in intencoes.all()
+            ]
+            if all(descartadas):
+                pedido.estado = "nao_registrado"
     await refletir_cancelamento(db, registro)
 
 
@@ -2895,6 +2931,7 @@ async def reconsultar_evento(
     if orfao is not None and _com_prova_local(orfao):
         await marcar_registrado(orfao)
     else:
+        limite = await limite_da_ausencia(db)
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
@@ -2905,6 +2942,11 @@ async def reconsultar_evento(
         if evento.estado != "situacao_incerta":
             await db.commit()
             return await _saida_evento(db, evento, ja_existia=True)
+        # A trava de quem envia o evento, por qualquer rota: a linha não some sob uma tentativa que a esteja reservando.
+        # Os dois cancelamentos (110111 e 110112) dividem a mesma, como em `evento_servico.registrar`.
+        cancela = definicao.codigo in evento_servico.TIPOS_CANCELAMENTO
+        trava = "cancelamento" if cancela else definicao.codigo
+        await travar(db, tenant.id, f"evento:{documento.chave}:{trava}")
         orfao = await _registro_deste_pedido(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
@@ -2938,15 +2980,18 @@ async def reconsultar_evento(
             await marcar_registrado(gravado)
         elif (
             candidato is None
-            and (orfao is None or orfao.cstat is None)
             and situacao.documento_conhecido
-            and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+            and evento.created_at < limite
+            # Sem linha deste pedido, conta o envio de qualquer outro do mesmo tipo (o cancelamento é um só por nota).
+            and (
+                orfao is not None
+                or not await envio_recente(db, documento.id, str(definicao.codigo), limite)
+            )
+            and await descartar_intencao_ausente(db, orfao.id if orfao else None, limite=limite)
         ):
             # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova). A linha
             # pendente não é registro: é a intenção gravada antes da rede, que não chegou lá, e sai com a sequência.
             evento.estado = "nao_registrado"
-            if orfao is not None:
-                await db.delete(orfao)
             await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,

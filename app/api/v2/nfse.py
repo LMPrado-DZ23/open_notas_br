@@ -21,7 +21,7 @@ pedido); a substituição da NFS-e (105102) e a rota municipal ABRASF seguem só
 
 import uuid
 from collections.abc import Collection
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
@@ -34,7 +34,6 @@ from app.api.v1 import emissoes, nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
-    EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
     SUBSTITUIVEIS,
@@ -75,6 +74,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfse.service import ErroDanfse, gerar_pdf_do_documento
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -960,6 +960,24 @@ async def _iniciado(
     return linha
 
 
+async def _enviado_desde(
+    db: AsyncSession, fatura_id: uuid.UUID, codigo: str, limite: datetime
+) -> bool:
+    """Algum envio deste evento, pela `/v1` ou por outro pedido, começou depois do `limite` da consulta. O passo inicial da
+    série é gravado antes da rede, com a hora do banco."""
+    return bool(
+        await db.scalar(
+            select(func.count())
+            .select_from(InvoiceEvent)
+            .where(
+                InvoiceEvent.invoice_id == fatura_id,
+                InvoiceEvent.tipo == _passos(codigo).iniciado,
+                InvoiceEvent.created_at >= limite,
+            )
+        )
+    )
+
+
 @router.post(
     "/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
     response_model=EventoTransporteV2Out,
@@ -988,6 +1006,7 @@ async def reconsultar_evento_nfse_v2(
     assert fatura is not None and documento is not None and documento.chave is not None
     iniciado = await _iniciado(db, fatura.id, definicao.codigo, evento)
     conf = _settings(settings, registro.ambiente)
+    limite = await limite_da_ausencia(db)
     await db.commit()
     linha: InvoiceEvent | None = None
     try:
@@ -1022,7 +1041,9 @@ async def reconsultar_evento_nfse_v2(
     if linha is not None:
         await _marcar_registrado(db, tenant, registro, evento, linha)
         await _gravar_estado(db, tenant, registro)
-    elif datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO:
+    elif evento.created_at < limite and not await _enviado_desde(
+        db, fatura.id, definicao.codigo, limite
+    ):
         evento.estado = "nao_registrado"
         await db.flush()
         await _gravar_estado(db, tenant, registro)

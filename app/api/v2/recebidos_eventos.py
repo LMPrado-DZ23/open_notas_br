@@ -33,7 +33,7 @@ from app.api.v1 import transportes_consulta
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_tomador import CancelamentoDesacordoIn, DesacordoIn
 from app.api.v2 import transportes
-from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO, _exigir_producao
+from app.api.v2.documentos import _exigir_producao
 from app.api.v2.recebidos import (
     AmbienteDaChave,
     AmbienteV2,
@@ -54,7 +54,7 @@ from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import AUSENTE
+from app.core.retorno_de_evento import AUSENTE, enviado_desde, limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -426,6 +426,7 @@ async def reconsultar_evento(
     alvo = await transportes_consulta.destino(
         db, documento=documento, chave=chave, uf=sigla_de(chave[:2]), ambiente=tp_amb
     )
+    limite = await limite_da_ausencia(db)
     await db.commit()
     elemento = await transportes_consulta.perguntar(alvo, transporte)
     try:
@@ -442,11 +443,11 @@ async def reconsultar_evento(
     evento = await db.get(
         EventoRecebido, item.evento_id, populate_existing=True, with_for_update=True
     )
-    assert evento is not None  # ligado antes da rede (`ligar`)
     if item.estado != "situacao_incerta":
         # Outra requisição decidiu enquanto esta esperava a resposta.
         await db.commit()
         return await _saida(db, item, ja_existia=True)
+    assert evento is not None  # ligado antes da rede (`ligar`)
     _decidir(item, evento)
     # As duas tabelas têm as mesmas colunas de registro (`app.cte.evento_registro.EventoGravado`).
     gravado = cast(NfeEvento, evento)
@@ -459,7 +460,7 @@ async def reconsultar_evento(
             evento.cstat is None
             and situacao.protocolo_xml is not None
             and not transportes._pode_listar(doc, elemento, gravado)
-            and await _sem_envio_recente(db, evento)
+            and await _sem_envio_recente(db, evento, limite)
         ):
             # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
             item.estado = "nao_registrado"
@@ -485,17 +486,18 @@ async def reconsultar_evento(
     return await _saida(db, item, ja_existia=False)
 
 
-async def _sem_envio_recente(db: AsyncSession, evento: EventoRecebido) -> bool:
-    """Nenhuma tentativa deste evento, de qualquer pedido, pode ainda estar a caminho do autorizador."""
-    agora = datetime.now(UTC)
-    if evento.reservado_ate is not None and evento.reservado_ate > agora:
+async def _sem_envio_recente(db: AsyncSession, evento: EventoRecebido, limite: datetime) -> bool:
+    """Nenhum envio deste evento, da `/v1` ou de qualquer pedido, é posterior ao `limite` da consulta."""
+    if enviado_desde(evento, limite) or (
+        evento.reservado_ate is not None and evento.reservado_ate > datetime.now(UTC)
+    ):
         return False
     recentes = await db.scalar(
         select(func.count())
         .select_from(PedidoEventoRecebido)
         .where(
             PedidoEventoRecebido.evento_id == evento.id,
-            PedidoEventoRecebido.created_at > agora - EVENTO_ATIVO_MAXIMO,
+            PedidoEventoRecebido.created_at >= limite,
         )
     )
     return not recentes

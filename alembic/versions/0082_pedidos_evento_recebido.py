@@ -1,13 +1,22 @@
-"""pedido de evento sobre documento recebido, com a `idempotencia` do contrato v2
+"""pedido de evento sobre documento recebido, instante do último envio de cada evento e índice da trilha por recurso
 
 Revision ID: 0082
 Revises: 0081
 Create Date: 2026-12-23
 
 Só tabela nova e vazia: `pedidos_evento_recebido` liga a `idempotencia` do pedido (ONB-040) ao evento do tomador em
-`eventos_recebido`. Nenhuma tabela existente muda, e o evento registrado pela v1 não precisa de linha aqui.
+`eventos_recebido`. O evento registrado pela v1 não precisa de linha aqui.
 
-O downgrade **recusa** quando há linha: sem ela, repetir o pedido deixaria de ser reconhecido.
+`ultimo_envio_em` (anulável) em `nfe_eventos` e `eventos_recebido`: quando começou o último envio, por qualquer rota
+(`app.core.retorno_de_evento`). Na linha já gravada e sem prova não se sabe quando foi o último envio da versão anterior, só que
+não foi depois desta migration: ela recebe este instante, e a consulta espera a janela inteira antes de a dar por ausente. A linha
+com prova fica nula, porque nada mais se decide sobre ela.
+
+`ix_auditoria_eventos_tenant_recurso`: a trilha de uma chave era lida pelo índice da empresa inteira. A criação bloqueia a
+gravação da trilha enquanto dura.
+
+O downgrade **recusa** quando há pedido: sem ele, repetir o pedido deixaria de ser reconhecido. A coluna e o índice saem sem
+recusa: a versão anterior não os lê.
 """
 
 from __future__ import annotations
@@ -24,6 +33,9 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 TABELA = "pedidos_evento_recebido"
+TABELAS_DE_EVENTO = ("nfe_eventos", "eventos_recebido")
+COLUNA = "ultimo_envio_em"
+INDICE = "ix_auditoria_eventos_tenant_recurso"
 
 
 def upgrade() -> None:
@@ -70,6 +82,10 @@ def upgrade() -> None:
             name="uq_pedidos_evento_recebido_documento_idempotencia",
         ),
     )
+    for tabela in TABELAS_DE_EVENTO:
+        op.add_column(tabela, sa.Column(COLUNA, sa.DateTime(timezone=True), nullable=True))
+        op.execute(f"update {tabela} set {COLUNA} = clock_timestamp() where proc_evento is null")
+    op.create_index(INDICE, "auditoria_eventos", ["tenant_id", "recurso_id"])
 
 
 def downgrade() -> None:
@@ -78,4 +94,7 @@ def downgrade() -> None:
         raise RuntimeError(
             f"downgrade recusado: {TABELA} tem {linhas} pedido(s); sem eles a repetição não é reconhecida"
         )
+    op.drop_index(INDICE, table_name="auditoria_eventos")
+    for tabela in TABELAS_DE_EVENTO:
+        op.drop_column(tabela, COLUNA)
     op.drop_table(TABELA)

@@ -26,6 +26,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import select, update
 
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.cteos_comum import NS, envelope, ret_evento
 from tests.nfe_comum import tenant_com_escopo
 from tests.recebidos_comum import CNPJ_INTERESSADO
@@ -174,6 +175,7 @@ async def envelhecer(sessao_db) -> None:
             created_at=PedidoEventoRecebido.created_at - timedelta(hours=1)
         )
     )
+    await envelhecer_envios(sessao_db)
     await sessao_db.commit()
 
 
@@ -929,3 +931,39 @@ async def test_onb_142_631_de_outra_origem_gravado_antes_com_xml_nao_vira_aceite
     sefaz.cstat = "135"
     feito = await pedir(cliente, tenant_pronto)
     assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 2), feito.text
+
+
+@pytest.mark.parametrize("quando", ["em_voo", "antes"])
+async def test_onb_142_envio_da_v1_que_caiu_nao_deixa_a_consulta_provar_a_ausencia(
+    cliente, tenant_pronto, tenant, sessao_db, sefaz, quando
+) -> None:
+    """A `/v1` manda o mesmo desacordo, que é registrado e perde a resposta; a consulta traz a foto de antes."""
+    await receber(sessao_db, tenant)
+    sefaz.cstat = TimeoutError("sem resposta")
+    await pedir(cliente, tenant_pronto)
+    await envelhecer(sessao_db)
+    sefaz.consulta = situacao(CHAVE)
+
+    async def v1() -> None:
+        caiu = await cliente.post(
+            f"/v1/transportes/cte/{CHAVE}/desacordo",
+            json={"observacao": OBSERVACAO},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert caiu.status_code == 504, caiu.text
+
+    if quando == "em_voo":
+        sefaz.no_meio = v1
+    else:
+        await v1()
+    incerto = await reconsultar(cliente, tenant_pronto)
+    assert incerto.json()["estado"] == "situacao_incerta", incerto.text
+    # 787: já existe desacordo para o CT-e. A recusa da repetição não nega o que a `/v1` registrou.
+    sefaz.cstat = "787"
+    await pedir(cliente, tenant_pronto, chave_idem="desacordo-2")
+    sessao_db.expire_all()
+    gravado = (await sessao_db.scalars(select(EventoRecebido))).one()
+    assert (gravado.cstat, gravado.sequencia) == (None, 1)
+    sefaz.consulta = situacao(CHAVE, sefaz.eventos[1])
+    provado = await reconsultar(cliente, tenant_pronto)
+    assert provado.json()["estado"] == "registrado", provado.text

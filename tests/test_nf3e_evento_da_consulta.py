@@ -18,6 +18,7 @@ from lxml import etree
 from sqlalchemy import update
 
 from tests import test_nf3e_contrato_v2 as v2
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.nf3e_comum import ret_cons_sit
 from tests.test_nf3e_rotas_v1 import (
     JUSTIFICATIVA,
@@ -181,6 +182,7 @@ class TestV2:
             await sessao.execute(
                 update(EventoV2).values(created_at=datetime.now(UTC) - timedelta(hours=1))
             )
+            await envelhecer_envios(sessao)
             await sessao.commit()
         (intencao,) = await _eventos()
         chave = intencao.xml_evento.split("<chNF3e>")[1][:44]

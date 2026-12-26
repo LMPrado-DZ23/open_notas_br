@@ -29,6 +29,7 @@ from sqlalchemy import select, text, update
 
 from tests import dce_comum as c
 from tests import test_dce_v2 as v2
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.disputa import gravar, remover
 
 JUSTIFICATIVA = {"justificativa": "desistencia do envio pelo remetente"}
@@ -77,6 +78,16 @@ async def unico(modelo):
 async def todos(modelo) -> list:
     async with obter_sessionmaker()() as outra:
         return list((await outra.scalars(select(modelo))).all())
+
+
+async def envelhecer_evento() -> None:
+    """O pedido e o último envio dele são de antes da janela em que ainda poderiam estar a caminho."""
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(
+            update(EventoV2).values(created_at=EventoV2.created_at - timedelta(minutes=11))
+        )
+        await envelhecer_envios(outra)
+        await outra.commit()
 
 
 async def mudar(modelo, **valores) -> None:

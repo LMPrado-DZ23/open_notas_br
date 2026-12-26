@@ -18,6 +18,11 @@ Gravá-la encerraria a dúvida, e o 631 seguinte seria lido como evento de outra
 seguinte. O mesmo vale quando a dúvida nasce no meio: a reserva venceu, outra tentativa do mesmo evento a tomou e enviou, e a
 resposta desta chega depois (`Duvida`). A dúvida só acaba com o registro, o 631 ou a consulta que prova a ausência.
 
+**Prova da ausência.** A consulta que não lista o evento só o prova ausente se nenhum envio dele, de rota nenhuma (`/v1`, `/v2`
+ou worker), começou nos 10 minutos antes de ela sair ou depois disso (`limite_da_ausencia`). A reserva não serve para isso: o
+timeout a solta. Por isso `reservar`, por onde todo envio passa, grava também `ultimo_envio_em`, pelo relógio do banco e no commit
+que antecede a rede; quem apaga, marca ou fecha a tentativa relê esse instante sob a trava, depois da resposta (`enviado_desde`).
+
 **Retorno sem prova.** O autorizador respondeu (135/136 sem `procEvento` válido no XSD, retorno de outro evento,
 `retEvento` ilegível): isso não vira aceite, mas o retorno bruto não se perde. Fica na linha pendente (`motivo`,
 `cstat` nulo), para a consulta ou o operador resolverem.
@@ -32,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 
 from lxml import etree
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +54,8 @@ LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
 #: tem nova tentativa: 3 minutos dão uma margem de seis vezes; só vence se o processo caiu no meio.
 RESERVA_DO_EVENTO = timedelta(minutes=3)
+#: Por quanto tempo um envio que começou ainda pode chegar ao autorizador, ou aparecer na consulta dele.
+JANELA_DO_ENVIO = timedelta(minutes=10)
 #: `mensagem_status` da linha gravada **antes** da rede: a tentativa está com o autorizador. Com `SEM_CONF` (o
 #: desfecho ainda não é conhecido) e `updated_at` dentro de `RESERVA_DA_EMISSAO`, a repetição responde
 #: `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida (o processo caiu no meio), vale o `SEM_CONF`: consultar a chave.
@@ -137,6 +144,11 @@ class _Linha(Protocol):
     reservado_ate: datetime | None
 
 
+class _LinhaEnviada(Protocol):
+    ultimo_envio_em: Any
+    created_at: Any
+
+
 class _LinhaDeEvento(Protocol):
     tenant_id: Any
     tipo_evento: str
@@ -219,7 +231,21 @@ def reservar(linha: _Linha) -> datetime:
     """
     dono = agora() + RESERVA_DO_EVENTO
     linha.reservado_ate = dono
+    if hasattr(type(linha), "ultimo_envio_em"):  # a manifestação da NF-e tem o `enviado_em` dela
+        cast(Any, linha).ultimo_envio_em = func.clock_timestamp()
     return dono
+
+
+async def limite_da_ausencia(db: AsyncSession) -> datetime:
+    """Chamar **antes** de perguntar ao autorizador: envio que começou deste instante em diante pode não estar na resposta."""
+    momento: datetime = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+    return momento - JANELA_DO_ENVIO
+
+
+def enviado_desde(linha: _LinhaEnviada, limite: datetime) -> bool:
+    """Algum envio desta linha, de qualquer rota, começou depois do `limite`. A linha tem de vir relida, sob a trava. Sem o
+    instante (gravada por versão anterior), vale a data de criação."""
+    return bool((linha.ultimo_envio_em or linha.created_at) >= limite)
 
 
 def _e_dono(linha: _Linha, dono: datetime) -> bool:
@@ -375,15 +401,18 @@ async def concluindo(
 __all__ = [
     "AUSENTE",
     "EM_VOO",
+    "JANELA_DO_ENVIO",
     "RESERVA_DA_EMISSAO",
     "RESERVA_DO_EVENTO",
     "Duvida",
     "RetornoSemProva",
     "agora",
     "concluindo",
+    "enviado_desde",
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",
     "guardar",
+    "limite_da_ausencia",
     "pode_estar_registrado",
     "reservar",
     "retomar_e_reler",

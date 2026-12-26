@@ -54,7 +54,6 @@ from app.api.v1.contingencia import xml_do_impresso
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
     MOTORES_PROPRIOS,
@@ -101,6 +100,7 @@ from app.core.fiscal import em_brasilia
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.core.ufs import sigla_de
 from app.cte import evento as evento_cte
@@ -1321,9 +1321,9 @@ async def _reconsultar_evento(
     documento = await _documento(db, registro)
     assert documento is not None  # evento só é gravado para documento autorizado
     chave = documento.chave or ""
-    tipo_evento = await db.scalar(
-        select(NfeEvento.tipo_evento).where(NfeEvento.id == evento.nfe_evento_id)
-    )
+    definicao = MODELOS[doc.modelo].evento(evento.tipo)
+    assert definicao is not None  # evento só é gravado com tipo do catálogo do modelo
+    limite = await limite_da_ausencia(db)
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
         situacao = transportes_consulta.interpretar(doc.consulta, elemento, chave=chave)
@@ -1331,15 +1331,15 @@ async def _reconsultar_evento(
         raise _resposta_invalida(referencia, exc) from exc
 
     # A trava de quem envia o evento, antes do documento, como lá: a linha não some sob uma tentativa que a esteja reservando.
-    await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{tipo_evento}")
+    await travar(db, tenant.id, f"evento:{documento.tipo_documento}:{chave}:{definicao.codigo}")
     documento = await _reler(db, registro)
     await db.refresh(evento, with_for_update=True)
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
-    assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
     if evento.estado != "situacao_incerta":
-        # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).
+        # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou), e pode ter apagado a linha.
         await db.commit()
         return await _saida_evento(db, doc, evento, ja_existia=True)
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
+    assert documento is not None and gravado is not None  # ligados antes da rede (`ligar`)
     # Sem XML, a sequência é de um evento de outra origem (631): o deste pedido foi recusado, e não há o que procurar.
     alheio = gravado.proc_evento is None and not gravado.xml_evento
     if gravado.proc_evento is None and not alheio:
@@ -1361,8 +1361,8 @@ async def _reconsultar_evento(
         gravado.cstat is None
         and situacao.protocolo_xml is not None
         and not _pode_listar(doc, elemento, gravado)
-        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
-        and await descartar_intencao_ausente(db, gravado.id)
+        and evento.created_at < limite
+        and await descartar_intencao_ausente(db, gravado.id, limite=limite)
     ):
         evento.estado = "nao_registrado"
         await db.flush()

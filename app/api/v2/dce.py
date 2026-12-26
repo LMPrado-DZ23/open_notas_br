@@ -43,7 +43,6 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -84,6 +83,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -893,6 +893,7 @@ async def reconsultar_evento(
     assert documento is not None  # evento só é gravado para documento autorizado
     url = _url(registro, servicos.CONSULTA)
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
@@ -920,10 +921,13 @@ async def reconsultar_evento(
         situacao.cstat in CSTAT_AUTORIZADA
         # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
         and not situacao.eventos
-        and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
+        and item.created_at < limite
         # O 573 sem prova também cai aqui: o cancelamento é único, e a consulta diz que a DC-e segue autorizada.
         and await descartar_intencao_ausente(
-            db, gravado.id if gravado else None, duplicidade=evento.CSTAT_DUPLICADO
+            db,
+            gravado.id if gravado else None,
+            limite=limite,
+            duplicidade=evento.CSTAT_DUPLICADO,
         )
     ):
         item.estado = "nao_registrado"

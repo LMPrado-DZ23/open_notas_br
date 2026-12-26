@@ -266,6 +266,9 @@ class NfeEvento(Base, MixinId):
     proc_evento: Mapped[str | None] = mapped_column(Text)
     #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
     reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Quando começou o último envio desta linha, por qualquer rota, pelo relógio do banco (`retorno_de_evento.reservar`).
+    #: Não é zerado: é o que impede a consulta de dar por ausente o evento que acabou de sair. Nulo: versão anterior à 0082.
+    ultimo_envio_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

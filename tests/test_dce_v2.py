@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, update
 
 from tests import dce_comum as c
 from tests.contingencia_v2_comum import avisos, com_webhook
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -481,6 +482,7 @@ class TestEventos:
         await sessao_db.execute(
             update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
         )
+        await envelhecer_envios(sessao_db)
         await sessao_db.execute(
             update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=1))
         )
