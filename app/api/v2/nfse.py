@@ -647,8 +647,6 @@ async def reconsultar_nfse_v2(
     except nfse.ReconciliacaoInvalida:
         # Outra requisição concluiu a fatura no meio: vale o que está gravado.
         nao_consta = False
-    except nfse.CertificadoAusente as exc:
-        raise ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe=str(exc)) from exc
     except nfse.ErroDeEmissao as exc:
         raise _recusa_local(exc, str(exc)) from exc
     await db.commit()

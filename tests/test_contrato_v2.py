@@ -488,6 +488,17 @@ async def test_circuito_aberto_e_erro_envio_sem_documento(cliente, tenant_pronto
     )
     assert reconsulta.json()["estado"] == "erro_envio"
 
+    # Repetir o mesmo pedido só devolve o gravado, sem transmitir: a ação do catálogo precisa dizer o caminho.
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200, repetida.text
+    assert (repetida.json()["ja_existia"], repetida.json()["estado"]) == (True, "erro_envio")
+    assert "substitui_referencia" in resposta.json()["proxima_acao"]
+    registro_padrao.obter(
+        "simulador:autorizacao"
+    ).resetar()  # o caminho novo, com o circuito já fechado
+    _, novo = await _emitido(cliente, tenant_pronto, substitui_referencia=corpo["referencia"])
+    assert novo["estado"] == "autorizado"
+
 
 async def test_reconsultar_documento_final_nao_vai_a_autoridade(cliente, tenant_pronto):
     corpo, _ = await _emitido(cliente, tenant_pronto)

@@ -390,7 +390,9 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
             "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
-            "Idempotency-Key. Nos demais casos, consulte a situação antes de reenviar"
+            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
+            "antes de reenviar"
         ),
         retryable=True,
     ),
