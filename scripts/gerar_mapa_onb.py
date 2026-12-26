@@ -105,7 +105,7 @@ ESTADOS: dict[str, tuple[str, str]] = {
     "052": (PARCIAL, "estados de contingência e `encerrado` não existem"),
     "060": (
         ATENDIDO,
-        "`servico.degradado` em todo motor, o último aviso de cada tenant diz o estado do circuito, sem repetir o mesmo estado em 15 min",
+        "`servico.degradado` em todo motor, no máximo uma mudança por tenant e circuito a cada 15 min, entregue depois dos avisos de documento",
     ),
     "070": (PARCIAL, "produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`"),
     "071": (ATENDIDO, ""),

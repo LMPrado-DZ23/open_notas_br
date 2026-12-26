@@ -2810,25 +2810,34 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Sem coluna nova: a marca é a entrega.** A `chave_evento` única por tenant é ao mesmo tempo "já avisei" e a fila, então
   queda no meio e duas rodadas juntas não perdem nem duplicam. Tenant sem webhook não é marcado e recebe quando
   configurar.
-- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa. Não repete o estado do último
-  aviso do tenant para o circuito dentro de 15 min; o corpo leva o estado na hora da gravação e `sequencia_aviso` (o
-  aviso gravado antes dela vale 0).
-- **Quem pode desmentir o quê** (cada processo tem o seu circuito):
+- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa. O corpo leva o estado na
+  hora da gravação e `sequencia_aviso` (o aviso gravado antes dela vale 0).
+- **Uma mudança por tenant e circuito a cada 15 min**, para todo tenant, tenha chamado ou não. O primeiro `degradado`
+  depois de janela livre sai na hora. A mudança que cai dentro da janela não é gravada nem perdida: a primeira chamada
+  depois dela (sucesso ou falha) confere o estado atual e só avisa se ele difere do último aviso do tenant. Oscilação
+  dentro da janela dá um aviso ou nenhum, e o mesmo estado não se repete. Sem agendador: a conferência é a tarefa do
+  próprio circuito.
+- **Quem pode desmentir o quê** (cada processo tem o seu circuito; a janela vale sobre o último aviso no banco):
   1. o processo que **viu** o circuito mudar avisa quem tem o estado contrário: a volta a todos que ouviram `degradado`,
      a nova queda a quem ouviu `normalizado` há menos de 24 h;
   2. o processo que **não viu** queda nenhuma, no primeiro sucesso de cada circuito e depois um a cada 15 min, só desfaz o
      `degradado` com mais de 15 min. O recente fica: outro processo pode estar vendo a queda agora;
-  3. se a queda era verdadeira, a próxima falha de quem a vê volta a gravar `degradado`.
+  3. se a queda era verdadeira, a falha seguinte de quem a vê volta a gravar `degradado`, passada a janela.
 - **O aviso não prende a emissão.** É agendado fora da chamada (que pode estar com a prova da nota sem commit), com pool
   próprio de 2 conexões. Uma tarefa por circuito grava um destinatário por transação, com teto de 2 s cada, até o fim. O
-  que falha, ou sobra no encerramento (espera de 10 s), conta por destinatário em
-  `opennotas_avisos_de_servico_perdidos_total` e no log, e volta a ser tentado no sucesso seguinte ou, depois de
-  reiniciar, pela regra 2.
-- **Limites do circuito.** A regra 2 depende de chamada: circuito sem tráfego depois de um reinício fica com o último
-  aviso. Com um processo na queda há mais de 15 min, o sucesso de outro pode dizer `normalizado` até a próxima falha. O
-  circuito do simulador só avisa o tenant da própria chamada e não tem a regra 2. A chamada por credencial de consumidor,
-  sem tenant, não recebe aviso próprio. O estado atual se lê em
-  `/v1/health/circuitos`.
+  que falha, ou sobra no encerramento (espera de 10 s; conta o que está em gravação e o que está na fila), conta por
+  destinatário em `opennotas_avisos_de_servico_perdidos_total` e no log. O que falhou volta na próxima mudança do
+  circuito ou na conferência da regra 2, que é uma por janela: o erro que não passa não repete a varredura a cada
+  sucesso.
+- **Aviso de documento sai antes do de serviço.** A entrega escolhe primeiro os avisos que não são `servico.degradado`,
+  cada grupo por ordem de vencimento; a cada 10 entregas da rodada, uma é do aviso de serviço, para a fila cheia não o
+  deixar sem sair.
+- **Limites do circuito.** Não há agendador: o que a janela reteve, e a regra 2, dependem de chamada; circuito sem
+  tráfego fica com o último aviso. O que estava retido num processo que reiniciou só volta pela regra 2 (`degradado`) ou
+  pela próxima mudança. Com um processo na queda há mais de 15 min, o sucesso de outro pode dizer `normalizado` até a
+  próxima falha. O circuito do simulador só avisa o tenant da própria chamada (o retido sai na chamada seguinte dele) e
+  não tem a regra 2. A chamada por credencial de consumidor, sem tenant, não recebe aviso próprio. O estado atual se lê
+  em `/v1/health/circuitos`.
 - **Sem índice novo para o último aviso.** Com 1 milhão de entregas (750 MB) a busca levou 0,2 s em segundo plano.
 - **São avisos do tenant:** o consumidor vinculado não os recebe.
 - **Métricas sem tenant.** `opennotas_certificados_vencendo{limiar}` (o 1 inclui os vencidos) e
