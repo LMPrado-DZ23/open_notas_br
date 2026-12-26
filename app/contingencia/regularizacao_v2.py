@@ -26,6 +26,7 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v2 import contingencia as contingencia_v2
+from app.consumidores import contexto
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.regularizacao_nfce import (
@@ -156,9 +157,10 @@ async def processar_pendentes(
         try:
             # A rota passa pelo escopo na dependência; aqui a chave do tenant pode ter sido trocada por uma de leitura.
             exigir_escopo_de_emissao(tenant)
-            await contingencia_v2.dar_um_passo(
-                sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR
-            )
+            with contexto.usando(contexto.atual(), tenant_id):
+                await contingencia_v2.dar_um_passo(
+                    sessao, tenant, linha, transporte=transporte_de(sessao, tenant_id), ator=ATOR
+                )
         except ErroDeCliente as exc:
             await sessao.rollback()
             logger.info(

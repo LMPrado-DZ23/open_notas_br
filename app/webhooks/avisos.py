@@ -5,7 +5,8 @@
   repetir o mesmo limiar quando a tarefa roda de novo; só o limiar mais urgente alcançado é avisado, então um
   certificado que já está a 10 dias recebe o de 15 e nunca, depois, o de 30. `sequencia_aviso` é a posição do
   limiar (30 → 1, 15 → 2, 7 → 3, 1 → 4): cresce a cada aviso do mesmo certificado.
-- `servico.degradado` — o circuito do autorizador de uma UF abriu ou fechou durante uma chamada do tenant.
+- `servico.degradado` — o circuito de um autorizador abriu ou fechou durante uma chamada do tenant, em qualquer motor
+  (todos passam por `app.core.resiliencia.executar`). Um aviso por circuito, estado e janela de `JANELA_CIRCUITO`.
 - `recebido.novo` — a distribuição DF-e trouxe um documento que o tenant ainda não tinha (V7 E12, "webhook de
   documento recebido"): **um** aviso por linha nova na visão por chave (`documentos_recebidos`, escopo tenant +
   modelo + interessado + ambiente + chave). Atualização da mesma linha (resumo → completo, cancelamento), NSU
@@ -27,18 +28,27 @@ a assinatura (`X-Notasbr-Signature`) e o reenvio são os mesmos de qualquer webh
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores import contexto
 from app.core.ambiente import ambiente_fiscal
+from app.core.resiliencia import registro_padrao
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.tenant import Tenant, TenantCertificate
+from app.db.session import obter_sessionmaker
 from app.nfe.identidade import mascarar
 from app.webhooks import service as webhooks
+
+logger = logging.getLogger(__name__)
+
+#: Janela em que o mesmo circuito no mesmo estado não é avisado de novo (o circuito aberto é reprovado a cada 30 s).
+JANELA_CIRCUITO = timedelta(minutes=15)
 
 #: Limiares em dias, do menos ao mais urgente (ONB-072).
 LIMIARES_DIAS = (30, 15, 7, 1)
@@ -87,23 +97,61 @@ async def avisar_certificados_vencendo(
 
 
 async def avisar_circuito(
-    sessao: AsyncSession, tenant: Tenant, *, chave_circuito: str, antes: str, depois: str
+    sessao: AsyncSession,
+    tenant: Tenant,
+    *,
+    chave_circuito: str,
+    antes: str,
+    depois: str,
+    agora: datetime | None = None,
 ) -> None:
     """`servico.degradado` quando o circuito passa a aberto ou volta a fechado. Sem mudança, nada."""
     abriu = depois == "aberto" and antes != "aberto"
     fechou = depois == "fechado" and antes != "fechado"
     if not (abriu or fechou):
         return
+    momento = agora or datetime.now(UTC)
+    estado = "degradado" if abriu else "normalizado"
+    janela = int(momento.timestamp() // JANELA_CIRCUITO.total_seconds())
     await webhooks.enfileirar(
         sessao,
         tenant,
         tipo_evento="servico.degradado",
         payload={
             "servico": chave_circuito,
-            "estado": "degradado" if depois == "aberto" else "normalizado",
-            "ocorrido_em": datetime.now(UTC).isoformat(timespec="seconds"),
+            "estado": estado,
+            "ocorrido_em": momento.isoformat(timespec="seconds"),
         },
+        chave_evento=f"servico:{chave_circuito}:{estado}:{janela}",
     )
+
+
+async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str) -> None:
+    """Avisa o tenant da chamada em curso (`app.consumidores.contexto`); sem tenant, ninguém é avisado.
+
+    Transação própria: a da chamada pode ser desfeita, e a queda do autorizador aconteceu mesmo assim. Uma falha
+    aqui não troca o resultado da chamada ao autorizador.
+    """
+    tenant_id = contexto.tenant_atual()
+    if tenant_id is None:
+        return
+    try:
+        async with obter_sessionmaker()() as sessao:
+            tenant = await sessao.get(Tenant, tenant_id)
+            if tenant is None:
+                return
+            await avisar_circuito(
+                sessao, tenant, chave_circuito=chave_circuito, antes=antes, depois=depois
+            )
+            await sessao.commit()
+    except Exception as exc:
+        logger.warning(
+            "servico_degradado_nao_avisado",
+            extra={"circuito": chave_circuito, "erro": type(exc).__name__},
+        )
+
+
+registro_padrao.observador = ao_mudar_de_circuito
 
 
 async def avisar_nsu_pulado(
@@ -247,7 +295,9 @@ async def avisar_recebidos_novos(
 
 
 __all__ = [
+    "JANELA_CIRCUITO",
     "LIMIARES_DIAS",
+    "ao_mudar_de_circuito",
     "avisar_certificados_vencendo",
     "avisar_circuito",
     "avisar_nsu_corrigido",

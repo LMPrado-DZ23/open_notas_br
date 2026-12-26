@@ -47,6 +47,36 @@ def renderizar_estado(*, dlq: dict[str, int], pendentes: int) -> str:
     return "\n".join(linhas) + "\n"
 
 
+def renderizar_avisos(
+    *, certificados: dict[int, int], contingencia: dict[tuple[str, str], int], lacunas: int | None
+) -> str:
+    """Séries do que os avisos proativos acompanham. Sem rótulo de tenant: só limiar, modelo e situação.
+
+    `lacunas` é a contagem da última rodada diária do worker; sem rodada, a série fica sem amostra (não é zero).
+    """
+    linhas = [
+        "# HELP opennotas_certificados_vencendo Certificados A1 ativos no limiar de dias (1 inclui os vencidos).",
+        "# TYPE opennotas_certificados_vencendo gauge",
+    ]
+    for limiar, quantidade in certificados.items():
+        linhas.append(f'opennotas_certificados_vencendo{{limiar="{limiar}"}} {quantidade}')
+    linhas.append(
+        "# HELP opennotas_contingencia_pendentes Documentos em contingência ainda sem desfecho."
+    )
+    linhas.append("# TYPE opennotas_contingencia_pendentes gauge")
+    for (modelo, situacao), quantidade in sorted(contingencia.items()):
+        linhas.append(
+            f'opennotas_contingencia_pendentes{{modelo="{modelo}",situacao="{situacao}"}} {quantidade}'
+        )
+    linhas.append(
+        "# HELP opennotas_numeracao_lacunas Faixas de numeração abertas há mais de 24 h (rodada diária)."
+    )
+    linhas.append("# TYPE opennotas_numeracao_lacunas gauge")
+    if lacunas is not None:
+        linhas.append(f"opennotas_numeracao_lacunas {lacunas}")
+    return "\n".join(linhas) + "\n"
+
+
 @dataclass(slots=True)
 class _Serie:
     """Contador + histograma de uma combinação de rótulos."""

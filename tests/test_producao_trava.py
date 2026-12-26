@@ -265,6 +265,8 @@ TAREFAS: dict[str, str] = {
     "heartbeat": "sem autorizador",
     "entregar_webhooks": "sem autorizador",
     "avisar_certificados_vencendo": "sem autorizador",
+    "avisar_prazos_de_contingencia": "sem autorizador",
+    "avisar_lacunas_de_numeracao": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
     "processar_exportacoes": "sem autorizador: monta o ZIP com o XML já guardado",
     "expirar_exportacoes": "sem autorizador",
