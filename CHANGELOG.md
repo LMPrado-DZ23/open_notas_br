@@ -27,6 +27,28 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * `GET /v1/nfe/dfe/recebidos` aceita `chave` (44 posições): devolve todos os documentos do tenant com essa chave (resumo,
   nota e eventos), sem aplicar `limite`.
 
+* `POST /v1/me/rotacionar-chave`: a chave nova nunca pode mais que a atual. Escopo que ela não tem ou prazo maior responde
+  `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo (antes nascia sem restrição e sem prazo). Chave sem
+  restrição continua podendo pedir qualquer escopo.
+* Token de identidade (`Authorization: Bearer`) de empresa suspensa responde `403`, como a chave de API.
+* `/metrics` fora de `development` e `test` exige `METRICAS_TOKEN`; sem ele, `404`. **Quem raspa métricas em staging ou
+  produção precisa definir o token antes de atualizar.**
+* Rotas de PDF podem responder `503 GERADOR_DE_PDF_OCUPADO`, repetível, e o erro de representação de sempre quando a geração
+  passa de `PDF_PRAZO_SEGUNDOS` (30 s). O PDF é o mesmo.
+* `ano` em `/v1/tax/classificacoes` vai de 1 a 9999 (`422` fora disso). `X-Request-ID` com mais de 128 caracteres, ou com
+  caracteres fora de `A-Z a-z 0-9 . _ : / + = @ -`, é trocado por um da API.
+
+### Segurança e robustez
+
+* Webhook: prazo total por entrega (`WEBHOOK_TIMEOUT_SECONDS`, que não tinha efeito), corpo da resposta não lido, tentativa
+  gravada antes da rede e no máximo duas entregas simultâneas por empresa e por destino. Consumidor suspenso não recebe
+  aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.
+* PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`): a API responde durante a geração.
+* Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
+* `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
+  chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.**
+* Campo compactado da NFS-e nacional aberto com teto de tamanho.
+
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e
 
 * Num tenant com mais de um CNPJ, ou com homologação e produção, o documento cujo NSU já existia para outro par era

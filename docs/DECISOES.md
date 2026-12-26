@@ -3398,3 +3398,27 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   por `nfse_municipal.conteudo_da_fatura`. DANFSe, avisos e substituição não dependem do `payload`.
 - **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
   série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
+
+## 2026-12-26 — Lote de segurança: webhook, chave de API e geração de PDF
+
+- **Prazo do webhook é total.** `WEBHOOK_TIMEOUT_SECONDS` (10 s, de 1 a 60) cobre resolver o nome, conectar, enviar e receber o
+  status. O corpo da resposta não é lido: nada o usa. O número de tentativas não é configurável, porque as 72 horas são
+  requisito (ONB-060); `WEBHOOK_MAX_ATTEMPTS` nunca teve efeito e saiu.
+- **A tentativa é gravada antes da rede.** Queda ou cancelamento do worker gasta a tentativa, e a última interrompida vai para a
+  DLQ sem novo envio. A entrega continua "ao menos uma vez": se o destino recebeu e o worker caiu antes do desfecho, o mesmo
+  `webhook-id` sai de novo. A exceção é essa última tentativa, que pode ter sido recebida e aparecer na DLQ.
+- **Vagas do worker.** Duas entregas simultâneas por empresa e por destino, em cada processo; a rodada para de pegar avisos aos
+  120 s e no máximo 5 das 10 vagas do ARQ são de webhook. O limite é por processo, não global: com N workers, são 2N.
+- **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
+  pedido é herdado. É a regra da credencial de consumidor (ADR 0015). Ampliar seria da plataforma, e essa rota não existe
+  para tenant já criado: lacuna escrita em `docs/ONBOARDING-HOSPEDADO.md`, com a consequência de que chave com prazo não se
+  renova sozinha.
+- **PDF em processo, não em thread.** Com NF-e de 2.500 itens (1,7 MB), num protótipo, outra requisição esperou 3.076 ms com a
+  geração no laço, 84 ms com thread e 5 ms com processo. Na aplicação completa, o pior `/health/live` foi de 4.153 ms para
+  510 ms no PDF que cria o processo, e de 3.453 ms para 6 ms no seguinte. Thread também não se
+  interrompe: o prazo por PDF só existe com processo. Custo: um processo por vaga, com os geradores carregados, e alguns
+  segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`). Não há limite de gerações por empresa.
+- **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
+  e sonda; a restrição dele é do proxy.
+- **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:
+  unificar exigiria mudar o contrato da rota.

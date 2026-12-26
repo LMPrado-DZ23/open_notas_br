@@ -14673,7 +14673,7 @@
                 "rotacionar-chave"
               ]
             },
-            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nCorpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).",
+            "description": "Gera nova chave e define prazo/escopos, se pedido (§73, §75).\n\nO que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior\nresponde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
