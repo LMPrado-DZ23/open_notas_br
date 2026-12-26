@@ -32422,6 +32422,26 @@
             "description": "código IBGE; dispensável quando só um município usa a série"
           },
           {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "prestador; dispensável quando só uma configuração do município usa a série",
+              "title": "Cnpj"
+            },
+            "description": "prestador; dispensável quando só uma configuração do município usa a série"
+          },
+          {
             "name": "ambiente",
             "in": "query",
             "required": false,
@@ -32467,7 +32487,7 @@
             }
           },
           "422": {
-            "description": "Série sem configuração fiscal, ou de mais de um município"
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
           }
         }
       }
@@ -32512,6 +32532,26 @@
             "description": "código IBGE; dispensável quando só um município usa a série"
           },
           {
+            "name": "cnpj",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                  "description": "CNPJ (14 posições; letras aceitas)"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "prestador; dispensável quando só uma configuração do município usa a série",
+              "title": "Cnpj"
+            },
+            "description": "prestador; dispensável quando só uma configuração do município usa a série"
+          },
+          {
             "name": "ambiente",
             "in": "query",
             "required": false,
@@ -32557,7 +32597,7 @@
             }
           },
           "422": {
-            "description": "Série sem configuração fiscal, ou de mais de um município"
+            "description": "Série sem configuração fiscal, de mais de um município ou de mais de um prestador"
           }
         }
       }

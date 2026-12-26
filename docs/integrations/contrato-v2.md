@@ -132,7 +132,7 @@
 | `POST` | `/v2/nfse-municipal/lotes` | Envia um lote de RPS (RecepcionarLoteRps); cada item é um documento com a referência dele | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-municipal/lotes/{referencia}` | Situação do lote e de cada documento, sem ir à prefeitura | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfse-municipal/lotes/{referencia}/reconsultar` | Pergunta ao município pelo lote (ConsultarLoteRps) e grava o desfecho de cada documento | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfse-municipal/series/{serie}` | Próximo número, último autorizado e lacunas da série do RPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
+| `GET` | `/v2/nfse-municipal/series/{serie}` | Próximo número, último autorizado e lacunas da série do RPS | `serie` (path, obrigatório), `municipio` (query), `cnpj` (query), `ambiente` (query) |
 | `POST` | `/v2/nfse-nacional/documentos` | Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}` | Estado da NFS-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
@@ -143,7 +143,7 @@
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfse-nacional/documentos/{referencia}/substituicao` | Substitui a NFS-e autorizada por uma nova, com referência própria (DPS com `subst`) | `referencia` (path, obrigatório), `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
-| `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `ambiente` (query) |
+| `GET` | `/v2/nfse-nacional/series/{serie}` | Próximo número, último autorizado e lacunas da série da DPS | `serie` (path, obrigatório), `municipio` (query), `cnpj` (query), `ambiente` (query) |
 | `GET` | `/v2/pendentes` | O que o motor ainda não fechou: documentos v2 pendentes, em processamento ou incertos, e a contingência | `modelo` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
@@ -1283,9 +1283,15 @@ Corpo obsoleto: serviço e tributos saem da configuração fiscal do tenant. Use
 
 ## Colunas da importação em lote da NFS-e
 
-CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8 ou cp1252. Coluna fora desta
-lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do
+CSV (`,` ou `;`) ou TXT delimitado (`;`, tabulação ou `|`), com cabeçalho, em UTF-8, cp1252 ou UTF-16 com BOM (o
+"Texto Unicode" do Excel). Coluna fora desta lista é recusada. `1.234` é ambíguo e recusado: use `1234`, `1234,56` ou `1.234,56`. Cada coluna é o campo do
 pedido unitário ao lado; as regras são as dele.
+
+**Zero à esquerda.** A planilha tira o zero do começo quando a célula é número. CPF, CNPJ, CEP e código de tributação
+encurtados são recusados, porque têm tamanho certo. Campo livre, como `tomador_inscricao_municipal` e
+`codigo_interno`, não tem: `00123` chega como `123` e a nota sai assim. Formate a coluna como texto antes de preencher.
+
+O arquivo tem até 5 MiB, 100 mil caracteres por linha e 10 linhas em branco para cada linha do teto de linhas.
 
 | Coluna | Campo do contrato | Formato | No cabeçalho |
 |---|---|---|---|
