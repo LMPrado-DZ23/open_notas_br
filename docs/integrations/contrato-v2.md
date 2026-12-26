@@ -1422,6 +1422,7 @@ autorizado, uma chave nova emite a segunda nota da mesma venda.
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
 | `EVENTO_REVOGADO` | 422 | não | siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | não | o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento ainda for necessário, repita o pedido: ele sairá na sequência seguinte |
+| `GERADOR_DE_PDF_OCUPADO` | 503 | sim | repita depois do tempo de `Retry-After` |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |

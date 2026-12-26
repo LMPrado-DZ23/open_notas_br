@@ -28,7 +28,7 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
   nota e eventos), sem aplicar `limite`.
 
 * `POST /v1/me/rotacionar-chave`: a chave nova nunca pode mais que a atual. Escopo que ela não tem ou prazo maior responde
-  `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo (antes nascia sem restrição e sem prazo). Chave sem
+  `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo. Chave sem
   restrição continua podendo pedir qualquer escopo.
 * Token de identidade (`Authorization: Bearer`) de empresa suspensa responde `403`, como a chave de API.
 * `/metrics` fora de `development` e `test` exige `METRICAS_TOKEN`; sem ele, `404`. **Quem raspa métricas em staging ou
