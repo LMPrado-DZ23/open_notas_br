@@ -10,7 +10,11 @@ O cClassTrib 000001 (CST 000) não permite redução nem diferimento (tabela da 
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
+from app.core.catalogo_erros import ErroDeCliente
+from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, conferir
 from lxml import etree
 
 from tests import nfag_comum as c
@@ -157,3 +161,34 @@ async def test_recusado_antes_de_numerar(cliente, tenant, mudar, trecho) -> None
 
     assert recusado.status_code == 422, recusado.text
     assert trecho in recusado.text
+
+
+@pytest.mark.parametrize(
+    ("aliquota", "valor", "recusa"),
+    [(0, 0, None), (104000, 520, None), (9000, 45, [0, 104000])],
+    ids=["zero", "10,4", "0,9-de-2026"],
+)
+def test_cbs_de_2027_sem_o_crt_do_emitente(aliquota: int, valor: int, recusa) -> None:
+    """O leiaute da NFAg não traz o CRT: o zero pode ser do Simples em excesso de sublimite e passa; número diferente do
+    vigente continua recusado (NT 2026.004 v1.02 §3, rejeição 326). Base de R$ 50,00: IBS 0,05 % = R$ 0,025, que vai para o
+    par (R$ 0,02); CBS 10,4 % = R$ 5,20."""
+    documento = c.documento()
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=2)
+    g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=2)
+    g["vIBS_cents"] = 4
+    g["gCBS"].update(pCBS_ppm=aliquota, vCBS_cents=valor)
+    documento["total"]["IBSCBSTot"].update(
+        vIBSUF_cents=2, vIBSMun_cents=2, vIBS_cents=4, vCBS_cents=valor
+    )
+    emitente = EmitenteNFAgIn.model_validate(c.emitente())
+    pedido = DocumentoNFAgIn.model_validate(documento)
+    momento = datetime.fromisoformat("2027-01-11T10:00:00-03:00")
+
+    if recusa is None:
+        conferir(emitente, pedido, dh_emissao=momento, ambiente="homologacao")
+        return
+    with pytest.raises(ErroDeCliente) as erro:
+        conferir(emitente, pedido, dh_emissao=momento, ambiente="homologacao")
+    (detalhe,) = erro.value.extras["detalhes"]
+    assert (detalhe["esperado"], detalhe["recebido"]) == (recusa, aliquota)

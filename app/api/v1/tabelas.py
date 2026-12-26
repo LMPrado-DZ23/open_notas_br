@@ -33,6 +33,7 @@ from app.tax import cest as tabela_cest
 from app.tax import imposto_seletivo as tabela_is
 from app.tax import nbs as tabela_nbs
 from app.tax import ncm as tabela_ncm
+from app.tributario import incidencia
 
 router = APIRouter(prefix="/tabelas", tags=["tabelas"])
 
@@ -364,7 +365,10 @@ class RespostaIsOut(BaseModel):
     incide: bool = Field(
         description="Se o imposto já incide e se destaca na data; a tabela vale antes disso"
     )
-    aviso: str | None = Field(description="Por que ainda não se destaca, quando `incide` é `false`")
+    aviso: str | None = Field(
+        description="Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter "
+        "mudado as alíquotas"
+    )
     procedencia: list[FonteIsOut]
 
 
@@ -394,6 +398,10 @@ class ClassificacaoIsOut(BaseModel):
 class ListaClassificacaoIsOut(RespostaIsOut):
     total: int
     itens: list[ClassificacaoIsOut]
+
+
+class ConsultaClassificacaoIsOut(RespostaIsOut, ClassificacaoIsOut):
+    """A classificação com o que toda consulta do imposto informa: data, incidência, aviso e procedência."""
 
 
 class ProdutoIsOut(BaseModel):
@@ -430,11 +438,10 @@ class ConferenciaIsOut(RespostaIsOut):
 
 
 def _da_data(quando: date) -> dict[str, Any]:
-    aviso = tabela_is.aviso_da_incidencia(quando)
     return {
         "quando": quando,
-        "incide": aviso is None,
-        "aviso": aviso,
+        "incide": incidencia.ha_incidencia(quando),
+        "aviso": tabela_is.aviso_da_incidencia(quando),
         "procedencia": tabela_is.procedencia(),
     }
 
@@ -465,7 +472,7 @@ async def listar_classificacoes_is(
 
 @router.get(
     "/imposto-seletivo/classificacoes/{codigo}",
-    response_model=ClassificacaoIsOut,
+    response_model=ConsultaClassificacaoIsOut,
     summary="Consulta um cClassTribIS por código e data",
     responses={404: {"description": "Código fora da tabela ou fora da vigência na data"}},
 )
@@ -473,7 +480,7 @@ async def consultar_classificacao_is(
     codigo: str,
     tenant: Tenant = Depends(tenant_atual),
     quando: DataDoFato = None,
-) -> ClassificacaoIsOut:
+) -> ConsultaClassificacaoIsOut:
     data = quando or hoje_em_brasilia()
     achada = tabela_is.classificacao(codigo, data)
     if achada is None:
@@ -481,7 +488,7 @@ async def consultar_classificacao_is(
             status_code=HTTP_404,
             detail=f"cClassTribIS não encontrado ou fora da vigência em {data.isoformat()}: {codigo}",
         )
-    return _classificacao_is(achada)
+    return ConsultaClassificacaoIsOut(**_classificacao_is(achada).model_dump(), **_da_data(data))
 
 
 @router.get(

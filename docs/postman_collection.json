@@ -16413,7 +16413,7 @@
             "description": "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão publicado, CBS de 10,4% e IBS de 0,1%), e declara a origem em `fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: reconsolide em POST /v1/apuracoes (com guia emitida continua 409).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aliquota_cbs\": \"0.088\",\n  \"aliquota_ibs\": \"0.001\",\n  \"fonte_ato\": \"LC 214/2025, art. 294, III, a\"\n}",
+              "raw": "{\n  \"aliquota_cbs\": \"0.104\",\n  \"aliquota_ibs\": \"0.001\",\n  \"fonte_ato\": \"LC 214/2025, art. 294, III, a\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

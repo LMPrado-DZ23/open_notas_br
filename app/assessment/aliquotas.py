@@ -63,7 +63,7 @@ def tem_tabela_oficial(ano: int) -> bool:
 
 
 def texto(aliquota: Decimal) -> str:
-    """Fração sem zeros de preenchimento (o banco guarda `Numeric(7, 6)`: 0,088 volta como 0.088000)."""
+    """Fração sem zeros de preenchimento (o banco guarda `Numeric(7, 6)`: 0,104 volta como 0.104000)."""
     return format(Decimal(aliquota).normalize(), "f")
 
 

@@ -27,7 +27,7 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -65,6 +65,7 @@ CFOP_NFCOM = frozenset(
 #: Tolerância da regra G86 (rejeição 435): R$ 0,05 para mais ou para menos.
 TOLERANCIA_G86 = 5
 ANEXO = "MOC NFCom 1.00a, Anexo I"
+CRT_EXCESSO_SUBLIMITE = "2"
 CRT_REGIME_NORMAL = "3"
 NT_RTC = "NT NFCom 2025.001 RTC v1.14a"
 NT_VL = "NT NFCom 2026.004 v1.02"
@@ -866,22 +867,36 @@ def _conferir_cclass(erros: ibscbs.Coletor, n: int, det: DetNFComIn, ide: IdeNFC
         )
 
 
+#: NT NFCom 2026.005 v1.01, §6: a CBS do CRT 2 sem `tpRegimeIBSCBS` (o pedido não tem a tag, então o XML nunca a leva)
+#: "pode ser igual a zero" em 2026 (regra 05, exceção 2) e "deve ser igual a zero" desde 2027 (regra 06, exceção 3).
+ROTULOS_EXCESSO_SUBLIMITE = replace(
+    ROTULOS_IBSCBS,
+    regra={
+        **ROTULOS_IBSCBS.regra,
+        "aliquota.CBS": "NT NFCom 2026.005 v1.01 §6, regras 05 e 06 (rejeição 326)",
+    },
+)
+
+
 def _conferir_ibscbs(
     erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: Contexto, crt: str
 ) -> None:
     """Todas as regras do `IBSCBS` do item pelo módulo comum, com os rótulos das NT da NFCom. A regra 006 (`gIBSCBS`
-    exigido pelo CST) dispensa o Simples Nacional (CRT 1 e 2)."""
+    exigido pelo CST) dispensa o Simples Nacional (CRT 1 e 2); a CBS do CRT 2 segue a NT 2026.005."""
     grupo = det.imposto.IBSCBS
     if grupo is None:
         return
     classe = tabelas.cclass("nfcom", det.prod.cClass)
+    excesso = crt == CRT_EXCESSO_SUBLIMITE
     ibscbs.conferir_item(
         erros,
         n,
         grupo,
         contexto=contexto,
-        rotulos=ROTULOS_IBSCBS,
+        rotulos=ROTULOS_EXCESSO_SUBLIMITE if excesso else ROTULOS_IBSCBS,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        cbs_zero=excesso or None,
+        cbs_so_zero=excesso,
         exige_gibscbs=crt == CRT_REGIME_NORMAL,
     )
 

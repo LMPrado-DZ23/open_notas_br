@@ -11418,7 +11418,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClassificacaoIsOut"
+                  "$ref": "#/components/schemas/ConsultaClassificacaoIsOut"
                 }
               }
             }
@@ -36170,9 +36170,9 @@
               }
             ],
             "title": "Aliquota Cbs",
-            "description": "Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
+            "description": "Fração de 0 a 1 (0.104 = 10,4%), até 6 casas.",
             "examples": [
-              "0.088"
+              "0.104"
             ]
           },
           "aliquota_ibs": {
@@ -48090,7 +48090,7 @@
               }
             ],
             "title": "Aviso",
-            "description": "Por que ainda não se destaca, quando `incide` é `false`"
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
           },
           "procedencia": {
             "items": {
@@ -48310,6 +48310,204 @@
         ],
         "title": "ConhecimentoIn",
         "description": "`infCTe` com a prestação parcial de um CT-e Simplificado (NT MDF-e 2024.002 v1.01)."
+      },
+      "ConsultaClassificacaoIsOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "cst": {
+            "type": "string",
+            "title": "Cst"
+          },
+          "nome": {
+            "type": "string",
+            "title": "Nome"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "fundamento_lc_214": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lc 214"
+          },
+          "fundamento_lei_15588": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamento Lei 15588"
+          },
+          "ncms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncms",
+            "description": "Prefixos de NCM; `null`: todos; vazia: a classificação não é de produto"
+          },
+          "tipo_aliquota": {
+            "type": "string",
+            "title": "Tipo Aliquota"
+          },
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota",
+            "description": "Percentual, quando é da própria classificação"
+          },
+          "percentual_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Reducao"
+          },
+          "regra_reducao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regra Reducao"
+          },
+          "base_de_calculo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base De Calculo"
+          },
+          "tributacao_regular": {
+            "type": "boolean",
+            "title": "Tributacao Regular"
+          },
+          "exige_grupo": {
+            "type": "boolean",
+            "title": "Exige Grupo"
+          },
+          "exige_reducao": {
+            "type": "boolean",
+            "title": "Exige Reducao"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          },
+          "inicio_vigencia": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio Vigencia"
+          },
+          "fim_vigencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim Vigencia"
+          },
+          "quando": {
+            "type": "string",
+            "format": "date",
+            "title": "Quando"
+          },
+          "incide": {
+            "type": "boolean",
+            "title": "Incide",
+            "description": "Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
+          },
+          "procedencia": {
+            "items": {
+              "$ref": "#/components/schemas/FonteIsOut"
+            },
+            "type": "array",
+            "title": "Procedencia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "cst",
+          "nome",
+          "descricao",
+          "fundamento_lc_214",
+          "fundamento_lei_15588",
+          "ncms",
+          "tipo_aliquota",
+          "aliquota",
+          "percentual_reducao",
+          "regra_reducao",
+          "base_de_calculo",
+          "tributacao_regular",
+          "exige_grupo",
+          "exige_reducao",
+          "documentos",
+          "inicio_vigencia",
+          "fim_vigencia",
+          "quando",
+          "incide",
+          "aviso",
+          "procedencia"
+        ],
+        "title": "ConsultaClassificacaoIsOut",
+        "description": "A classificação com o que toda consulta do imposto informa: data, incidência, aviso e procedência."
       },
       "ConsultaDistribuicaoIn": {
         "properties": {
@@ -65960,7 +66158,7 @@
           "aliquota_cbs": {
             "type": "string",
             "title": "Aliquota Cbs",
-            "description": "Fração (0.088 = 8,8%)."
+            "description": "Fração (0.104 = 10,4%)."
           },
           "aliquota_ibs": {
             "type": "string",
@@ -80846,7 +81044,7 @@
               }
             ],
             "title": "Aviso",
-            "description": "Por que ainda não se destaca, quando `incide` é `false`"
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
           },
           "procedencia": {
             "items": {
@@ -81020,7 +81218,7 @@
               }
             ],
             "title": "Aviso",
-            "description": "Por que ainda não se destaca, quando `incide` é `false`"
+            "description": "Por que ainda não se destaca, quando `incide` é `false`; de 2028 em diante, que lei nova pode ter mudado as alíquotas"
           },
           "procedencia": {
             "items": {

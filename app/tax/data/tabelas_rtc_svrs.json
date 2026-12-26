@@ -8093,7 +8093,7 @@
   },
   {
    "apropria_dfe": true,
-   "apropria_evento": true,
+   "apropria_evento": false,
    "cCredPres": "04",
    "deduz_valor_total": true,
    "documentos": [
@@ -8479,7 +8479,8 @@
   }
  ],
  "divergencias_da_fonte": [
-  "nfag-cclass.html: colunas da tabela de exportação ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Centralizado'] e da tabela visual ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Agregado']"
+  "nfag-cclass.html: colunas da tabela de exportação ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Centralizado'] e da tabela visual ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', 'Fat Agregado']",
+  "credito-presumido.html: cCredPres 04 com \"Apropria Evento\" ativo; a planilha do IT 2025.002 v1.70 traz 0, e vale"
  ],
  "divergencias_it_svrs": {
   "documentos": [

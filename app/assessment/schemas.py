@@ -65,7 +65,7 @@ class FonteAliquotaIbsCbsOut(BaseModel):
         ),
     )
     ano: int
-    aliquota_cbs: str = Field(..., description="Fração (0.088 = 8,8%).")
+    aliquota_cbs: str = Field(..., description="Fração (0.104 = 10,4%).")
     aliquota_ibs: str = Field(..., description="Fração (0.001 = 0,1%).")
     fonte: str = Field(..., description="Fonte legível: a da tabela oficial ou o ato informado.")
     fonte_ato: str | None = Field(
@@ -91,8 +91,8 @@ class AliquotaIbsCbsIn(Estrito):
         le=1,
         max_digits=7,
         decimal_places=6,
-        description="Fração de 0 a 1 (0.088 = 8,8%), até 6 casas.",
-        examples=["0.088"],
+        description="Fração de 0 a 1 (0.104 = 10,4%), até 6 casas.",
+        examples=["0.104"],
     )
     aliquota_ibs: Decimal = Field(
         ...,

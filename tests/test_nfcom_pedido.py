@@ -545,6 +545,37 @@ class TestAliquotasPorAnoEAmbiente:
         ] * 3
 
     @pytest.mark.parametrize(
+        ("momento", "aliquotas", "esperado"),
+        [
+            (EM_2026, (1000, 0, 0), None),
+            (EM_2026, (1000, 0, 9000), None),
+            (EM_2026, (1000, 0, 8000), [0, 9000, 104000]),
+            (EM_2027, (500, 500, 0), None),
+            (EM_2027, (500, 500, 104000), [0]),
+        ],
+        ids=["zero-em-2026", "0,9-em-2026", "0,8-em-2026", "zero-em-2027", "10,4-em-2027"],
+    )
+    def test_cbs_do_excesso_de_sublimite(self, momento, aliquotas, esperado) -> None:
+        """NT NFCom 2026.005 v1.01, §6: com CRT 2 sem tpRegimeIBSCBS, o pCBS pode ser zero em 2026 (regra 05, exceção 2) e
+        deve ser zero de 2027 em diante (regra 06, exceção 3). O pedido não tem a tag, então o XML nunca a leva."""
+        documento = self._com(aliquotas)
+        emitente = {**c.emitente(), "CRT": "2"}
+        if esperado is None:
+            _conferir(documento, emitente=emitente, momento=momento)
+            return
+        _codigo, (detalhe,) = _recusa(documento, emitente=emitente, momento=momento)
+        assert (detalhe["esperado"], detalhe["recebido"]) == (esperado, aliquotas[2])
+        assert "NT NFCom 2026.005 v1.01 §6, regras 05 e 06 (rejeição 326" in detalhe["regra"]
+
+    @pytest.mark.parametrize("crt", ["1", "3"])
+    def test_cbs_zero_de_2027_e_recusada_fora_do_excesso_de_sublimite(self, crt: str) -> None:
+        documento = self._com((500, 500, 0))
+        _codigo, (detalhe,) = _recusa(
+            documento, emitente={**c.emitente(), "CRT": crt}, momento=EM_2027
+        )
+        assert (detalhe["esperado"], detalhe["recebido"]) == ([104000], 0)
+
+    @pytest.mark.parametrize(
         ("cclass", "municipio_emitente", "passa"),
         [
             ("0600101", "1302603", True),

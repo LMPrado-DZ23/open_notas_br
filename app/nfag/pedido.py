@@ -820,6 +820,7 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -
         contexto=contexto,
         rotulos=ROTULOS_IBSCBS,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        cbs_zero=ibscbs.cbs_zero_sem_crt(contexto),
     )
 
 

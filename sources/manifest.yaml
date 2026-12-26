@@ -5264,6 +5264,21 @@ fontes:
     limitacao: >
       Pacote parcial, como os anteriores: traz só os arquivos alterados. Consulta de situação, inutilização,
       status e recibo seguem do 010d v1.03. Link direto não registrado (baixado pelo dono, commit bca5b6f).
+  - id: F-SENADO-RSF-61-2026
+    requisito: [REQ-2]
+    orgao: "Senado Federal"
+    titulo: "Resolução do Senado Federal 61/2026: alíquota de referência da CBS em 2027"
+    url_pagina: "https://legis.senado.gov.br/sdleg-getter/documento/download/7f4d3873-8d5d-4886-9fa6-c94f650ae982"
+    url_arquivo: "https://legis.senado.gov.br/sdleg-getter/documento/download/7f4d3873-8d5d-4886-9fa6-c94f650ae982"
+    arquivo: sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf
+    bytes: 108460
+    sha256: 5e097cd805addcc17842e45c402cfd98af0d8a16c61f6d767b988204a891d4e6
+    data_acesso: "2026-12-22"
+    status_coleta: coletado
+    uso: >
+      Art. 1º: CBS de referência de 10,5% em 2027; com a redução de 0,1 ponto da LC 214/2025, art. 347, 10,4%. Art. 2º: redutor
+      de compras governamentais de 39,7% (app/tributario/aliquotas_publicadas.py).
+    limitacao: "Só fixa 2027. De 2028 em diante não há ato publicado, e o motor não confere a CBS."
   - id: F-MT3-CONFAZ-CV153-2015
     requisito: [REQ-2]
     orgao: "Ministerio da Fazenda - CONFAZ"
@@ -6464,4 +6479,5 @@ nao_encontrado:
       O número (10,4%) vem do comunicado conjunto, que não cita o ato de origem.
     atualizacao: >
       2026-12-26: a Tabela de Alíquotas da CBS (F-PORTAL-NFE-20261224-CBS-ALIQUOTAS) cita o ato: Resolução do Senado Federal
-      61/2026 (DOU 11/12/2026), 10,5% menos 0,1 ponto do art. 347. Falta versionar o texto da resolução.
+      61/2026 (DOU 11/12/2026), 10,5% menos 0,1 ponto do art. 347. O texto da
+      resolução está versionado em F-SENADO-RSF-61-2026.

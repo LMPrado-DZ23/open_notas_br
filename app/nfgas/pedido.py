@@ -1104,6 +1104,7 @@ def _conferir_item(
         contexto=contexto,
         rotulos=ROTULOS_IBSCBS,
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
+        cbs_zero=ibscbs.cbs_zero_sem_crt(contexto),
     )
 
 

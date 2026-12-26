@@ -63,6 +63,11 @@ CAPACIDADES = {
             "motivo": "compra governamental e inscrição do emitente na SUFRAMA (ISUFEmit) ainda não",
         },
         {
+            "capacidade": "gTribSN/tpRegimeIBSCBS",
+            "motivo": "o emitente do Simples sem o regime regular tem de informar o gTribSN (NT NFCom 2026.005 v1.01 §6: "
+            "rejeições 1101 com CRT 1 e 1103 com CRT 2, em produção desde 14/12/2026), que o motor ainda não monta",
+        },
+        {
             "capacidade": "UF sem autorizador publicado",
             "motivo": "só MG, MS, MT e RS têm fonte oficial",
         },

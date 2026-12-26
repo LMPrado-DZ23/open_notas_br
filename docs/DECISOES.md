@@ -3395,8 +3395,19 @@ Fontes em `sources/oficiais/portal-nfe-2026-12-26/` e `sources/oficiais/lei-1558
 - **Exceções de 2027.** Tributação regular e `gALCZFMCBS`: zero. A CBS zero só por emitente e destino na mesma área
   incentivada, sem o grupo, é exceção da regra de 2026 e deixa de valer em 2027. No CT-e ela continua tolerada, porque o
   motor não monta o `gALCZFMCBS` do CT-e.
+- **Simples em excesso de sublimite (CRT 2 sem `tpRegimeIBSCBS`).** Cada NT resolve de um jeito, e o motor segue a do documento:
+  - NF-e e NFC-e: "A regra não se aplica" (UB56-20, exceção 4). A CBS não é conferida.
+  - CT-e, CT-e OS e NFCom: "o pCBS deve ser igual a zero" desde 2027 (NT 2026.005, §6, regra 06, exceção 3) e "pode ser igual a
+    zero" em 2026 (regra 05, exceção 2). O pedido da NFCom não tem `tpRegimeIBSCBS`, então todo CRT 2 cai aqui.
+  - NFAg e NFGás: o leiaute não traz o CRT, e a NT 2026.004 não fala do Simples. O zero não se distingue de erro: em 2027 passam
+    zero e a alíquota vigente; outro número é recusado.
+- **Lacuna da NFCom: `gTribSN`.** A NT 2026.005 v1.01 (§6, em produção desde 14/12/2026) exige o grupo do emitente do Simples sem
+  regime regular: rejeição 1101 com CRT 1, 1103 com CRT 2. O motor não monta o `gTribSN` nem o `tpRegimeIBSCBS` na NFCom, e o
+  autorizador recusa esse documento. Está em `indisponiveis` das capacidades e na matriz; fica para lote próprio.
 - **Homologação de 2026.** A NT diz que, publicada a alíquota de 2027, "ela também será aceita para testes ainda em 2026":
   0,9% e 10,4% passam.
+- **Texto da resolução.** `sources/oficiais/nfe-2027-2026-12-22/resolucao-senado-61-2026.pdf`, os mesmos bytes do lote da NF-e de
+  2027.
 - **Documento já emitido** não é reconferido: a regra roda na montagem, pela data de emissão.
 
 **2. Compra da União em 2027: 10,5% ou 10,4%?** As fontes não dizem a mesma coisa, e o motor não concilia.
@@ -3428,6 +3439,8 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
 - **Documento retirado.** NFC-e do 200015, DIR do 200032 e DUIMP do 515001 saem em 01/12/2026, a `DataAtualização` da linha. A
   planilha não diz desde quando o indicador vale; a data de atualização é a única que ela dá.
 - **Código novo.** Antes da vigência é recusado, e o detalhe diz o período. Depois é aceito, e o autorizador decide.
+- **Crédito presumido 04.** A página da SVRS marca "Apropria Evento"; a planilha do IT 2025.002 v1.70 traz 0. Vale a planilha, e a
+  diferença fica em `divergencias_da_fonte`.
 - As diferenças entre as fontes ficam em `divergencias_it_svrs`; divergência em CST, redução, indicador ou fim de vigência aborta
   o gerador.
 
@@ -3439,6 +3452,8 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
   2026-12-24.
 - As rotas `/v1/tabelas/imposto-seletivo/*` consultam e conferem pela data do fato gerador e devolvem `incide`: de 02 a 28/02/2027 a
   tabela vale e `incide` é `false`. Mudar uma data não muda a outra.
+- **De 2028 em diante** `incide` segue `true` e `aviso` diz que as alíquotas podem ter mudado: a Lei 15.588/2026 deixa as de 2028
+  para lei nova (art. 31) e só vale até ela produzir efeitos (art. 40, parágrafo único). A tabela não tem fim de vigência.
 - A conferência cobre vigência, par CST-IS e cClassTribIS, documento permitido, NCM aplicável e, nos CST 000 e 200, NCM e EX TIPI na
   tabela. O `/v2` não recusa o grupo `IS` da NF-e por ela: as regras UB01-10 a UB07-10 são "Implementação Futura".
 - **Defeito da fonte:** a "Regra de Redução" do 200013 traz `46374` (a data 18/12/2026) no lugar do texto. Fica gravado em

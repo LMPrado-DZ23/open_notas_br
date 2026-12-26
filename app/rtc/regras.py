@@ -796,12 +796,16 @@ def conferir_gibscbs(
     cst: str | None = None,
     c_class_trib: str | None = None,
     cbs_zero_cclass: bool | None = None,
+    cbs_zero: bool | None = None,
+    cbs_so_zero: bool = False,
 ) -> None:
     """Todas as regras do `gIBSCBS` do item: alíquotas do ano, grupos exigidos e vedados e as contas.
 
     `cst`: com o código, os indicadores do CST (tabela da SVRS) também exigem o `gRed`. `c_class_trib`: diz se
     a alíquota é a padrão, para conferir a CBS de 2027. `cbs_zero_cclass`: o indicador
     de CBS zero em ZFM/ALC do cClass do item (NT 2026.002); `None` quando o documento não tem tabela de cClass.
+    `cbs_zero`: o de `conferir_aliquotas`. `cbs_so_zero`: a norma do documento zera a CBS do emitente desde 2027
+    (Simples Nacional em excesso de sublimite, sem o regime regular).
     """
     tabela_cst = tabelas.cst(cst, contexto.emissao) if cst is not None else None
     classe = (
@@ -814,8 +818,9 @@ def conferir_gibscbs(
         contexto,
         rotulos,
         regular=g.gTribRegular is not None,
-        alczfm=g.gCBS.gALCZFMCBS is not None,
+        alczfm=cbs_so_zero or g.gCBS.gALCZFMCBS is not None,
         cbs_zero_cclass=cbs_zero_cclass,
+        cbs_zero=cbs_zero,
         aliquota_padrao=classe is not None and classe.aliquota_padrao,
     )
     _conferir_grupos(

@@ -85,7 +85,8 @@ def test_contagens_e_concordancia_com_a_calculadora_sem_escolher() -> None:
     assert dados["divergencias_da_fonte"] == [
         "nfag-cclass.html: colunas da tabela de exportação ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', "
         "'Fat Centralizado'] e da tabela visual ['Valor Deduzido', 'CBS zero ZFM/ALC', 'Fat Conjunto', "
-        "'Fat Agregado']"
+        "'Fat Agregado']",
+        'credito-presumido.html: cCredPres 04 com "Apropria Evento" ativo; a planilha do IT 2025.002 v1.70 traz 0, e vale',
     ]
 
 
@@ -400,3 +401,12 @@ def test_regras_com_cclass_do_proprio_documento_nao_usam_a_tabela_de_outro() -> 
     assert (
         tabelas.cclass("nfgas", "0921001") is None and tabelas.cclass("nfag", "0921001") is not None
     )
+
+
+def test_credito_presumido_04_se_apropria_so_pela_nota() -> None:
+    """A planilha do IT 2025.002 v1.70 traz 0 em "Apropria via evento?"; a página da SVRS marca o evento."""
+    dados = json.loads(extrator.ARQUIVO_VERSIONADO.read_text(encoding="utf-8"))
+    por_evento = {c["cCredPres"] for c in dados["credito_presumido"] if c["apropria_evento"]}
+    por_nota = {c["cCredPres"] for c in dados["credito_presumido"] if c["apropria_dfe"]}
+    assert por_evento == {"01", "02", "03", "08", "09", "12"}
+    assert por_nota == {"04", "05", "06", "07", "10", "11", "13"}

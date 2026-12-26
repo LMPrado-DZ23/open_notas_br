@@ -22,7 +22,9 @@ Fontes (bytes versionados em `sources/oficiais/rtc-tabelas-svrs-2026-12-15/`, sh
 - `credito-presumido.html` (`.../CFF/TabelaCreditoPresumido`): código, descrição, apropriação via DF-e e via evento,
   dedução do valor total, documentos e tributos. O `indDecPag` (declaração de pagamento ao fornecedor) não está na
   página: vem da planilha do IT 2025.002 v1.70 (`CREDPRES_IT`), que tem de dizer o mesmo que a página nas colunas que as
-  duas têm ("Apropria via NF?", `ind_gIBSCredPres` e `ind_gCBSCredPres`); divergência aborta a extração.
+  duas têm ("Apropria via NF?", `ind_gIBSCredPres` e `ind_gCBSCredPres`); divergência aborta a extração. A apropriação via evento é a da planilha
+  ("Apropria via evento?"), e a diferença da página vai para `divergencias_da_fonte`
+  (`corrigir_apropriacao_por_evento`);
 
 Concordância com `app/tax/data/classificacoes_ibscbs.json` (tabela da calculadora da Receita): códigos que só uma das
 fontes tem e vigências que diferem vão para `concordancia`, **sem escolher** uma das duas; quem consulta
@@ -426,6 +428,24 @@ def combinar(
     return tabela, diferencas
 
 
+def corrigir_apropriacao_por_evento(creditos: list[dict[str, Any]]) -> list[str]:
+    """`apropria_evento` pela planilha do IT ("Apropria via evento?"), que prevalece; devolve o que a página dizia."""
+    cabecalho, *linhas = ler_planilha(CREDPRES_IT, SHA256_CREDPRES_IT, "cCredPres")
+    colunas = {nome: coluna for coluna, nome in cabecalho.items()}
+    it = {linha[colunas["cCredPres"]]: linha[colunas["Apropria via evento?"]] for linha in linhas}
+    divergencias = []
+    for credito in creditos:
+        pela_planilha = it[credito["cCredPres"]] == "1"
+        if credito["apropria_evento"] is not pela_planilha:
+            estado = "ativo" if credito["apropria_evento"] else "inativo"
+            divergencias.append(
+                f'credito-presumido.html: cCredPres {credito["cCredPres"]} com "Apropria Evento" {estado}; a planilha do '
+                f"IT 2025.002 v1.70 traz {int(pela_planilha)}, e vale"
+            )
+            credito["apropria_evento"] = pela_planilha
+    return divergencias
+
+
 def extrair_declaracao_de_pagamento(creditos: list[dict[str, Any]]) -> dict[str, bool]:
     """`indDecPag` por cCredPres (planilha do IT), com as colunas comuns conferidas contra a página da SVRS."""
     cabecalho, *linhas = ler_planilha(CREDPRES_IT, SHA256_CREDPRES_IT, "cCredPres")
@@ -481,6 +501,7 @@ def gerar() -> dict[str, Any]:
             )
     creditos = extrair_credito_presumido(ler("credito-presumido.html"))
     declaracao = extrair_declaracao_de_pagamento(creditos)
+    divergencias.extend(corrigir_apropriacao_por_evento(creditos))
     return {
         "fonte": (
             "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md); cClassTrib do IT 2025.002 v1.80, "

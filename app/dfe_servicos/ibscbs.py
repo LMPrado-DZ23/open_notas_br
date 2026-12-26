@@ -197,6 +197,17 @@ def aritmetica(
         )
 
 
+def cbs_zero_sem_crt(contexto: regras.Contexto) -> bool | None:
+    """CBS zero de 2027 em diante no documento cujo leiaute não traz o CRT (NFAg e NFGás): aceita.
+
+    A NT 2026.004 v1.02 §3 só fala da alíquota vigente, e a única menção ao Simples nesses modelos é a dispensa do
+    `gIBSCBS` (rejeição 315: "Se o CRT informado pelo emitente for 1, 2 ou 4"). Nos documentos com CRT, o excesso de
+    sublimite leva a CBS zerada (NT 2026.005 §6): sem o CRT, o zero não se distingue de erro e não se recusa. Outro
+    número que não o vigente continua recusado. Até 2026, `None`: vale a condição da NT 2026.002.
+    """
+    return True if contexto.emissao.year >= 2027 else None
+
+
 def conferir_item(
     erros: Coletor,
     item: int,
@@ -205,11 +216,13 @@ def conferir_item(
     contexto: regras.Contexto,
     rotulos: regras.Rotulos,
     cbs_zero_cclass: bool | None = None,
+    cbs_zero: bool | None = None,
+    cbs_so_zero: bool = False,
     exige_gibscbs: bool = False,
 ) -> None:
     """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
-    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `exige_gibscbs`:
-    o CRT do emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
+    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item. `cbs_zero` e
+    `cbs_so_zero`: a CBS zero que a norma do documento aceita, ou exige desde 2027, pelo emitente. `exige_gibscbs`: o CRT do emitente, no documento que o traz, sujeita ao `gIBSCBS` exigido pelo CST."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(
         erros.add,
@@ -235,6 +248,8 @@ def conferir_item(
             cst=ibscbs.CST,
             c_class_trib=ibscbs.cClassTrib,
             cbs_zero_cclass=cbs_zero_cclass,
+            cbs_zero=cbs_zero,
+            cbs_so_zero=cbs_so_zero,
         )
     elif exige_gibscbs:
         cst = tabelas.cst(ibscbs.CST, contexto.emissao)

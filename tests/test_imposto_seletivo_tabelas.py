@@ -269,6 +269,10 @@ async def test_rota_das_classificacoes(cliente, tenant_pronto) -> None:
 async def test_rota_da_classificacao_por_codigo(cliente, tenant_pronto) -> None:
     corpo = await _get(cliente, tenant_pronto, "/classificacoes/200012?quando=2027-03-10")
     assert (corpo["cst"], corpo["percentual_reducao"], corpo["ncms"]) == ("200", "50", ["8802"])
+    assert (corpo["quando"], corpo["incide"], corpo["aviso"]) == ("2027-03-10", True, None)
+    assert len(corpo["procedencia"]) == 2
+    antes = await _get(cliente, tenant_pronto, "/classificacoes/200012?quando=2027-02-28")
+    assert antes["incide"] is False and "01/03/2027" in antes["aviso"]
     await _get(cliente, tenant_pronto, "/classificacoes/200012?quando=2028-01-01", 404)
 
 
@@ -310,3 +314,15 @@ def test_a_incidencia_segue_a_data_do_comunicado(monkeypatch) -> None:
     monkeypatch.setattr(incidencia, "INICIO_DA_INCIDENCIA", date(2027, 6, 1))
     assert tabela.aviso_da_incidencia(date(2027, 5, 31)) is not None
     assert tabela.aviso_da_incidencia(date(2027, 6, 1)) is None
+
+
+async def test_de_2028_em_diante_a_resposta_avisa_que_a_lei_nova_muda_as_aliquotas(
+    cliente, tenant_pronto
+) -> None:
+    """Lei 15.588/2026, art. 31 (lei com as alíquotas de 2028) e art. 40, parágrafo único (estas valem até ela)."""
+    vespera = await _get(cliente, tenant_pronto, "/ncm/22021000?quando=2027-12-31")
+    assert (vespera["incide"], vespera["aviso"]) == (True, None)
+    corpo = await _get(cliente, tenant_pronto, "/ncm/22021000?quando=2028-01-01")
+    assert corpo["incide"] is True and corpo["itens"][0]["aliquota"] == "2.6"
+    assert "Lei 15.588/2026, art. 31" in corpo["aviso"]
+    assert "art. 40, parágrafo único" in corpo["aviso"]

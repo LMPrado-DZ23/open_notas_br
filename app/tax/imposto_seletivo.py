@@ -23,7 +23,8 @@ from typing import Any, Final
 from app.tributario import incidencia
 
 ARQUIVO: Final = Path(__file__).parent / "data" / "imposto_seletivo.json"
-MODELOS: Final = ("nfe", "nfce", "dere", "dir", "duimp")
+#: Lei 15.588/2026, art. 31: a lei nova "estabelecerá as alíquotas do IS aplicáveis a partir de 1º de janeiro de 2028".
+ALIQUOTAS_DA_LEI_NOVA: Final = date(2028, 1, 1)
 #: CST que tributam o item: só neles o NCM tem de estar na tabela de produtos.
 CST_TRIBUTADO: Final = frozenset({"000", "200"})
 
@@ -144,7 +145,13 @@ def produto(ncm: str, ex_tipi: str | None, quando: date) -> Produto | None:
 
 
 def aviso_da_incidencia(quando: date) -> str | None:
-    """Por que o imposto ainda não se destaca na data, mesmo com a tabela valendo."""
+    """O que a resposta tem de avisar na data: antes da incidência, que ainda não se destaca; de 2028 em diante, que as
+    alíquotas da tabela são as de 2027 e podem ter mudado."""
+    if quando >= ALIQUOTAS_DA_LEI_NOVA:
+        return (
+            "as alíquotas de 2028 em diante vêm de lei própria, prevista na Lei 15.588/2026, art. 31; as desta tabela só "
+            "valem até ela produzir efeitos (art. 40, parágrafo único): confira se já foi publicada"
+        )
     if incidencia.ha_incidencia(quando):
         return None
     return (
@@ -247,7 +254,6 @@ def conferir(
 
 
 __all__ = [
-    "MODELOS",
     "Classificacao",
     "Motivo",
     "Produto",

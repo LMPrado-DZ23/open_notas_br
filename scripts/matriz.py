@@ -2395,8 +2395,8 @@ _CELULAS_NFCOM = (
             "(tests/test_nfcom_ibscbs.py); DV do CNPJ do destinatário (G22, tests/test_dfe_servicos_cnpj_destinatario.py); CNPJ com letras da emissão ao cancelamento, no QR Code "
             "e no DANFE-COM, recusado antes de 06/04/2026 em homologação e de 06/07/2026 em produção (NT Conjunta 2025.001 "
             "p. 4; NT NFCom 2026.001 v1.01 p. 6 e 8; tests/test_nfcom_cnpj_alfa.py). Fora: tpFat 1/2, "
-            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit e gDif (nenhum cClassTrib da NFCom o permite)"
-            + _NOTA_UFS_NFCOM
+            "ICMSUFDest, retTrib, gCompraGov, ISUFEmit, gTribSN (rejeições 1101 e 1103, NT NFCom 2026.005 v1.01 §6) e gDif "
+            "(nenhum cClassTrib da NFCom o permite)" + _NOTA_UFS_NFCOM
         ),
     ),
     _nfcom(
@@ -5876,10 +5876,12 @@ _CELULAS_ADIAMENTO = (
         nota=(
             "NF-e, NFC-e, CT-e, CT-e OS, NFAg, NFGás e NFCom recusam CBS diferente de 10,4% no cClassTrib de alíquota padrão, "
             "com as exceções da NT (tributação regular e gALCZFMCBS, zero; compra da União, 10,5%); homologação de 2026 "
-            "aceita também a de 2027. Alíquota uniforme ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz "
-            "o número"
+            "aceita também a de 2027. CRT 2 sem tpRegimeIBSCBS: CBS zero no CT-e, no CT-e OS e na NFCom, sem conferência na "
+            "NF-e e na NFC-e (exceção 4). NFAg e NFGás não têm CRT no leiaute: aceitam também o zero. Lacuna: a NFCom não "
+            "monta o gTribSN, que o Simples sem regime regular tem de informar (rejeições 1101 e 1103). Alíquota uniforme "
+            "ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz o número"
         ),
-        fonte="NT 2025.002 v1.61, UB56-20 (rejeição 1037), e NT 2026.004 v1.02, §3 (rejeição 326)",
+        fonte="NT 2025.002 v1.61, UB56-20 (rejeição 1037); NT 2026.004 v1.02, §3, e NT 2026.005, §6 (rejeição 326)",
         escopo=Escopo(vigencia="2027"),
     ),
     _c(

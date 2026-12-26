@@ -185,3 +185,30 @@ def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
     assert [str(d["regra"]) for d in recusa.value.extras["detalhes"]] == [
         "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053): obrigatório com tpPagAnt 1 ou 2 ou tpOperGov 4"
     ]
+
+
+@pytest.mark.parametrize(
+    ("aliquota", "valor", "recusa"),
+    [(0, 0, None), (104000, 2600, None), (9000, 225, [0, 104000])],
+    ids=["zero", "10,4", "0,9-de-2026"],
+)
+def test_cbs_de_2027_sem_o_crt_do_emitente(aliquota: int, valor: int, recusa) -> None:
+    """O leiaute da NFGás não traz o CRT: o zero pode ser do Simples em excesso de sublimite e passa; número diferente do
+    vigente continua recusado (NT 2026.004 v1.02 §3, rejeição 326). Em 2026, o zero segue a regra da NT 2026.002."""
+    documento = c.documento()
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)
+    g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=12)
+    g["vIBS_cents"] = 24
+    g["gCBS"].update(pCBS_ppm=aliquota, vCBS_cents=valor)
+    documento["total"]["IBSCBSTot"].update(
+        vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24, vCBS_cents=valor
+    )
+
+    if recusa is None:
+        _conferir(documento, emissao=EMISSAO_2027)
+        return
+    with pytest.raises(ErroDeCliente) as erro:
+        _conferir(documento, emissao=EMISSAO_2027)
+    (detalhe,) = erro.value.extras["detalhes"]
+    assert (detalhe["esperado"], detalhe["recebido"]) == (recusa, aliquota)
