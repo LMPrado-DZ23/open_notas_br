@@ -58,6 +58,7 @@ from app.api.v2.documentos import (
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
+    ultimo_pedido_da_linha,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
@@ -435,6 +436,8 @@ async def reconsultar_nf3e(
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
@@ -917,6 +920,8 @@ async def reconsultar_evento_nf3e(
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
@@ -940,9 +945,25 @@ async def reconsultar_evento_nf3e(
         situacao.cstat in CSTAT_COM_AUTORIZACAO
         # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
         and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
-        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+        and datetime.now(UTC) - await ultimo_pedido_da_linha(db, evento) >= EVENTO_ATIVO_MAXIMO
     ):
         evento.estado = "nao_registrado"
+        if (
+            gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO
+            and gravado.cstat in (None, evento_nf3e.CSTAT_DUPLICADO)
+            and (gravado.reservado_ate is None or gravado.reservado_ate < datetime.now(UTC))
+        ):
+            # A intenção do cancelamento não chegou lá: sai, como nos outros modelos. Ficando, o pedido seguinte a
+            # reenviava como dúvida, e a recusa dele voltava a ficar incerta. Os pedidos ligados a ela vão juntos (a
+            # janela já contou do mais recente).
+            for ligado in await db.scalars(
+                select(EventoV2).where(EventoV2.nfe_evento_id == gravado.id)
+            ):
+                ligado.nfe_evento_id = None
+                if ligado.estado == "situacao_incerta":
+                    ligado.estado = "nao_registrado"
+            await db.flush()
+            await db.delete(gravado)
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,

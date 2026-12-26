@@ -269,6 +269,7 @@ async def cancelar_por_substituicao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -299,7 +300,7 @@ async def cancelar_por_substituicao(
         )
         await db.commit()
         if exc.desfecho_pendente:
-            raise exc.em_duvida() from exc
+            raise exc.em_duvida(consultar=f"GET /v1/nfce/{chave}/situacao") from exc
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"evento recusado pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),

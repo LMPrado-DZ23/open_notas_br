@@ -333,6 +333,7 @@ async def _resposta_do_gravado(
         proxima_acao=(
             f"consulte a chave {chave}; se o autorizador disser que ela não consta (217), repita o mesmo pedido"
         ),
+        pode_ter_sido_processada=True,
     )
 
 
@@ -566,6 +567,7 @@ async def _fluxo(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=f"circuito aberto para {svc or uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+                pode_ter_sido_processada=False,
             )
         ) from exc
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
@@ -589,6 +591,7 @@ async def _fluxo(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            pode_ter_sido_processada=True,
         ) from exc
 
     resultado = interpretar(resposta.elemento)
@@ -623,6 +626,7 @@ async def _fluxo(
                 f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo} desta chave: "
                 "o documento não será marcado como autorizado"
             ),
+            pode_ter_sido_processada=True,
         )
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = resultado.motivo

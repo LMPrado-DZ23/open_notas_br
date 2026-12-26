@@ -68,7 +68,7 @@ from app.api.v2.documentos import (
 )
 from app.bpe import ErroBPe, gerador, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA, NUMERO_GUARDADO_NO_AUTORIZADOR
-from app.bpe.consulta import CSTAT_NAO_CONSTA
+from app.bpe.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
 from app.bpe.variante import COMUM, TA, TM, Variante
@@ -516,7 +516,7 @@ def montar_router(
         a_decidir = A_RECONSULTAR | {"cancelamento_pendente"}
         if await evento_sem_desfecho(db, registro):
             # Evento sem desfecho num bilhete autorizado: a consulta traz a prova dele, ou mostra que não está lá.
-            a_decidir = a_decidir | {"autorizado"}
+            a_decidir = a_decidir | {"autorizado", "cancelado"}
         if registro.estado not in a_decidir or documento is None:
             return _saida(registro, documento)
         uf = servico.uf_do_documento(documento)
@@ -531,6 +531,8 @@ def montar_router(
                 detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
                 motivo=str(exc),
                 referencia=referencia,
+                retryable=True,
+                proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
             ) from None
         except ErroTransporte as exc:
             raise ErroDeCliente(
@@ -557,7 +559,7 @@ def montar_router(
                 and all(item.tipo != CODIGO_CANCELAMENTO for item in situacao.eventos),
                 listados=(
                     [(item.tipo, item.sequencia) for item in situacao.eventos]
-                    if situacao.cstat in CSTAT_AUTORIZADA
+                    if situacao.cstat in CSTAT_AUTORIZADA | {CSTAT_CANCELADA}
                     else None
                 ),
             )

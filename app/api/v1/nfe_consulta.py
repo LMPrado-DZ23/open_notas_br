@@ -200,6 +200,7 @@ async def _protegido(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf_circuito.upper()}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Não é repetido e nada é gravado. A exceção já vem só com o
@@ -214,6 +215,7 @@ async def _protegido(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
+            pode_ter_sido_processada=False,
         ) from exc
     return resposta.xml_fiscal
 

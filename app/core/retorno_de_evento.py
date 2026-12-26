@@ -24,13 +24,13 @@ seguinte.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, cast
 
 from lxml import etree
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy import inspect as inspecionar
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,7 +60,9 @@ class RetornoSemProva(ErroDeCliente):
     """`AUTORIZADOR_INACESSIVEL` (504) mantido pelo contrato, com o retorno bruto para gravar."""
 
     def __init__(self, *, detalhe: str, elemento: etree._Element) -> None:
-        super().__init__(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe)
+        super().__init__(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=detalhe, pode_ter_sido_processada=True
+        )
         self.bruto = etree.tostring(elemento, encoding="unicode")[:LIMITE]
 
 
@@ -105,6 +107,75 @@ def nada_saiu(erro: BaseException) -> bool:
         # O circuito aberto que o serviço do evento já traduziu.
         or erro.extras.get("pode_ter_sido_processada") is False
     )
+
+
+def recusa_em_duvida(cstat: str | None, motivo: str | None, *, consultar: str) -> ErroDeCliente:
+    """A resposta da v1 à recusa da repetição de uma tentativa sem resposta (`desfecho_pendente`): 504, como a queda.
+
+    Uma regra só para a v1: a dúvida nunca sai com status de sucesso, que quem olha só o status tomaria por aceite.
+    `consultar` é a rota que consulta o documento e decide."""
+    return ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            f"o autorizador recusou a repetição (cStat {cstat}), e a recusa não diz se a tentativa anterior, sem "
+            "resposta, foi registrada: o evento segue sem desfecho"
+        ),
+        cstat=cstat,
+        motivo=motivo,
+        pode_ter_sido_processada=True,
+        desfecho_pendente=True,
+        proxima_acao=(
+            f"repita o MESMO pedido ou consulte o documento ({consultar}): a consulta que mostra o documento autorizado "
+            "sem o evento, 10 minutos depois do último envio, solta a tentativa"
+        ),
+    )
+
+
+async def soltar_intencoes_ausentes(
+    db: AsyncSession,
+    documento_id: Any,
+    *,
+    listados: Collection[tuple[str, int | None]],
+    janela: timedelta,
+) -> int:
+    """A consulta mostrou o documento autorizado e não lista estes eventos: a intenção sem desfecho que não está entre os
+    `listados` (tipo, sequência), sem reserva viva e mais velha que a `janela` de evento ativo, não chegou ao autorizador
+    e sai. É a saída da v1 para a tentativa sem resposta que só recebe recusas (`desfecho_pendente`): sem ela, a dúvida
+    não acabava. Pedido do `/v2` ainda sem desfecho e recente ligado à linha a segura (a repetição com outra
+    `idempotencia` reenvia a mesma intenção). Devolve quantas saíram; quem chama faz o commit."""
+    # Na chamada: os modelos dependem do núcleo.
+    from app.db.models.contrato_v2 import EventoV2
+    from app.db.models.invoice import NfeEvento
+
+    agora_ = agora()
+    pendentes = (
+        await db.scalars(
+            select(NfeEvento)
+            .where(
+                NfeEvento.fiscal_document_id == documento_id,
+                NfeEvento.cstat.is_(None),
+                NfeEvento.proc_evento.is_(None),
+                NfeEvento.created_at <= agora_ - janela,
+            )
+            .with_for_update()
+        )
+    ).all()
+    soltas = 0
+    for linha in pendentes:
+        if (linha.tipo_evento, linha.sequencia) in listados or (
+            linha.reservado_ate is not None and linha.reservado_ate > agora_
+        ):
+            continue
+        recente = await db.scalar(
+            select(func.max(EventoV2.created_at)).where(
+                EventoV2.nfe_evento_id == linha.id, EventoV2.estado == "situacao_incerta"
+            )
+        )
+        if recente is not None and agora_ - recente < janela:
+            continue
+        await db.delete(linha)
+        soltas += 1
+    return soltas
 
 
 def fault_no_evento(erro: BaseException, **extras: object) -> ErroDeCliente:
@@ -322,7 +393,9 @@ __all__ = [
     "exigir_sem_reserva_vigente",
     "foto_do_desfecho",
     "guardar",
+    "recusa_em_duvida",
     "reservar",
     "retomar_e_reler",
+    "soltar_intencoes_ausentes",
     "transmitir",
 ]

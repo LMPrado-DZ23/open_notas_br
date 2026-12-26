@@ -62,7 +62,6 @@ from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
@@ -689,18 +688,18 @@ async def _transmitir_evento(
         await travar(db, tenant_id, trava)
 
     try:
+        # Nada saiu (circuito aberto, A1 que não abre): a intenção criada agora sai, e a sequência dela volta, se a
+        # reserva ainda é desta tentativa (`transmitir`); a linha que outra tentativa tomou não é tocada. O SOAP Fault não
+        # prova isso: a intenção fica, sem desfecho, até a consulta.
         retorno, proc = await transmitir(
-            db, evento, retomar_trava=retomar, enviar=enviar, dono=dono, recusada=recusada
+            db,
+            evento,
+            retomar_trava=retomar,
+            enviar=enviar,
+            dono=dono,
+            nova=nova,
+            recusada=recusada,
         )
-    except CircuitoAberto:
-        # Nada foi enviado: a intenção criada agora sai, e a sequência dela volta. O SOAP Fault não prova isso: a
-        # intenção fica, sem desfecho, até a consulta.
-        await retomar()
-        await db.refresh(evento, with_for_update=True)
-        if nova and evento.cstat is None and evento.reservado_ate is None:
-            await db.delete(evento)
-        await db.commit()
-        raise
     except ErroDeCliente as exc:
         if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
             raise

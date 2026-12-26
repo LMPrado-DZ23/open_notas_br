@@ -75,6 +75,7 @@ from app.api.v2.documentos import (
     pedido_anterior,
     registro_obrigatorio,
     rotas_de_contingencia,
+    ultimo_pedido_da_linha,
 )
 from app.certificates.cofre import ErroCertificado
 from app.contingencia.regras import AUTORIZADOR_NORMAL
@@ -1334,7 +1335,7 @@ async def _reconsultar_evento(
         gravado.cstat is None
         and situacao.protocolo_xml is not None
         and not _pode_listar(doc, elemento, gravado)
-        and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+        and datetime.now(UTC) - await ultimo_pedido_da_linha(db, evento) >= EVENTO_ATIVO_MAXIMO
     ):
         # Com 631 gravado o autorizador já disse que o evento existe: sem a prova, continua incerto.
         evento.estado = "nao_registrado"

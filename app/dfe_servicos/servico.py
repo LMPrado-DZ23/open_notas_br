@@ -799,6 +799,7 @@ def exigir_prova_do_retorno(
                 "divergente) e não o prova; o desfecho não foi gravado. Repita o mesmo pedido ou consulte o "
                 f"documento ({perfil.regra_xsd})"
             ),
+            pode_ter_sido_processada=True,
         )
 
 
@@ -882,6 +883,11 @@ async def cancelar(
                 detalhe=(
                     f"há cancelamento desta {perfil.rotulo} sem desfecho com outra justificativa: repita o mesmo "
                     "pedido ou consulte a chave"
+                ),
+                proxima_acao=(
+                    f"consulte a chave (POST /v1/{perfil.slug}/{documento.chave}/consultar): com a nota autorizada e "
+                    "sem o cancelamento listado, 10 minutos depois do envio, a tentativa é solta e este pedido pode "
+                    "sair; com o cancelamento listado, ele é o que vale"
                 ),
             )
         # Tentativa em voo (reserva vigente): esta não envia (`app.core.retorno_de_evento`).
@@ -1121,6 +1127,7 @@ def proc_do_evento(
                 f"o retorno do evento não forma um {perfil.proc_evento} válido no XSD oficial; o desfecho não foi "
                 "gravado. Repita o mesmo pedido"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
 

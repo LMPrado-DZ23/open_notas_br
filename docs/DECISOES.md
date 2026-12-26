@@ -2358,6 +2358,51 @@ Pendências registradas na revisão def7 (NF-e e NFC-e), sem correção neste lo
     cancelamentos da NF-e e da NFC-e (`app/nfe/evento_servico.py`; na v1 da NF-e, 504 com `desfecho_pendente`). A linha
     recusada reaproveitada por uma tentativa nova guarda o desfecho (`foto_do_desfecho`) e o recebe de volta se nada sair.
     Recusa sem dúvida anterior continua encerrando.
+  - **Revisão fault1** (`D:/IA-Workspace/DZ23/evidencias/auditorias/2026-12-25-fault1-claude.md` e
+    `2026-12-26-01-20-fault1a-codex.md`):
+    - M1: a reconsulta da carta de correção só aceita a carta do mesmo texto. Com a carta de outro texto, com prova, na
+      sequência do pedido, ela fica gravada ali e o pedido vira `nao_registrado` (rejeição 573 "outro texto"): a
+      repetição vai à sequência seguinte com o texto dele.
+    - M2: os pedidos ligados à mesma intenção (repetição com outra `idempotencia`) são decididos juntos, e a janela de
+      evento ativo conta do mais recente (`ultimo_pedido_da_linha`), na reconsulta do documento (NFCom, NFAg, NFGás,
+      BP-e) e na do evento (NF-e, NFC-e, NF3e, DC-e, transportes). O 631 gravado nunca vira `nao_registrado` na
+      reconsulta do documento.
+    - M3: na NF-e e na NFC-e, o lote recusado sem `retEvento` (108, 109) depois de tentativa sem desfecho, e o 573 sem
+      prova seguido de recusa, não provam a recusa da anterior: 504 com `desfecho_pendente` na v1, `situacao_incerta`
+      no `/v2`. O lote 128 sem o evento também. A linha que o envio recusado criou some; a da dúvida fica como estava.
+    - M4: saída da v1 para a tentativa que só recebe recusas: a consulta da v1 (NFCom, NFAg, NFGás, BP-e e NF3e) que
+      mostra o documento autorizado e não lista o evento solta a intenção sem desfecho, sem reserva viva, mais velha que
+      a janela de evento ativo e sem pedido do `/v2` recente ligado (`soltar_intencoes_ausentes`). Até lá, o pedido com
+      outro texto recebe 409 com a próxima ação (consultar). A janela conta da criação da linha: sem migration, o último
+      reenvio não tem data própria.
+    - M5: na NF3e, a reconsulta que prova o cancelamento ausente apaga a intenção dele (e decide juntos os pedidos
+      ligados), como nos outros modelos: a recusa do pedido seguinte é `rejeitado`.
+    - Inventário: todo `AUTORIZADOR_INACESSIVEL` diz `pode_ter_sido_processada` (falso no circuito aberto e nas
+      leituras; verdadeiro quando algo pode ter saído), conferido por `tests/test_inventario_autorizador_inacessivel.py`.
+      `app/api/v1/nfe_manifestacao.py` fica de fora até a junção com o trem 1, que já o corrigiu.
+    - B1: a reconsulta da NFCom, NFAg, NFGás e BP-e consulta também o documento `cancelado` com evento sem desfecho.
+    - B2: a rejeição que o envio traz depois de a reconsulta dar o 217 é descartada (o código agora diz o mesmo que esta
+      decisão; o desvio para gravá-la nunca funcionava e saiu).
+    - B3: depois do Fault e do 217, a substituta reaproveita o número (mesma série, emitente e ambiente) em todo
+      modelo, e o autorizador recusa a segunda nota se a primeira tiver entrado (duplicidade por número). Trocar a série
+      na substituta tira essa proteção, como na queda desde antes deste lote. Uma janela de 10 minutos também para o
+      `situacao_incerta` foi medida e não entrou: muda a regra ONB-021 da emissão (88 testes de 21 arquivos).
+    - B4: o guia do PDV avisa que a off-line depois do 504 com `pode_ter_sido_processada` exige resolver a tentativa
+      normal (cancelamento por substituição) e documenta o `desfecho_pendente`.
+    - B5: o SOAP Fault de uma consulta ou status (`AUTORIZADOR_RECUSOU`, 502) sai com `retryable: true` e a próxima ação
+      "repita a consulta" (o catálogo aceita o `retryable` do caso concreto).
+    - B7: ver M2.
+    - NF3e com circuito aberto: o bloco próprio que apagava a intenção nova saiu; `transmitir` recebe `nova` e só apaga
+      a linha cuja reserva ainda é desta tentativa (a que outra tentativa tomou no meio da rede fica).
+    - Junção com o trem 1 (`78b0b053`): lá a ausência conta do último envio (`ultimo_envio_em`, `limite_da_ausencia`,
+      `enviado_desde`, `descartar_intencao_ausente`). Aqui, sem a coluna, `ultimo_pedido_da_linha` e
+      `soltar_intencoes_ausentes` contam do pedido mais recente e da criação da linha. Na junção, os do trem 1 ficam, e
+      estes dois saem, com os testes daqui passando sobre eles.
+  - **Mudança de comportamento (v1):** a recusa em dúvida é 504 `AUTORIZADOR_INACESSIVEL` com `desfecho_pendente`,
+    `cstat`, `motivo`, `pode_ter_sido_processada: true` e a rota de consulta, em todo modelo deste lote (NF-e, NFC-e,
+    NF3e, NFCom, NFAg, NFGás e BP-e). Antes, NFCom, NFAg, NFGás e BP-e devolviam 200 com `desfecho_pendente`, e quem
+    olhava só o status tomava a dúvida por aceite. O trem 1 devolve 200 no CT-e, CT-e OS, MDF-e e DC-e: a junção decide
+    se eles seguem esta regra.
 - **Trava da venda durante a rede.** A emissão segura a trava da venda no certificado e no status da SVC (409 depois de 5 s
   para outra substituição da mesma venda). A prova que chega nessa janela é pega pela reconferência.
 

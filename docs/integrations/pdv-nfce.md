@@ -280,7 +280,10 @@ local; o contrato de resposta foi mantido e ganhou os campos do evento):
 
 - `cancelamento_a_confirmar` `true`: o autorizador respondeu 573 (já consta) e a consulta não trouxe a prova; a nota
   não foi dada como cancelada. Repita o pedido.
-- Rejeição: 422 com o `cStat` literal no `detail`. Queda: 504, e repetir o mesmo pedido é seguro.
+- Rejeição: 422 com o `cStat` literal no `detail`. Queda ou SOAP Fault: 504, e repetir o mesmo pedido é seguro.
+- Recusa da repetição de um pedido que ficou sem resposta: 504 com `desfecho_pendente: true` e o `cStat` dessa recusa.
+  Ela não diz se o primeiro envio foi registrado: o cancelamento segue sem desfecho. Repita o mesmo pedido ou consulte
+  a nota; não trate como rejeição.
 - NFC-e já cancelada por substituição: 409 `EVENTO_NAO_PERMITIDO_NO_ESTADO`.
 
 ## 8. Repetir pedido
@@ -291,6 +294,7 @@ local; o contrato de resposta foi mantido e ganhou os campos do evento):
 | desfecho não confirmado | repetir manda consultar | nunca reemite às cegas |
 | cancelamento repetido | repetir o mesmo corpo | devolve o evento gravado (`ja_estava_registrado`), sem rede |
 | outra justificativa para a mesma nota | não repita com texto diferente | 409 `CANCELAMENTO_NFCE_CONFLITO` |
+| repetição recusada depois de um envio sem resposta | repetir o mesmo pedido ou consultar | 504 com `desfecho_pendente`: o cancelamento segue sem desfecho, nunca dado por recusado |
 | transmissão da off-line repetida | `POST /v1/contingencia/{chave}/transmitir` | mesma chave: o autorizador não autoriza duas vezes |
 
 ## Erros que o PDV precisa tratar
@@ -299,7 +303,7 @@ Corpo de erro (RFC 9457, `application/problem+json`), com `codigo` estável:
 
 | `codigo` | HTTP | O que significa no caixa |
 |---|---|---|
-| `AUTORIZADOR_INACESSIVEL` | 504 | rede ou SEFAZ fora: repita o mesmo pedido ou emita off-line |
+| `AUTORIZADOR_INACESSIVEL` | 504 | rede, SEFAZ fora ou SOAP Fault. Com `pode_ter_sido_processada: true` a nota pode ter sido autorizada: repita o mesmo pedido (mesma `Idempotency-Key`). Se emitir off-line para não parar o caixa, a tentativa normal ainda pode sair autorizada: resolva-a pelo passo 6 (cancelamento por substituição), ou a venda fica com duas notas. Com `false`, nada saiu |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | a mesma `Idempotency-Key` ainda está sendo processada: espere e repita |
 | `PEDIDO_INVALIDO` | 422 | corpo fora do contrato (inclui QR Code fora do registry da UF) |
 | `REGRA_LEIAUTE` | 422 | o XML montado não passou no XSD oficial: nada saiu |

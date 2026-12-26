@@ -182,6 +182,7 @@ async def consultar_nao_encerrados(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para o autorizador; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou. Repetir o mesmo pedido daria a mesma recusa.
@@ -191,7 +192,9 @@ async def consultar_nao_encerrados(
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc), pode_ter_sido_processada=False
+        ) from exc
 
     try:
         resultado = nao_encerrados.interpretar_retorno(resposta.elemento)
@@ -199,6 +202,7 @@ async def consultar_nao_encerrados(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta do autorizador ilegível: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     return NaoEncerradosOut(
         cnpj=interessado,

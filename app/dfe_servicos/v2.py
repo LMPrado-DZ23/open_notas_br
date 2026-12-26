@@ -52,6 +52,7 @@ from app.api.v2.documentos import (
     emitido_offline,
     estado_com_prova,
     evento_cabe,
+    evento_sem_desfecho,
     exigir_ambiente,
     fechado_por_outra_requisicao,
     fechar_cancelamento,
@@ -91,7 +92,7 @@ from app.dfe_servicos.autorizacao import (
     CSTAT_INCERTA,
     NUMERO_GUARDADO_NO_AUTORIZADOR,
 )
-from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
+from app.dfe_servicos.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import TP_EMIS_OFFLINE, EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -476,9 +477,12 @@ async def reconsultar(
     documento = await documento_do_registro(db, registro)
     # Autorizado também é consultado: a consulta traz o cancelamento com prova (ou o 101 sem ela) e os eventos de
     # marcação do Fisco (§3.6.2, ONB-191).
-    if (
-        registro.estado not in A_RECONSULTAR | {"autorizado", "cancelamento_pendente"}
-    ) or documento is None:
+    a_decidir = A_RECONSULTAR | {"autorizado", "cancelamento_pendente"}
+    if await evento_sem_desfecho(db, registro):
+        # Evento sem desfecho (a vinculação) num documento já cancelado: a consulta traz a prova dele, ou mostra que
+        # não está lá.
+        a_decidir = a_decidir | {"cancelado"}
+    if registro.estado not in a_decidir or documento is None:
         return await saida(db, motor, registro, documento)
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_consulta)
@@ -504,6 +508,8 @@ async def reconsultar(
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -515,7 +521,21 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if documento.xml_autorizado and (
+    if anterior == "cancelado":
+        # Só os eventos sem desfecho: o cancelamento já está provado, e o estado não muda.
+        await decidir_cancelamentos(
+            db,
+            tenant,
+            registro,
+            documento,
+            ausente=False,
+            listados=(
+                [(item.tipo, item.sequencia) for item in situacao.eventos]
+                if situacao.cstat in CSTAT_AUTORIZADA | {CSTAT_CANCELADA}
+                else None
+            ),
+        )
+    elif documento.xml_autorizado and (
         not fechado or registro.estado in ("autorizado", "cancelamento_pendente")
     ):
         # O estado sai do documento relido com trava (`servico.consultar`), o que inclui o que a v1 gravou
@@ -648,10 +668,14 @@ async def status_servico(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou a consulta de status ({exc})",
             motivo=str(exc),
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"status sem resposta: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
 
 

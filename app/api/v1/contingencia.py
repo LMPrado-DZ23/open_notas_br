@@ -366,6 +366,7 @@ async def transmitir_linha(
                         f"o envio anterior ficou sem desfecho e a consulta da chave {achado}; nada foi reenviado"
                     ),
                     proxima_acao=f"repita o pedido, ou consulte a chave: {como_consultar}",
+                    pode_ter_sido_processada=True,
                 )
             )
         linha, documento, autorizada = await retomar()
@@ -390,6 +391,7 @@ async def transmitir_linha(
             ErroDeCliente(
                 CodigoErro.AUTORIZADOR_INACESSIVEL,
                 detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+                pode_ter_sido_processada=False,
             )
         )
     except (ErroDeCliente, ErroCertificado) as exc:
@@ -422,6 +424,7 @@ async def transmitir_linha(
                 "o autorizador não respondeu; repetir esta transmissão é seguro: a chave é consultada antes de "
                 "qualquer reenvio"
             ),
+            pode_ter_sido_processada=True,
         ) from exc
 
     retorno = perfil.interpretar(resposta, assinado, chave)

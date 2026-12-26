@@ -360,6 +360,7 @@ def exigir_retorno_do_evento(
                 "o retorno não corresponde ao evento enviado (chave, tipo, sequência, ambiente ou protocolo ausente ou "
                 "divergente) e não o prova; nada foi gravado. Repita o mesmo pedido"
             ),
+            pode_ter_sido_processada=True,
         )
 
 

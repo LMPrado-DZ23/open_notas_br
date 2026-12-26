@@ -57022,12 +57022,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoBPe gravado; o aceite por 631 não tem"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
-            "default": false
           }
         },
         "type": "object",
@@ -57562,12 +57556,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoNFAg gravado; o aceite por 631 não tem"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
-            "default": false
           }
         },
         "type": "object",
@@ -57643,12 +57631,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoNFCom gravado; o aceite por 631 não tem"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
-            "default": false
           }
         },
         "type": "object",
@@ -57724,12 +57706,6 @@
             "type": "boolean",
             "title": "Comprovado",
             "description": "há procEventoNFGas gravado; o aceite por 631 não tem"
-          },
-          "desfecho_pendente": {
-            "type": "boolean",
-            "title": "Desfecho Pendente",
-            "description": "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento",
-            "default": false
           }
         },
         "type": "object",

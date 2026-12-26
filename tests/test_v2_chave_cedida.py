@@ -1718,13 +1718,13 @@ async def test_carta_573_com_outro_texto_na_sequencia_nao_vira_registrada(
             return retorno_evento(
                 chave=chave, tipo=chave_evento[0], cstat="573", motivo="Duplicidade de evento"
             )
-        retorno = etree.fromstring(retorno_evento(chave=chave, tipo=chave_evento[0])).find(
-            f".//{{{NS}}}retEvento"
-        )
+        retorno = etree.fromstring(
+            retorno_evento(chave=chave, tipo=chave_evento[0], sequencia=int(chave_evento[1]))
+        ).find(f".//{{{NS}}}retEvento")
         registrados[chave_evento] = evento_enviado(enviado) + etree.tostring(
             retorno, encoding="unicode"
         )
-        return retorno_evento(chave=chave, tipo=chave_evento[0])
+        return retorno_evento(chave=chave, tipo=chave_evento[0], sequencia=int(chave_evento[1]))
 
     sefaz.evento = autorizador
     sefaz.consulta = lambda _corpo: situacao(
@@ -1761,6 +1761,22 @@ async def test_carta_573_com_outro_texto_na_sequencia_nao_vira_registrada(
         )
     ).json()
     assert [e["estado"] for e in estados] == ["situacao_incerta"]
+    # A reconsulta acha na sequência 1 a carta do outro sistema, com prova: não é registro deste texto (antes, marcava
+    # `registrado` com o XML da outra). O pedido sai livre, e a repetição vai à sequência 2 com o texto dele.
+    reconsulta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/eventos/evento-0002/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert reconsulta.json()["estado"] == "nao_registrado", reconsulta.text
+    assert reconsulta.json()["rejeicao"]["cStat"] == "573"
+    de_novo = await rota(cliente, tenant_pronto, "nfe", corpo["referencia"], "/eventos", json=deste)
+    assert de_novo.json().get("estado") == "registrado", de_novo.text
+    assert de_novo.json()["sequencia"] == 2
+    xml = await cliente.get(
+        f"/v2/nfe/documentos/{corpo['referencia']}/eventos/carta_correcao/2/xml",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert "Texto numero dois deste emissor" in xml.text
 
 
 async def test_reconsulta_do_evento_com_soap_fault_e_502_e_o_pedido_fica(
@@ -1796,3 +1812,33 @@ async def test_reconsulta_do_evento_com_soap_fault_e_502_e_o_pedido_fica(
         )
     ).json()
     assert [e["estado"] for e in estados] == ["situacao_incerta"]
+
+
+async def test_rejeicao_tardia_depois_do_217_e_descartada(
+    cliente, tenant_pronto, transporte_falso, sefaz
+):
+    """A reconsulta deu o 217 (`erro_envio`) enquanto o envio ainda estava na rede, e o envio volta com uma rejeição. A
+    rejeição não troca o estado que a reconsulta gravou: os dois são substituíveis (`docs/DECISOES.md`)."""
+    corpo = _corpo_cedente("nfe", "1")
+    durante: dict[str, object] = {}
+
+    async def autorizador(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        if b"<enviNFe" in corpo and "reconsulta" not in durante:
+            await _executar(
+                update(DocumentoV2).values(
+                    created_at=datetime.now(UTC) - timedelta(minutes=30),
+                    updated_at=datetime.now(UTC) - timedelta(minutes=30),
+                )
+            )
+            reconsulta = await rota(cliente, tenant_pronto, "nfe", referencia, "/reconsultar")
+            durante["reconsulta"] = reconsulta.json()["estado"]
+            return recusa("225")(corpo)
+        return await sefaz(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    referencia = corpo["referencia"]
+    transporte_falso["impl"] = autorizador
+    await emitir(cliente, tenant_pronto, "nfe", corpo)
+    assert durante["reconsulta"] == "erro_envio"
+    lido = (await rota(cliente, tenant_pronto, "nfe", referencia)).json()
+    assert lido["estado"] == "erro_envio"
+    assert lido["rejeicao"]["cStat"] != "225"

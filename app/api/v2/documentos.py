@@ -40,7 +40,7 @@ from typing import Any, Literal, NoReturn
 from fastapi import APIRouter, Depends, Header, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import bpe, dce, nf3e, nfag, nfcom, nfgas
@@ -658,15 +658,21 @@ async def decidir_cancelamentos(
     """
     if listados is not None:
         await _decidir_outros_eventos(db, tenant, registro, documento, listados)
-    for pedido in await db.scalars(
-        select(EventoV2)
-        .where(
-            EventoV2.documento_id == registro.id,
-            EventoV2.tipo.in_(EVENTOS_DE_CANCELAMENTO),
-            EventoV2.estado == "situacao_incerta",
+    cancelamentos = list(
+        await db.scalars(
+            select(EventoV2)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo.in_(EVENTOS_DE_CANCELAMENTO),
+                EventoV2.estado == "situacao_incerta",
+            )
+            .with_for_update()
         )
-        .with_for_update()
-    ):
+    )
+    # O cancelamento é um só por documento: todos os pedidos sem desfecho falam da mesma intenção, e a janela conta do
+    # mais recente. Decidir o antigo apagaria a intenção que o recente ainda pode ter levado ao autorizador.
+    ultimo = max((pedido.created_at for pedido in cancelamentos), default=None)
+    for pedido in cancelamentos:
         if registro.estado == "cancelado":
             prova = await db.scalar(
                 select(NfeEvento.id).where(
@@ -681,7 +687,7 @@ async def decidir_cancelamentos(
                 await avisar(
                     db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo
                 )
-        elif ausente and datetime.now(UTC) - pedido.created_at >= EVENTO_ATIVO_MAXIMO:
+        elif ausente and ultimo is not None and datetime.now(UTC) - ultimo >= EVENTO_ATIVO_MAXIMO:
             pedido.estado = "nao_registrado"
             # A intenção que o serviço gravou antes da rede (sem `cstat`) não chegou lá: sai, como na reconsulta do
             # evento da NF-e. Ficando, prendia o próximo cancelamento ao texto deste (409 "outra justificativa").
@@ -709,6 +715,21 @@ async def decidir_cancelamentos(
     await refletir_cancelamento(db, registro)
 
 
+async def ultimo_pedido_da_linha(db: AsyncSession, evento: EventoV2) -> datetime:
+    """Quando o pedido mais recente ligado à mesma intenção foi feito: a repetição com outra `idempotencia` reenvia a
+    mesma linha, e a janela de evento ativo conta dela. Decidir o antigo pela idade dele daria por ausente o que o
+    recente ainda pode ter levado ao autorizador."""
+    if evento.nfe_evento_id is None:
+        return evento.created_at
+    ultimo: datetime | None = await db.scalar(
+        select(func.max(EventoV2.created_at)).where(
+            EventoV2.nfe_evento_id == evento.nfe_evento_id,
+            EventoV2.estado == "situacao_incerta",
+        )
+    )
+    return max(evento.created_at, ultimo or evento.created_at)
+
+
 async def evento_sem_desfecho(db: AsyncSession, registro: DocumentoV2) -> bool:
     """O documento tem pedido de evento em `situacao_incerta`: a reconsulta pergunta mesmo com o documento autorizado."""
     encontrado = await db.scalar(
@@ -728,16 +749,29 @@ async def _decidir_outros_eventos(
 ) -> None:
     """Pedido de evento que não é cancelamento, sem desfecho: com a prova gravada (a consulta a trouxe), `registrado`;
     com a consulta conhecendo o documento sem listar o evento e a transmissão já terminada, `nao_registrado`, e a
-    intenção sem desfecho sai."""
-    for pedido in await db.scalars(
-        select(EventoV2)
-        .where(
-            EventoV2.documento_id == registro.id,
-            EventoV2.tipo.not_in(EVENTOS_DE_CANCELAMENTO),
-            EventoV2.estado == "situacao_incerta",
+    intenção sem desfecho sai.
+
+    Os pedidos ligados à mesma linha (o cliente repetiu com outra `idempotencia`, e a repetição reenviou a mesma
+    intenção) são decididos juntos, com a janela contada do mais recente: decidir o antigo apagaria a linha que o recente
+    ainda pode ter levado ao autorizador. O 631 gravado diz que o evento está lá: nunca `nao_registrado`."""
+    pedidos = list(
+        await db.scalars(
+            select(EventoV2)
+            .where(
+                EventoV2.documento_id == registro.id,
+                EventoV2.tipo.not_in(EVENTOS_DE_CANCELAMENTO),
+                EventoV2.estado == "situacao_incerta",
+            )
+            .with_for_update()
         )
-        .with_for_update()
-    ):
+    )
+    ultimo_da_linha: dict[uuid.UUID, datetime] = {}
+    for pedido in pedidos:
+        if pedido.nfe_evento_id is not None:
+            anterior = ultimo_da_linha.get(pedido.nfe_evento_id, pedido.created_at)
+            ultimo_da_linha[pedido.nfe_evento_id] = max(anterior, pedido.created_at)
+    a_apagar: dict[uuid.UUID, NfeEvento] = {}
+    for pedido in pedidos:
         gravado = (
             await db.get(NfeEvento, pedido.nfe_evento_id, populate_existing=True)
             if pedido.nfe_evento_id
@@ -748,10 +782,17 @@ async def _decidir_outros_eventos(
             pedido.rejeicao = None
             await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
             continue
-        if datetime.now(UTC) - pedido.created_at < EVENTO_ATIVO_MAXIMO:
+        ultimo = (
+            ultimo_da_linha.get(gravado.id, pedido.created_at) if gravado else pedido.created_at
+        )
+        if datetime.now(UTC) - ultimo < EVENTO_ATIVO_MAXIMO:
             continue
-        if gravado is not None and (gravado.tipo_evento, gravado.sequencia) in set(listados):
-            # Listado sem a prova que combina com este pedido: não está ausente, continua sem desfecho.
+        if gravado is not None and (
+            (gravado.tipo_evento, gravado.sequencia) in set(listados)
+            # 631: `CSTAT_DUPLICADO` da NFCom, NFAg, NFGás e BP-e.
+            or gravado.cstat == "631"
+        ):
+            # Listado sem a prova que combina com este pedido, ou acusado em duplicidade: não está ausente.
             continue
         pedido.estado = "nao_registrado"
         pedido.nfe_evento_id = None
@@ -760,7 +801,10 @@ async def _decidir_outros_eventos(
             and gravado.cstat is None
             and (gravado.reservado_ate is None or gravado.reservado_ate < datetime.now(UTC))
         ):
-            await db.flush()
+            a_apagar[gravado.id] = gravado
+    if a_apagar:
+        await db.flush()
+        for gravado in a_apagar.values():
             await db.delete(gravado)
 
 
@@ -1489,14 +1533,9 @@ async def emitir_documento(
     )
     # O documento está travado pelo serviço (documento antes do registro). Outro caminho que decidiu o registro enquanto
     # este estava na rede (a prova gravada por `registrar_autorizacao`, a devolução da chave) o tirou de `processando`.
-    # A exceção é a rejeição que chega depois de a reconsulta ter dado o 217 (`erro_envio`): ela diz mais que o "não
-    # consta" e é gravada; a autorização, se vier, já levou o registro junto (`registro_acompanha_prova`).
-    rejeicao_tardia = registro.estado == "erro_envio" and not (
-        resultado.autorizada or resultado.cancelada or resultado.cstat in provas.CSTAT_INCERTA
-    )
-    fechado = await fechado_por_outra_requisicao(db, registro) or (
-        registro.estado != "processando" and not rejeicao_tardia
-    )
+    # A rejeição que chega depois de a reconsulta ter dado o 217 (`erro_envio`) também é descartada: os dois estados são
+    # substituíveis, e a autorização, se vier, já levou o registro junto (`registro_acompanha_prova`).
+    fechado = await fechado_por_outra_requisicao(db, registro) or registro.estado != "processando"
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
@@ -1831,6 +1870,8 @@ async def _reconsultar(
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -2286,6 +2327,8 @@ async def _consultar_situacao(
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado. Repita a reconsulta",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -2795,20 +2838,24 @@ async def _registro_local_orfao(
             .order_by(NfeEvento.sequencia)
         )
     ).all()
-    campos = _CAMPOS_DO_PEDIDO[evento.tipo]
     for candidato in candidatos:
-        raiz = etree.fromstring(
-            (candidato.xml_evento or "<x/>").encode("utf-8"), provas.PARSER_SEGURO
-        )
-        dados = {campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in campos}
-        pedido: dict[str, object] = {
-            "tipo": evento.tipo,
-            "idempotencia": evento.idempotencia,
-            "dados": dados,
-        }
-        if None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido:
+        if _reproduz_o_pedido(evento, candidato.xml_evento):
             return candidato
     return None
+
+
+def _reproduz_o_pedido(evento: EventoV2, xml: str | None) -> bool:
+    """O texto do evento no XML (justificativa, correção, chave substituta) reproduz o hash deste pedido."""
+    raiz = etree.fromstring((xml or "<x/>").encode("utf-8"), provas.PARSER_SEGURO)
+    dados = {
+        campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in _CAMPOS_DO_PEDIDO[evento.tipo]
+    }
+    pedido: dict[str, object] = {
+        "tipo": evento.tipo,
+        "idempotencia": evento.idempotencia,
+        "dados": dados,
+    }
+    return None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido
 
 
 def _com_prova_local(gravado: NfeEvento) -> bool:
@@ -2909,17 +2956,46 @@ async def reconsultar_evento(
             # O registro local deste pedido (o 573 sem prova) não é "outro evento já gravado": a prova da consulta
             # na mesma sequência é a dele.
             conhecidas.discard(orfao.sequencia)
+        #: A carta de correção é registro deste pedido só com o mesmo texto: a sequência pode ter a de outro sistema.
+        carta = evento.tipo == "carta_correcao"
         candidato = min(
             (
                 item
                 for item in situacao.eventos
-                if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
+                if item.tp_evento == definicao.codigo
+                and item.sequencia not in conhecidas
+                and (not carta or _reproduz_o_pedido(evento, item.xml_evento))
             ),
             # O que prova vem antes: um evento listado que não confere não esconde o que confere.
             key=lambda item: (not item.com_prova, item.sequencia),
             default=None,
         )
-        if candidato is not None and candidato.com_prova:
+        outra_carta = next(
+            (
+                item
+                for item in situacao.eventos
+                if carta
+                and orfao is not None
+                and item.com_prova
+                and item.tp_evento == definicao.codigo
+                and item.sequencia == orfao.sequencia
+                and not _reproduz_o_pedido(evento, item.xml_evento)
+            ),
+            None,
+        )
+        if (candidato is None or not candidato.com_prova) and outra_carta is not None:
+            # A sequência deste pedido é de outra carta, com prova: este texto não foi registrado nela (o 573 falava da
+            # outra). A carta de lá fica gravada na sequência, e o pedido sai livre para a seguinte.
+            await evento_servico.gravar_prova(
+                db, tenant_id=tenant.id, documento=documento, prova=outra_carta
+            )
+            evento.estado = "nao_registrado"
+            evento.nfe_evento_id = None
+            evento.rejeicao = {
+                "cStat": "573",
+                "xMotivo": "a sequência já tem carta de correção de outro texto",
+            }
+        elif candidato is not None and candidato.com_prova:
             gravado = await evento_servico.gravar_prova(
                 db, tenant_id=tenant.id, documento=documento, prova=candidato
             )
@@ -2929,7 +3005,7 @@ async def reconsultar_evento(
             candidato is None
             and (orfao is None or orfao.cstat is None)
             and situacao.documento_conhecido
-            and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
+            and datetime.now(UTC) - await ultimo_pedido_da_linha(db, evento) >= EVENTO_ATIVO_MAXIMO
         ):
             # Nunca `nao_registrado` com registro local deste pedido ainda sem vínculo (mesmo sem prova). A linha
             # pendente não é registro: é a intenção gravada antes da rede, que não chegou lá, e sai com a sequência.

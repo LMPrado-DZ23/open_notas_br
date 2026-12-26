@@ -123,19 +123,9 @@ class EventoRecusado(Exception):
         self.motivo = motivo
         self.desfecho_pendente = desfecho_pendente
 
-    def em_duvida(self) -> ErroDeCliente:
+    def em_duvida(self, *, consultar: str) -> ErroDeCliente:
         """A resposta da v1 à recusa em dúvida: 504 sem desfecho, com o `cStat` deste envio e `desfecho_pendente`."""
-        return ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=(
-                f"o autorizador recusou a repetição (cStat {self.cstat}), e a recusa não diz se a tentativa anterior, "
-                "sem resposta, foi registrada: o evento segue sem desfecho. Repita o MESMO pedido ou consulte a nota"
-            ),
-            cstat=self.cstat,
-            motivo=self.motivo,
-            pode_ter_sido_processada=True,
-            desfecho_pendente=True,
-        )
+        return retorno_de_evento.recusa_em_duvida(self.cstat, self.motivo, consultar=consultar)
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,6 +317,18 @@ class _Tentativa:
             linha.reservado_ate = None
         await self.sessao.commit()
 
+    async def manter_duvida(self) -> None:
+        """A recusa deste envio não decide a tentativa anterior: a linha deste envio fica como estava antes dele
+        (pendente, ou o 573 sem prova), ou some se nasceu nele (a dúvida é a de outra linha)."""
+        linha, dona = await self.retomar()
+        if linha is not None and dona:
+            linha.reservado_ate = None
+            if self.nova:
+                await self.sessao.delete(linha)
+            for campo, valor in (self.antes or {}).items():
+                setattr(linha, campo, valor)
+        await self.sessao.commit()
+
     async def desistir(self, *, veredito: bool = False) -> None:
         """O evento não existe no autorizador: a linha some, ou volta ao que era.
 
@@ -462,8 +464,16 @@ async def registrar(
     if cancela and any(_reserva_vigente(item) for item in anteriores):
         # Qualquer um dos dois cancelamentos na rede impede o outro.
         raise EventoEmAndamento()
-    #: Cancelamento anterior sem desfecho, de um tipo ou de outro: a nota já pode estar cancelada no autorizador.
-    em_duvida = {item.tipo_evento for item in anteriores if item.cstat is None and cancela}
+    #: Cancelamento anterior sem desfecho, de um tipo ou de outro, ou com o 573 sem prova: a nota já pode estar cancelada
+    #: no autorizador.
+    em_duvida = {
+        item.tipo_evento
+        for item in anteriores
+        if cancela
+        and (
+            item.cstat is None or (item.cstat in CSTAT_JA_REGISTRADO and not item.protocolo_evento)
+        )
+    }
 
     momento = quando or datetime.now(UTC)
 
@@ -570,16 +580,24 @@ async def registrar(
     desfecho = next(
         (item for item in resultado.eventos if item.chave == chave and item.tp_evento == tipo), None
     )
+    #: A carta reenvia a tentativa sem resposta do mesmo texto: a recusa deste envio não diz se aquela foi registrada.
+    repete_pendente = not cancela and pendente is not None
+    havia_duvida = bool(em_duvida) or repete_pendente
     if desfecho is None:
         # O cStat do lote não prova que este evento foi registrado. Sem o retEvento correspondente não existe
         # protocolo, sequência ou prova suficiente para persistir sucesso fiscal. Lote processado (128) sem o evento é
-        # dúvida; lote recusado não registrou nada.
-        await (
-            tentativa.soltar() if resultado.cstat == CSTAT_LOTE_PROCESSADO else tentativa.desistir()
-        )
+        # dúvida. Lote recusado (108, 109) não registrou este envio, mas não diz nada da tentativa anterior sem
+        # desfecho: com ela, a dúvida continua.
+        if resultado.cstat == CSTAT_LOTE_PROCESSADO:
+            await tentativa.soltar()
+        elif havia_duvida:
+            await tentativa.manter_duvida()
+        else:
+            await tentativa.desistir()
         raise EventoRecusado(
             resultado.cstat,
             "retorno sem retEvento correspondente ao evento solicitado",
+            desfecho_pendente=resultado.cstat == CSTAT_LOTE_PROCESSADO or havia_duvida,
         )
 
     cstat, motivo, protocolo = desfecho.cstat, desfecho.motivo, desfecho.protocolo
@@ -601,9 +619,7 @@ async def registrar(
     recusado = not (ja_registrado or comprovado or sem_prova)
 
     prova: reconsulta.EventoConsultado | None = None
-    #: A carta reenvia a tentativa sem resposta do mesmo texto: a recusa deste envio não diz se aquela foi registrada.
-    repete_pendente = not cancela and pendente is not None
-    if ja_registrado or sem_prova or (recusado and (em_duvida or repete_pendente)):
+    if ja_registrado or sem_prova or (recusado and havia_duvida):
         # O 573 não traz prova própria. A recusa de um cancelamento depois de outro sem desfecho pode ser a da nota que
         # o primeiro já cancelou. Na carta de correção, só serve o evento com este mesmo texto.
         tipos = em_duvida | {tipo}
@@ -620,11 +636,13 @@ async def registrar(
     if recusado and prova is None:
         # Com dúvida anterior, a consulta que não respondeu não a resolve, e a linha fica pendente. O mesmo para a carta de
         # correção com 136 ou 155, que falam de evento registrado.
-        if em_duvida or repete_pendente or cstat in reconsulta.CSTAT_EVENTO_REGISTRADO:
+        if havia_duvida:
+            await tentativa.manter_duvida()
+        elif cstat in reconsulta.CSTAT_EVENTO_REGISTRADO:
             await tentativa.soltar()
         else:
             await tentativa.desistir(veredito=True)
-        raise EventoRecusado(cstat, motivo, desfecho_pendente=bool(em_duvida) or repete_pendente)
+        raise EventoRecusado(cstat, motivo, desfecho_pendente=havia_duvida)
     if sem_prova and prova is None:
         # Nem recusado nem registrado: a linha fica pendente, e a repetição do pedido (573) consulta de novo.
         await tentativa.soltar()
@@ -636,6 +654,7 @@ async def registrar(
                     "(chave, tipo, sequência, ambiente ou protocolo), e a consulta da nota também não. Repita o mesmo "
                     "pedido: nada é registrado em dobro"
                 ),
+                pode_ter_sido_processada=True,
             )
         return ResultadoRegistro(
             chave=chave,

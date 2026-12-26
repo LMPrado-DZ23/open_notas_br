@@ -1856,7 +1856,8 @@ class TestRecusaEmDuvida:
         sessao_db.expire_all()
         primeira = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
         duvida = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
-        assert duvida.status_code == 200, duvida.text
+        # A v1 nunca devolve a dúvida com status de sucesso: 504, como a queda.
+        assert duvida.status_code == 504, duvida.text
         assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
         sessao_db.expire_all()
         linha = (await sessao_db.scalars(select(NfeEvento))).one()
@@ -1880,6 +1881,54 @@ class TestRecusaEmDuvida:
         assert (gravado.sequencia, gravado.protocolo_evento) == (1, c.PROTOCOLO_EVENTO)
         assert len(enviados) == 3 and respostas == []
 
+    async def test_v1_a_consulta_solta_a_tentativa_que_nao_chegou(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """O evento caiu e não chegou; a repetição só recebe recusa. A consulta que mostra o bilhete autorizado e sem o
+        evento, fora da janela, solta a tentativa; outro pedido recebe 409 com a ação certa até lá."""
+        from datetime import timedelta
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        def cai(corpo: bytes) -> bytes:
+            raise TimeoutError("não chegou")
+
+        _autorizador(transporte_falso, evento=cai)
+        assert (
+            await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        ).status_code == 504
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(
+                chave, cstat="290", protocolo=None, tpEvento="110116"
+            ),
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat="100"),
+        )
+        assert (await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")).json()[
+            "desfecho_pendente"
+        ] is True
+        outro = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
+        assert (
+            outro.status_code == 409
+            and f"/v1/bpe/{chave}/consultar" in outro.json()["proxima_acao"]
+        )
+        consultar = f"/v1/bpe/{chave}/consultar"
+        assert (await cliente.post(consultar, headers=tenant["cabecalho"])).status_code == 200
+        sessao_db.expire_all()
+        assert len((await sessao_db.scalars(select(NfeEvento))).all()) == 1, (
+            "dentro da janela, fica"
+        )
+        await sessao_db.execute(
+            update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1))
+        )
+        await sessao_db.commit()
+        assert (await cliente.post(consultar, headers=tenant["cabecalho"])).status_code == 200
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, tpEvento="110116"))
+        registrado = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
+        assert registrado.json()["comprovado"] is True, registrado.text
+
     async def test_recusa_sem_duvida_anterior_continua_encerrando(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
@@ -1891,6 +1940,7 @@ class TestRecusaEmDuvida:
             ),
         )
         recusada = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
-        assert (recusada.json()["desfecho_pendente"], recusada.json()["cstat"]) == (False, "108")
+        assert recusada.status_code == 200, recusada.text
+        assert (recusada.json()["cstat"], recusada.json()["aceito"]) == ("108", False)
         sessao_db.expire_all()
         assert [e.cstat for e in (await sessao_db.scalars(select(NfeEvento))).all()] == ["108"]

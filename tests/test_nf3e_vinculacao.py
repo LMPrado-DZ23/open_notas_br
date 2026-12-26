@@ -348,6 +348,39 @@ class TestVinculacao:
             ).all()
         assert len(linhas) == 1, "a sequência não provada é reaproveitada, sem lacuna"
 
+    async def test_provada_ausente_e_repetida_com_recusa_e_rejeitada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """A reconsulta provou a vinculação ausente; a repetição (a mesma `idempotencia`, que reaproveita a sequência)
+        recebe recusa. Não há dúvida anterior (`ausencia_provada`): `rejeitado`, nunca `situacao_incerta`."""
+        from app.db.session import obter_sessionmaker
+
+        referencia = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        idempotencia = uuid4().hex
+        await _pedir(
+            cliente, emissor, referencia, "vinculacao_pagamento", idempotencia, **PAGAMENTO
+        )
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(EventoV2)
+                .where(EventoV2.idempotencia == idempotencia)
+                .values(created_at=datetime.now(UTC) - timedelta(hours=1))
+            )
+            await sessao.commit()
+        rota = f"/v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar"
+        assert (await cliente.post(rota, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "nao_registrado"
+        del autorizador.respostas["evento"]
+        autorizador.evento_cstat = "1003"
+        de_novo = (
+            await _pedir(
+                cliente, emissor, referencia, "vinculacao_pagamento", idempotencia, **PAGAMENTO
+            )
+        ).json()
+        assert de_novo["estado"] == "rejeitado" and de_novo["rejeicao"]["cStat"] == "1003", de_novo
+
     async def test_incerto_que_a_consulta_lista_vira_registrado(
         self, cliente, emissor, autorizador
     ) -> None:

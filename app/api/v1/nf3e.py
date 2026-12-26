@@ -43,7 +43,12 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz
-from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.retorno_de_evento import (
+    EM_VOO,
+    RESERVA_DA_EMISSAO,
+    recusa_em_duvida,
+    soltar_intencoes_ausentes,
+)
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -56,6 +61,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nf3e import ErroNF3e, servico
+from app.nf3e.consulta import CSTAT_COM_AUTORIZACAO
 from app.nf3e.pedido import NF3eIn
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
@@ -449,7 +455,7 @@ async def consultar_nf3e(
         servico=ServicoSefaz.NF3E_CONSULTA,
     )
     try:
-        await servico.reconsultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault na consulta: ela só lê e nada muda; repetir é seguro.
         raise ErroDeCliente(
@@ -457,6 +463,7 @@ async def consultar_nf3e(
             detalhe="a consulta recebeu SOAP Fault; nada foi gravado",
             motivo=str(exc),
             proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
+            retryable=True,
         ) from None
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc
@@ -466,7 +473,20 @@ async def consultar_nf3e(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta da consulta fora do leiaute ou de outra NF3e, nada gravado: {exc}",
             proxima_acao=f"repita POST /v1/nf3e/{chave}/consultar",
+            pode_ter_sido_processada=False,
         ) from exc
+    if situacao.cstat in CSTAT_COM_AUTORIZACAO and not situacao.ilegiveis:
+        # Na chamada: o `/v2` importa esta rota.
+        from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO
+
+        # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
+        await soltar_intencoes_ausentes(
+            db,
+            documento.id,
+            listados={(item.tipo, item.sequencia) for item in situacao.eventos},
+            janela=EVENTO_ATIVO_MAXIMO,
+        )
+        await db.commit()
     return await _saida(db, documento)
 
 
@@ -518,17 +538,8 @@ async def cancelar_nf3e(
         raise _incerto(exc, chave) from exc
     if resultado.desfecho_pendente:
         # A recusa da repetição não diz se o cancelamento sem resposta foi registrado: segue sem desfecho.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=(
-                f"o autorizador recusou a repetição (cStat {resultado.cstat}), e a recusa não diz se o cancelamento "
-                "anterior, sem resposta, foi registrado: segue sem desfecho"
-            ),
-            cstat=resultado.cstat,
-            motivo=resultado.motivo,
-            pode_ter_sido_processada=True,
-            desfecho_pendente=True,
-            proxima_acao=f"POST /v1/nf3e/{chave}/consultar",
+        raise recusa_em_duvida(
+            resultado.cstat, resultado.motivo, consultar=f"POST /v1/nf3e/{chave}/consultar"
         )
     return await _saida(db, documento)
 

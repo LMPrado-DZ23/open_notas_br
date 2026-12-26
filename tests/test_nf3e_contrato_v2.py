@@ -796,6 +796,61 @@ class TestEventos:
         resposta = await cliente.post(rota, headers=emissor["cabecalho"])
         assert (resposta.status_code, resposta.json()["codigo"]) == (502, "AUTORIZADOR_RECUSOU")
 
+    async def _envelhecer(self) -> None:
+        from app.db.session import obter_sessionmaker
+
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
+            )
+            await sessao.commit()
+
+    async def test_provado_nao_registrado_e_depois_recusado_e_rejeitado(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """Como nos outros seis modelos: a reconsulta provou a ausência do primeiro cancelamento, e a recusa do pedido
+        seguinte é `rejeitado`, com o documento `autorizado`. Antes, a linha provada ausente ficava, o pedido seguinte a
+        reenviava como dúvida e a recusa voltava a `situacao_incerta`, com o documento em `cancelamento_pendente`."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        primeiro = _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], primeiro)
+        await self._envelhecer()
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos/{primeiro['idempotencia']}/reconsultar"
+        assert (await cliente.post(rota, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "nao_registrado"
+        autorizador.respostas["evento"] = lambda c: ret_evento(c, "220", protocolo=None)
+        segundo = (await self._pedir(cliente, emissor, corpo["referencia"], _evento())).json()
+        assert segundo["estado"] == "rejeitado", segundo
+        documento = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+        )
+        assert documento.json()["estado"] == "autorizado"
+
+    async def test_dois_pedidos_da_mesma_intencao_sao_decididos_juntos(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """O pedido A ficou sem resposta há uma hora; o B (outra `idempotencia`) reenviou a mesma intenção, sem
+        resposta. A reconsulta de A não o decide pela idade dele; passada a janela de B, os dois saem juntos."""
+        corpo = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        a, b = _evento(), _evento()
+        await self._pedir(cliente, emissor, corpo["referencia"], a)
+        await self._envelhecer()
+        await self._pedir(cliente, emissor, corpo["referencia"], b)
+        base = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos"
+        rota_a = f"{base}/{a['idempotencia']}/reconsultar"
+        assert (await cliente.post(rota_a, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "situacao_incerta"
+        await self._envelhecer()
+        assert (await cliente.post(rota_a, headers=emissor["cabecalho"])).json()[
+            "estado"
+        ] == "nao_registrado"
+        lista = (await cliente.get(base, headers=emissor["cabecalho"])).json()
+        assert [e["estado"] for e in lista] == ["nao_registrado", "nao_registrado"]
+
     async def test_onb_040_duplicidade_fica_incerta_e_nao_consta_vira_nao_registrado(
         self, cliente, emissor, autorizador
     ) -> None:

@@ -65,6 +65,7 @@ from app.api.v2.documentos import (
     refletir_cancelamento,
     registro_obrigatorio,
     rotas_de_contingencia,
+    ultimo_pedido_da_linha,
     verificar_cota,
     xml_servido,
 )
@@ -523,6 +524,8 @@ async def reconsultar(
             detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
+            retryable=True,
+            proxima_acao="repita a consulta: ela só lê, e nada foi gravado",
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
@@ -906,7 +909,7 @@ async def reconsultar_evento(
         situacao.cstat in CSTAT_AUTORIZADA
         # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
         and not situacao.eventos
-        and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
+        and datetime.now(UTC) - await ultimo_pedido_da_linha(db, item) >= EVENTO_ATIVO_MAXIMO
     ):
         item.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)

@@ -342,6 +342,7 @@ async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) 
                 f"(status gravado: {documento.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
             ),
             proxima_acao=f"consulte /v1/nfce/{documento.chave}/situacao antes de repetir",
+            pode_ter_sido_processada=True,
         )
     vigente = reconciliacao.autorizacao_vigente(documento)
     return NfeEmitidaOut(
@@ -582,6 +583,7 @@ async def emitir_nfce(
                 f"circuito aberto para {pedido.emitente.uf.upper()}: falhas transitórias recentes; "
                 f"tente em {exc.retry_after_s:.0f}s"
             ),
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroTransporte as exc:
         metricas.registrar_emissao(autorizador=pedido.emitente.uf.upper(), resultado="ambigua")
@@ -600,6 +602,7 @@ async def emitir_nfce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
+            pode_ter_sido_processada=True,
         ) from exc
 
     await auditoria.registrar(

@@ -448,6 +448,7 @@ async def status_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
@@ -457,7 +458,9 @@ async def status_dce(
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe="status sem resposta válida do autorizador"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="status sem resposta válida do autorizador",
+            pode_ter_sido_processada=False,
         ) from exc
     return StatusDCeOut(
         autorizador=servicos.autorizador(),
@@ -505,6 +508,7 @@ async def consultar_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
+            pode_ter_sido_processada=False,
         ) from exc
     await db.commit()
     return _saida(documento)

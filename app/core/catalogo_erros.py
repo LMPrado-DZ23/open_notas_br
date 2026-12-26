@@ -1234,6 +1234,9 @@ def problema(
     quais escopos a chave tem). O `codigo` **nunca** muda por causa disso.
     """
     item = definicao(codigo)
+    # O caso concreto pode dizer que repetir é seguro onde o código, em geral, não é (o SOAP Fault de uma consulta, que
+    # só lê, sob `AUTORIZADOR_RECUSOU`).
+    retryable = bool(extras.pop("retryable", item.retryable))
     campos: dict[str, object] = {
         "codigo": str(codigo),
         "proxima_acao": item.proxima_acao,
@@ -1245,7 +1248,7 @@ def problema(
         detalhe=detalhe or item.mensagem,
         tipo=f"{BASE_URI}/{str(codigo).lower().replace('_', '-')}",
         origem=item.origem,
-        retryable=item.retryable,
+        retryable=retryable,
         instancia=instancia,
         extras=campos,
     )

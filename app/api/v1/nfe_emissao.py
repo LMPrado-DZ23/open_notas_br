@@ -302,6 +302,7 @@ async def emitir_nfe(
                 f"(status {existente.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
             ),
             proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
+            pode_ter_sido_processada=True,
         )
 
     # Cota depois da repetição: devolver o gravado (ou recusar o corpo diferente) não gasta cota nem leva 429.
@@ -453,6 +454,7 @@ async def emitir_nfe(
                 f"circuito aberto para {pedido.emitente.uf.upper()}: falhas transitórias recentes; "
                 f"tente em {exc.retry_after_s:.0f}s"
             ),
+            pode_ter_sido_processada=False,
         ) from exc
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # O documento já foi commitado antes do envio: pode ter sido recebido (o SOAP Fault também não prova o
@@ -711,6 +713,7 @@ async def exigir_svc_em_operacao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para a {svc}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
@@ -722,6 +725,7 @@ async def exigir_svc_em_operacao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"a {svc} não respondeu ao status; nada foi emitido",
+            pode_ter_sido_processada=False,
         ) from exc
     if resposta.cstat != CSTAT_SVC_EM_OPERACAO:
         motivo = resposta.texto("xMotivo") or ""
@@ -805,6 +809,7 @@ async def _emitir_na_svc(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para a {svc}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     # `ao_persistir` roda uma vez, antes de qualquer envio (`emitir`: reserva, gera, persiste e só então transmite;
     # `executar` não repete a ação). Transporte e SOAP Fault só existem depois dele: `linhas` tem a linha.
@@ -815,6 +820,7 @@ async def _emitir_na_svc(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"a {svc} não respondeu; consulte a chave antes de repetir",
+            pode_ter_sido_processada=True,
         ) from exc
 
     linha = linhas[0]
@@ -932,11 +938,13 @@ async def status_nfe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except (ErroTransporte, RetentativasEsgotadas) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador não respondeu",
+            pode_ter_sido_processada=False,
         ) from exc
 
     return NfeStatusOut(

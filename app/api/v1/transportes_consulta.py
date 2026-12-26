@@ -171,7 +171,9 @@ async def perguntar(alvo: Destino, transporte: TransporteSOAP) -> etree._Element
             motivo=str(exc),
         ) from None
     except ErroTransporte as exc:
-        raise ErroDeCliente(CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc)) from exc
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=str(exc), pode_ter_sido_processada=False
+        ) from exc
     except ValueError as exc:
         # Pedido de consulta recusado pelo próprio leiaute antes de sair (ex.: chave fora do `TChDFe`).
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

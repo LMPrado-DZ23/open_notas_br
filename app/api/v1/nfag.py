@@ -150,13 +150,6 @@ class EventoNFAgOut(BaseModel):
     aceito: bool
     duplicado: bool
     comprovado: bool = Field(description="há procEventoNFAg gravado; o aceite por 631 não tem")
-    desfecho_pendente: bool = Field(
-        default=False,
-        description=(
-            "true quando esta recusa (`cstat`) é da repetição de uma tentativa que ficou sem resposta: ela não prova que a "
-            "anterior ficou de fora, e o evento segue sem desfecho. Repita o MESMO pedido ou consulte o documento"
-        ),
-    )
 
 
 @router.post(

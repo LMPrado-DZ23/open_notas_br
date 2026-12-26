@@ -803,6 +803,11 @@ async def registrar_evento(
                     f"há {definicao.tipo} sequência {pendente.sequencia} sem desfecho: repita o MESMO pedido "
                     "antes de pedir outro"
                 ),
+                proxima_acao=(
+                    f"consulte o bilhete (POST /v1/{da_raiz(documento.xml_assinado).slug}/{chave}/consultar): com o "
+                    "BP-e autorizado e sem o evento "
+                    "listado, 10 minutos depois do envio, a tentativa é solta e este pedido pode sair"
+                ),
             )
         # Tentativa em voo (reserva vigente) responde sem enviar: duas requisições iguais enviam uma vez.
         exigir_sem_reserva_vigente(pendente)

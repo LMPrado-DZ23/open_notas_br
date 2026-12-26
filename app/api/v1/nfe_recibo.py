@@ -141,6 +141,7 @@ async def consultar_recibo(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta do autorizador não valida no leiaute: {exc}",
+            pode_ter_sido_processada=True,
         ) from exc
 
     resultado = interpretar_retorno(bruto)

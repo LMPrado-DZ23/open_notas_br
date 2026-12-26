@@ -205,7 +205,9 @@ async def consultar_dfe(
         )
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"falha de transporte no DF-e: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"falha de transporte no DF-e: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     except LoteDFeInconsistente as exc:
         # Determinístico: o mesmo pedido devolve o mesmo lote. Código próprio e não retentável — não é falha de

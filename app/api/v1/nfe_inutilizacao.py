@@ -172,6 +172,7 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {pedido.uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
         # O SOAP Fault, como a queda, não prova que a inutilização ficou de fora: a repetição do mesmo pedido recebe
@@ -185,6 +186,7 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta que não é desta faixa, nada gravado; repita o mesmo pedido: {exc}",
+            pode_ter_sido_processada=True,
         ) from exc
     except ErroValidacaoNFe as exc:
         # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.

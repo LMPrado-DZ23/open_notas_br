@@ -670,12 +670,15 @@ async def sincronizar(
         raise _recusou("distribuição DF-e", exc) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"distribuição DF-e: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"distribuição DF-e: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.RetornoForaDoLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"resposta fora do leiaute, nada gravado; repita o mesmo pedido: {exc}",
+            pode_ter_sido_processada=False,
         ) from exc
     except distribuicao.LoteIncoerente as exc:
         raise ErroDeCliente(CodigoErro.LOTE_DFE_INCONSISTENTE, detalhe=str(exc)) from exc
@@ -1017,7 +1020,9 @@ async def manifestar(
         ) from None
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"manifestação: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"manifestação: {exc}",
+            pode_ter_sido_processada=True,
         ) from exc
     return ManifestacaoRecebidoOut(
         chave=linha.chave,

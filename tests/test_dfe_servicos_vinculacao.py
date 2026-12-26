@@ -468,9 +468,11 @@ async def test_recusa_da_repeticao_sem_resposta_nao_encerra_e_nao_duplica(
     transporte_falso["impl"] = sefaz
     assert (await pedir()).status_code == 504
     duvida = await pedir()
-    assert duvida.status_code == 200, duvida.text
+    # A v1 nunca devolve a dúvida com status de sucesso: 504, como a queda (a mesma regra da NF-e e da NF3e).
+    assert duvida.status_code == 504, duvida.text
     assert (duvida.json()["desfecho_pendente"], duvida.json()["cstat"]) == (True, "108")
-    assert duvida.json()["aceito"] is False
+    assert duvida.json()["pode_ter_sido_processada"] is True
+    assert f"/v1/{doc.slug}/{chave}/consultar" in duvida.json()["proxima_acao"]
     [pendente] = await _eventos(tipo)
     assert pendente.cstat is None and pendente.reservado_ate is None
     for _ in range(3):
@@ -500,7 +502,7 @@ async def test_recusa_sem_duvida_anterior_continua_encerrando(
     else:
         recusada = await _vincular(cliente, tenant, doc, chave)
     assert recusada.status_code == 200, recusada.text
-    assert (recusada.json()["desfecho_pendente"], recusada.json()["cstat"]) == (False, "108")
+    assert recusada.json()["cstat"] == "108" and recusada.json()["aceito"] is False
     assert [e.cstat for e in await _eventos()] == ["108"]
 
 
@@ -540,3 +542,119 @@ async def test_circuito_aberto_devolve_o_desfecho_da_linha_recusada(
         antes.xml_evento,
         None,
     )
+
+
+async def test_queda_na_linha_recusada_reaproveitada_fica_pendente(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """O cancelamento recusado (108) é reaproveitado, e o reenvio cai: algo pode ter saído, então a linha fica pendente,
+    e o 108 antigo não volta (só volta quando nada saiu, no circuito aberto)."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+    doc.autorizador(
+        transporte_falso, evento=lambda corpo: _retorno(doc, corpo, cstat="108", protocolo=None)
+    )
+
+    async def cancelar():
+        return await cliente.post(
+            f"/v1/{doc.slug}/{chave}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant["cabecalho"],
+        )
+
+    assert (await cancelar()).json()["cstat"] == "108"
+    [antes] = await _eventos()
+
+    def cai(corpo: bytes) -> bytes:
+        raise TimeoutError("sem resposta")
+
+    doc.autorizador(transporte_falso, evento=cai)
+    assert (await cancelar()).status_code == 504
+    [depois] = await _eventos()
+    assert (depois.cstat, depois.motivo, depois.reservado_ate) == (None, None, None)
+    assert antes.cstat == "108"
+
+
+async def test_v1_a_consulta_solta_o_cancelamento_que_nao_chegou(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """O cancelamento caiu e não chegou; as repetições só recebem recusa (290), que não decide nada. A saída da v1: a
+    consulta que mostra a nota autorizada e sem o cancelamento, fora da janela de evento ativo, solta a tentativa, e o
+    pedido seguinte sai de novo. Enquanto isso, outra justificativa recebe 409 com a ação certa. Antes, a linha ficava
+    pendente para sempre."""
+    from datetime import timedelta
+
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+
+    async def cancelar(justificativa: str = JUSTIFICATIVA):
+        return await cliente.post(
+            f"/v1/{doc.slug}/{chave}/cancelar",
+            json={"justificativa": justificativa},
+            headers=tenant["cabecalho"],
+        )
+
+    def cai(corpo: bytes) -> bytes:
+        raise TimeoutError("sem resposta e não chegou")
+
+    doc.autorizador(transporte_falso, evento=cai)
+    assert (await cancelar()).status_code == 504
+    doc.autorizador(
+        transporte_falso,
+        evento=lambda corpo: _retorno(doc, corpo, cstat="290", protocolo=None),
+        consulta=lambda corpo: doc.comum.ret_cons_sit(chave),
+    )
+    assert (await cancelar()).json()["desfecho_pendente"] is True
+    outra = await cancelar("outra justificativa para o cancelamento")
+    assert outra.status_code == 409, outra.text
+    assert f"/v1/{doc.slug}/{chave}/consultar" in outra.json()["proxima_acao"]
+    # Dentro da janela, a consulta não solta nada: o envio pode estar a caminho.
+    assert (
+        await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
+    ).status_code == 200
+    assert len(await _eventos("110111")) == 1
+    await _executar_sql(update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1)))
+    assert (
+        await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
+    ).status_code == 200
+    assert await _eventos("110111") == []
+    doc.autorizador(transporte_falso, evento=lambda corpo: _retorno(doc, corpo))
+    cancelada = await cancelar("outra justificativa para o cancelamento")
+    assert cancelada.json()["comprovado"] is True, cancelada.text
+
+
+async def _executar_sql(comando) -> None:
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(comando)
+        await sessao.commit()
+
+
+async def test_v1_a_consulta_nao_solta_a_sequencia_listada(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """A consulta da v1 não solta a intenção velha se a sequência dela está listada, mesmo sem a prova deste evento: não
+    está ausente."""
+    from datetime import timedelta
+
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+
+    def cai(corpo: bytes) -> bytes:
+        raise TimeoutError("sem resposta")
+
+    doc.autorizador(transporte_falso, evento=cai)
+    assert (await _vincular(cliente, tenant, doc, chave)).status_code == 504
+    [linha] = await _eventos("110300")
+    prova = doc.proc(linha.xml_evento, chave, tpEvento="110300")
+    alheia = prova.replace(
+        linha.xml_evento.split("<SignatureValue>")[1].split("</SignatureValue>")[0],
+        "b3V0cmEgYXNzaW5hdHVyYQ==",
+    )
+    await _executar_sql(update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1)))
+    doc.autorizador(
+        transporte_falso, consulta=lambda corpo: doc.comum.ret_cons_sit(chave, eventos=alheia)
+    )
+    assert (
+        await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
+    ).status_code == 200
+    assert len(await _eventos("110300")) == 1
