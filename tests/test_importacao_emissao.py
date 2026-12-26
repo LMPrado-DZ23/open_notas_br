@@ -20,6 +20,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import identificador
+from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusTenant
@@ -27,7 +28,8 @@ from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
-from app.importacao import processamento
+from app.importacao import processamento, servico
+from app.importacao.colunas import erro
 from app.importacao.processamento import (
     FALHA_INTERNA,
     Desfecho,
@@ -40,6 +42,7 @@ from sqlalchemy import BigInteger, cast, event, func, select, text, update
 
 from tests.contrato_v2_nfse_comum import corpo
 from tests.importacao_comum import (
+    cancelar,
     confirmada,
     confirmar,
     contar_documentos,
@@ -460,7 +463,7 @@ async def test_recusa_de_uma_linha_nao_derruba_as_outras(cliente, pronto, sefin,
 async def test_circuito_aberto_espera_sem_gastar_a_linha(
     cliente, pronto, sefin, sessao_db, monkeypatch
 ) -> None:
-    """Autoridade fora por muito tempo: a linha espera o quanto for, e sai quando ela volta."""
+    """Autoridade fora por muito tempo: a linha espera dentro do prazo, e sai quando ela volta."""
     aberto = [True]
     original = rota_v1.emitir_com_circuito
 
@@ -501,19 +504,29 @@ async def test_emissao_sem_erro_e_sem_documento_e_defeito(
 # ------------------------------------------------------------------------------------------- queda e concorrência
 
 
+@contextlib.asynccontextmanager
+async def _worker_na_rede(sefin: Sefin):
+    """O worker com a DPS da primeira linha no meio do envio; ao sair do bloco, ele é desligado."""
+    sefin.espera = threading.Event()
+    tarefa = asyncio.create_task(worker())
+    try:
+        async with asyncio.timeout(20):
+            while not sefin.chamadas["emitir"]:
+                await asyncio.sleep(0.02)
+        yield
+    finally:
+        tarefa.cancel()
+        sefin.espera.set()
+        with pytest.raises(asyncio.CancelledError):
+            await tarefa
+
+
 async def test_worker_cancelado_no_meio_da_rede_nao_reemite(
     cliente, pronto, sefin: Sefin, sessao_db
 ) -> None:
     uma = await confirmada(cliente, pronto, nota())
-    sefin.espera = threading.Event()
-    tarefa = asyncio.create_task(worker())
-    async with asyncio.timeout(20):
-        while not sefin.chamadas["emitir"]:
-            await asyncio.sleep(0.02)
-    tarefa.cancel()
-    sefin.espera.set()
-    with pytest.raises(asyncio.CancelledError):
-        await tarefa
+    async with _worker_na_rede(sefin):
+        pass
     # A trava foi solta na hora e a linha continua na fila; a repetição acha o documento já registrado.
     assert (await sessao_db.scalar(select(Importacao.processador))) is None
     assert (await linhas(cliente, pronto, uma))[0]["situacao"] == "na_fila"
@@ -521,6 +534,208 @@ async def test_worker_cancelado_no_meio_da_rede_nao_reemite(
     assert (await linhas(cliente, pronto, uma))[0]["situacao"] == "enviada"
     assert sefin.chamadas["emitir"] == 1 and await contar_documentos() == 1
     assert await sessao_db.scalar(select(func.count()).select_from(Invoice)) == 1
+
+
+@pytest.mark.parametrize("versao_nova", ["recusa_a_linha", "monta_outro_pedido"])
+async def test_nota_na_rede_vale_mais_que_a_regra_da_versao_nova(
+    cliente, pronto, sefin: Sefin, monkeypatch, versao_nova: str
+) -> None:
+    """Troca de versão com a DPS na rede: a linha que já tem documento não sai `nao_emitida` nem vai ao CSV."""
+    uma = await confirmada(cliente, pronto, nota())
+    async with _worker_na_rede(sefin):
+        pass
+    original = processamento.montar_pedido
+
+    def nova(contexto: Any, celulas: dict[str, str]) -> Any:
+        if versao_nova == "recusa_a_linha":
+            return None, [erro(CodigoErro.PEDIDO_INVALIDO, "descricao", "regra nova")]
+        return original(contexto, {**celulas, "valor_servico": "1"})
+
+    monkeypatch.setattr(processamento, "montar_pedido", nova)
+    assert await worker() == 1
+    (linha,) = await linhas(cliente, pronto, uma)
+    assert (linha["situacao"], linha["erros"]) == ("enviada", [])
+    assert linha["documento"] is not None
+    assert await recusadas(cliente, pronto, uma) == []
+    assert sefin.chamadas["emitir"] == 1 and await contar_documentos() == 1
+
+
+# ------------------------------------------------------------------------------------------- cancelamento e prazo
+
+
+async def _vencer_espera(sessao) -> None:
+    """A importação foi confirmada há 8 dias, com prazo de 7."""
+    await sessao.execute(
+        update(Importacao).values(
+            confirmada_em=func.now() - timedelta(days=8),
+            expira_em=func.now() - timedelta(days=1),
+            retomar_em=None,
+        )
+    )
+    await sessao.commit()
+
+
+async def test_cancelar_tira_da_fila_o_que_nao_foi_enviado(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """A enviada fica; as outras saem com o motivo, voltam no CSV com a mesma referência e perdem as células no prazo."""
+    notas = [nota(), nota(), nota()]
+    uma = await confirmada(cliente, pronto, *notas)
+    assert await worker(cota=EmissaoCota.padrao(limite=1)) == 2  # a segunda espera a cota
+    resposta = await cancelar(cliente, pronto, uma)
+    assert resposta.status_code == 202, resposta.text
+    assert resposta.json()["situacoes"] == {"enviada": 1, "nao_emitida": 2}
+    # Concluída na passada seguinte, sem esperar o que a cota pediu.
+    assert await worker() == 0
+    fim = (await ler(cliente, pronto, uma)).json()
+    assert fim["estado"] == "concluida" and fim["expira_em"] > fim["concluida_em"]
+    lidas = await linhas(cliente, pronto, uma)
+    assert lidas[0]["documento"]["estado"] == "autorizado"
+    assert [li["erros"] for li in lidas[1:]] == [
+        [
+            {
+                "codigo": "IMPORTACAO_LINHA_NAO_EMITIDA",
+                "campo": None,
+                "motivo": servico.CANCELADA,
+            }
+        ]
+    ] * 2
+    volta = await recusadas(cliente, pronto, uma)
+    assert [li["referencia"] for li in volta] == [n["referencia"] for n in notas[1:]]
+    assert sefin.chamadas["emitir"] == 1
+    # Repetir não muda nada; a célula sai do banco como no fim normal.
+    assert (await cancelar(cliente, pronto, uma)).json()["estado"] == "concluida"
+    await sessao_db.execute(update(Importacao).values(expira_em=func.now()))
+    await sessao_db.commit()
+    assert await apagar_vencidas(sessao_db) == 1
+    trilha = list(
+        await sessao_db.scalars(
+            select(AuditoriaEvento.detalhe).where(AuditoriaEvento.acao == "importacao.cancelar")
+        )
+    )
+    assert [d["itens"] for d in trilha] == ["2"]
+    # O worker concluiu sem achar linha a encerrar, e a trilha não inventa um segundo encerramento.
+    acoes = select(func.count()).where(AuditoriaEvento.acao == "importacao.encerrar_fila")
+    assert await sessao_db.scalar(acoes) == 0
+
+
+async def test_cancelar_nao_alcanca_a_linha_que_pode_ter_ido_a_rede(
+    cliente, pronto, sefin: Sefin
+) -> None:
+    """Com a DPS no meio do envio o cancelamento não mexe em nada; depois, só a linha sem documento sai."""
+    uma = await confirmada(cliente, pronto, nota(), nota())
+    async with _worker_na_rede(sefin):
+        resposta = await cancelar(cliente, pronto, uma)
+        assert (resposta.status_code, resposta.json()["estado"]) == (202, "confirmada")
+        assert resposta.json()["situacoes"] == {"na_fila": 2}
+    assert await worker() == 1
+    lidas = await linhas(cliente, pronto, uma)
+    assert [li["situacao"] for li in lidas] == ["enviada", "nao_emitida"]
+    assert lidas[1]["erros"][0]["motivo"] == servico.CANCELADA
+    assert [li["referencia"] for li in await recusadas(cliente, pronto, uma)] == [
+        lidas[1]["referencia"]
+    ]
+    assert sefin.chamadas["emitir"] == 1 and await contar_documentos() == 1
+
+
+async def test_cancelar_depois_da_queda_deixa_a_linha_com_documento(
+    cliente, pronto, sefin: Sefin
+) -> None:
+    uma = await confirmada(cliente, pronto, nota(), nota())
+    async with _worker_na_rede(sefin):
+        pass
+    resposta = await cancelar(cliente, pronto, uma)
+    assert resposta.json()["situacoes"] == {"na_fila": 1, "nao_emitida": 1}
+    assert await worker() == 1
+    assert [li["situacao"] for li in await linhas(cliente, pronto, uma)] == [
+        "enviada",
+        "nao_emitida",
+    ]
+    assert sefin.chamadas["emitir"] == 1
+
+
+async def test_cancelamento_gravado_depois_do_retrato_da_fila_e_visto(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """O worker já leu a fila quando o cancelamento é gravado: ele não leva a linha."""
+    uma = await confirmada(cliente, pronto, nota())
+    async with _busca_parada_no_retrato(sessao_db) as lenta:
+        assert (await cancelar(cliente, pronto, uma)).status_code == 202
+    assert await lenta is None and sefin.chamadas["emitir"] == 0
+
+
+async def test_cancelar_espera_quem_esta_gravando_a_importacao(cliente, pronto, sessao_db) -> None:
+    """O worker conclui a importação enquanto o cancelamento chega: o prazo de guarda dela não é zerado."""
+    uma = await confirmada(cliente, pronto, nota())
+    guarda = datetime.now(UTC) + timedelta(days=7)
+    await sessao_db.execute(update(Importacao).values(estado="concluida", expira_em=guarda))
+    pedido = asyncio.create_task(cancelar(cliente, pronto, uma))
+    esperando = text(
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')"
+    )
+    async with asyncio.timeout(20):
+        while not await sessao_db.scalar(esperando):
+            await asyncio.sleep(0.02)
+    await sessao_db.commit()
+    assert (await pedido).json()["estado"] == "concluida"
+    assert await sessao_db.scalar(select(Importacao.expira_em)) == guarda
+
+
+async def test_cancelar_a_previa_a_descarta(cliente, pronto, sessao_db) -> None:
+    uma = await previa(cliente, pronto, nota())
+    resposta = await cancelar(cliente, pronto, uma)
+    assert (resposta.status_code, resposta.json()["estado"]) == (202, "expirada")
+    assert (await confirmar(cliente, pronto, uma)).json()["codigo"] == "IMPORTACAO_EXPIRADA"
+    assert await apagar_vencidas(sessao_db) == 1 and await apagar_vencidas(sessao_db) == 0
+
+
+async def test_cancelar_exige_escopo_de_emissao(cliente, pronto, sessao_db) -> None:
+    uma = await confirmada(cliente, pronto, nota())
+    await sessao_db.execute(update(Tenant).values(api_key_escopos=["leitura"]))
+    await sessao_db.commit()
+    resposta = await cancelar(cliente, pronto, uma)
+    assert resposta.status_code == 403, resposta.text
+    assert (await sessao_db.scalar(select(ImportacaoLinha.situacao))) == "na_fila"
+
+
+async def test_espera_que_passa_do_prazo_encerra_o_que_nao_foi_enviado(
+    cliente, pronto, sefin: Sefin, sessao_db
+) -> None:
+    """Autoridade fora além do prazo: sai com o motivo, menos a linha que já tem documento."""
+    uma = await confirmada(cliente, pronto, nota(), nota(), nota())
+    prazo = await sessao_db.scalar(select(Importacao.expira_em - Importacao.confirmada_em))
+    assert prazo == timedelta(days=7)
+    async with _worker_na_rede(sefin):
+        pass
+    # Antes do prazo nada sai, e o CSV continua disponível; depois também, até a conclusão.
+    assert await apagar_vencidas(sessao_db) == 0
+    await _vencer_espera(sessao_db)
+    assert await recusadas(cliente, pronto, uma) == []
+    assert await worker() == 1
+    lidas = await linhas(cliente, pronto, uma)
+    assert [li["situacao"] for li in lidas] == ["enviada", "nao_emitida", "nao_emitida"]
+    assert lidas[1]["erros"][0]["motivo"] == servico.SEM_PRAZO
+    assert (await ler(cliente, pronto, uma)).json()["estado"] == "concluida"
+    assert sefin.chamadas["emitir"] == 1
+    encerrada = await sessao_db.scalar(
+        select(AuditoriaEvento.detalhe).where(AuditoriaEvento.acao == "importacao.encerrar_fila")
+    )
+    assert (encerrada["itens"], encerrada["motivo"]) == ("2", servico.SEM_PRAZO)
+
+
+async def test_linha_em_emissao_nao_vence_nem_e_cancelada(cliente, pronto, sessao_db) -> None:
+    """Pega pelo worker e ainda sem documento: ele pode estar a um passo da rede."""
+    uma = await confirmada(cliente, pronto, nota())
+    assert await _pegar() is not None
+    await _vencer_espera(sessao_db)
+    assert await _pegar() is None
+    assert (await cancelar(cliente, pronto, uma)).json()["situacoes"] == {"na_fila": 1}
+    # O worker morreu ali: vencida a trava dele, a linha sai com o motivo do cancelamento.
+    await sessao_db.execute(update(Importacao).values(travada_ate=func.now()))
+    await sessao_db.commit()
+    assert await _pegar() is None
+    (linha,) = await linhas(cliente, pronto, uma)
+    assert (linha["situacao"], linha["erros"][0]["motivo"]) == ("nao_emitida", servico.CANCELADA)
 
 
 async def test_worker_morto_deixa_a_trava_ate_ela_vencer(cliente, pronto, sefin, sessao_db) -> None:
@@ -834,6 +1049,7 @@ async def test_vinculado_emite_com_a_credencial_dele_e_so_ve_o_que_pediu(
     assert (await ler(cliente, dele, do_dono)).status_code == 404
     assert (await confirmar(cliente, dele, do_dono)).status_code == 404
     assert (await ler(cliente, dele, do_dono, "/recusadas")).status_code == 404
+    assert (await cancelar(cliente, dele, do_dono)).status_code == 404
     assert (await ler(cliente, pronto, uma)).status_code == 200
     assert await worker() == 1
     assert (await linhas(cliente, dele, uma))[0]["documento"]["estado"] == "autorizado"

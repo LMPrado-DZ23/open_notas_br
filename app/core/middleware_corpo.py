@@ -59,9 +59,18 @@ def _declarado(valores: list[str]) -> int | None:
     return int(valor)
 
 
-async def _recusar(corpo: Problema, scope: Scope, receive: Receive, send: Send) -> None:
+async def recusar(
+    corpo: Problema,
+    scope: Scope,
+    receive: Receive,
+    send: Send,
+    cabecalhos: dict[str, str] | None = None,
+) -> None:
     resposta = JSONResponse(
-        corpo.para_dict(), status_code=corpo.status, media_type="application/problem+json"
+        corpo.para_dict(),
+        status_code=corpo.status,
+        headers=cabecalhos,
+        media_type="application/problem+json",
     )
     await resposta(scope, receive, send)
 
@@ -80,7 +89,7 @@ class LimiteDoCorpo:
         try:
             declarado = _declarado(Headers(scope=scope).getlist("content-length"))
         except ValueError as exc:
-            await _recusar(validacao(str(exc), status=400), scope, receive, send)
+            await recusar(validacao(str(exc), status=400), scope, receive, send)
             return
         lidas: deque[Message] = deque()
         total = declarado or 0
@@ -98,7 +107,7 @@ class LimiteDoCorpo:
                 detalhe=f"o corpo passa do limite de {limite} bytes desta rota",
                 instancia=scope["path"],
             )
-            await _recusar(corpo, scope, receive, send)
+            await recusar(corpo, scope, receive, send)
             return
 
         async def repetir() -> Message:

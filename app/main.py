@@ -54,6 +54,7 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import resposta_de_limite
+from app.core.middleware_vagas import VagasDoEnvio
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
@@ -310,6 +311,7 @@ def criar_app() -> FastAPI:
 
     # Mais interno que os outros: o 413 ainda ganha `X-Request-ID`, entra na métrica e conta na cota.
     app.add_middleware(LimiteDoCorpo)
+    app.add_middleware(VagasDoEnvio)
     app.add_middleware(MiddlewareRateLimit, settings=settings, armazenamento=ArmazenamentoRedis())
 
     app.add_middleware(MiddlewareRequisicao)

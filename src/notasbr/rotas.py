@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """480 rotas públicas do contrato, uma por método."""
+    """481 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -6658,6 +6658,20 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_importacoes_por_importacao_id_cancelar(
+        self,
+        modelo: str | int,
+        importacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/importacoes/{importacao_id}/cancelar` — Cancela as linhas ainda não enviadas, ou descarta a prévia"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/importacoes/{_p(importacao_id)}/cancelar",
             cabecalhos=cabecalhos,
         )
 

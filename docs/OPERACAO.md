@@ -250,11 +250,15 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 - O job `processar_importacoes` roda a cada 10 s e atende uma linha por vez, em rodízio entre as empresas. O log `job_importacoes` diz
   quantas linhas e quantas vencidas.
 - Quando a autoridade não responde, a importação espera 60 s antes da próxima linha. Com o circuito aberto, a linha espera sem gastar
-  tentativa, pelo tempo que a queda durar, e as células ficam guardadas até o fim. Linha `enviada` com documento
+  tentativa, por até `IMPORTACAO_ESPERA_MAX_HORAS` (168) desde a confirmação. Depois sai `nao_emitida` com o motivo, menos a que já tem
+  documento, e a importação conclui. O cliente antecipa isso com `POST .../{id}/cancelar`. As duas coisas dependem do worker para
+  concluir a importação e apagar as células. Linha `enviada` com documento
   `situacao_incerta` é resolvida pela reconsulta, nunca por novo envio.
 - `nao_emitida` com o mesmo motivo em todas as linhas: a causa é do arquivo inteiro (certificado, procuração, escopo, conta). Resolva-a
   e peça ao cliente para reenviar o CSV das recusadas.
-- A prévia lê no máximo dois arquivos por vez em cada processo da API. Envio demorado com a API respondendo é fila de leitura.
+- A prévia lê no máximo dois arquivos por vez em cada processo da API. Envio demorado com a API respondendo é fila de leitura. Acima de
+  8 envios no processo, ou 4 da mesma credencial, a resposta é `429 IMPORTACAO_FILA_CHEIA`; se ela for constante, falta processo da API
+  ou alguém está segurando vagas (cada uma cai em 120 s): barre o IP no proxy.
 - Worker morto no meio: a trava vence em 600 s e outro worker continua. Não reduza `IMPORTACAO_TRAVA_SEGUNDOS` abaixo dos 300 s do teto
   do job.
 - A migration 0090 não desce enquanto houver importação `confirmada`: a fila se perderia.

@@ -3382,8 +3382,8 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 ## 2026-12-26 — Importação em lote da NFS-e no `/v2`, com prévia
 
 - **Escopo.** `POST /v2/{nfse-nacional,nfse-municipal}/importacoes`. NF-e, NFC-e e os outros modelos **ficam fora desta versão**,
-  assim como obra, exportação de serviço, evento, intermediário, dedução da base e cancelar uma importação confirmada. O arquivo
-  não tem coluna para eles, e coluna desconhecida é recusada. A importação da `/v1` (`POST /v1/lotes`) não muda.
+  assim como obra, exportação de serviço, evento, intermediário e dedução da base. O arquivo não tem coluna para eles, e coluna
+  desconhecida é recusada. A importação da `/v1` (`POST /v1/lotes`) não muda.
 - **A prévia usa as funções da emissão.** Cada linha vira o `PedidoNfseV2In` (ou o municipal) da rota unitária e passa pelo mesmo
   esquema e pelas mesmas conferências locais (`nfse._conferir_rota`, `corpo_municipal.conferir`, `nfse_municipal.conferir_municipio`).
   Não há regra fiscal copiada. Só a leitura do arquivo é própria. O que depende da hora da emissão (A1, numeração, cota, cadastro na
@@ -3395,18 +3395,29 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   Na emissão tudo é conferido de novo: acesso de quem pediu, ambiente, cadastro, data e o hash do pedido.
 - **Quem decide a linha é o que ficou gravado.** Depois de cada tentativa, com erro ou sem, o worker procura o documento com o hash
   da linha. Existindo, ela fica `enviada` e nunca volta à fila: a incerta é resolvida pela reconsulta ou pelo varredor. Não existindo,
-  nada saiu, e a linha pode tentar de novo.
+  nada saiu, e a linha pode tentar de novo. Isso vale também para a recusa local: com a DPS na rede, a troca de versão do worker pode
+  passar a recusar a linha ou a montar outro pedido, e a nota que já existe vem primeiro.
 - **CSV das recusadas.** Traz só o que comprovadamente não tem nota. A linha que a autoridade recusou sai com nova `referencia`, igual a
   cada download, e a antiga em `substitui_referencia`. A incerta não sai: reenviá-la com outra referência arriscaria duas notas.
 - **Fórmula de planilha.** A célula que começa com `=`, `+`, `-`, `@`, tabulação ou CR sai com apóstrofo, e a leitura o tira. O dado
   que já começava com apóstrofo e fórmula ganha outro, para a volta ser exata.
 - **Número ambíguo é recusado.** `1.234` e `1,234` podem ser mil ou um e pouco. Aceita `1234`, `1234,56`, `1234.56` e `1.234,56`.
 - **O arquivo não para a API.** Leitura, montagem dos pedidos e hash da prévia rodam em threads próprias, no máximo dois arquivos por
-  processo; os outros esperam sem conexão do banco. O custo é linear, com teto de colunas, de caracteres por linha e de linhas em branco
-  antes do passo que cada um encareceria.
+  processo; os outros esperam sem conexão do banco. O CSV das recusadas usa as mesmas threads. O custo é linear, com teto de colunas, de
+  caracteres por linha e de linhas em branco antes do passo que cada um encareceria. **Limite aceito:** a montagem e a gravação das linhas
+  rodam no laço, em blocos de 100, e a coleta de lixo do Python pode pará-lo por 0,2 a 0,3 s num arquivo de mil linhas.
 - **Recusa definitiva sai com o código e o motivo da rota unitária.** Se o motivo é do arquivo inteiro (acesso, escopo, ambiente,
   certificado, procuração), as linhas restantes saem com ele de uma vez, menos a que já tem documento. Autoridade fora do ar ou
-  circuito aberto antes de registrar o documento não gasta tentativa: a linha espera o quanto for.
+  circuito aberto antes de registrar o documento não gasta tentativa: a linha espera.
+- **A espera tem fim.** `POST .../{id}/cancelar` tira da fila o que não foi enviado, e `IMPORTACAO_ESPERA_MAX_HORAS` (168) faz o mesmo
+  sozinho. A linha sai `nao_emitida` com o motivo, a importação conclui e as células seguem o prazo normal de guarda. A linha com
+  documento registrado, que pode ter ido à rede, não é cancelada nem vence. Com uma linha em emissão no momento, ninguém sabe em que
+  ponto ela está: o cancelamento é gravado, e o worker encerra as outras quando ela terminar. Na prévia, cancelar a descarta. Sem coluna
+  nova: `expira_em` é o prazo da espera, e o cancelamento o iguala a `confirmada_em`.
+- **O envio tem vaga.** No máximo 8 corpos por processo da API e 4 por credencial, do começo do envio ao fim da resposta. O excedente
+  recebe `429 IMPORTACAO_FILA_CHEIA` com `Retry-After`, antes de o corpo ser lido. **Limite aceito:** isso vem antes da autenticação;
+  quem abre envios com chaves falsas ocupa vagas por até 120 s cada, e só atrapalha esta rota. A cota por IP do limitador, quando ligada,
+  conta essas chamadas mas não as barra.
 - **Uma empresa não segura as outras.** Uma linha por vez, na ordem de quem espera há mais tempo, e no máximo uma importação por empresa
   em emissão, decidida sob trava consultiva da empresa (`FOR UPDATE` sozinho não vê a trava recém-gravada em outra importação). Cada
   processo do worker usa até 3 das vagas de job com importação. O lote consome a cota de emissão da própria empresa.

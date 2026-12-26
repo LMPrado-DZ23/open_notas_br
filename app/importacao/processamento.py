@@ -14,7 +14,7 @@ garante uma nota só: o registro do documento vai ao banco **antes** da rede. Po
 - não há documento e a recusa é definitiva: `nao_emitida`, com o código e o motivo da rota unitária. Se o motivo é do
   arquivo inteiro (acesso, certificado, procuração), as outras linhas da fila saem com ele, sem uma tentativa cada;
 - não há documento e a causa passa (cota, autoridade fora, trava, falha interna): a linha espera e tenta de novo. Só a
-  trava e a falha interna gastam tentativa.
+  trava e a falha interna gastam tentativa. A espera acaba no prazo da importação (`expira_em`) ou no cancelamento.
 
 Depois de a autoridade não responder, a importação espera `importacao_pausa_segundos`: uma queda dela não pode levar
 o arquivo inteiro a `erro_envio`.
@@ -59,6 +59,7 @@ from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import StatusTenant
 from app.db.models.importacao import Importacao, ImportacaoLinha
 from app.db.models.tenant import Tenant
+from app.importacao import servico
 from app.importacao.colunas import ErroDaLinha, erro
 from app.importacao.servico import Contexto, erros_do_contrato, montar_pedido
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
@@ -133,7 +134,8 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
 
     O tenant com uma importação em emissão agora não ocupa outra vaga. Isso é conferido depois da busca, sob a trava
     consultiva do tenant: o retrato da busca pode ser anterior à trava que outro worker gravou.
-    A importação sem linha na fila é concluída aqui, e a busca continua.
+    A importação sem linha na fila é concluída aqui, e a busca continua. Na que passou do prazo ou foi cancelada, só a
+    linha que já tem documento ainda é pega: a repetição dela acha a nota.
     """
     outra = aliased(Importacao)
     ultima_do_tenant = (
@@ -143,8 +145,8 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
     )
     ocupados: set[uuid.UUID] = set()
     while True:
-        importacao = await db.scalar(
-            select(Importacao)
+        achado = await db.execute(
+            select(Importacao, Importacao.expira_em <= func.now())
             .where(
                 Importacao.estado == "confirmada",
                 Importacao.tenant_id.not_in(ocupados),
@@ -154,13 +156,17 @@ async def pegar_proxima(db: AsyncSession, settings: Settings) -> Vez | None:
             .limit(1)
             .with_for_update(skip_locked=True, of=Importacao)
         )
-        if importacao is None:
+        candidata = achado.first()
+        if candidata is None:
             await db.commit()
             return None
+        importacao, sem_prazo = candidata
         if not await _tenant_livre(db, importacao):
             ocupados.add(importacao.tenant_id)
             await db.rollback()
             continue
+        if sem_prazo:
+            await _encerrar_fila(db, importacao)
         linha = await db.scalar(
             select(ImportacaoLinha)
             .where(
@@ -210,6 +216,17 @@ async def _tenant_livre(db: AsyncSession, importacao: Importacao) -> bool:
     )
 
 
+async def _encerrar_fila(db: AsyncSession, importacao: Importacao) -> None:
+    """Nenhuma linha está em emissão: quem chama conferiu a trava da empresa."""
+    motivo = servico.motivo_do_fim(importacao)
+    itens = await servico.encerrar_fila(
+        db, importacao, [erro(CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA, None, motivo)]
+    )
+    if itens:
+        with contexto_consumidor.usando(importacao.consumidor_id, importacao.tenant_id):
+            await servico.auditar(db, importacao, "encerrar_fila", "worker", itens, motivo=motivo)
+
+
 async def _concluir(db: AsyncSession, importacao: Importacao, settings: Settings) -> None:
     importacao.estado = "concluida"
     importacao.concluida_em = func.now()
@@ -251,22 +268,7 @@ async def _soltar(db: AsyncSession, vez: Vez, desfecho: Desfecho) -> bool:
             update(ImportacaoLinha).where(ImportacaoLinha.id == vez.linha_id).values(valores)
         )
     if desfecho.do_lote:
-        # A que já tem documento fica na fila: a repetição dela acha a nota.
-        await db.execute(
-            update(ImportacaoLinha)
-            .where(
-                ImportacaoLinha.importacao_id == vez.importacao_id,
-                ImportacaoLinha.situacao == "na_fila",
-                ~select(DocumentoV2.id)
-                .where(
-                    DocumentoV2.tenant_id == vez.tenant_id,
-                    DocumentoV2.modelo == vez.contexto.modelo,
-                    DocumentoV2.referencia == ImportacaoLinha.referencia,
-                )
-                .exists(),
-            )
-            .values(valores)
-        )
+        await servico.encerrar_fila(db, minha, desfecho.erros)
     minha.processador = None
     minha.travada_ate = None
     if desfecho.espera_s:
@@ -378,6 +380,19 @@ def _e_recusa(exc: Exception) -> bool:
     return isinstance(exc, ErroDeCliente | ErroCertificado | TenantSuspenso)
 
 
+def _remontar(vez: Vez) -> PedidoNfseV2In | Desfecho:
+    """O pedido que a prévia mostrou ou a recusa dele, que só vale se a linha ainda não tem documento."""
+    pedido, erros = montar_pedido(vez.contexto, vez.celulas)
+    if pedido is None:
+        return Desfecho("nao_emitida", tuple(erros))
+    if hash_do_pedido(pedido) != vez.hash_pedido:
+        return _nao_emitida(
+            CodigoErro.IMPORTACAO_HASH_DIVERGENTE,
+            "o pedido montado agora não é o que a prévia mostrou; envie o arquivo de novo",
+        )
+    return pedido
+
+
 async def _tentar(
     db: AsyncSession,
     vez: Vez,
@@ -386,19 +401,16 @@ async def _tentar(
     transporte: FabricaDeTransporte,
 ) -> Desfecho:
     falha: Exception | None = None
+    recusa: Desfecho | None = None
     try:
         tenant = await _tenant_da_vez(db, vez)
-        pedido, erros = montar_pedido(vez.contexto, vez.celulas)
-        if pedido is None:
-            return Desfecho("nao_emitida", tuple(erros))
-        if hash_do_pedido(pedido) != vez.hash_pedido:
-            return _nao_emitida(
-                CodigoErro.IMPORTACAO_HASH_DIVERGENTE,
-                "o pedido montado agora não é o que a prévia mostrou; envie o arquivo de novo",
-            )
-        await _emitir(db, vez, tenant, pedido, settings, cota, transporte)
+        pedido = _remontar(vez)
+        if isinstance(pedido, Desfecho):
+            recusa = pedido
+        else:
+            await _emitir(db, vez, tenant, pedido, settings, cota, transporte)
     except Exception as exc:
-        # Qualquer falha: o que decide é o que ficou gravado, conferido abaixo.
+        # Falha ou recusa: o que decide é o que ficou gravado, conferido abaixo.
         falha = exc
         if not _e_recusa(exc):
             # Sem a mensagem: a do banco e a do validador citam o conteúdo da linha.
@@ -414,6 +426,8 @@ async def _tentar(
     if await _tem_documento(db, vez):
         caiu = isinstance(falha, ErroDeCliente) and falha.codigo in _DE_QUEDA
         return Desfecho("enviada", espera_s=settings.importacao_pausa_segundos if caiu else 0)
+    if recusa is not None:
+        return recusa
     if falha is None:
         logger.error("importacao_sem_documento", extra={"importacao_id": str(vez.importacao_id)})
         falha = RuntimeError("a emissão terminou sem erro e sem documento gravado")
@@ -492,7 +506,8 @@ async def processar_fila(
 
 
 async def apagar_vencidas(db: AsyncSession) -> int:
-    """Prévia não confirmada no prazo vira `expirada`; dela e da concluída com o prazo vencido saem as células. Faz commit.
+    """Prévia não confirmada no prazo vira `expirada`; dela, da descartada e da concluída com o prazo vencido saem as
+    células. Faz commit.
 
     Ficam a situação, o motivo e a referência de cada linha. O documento fiscal não é tocado.
     """
@@ -500,7 +515,8 @@ async def apagar_vencidas(db: AsyncSession) -> int:
         await db.scalars(
             select(Importacao)
             .where(
-                Importacao.estado.in_(("previa", "concluida")), Importacao.expira_em <= func.now()
+                Importacao.estado.in_(("previa", "concluida", "expirada")),
+                Importacao.expira_em <= func.now(),
             )
             .where(
                 select(ImportacaoLinha.id)

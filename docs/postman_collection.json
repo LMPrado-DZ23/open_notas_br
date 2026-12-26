@@ -10045,6 +10045,37 @@
           }
         },
         {
+          "name": "Cancela as linhas ainda não enviadas, ou descarta a prévia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/{modelo}/importacoes/{importacao_id}/cancelar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "{modelo}",
+                "importacoes",
+                "{importacao_id}",
+                "cancelar"
+              ]
+            },
+            "description": "A linha que já tem documento segue o curso dela. Se uma linha está em emissão agora, as outras saem da fila assim que ela terminar. Cada linha cancelada fica `nao_emitida`, com o motivo, e volta no CSV das recusadas. Repetir a chamada, ou cancelar a que já acabou, não muda nada."
+          }
+        },
+        {
           "name": "Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker",
           "request": {
             "method": "POST",

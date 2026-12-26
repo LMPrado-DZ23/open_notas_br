@@ -3676,7 +3676,7 @@ Corpo: `multipart/form-data`: Body_criar_importacao_v2__modelo__importacoes_post
 - `201`: Successful Response
 - `413`: Arquivo acima de 5 MiB
 - `422`: Arquivo ilegível, coluna desconhecida ou emitente inválido
-- `429`: O tenant já tem o máximo de importações abertas
+- `429`: O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora (IMPORTACAO_FILA_CHEIA, com `Retry-After`)
 
 ### `GET /v2/{modelo}/importacoes/{importacao_id}`
 
@@ -3721,6 +3721,18 @@ Corpo: `application/json`: ConfirmacaoIn
 - `410`: Prévia vencida
 - `422`: Nenhuma linha válida
 - `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
+### `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar`
+
+Cancela as linhas ainda não enviadas, ou descarta a prévia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | nfse-nacional\|nfse-municipal |  |
+| `importacao_id` | path | sim | string |  |
+
+- `202`: Successful Response
+- `422`: Validation Error
 
 ### `GET /v2/{modelo}/importacoes/{importacao_id}/recusadas`
 

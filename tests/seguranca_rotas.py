@@ -432,6 +432,9 @@ CASOS.update(
         "GET /v2/{modelo}/importacoes/{importacao_id}/recusadas": Caso(
             "importacao", fixos={"modelo": "nfse-nacional"}
         ),
+        "POST /v2/{modelo}/importacoes/{importacao_id}/cancelar": Caso(
+            "importacao", fixos={"modelo": "nfse-nacional"}
+        ),
         "POST /v2/{modelo}/importacoes/{importacao_id}/confirmar": Caso(
             "importacao", fixos={"modelo": "nfse-nacional"}, json={"hash_previa": "0" * 64}
         ),

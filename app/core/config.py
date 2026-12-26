@@ -196,6 +196,9 @@ class Settings(BaseSettings):
     importacao_previa_validade_horas: int = 24
     #: Horas em que o CSV das recusadas fica disponível depois de concluída; depois o conteúdo das linhas é apagado.
     importacao_retencao_horas: int = 168
+    #: Horas que a linha confirmada espera o envio (autoridade fora, cota); depois vira `nao_emitida`, menos a que já tem
+    #: documento.
+    importacao_espera_max_horas: int = Field(default=168, ge=1)
     #: Prazo da trava de processamento. Maior que o teto do job do worker (300 s): quem a perdeu já parou.
     importacao_trava_segundos: int = 600
     #: Espera da importação depois de a autoridade não responder, para uma queda dela não consumir as outras linhas.

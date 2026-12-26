@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from app.api.v2 import importacoes as rota
+from app.core import middleware_vagas
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import get_settings
 from app.core.idempotencia import travar
@@ -206,9 +207,20 @@ async def test_linha_com_defeito_de_leitura_soma_os_outros_erros_sem_repetir_a_c
 # ------------------------------------------------------------------------------------------- laço de eventos
 
 
-async def test_a_api_responde_durante_a_leitura_e_a_validacao(cliente, pronto, monkeypatch) -> None:
-    """A leitura e a montagem dos pedidos só terminam depois que outra requisição é atendida: no laço, travariam."""
-    entrou = {nome: threading.Event() for nome in ("ler", "montar_pedido", "_hash_da_previa")}
+#: Conexões paradas com transação aberta: cada uma é uma vaga do pool que ninguém usa.
+PRESAS = text(
+    "SELECT count(*) FROM pg_stat_activity "
+    "WHERE datname = current_database() AND state = 'idle in transaction' "
+    "AND pid <> pg_backend_pid()"
+)
+
+
+async def test_a_api_responde_durante_o_trabalho_do_arquivo_inteiro(
+    cliente, pronto, sessao_db, monkeypatch
+) -> None:
+    """Cada etapa só termina depois que outra requisição é atendida: no laço, travaria. E nenhuma segura conexão."""
+    etapas = ("ler", "montar_pedido", "_hash_da_previa", "escrever")
+    entrou = {nome: threading.Event() for nome in etapas}
     atendida = {nome: threading.Event() for nome in entrou}
 
     def espera(modulo: Any, nome: str) -> None:
@@ -224,15 +236,26 @@ async def test_a_api_responde_durante_a_leitura_e_a_validacao(cliente, pronto, m
     espera(servico.leitura, "ler")
     espera(servico, "montar_pedido")
     espera(servico, "_hash_da_previa")
-    envio = asyncio.create_task(enviar(cliente, pronto, arquivo(nota(), nota())))
-    for nome in entrou:
-        async with asyncio.timeout(60):
-            while not entrou[nome].is_set():
-                assert not envio.done(), await envio
-                await asyncio.sleep(0.01)
-        assert (await cliente.get("/health/live")).status_code == 200
-        atendida[nome].set()
-    assert (await envio).status_code == 201
+    espera(servico.leitura, "escrever")
+
+    async def atender(pedido: asyncio.Task[Any], *nomes: str) -> Any:
+        for nome in nomes:
+            async with asyncio.timeout(60):
+                while not entrou[nome].is_set():
+                    assert not pedido.done(), await pedido
+                    await asyncio.sleep(0.01)
+            assert (await cliente.get("/health/live")).status_code == 200
+            presas = await sessao_db.scalar(PRESAS)
+            await sessao_db.rollback()  # dentro da mesma transação o PostgreSQL repete o retrato
+            assert presas == 0, f"{nome} com conexão do banco presa"
+            atendida[nome].set()
+        return await pedido
+
+    envio = asyncio.create_task(enviar(cliente, pronto, arquivo(nota(), nota(valor_servico=""))))
+    resposta = await atender(envio, *etapas[:3])
+    assert resposta.status_code == 201
+    csv_ = asyncio.create_task(ler(cliente, pronto, resposta.json(), "/recusadas"))
+    assert (await atender(csv_, "escrever")).status_code == 200
 
 
 async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
@@ -253,21 +276,24 @@ async def test_leituras_ao_mesmo_tempo_tem_teto_e_nao_seguram_conexao(
         return original(*args, **opcoes_)
 
     monkeypatch.setattr(servico.leitura, "ler", contada)
-    envios = [asyncio.create_task(enviar(cliente, pronto, arquivo(nota()))) for _ in range(6)]
+    quantos = middleware_vagas.POR_CREDENCIAL
+    envios = [asyncio.create_task(enviar(cliente, pronto, arquivo(nota()))) for _ in range(quantos)]
     async with asyncio.timeout(60):
         while (
-            servico._LEITURAS._work_queue.qsize() < 6 - servico.LEITURAS_SIMULTANEAS
+            servico._LEITURAS._work_queue.qsize() < quantos - servico.LEITURAS_SIMULTANEAS
             or agora[0] < servico.LEITURAS_SIMULTANEAS
         ):
             await asyncio.sleep(0.01)
-    presas = text(
-        "SELECT count(*) FROM pg_stat_activity "
-        "WHERE datname = current_database() AND state = 'idle in transaction'"
-    )
-    assert await sessao_db.scalar(presas) == 0
+    assert await sessao_db.scalar(PRESAS) == 0
+    # O envio a mais desta credencial é recusado na hora, sem esperar os outros nem ler o arquivo.
+    cheia = await enviar(cliente, pronto, arquivo(nota()))
+    assert (cheia.status_code, cheia.json()["codigo"]) == (429, "IMPORTACAO_FILA_CHEIA")
+    assert cheia.headers["retry-after"] == str(middleware_vagas.REPETIR_EM_S)
+    assert cheia.headers["x-request-id"] and cheia.json()["retryable"] is True
     solta.set()
     assert {r.status_code for r in await asyncio.gather(*envios)} == {201}
     assert maximo[0] == servico.LEITURAS_SIMULTANEAS
+    await previa(cliente, pronto, nota())  # as vagas voltaram
 
 
 def test_referencia_repetida_em_todas_as_linhas_custa_uma_passada() -> None:

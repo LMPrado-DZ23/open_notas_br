@@ -433,6 +433,10 @@ ROTAS_COM_METODO = {
         "confirmarImportacao",
         "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/confirmar",
     ),
+    "/v2/{modelo}/importacoes/{importacao_id}/cancelar": (
+        "cancelarImportacao",
+        "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/cancelar",
+    ),
     "/v2/{modelo}/importacoes/{importacao_id}/recusadas": (
         "baixarRecusadas",
         "/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/recusadas",

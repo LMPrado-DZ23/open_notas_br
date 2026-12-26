@@ -96,6 +96,12 @@ async def confirmada(cliente, quem, *notas: dict[str, str], **opcoes: str) -> di
     return resposta.json()
 
 
+async def cancelar(cliente, quem, uma: dict[str, Any]):
+    return await cliente.post(
+        f"/v2/{uma['modelo']}/importacoes/{uma['id']}/cancelar", headers=cab(quem)
+    )
+
+
 async def ler(cliente, quem, uma: dict[str, Any], resto: str = ""):
     return await cliente.get(
         f"/v2/{uma['modelo']}/importacoes/{uma['id']}{resto}", headers=cab(quem)

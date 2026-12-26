@@ -71,8 +71,13 @@ _MAIOR_REFERENCIA: Final = 64
 #: Arquivos lidos e validados ao mesmo tempo por processo. Os outros esperam a vez, sem conexão do banco presa.
 LEITURAS_SIMULTANEAS: Final = 2
 _LEITURAS: Final = ThreadPoolExecutor(LEITURAS_SIMULTANEAS, thread_name_prefix="importacao")
-#: Linhas gravadas por vez: a montagem do INSERT roda no laço de eventos.
+#: Linhas montadas e gravadas por vez: as duas coisas rodam no laço de eventos, que atende os outros entre os blocos.
 _POR_GRAVACAO: Final = 100
+#: Por que a linha confirmada saiu da fila sem ser enviada.
+CANCELADA: Final = "importação cancelada antes do envio desta linha; nada foi enviado"
+SEM_PRAZO: Final = (
+    "a linha passou do prazo máximo de espera sem poder ser enviada; nada foi enviado"
+)
 
 
 async def _fora_do_laco[**P, T](funcao: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -276,7 +281,7 @@ def _hash_da_previa(contexto: Contexto, sha256: str, linhas: list[ImportacaoLinh
     )
 
 
-async def _auditar(
+async def auditar(
     db: AsyncSession, importacao: Importacao, acao: str, ator: str, itens: int, **detalhe: object
 ) -> None:
     await auditoria.registrar(
@@ -313,10 +318,12 @@ async def criar_previa(
         _preparar, contexto, nome_arquivo, conteudo, settings.importacao_max_linhas
     )
     arquivo, sha256 = preparado.arquivo, preparado.sha256
-    linhas = [
-        await _linha_da_previa(db, tenant, contexto, lida, pedido, erros, settings)
-        for lida, (pedido, erros) in zip(arquivo.linhas, preparado.pedidos, strict=True)
-    ]
+    linhas: list[ImportacaoLinha] = []
+    for lida, (pedido, erros) in zip(arquivo.linhas, preparado.pedidos, strict=True):
+        linhas.append(await _linha_da_previa(db, tenant, contexto, lida, pedido, erros, settings))
+        if len(linhas) % _POR_GRAVACAO == 0:
+            await asyncio.sleep(0)
+    await db.commit()  # nada gravado até aqui: devolve a conexão antes de esperar a thread
     hash_previa = await _fora_do_laco(_hash_da_previa, contexto, sha256, linhas)
     validas = [linha for linha in linhas if linha.situacao == "valida"]
     # Uma trava por tenant: envios simultâneos contam o limite em fila.
@@ -367,7 +374,7 @@ async def criar_previa(
     for inicio in range(0, len(linhas), _POR_GRAVACAO):
         db.add_all(linhas[inicio : inicio + _POR_GRAVACAO])
         await db.flush()
-    await _auditar(
+    await auditar(
         db,
         importacao,
         "previa",
@@ -502,9 +509,14 @@ ESTADOS_SEM_DESFECHO: Final = ("processando", "situacao_incerta", "cancelamento_
 
 
 def exigir_celulas(importacao: Importacao) -> None:
-    """O conteúdo das linhas ainda está guardado? O prazo vale na hora, sem esperar o worker apagar."""
+    """O conteúdo das linhas ainda está guardado? O prazo vale na hora, sem esperar o worker apagar.
+
+    Na `confirmada` o prazo é o da espera, e não o da guarda: as células ficam até a conclusão.
+    """
     if importacao.estado == "expirada" or (
-        importacao.expira_em is not None and importacao.expira_em <= datetime.now(UTC)
+        importacao.estado != "confirmada"
+        and importacao.expira_em is not None
+        and importacao.expira_em <= datetime.now(UTC)
     ):
         raise ErroDeCliente(CodigoErro.IMPORTACAO_EXPIRADA)
 
@@ -536,10 +548,79 @@ async def confirmar(
     )
     importacao.estado = "confirmada"
     importacao.confirmada_em = func.now()
-    importacao.expira_em = None
+    importacao.expira_em = func.now() + timedelta(hours=settings.importacao_espera_max_horas)
     await db.flush()
     await db.refresh(importacao)
-    await _auditar(db, importacao, "confirmar", tenant.api_key_prefix, importacao.validas)
+    await auditar(db, importacao, "confirmar", tenant.api_key_prefix, importacao.validas)
+    return importacao
+
+
+# ------------------------------------------------------------------------------------------- fim da espera
+
+
+def motivo_do_fim(importacao: Importacao) -> str:
+    """O cancelamento zera o prazo da espera; o que venceu sozinho é posterior à confirmação."""
+    return CANCELADA if importacao.expira_em == importacao.confirmada_em else SEM_PRAZO
+
+
+async def encerrar_fila(
+    db: AsyncSession, importacao: Importacao, erros: Collection[ErroDaLinha]
+) -> int:
+    """Tira da fila, como `nao_emitida`, as linhas sem documento. Só com nenhuma linha da importação em emissão.
+
+    O documento é gravado antes da rede: a linha que o tem pode ter sido enviada e fica, para a repetição achar a nota.
+    """
+    encerradas = await db.scalars(
+        update(ImportacaoLinha)
+        .where(
+            ImportacaoLinha.importacao_id == importacao.id,
+            ImportacaoLinha.situacao == "na_fila",
+            ~select(DocumentoV2.id)
+            .where(
+                DocumentoV2.tenant_id == importacao.tenant_id,
+                DocumentoV2.modelo == importacao.modelo,
+                DocumentoV2.referencia == ImportacaoLinha.referencia,
+            )
+            .exists(),
+        )
+        .values(situacao="nao_emitida", erros=[dict(e) for e in erros])
+        .returning(ImportacaoLinha.id)
+    )
+    return len(encerradas.all())
+
+
+async def cancelar(
+    db: AsyncSession,
+    tenant: Tenant,
+    vinculo: VinculoConsumidor | None,
+    modelo: str,
+    importacao_id: uuid.UUID,
+) -> Importacao:
+    """Desiste das linhas ainda não enviadas (ou da prévia inteira). Repetir, ou cancelar a que já acabou, não muda nada.
+
+    Com uma linha em emissão agora, ninguém sabe se ela já foi à rede: o prazo zerado manda o worker encerrar a fila
+    assim que ela terminar.
+    """
+    importacao = await obter(db, tenant.id, vinculo, modelo, importacao_id, travar_linha=True)
+    if importacao.estado not in ESTADOS_ABERTOS:
+        return importacao
+    itens = 0
+    if importacao.estado == "previa":
+        importacao.estado = "expirada"
+        importacao.expira_em = func.now()
+    else:
+        importacao.expira_em = importacao.confirmada_em
+        importacao.retomar_em = None
+        em_emissao = await db.scalar(
+            select(Importacao.travada_ate >= func.now()).where(Importacao.id == importacao.id)
+        )
+        if not em_emissao:
+            itens = await encerrar_fila(
+                db, importacao, [erro(CodigoErro.IMPORTACAO_LINHA_NAO_EMITIDA, None, CANCELADA)]
+            )
+    await db.flush()
+    await db.refresh(importacao)
+    await auditar(db, importacao, "cancelar", tenant.api_key_prefix, itens)
     return importacao
 
 
@@ -562,6 +643,17 @@ async def recusadas_em_csv(db: AsyncSession, importacao: Importacao, ator: str) 
     linhas = await linhas_de(db, importacao)
     enviadas = [linha.referencia or "" for linha in linhas if linha.situacao == "enviada"]
     achados = await documentos(db, importacao.tenant_id, importacao.modelo, enviadas)
+    await db.commit()  # só leitura até aqui: devolve a conexão antes de esperar a thread
+    itens, conteudo = await _fora_do_laco(_csv_das_recusadas, importacao.colunas, linhas, achados)
+    await auditar(db, importacao, "baixar_recusadas", ator, itens)
+    return conteudo
+
+
+def _csv_das_recusadas(
+    colunas_do_arquivo: list[str],
+    linhas: list[ImportacaoLinha],
+    achados: dict[str, tuple[DocumentoV2, str, str | None]],
+) -> tuple[int, bytes]:
     saida: list[dict[str, str]] = []
     for linha in linhas:
         celulas = dict(linha.celulas or {})
@@ -584,11 +676,10 @@ async def recusadas_em_csv(db: AsyncSession, importacao: Importacao, ator: str) 
                 "recusa_motivo": " | ".join(str(e["motivo"]) for e in erros),
             }
         )
-    nomes = list(importacao.colunas)
+    nomes = list(colunas_do_arquivo)
     if "substitui_referencia" not in nomes:
         nomes.append("substitui_referencia")
-    await _auditar(db, importacao, "baixar_recusadas", ator, len(saida))
-    return leitura.escrever([*nomes, *colunas.COLUNAS_DA_RECUSA], saida)
+    return len(saida), leitura.escrever([*nomes, *colunas.COLUNAS_DA_RECUSA], saida)
 
 
 def erro_do_documento(registro: DocumentoV2, estado: str) -> ErroDaLinha:
@@ -609,18 +700,24 @@ def erro_do_documento(registro: DocumentoV2, estado: str) -> ErroDaLinha:
 
 __all__ = [
     "ARREDONDAMENTO",
+    "CANCELADA",
     "MOTOR",
     "NAO_CONFERIDO",
+    "SEM_PRAZO",
     "Contexto",
+    "auditar",
+    "cancelar",
     "confirmar",
     "criar_previa",
     "documentos",
+    "encerrar_fila",
     "erro_do_documento",
     "erros_do_contrato",
     "estados_dos_documentos",
     "exigir_celulas",
     "linhas_de",
     "montar_pedido",
+    "motivo_do_fim",
     "obter",
     "recusadas_em_csv",
     "situacoes",

@@ -28421,7 +28421,7 @@
             "description": "Arquivo ilegível, coluna desconhecida ou emitente inválido"
           },
           "429": {
-            "description": "O tenant já tem o máximo de importações abertas"
+            "description": "O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora (IMPORTACAO_FILA_CHEIA, com `Retry-After`)"
           }
         }
       }
@@ -28703,6 +28703,81 @@
           },
           "413": {
             "description": "Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)"
+          }
+        }
+      }
+    },
+    "/v2/{modelo}/importacoes/{importacao_id}/cancelar": {
+      "post": {
+        "tags": [
+          "importacoes"
+        ],
+        "summary": "Cancela as linhas ainda não enviadas, ou descarta a prévia",
+        "description": "A linha que já tem documento segue o curso dela. Se uma linha está em emissão agora, as outras saem da fila assim que ela terminar. Cada linha cancelada fica `nao_emitida`, com o motivo, e volta no CSV das recusadas. Repetir a chamada, ou cancelar a que já acabou, não muda nada.",
+        "operationId": "cancelar_importacao_v2__modelo__importacoes__importacao_id__cancelar_post",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "nfse-nacional",
+                "nfse-municipal"
+              ],
+              "type": "string",
+              "title": "Modelo"
+            }
+          },
+          {
+            "name": "importacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Importacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -74488,7 +74563,7 @@
               "expirada"
             ],
             "title": "Estado",
-            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação"
+            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação ou foi descartada"
           },
           "nome_arquivo": {
             "type": "string",
@@ -74582,7 +74657,7 @@
               }
             ],
             "title": "Expira Em",
-            "description": "até quando a prévia pode ser confirmada; depois de concluída, até quando há CSV de recusadas"
+            "description": "até quando a prévia pode ser confirmada; na `confirmada`, até quando as linhas esperam o envio (igual a `confirmada_em` se ela foi cancelada); na concluída, até quando há CSV de recusadas"
           },
           "criada_em": {
             "type": "string",
@@ -91895,7 +91970,7 @@
               "expirada"
             ],
             "title": "Estado",
-            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação"
+            "description": "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação ou foi descartada"
           },
           "nome_arquivo": {
             "type": "string",
@@ -91989,7 +92064,7 @@
               }
             ],
             "title": "Expira Em",
-            "description": "até quando a prévia pode ser confirmada; depois de concluída, até quando há CSV de recusadas"
+            "description": "até quando a prévia pode ser confirmada; na `confirmada`, até quando as linhas esperam o envio (igual a `confirmada_em` se ela foi cancelada); na concluída, até quando há CSV de recusadas"
           },
           "criada_em": {
             "type": "string",

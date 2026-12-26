@@ -240,6 +240,7 @@ class CodigoErro(StrEnum):
     IMPORTACAO_NAO_ENCONTRADA = "IMPORTACAO_NAO_ENCONTRADA"
     IMPORTACAO_ARQUIVO_INVALIDO = "IMPORTACAO_ARQUIVO_INVALIDO"
     IMPORTACAO_LIMITE = "IMPORTACAO_LIMITE"
+    IMPORTACAO_FILA_CHEIA = "IMPORTACAO_FILA_CHEIA"
     IMPORTACAO_EXPIRADA = "IMPORTACAO_EXPIRADA"
     IMPORTACAO_JA_CONFIRMADA = "IMPORTACAO_JA_CONFIRMADA"
     IMPORTACAO_HASH_DIVERGENTE = "IMPORTACAO_HASH_DIVERGENTE"
@@ -912,11 +913,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao="aguarde uma importação terminar ou uma prévia vencer antes de enviar outro arquivo",
         retryable=True,
     ),
+    CodigoErro.IMPORTACAO_FILA_CHEIA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Envios de importação demais ao mesmo tempo",
+        mensagem="há arquivos demais sendo recebidos e lidos agora; este não foi lido e nada foi criado",
+        proxima_acao="aguarde o tempo de `Retry-After` e envie de novo; mande um arquivo por vez",
+        retryable=True,
+    ),
     CodigoErro.IMPORTACAO_EXPIRADA: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=410,
         titulo="Importação expirada",
-        mensagem="a prévia venceu ou o conteúdo das linhas passou do prazo de guarda e foi apagado",
+        mensagem="a prévia venceu ou foi descartada, ou o conteúdo das linhas passou do prazo de guarda e foi apagado",
         proxima_acao="envie o arquivo de novo: a referência de cada linha impede nota repetida",
     ),
     CodigoErro.IMPORTACAO_JA_CONFIRMADA: Definicao(
@@ -944,7 +953,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.VALIDACAO,
         status=409,
         titulo="Linha da importação não emitida",
-        mensagem="a linha não chegou à autoridade fiscal: a credencial perdeu o acesso ou o processamento falhou repetidas vezes",
+        mensagem=(
+            "a linha não chegou à autoridade fiscal: a credencial perdeu o acesso, o processamento falhou repetidas vezes, a "
+            "importação foi cancelada ou o prazo de espera acabou"
+        ),
         proxima_acao="veja o motivo na linha e reenvie-a com a mesma referência depois de resolver a causa",
     ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(

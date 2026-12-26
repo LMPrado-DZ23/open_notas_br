@@ -850,6 +850,7 @@ _OPERACOES = [
     "GET /v2/{modelo}/importacoes/{importacao_id}",
     "GET /v2/{modelo}/importacoes/{importacao_id}/linhas",
     "POST /v2/{modelo}/importacoes/{importacao_id}/confirmar",
+    "POST /v2/{modelo}/importacoes/{importacao_id}/cancelar",
     "GET /v2/{modelo}/importacoes/{importacao_id}/recusadas",
     "POST /v2/nfse-municipal/lotes",
     "GET /v2/nfse-municipal/lotes/{referencia}",

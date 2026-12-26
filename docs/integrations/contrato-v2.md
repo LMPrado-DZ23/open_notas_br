@@ -178,6 +178,7 @@
 | `GET` | `/v2/{modelo}/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfeProc); em contingência, o assinado | `modelo` (path, obrigatório), `referencia` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/importacoes` | Envia o CSV ou TXT e devolve a prévia por linha; nada é emitido | `modelo` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/importacoes/{importacao_id}` | Progresso da importação: linhas por situação e documentos por estado | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
+| `POST` | `/v2/{modelo}/importacoes/{importacao_id}/cancelar` | Cancela as linhas ainda não enviadas, ou descarta a prévia | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
 | `POST` | `/v2/{modelo}/importacoes/{importacao_id}/confirmar` | Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |
 | `GET` | `/v2/{modelo}/importacoes/{importacao_id}/linhas` | Resultado por linha: situação, motivo e documento | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório), `situacao` (query), `limite` (query), `deslocamento` (query) |
 | `GET` | `/v2/{modelo}/importacoes/{importacao_id}/recusadas` | CSV das linhas sem nota, com o motivo, pronto para corrigir e reenviar | `modelo` (path, obrigatório), `importacao_id` (path, obrigatório) |

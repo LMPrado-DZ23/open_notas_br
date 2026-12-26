@@ -1725,6 +1725,11 @@ class Cliente:
         caminho = f"/v2/{modelo}/importacoes/{importacao_id}/confirmar"
         return self._json(self._pedir("POST", caminho, corpo={"hash_previa": hash_previa}))
 
+    def cancelar_importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
+        """`POST .../{id}/cancelar` — desiste das linhas ainda não enviadas, ou descarta a prévia. Pode ser repetido."""
+        caminho = f"/v2/{modelo}/importacoes/{importacao_id}/cancelar"
+        return self._json(self._pedir("POST", caminho))
+
     def importacao(self, modelo: str, importacao_id: str) -> dict[str, Any]:
         """`GET /v2/{modelo}/importacoes/{id}` — linhas por situação e documentos por estado."""
         return self._json(self._pedir("GET", f"/v2/{modelo}/importacoes/{importacao_id}"))

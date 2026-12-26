@@ -458,6 +458,7 @@ export type CodigoErro =
   | "IMPORTACAO_NAO_ENCONTRADA"
   | "IMPORTACAO_ARQUIVO_INVALIDO"
   | "IMPORTACAO_LIMITE"
+  | "IMPORTACAO_FILA_CHEIA"
   | "IMPORTACAO_EXPIRADA"
   | "IMPORTACAO_JA_CONFIRMADA"
   | "IMPORTACAO_HASH_DIVERGENTE"
@@ -2010,6 +2011,14 @@ export class ClienteNotas {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hash_previa: hashPrevia }),
       },
+    );
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{id}/cancelar` — desiste das linhas ainda não enviadas, ou descarta a prévia. */
+  cancelarImportacao(modelo: ModeloImportacao, importacaoId: string): Promise<Importacao> {
+    return this.pedir<Importacao>(
+      `/v2/${modelo}/importacoes/${encodeURIComponent(importacaoId)}/cancelar`,
+      { method: "POST" },
     );
   }
 
@@ -4245,7 +4254,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 480 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 481 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -6620,6 +6629,11 @@ export class Rotas {
   /** `GET /v2/{modelo}/importacoes/{importacao_id}` — Progresso da importação: linhas por situação e documentos por estado */
   getV2PorModeloImportacoesPorImportacaoId(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/importacoes/{importacao_id}/cancelar` — Cancela as linhas ainda não enviadas, ou descarta a prévia */
+  postV2PorModeloImportacoesPorImportacaoIdCancelar(modelo: string | number, importacao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/importacoes/${encodeURIComponent(importacao_id)}/cancelar`, opcoes);
   }
 
   /** `POST /v2/{modelo}/importacoes/{importacao_id}/confirmar` — Confirma a prévia, uma vez só: as linhas válidas vão para a fila do worker */

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, MixinId, MixinTimestamps
 from app.db.models.consumidor import consumidor_de_origem
 
-#: `previa` espera a confirmação; `confirmada` está em emissão pelo worker; `expirada` venceu sem confirmação.
+#: `previa` espera a confirmação; `confirmada` está em emissão pelo worker; `expirada` venceu sem confirmação ou foi descartada.
 ESTADOS = ("previa", "confirmada", "concluida", "expirada")
 ESTADOS_ABERTOS = ("previa", "confirmada")
 #: `recusada` e `valida` são da prévia; `na_fila`, `enviada` e `nao_emitida`, da emissão. `enviada` tem documento v2.
@@ -81,7 +81,8 @@ class Importacao(Base, MixinId, MixinTimestamps):
     valor_total_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
     estado: Mapped[str] = mapped_column(String(10), nullable=False, server_default="previa")
-    #: Até quando a prévia pode ser confirmada; depois de concluída, até quando as células ficam guardadas.
+    #: Até quando a prévia pode ser confirmada; na `confirmada`, até quando as linhas esperam o envio (o cancelamento o
+    #: iguala a `confirmada_em`); na concluída, até quando as células ficam guardadas.
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     concluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

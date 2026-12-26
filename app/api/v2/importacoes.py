@@ -97,7 +97,9 @@ class ImportacaoOut(BaseModel):
     modelo: ModeloDaImportacao
     ambiente: str
     estado: Literal["previa", "confirmada", "concluida", "expirada"] = Field(
-        description="`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação"
+        description=(
+            "`previa` espera a confirmação; `confirmada` está em emissão; `expirada` venceu sem confirmação ou foi descartada"
+        )
     )
     nome_arquivo: str
     arquivo_sha256: str
@@ -119,7 +121,10 @@ class ImportacaoOut(BaseModel):
     )
     nao_conferido: list[str] = Field(description="o que só a emissão confere")
     expira_em: datetime | None = Field(
-        description="até quando a prévia pode ser confirmada; depois de concluída, até quando há CSV de recusadas"
+        description=(
+            "até quando a prévia pode ser confirmada; na `confirmada`, até quando as linhas esperam o envio (igual a "
+            "`confirmada_em` se ela foi cancelada); na concluída, até quando há CSV de recusadas"
+        )
     )
     criada_em: datetime
     confirmada_em: datetime | None
@@ -211,7 +216,10 @@ async def _arquivo(arquivo: UploadFile) -> tuple[str, bytes]:
     responses={
         413: {"description": "Arquivo acima de 5 MiB"},
         422: {"description": "Arquivo ilegível, coluna desconhecida ou emitente inválido"},
-        429: {"description": "O tenant já tem o máximo de importações abertas"},
+        429: {
+            "description": "O tenant já tem o máximo de importações abertas (IMPORTACAO_LIMITE), ou há envios demais agora "
+            "(IMPORTACAO_FILA_CHEIA, com `Retry-After`)"
+        },
     },
 )
 async def criar_importacao(
@@ -356,6 +364,31 @@ async def confirmar_importacao(
         importacao_id,
         dados.hash_previa,
         settings,
+    )
+    await db.commit()
+    return ImportacaoOut(**await _campos(db, importacao))
+
+
+@router.post(
+    f"{_BASE}/{{importacao_id}}/cancelar",
+    response_model=ImportacaoOut,
+    status_code=202,
+    summary="Cancela as linhas ainda não enviadas, ou descarta a prévia",
+    description=(
+        "A linha que já tem documento segue o curso dela. Se uma linha está em emissão agora, as outras saem da fila assim "
+        "que ela terminar. Cada linha cancelada fica `nao_emitida`, com o motivo, e volta no CSV das recusadas. Repetir a "
+        "chamada, ou cancelar a que já acabou, não muda nada."
+    ),
+)
+async def cancelar_importacao(
+    modelo: ModeloDaImportacao,
+    importacao_id: uuid.UUID,
+    request: Request,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> ImportacaoOut:
+    importacao = await servico.cancelar(
+        db, tenant, vinculo_da_requisicao(request), modelo, importacao_id
     )
     await db.commit()
     return ImportacaoOut(**await _campos(db, importacao))

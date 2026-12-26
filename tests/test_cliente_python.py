@@ -1223,6 +1223,9 @@ class TestImportacao:
         assert cliente.confirmar_importacao("nfse-municipal", "i1", "a" * 64)["estado"]
         assert json.loads(transporte.ultima["corpo"]) == {"hash_previa": "a" * 64}
         assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1/confirmar")
+        assert cliente.cancelar_importacao("nfse-municipal", "i1")["estado"]
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1/cancelar")
         cliente.importacao("nfse-municipal", "i1")
         assert transporte.ultima["url"].endswith("/v2/nfse-municipal/importacoes/i1")
         cliente.linhas_da_importacao("nfse-municipal", "i1", situacao="enviada", limite=5)
