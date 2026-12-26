@@ -126,6 +126,11 @@ CHECAGENS: tuple[Checagem, ...] = (
         "tabelas da reforma (SVRS)",
         [sys.executable, "-m", "scripts.extrair_tabelas_rtc", "--check"],
     ),
+    # CFOP: `app/tax/data/cfop.json` sai da planilha do Portal da NF-e e da página do CONFAZ versionadas.
+    Checagem(
+        "tabela de CFOP",
+        [sys.executable, "-m", "scripts.extrair_cfop", "--check"],
+    ),
     # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
     # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
     Checagem(

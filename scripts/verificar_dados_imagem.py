@@ -146,10 +146,10 @@ def _boot_da_aplicacao() -> str:
 
 
 def _tabelas_de_tax() -> str:
-    from app.tax import cest, classificacoes, nbs, ncm
+    from app.tax import cest, cfop, classificacoes, nbs, ncm
 
     return (
-        f"cest={cest.total()} nbs={nbs.total()} ncm={ncm.total()} "
+        f"cest={cest.total()} cfop={cfop.total()} nbs={nbs.total()} ncm={ncm.total()} "
         f"classificacoes={len(classificacoes.todas())}"
     )
 

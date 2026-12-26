@@ -2652,7 +2652,7 @@ fontes:
     status_coleta: coletado
   - id: F-INS-legislacao-cfop-convenio-sn-1970-vigente
     requisito: [REQ-2]
-    titulo: "CONFAZ - tabela de CFOP vigente (Anexo do Convenio s/n 1970)"
+    titulo: "CONFAZ - tabela de CFOP (Anexo do Convenio s/n 1970), redacao revogada em 01/06/2022"
     arquivo: sources/oficiais/insumos-2026-12-03/legislacao/cfop-convenio-sn-1970-vigente.htm
     bytes: 391815
     sha256: 0c1c9389a5aa478e47a9d354f952d46366e257f2875eb7cad3489ed4cf89170b
@@ -6114,6 +6114,37 @@ fontes:
     uso: >
       Datas de obrigatoriedade por documento do Ato Conjunto nº 4/2026 com os Atos nº 7 e nº 27/2026, transcritas em
       docs/DECISOES.md.
+  - id: F-CFOP-PORTAL-NFE-V210
+    requisito: [REQ-2]
+    orgao: "Portal da NF-e"
+    titulo: "Tabela de CFOP (IT 2023.002 v2.10), publicada em 04/09/2026"
+    arquivo: sources/oficiais/cfop-2026-12-26/portal-nfe-cfop-v2.10-20260904.xlsx
+    bytes: 65625
+    sha256: 577e05eec452294945d0e9df1f9bb9b21a4af115938e75ec74cf6a541ae4dacf
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=74KmX8poGpM="
+    data_acesso: "2026-12-26"
+    tipo: "XLSX (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Códigos, vigência, indicadores e título da tabela de CFOP do motor (scripts/extrair_cfop.py), citada pelas regras 770,
+      327, 328, 508, 693, 694, 698 e 722 da NF-e.
+    limitacao: >
+      Só lista código que vai em documento; nenhuma linha traz fim de vigência.
+  - id: F-CFOP-CONFAZ-CVSN-1-6-24
+    requisito: [REQ-2]
+    orgao: confaz
+    titulo: "Convênio s/nº de 15/12/1970, Anexo II (CFOP), redação do Ajuste SINIEF 03/24 com o Ajuste SINIEF 39/25"
+    arquivo: sources/oficiais/cfop-2026-12-26/confaz-cfop-cvsn-1-6-24.htm
+    bytes: 316159
+    sha256: 2d333c80791c0fe0f73e5471d11a235bc5d2d5b2abda9055f2d67a46168ea4c1
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_1-6.24"
+    data_acesso: "2026-12-26"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Grupos, nota explicativa, ato e efeitos de cada redação, e conferência cruzada dos códigos do Portal da NF-e.
+    limitacao: >
+      Não traz a data de início de cada código, só a da redação. Redação anterior a 01/06/2024 não está nesta página.
 
 nao_encontrado:
   - requisito: REQ-1

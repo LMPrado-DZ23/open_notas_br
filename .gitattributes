@@ -103,3 +103,8 @@ sources/oficiais/bpe-nts-2026-12-15/* -text
 # Adiamento da CBS, do IBS e do IS para 01/03/2027 (comunicado conjunto, Ato Conjunto 27/2026 e cronograma da Receita): o
 # sha256 em sources/manifest.yaml é dos bytes baixados.
 sources/oficiais/adiamento-rtc-2026-12-24/* -text
+
+# Tabela de CFOP: o sha256 em sources/manifest.yaml é dos bytes baixados, e scripts/extrair_cfop.py --check compara o JSON
+# por bytes.
+sources/oficiais/cfop-2026-12-26/* -text
+app/tax/data/cfop.json -text
