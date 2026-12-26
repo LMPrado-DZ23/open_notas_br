@@ -271,7 +271,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         yield
     finally:
-        await avisos.esperar_avisos()
+        await avisos.esperar_avisos(avisos.PRAZO_NO_ENCERRAMENTO_S)
         await dispose_engine()
         await fechar_redis()
         await asyncio.to_thread(rastreamento.desligar)

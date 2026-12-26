@@ -373,13 +373,15 @@ async def banco_limpo(banco_teste: str) -> str:
     tem o próprio loop.
     """
     from app.db.session import dispose_engine, reset_engine
-    from app.webhooks.avisos import esperar_avisos
+    from app.webhooks.avisos import esperar_avisos, reiniciar
 
+    reiniciar()
     await dispose_engine()
     reset_engine()
     await suporte.limpar_tabelas(banco_teste)
     yield banco_teste
     await esperar_avisos()
+    reiniciar()
     await dispose_engine()
     reset_engine()
 

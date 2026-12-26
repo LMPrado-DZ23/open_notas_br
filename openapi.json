@@ -89971,7 +89971,7 @@
             },
             "type": "array",
             "title": "Denegados",
-            "description": "consumidos no autorizador (uso denegado)"
+            "description": "consumidos no autorizador (uso denegado, inclusive o 205)"
           },
           "em_aberto": {
             "items": {
@@ -89979,7 +89979,7 @@
             },
             "type": "array",
             "title": "Em Aberto",
-            "description": "sem veredito ainda: reconsulte antes de decidir"
+            "description": "sem veredito ou preso em duplicidade: reconsulte antes de decidir"
           },
           "inutilizadas": {
             "items": {

@@ -25,6 +25,7 @@ from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe.identidade import mascarar
 from app.webhooks import avisos, proativos
+from app.webhooks import service as webhooks
 from app.worker import main as worker
 from sqlalchemy import select, text
 
@@ -51,6 +52,7 @@ _MODELO = {TipoDocumento.NFE: 55, TipoDocumento.NFCE: 65, TipoDocumento.CTE: 57}
 @pytest.fixture(autouse=True)
 def _circuitos_limpos():
     registro_padrao.resetar()
+    avisos.reiniciar()
     yield
     registro_padrao.resetar()
 
@@ -1276,9 +1278,10 @@ async def test_banco_travado_nao_atrasa_a_chamada_e_o_aviso_perdido_e_contado(
             await _falha(chave)
         assert time.monotonic() - inicio < 0.5
         await asyncio.wait_for(avisos.esperar_avisos(), avisos.TETO_DO_AVISO_S + 1)
-    assert avisos.perdidos() == antes + 1
+    # O destinatário da chamada e a lista de quem ficou desmentido, que o banco travado também não deu.
+    assert avisos.perdidos() == antes + 2
     texto = (await cliente.get("/metrics")).text
-    assert f"opennotas_avisos_de_servico_perdidos_total {antes + 1}" in texto.splitlines()
+    assert f"opennotas_avisos_de_servico_perdidos_total {antes + 2}" in texto.splitlines()
 
 
 async def test_serie_sem_buraco_nem_abaixo_do_contador_nao_avisa(sessao_db) -> None:
@@ -1294,8 +1297,8 @@ async def test_mudancas_seguidas_antes_da_gravacao_viram_um_so_aviso(sessao_db) 
     chave = "sefaz:GO:homologacao:55:autorizacao"
     with contexto.usando(None, tenant.id):
         for _ in range(3):
-            await avisos.ao_mudar_de_circuito(chave, "fechado", "aberto")
-        assert len(avisos._em_curso) == 1
+            await avisos.ao_mudar_de_circuito(chave, "fechado", "aberto", False)
+        assert len(avisos._tarefas) == 1
     assert len(await _avisos(sessao_db, DEGRADADO, tenant)) == 1
 
 
@@ -1337,7 +1340,480 @@ async def test_gravacao_lenta_para_no_teto(sessao_db, monkeypatch) -> None:
     antes = avisos.perdidos()
     inicio = time.monotonic()
     with contexto.usando(None, uuid.uuid4()):
-        await avisos.ao_mudar_de_circuito("sefaz:x", "fechado", "aberto")
+        await avisos.ao_mudar_de_circuito("simulador:x", "fechado", "aberto", False)
     await avisos.esperar_avisos()
     assert time.monotonic() - inicio < 5
     assert avisos.perdidos() == antes + 1
+
+
+# ------------------------------------------------------------------ servico.degradado: legado, escala e reinício
+
+_CHAVE = "sefaz:GO:homologacao:55:autorizacao"
+
+
+async def _muitos_tenants(sessao_db, quantos: int, *, ha: timedelta = timedelta(minutes=1)) -> None:
+    """Tenants com webhook cujo último aviso de `_CHAVE` é `degradado`, de há `ha`."""
+    await sessao_db.execute(
+        text(
+            "insert into tenants (id, slug, nome, api_key_hash, api_key_prefix, webhook_url)"
+            " select gen_random_uuid(), 'volta-' || g, 'Volta ' || g, md5('volta' || g) || md5('x' || g),"
+            " substr(md5('volta' || g), 1, 8), 'https://erp.example.com/hook' from generate_series(1, :n) g"
+        ),
+        {"n": quantos},
+    )
+    await sessao_db.execute(
+        text(
+            "insert into webhook_deliveries (id, tenant_id, tipo_evento, chave_evento, url_destino, payload)"
+            " select gen_random_uuid(), id, 'servico.degradado', 'servico:semente', webhook_url,"
+            " jsonb_build_object('servico', cast(:s as text), 'estado', 'degradado', 'sequencia_aviso', 1,"
+            " 'ocorrido_em', cast(:o as text)) from tenants where slug like 'volta-%'"
+        ),
+        {"s": _CHAVE, "o": (datetime.now(UTC) - ha).isoformat(timespec="seconds")},
+    )
+    await sessao_db.commit()
+
+
+async def _ultimos_estados(sessao_db) -> dict[str, int]:
+    linhas = await sessao_db.execute(
+        text(
+            "select estado, count(*) from (select distinct on (tenant_id) payload->>'estado' as estado"
+            " from webhook_deliveries where tipo_evento = 'servico.degradado' order by tenant_id,"
+            " coalesce((payload->>'sequencia_aviso')::int, 0) desc, created_at desc) u group by estado"
+        )
+    )
+    return dict(linhas.tuples().all())
+
+
+async def _aviso_antigo(sessao_db, tenant: Tenant, estado: str, *, ha: timedelta, **extra) -> None:
+    """A linha como o corpo anterior gravava: só `servico`, `estado` e `ocorrido_em`."""
+    payload = {
+        "servico": _CHAVE,
+        "estado": estado,
+        "ocorrido_em": (datetime.now(UTC) - ha).isoformat(timespec="seconds"),
+        **extra,
+    }
+    async with obter_sessionmaker()() as sessao:
+        await webhooks.enfileirar(sessao, tenant, tipo_evento="servico.degradado", payload=payload)
+        await sessao.commit()
+
+
+async def test_aviso_gravado_no_formato_antigo_nao_bloqueia_os_seguintes(sessao_db) -> None:
+    tenants = [await _tenant(sessao_db) for _ in range(3)]
+    await _aviso_antigo(sessao_db, tenants[0], "degradado", ha=timedelta(days=2))
+    antes = avisos.perdidos()
+    for tenant in tenants[1:]:
+        await _aviso_antigo(
+            sessao_db, tenant, "degradado", ha=timedelta(minutes=1), sequencia_aviso=1
+        )
+    _quase_aberto(_CHAVE)
+    with contexto.usando(None, tenants[0].id):
+        await _falha(_CHAVE)
+        await avisos.esperar_avisos()
+        _passou_a_espera(_CHAVE)
+        await _sucesso(_CHAVE)
+    for tenant in tenants:
+        assert await _ultimo_estado_gravado(sessao_db, tenant) == "normalizado"
+    assert avisos.perdidos() == antes
+
+
+async def _ultimo_estado_gravado(sessao_db, tenant: Tenant) -> str:
+    recebidos = await _avisos(sessao_db, DEGRADADO, tenant)
+    return max(
+        recebidos, key=lambda a: (a.payload.get("sequencia_aviso", 0), a.created_at)
+    ).payload["estado"]
+
+
+async def test_erro_de_um_destinatario_nao_cala_os_outros(sessao_db) -> None:
+    ruim, *bons = sorted([await _tenant(sessao_db) for _ in range(3)], key=lambda t: str(t.id))
+    await _aviso_antigo(sessao_db, ruim, "degradado", ha=timedelta(0))
+    await sessao_db.execute(
+        text(
+            'update webhook_deliveries set payload = payload || \'{"ocorrido_em": "ilegivel"}\''
+            " where tenant_id = :t"
+        ),
+        {"t": ruim.id},
+    )
+    await sessao_db.commit()
+    for tenant in bons:
+        await _aviso_antigo(sessao_db, tenant, "degradado", ha=timedelta(hours=1))
+    antes = avisos.perdidos()
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    for tenant in bons:
+        assert await _ultimo_estado_gravado(sessao_db, tenant) == "normalizado"
+    assert avisos.perdidos() == antes + 1
+
+
+async def test_degradado_de_mais_de_um_dia_tambem_recebe_a_volta(sessao_db) -> None:
+    antigo, atual = await _tenant(sessao_db), await _tenant(sessao_db)
+    await _aviso_antigo(sessao_db, antigo, "degradado", ha=timedelta(hours=25))
+    _quase_aberto(_CHAVE)
+    with contexto.usando(None, atual.id):
+        await _falha(_CHAVE)
+        await avisos.esperar_avisos()
+        _passou_a_espera(_CHAVE)
+        await _sucesso(_CHAVE)
+    assert await _ultimo_estado_gravado(sessao_db, antigo) == "normalizado"
+
+
+async def test_a_volta_chega_aos_mil_que_ouviram_degradado(sessao_db) -> None:
+    await _muitos_tenants(sessao_db, 1000)
+    antes = avisos.perdidos()
+    _quase_aberto(_CHAVE)
+    await _falha(_CHAVE)
+    await avisos.esperar_avisos()
+    _passou_a_espera(_CHAVE)
+    inicio = time.monotonic()
+    await _sucesso(_CHAVE)
+    assert time.monotonic() - inicio < 0.5
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"normalizado": 1000}
+    assert avisos.perdidos() == antes
+
+
+async def test_duzentas_quedas_juntas_nao_perdem_aviso(sessao_db) -> None:
+    tenants = [await _tenant(sessao_db) for _ in range(200)]
+    antes = avisos.perdidos()
+    _quase_aberto(_CHAVE)
+
+    async def cai(tenant: Tenant) -> None:
+        with contexto.usando(None, tenant.id):
+            await avisos.ao_mudar_de_circuito(_CHAVE, "fechado", "aberto", False)
+
+    await _falha(_CHAVE)
+    await asyncio.gather(*(cai(t) for t in tenants))
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"degradado": 200}
+    assert avisos.perdidos() == antes
+
+
+async def test_encerramento_no_meio_conta_os_destinatarios_e_e_retomado(sessao_db) -> None:
+    await _muitos_tenants(sessao_db, 300, ha=timedelta(hours=1))
+    antes = avisos.perdidos()
+    await _sucesso(_CHAVE)
+    while not (await _ultimos_estados(sessao_db)).get("normalizado"):
+        await asyncio.sleep(0.05)
+    await avisos.esperar_avisos(0)
+    feitos = (await _ultimos_estados(sessao_db))["normalizado"]
+    assert 0 < feitos < 300
+    # A métrica conta destinatários, não rodadas.
+    assert avisos.perdidos() - antes == 300 - feitos
+    # Outro processo (ou este, religado) retoma no primeiro sucesso.
+    avisos.reiniciar()
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"normalizado": 300}
+
+
+async def test_volta_perdida_e_refeita_no_sucesso_seguinte(sessao_db, monkeypatch) -> None:
+    await _muitos_tenants(sessao_db, 3)
+    gravar = avisos._gravar_aviso
+    falhas = [True]
+
+    async def falha_uma_vez(*args) -> None:
+        if falhas:
+            falhas.pop()
+            raise ConnectionError
+        await gravar(*args)
+
+    monkeypatch.setattr(avisos, "_gravar_aviso", falha_uma_vez)
+    _quase_aberto(_CHAVE)
+    await _falha(_CHAVE)
+    await avisos.esperar_avisos()
+    _passou_a_espera(_CHAVE)
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"degradado": 1, "normalizado": 2}
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"normalizado": 3}
+
+
+async def test_depois_de_reiniciar_na_queda_o_degradado_nao_fica_para_sempre(
+    sessao_db, monkeypatch
+) -> None:
+    tenant = await _tenant(sessao_db)
+    relogio = [datetime.now(UTC)]
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return relogio[0]
+
+    monkeypatch.setattr(avisos, "datetime", Relogio)
+    _quase_aberto(_CHAVE)
+    with contexto.usando(None, tenant.id):
+        await _falha(_CHAVE)
+        await avisos.esperar_avisos()
+        # Reinício: o processo novo não viu a queda e não desmente o `degradado` recente.
+        registro_padrao.resetar()
+        avisos.reiniciar()
+        await _sucesso(_CHAVE)
+        assert await _ultimo_estado(sessao_db, tenant) == "degradado"
+        relogio[0] += timedelta(minutes=14)
+        await _sucesso(_CHAVE)
+        assert await _ultimo_estado(sessao_db, tenant) == "degradado"
+        relogio[0] += timedelta(minutes=1)
+        await _sucesso(_CHAVE)
+    assert await _ultimo_estado(sessao_db, tenant) == "normalizado"
+
+
+class _Processo:
+    """O que é de um processo: os circuitos e o que os avisos sabem deles. O banco é comum."""
+
+    def __init__(self) -> None:
+        self.circuitos: dict = {}
+        self.voltas: set[str] = set()
+        self.conferidos: dict[str, datetime] = {}
+
+    def assumir(self, monkeypatch) -> None:
+        monkeypatch.setattr(registro_padrao, "_circuitos", self.circuitos)
+        monkeypatch.setattr(avisos, "_voltas", self.voltas)
+        monkeypatch.setattr(avisos, "_conferidos", self.conferidos)
+
+    def caiu_alguma_vez(self) -> bool:
+        return any(c.estado != "fechado" for c in self.circuitos.values())
+
+
+@pytest.mark.parametrize("semente", range(12))
+async def test_dois_processos_com_circuito_proprio(sessao_db, monkeypatch, semente) -> None:
+    tenants = [await _tenant(sessao_db), await _tenant(sessao_db)]
+    sorteio = random.Random(semente)
+    relogio = [datetime.now(UTC)]
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return relogio[0]
+
+    monkeypatch.setattr(avisos, "datetime", Relogio)
+    processos = [_Processo(), _Processo()]
+    viu_queda = [False, False]
+
+    async def ultimos() -> list:
+        saida = []
+        for tenant in tenants:
+            recebidos = await _avisos(sessao_db, DEGRADADO, tenant)
+            saida.append(
+                max(recebidos, key=lambda a: a.payload["sequencia_aviso"]).payload
+                if recebidos
+                else None
+            )
+        return saida
+
+    async def chamar(indice: int, falha: bool, quem: Tenant) -> None:
+        processos[indice].assumir(monkeypatch)
+        with contexto.usando(None, quem.id):
+            circuito = registro_padrao.obter(_CHAVE)
+            if str(circuito.estado) != "fechado":
+                _passou_a_espera(_CHAVE)
+            elif falha:
+                _quase_aberto(_CHAVE)
+            await (_falha(_CHAVE) if falha else _sucesso(_CHAVE))
+        await avisos.esperar_avisos()
+
+    historia = []
+    for _ in range(12):
+        indice = sorteio.randrange(2)
+        falha = sorteio.random() < 0.4
+        quem = sorteio.choice(tenants)
+        relogio[0] += timedelta(minutes=sorteio.choice([0, 1, 16]))
+        historia.append((indice, falha, tenants.index(quem)))
+        antes = await ultimos()
+        await chamar(indice, falha, quem)
+        depois = await ultimos()
+        viu_queda[indice] = viu_queda[indice] or falha
+        if falha:
+            assert depois[tenants.index(quem)]["estado"] == "degradado", historia
+        elif not viu_queda[indice]:
+            # Quem não viu a queda não desmente, por cima, um `degradado` recente de outro processo.
+            for era, ficou in zip(antes, depois, strict=True):
+                if era and era["estado"] == "degradado":
+                    idade = relogio[0] - datetime.fromisoformat(era["ocorrido_em"])
+                    assert ficou == era or idade >= avisos.JANELA_CIRCUITO, historia
+    # O serviço voltou: processos novos, sem memória, um sucesso depois da janela.
+    relogio[0] += timedelta(minutes=16)
+    processos[0] = _Processo()
+    await chamar(0, False, tenants[0])
+    assert [u["estado"] for u in await ultimos() if u] == ["normalizado"] * sum(
+        u is not None for u in await ultimos()
+    ), historia
+
+
+async def test_o_worker_fecha_os_pools_ao_encerrar(sessao_db) -> None:
+    from app.db import session
+
+    async with session.obter_sessionmaker_avisos()() as sessao:
+        await sessao.execute(text("select 1"))
+    await worker.ao_encerrar({})
+    assert session._avisos_engine is None and session._engine is None
+
+
+# ------------------------------------------------------------------ lacuna: o que tem destino conhecido
+
+
+@pytest.mark.parametrize(
+    ("cstat", "denegado", "aberto"),
+    [("205", True, False), ("206", False, False), ("218", False, False), ("539", False, True)],
+)
+async def test_numero_preso_com_destino_conhecido_nao_volta_a_ser_lacuna(
+    cliente, tenant_pronto, sessao_db, cstat, denegado, aberto
+) -> None:
+    tenant = await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
+    tenant.webhook_url = "https://erp.example.com/hook"
+    await sessao_db.commit()
+    await _serie(sessao_db, tenant, proximo=4)
+    await _autorizada(sessao_db, tenant, 1)
+    preso = await _documento(sessao_db, tenant, numero=2, v2="homologacao", codigo_status=cstat)
+    await _autorizada(sessao_db, tenant, 3)
+    registro = await sessao_db.scalar(
+        select(DocumentoV2).where(DocumentoV2.fiscal_document_id == preso.id)
+    )
+    registro.rejeicao = {"cStat": cstat}
+    await sessao_db.commit()
+    # A reconsulta 217 troca o status e guarda a marca; um reenvio sem resposta, também.
+    for status in (cstat, "NAO_CONSTA", "SEM_CONF"):
+        preso.codigo_status = status
+        await sessao_db.commit()
+        rota = (await cliente.get("/v2/nfe/series/1", headers=tenant_pronto["cabecalho"])).json()
+        assert rota["lacunas"] == []
+        assert rota["denegados"] == ([2] if denegado else []), status
+        esperado = aberto or (status == "SEM_CONF" and cstat == "539")
+        assert rota["em_aberto"] == ([2] if esperado else []), status
+        assert await _lacunas() == (0, 0)
+
+
+async def test_simulada_rejeitada_nao_e_lacuna(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await _documento(sessao_db, tenant, numero=2, v2="simulacao", codigo_status="225")
+    await _autorizada(sessao_db, tenant, 3)
+    assert await _lacunas() == (0, 0)
+
+
+@pytest.mark.parametrize("texto_da_serie", ["01", "001"])
+async def test_serie_gravada_com_zeros_e_a_mesma_serie(sessao_db, texto_da_serie) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    meio = await _autorizada(sessao_db, tenant, 2)
+    meio.serie = texto_da_serie
+    await sessao_db.commit()
+    await _autorizada(sessao_db, tenant, 3)
+    assert await _lacunas() == (0, 0)
+
+
+async def test_lacunas_alem_do_limite_saem_nas_rodadas_seguintes(sessao_db, monkeypatch) -> None:
+    monkeypatch.setattr(proativos, "MAX_AVISOS_POR_SERIE", 2)
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    for numero in (1, 3, 5, 7):
+        await _autorizada(sessao_db, tenant, numero)
+    assert await _lacunas() == (2, 3)
+    assert await _lacunas() == (1, 3)
+    assert await _faixas_avisadas(sessao_db) == [(2, 2), (4, 4), (6, 6)]
+
+
+async def test_milhares_de_faixas_ja_avisadas_nao_param_o_laco(sessao_db) -> None:
+    tenant = await _tenant(sessao_db)
+    await _serie(sessao_db, tenant)
+    await _autorizada(sessao_db, tenant, 1)
+    await sessao_db.execute(
+        text(
+            "insert into fiscal_documents (id, tenant_id, tipo_documento, ambiente, chave, numero, serie,"
+            " protocolo, created_at, updated_at) select gen_random_uuid(), tenant_id, tipo_documento, ambiente,"
+            " substr(chave, 1, 25) || lpad(g::text, 9, '0') || substr(chave, 35), g::text, serie, protocolo,"
+            " created_at, updated_at from fiscal_documents, generate_series(3, 30001, 2) g where tenant_id = :t"
+        ),
+        {"t": tenant.id},
+    )
+    contador = await sessao_db.scalar(
+        select(NumeracaoIdentidade.id).where(NumeracaoIdentidade.tenant_id == tenant.id)
+    )
+    await sessao_db.execute(
+        text(
+            "insert into webhook_deliveries (id, tenant_id, tipo_evento, chave_evento, url_destino, payload)"
+            " select gen_random_uuid(), :t, 'numeracao.lacuna', 'numeracao:' || :c || '-' || g || '-' || g,"
+            " 'https://erp.example.com/hook', jsonb_build_object('inicio', g, 'fim', g)"
+            " from generate_series(2, 30000, 2) g"
+        ),
+        {"t": tenant.id, "c": str(contador)},
+    )
+    await sessao_db.commit()
+    paradas = [0.0]
+
+    async def relogio_do_laco() -> None:
+        anterior = time.monotonic()
+        while True:
+            await asyncio.sleep(0.01)
+            agora = time.monotonic()
+            paradas.append(agora - anterior)
+            anterior = agora
+
+    vigia = asyncio.create_task(relogio_do_laco())
+    try:
+        assert await _lacunas() == (0, 15000)
+    finally:
+        vigia.cancel()
+    assert max(paradas) < 1.5, max(paradas)
+
+
+async def test_conferencia_perdida_e_refeita_no_sucesso_seguinte(sessao_db, monkeypatch) -> None:
+    await _muitos_tenants(sessao_db, 2, ha=timedelta(hours=1))
+    gravar = avisos._gravar_aviso
+    falhas = [True]
+
+    async def falha_uma_vez(*args) -> None:
+        if falhas:
+            falhas.pop()
+            raise ConnectionError
+        await gravar(*args)
+
+    monkeypatch.setattr(avisos, "_gravar_aviso", falha_uma_vez)
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"degradado": 1, "normalizado": 1}
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert await _ultimos_estados(sessao_db) == {"normalizado": 2}
+
+
+async def test_conferencia_nao_rebaixa_a_varredura_por_mudanca_na_fila() -> None:
+    fila = avisos._filas.setdefault(_CHAVE, avisos._Fila(varredura=avisos._Motivo.MUDANCA))
+    await avisos.ao_mudar_de_circuito(_CHAVE, "fechado", "fechado", True)
+    assert fila.varredura is avisos._Motivo.MUDANCA
+    await avisos.esperar_avisos()
+
+
+async def test_quem_ja_foi_avisado_entre_a_lista_e_a_gravacao_nao_recebe_de_novo(
+    sessao_db, monkeypatch
+) -> None:
+    tenant = await _tenant(sessao_db)
+    await _aviso_antigo(sessao_db, tenant, "normalizado", ha=timedelta(hours=1))
+
+    async def lista_velha(*_args: object) -> list[uuid.UUID]:
+        return [tenant.id]
+
+    monkeypatch.setattr(avisos, "_desmentidos", lista_velha)
+    await _sucesso(_CHAVE)
+    await avisos.esperar_avisos()
+    assert len(await _avisos(sessao_db, DEGRADADO, tenant)) == 1
+
+
+async def test_muitos_circuitos_juntos_esperam_a_vaga_fora_do_teto(sessao_db, monkeypatch) -> None:
+    tenant = await _tenant(sessao_db)
+    gravar = avisos.avisar_circuito
+
+    async def lenta(sessao, *args, **kwargs) -> None:
+        await sessao.execute(text("select pg_sleep(0.4)"))
+        await gravar(sessao, *args, **kwargs)
+
+    monkeypatch.setattr(avisos, "avisar_circuito", lenta)
+    antes = avisos.perdidos()
+    with contexto.usando(None, tenant.id):
+        for numero in range(8):
+            await avisos.ao_mudar_de_circuito(f"simulador:{numero}", "fechado", "aberto", False)
+    await avisos.esperar_avisos()
+    assert avisos.perdidos() == antes
+    assert len(await _avisos(sessao_db, DEGRADADO, tenant)) == 8

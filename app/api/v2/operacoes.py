@@ -26,7 +26,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query, Response
 from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -46,10 +46,10 @@ from app.contrato_v2.numeracao import CSTAT_INUTILIZADA
 from app.contrato_v2.pedido import REFERENCIA, hash_canonico
 from app.contrato_v2.serie import (
     COM_PROTOCOLO,
-    CSTAT_DENEGADA,
+    DENEGADO,
+    EM_ABERTO,
     NUMERO,
     SEM_PROTOCOLO,
-    STATUS_EM_ABERTO,
     Identidade,
     emitente_exibido,
     estado_da_serie,
@@ -68,7 +68,7 @@ from app.core.resiliencia import executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.db.models.contrato_v2 import InutilizacaoV2
-from app.db.models.invoice import FiscalDocument, NfeInutilizacao
+from app.db.models.invoice import NfeInutilizacao
 from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -395,8 +395,12 @@ class SerieOut(BaseModel):
     tp_amb: Literal["1", "2"] | None = Field(description="1 produção, 2 homologação e simulação")
     proximo_numero: int = Field(description="o número que a próxima emissão normal vai reservar")
     ultimo_autorizado: int | None
-    denegados: list[int] = Field(description="consumidos no autorizador (uso denegado)")
-    em_aberto: list[int] = Field(description="sem veredito ainda: reconsulte antes de decidir")
+    denegados: list[int] = Field(
+        description="consumidos no autorizador (uso denegado, inclusive o 205)"
+    )
+    em_aberto: list[int] = Field(
+        description="sem veredito ou preso em duplicidade: reconsulte antes de decidir"
+    )
     inutilizadas: list[FaixaOut]
     lacunas: list[FaixaOut] = Field(
         description=(
@@ -498,13 +502,8 @@ async def serie_do_modelo(
         ultimo_autorizado=await db.scalar(
             select(func.max(NUMERO)).where(*do_documento, COM_PROTOCOLO)
         ),
-        denegados=await numeros(FiscalDocument.codigo_status.in_(CSTAT_DENEGADA)),
-        em_aberto=await numeros(
-            or_(
-                FiscalDocument.codigo_status.is_(None),
-                FiscalDocument.codigo_status.in_(STATUS_EM_ABERTO),
-            )
-        ),
+        denegados=await numeros(DENEGADO),
+        em_aberto=await numeros(EM_ABERTO),
         inutilizadas=[FaixaOut(inicio=i, fim=f) for i, f in sorted(estado.inutilizadas)],
         lacunas=[FaixaOut(inicio=i, fim=f) for i, f in estado.lacunas],
         inutilizacao_disponivel=tem_inutilizacao(uf) if uf else None,

@@ -7,7 +7,8 @@
   limiar (30 → 1, 15 → 2, 7 → 3, 1 → 4): cresce a cada aviso do mesmo certificado.
 - `servico.degradado` — o circuito de um autorizador abriu ou fechou durante uma chamada do tenant, em qualquer motor
   (todos passam por `app.core.resiliencia.executar`). Não repete o estado do último aviso do tenant para o circuito
-  dentro de `JANELA_CIRCUITO`; quem ficou com um aviso desmentido (outro tenant fechou o circuito) também é avisado.
+  dentro de `JANELA_CIRCUITO`; quem ficou com um aviso desmentido (outro tenant fechou o circuito) também é avisado,
+  e o processo que não viu a queda desfaz, ao dar certo, o `degradado` mais velho que a janela.
   O corpo leva o estado do circuito na hora da gravação e `sequencia_aviso`, que ordena os avisos.
 - `recebido.novo` — a distribuição DF-e trouxe um documento que o tenant ainda não tinha (V7 E12, "webhook de
   documento recebido"): **um** aviso por linha nova na visão por chave (`documentos_recebidos`, escopo tenant +
@@ -34,9 +35,11 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
-from sqlalchemy import ColumnElement, Integer, cast, select
+from sqlalchemy import ColumnElement, Integer, cast, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,7 +50,7 @@ from app.core.resiliencia import registro_padrao
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant, TenantCertificate
-from app.db.session import obter_sessionmaker_avisos
+from app.db.session import CONEXOES_DOS_AVISOS, obter_sessionmaker_avisos
 from app.nfe.identidade import mascarar
 from app.webhooks import service as webhooks
 
@@ -59,7 +62,13 @@ JANELA_CIRCUITO = timedelta(minutes=15)
 MEMORIA_DA_VOLTA = timedelta(hours=24)
 #: Teto da gravação de um aviso de serviço; passou, o aviso se perde (métrica e log).
 TETO_DO_AVISO_S = 2.0
-_SEQUENCIA = cast(WebhookDelivery.payload["sequencia_aviso"].astext, Integer)
+#: Até quando o encerramento do processo espera as gravações.
+PRAZO_NO_ENCERRAMENTO_S = 10.0
+#: O último aviso: a maior sequência (ausente, no aviso gravado antes dela, vale 0) e, no empate, o mais novo.
+_MAIS_RECENTE = (
+    func.coalesce(cast(WebhookDelivery.payload["sequencia_aviso"].astext, Integer), 0).desc(),
+    WebhookDelivery.created_at.desc(),
+)
 
 #: Limiares em dias, do menos ao mais urgente (ONB-072).
 LIMIARES_DIAS = (30, 15, 7, 1)
@@ -113,7 +122,7 @@ async def _ultimo_do_circuito(
     return await sessao.scalar(
         select(WebhookDelivery)
         .where(*_do_circuito(chave_circuito), WebhookDelivery.tenant_id == tenant_id)
-        .order_by(_SEQUENCIA.desc())
+        .order_by(*_MAIS_RECENTE)
         .limit(1)
     )
 
@@ -140,7 +149,8 @@ async def avisar_circuito(
 ) -> None:
     """`servico.degradado` com o `estado` do circuito, salvo se o último aviso do tenant já diz isso há pouco.
 
-    `sequencia_aviso` ordena os avisos do tenant para o circuito: vale o de maior número.
+    `sequencia_aviso` ordena os avisos do tenant para o circuito: vale o de maior número. O aviso gravado antes de ela
+    existir conta como 0.
     """
     momento = agora or datetime.now(UTC)
     ultimo = await _ultimo_do_circuito(sessao, tenant.id, chave_circuito)
@@ -150,7 +160,7 @@ async def avisar_circuito(
         and _ha_menos_de(ultimo, JANELA_CIRCUITO, momento)
     ):
         return
-    sequencia = 1 if ultimo is None else ultimo.payload["sequencia_aviso"] + 1
+    sequencia = 1 if ultimo is None else ultimo.payload.get("sequencia_aviso", 0) + 1
     await webhooks.enfileirar(
         sessao,
         tenant,
@@ -170,99 +180,204 @@ def _estado_atual(chave_circuito: str) -> str:
     return "normalizado" if fechado else "degradado"
 
 
-async def _com_aviso_desatualizado(sessao: AsyncSession, chave_circuito: str) -> list[uuid.UUID]:
-    """Quem ficou com um aviso que o estado atual desmente: outro tenant fechou (ou reabriu) o circuito.
+class _Motivo(StrEnum):
+    #: A chamada do próprio tenant mudou o circuito ou o achou fora de `fechado`.
+    CHAMADA = "chamada"
+    #: Este processo viu o circuito mudar: quem ficou com um aviso desmentido é avisado.
+    MUDANCA = "mudanca"
+    #: Este processo não viu queda nenhuma: só desfaz o `degradado` mais velho que a janela.
+    CONFERENCIA = "conferencia"
 
-    Quem tem `degradado` por último sempre sabe da volta; a nova queda só vai a quem ouviu `normalizado` há pouco.
-    """
-    momento = datetime.now(UTC)
-    ultimos = await sessao.scalars(
-        select(WebhookDelivery)
+
+async def _desmentidos(chave_circuito: str, motivo: _Motivo) -> list[uuid.UUID]:
+    """Os tenants cujo último aviso do circuito não diz o estado deste processo."""
+    ultimos = (
+        select(
+            WebhookDelivery.tenant_id,
+            WebhookDelivery.payload["estado"].astext.label("estado"),
+        )
         .where(*_do_circuito(chave_circuito))
         .ext(distinct_on(WebhookDelivery.tenant_id))
-        .order_by(WebhookDelivery.tenant_id, _SEQUENCIA.desc())
+        .order_by(WebhookDelivery.tenant_id, *_MAIS_RECENTE)
+        .subquery()
     )
     estado = _estado_atual(chave_circuito)
-    return [
-        aviso.tenant_id
-        for aviso in ultimos
-        if aviso.payload["estado"] != estado
-        and (
-            aviso.payload["estado"] == "degradado" or _ha_menos_de(aviso, MEMORIA_DA_VOLTA, momento)
-        )
-    ]
-
-
-async def _gravar_aviso(chamador: uuid.UUID, chave_circuito: str) -> None:
+    condicoes = [ultimos.c.estado != estado]
+    if motivo is _Motivo.CONFERENCIA:
+        condicoes.append(ultimos.c.estado == "degradado")
     async with obter_sessionmaker_avisos()() as sessao:
-        destinatarios = [chamador]
-        # O circuito do simulador é de teste: o que um tenant simula não é notícia para outro.
-        if not chave_circuito.startswith("simulador:"):
-            destinatarios += await _com_aviso_desatualizado(sessao, chave_circuito)
-        for tenant_id in dict.fromkeys(destinatarios):
-            await travar(sessao, tenant_id, f"aviso:{chave_circuito}")
-            tenant = await sessao.get(Tenant, tenant_id)
-            if tenant is None:
-                continue
-            # O estado é lido com a trava: o último aviso gravado diz o que o circuito é agora.
-            await avisar_circuito(
-                sessao,
-                tenant,
-                chave_circuito=chave_circuito,
-                estado=_estado_atual(chave_circuito),
-            )
-            await sessao.commit()
+        return list(await sessao.scalars(select(ultimos.c.tenant_id).where(*condicoes)))
 
 
-#: Gravações em curso e, delas, as que ainda não começaram (uma por tenant e circuito).
-_em_curso: set[asyncio.Task[None]] = set()
-_a_comecar: dict[tuple[uuid.UUID, str], asyncio.Task[None]] = {}
+async def _gravar_aviso(tenant_id: uuid.UUID, chave_circuito: str, motivo: _Motivo) -> None:
+    async with obter_sessionmaker_avisos()() as sessao:
+        await travar(sessao, tenant_id, f"aviso:{chave_circuito}")
+        tenant = await sessao.get(Tenant, tenant_id)
+        if tenant is None:
+            return
+        # O estado é lido com a trava: o último aviso gravado diz o que o circuito é agora.
+        estado = _estado_atual(chave_circuito)
+        if motivo is not _Motivo.CHAMADA:
+            ultimo = await _ultimo_do_circuito(sessao, tenant_id, chave_circuito)
+            if ultimo is None or ultimo.payload["estado"] == estado:
+                return
+            momento = datetime.now(UTC)
+            if motivo is _Motivo.CONFERENCIA:
+                # Outro processo pode estar vendo a queda agora: o `degradado` recente fica.
+                if estado != "normalizado" or _ha_menos_de(ultimo, JANELA_CIRCUITO, momento):
+                    return
+            # A nova queda só vai a quem ouviu `normalizado` há pouco; a volta, a todos.
+            elif estado == "degradado" and not _ha_menos_de(ultimo, MEMORIA_DA_VOLTA, momento):
+                return
+        await avisar_circuito(sessao, tenant, chave_circuito=chave_circuito, estado=estado)
+        await sessao.commit()
+
+
+@dataclass
+class _Fila:
+    """O que um circuito tem a gravar neste processo."""
+
+    chamadores: dict[uuid.UUID, None] = field(default_factory=dict)
+    varredura: _Motivo | None = None
+
+
+#: Uma fila e uma tarefa de gravação por circuito.
+_filas: dict[str, _Fila] = {}
+_tarefas: dict[str, asyncio.Task[None]] = {}
+#: Circuitos cuja volta este processo viu e ainda não entregou a todos.
+_voltas: set[str] = set()
+#: Quando cada circuito foi conferido pela última vez neste processo.
+_conferidos: dict[str, datetime] = {}
+_vagas: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 _perdidos = 0
 
 
 def perdidos() -> int:
-    """Avisos de serviço que este processo não conseguiu gravar (teto ou erro)."""
+    """Destinatários de aviso de serviço que este processo não conseguiu gravar (teto, erro ou encerramento)."""
     return _perdidos
 
 
-async def _entregar(chamador: uuid.UUID, chave_circuito: str) -> None:
+def reiniciar() -> None:
+    """Esquece o que este processo sabe dos circuitos, como num processo novo."""
+    _filas.clear()
+    _tarefas.clear()
+    _voltas.clear()
+    _conferidos.clear()
+
+
+def _vaga() -> asyncio.Semaphore:
+    """Uma gravação por conexão do pool; a espera pela vaga não conta no teto da gravação."""
+    global _vagas
+    laco = asyncio.get_running_loop()
+    if _vagas is None or _vagas[0] is not laco:
+        _vagas = (laco, asyncio.Semaphore(CONEXOES_DOS_AVISOS))
+    return _vagas[1]
+
+
+def _perder(chave_circuito: str, erro: str, quantos: int = 1) -> None:
     global _perdidos
-    # A partir daqui uma nova mudança agenda outra gravação.
-    _a_comecar.pop((chamador, chave_circuito), None)
+    _perdidos += quantos
+    # Fica por fazer: o próximo sucesso confere de novo.
+    _conferidos.pop(chave_circuito, None)
+    logger.warning(
+        "servico_degradado_nao_avisado",
+        extra={"circuito": chave_circuito, "erro": erro, "destinatarios": quantos},
+    )
+
+
+async def _gravar(tenant_id: uuid.UUID, chave_circuito: str, motivo: _Motivo) -> bool:
     try:
-        async with asyncio.timeout(TETO_DO_AVISO_S):
-            await _gravar_aviso(chamador, chave_circuito)
+        async with _vaga(), asyncio.timeout(TETO_DO_AVISO_S):
+            await _gravar_aviso(tenant_id, chave_circuito, motivo)
     except Exception as exc:
-        _perdidos += 1
-        logger.warning(
-            "servico_degradado_nao_avisado",
-            extra={"circuito": chave_circuito, "erro": type(exc).__name__},
-        )
+        _perder(chave_circuito, type(exc).__name__)
+        return False
+    return True
 
 
-async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str) -> None:
-    """Agenda o aviso ao tenant da chamada em curso (`app.consumidores.contexto`); sem tenant, ninguém é avisado.
+async def _varrer(chave_circuito: str, motivo: _Motivo) -> None:
+    try:
+        async with _vaga(), asyncio.timeout(TETO_DO_AVISO_S):
+            destinatarios = await _desmentidos(chave_circuito, motivo)
+    except Exception as exc:
+        _perder(chave_circuito, type(exc).__name__)
+        return
+    inteira = True
+    for posicao, tenant_id in enumerate(destinatarios):
+        try:
+            inteira = await _gravar(tenant_id, chave_circuito, motivo) and inteira
+        except asyncio.CancelledError:
+            _perder(chave_circuito, "Encerramento", len(destinatarios) - posicao)
+            raise
+    if inteira and _estado_atual(chave_circuito) == "normalizado":
+        _voltas.discard(chave_circuito)
+
+
+async def _trabalhar(chave_circuito: str) -> None:
+    fila = _filas[chave_circuito]
+    while fila.chamadores or fila.varredura is not None:
+        if fila.chamadores:
+            tenant_id = next(iter(fila.chamadores))
+            del fila.chamadores[tenant_id]
+            await _gravar(tenant_id, chave_circuito, _Motivo.CHAMADA)
+        else:
+            motivo, fila.varredura = fila.varredura, None
+            assert motivo is not None  # condição do laço
+            await _varrer(chave_circuito, motivo)
+
+
+async def ao_mudar_de_circuito(chave_circuito: str, antes: str, depois: str, sucesso: bool) -> None:
+    """Agenda os avisos de um circuito: ao tenant da chamada (`app.consumidores.contexto`) e a quem ficou desmentido.
 
     Não espera o banco: a chamada ao autorizador pode estar com a prova da nota ainda sem commit. A gravação tem
     pool, transação e teto próprios, e a falha dela nunca chega à emissão.
+
+    Sem mudança vista, o primeiro sucesso do processo, e depois um a cada janela, confere quem ficou com `degradado`:
+    a queda pode ter sido vista por um processo que reiniciou ou parou antes de avisar a volta.
     """
-    tenant_id = contexto.tenant_atual()
-    if tenant_id is None:
+    mudou = antes != depois or depois != "fechado"
+    # O circuito do simulador é de teste: o que um tenant simula não é notícia para outro.
+    simulador = chave_circuito.startswith("simulador:")
+    chamador = contexto.tenant_atual() if mudou else None
+    varredura = None
+    if mudou:
+        if depois == "fechado":
+            _voltas.add(chave_circuito)
+        else:
+            _voltas.discard(chave_circuito)
+        varredura = _Motivo.MUDANCA
+    elif chave_circuito in _voltas:
+        varredura = _Motivo.MUDANCA
+    else:
+        momento = datetime.now(UTC)
+        conferido = _conferidos.get(chave_circuito)
+        if conferido is None or momento - conferido >= JANELA_CIRCUITO:
+            _conferidos[chave_circuito] = momento
+            varredura = _Motivo.CONFERENCIA
+    if simulador:
+        varredura = None
+    if chamador is None and varredura is None:
         return
-    alvo = (tenant_id, chave_circuito)
-    pendente = _a_comecar.get(alvo)
-    if pendente is not None and not pendente.done():
-        return
-    tarefa = asyncio.create_task(_entregar(tenant_id, chave_circuito))
-    _a_comecar[alvo] = tarefa
-    _em_curso.add(tarefa)
-    tarefa.add_done_callback(_em_curso.discard)
+    fila = _filas.setdefault(chave_circuito, _Fila())
+    if chamador is not None:
+        fila.chamadores[chamador] = None
+    # A varredura por mudança vale mais que a conferência: não a rebaixa.
+    if varredura is not None and fila.varredura is not _Motivo.MUDANCA:
+        fila.varredura = varredura
+    tarefa = _tarefas.get(chave_circuito)
+    if tarefa is None or tarefa.done():
+        _tarefas[chave_circuito] = asyncio.create_task(_trabalhar(chave_circuito))
 
 
-async def esperar_avisos() -> None:
-    """Espera as gravações agendadas neste laço (encerramento do processo e testes)."""
-    while _em_curso:
-        await asyncio.gather(*list(_em_curso), return_exceptions=True)
+async def esperar_avisos(prazo_s: float | None = None) -> None:
+    """Espera as gravações deste laço; com `prazo_s` (encerramento), cancela o que sobrar, que conta como perdido."""
+    laco = asyncio.get_running_loop()
+    while pendentes := [t for t in _tarefas.values() if not t.done() and t.get_loop() is laco]:
+        _, sobraram = await asyncio.wait(pendentes, timeout=prazo_s)
+        for tarefa in sobraram:
+            tarefa.cancel()
+        if sobraram:
+            await asyncio.gather(*sobraram, return_exceptions=True)
 
 
 registro_padrao.observador = ao_mudar_de_circuito
@@ -412,6 +527,7 @@ __all__ = [
     "JANELA_CIRCUITO",
     "LIMIARES_DIAS",
     "MEMORIA_DA_VOLTA",
+    "PRAZO_NO_ENCERRAMENTO_S",
     "TETO_DO_AVISO_S",
     "ao_mudar_de_circuito",
     "avisar_certificados_vencendo",
@@ -423,4 +539,5 @@ __all__ = [
     "esperar_avisos",
     "limiar_alcancado",
     "perdidos",
+    "reiniciar",
 ]

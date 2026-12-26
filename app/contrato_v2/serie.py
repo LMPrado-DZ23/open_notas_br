@@ -10,11 +10,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Integer, and_, cast, func, or_, select
+from sqlalchemy import ColumnElement, Integer, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.numeracao import CSTAT_INUTILIZADA, CSTAT_NUMERO_PRESO
+from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeInutilizacao
 from app.nfe import numeracao
@@ -28,25 +29,52 @@ TIPO_DO_MODELO = {
     65: TipoDocumento.NFCE,
     67: TipoDocumento.CTE_OS,
 }
+#: Rejeições que dizem o destino do número na base do autorizador (`data/rejeicoes.json`, fonte `nfe`): 205 "NF-e
+#: está denegada", 206 "já está inutilizada" e 218 "já está cancelada". Não há veredito a esperar.
+CSTAT_DENEGADA_NA_BASE = "205"
+CSTAT_DESTINO_CONHECIDO = frozenset({"206", "218"})
 #: Uso denegado: o autorizador guarda a nota e o número está consumido (MOC 7.0 §5.1.6).
-CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA)
-#: Sem veredito ou preso no autorizador: o número pode existir lá. Envio sem confirmação, lote em processamento ou
-#: processado, duplicidade, denegada ou cancelada na base, e autorização registrada sem o protocolo.
+CSTAT_DENEGADA = frozenset(provas.CSTAT_DENEGADA) | {CSTAT_DENEGADA_NA_BASE}
+#: Sem veredito: o número pode existir lá. Envio sem confirmação, lote em processamento ou processado, duplicidade e
+#: autorização registrada sem o protocolo.
 STATUS_EM_ABERTO = frozenset(
-    {"SEM_CONF", "104", *provas.CSTAT_AUTORIZADA, *provas.CSTAT_PROCESSANDO}
-    | provas.CSTAT_INCERTA
-    | CSTAT_NUMERO_PRESO
+    {"SEM_CONF", "104", *provas.CSTAT_AUTORIZADA, *provas.CSTAT_PROCESSANDO} | provas.CSTAT_INCERTA
 )
 
 #: O número do documento como inteiro (a coluna é texto).
 NUMERO = cast(FiscalDocument.numero, Integer)
 COM_PROTOCOLO = and_(FiscalDocument.protocolo.is_not(None), FiscalDocument.protocolo != "")
 SEM_PROTOCOLO = or_(FiscalDocument.protocolo.is_(None), FiscalDocument.protocolo == "")
-#: O documento segura o número: autorizado, denegado ou sem veredito. Rejeitado não segura.
+
+
+def _do_documento_v2(*condicoes: ColumnElement[bool]) -> ColumnElement[bool]:
+    return exists().where(
+        DocumentoV2.tenant_id == FiscalDocument.tenant_id,
+        DocumentoV2.fiscal_document_id == FiscalDocument.id,
+        *condicoes,
+    )
+
+
+def respondeu(codigos: frozenset[str]) -> ColumnElement[bool]:
+    """O autorizador respondeu um destes `cStat`: no status do documento ou, para o que prende o número, na marca
+    que a reconsulta não apaga (`DocumentoV2.rejeicao`). Nunca nulo."""
+    marca = _do_documento_v2(DocumentoV2.rejeicao["cStat"].astext.in_(codigos & CSTAT_NUMERO_PRESO))
+    return or_(func.coalesce(FiscalDocument.codigo_status.in_(codigos), False), marca)
+
+
+#: Documento da simulação, que divide o contador com a homologação (o aviso não cobra o número dele).
+SIMULADO = _do_documento_v2(DocumentoV2.ambiente == "simulacao")
+#: O documento segura o número: autorizado, denegado, sem veredito ou preso no autorizador.
 OCUPA = or_(
     COM_PROTOCOLO,
     FiscalDocument.codigo_status.is_(None),
-    FiscalDocument.codigo_status.in_(CSTAT_DENEGADA | STATUS_EM_ABERTO),
+    respondeu(CSTAT_DENEGADA | STATUS_EM_ABERTO | CSTAT_DESTINO_CONHECIDO | CSTAT_NUMERO_PRESO),
+)
+DENEGADO = respondeu(CSTAT_DENEGADA)
+#: Sem veredito: reconsultar pode resolver. O de destino conhecido fica de fora.
+EM_ABERTO = and_(
+    or_(FiscalDocument.codigo_status.is_(None), respondeu(STATUS_EM_ABERTO)),
+    ~respondeu(CSTAT_DENEGADA | CSTAT_DESTINO_CONHECIDO),
 )
 
 
@@ -64,7 +92,8 @@ class Identidade:
         return (
             FiscalDocument.tenant_id == self.tenant_id,
             FiscalDocument.tipo_documento == TIPO_DO_MODELO[self.modelo],
-            FiscalDocument.serie == str(self.serie),
+            # A coluna é texto e quem grava não é um só: "1", "01" e "001" são a mesma série.
+            FiscalDocument.serie.in_({str(self.serie), f"{self.serie:02d}", f"{self.serie:03d}"}),
             FiscalDocument.numero.is_not(None),
             numeracao.documento_da_identidade(emitente=self.emitente, ambiente=self.ambiente),
         )

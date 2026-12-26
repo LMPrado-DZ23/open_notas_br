@@ -16,7 +16,9 @@ tenant: não vão ao consumidor vinculado. A antecedência e a idade são escolh
 from __future__ import annotations
 
 import logging
+from bisect import bisect_right
 from datetime import UTC, datetime, timedelta
+from itertools import accumulate
 
 from sqlalchemy import (
     BigInteger,
@@ -37,11 +39,13 @@ from app.contrato_v2 import contingencia as contrato
 from app.contrato_v2.serie import (
     NUMERO,
     OCUPA,
+    SIMULADO,
     TIPO_DO_MODELO,
     Identidade,
     emitente_exibido,
     estado_da_serie,
     faixas_dos_documentos,
+    lacunas,
 )
 from app.core.ambiente import ambiente_fiscal
 from app.core.ufs import sigla_de
@@ -168,6 +172,10 @@ def _inutilizacoes_fora_da_simulacao(identidade: Identidade) -> tuple[ColumnElem
     return (*identidade.inutilizacoes(), ~simulada)
 
 
+#: Avisos de lacuna por sequência e rodada; o resto sai nas rodadas seguintes.
+MAX_AVISOS_POR_SERIE = 100
+
+
 async def _faixas_a_avisar(
     sessao: AsyncSession, identidade: Identidade, lacunas: list[tuple[int, int]], corte: datetime
 ) -> list[tuple[int, int]]:
@@ -209,11 +217,26 @@ async def _faixas_a_avisar(
         sessao, *documentos, ~func.coalesce(OCUPA, False), FiscalDocument.updated_at >= corte
     )
     recortadas = [(max(inicio, primeiro), min(fim, ate)) for inicio, fim in lacunas]
+    recentes = _Alcance(liberados)
     return [
         (inicio, fim)
         for inicio, fim in recortadas
-        if inicio <= fim and not any(de <= fim and inicio <= a for de, a in liberados)
+        if inicio <= fim and recentes.ate_onde(fim) < inicio
     ]
+
+
+class _Alcance:
+    """Até onde chegam as faixas que começam antes de um número, em tempo logarítmico (a série pode ter milhares)."""
+
+    def __init__(self, faixas: list[tuple[int, int]]) -> None:
+        ordenadas = sorted(faixas)
+        self._inicios = [inicio for inicio, _ in ordenadas]
+        self._fins = list(accumulate((fim for _, fim in ordenadas), max))
+
+    def ate_onde(self, numero: int) -> int:
+        """O maior fim entre as faixas que começam em `numero` ou antes; 0 se nenhuma."""
+        posicao = bisect_right(self._inicios, numero)
+        return self._fins[posicao - 1] if posicao else 0
 
 
 async def _avisar_serie(
@@ -221,9 +244,12 @@ async def _avisar_serie(
 ) -> tuple[int, int]:
     """Os avisos de uma sequência. Devolve (enfileirados, faixas abertas)."""
     estado = await estado_da_serie(sessao, identidade)
-    if not estado.lacunas:
+    # O número de um documento simulado não se cobra, mesmo rejeitado: a rota da simulação o lista, o aviso não.
+    simuladas = await faixas_dos_documentos(sessao, *identidade.documentos(), SIMULADO)
+    buracos = lacunas(estado.proximo - 1, estado.ocupadas + estado.inutilizadas + simuladas)
+    if not buracos:
         return 0, 0
-    faixas = await _faixas_a_avisar(sessao, identidade, estado.lacunas, momento - IDADE_DA_LACUNA)
+    faixas = await _faixas_a_avisar(sessao, identidade, buracos, momento - IDADE_DA_LACUNA)
     if not faixas:
         return 0, 0
     tenant = await sessao.get(Tenant, identidade.tenant_id)
@@ -248,13 +274,16 @@ async def _avisar_serie(
     com_inutilizacao = identidade.modelo in _COM_INUTILIZACAO and (
         uf is None or tem_inutilizacao(uf, hoje=momento.date())
     )
+    anteriores = _Alcance(avisadas)
+    ultimo_fato = max((de for de, _ in (*estado.ocupadas, *estado.inutilizadas)), default=0)
     enfileirados = 0
     for inicio, fim in faixas:
-        if any(de <= inicio and fim <= ate for de, ate in avisadas):
+        if enfileirados == MAX_AVISOS_POR_SERIE:
+            break
+        if anteriores.ate_onde(inicio) >= fim:
             continue
         # A faixa do fim da série cresce a cada rejeição: já avisada, só volta quando um número acima a fecha.
-        cresce = not any(de > fim for de, _ in (*estado.ocupadas, *estado.inutilizadas))
-        if cresce and any(de <= fim and inicio <= ate for de, ate in avisadas):
+        if ultimo_fato <= fim and anteriores.ate_onde(fim) >= inicio:
             continue
         await webhooks.enfileirar(
             sessao,

@@ -44,13 +44,13 @@ class RegistroCircuitos:
         self._espera = espera_s
         self._janela = janela_s
         self._circuitos: dict[str, CircuitBreaker] = {}
-        #: Chamado com (chave, antes, depois) quando uma chamada de `executar` muda o estado de um circuito ou o deixa
-        #: fora de `fechado`. Não pode esperar E/S: a chamada ao autorizador está no meio.
-        self.observador: Callable[[str, str, str], Awaitable[None]] | None = None
+        #: Chamado com (chave, antes, depois, sucesso) quando uma chamada de `executar` dá certo, muda o estado de um
+        #: circuito ou o deixa fora de `fechado`. Não pode esperar E/S: a chamada ao autorizador está no meio.
+        self.observador: Callable[[str, str, str, bool], Awaitable[None]] | None = None
 
-    async def notificar(self, chave: str, antes: str, depois: str) -> None:
-        if self.observador is not None and (antes != depois or depois != "fechado"):
-            await self.observador(chave, antes, depois)
+    async def notificar(self, chave: str, antes: str, depois: str, *, sucesso: bool) -> None:
+        if self.observador is not None and (sucesso or antes != depois or depois != "fechado"):
+            await self.observador(chave, antes, depois, sucesso)
 
     def obter(self, chave: str) -> CircuitBreaker:
         if chave not in self._circuitos:
@@ -123,7 +123,7 @@ async def executar[T](
         # Lido aqui, e não antes da rede: outra chamada pode ter mudado o circuito enquanto esta esperava.
         antes = str(circuito.estado)
         circuito.registrar_falha()
-        await registro.notificar(chave, antes, str(circuito.estado))
+        await registro.notificar(chave, antes, str(circuito.estado), sucesso=False)
         raise
     except BaseException:
         # Erro definitivo: não conta como falha do serviço. Propaga sem abrir.
@@ -131,5 +131,5 @@ async def executar[T](
     else:
         antes = str(circuito.estado)
         circuito.registrar_sucesso()
-        await registro.notificar(chave, antes, str(circuito.estado))
+        await registro.notificar(chave, antes, str(circuito.estado), sucesso=True)
         return resultado

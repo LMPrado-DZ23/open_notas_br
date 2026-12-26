@@ -40,7 +40,8 @@ from arq.connections import RedisSettings
 from app.core import rastreamento
 from app.core.config import get_settings
 from app.core.logging import configurar_logging
-from app.webhooks import avisos  # noqa: F401 -- o import liga o `servico.degradado` ao circuito
+from app.db.session import dispose_engine
+from app.webhooks import avisos  # o import liga o `servico.degradado` ao circuito
 
 logger = logging.getLogger(__name__)
 
@@ -258,9 +259,8 @@ async def ao_iniciar(ctx: dict[str, Any]) -> None:
 
 
 async def ao_encerrar(ctx: dict[str, Any]) -> None:
-    from app.webhooks.avisos import esperar_avisos
-
-    await esperar_avisos()
+    await avisos.esperar_avisos(avisos.PRAZO_NO_ENCERRAMENTO_S)
+    await dispose_engine()
     await asyncio.to_thread(rastreamento.desligar)
     logger.info("worker_encerrado")
 
