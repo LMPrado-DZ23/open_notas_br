@@ -32,6 +32,7 @@ FONTES = (
     "app/api/v2",
     "app/contrato_v2",
     "app/webhooks/avisos.py",
+    "app/webhooks/proativos.py",
     "app/contingencia/regularizacao_nfce.py",
 )
 METODOS = ("get", "post", "put", "delete", "patch")

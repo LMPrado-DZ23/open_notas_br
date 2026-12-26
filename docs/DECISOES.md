@@ -2196,3 +2196,28 @@ adulteração, mesmo com a ordem errada.
 - **Mapa ONB.** Teste com `pytest.skip`, `xfail` ou `importorskip` em qualquer ponto não conta.
 - **Documentos à mão do DZ23 (ONB-001).** `dz23.md` e `ENTREGA-DZ23.md` perderam as tabelas e descrições de estado; o
   gate recusa código de erro e afirmação de ausência neles.
+
+## 2026-12-25 — Avisos proativos (ML-4)
+
+- **`contingencia.prazo_proximo`.** Sai a até 6 h do prazo de transmissão, um por chave, pelo cron de 15 min, também
+  para o documento do `/v1`; não sai para o simulado, o substituído, o rejeitado nem o já autorizado por outro caminho.
+  As 6 h são escolha do produto, não prazo legal. Vencido o prazo, o aviso continua sendo o `contingencia.prazo_vencido`.
+- **`numeracao.lacuna`.** Rodada diária nas séries de `numeracao_nfe` (55, 57, 58, 65 e 67). A conta parte do número do
+  registro mais antigo da série (não do menor): série migrada não deve o passado, mesmo depois de regularizar um número
+  antigo. Só conta o que já tinha ficado para trás há mais de 24 h. Número de documento sem veredito, denegado, preso no
+  autorizador (205, 206, 218, 539) ou usado em simulação não é lacuna; no `GET /v2/{modelo}/series/{serie}` os presos
+  continuam listados. O aviso só fala em inutilizar no 55 e no 65: o CT-e, o CT-e OS e o MDF-e não têm o serviço. Nenhum
+  prazo de inutilização é citado (sem fonte versionada). Os modelos numerados por CNPJ e ambiente
+  (`numeracao_identidade`: 62, 63, 66, 75, 76 e 99) ficam fora. A rota de série não mudou.
+- **Sem coluna nova: a marca é a entrega.** A `chave_evento` única por tenant é ao mesmo tempo "já avisei" e a fila, então
+  queda no meio e duas rodadas juntas não perdem nem duplicam. Tenant sem webhook não é marcado e recebe quando
+  configurar.
+- **`servico.degradado` sai de `app.core.resiliencia.executar`**, por onde todo motor passa, e não mais da emissão do
+  `/v2`. Vai ao tenant da chamada (contexto da requisição ou do worker de contingência), em transação própria: fica mesmo
+  que a chamada seja desfeita. Um por circuito, estado e janela fixa de 15 min: um circuito que abre, fecha e reabre
+  dentro da janela deixa `normalizado` como último aviso, e o estado atual se lê em `/v1/health/circuitos`. A chamada por
+  credencial de consumidor, sem tenant, não avisa.
+- **São avisos do tenant:** o consumidor vinculado não os recebe.
+- **Métricas sem tenant.** `opennotas_certificados_vencendo{limiar}` (o 1 inclui os vencidos) e
+  `opennotas_contingencia_pendentes{modelo,situacao}` são consultadas no scrape; `opennotas_numeracao_lacunas` é a
+  contagem da última rodada diária, guardada no Redis por 48 h, e fica sem amostra quando não há rodada.

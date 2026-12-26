@@ -90,7 +90,10 @@ ESTADOS: dict[str, tuple[str, str]] = {
         "sem prova, o PDF sai como prévia marcada em vez de 409; `etiqueta` não é nome aceito",
     ),
     "052": (PARCIAL, "estados de contingência e `encerrado` não existem"),
-    "060": (PARCIAL, "`servico.degradado` só nasce na emissão de NF-e e NFC-e"),
+    "060": (
+        ATENDIDO,
+        "`servico.degradado` em todo motor, um por circuito, estado e janela de 15 min",
+    ),
     "070": (PARCIAL, "produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL`"),
     "071": (ATENDIDO, ""),
     "072": (
