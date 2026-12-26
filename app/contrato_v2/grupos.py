@@ -119,7 +119,7 @@ class IcmsIn(Estrito):
     vCredICMSSN_cents: Centavos | None = None
 
 
-class IcmsPrevistoIn(Estrito):
+class IcmsPrevistoNfeIn(Estrito):
     """`ICMS/ICMSPrevistoPagtoAntecip` (NB01, NT 2026.008 v1.02): o ICMS que incidirá no fornecimento futuro."""
 
     vICMSPrevisto_cents: Centavos = Field(
@@ -528,7 +528,7 @@ __all__ = [
     "IbsSnIn",
     "IbsUfIn",
     "IcmsIn",
-    "IcmsPrevistoIn",
+    "IcmsPrevistoNfeIn",
     "IcmsUfDestIn",
     "IiIn",
     "ImpostoDevolIn",

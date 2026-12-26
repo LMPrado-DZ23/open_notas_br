@@ -48,7 +48,7 @@ from app.contrato_v2.grupos import (
     Estrito,
     IbsCbsIn,
     IcmsIn,
-    IcmsPrevistoIn,
+    IcmsPrevistoNfeIn,
     IcmsUfDestIn,
     IiIn,
     ImpostoDevolIn,
@@ -268,7 +268,7 @@ class ItemV2In(Estrito):
     nItemPed: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
     vTotTrib_cents: Centavos | None = None
     ICMS: IcmsIn | None = None
-    ICMSPrevistoPagtoAntecip: IcmsPrevistoIn | None = Field(
+    ICMSPrevistoPagtoAntecip: IcmsPrevistoNfeIn | None = Field(
         default=None,
         description="no lugar do ICMS, só com gCompraGov/tpOperGov 4 (NT 2026.008 v1.02, NB01)",
     )

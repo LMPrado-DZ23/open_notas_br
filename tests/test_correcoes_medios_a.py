@@ -548,8 +548,8 @@ def test_nenhuma_mensagem_crua_do_xsd_sai_do_app() -> None:
         "dce/xsd.py",
         # Só os nomes dos campos são extraídos do log.
         "nfse/eventos_tipos.py",
-        # Pendência da frente da NFS-e: o XSD municipal ainda cita o valor.
-        "nfse/abrasf204/esquema.py",
+        # Só a tag e a faceta são extraídas da mensagem.
+        "nfse/pedido_v2.py",
     }
     achados = set()
     for arquivo in raiz.rglob("*.py"):

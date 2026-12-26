@@ -3398,6 +3398,15 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
   por `nfse_municipal.conteudo_da_fatura`. DANFSe, avisos e substituição não dependem do `payload`.
 - **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
   série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
+
+- **`ISS_NAO_APURADO` que reconsultar não resolve** (revisão trem2n): no optante do Simples sem retenção, nos regimes
+  especiais (microempresa municipal, estimativa, sociedade de profissionais) e na tributação fora do município, o manual
+  ABRASF 2.04 (p. 9) diz que a nota não traz o ISS calculado. A pendência diz esses casos e manda apurar o ISS fora da
+  apuração; reconsultar só vale para a nota guardada incompleta.
+- **Ainda somam como devidos** (lote da apuração, pendente): o ISS com exigibilidade suspensa (6 e 7) que vem com
+  `ValorIss`, e o ISS retido pelo tomador. `total_iss` os conta como ISS das notas; separá-los do que o prestador
+  recolhe fica para esse lote.
+
 ## ADR-024 — NF-e e NFC-e de 2027: `vItem` com IBS e CBS, Simples Nacional e CBS de 10,4% (2026-12-22)
 
 Status: aceita. Código: `app/nfe/vigencias.py`, `app/nfe/totais.py`, `app/contrato_v2/pedido.py`,
