@@ -80,6 +80,37 @@ class TestLiteral:
             validar_destino(url)
 
 
+class TestIpv6ComDestinoInterno:
+    """IPv6 que leva a um IPv4 interno, ou que só existe dentro de uma rede. `is_global` sozinho aceita estes."""
+
+    @pytest.mark.parametrize(
+        "endereco",
+        [
+            "64:ff9b::7f00:1",  # NAT64 de 127.0.0.1
+            "64:ff9b::a9fe:a9fe",  # NAT64 de 169.254.169.254
+            "2002:7f00:1::",  # 6to4 de 127.0.0.1
+            "2002:a00:5::1",  # 6to4 de 10.0.0.5
+            "::127.0.0.1",
+            "::ffff:0:10.0.0.5",
+            "64:ff9b:1::a00:5",
+            "fec0::1",
+        ],
+    )
+    async def test_recusado_na_url_e_na_resolucao(self, endereco: str, monkeypatch) -> None:
+        with pytest.raises(ErroWebhook, match="interno"):
+            validar_destino(f"https://[{endereco}]/hook")
+        monkeypatch.setattr(
+            webhook_service, "resolver_nome", _resolvedor({"v6.cliente.com": [endereco]})
+        )
+        with pytest.raises(ErroWebhook, match="resolvido de"):
+            await validar_destino_resolvido("https://v6.cliente.com/hook")
+
+    @pytest.mark.parametrize("endereco", ["2606:4700::1111", "64:ff9b::808:808"])
+    def test_publico_passa(self, endereco: str) -> None:
+        url = f"https://[{endereco}]/hook"
+        assert validar_destino(url) == url
+
+
 class TestResolucao:
     async def test_nome_que_resolve_para_interno_e_recusado(self, monkeypatch) -> None:
         monkeypatch.setattr(

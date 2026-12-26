@@ -9,6 +9,8 @@ Timeout, erro de rede, `408`, `429` e `5xx` seguem no backoff.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 import pytest
 from app.db.models.enums import StatusWebhook
 from app.webhooks.service import _recusa_permanente
@@ -53,8 +55,9 @@ class TestEntregaComRecusaPermanente:
             status_code = 404
 
         class _Cliente:
-            async def post(self, *a, **k):
-                return _Resposta()
+            @asynccontextmanager
+            async def stream(self, *a, **k):
+                yield _Resposta()
 
             async def aclose(self) -> None:
                 return None

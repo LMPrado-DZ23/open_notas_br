@@ -44,6 +44,11 @@ logger = logging.getLogger(__name__)
 CHAVE_HEARTBEAT = "notasbr:worker:heartbeat"
 #: TTL do batimento. Precisa ser maior que o intervalo entre batimentos.
 TTL_HEARTBEAT_SEGUNDOS = 120
+#: Vagas de job do worker (o padrão do ARQ) e quantas os webhooks ocupam no máximo: as outras ficam para o resto, mesmo
+#: com destinos lentos em todas as entregas.
+VAGAS_DO_WORKER = 10
+RODADAS_DE_WEBHOOK = 5
+_rodadas_de_webhook = asyncio.Semaphore(RODADAS_DE_WEBHOOK)
 
 
 async def ping(ctx: dict[str, Any]) -> str:
@@ -65,12 +70,15 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
     """Entrega as webhooks vencidas.
 
     Job de fila, e não `POST` dentro da requisição: endpoint do cliente lento não
-    pode segurar a resposta da emissão.
+    pode segurar a resposta da emissão. Com `RODADAS_DE_WEBHOOK` em curso neste worker, sai: a próxima batida pega.
     """
     from app.db.session import obter_sessionmaker_worker
     from app.webhooks.service import processar_pendentes
 
-    async with obter_sessionmaker_worker()() as sessao:
+    if _rodadas_de_webhook.locked():
+        logger.warning("job_webhooks_sem_vaga", extra={"rodadas": RODADAS_DE_WEBHOOK})
+        return {"entregues": 0, "pendentes": 0, "falhas": 0}
+    async with _rodadas_de_webhook, obter_sessionmaker_worker()() as sessao:
         contagem = await processar_pendentes(sessao)
     logger.info("job_webhooks", extra={"contagem": contagem})
     return contagem
@@ -264,6 +272,7 @@ class WorkerSettings:
     on_shutdown = ao_encerrar
     keep_result = 3600
     max_tries = 3
+    max_jobs = VAGAS_DO_WORKER
     health_check_interval = 30
     # Evita que um job travado bloqueie a fila indefinidamente.
     job_timeout = 300
