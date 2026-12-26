@@ -207,6 +207,7 @@ async def substituir(
         tipo_documento=TipoDocumento.NFSE,
         ambiente=documento.ambiente,
         valor_servico=dados.valor,
+        valor_desconto=dados.desconto(),
         descricao_servico=dados.descricao,
         competencia=mes_pedido(dados.competencia, dados.data_competencia, agora.date()),
         tomador_documento=dados.tomador_documento,

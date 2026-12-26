@@ -778,10 +778,12 @@ async def _na_vez(
         pedido = int(por_nsu)
         xml = motor.montar_cons_nsu(cnpj=escopo.cnpj, nsu=por_nsu, ambiente=escopo.ambiente)
     resposta = await cliente.chamar(url=url, xml_fiscal=xml, servico=motor.servico)
+    instante = relogio()
+    if por_nsu is None:
+        await vez.distribuiu(instante)
     resultado = motor.interpretar(validar_retorno(motor, resposta.elemento))
     consumo_indevido = resultado.cstat == motor.cstat_consumo_indevido
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
-    instante = relogio()
     espera_ate = await vez.respondida(
         instante=instante,
         bloqueio=motor.espera_consumo_indevido if consumo_indevido else None,
@@ -798,7 +800,6 @@ async def _na_vez(
             # A espera que ela criou é deste tenant: sem anotá-la, a próxima recusa pareceria alheia.
             estado.proxima_consulta_em = espera_ate
             estado.motivo_espera = CONSUMO_INDEVIDO if consumo_indevido else SEM_DOCUMENTOS
-        await vez.distribuiu(instante)
         await sessao.flush()
         return _resumo_superado(resultado, estado)
     estado.ultimo_cstat = resultado.cstat
@@ -869,7 +870,6 @@ async def _na_vez(
             instante=instante,
         )
         estado.an_respondeu_em = instante
-        await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos, visão por chave, avisos e controle): ou entra tudo, ou nada.
     await sessao.flush()
     return ResumoSincronizacao(

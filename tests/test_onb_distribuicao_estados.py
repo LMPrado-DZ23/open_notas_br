@@ -1666,6 +1666,67 @@ async def test_onb_221_lote_recusado_no_mdfe_do_v1_derruba_o_completo(
     assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
 
 
+@pytest.mark.parametrize(
+    ("por", "defeito"),
+    [
+        *(
+            (nome, defeito)
+            for nome in ("nfe", "cte", "mdfe")
+            for defeito in ("incoerente", "fora_do_leiaute")
+        ),
+        # A `/v1` não confere o retorno no XSD.
+        ("nfe_v1", "incoerente"),
+        ("mdfe_v1", "incoerente"),
+    ],
+)
+async def test_onb_221_lote_recusado_de_um_tenant_derruba_a_prova_do_outro(
+    cliente,
+    tenant_pronto,
+    endpoints_an,
+    catalogo_mdfe,
+    app_teste,
+    an,
+    v1_nos_dois_ambientes,
+    sessao_db,
+    por,
+    defeito,
+) -> None:
+    """O AN entregou documentos ao interessado: `completo` cai para todo tenant do mesmo CNPJ, com o lote aceito ou não."""
+    cab_a = tenant_pronto["cabecalho"]
+    cab_b = await _outro_tenant_do_mesmo_cnpj(cliente)
+    nome = por.removesuffix("_v1")
+    modelo = _modelo(nome)
+    em_dia = modelo.resposta("137", 0, 0)
+    ruim = em_dia.replace(b"</cStat>", b"</cStat><campoNovo/>", 1)
+    if defeito == "incoerente":
+        docs = tuple((n, modelo.documento(n)) for n in (1, 2, 3))
+        ruim = _md._estragar(modelo.resposta("138", 3, 3, docs), ("", "semnsu", ""))
+    fila = _Fila(em_dia, ruim)
+    app_teste.dependency_overrides[rota.obter_transporte] = lambda: fila
+    pedido = {"modelo": nome, **({"uf_autor": "GO"} if nome == "cte" else {})}
+    assert (await _sincronizar(cliente, cab_a, **pedido)).status_code == 200
+    (antes,) = await _controle_v2(cliente, cab_a, modelo=nome)
+    assert antes["completo"] is True
+
+    an.relogio["agora"] += HORA_E_POUCO
+    if por == "nfe_v1":
+        await _passar_as_esperas(sessao_db)
+        await sessao_db.commit()
+        app_teste.dependency_overrides[nfe_dfe.obter_transporte] = lambda: fila
+        recusado = await _consultar_v1(cliente, cab_b, ult_nsu="0")
+    elif por == "mdfe_v1":
+        momento = an.relogio["agora"]
+        app_teste.dependency_overrides[rota_mdfe.agora] = lambda: momento
+        app_teste.dependency_overrides[rota_mdfe.relogio_da_resposta] = lambda: lambda: momento
+        app_teste.dependency_overrides[rota_mdfe.obter_transporte] = lambda: fila
+        recusado = await cliente.post(f"{ROTA_MDFE}/consultar", json={"uf": "GO"}, headers=cab_b)
+    else:
+        recusado = await _sincronizar(cliente, cab_b, **pedido)
+    assert recusado.status_code in (422, 504), recusado.text
+    (depois,) = await _controle_v2(cliente, cab_a, modelo=nome)
+    assert (depois["ultimo_nsu"], depois["completo"]) == (antes["ultimo_nsu"], False)
+
+
 async def _negar_605(sessao, tenant_id, cstat: str, maximo: int):
     modelo = _modelo("nfe")
     escopo = await _declarar(sessao, tenant_id, "nfe")

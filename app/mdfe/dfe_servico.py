@@ -323,10 +323,12 @@ async def _na_vez(
         pedido = int(por_nsu)
         xml = dfe.montar_cons_nsu(cnpj=cnpj, nsu=por_nsu, ambiente=ambiente)
     resposta = await dfe.consultar(cliente, url=url, xml_pedido=xml)
+    instante = relogio()
+    if por_nsu is None:
+        await vez.distribuiu(instante)
     resultado = dfe.interpretar_retorno(resposta.elemento)
     consumo_indevido = resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO
     # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
-    instante = relogio()
     espera_ate = await vez.respondida(
         instante=instante,
         bloqueio=ESPERA_CONSUMO_INDEVIDO if consumo_indevido else None,
@@ -343,7 +345,6 @@ async def _na_vez(
             # A espera que ela criou é deste tenant: sem anotá-la, a próxima recusa pareceria alheia.
             estado.proxima_consulta_em = espera_ate
             estado.motivo_espera = CONSUMO_INDEVIDO if consumo_indevido else SEM_DOCUMENTOS
-        await vez.distribuiu(instante)
         await sessao.flush()
         return ResumoDistribuicao(
             cstat=resultado.cstat,
@@ -413,7 +414,6 @@ async def _na_vez(
             instante=instante,
         )
         estado.an_respondeu_em = instante
-        await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
     await sessao.flush()
     return ResumoDistribuicao(
