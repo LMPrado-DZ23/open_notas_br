@@ -558,6 +558,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}`: Consulta um cClassTribIS por código e data
 - `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}`: Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI
 - `GET /v1/tabelas/imposto-seletivo/conferencia`: Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data
+- `GET /v1/tabelas/cfop`: Busca CFOP por código ou descrição (só vigente)
+- `GET /v1/tabelas/cfop/{codigo}`: Consulta um CFOP por código (com vigência; inclui revogado, com a flag)
 
 ## tenants
 

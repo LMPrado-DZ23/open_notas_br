@@ -46,6 +46,7 @@ from app.dfe_servicos import ibscbs
 from app.dfe_servicos.leiaute import conferir_cnpj_do_destinatario
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos
+from app.tax import cfop as tabela_cfop
 from notasbr.cadastros import (
     CnpjAlfanumericoNaoAceito,
     cnpj_valido,
@@ -755,14 +756,22 @@ def _conferir_cabecalho(
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G78 (rejeição 270)")
 
 
-def _conferir_item(erros: ibscbs.Coletor, n: int, det: DetNFComIn) -> None:
+def _conferir_item(erros: ibscbs.Coletor, n: int, det: DetNFComIn, dia: date) -> None:
     prod, imposto = det.prod, det.imposto
     if imposto.indSemCST and prod.CFOP is not None:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G105b (rejeição 541)")
     if not imposto.indSemCST and prod.CFOP is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G105a (rejeição 540)")
-    if prod.CFOP is not None and prod.CFOP not in CFOP_NFCOM:
-        erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G84 (rejeição 433)")
+    if prod.CFOP is not None:
+        motivo = tabela_cfop.recusa(prod.CFOP, dia, relacao=CFOP_NFCOM)
+        if motivo is not None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.CFOP",
+                regra="G84 (rejeição 433)",
+                motivo=f"CFOP {motivo}",
+            )
     bruto = prod.valor_unitario * Decimal(prod.qFaturada_dec) * 100
     esperado = bruto - (prod.vDesc_cents or 0) + (prod.vOutro_cents or 0)
     if abs(prod.vProd_cents - esperado) > TOLERANCIA_G86:
@@ -1074,7 +1083,7 @@ def conferir(
     )
     _conferir_cabecalho(erros, emitente, documento, hoje=dh_emissao.date())
     for n, det in enumerate(documento.det, start=1):
-        _conferir_item(erros, n, det)
+        _conferir_item(erros, n, det, dh_emissao.date())
         _conferir_cclass(erros, n, det, documento.ide)
         _conferir_ibscbs(erros, n, det, contexto, emitente.CRT)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)

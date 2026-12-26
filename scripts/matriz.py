@@ -1017,7 +1017,9 @@ _CELULAS_NFE = (
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
-            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py. CFOP pela tabela do "
+            "Portal v2.10 (app/tax/data/cfop.json, scripts.extrair_cfop --check): 770 no /v1 e no /v2; 722, 327, 328, "
+            "508, 693, 694 e 698 no /v2 (tests/test_regras_cfop.py, tests/test_cfop_emissao.py, tests/test_cfop_reenvio.py)"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
@@ -1254,7 +1256,8 @@ _CELULAS_NFCE = (
             "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
             "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
             "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
-            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido. CFOP pela tabela "
+            "do Portal v2.10, rejeição 770 (tests/test_cfop_emissao.py)"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
@@ -1596,7 +1599,8 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
             "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item (CST, "
             "cClassTrib e alíquota pelas tabelas da SVRS, tests/test_rtc_documentos_cte_rotas.py) e "
             "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
-            "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
+            "eventos e DACTE pelas rotas do CT-e; CFOP na relação do manual e vigente na data de emissão (676, "
+            "tests/test_cfop_emissao.py); transporte falso. Ficam com o autorizador as regras de base e "
             "cadastro (lista em app/ctesimp/gerador.py)"
         ),
         escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
@@ -1887,7 +1891,8 @@ _CELULAS_CTE = (
             "data de emissão, antes do certificado e do número (311 a 315, 388, 316/321/326, 366 a 369, 381 a 385, "
             "389/391/393, 319/324/328, 322, 330 a 332, 303/304, 1056/1057; tests/test_rtc_documentos_cte_rotas.py); "
             "pedido reduzido do contrato anterior recebe 422 com a lista do que "
-            "informar"
+            "informar; CFOP na relação do manual e vigente na data de emissão (676; app/tax/data/cfop.json, "
+            "tests/test_cfop_emissao.py)"
         ),
     ),
     _c(
@@ -2386,7 +2391,8 @@ _CELULAS_NFCOM = (
             "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
-            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da "
+            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; CFOP vigente "
+            "na data de emissão (433, tests/test_cfop_emissao.py); tabelas da "
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
             "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
             "v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) "
@@ -2891,7 +2897,8 @@ _CELULAS_NFGAS = (
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
-            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: "
+            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; CFOP na relação do manual e vigente na data de "
+            "emissão (433, tests/test_cfop_emissao.py); vTotDFe = vNF em 2026. Fora: "
             "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT "
             "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as "
             "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
@@ -3074,7 +3081,8 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "cClassTrib pela coluna do CT-e OS, 1055, 360, 365 e 531 (tests/test_cteos_ibscbs.py); fim da prestação no transporte de "
         "valores (380) pela data de emissão (tests/test_cteos_fim_da_prestacao.py); município, CNPJ/CPF e IE do tomador, "
         "CFOP e chave do BP-e (712, 713, 447, 536, 456, 541, 414, 542, 444, 445, 481, 482, 617, 676, 891) antes do "
-        "certificado (tests/test_cteos_grupo_h.py); a 753 (percurso) fica com o autorizador; complementar e "
+        "certificado (tests/test_cteos_grupo_h.py), a 676 também pela vigência do CFOP na data de emissão "
+        "(tests/test_cfop_emissao.py); a 753 (percurso) fica com o autorizador; complementar e "
         "substituição (tpCTe 1 e 3), seg, cobr, infGTVe, refCTeCanc e autXML com as regras locais do grupo H, "
         "inclusive as das NT 2023.001 (927), 2024.001 (933 a 936) e 2026.005 (909) "
         "(tests/test_onb_150_cteos_grupos.py); a GTV-e é só referenciada: o serviço não a emite",
@@ -3735,7 +3743,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
         "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
-        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 "
+        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; CFOP de 5250 a 5258, vigente na data "
+        "de emissão (433, tests/test_cfop_emissao.py); chave com DV ASCII-48 "
         "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
         "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
     ),

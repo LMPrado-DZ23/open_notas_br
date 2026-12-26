@@ -57,6 +57,7 @@ ROTAS_PUBLICAS: dict[str, str] = {
     "GET /v1/tabelas/cclasstrib/{codigo}": "tabela de cClassTrib",
     "GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}": "tabela do Imposto Seletivo",
     "GET /v1/tabelas/imposto-seletivo/ncm/{ncm}": "tabela do Imposto Seletivo",
+    "GET /v1/tabelas/cfop/{codigo}": "tabela CFOP",
     "GET /v1/tributario/codigos/{grupo}": "tabela de códigos tributários",
 }
 

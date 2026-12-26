@@ -148,10 +148,10 @@ def _boot_da_aplicacao() -> str:
 def _tabelas_de_tax() -> str:
     from datetime import date
 
-    from app.tax import cest, classificacoes, imposto_seletivo, nbs, ncm
+    from app.tax import cest, cfop, classificacoes, imposto_seletivo, nbs, ncm
 
     return (
-        f"cest={cest.total()} nbs={nbs.total()} ncm={ncm.total()} "
+        f"cest={cest.total()} cfop={cfop.total()} nbs={nbs.total()} ncm={ncm.total()} "
         f"classificacoes={len(classificacoes.todas())} "
         f"imposto_seletivo={len(imposto_seletivo.produtos(date(2027, 3, 1)))}"
     )

@@ -3475,3 +3475,23 @@ v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
    versionada; pequeno produtor de bebida sem o volume do ano anterior (Anexo VI); valor de referência da transferência não onerosa,
    do consumo e da extração, que depende de ato do Executivo (art. 414, §2º); 2028, porque a lei nova é do art. 31.
 6. **Efeito nos outros tributos:** o IS entra na base do IBS e da CBS (UB16-10). Com IS pendente, os dois continuam pendentes.
+
+## 2026-12-26 — Tabela de CFOP
+
+- **Fontes.** Os códigos, a vigência e os indicadores saem da Tabela CFOP v2.10 do Portal da NF-e (04/09/2026), que é a que as regras
+  do MOC citam. A nota explicativa sai da página do CONFAZ (Convênio s/nº de 1970, Anexo II, até o Ajuste SINIEF 39/25). As duas
+  estão em `sources/` com SHA-256, e `scripts/extrair_cfop.py` gera `app/tax/data/cfop.json`.
+- **Divergências.** Os códigos das duas fontes são os mesmos. O texto difere em 16 (título de 5, nota de 11): vale o do Portal para a
+  descrição, o do CONFAZ para a nota, e o JSON lista as 16 em `divergencias`.
+- **Sem vigência na fonte.** Os 76 códigos de grupo vêm sem data: ficam nulos, `vigente` é nulo na consulta, e a emissão os recusa por
+  serem grupo. Nenhum dos 619 utilizáveis tem fim de vigência na v2.10.
+- **Uma função para todos.** `app.tax.cfop.recusa` decide, na data de emissão em Brasília: NF-e e NFC-e (770, com `indNFe`), CT-e,
+  CT-e OS e CT-e Simplificado (676), NFCom, NFGás e NF3e (433). Onde o manual enumera os códigos, vale a relação do manual: a NF3e
+  aceita o 5250, que é grupo na tabela. NFAg e MDF-e não levam CFOP. **BP-e TM:** o manual não traz regra para o CFOP; fica
+  só o padrão do XSD.
+- **Regras com indicador, só no `/v2`.** 722, 327, 328, 508, 693, 694 e 698 (`app/contrato_v2/regras_cfop.py`). O `/v1` não tem os
+  grupos de que elas dependem e aplica só a 770. As facultativas (660, 362 e 663) ficam com a UF. A 159 (`indExcIBSCBS`) só vale para
+  emitente sem IE, que o pedido não aceita; o indicador sai na consulta. A exceção da 508 que depende da UF não é recusada.
+- **Não implementadas:** 1179 (devolução por MEI), 699 e 725, e as demais regras de CFOP da NF3e.
+- **Documento que já existe.** Repetição pela mesma `Idempotency-Key` e consulta não passam pela tabela
+  (`tests/test_cfop_reenvio.py`).

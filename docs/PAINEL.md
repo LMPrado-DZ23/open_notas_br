@@ -7,7 +7,7 @@
 
 | Métrica | Valor |
 |---|---|
-| Rotas | 441 |
+| Rotas | 443 |
 | Tabelas ORM | 69 |
 | Migrations | 74 (head `0084`) |
 | Testes aprovados | ver `docs/ESTADO.md` |

@@ -283,6 +283,7 @@ def test_imagem_nao_leva_segredo_nem_lixo(imagem: Imagem, caminho: str) -> None:
         "app/main.py",
         "app/painel/index.html",
         "app/tax/data/ncm.json.gz",
+        "app/tax/data/cfop.json",
         "src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd",
         "alembic/env.py",
         "alembic.ini",

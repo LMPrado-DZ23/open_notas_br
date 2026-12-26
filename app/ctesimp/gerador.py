@@ -497,6 +497,7 @@ def validar_regras(dados: DadosCTeSimp) -> ChaveAcesso:
     _validar_municipios(dados)
     conferir_cfop(
         dados.cfop,
+        emissao=emissao,
         uf_inicio=dados.uf_inicio,
         uf_fim=dados.uf_fim,
         uf_emitente=dados.emitente.endereco.uf,

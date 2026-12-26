@@ -7,6 +7,11 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Mudança de contrato
 
+* CFOP conferido pela tabela na data de emissão, antes de numerar: inexistente, de grupo ou fora de vigência é 422 na NF-e e na
+  NFC-e (770), no CT-e, CT-e OS e CT-e Simplificado (676) e na NFCom, NFGás e NF3e (433). No `/v2/nfe` entram também as
+  regras 722, 327, 328, 508, 693, 694 e 698. Repetição e consulta de documento já emitido não mudam.
+* `GET /v1/tabelas/cfop` e `GET /v1/tabelas/cfop/{codigo}` (com `quando`): Tabela CFOP v2.10 do Portal da NF-e, com a nota
+  explicativa do CONFAZ.
 * `POST /v1/nfe/dfe/consultar`: `nsu` (consNSU) e `chave` não andam mais `ultimo_nsu`. Quem fazia laço com
   `nsu = ultimo_nsu + 1` deve seguir a fila com `ult_nsu = ultimo_nsu` (distNSU) e usar `nsu` só para lacuna.
 * `/v1/nfe/dfe`: o controle passa a ser por CNPJ do A1 ativo e ambiente, não por tenant.
