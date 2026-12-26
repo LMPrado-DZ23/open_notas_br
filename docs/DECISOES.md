@@ -3377,3 +3377,23 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Aviso único da autorização** (ONB-060/126): `acompanhar_fatura` reconhece a fatura das duas vias do v2.
 - **Série.** Com a numeração por emitente e ambiente em todo modelo (trem 1), `cnpj` e `ambiente` escolhem a sequência
   também no transporte e na NF-e; a recusa do recorte, que valia para o contador do tenant, saiu.
+
+## 2026-12-26 — Apuração da NFS-e municipal do `/v2` e filial no municipal (revisão trem2m)
+
+- **ISS da NFS-e municipal do `/v2`** (fatura com `conteudo_v2`): é o `ValorIss` que o município informou na nota
+  autorizada (`InfNfse/ValoresNfse`), nunca a `aliquota_iss` do cadastro. Sem `ValorIss` (o XSD o deixa opcional), a
+  `ExigibilidadeISS` da declaração dentro da nota decide: não incidência (2), isenção (3), exportação (4) e imunidade
+  (5) são ISS zero, porque o manual de orientação ABRASF 2.04 (p. 9) diz que o ISS não é calculado nesses casos
+  ("calculado com alíquota zero" nos três últimos). Exigível e suspensa sem o valor, ou valor fora do `tsValor`, são
+  `ISS_NAO_APURADO`, com a apuração pendente.
+- **Retenção.** `total_iss` continua sendo o ISS das notas, com o retido pelo tomador (`IssRetido`, `tpRetISSQN`), como
+  na nacional e na v1. Separar o retido do que o prestador recolhe é decisão pendente do dono.
+- **Base.** O desconto incondicionado do pedido municipal passa a ir para `Invoice.valor_desconto` (emissão, lote e
+  substituição), e a base do IBS/CBS o desconta; o condicionado não entra (manual ABRASF 2.04, p. 9). O RPS do contrato
+  não tem deduções.
+- **Quem lê o pedido do `/v2` na fatura:** a apuração passou a reconhecer as duas chaves (`CHAVES_DO_CONTRATO_V2`). Os
+  outros usos de `pedido_v2.do_payload` são de propósito só da nacional (montagem da DPS, rota da emissão); a regra de
+  regime (`regime_declarado`) e o bloqueio do parceiro (`integracoes`) já liam as duas; o municipal lê o seu conteúdo
+  por `nfse_municipal.conteudo_da_fatura`. DANFSe, avisos e substituição não dependem do `payload`.
+- **Filial no municipal (ONB-071):** a configuração é a do `emitente.CNPJ` na conferência do município e na emissão. A
+  série da NFS-e aceita `cnpj` quando duas configurações do município usam a mesma série.
