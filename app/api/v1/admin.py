@@ -139,7 +139,7 @@ async def revogar_chave_do_tenant(
     from app.tenants import service as tenant_service
 
     try:
-        await tenant_service.revogar_chave(db, tenant_id)
+        tenant = await tenant_service.revogar_chave(db, tenant_id)
         # Revogar credencial é ação sensível: a trilha diz quando e para qual tenant, e sobrevive
         # ao tenant (FK com ON DELETE SET NULL).
         await auditoria.registrar(
@@ -150,6 +150,7 @@ async def revogar_chave_do_tenant(
             tenant_id=tenant_id,
             ator="admin",
             resultado="revogada",
+            detalhe={"prefixo_anterior": tenant.api_key_prefix},
         )
         await db.commit()
     except tenant_service.ErroDeTenant as exc:

@@ -10,8 +10,7 @@ operada pela DZ23**. O modo auto-hospedado usa os mesmos passos, trocando "a DZ2
 
 `POST /v1/tenants {"slug", "nome"}` → devolve a **API key uma única vez** (o banco guarda só o hash).
 
-- **Lacuna:** não existe conceito de **usuário** dentro do tenant nem papéis. Um tenant = uma chave,
-  acesso total. Para um serviço com várias pessoas por cliente, isso ainda não atende.
+- Pessoas e papéis dentro do tenant exigem um provedor de identidade (`OIDC_*`); sem ele, o acesso é só pela chave.
 - **Lacuna:** não há exclusão de tenant pela API (só cascata por FK no banco).
 
 ## 2. Credenciais de API
@@ -19,9 +18,10 @@ operada pela DZ23**. O modo auto-hospedado usa os mesmos passos, trocando "a DZ2
 | Necessidade | Estado |
 |---|---|
 | Emitir chave | ✅ `POST /v1/tenants` |
-| Rotacionar (substitui a anterior) | ✅ `POST /v1/me/rotacionar-chave` |
+| Rotacionar (substitui a anterior) | ✅ `POST /v1/me/rotacionar-chave`; a nova nunca pode mais que a atual |
 | **Revogar sem emitir outra** | ✅ `POST /v1/admin/tenants/{id}/revogar-chave` (X-Admin-Key) — §73 |
 | **Expiração** | ✅ `rotacionar-chave` aceita `dias_validade`; autenticação recusa expirada (§73) |
+| Emitir outra chave pela plataforma, para tenant que já existe (chave vencida, revogada ou com escopo de menos) | **Lacuna** |
 | **Escopos por chave** | ✅ `leitura` / `emissao`, definidos na rotação (§75); sem escopo = sem restrição (compatibilidade) |
 
 Recomendação operacional enquanto as lacunas existirem: rotacionar em suspeita de vazamento e tratar
@@ -111,7 +111,7 @@ Não existe rota única de "checklist de prontidão" — é composição dos cin
 | Worker parado | `worker.ok: false` em `/health` e `opennotas_worker_batimento 0` |
 | Segredo de webhook ilegível (chave trocada) | entrega marcada como falha com instrução: rotacionar o segredo em `POST /v1/me/webhook` |
 | Falha persistente de job | item em DLQ; replay por `POST /v1/admin/dlq/{id}/replay` com `X-Admin-Key` |
-| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`); **não há revogação sem substituição** |
+| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`) ou revogar sem substituir (`/v1/admin/tenants/{id}/revogar-chave`) |
 
 Detalhe de fail-open × fail-closed e rolagem de chave-mestra: `docs/OPERACAO.md`.
 

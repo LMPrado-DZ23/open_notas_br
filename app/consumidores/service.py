@@ -403,7 +403,10 @@ async def autorizar_vinculo(
     """
     consumidor = await sessao.scalar(select(Consumidor).where(Consumidor.slug == consumidor_slug))
     if consumidor is None:
-        raise RecursoNaoEncontrado("consumidor não encontrado")
+        # Neutra de propósito: a rota é do tenant, que não consulta o cadastro de consumidores da plataforma.
+        raise RecursoNaoEncontrado(
+            "não foi possível autorizar o consumidor informado; confira com ele o identificador"
+        )
     if consumidor.id == tenant.consumidor_id:
         raise Conflito("o consumidor dono já opera este tenant; vínculo é para outro consumidor")
     # O vencido já não autentica, mas sem `revogado_em` ainda ocupa a vaga única do par: a nova autorização o encerra.

@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.security import (
     gerar_api_key,
     gerar_segredo_webhook,
@@ -145,7 +146,7 @@ async def rotacionar_chave(
     dias_validade: int | None = None,
     escopos: list[str] | None = None,
 ) -> tuple[Tenant, str]:
-    """Gera nova API key e invalida a anterior.
+    """Gera nova API key e invalida a anterior. Sem limite: quem pede com a própria chave usa `rotacionar_pela_chave`.
 
     `dias_validade` define prazo (None = sem prazo). A rotação **limpa a revogação**: chave nova é
     credencial nova, e manter o carimbo de revogação faria a chave recém-emitida nascer morta.
@@ -167,6 +168,61 @@ async def rotacionar_chave(
     tenant.api_key_escopos = list(escopos) if escopos is not None else None
     await sessao.flush()
     return tenant, chave_completa
+
+
+async def rotacionar_pela_chave(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    *,
+    dias_validade: int | None = None,
+    escopos: list[str] | None = None,
+) -> tuple[Tenant, str]:
+    """Rotação pedida com a própria chave (`tenant` como a autenticação o leu): a nova nunca pode mais que a atual.
+
+    O que não for pedido é herdado, prazo e escopos. Escopo que a atual não tem, ou prazo além do dela, é recusado com
+    `ESCOPO_INSUFICIENTE`, a mesma regra da credencial de consumidor. Chave sem restrição pode tudo.
+
+    A linha é travada e relida: se a chave que autenticou foi trocada ou revogada enquanto isso, `CredencialInvalida`,
+    para a rotação não desfazer a revogação.
+    """
+    autenticada = tenant.api_key_hash
+    await sessao.refresh(tenant, with_for_update=True)
+    if tenant.api_key_hash != autenticada:
+        raise CredencialInvalida("a chave foi trocada ou revogada durante a rotação")
+
+    atuais, expira_em = tenant.api_key_escopos, tenant.api_key_expira_em
+    if atuais is not None and (a_mais := sorted(set(escopos or ()) - set(atuais))):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "a chave nova só pode ter escopos que a atual já tem. Escopos a mais: "
+                + ", ".join(a_mais)
+            ),
+            escopos_a_mais=a_mais,
+            escopos=sorted(atuais),
+        )
+    if (
+        expira_em is not None
+        and dias_validade is not None
+        and datetime.now(UTC) + timedelta(days=dias_validade) > expira_em
+    ):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=(
+                "a chave nova não pode valer por mais tempo que a atual; sem `dias_validade`, ela herda o prazo"
+            ),
+            expira_em=expira_em.isoformat(),
+        )
+
+    _, chave = await rotacionar_chave(
+        sessao,
+        tenant.id,
+        dias_validade=dias_validade,
+        escopos=atuais if escopos is None else escopos,
+    )
+    if dias_validade is None:
+        tenant.api_key_expira_em = expira_em
+    return tenant, chave
 
 
 async def revogar_chave(sessao: AsyncSession, tenant_id: uuid.UUID) -> Tenant:

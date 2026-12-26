@@ -101,6 +101,20 @@ async def tenant_com_escopo(cliente) -> dict:
     return {"tenant": tenant, "cabecalho": {"X-API-Key": rotacao.json()["api_key"]}}
 
 
+async def chave_emitida_pelo_operador(tenant_id: str, escopos: list[str]) -> dict[str, str]:
+    """Cabeçalho de uma chave nova com escopos que a atual pode não ter.
+
+    A rota do próprio tenant não amplia (`403 ESCOPO_INSUFICIENTE`), e a de plataforma não existe: direto no serviço.
+    """
+    from app.db.session import obter_sessionmaker
+    from app.tenants import service
+
+    async with obter_sessionmaker()() as sessao:
+        _, chave = await service.rotacionar_chave(sessao, uuid.UUID(tenant_id), escopos=escopos)
+        await sessao.commit()
+    return {"X-API-Key": chave}
+
+
 def retorno_evento(
     *,
     chave: str,

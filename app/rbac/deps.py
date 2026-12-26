@@ -39,6 +39,7 @@ from app.consumidores.cota import recusar_se_ip_esgotado
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.models import Papel, Usuario, UsuarioPapel
+from app.db.models.enums import StatusTenant
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.rbac.autorizacao import (
@@ -188,6 +189,10 @@ async def sujeito_atual(
         if tenant is None:
             recusar_se_ip_esgotado(request)
             raise HTTPException(status_code=HTTP_401, detail="credencial inválida")
+
+        if tenant.status is not StatusTenant.ATIVO:
+            # A mesma recusa da chave de API: suspender a empresa vale para as pessoas também.
+            raise HTTPException(status_code=HTTP_403, detail="conta suspensa")
 
         usuario = await _resolver_usuario(db, identidade)
         if not usuario.ativo:

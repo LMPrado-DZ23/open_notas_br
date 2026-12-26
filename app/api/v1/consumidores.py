@@ -455,6 +455,7 @@ async def criar_tenant(
         tenant_id=tenant.id,
         ator=acesso.credencial.prefixo,
         resultado="criado",
+        detalhe={"prefixo_novo": tenant.api_key_prefix},
     )
     await db.commit()
     return TenantDoConsumidorCriadoOut(

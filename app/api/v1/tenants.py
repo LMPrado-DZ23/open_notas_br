@@ -35,7 +35,7 @@ from app.tenants.schemas import (
     TenantKeyRotacionadaOut,
     TenantOut,
 )
-from app.tenants.service import SlugJaExiste
+from app.tenants.service import CredencialInvalida, SlugJaExiste
 
 HTTP_409 = 409
 
@@ -64,6 +64,7 @@ async def criar_tenant(
             tenant_id=tenant.id,
             ator="admin",
             resultado="criado",
+            detalhe={"prefixo_novo": tenant.api_key_prefix},
         )
         await db.commit()
     except SlugJaExiste as exc:
@@ -121,20 +122,46 @@ async def rotacionar_chave(
 ) -> TenantKeyRotacionadaOut:
     """Gera nova chave e define prazo/escopos, se pedido (§73, §75).
 
-    Corpo é opcional: sem ele, o comportamento antigo continua (chave sem prazo e sem restrição).
+    O que não for pedido é herdado da chave atual. A nova nunca pode mais que ela: escopo a mais ou prazo maior
+    responde `403 ESCOPO_INSUFICIENTE` e a chave atual continua valendo. Chave sem restrição pode pedir qualquer escopo.
     """
-    atualizado, nova_chave = await service.rotacionar_chave(
+    anterior = tenant.api_key_prefix
+    try:
+        atualizado, nova_chave = await service.rotacionar_pela_chave(
+            db,
+            tenant,
+            dias_validade=(corpo.dias_validade if corpo else None),
+            # `escopos=[]` NÃO pode virar `None`: omitir herda os atuais, mas lista vazia significa "nenhum escopo" e
+            # precisa negar tudo.
+            escopos=(
+                [str(e) for e in corpo.escopos]
+                if corpo is not None and corpo.escopos is not None
+                else None
+            ),
+        )
+    except CredencialInvalida as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "ApiKey"},
+        ) from exc
+    escopos = atualizado.api_key_escopos
+    expira_em = atualizado.api_key_expira_em
+    await auditoria.registrar(
         db,
-        tenant.id,
-        dias_validade=(corpo.dias_validade if corpo else None),
-        # `escopos=[]` NÃO pode virar `None`: omitir significa "sem restrição" (chave legada), mas lista
-        # vazia significa "nenhum escopo" e precisa negar tudo. A rota convertia as duas em `None` com
-        # `if corpo.escopos`, reabrindo no HTTP o fail-open que o serviço já havia fechado.
-        escopos=(
-            [str(e) for e in corpo.escopos]
-            if corpo is not None and corpo.escopos is not None
-            else None
-        ),
+        acao="tenant.rotacionar_chave",
+        recurso_tipo="tenant",
+        recurso_id=str(atualizado.id),
+        tenant_id=atualizado.id,
+        ator=anterior,
+        resultado="rotacionada",
+        detalhe={
+            "prefixo_anterior": anterior,
+            "prefixo_novo": atualizado.api_key_prefix,
+            "escopos": "sem restrição" if escopos is None else ", ".join(escopos),
+            "expira_em": "sem prazo" if expira_em is None else expira_em.isoformat(),
+        },
     )
     await db.commit()
     return TenantKeyRotacionadaOut(

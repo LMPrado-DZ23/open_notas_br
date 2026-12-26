@@ -22,7 +22,7 @@ documento.
 | Decisão | Onde vira configuração | Padrão |
 |---|---|---|
 | Ligar a produção da NFS-e nacional para **este** tenant | operador: `PUT /v1/admin/tenants/{id}/producao` com `{"modelos": ["nfse-nacional"]}` | desligada |
-| Dar à chave de API o escopo `producao` | `POST /v1/me/rotacionar-chave` com `escopos` incluindo `producao` | sem o escopo |
+| Dar à chave de API o escopo `producao` | `POST /v1/me/rotacionar-chave` com `escopos` incluindo `producao`, pedido com uma chave **sem restrição** ou que já tenha `producao`: a chave nova nunca pode mais que a atual (`403 ESCOPO_INSUFICIENTE`) | sem o escopo |
 | Série da DPS (1 a 49999; a 70000 é do Emissor Web) e número inicial | `PUT /v1/me/config-fiscal` (`serie_dps`, `proximo_numero_dps`) com `ambiente: "producao"` | série 1 |
 | Leiaute da DPS em produção (1.02, ou 1.01 enquanto o portal mantiver os endpoints antigos) | `NFSE_VERSAO_LEIAUTE_PRODUCAO` (ADR 0017) | 1.02 |
 | Quem cancela e quem substitui nota em produção | processo interno; as rotas exigem a mesma chave com `producao` | — |
@@ -45,7 +45,9 @@ documento.
 
 1. **Desligar a produção**: operador chama `PUT /v1/admin/tenants/{id}/producao` com `{"modelos": []}` (ou sem
    `nfse-nacional`). Vale na hora para toda transmissão nova; a homologação continua.
-2. **Tirar o escopo**: `POST /v1/me/rotacionar-chave` sem `producao`; a chave anterior deixa de valer.
+2. **Tirar o escopo**: `POST /v1/me/rotacionar-chave` com `escopos` **sem** `producao`; a chave anterior deixa de valer. Sem corpo, a nova
+   herda os escopos da atual. Esta chave não volta a ter `producao` por conta própria: para religar sem trocar de chave,
+   use o passo 1.
 3. **O que já foi autorizado não volta**: nota em produção é ato fiscal. Corrigir é cancelar
    (`POST /v1/emissoes/{id}/cancelamento`) ou substituir (`POST /v1/emissoes/{id}/substituicao`), dentro dos
    prazos do município, nunca apagar registro.
