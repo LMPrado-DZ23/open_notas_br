@@ -3560,3 +3560,29 @@ no grupo O só há as regras O01-10, O06-10 e O09-10, e as duas notas técnicas 
 - **CBS de 10,4%.** A Resolução do Senado 61/2026, que faltava nas fontes na decisão de 2026-12-24, agora está versionada. A NF-e
   e a NFC-e do `/v2` conferem o número por ela (`cbs_fixada_por_ato`).
 - **`CompraGovIn`** passou a `app/rtc/grupos.py`: a NF-e, a NFAg e a NFGás usam o mesmo grupo.
+
+## 2026-12-26 — NFS-e nacional de 2027: valores da SEFIN no `/v2` e simulação pela DPS (ONB-R27-09, 19 e capacidades)
+
+Código: `app/nfse/nota_simulada.py`, `app/api/v2/nfse.py` (`ApuradoNfseOut`), `app/contrato_v2/prova.py`,
+`app/contrato_v2/vigencias.py`. Testes: `tests/test_nfse_nacional_2027.py`. Fonte: Anexo I v1.02 de 10/12/2026 (leiaute,
+linhas 5 e 43 a 90; E1263, E1302 a E1311, E1515, E1517 e E1555) e os XSD 1.01 e 1.02. Sem migration.
+
+- **Valores da autoridade.** `apurado_pela_autoridade` ganha, no primeiro nível, `vIBSUF`, `vIBSMun`, `vIBSTot`, `vCBS` e
+  `vTotNF` (`_cents`), e passa a ter os campos declarados no OpenAPI. Ausente é `null`. `vBC_cents` continua sendo a base do
+  ISSQN, como já era; a do IBS e da CBS está em `IBSCBS.valores.vBC_cents`. O leiaute chama as duas de `vBC`.
+- **Total.** `vTotNF` = `vLiq` nas competências de 2026 e `vLiq` + `vCBS` + `vIBSTot` a partir de 01/01/2027 (linha 73). O
+  adiamento da incidência para 01/03/2027 não mudou esse texto: em janeiro e fevereiro vale o Anexo I publicado, como nos
+  outros modelos.
+- **Nota simulada.** É o `NFSe` do XSD em volta da DPS recebida, sem mudança nela, com a chave na composição da E1263. No
+  1.01 os 9 dígitos do código ocupam o lugar da série; o CNPJ alfanumérico só cabe no padrão do 1.02. A assinatura da nota é a
+  da DPS repetida (o XSD a exige), e o nome e o endereço do emitente saem marcados como simulados, porque a DPS não os leva.
+- **Alíquotas** pela tabela que os outros documentos usam (`cbs_fixada_por_ato`, `aliquota_cbs`, `ibs_por_ente`), pela
+  competência: 10,4% e 0,05% + 0,05% em 2027; 0,9% e 0,1% + 0% em 2026.
+- **Arredondamento.** O da SEFIN no IBS e na CBS não está publicado. A simulação usa o empate para o par, que é o do contrato
+  (`nbr5891-half-even-v1`) e o único que o Anexo I cita. A conferência com a SEFIN depende da produção restrita.
+- **Fora da simulação, por falta de dado ou de fonte:** alíquota do ISSQN que a DPS não traz; IBS e CBS da compra governamental,
+  da classificação com tributação regular, de ano sem alíquota e de `cClassTrib` fora da tabela; crédito presumido.
+- **Capacidades.** `obra` existe no XSD, e é o emissor que não o monta. `gTribSN` (que a NT 009 v1.02 põe no que a SEFIN
+  devolve) e `opSimpNac` 4 estão na NT 009 v1.02 e não estão no Anexo I nem no XSD publicados com ela; um teste cai quando o
+  XSD os trouxer.
+- **Sem fonte:** data para desligar o 1.01, o que o MEI declara em 2027 e os pesos do dígito verificador da chave.

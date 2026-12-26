@@ -73,11 +73,11 @@ async def test_por_ambiente_e_data(cliente, tenant_pronto, ambiente, dia, pis_co
         assert conteudo[nome]["desde"] == ("2026-12-14" if ambiente == "producao" else None)
 
 
-async def test_nfse_nacional_diz_que_nao_devolve_o_total(cliente, tenant_pronto):
+async def test_nfse_nacional_diz_desde_quando_devolve_o_total(cliente, tenant_pronto):
     conteudos = await _conteudos(cliente, tenant_pronto, data="2027-01-01")
     total = conteudos["nfse-nacional"]["nfse_total_com_tributos"]
     assert (
-        total["disponivel"] is False
+        total["disponivel"] is True
         and total["desde"] == "2027-01-01"
         and "vTotNF" in total["fonte"]
     )

@@ -616,7 +616,7 @@ def _com_valores(sefin: SefinMockAdapter, valores: str, depois: str = "") -> Non
 
     def emitir_com(dps: bytes) -> RespostaEmissao:
         nota = original(sefin, dps)
-        antes, _, resto = nota.nfse_xml.decode().rpartition("<valores><vLiq>")
+        antes, _, resto = nota.nfse_xml.decode().partition("<valores>")
         nota.nfse_xml = (
             antes.replace("<cStat>", f"{depois}<cStat>")
             + f"<valores>{valores}</valores>"
@@ -637,7 +637,7 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "<vTotalRet>0.00</vTotalRet><vLiq>150.50</vLiq><tpBM>1</tpBM><vCalcBM>x</vCalcBM>",
         "<cLocIncid>3550308</cLocIncid>",
     )
-    pedido = corpo()
+    pedido = corpo(documento__IBSCBS=IBSCBS)
     resposta = await emitir(cliente, normal, pedido)
     assert resposta.status_code == 201, resposta.text
     doc = resposta.json()
@@ -652,6 +652,11 @@ async def test_onb_014_123_apurado_pela_autoridade_separado_do_declarado(
         "vTotalRet_cents": 0,
         "vLiq_cents": 15050,
         "tpBM": "1",
+        "vIBSUF_cents": 15,
+        "vIBSMun_cents": 0,
+        "vIBSTot_cents": 15,
+        "vCBS_cents": 135,
+        "vTotNF_cents": 15050,
     }
     assert ibscbs["valores"]["fed"] == {"pCBS_ppm": 9000, "pAliqEfetCBS_ppm": 9000}
     assert ibscbs["totCIBS"]["gCBS"] == {"vCBS_cents": 135}
@@ -1327,7 +1332,7 @@ async def test_apuracao_da_nota_do_pedido_usa_o_iss_que_a_sefin_apurou(
 
     await trocar_xml(
         tributavel,
-        lambda xml: xml.replace("<valores><vLiq>", "<valores><vISSQN>2.93</vISSQN><vLiq>"),
+        lambda xml: xml.replace("<vTotalRet>", "<vISSQN>2.93</vISSQN><vTotalRet>"),
     )
     await trocar_xml(
         imune, lambda xml: xml.replace("<tribISSQN>1</tribISSQN>", "<tribISSQN>2</tribISSQN>")

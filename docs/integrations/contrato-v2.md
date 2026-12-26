@@ -1321,8 +1321,16 @@ A NF-e e a NFC-e são conferidas no XSD oficial vigente no dia da transmissão; 
   vão na DPS (E0121 e E0128). ME/EPP e não optante não mandam `totTrib.indTotTrib` (E0712 e E0713).
 - O corpo anterior, com os campos de `POST /v1/emissoes` e os tributos da configuração, é aceito e está
   obsoleto; os dois não se misturam, e a mesma `referencia` no outro formato é `IDEMPOTENCIA_CONFLITO`.
-- `apurado_pela_autoridade` traz o que a SEFIN calculou (`vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`,
-  `vTotalRet_cents`, `vLiq_cents` e, em `IBSCBS`, os valores do IBS e da CBS). Não muda o estado.
+- `apurado_pela_autoridade` traz o que a SEFIN calculou, na emissão e na consulta: `vBC_cents` (base do
+  ISSQN), `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`, `vIBSUF_cents`, `vIBSMun_cents`,
+  `vIBSTot_cents`, `vCBS_cents` e `vTotNF_cents`; em `IBSCBS`, o grupo inteiro, com a base do IBS e da CBS em
+  `IBSCBS.valores.vBC_cents`. O que a nota não traz é `null`, nunca zero. Não muda o estado.
+- `vTotNF` é igual a `vLiq` nas competências de 2026 e soma `vCBS` e `vIBSTot` a partir de 2027 (Anexo I v1.02,
+  E1555). `vLiq` já vem sem o ISSQN retido.
+- `GET /v2/capacidades`, em `conteudo_fiscal` da `nfse-nacional`, diz o que o pedido aceita. `obra`, `gTribSN` e
+  `opSimpNac` 4 não são aceitos.
+- Na simulação, a nota sai da DPS enviada e as contas são as do Anexo I pela competência. O que a DPS não traz (a
+  alíquota do ISSQN que o município parametriza, o redutor da compra governamental) fica fora da nota.
 - Substituição: `POST /v2/nfse-nacional/documentos/{referencia}/substituicao`, com a `referencia` da nota nova
   no corpo e no `Idempotency-Key`, `cMotivo`, `xMotivo` e o mesmo conteúdo da emissão; `documento.dCompet` é
   a competência da substituída. `substituicao` mostra as duas pontas; a antiga fica `cancelado` quando a SEFIN

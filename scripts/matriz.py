@@ -5936,8 +5936,10 @@ _CELULAS_CONTRATO_V2 = (
             "DANFSe, filiais no mesmo município (ONB-071, tests/test_nfse_filiais.py), cancelamento e "
             "manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do "
             "serviço, tributação do ISS, retenções e IBS/CBS no pedido, com as tags do infDPS, conferidos pelas regras do "
-            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade "
-            "(tests/test_contrato_v2_nfse_conteudo.py). Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
+            "Anexo I; substituição com vínculo e XML do 105102; valores da SEFIN em apurado_pela_autoridade, com o total de "
+            "2027 (vTotNF) e a simulação que calcula pela competência e passa no XSD "
+            "(tests/test_contrato_v2_nfse_conteudo.py e tests/test_nfse_nacional_2027.py). Arredondamento do IBS e da "
+            "CBS pela SEFIN sem fonte, a conferir na produção restrita. Sem motor: grupo obra, DPS do tomador ou do intermediário e rota "
             "municipal ABRASF"
         ),
         escopo=Escopo(operacao="contrato v2: NFS-e nacional"),

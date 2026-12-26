@@ -152,6 +152,25 @@ def apurado_pela_autoridade_nfse(xml_autorizado: str | None) -> dict[str, Any] |
     return apurado or None
 
 
+def totais_do_ibs_cbs_nfse(apurado: dict[str, Any]) -> dict[str, int | None]:
+    """`vIBSUF`, `vIBSMun`, `vIBSTot`, `vCBS` e `vTotNF` de `IBSCBS/totCIBS`; o que a nota não traz é `None`, nunca zero."""
+    totais = _grupo(_grupo(apurado, "IBSCBS"), "totCIBS")
+    ibs = _grupo(totais, "gIBS")
+    return {
+        "vIBSUF_cents": _grupo(ibs, "gIBSUFTot").get("vIBSUF_cents"),
+        "vIBSMun_cents": _grupo(ibs, "gIBSMunTot").get("vIBSMun_cents"),
+        "vIBSTot_cents": ibs.get("vIBSTot_cents"),
+        "vCBS_cents": _grupo(totais, "gCBS").get("vCBS_cents"),
+        "vTotNF_cents": totais.get("vTotNF_cents"),
+    }
+
+
+def _grupo(campos: dict[str, Any], nome: str) -> dict[str, Any]:
+    """O grupo filho; vazio quando falta ou quando veio sem filhos (que se lê como texto)."""
+    grupo = campos.get(nome)
+    return grupo if isinstance(grupo, dict) else {}
+
+
 def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
     campos: dict[str, Any] = {}
     for filho in grupo.iterchildren(tag=etree.Element):
@@ -291,4 +310,5 @@ __all__ = [
     "prova_nfse_completa",
     "prova_nfse_municipal_completa",
     "prova_vazia",
+    "totais_do_ibs_cbs_nfse",
 ]

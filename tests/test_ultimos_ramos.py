@@ -255,14 +255,17 @@ class TestAdapterNacional:
     def test_valor_nao_numerico_vira_base_zero_na_nfse_do_duble(self) -> None:
         dps = (
             f'<DPS xmlns="{NS_NFSE}"><infDPS Id="DPS1">'
+            "<dCompet>2026-12-01</dCompet>"
             "<valores><vServPrest><vServ>abc</vServ></vServPrest></valores>"
+            "<IBSCBS><valores><trib><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>"
             "</infDPS></DPS>"
         ).encode()
 
         xml = _nfse_de_dps(dps, "1" * 50)
 
         # O valor original é preservado no documento; só a base de IBS/CBS cai a zero.
-        assert b"<vBC>abc</vBC>" in xml
+        assert b"<vServ>abc</vServ>" in xml
+        assert b"<vBC>0.00</vBC>" in xml
         assert b"<vIBSTot>0.00</vIBSTot>" in xml
         assert b"<vCBS>0.00</vCBS>" in xml
 

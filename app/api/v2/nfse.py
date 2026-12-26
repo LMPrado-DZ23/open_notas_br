@@ -204,18 +204,55 @@ class ProvaNfseOut(ProvaOut):
     dhProc: str | None = None
 
 
+class ApuradoNfseOut(BaseModel):
+    """O que a SEFIN calculou, lido da NFS-e autorizada. O que ela não traz é nulo, nunca zero."""
+
+    model_config = ConfigDict(extra="allow")
+
+    vBC_cents: int | None = Field(
+        default=None,
+        description="base do ISSQN; a do IBS e da CBS está em `IBSCBS.valores.vBC_cents`",
+    )
+    pAliqAplic_ppm: int | None = None
+    vISSQN_cents: int | None = None
+    vTotalRet_cents: int | None = None
+    vLiq_cents: int | None = Field(
+        default=None, description="serviço menos descontos e retenções, com o ISSQN quando retido"
+    )
+    vIBSUF_cents: int | None = None
+    vIBSMun_cents: int | None = None
+    vIBSTot_cents: int | None = None
+    vCBS_cents: int | None = None
+    vTotNF_cents: int | None = Field(
+        default=None,
+        description=(
+            "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + "
+            "`vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555)"
+        ),
+    )
+    IBSCBS: dict[str, Any] | None = Field(
+        default=None, description="o grupo inteiro, com as tags do leiaute e a unidade no nome"
+    )
+
+
+def _apurado(xml: str | None) -> ApuradoNfseOut | None:
+    lido = provas.apurado_pela_autoridade_nfse(xml)
+    if lido is None:
+        return None
+    return ApuradoNfseOut(**{**lido, **provas.totais_do_ibs_cbs_nfse(lido)})
+
+
 class DocumentoNfseV2Out(DocumentoV2Out):
     autoridade: Literal["sefin_nacional", "simulador"]  # type: ignore[assignment]
     prova: ProvaNfseOut
     leiaute: dict[str, str] | None = Field(  # type: ignore[assignment]
         description="lido do XML da NFS-e ou, sem ela, da DPS enviada; nulo sem XML ou com versão que não se reconhece"
     )
-    apurado_pela_autoridade: dict[str, Any] | None = Field(
+    apurado_pela_autoridade: ApuradoNfseOut | None = Field(
         default=None,
         description=(
-            "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e "
-            "`_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o "
-            "emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. "
+            "O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
         ),
     )
     substituicao: VinculoNfseV2Out | None = None
@@ -448,7 +485,7 @@ async def _saida(
             "prova": ProvaNfseOut(**prova),
             "chave": documento.chave if documento else None,
             "leiaute": await _leiaute_usado(db, fatura, documento),
-            "apurado_pela_autoridade": provas.apurado_pela_autoridade_nfse(xml),
+            "apurado_pela_autoridade": _apurado(xml),
             "substituicao": vinculo,
         }
     saida = DocumentoNfseMunicipalV2Out if municipal else DocumentoNfseV2Out

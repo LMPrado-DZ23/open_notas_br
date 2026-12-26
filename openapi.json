@@ -36751,6 +36751,140 @@
         ],
         "title": "ApuracaoSimplesOut"
       },
+      "ApuradoNfseOut": {
+        "properties": {
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents",
+            "description": "base do ISSQN; a do IBS e da CBS está em `IBSCBS.valores.vBC_cents`"
+          },
+          "pAliqAplic_ppm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paliqaplic Ppm"
+          },
+          "vISSQN_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vissqn Cents"
+          },
+          "vTotalRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotalret Cents"
+          },
+          "vLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vliq Cents",
+            "description": "serviço menos descontos e retenções, com o ISSQN quando retido"
+          },
+          "vIBSUF_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibsuf Cents"
+          },
+          "vIBSMun_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibsmun Cents"
+          },
+          "vIBSTot_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vibstot Cents"
+          },
+          "vCBS_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcbs Cents"
+          },
+          "vTotNF_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotnf Cents",
+            "description": "total da nota (`IBSCBS/totCIBS/vTotNF`): igual a `vLiq` nas competências de 2026, e `vLiq` + `vCBS` + `vIBSTot` a partir de 2027 (Anexo I v1.02, linha 73, E1555)"
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ibscbs",
+            "description": "o grupo inteiro, com as tags do leiaute e a unidade no nome"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ApuradoNfseOut",
+        "description": "O que a SEFIN calculou, lido da NFS-e autorizada. O que ela não traz é nulo, nunca zero."
+      },
       "AquavTag": {
         "properties": {
           "vPrest_cents": {
@@ -56115,15 +56249,13 @@
           "apurado_pela_autoridade": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ApuradoNfseOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Apurado Pela Autoridade",
-            "description": "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "description": "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
           },
           "substituicao": {
             "anyOf": [
@@ -56310,15 +56442,13 @@
           "apurado_pela_autoridade": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/ApuradoNfseOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Apurado Pela Autoridade",
-            "description": "o que a SEFIN calculou (`infNFSe/valores` e, em `IBSCBS`, `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`: `vBC_cents`, `pAliqAplic_ppm`, `vISSQN_cents`, `vTotalRet_cents`, `vLiq_cents`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
+            "description": "o que a SEFIN calculou (`infNFSe/valores` e `infNFSe/IBSCBS`), com as tags do leiaute e `_cents`/`_ppm`. O que o emissor declarou está no XML da DPS. Divergência com o cálculo do cliente não muda o estado"
           },
           "substituicao": {
             "anyOf": [

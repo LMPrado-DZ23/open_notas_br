@@ -53,18 +53,32 @@ DA_NOTA = {
     "nota_debito": Capacidade(False, "finNFe 6 e tpNFDebito, NT 2025.002-RTC v1.61"),
     "nota_credito": Capacidade(False, "finNFe 5 e tpNFCredito, NT 2025.002-RTC v1.61"),
 }
+LEIAUTE_NFSE = "Anexo I v1.02 da NFS-e nacional (10/12/2026)"
+DA_NFSE_NACIONAL = {
+    "conteudo_fiscal_no_pedido": Capacidade(
+        True,
+        f"{LEIAUTE_NFSE}, infDPS: serviço, NBS, cIndOp, CST, cClassTrib, ISSQN, retenções e descontos vêm no pedido",
+    ),
+    "nfse_total_com_tributos": Capacidade(
+        True,
+        f"{LEIAUTE_NFSE}, linha 73 (E1555): vTotNF = vLiq + vCBS + vIBSTot, calculado pela SEFIN e devolvido em "
+        "apurado_pela_autoridade.vTotNF_cents",
+        producao=VIRADA,
+        homologacao=VIRADA,
+    ),
+    "obra": Capacidade(False, f"{LEIAUTE_NFSE}, serv/obra: o emissor ainda não monta o grupo"),
+    # A NT 009 v1.02 cita os dois; o Anexo I e o XSD publicados com ela não os têm.
+    "gTribSN": Capacidade(False, "NT 009 v1.02; o XSD 1.02 publicado não tem o grupo"),
+    "opSimpNac_4": Capacidade(
+        False,
+        "NT 009 v1.02 (optante pendente); o TSOpSimpNac do XSD 1.02 publicado só aceita 1, 2 e 3",
+    ),
+}
 POR_MODELO = {
     "nfe": DA_NOTA,
     # A Q01-20 e a S01-20 são só do modelo 55: a NFC-e sem os grupos nunca foi recusada. A data é a da extinção.
     "nfce": DA_NOTA,
-    "nfse-nacional": {
-        "nfse_total_com_tributos": Capacidade(
-            False,
-            "XSD da NFS-e 1.02, totCIBS/vTotNF: vLiq + vCBS + vIBSTot, calculado pela SEFIN; hoje só no XML",
-            producao=VIRADA,
-            homologacao=VIRADA,
-        )
-    },
+    "nfse-nacional": DA_NFSE_NACIONAL,
 }
 
 
