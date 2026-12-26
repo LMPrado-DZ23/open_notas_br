@@ -1814,3 +1814,37 @@ NF-e. `tpRegimeIBSCBS` e `cAtivSN` eram campos desconhecidos.
 - O motor não calcula a alíquota efetiva do `gTribSN`: a NT 2026.005 não publica o algoritmo por item.
 - Não confirmado: se a SEFAZ aplica a UB16-10 até 22/03/2027 (a NT 2026.008 a remove; o motor não a tem).
 - A YA03-10 (865) na NF-e é "implementação futura" na NT; o motor já a conferia e continua conferindo.
+
+## ADR-025 — Todo problema do `/v2` diz se o pedido pode ter sido processado (2026-12-26)
+
+Status: aceita. Código: `app/contrato_v2/processamento.py`, tratadores de erro em `app/main.py`,
+`app/core/middleware_ratelimit.py`, migration 0080. Testes: `tests/test_contrato_v2_processamento.py`,
+`tests/test_migration_0080.py`. Pedido: ONB-R27-20.
+
+### Contexto
+
+Quem perde a resposta de um envio consulta pela referência. O `404 DOCUMENTO_NAO_ENCONTRADO` não dizia se era seguro
+repetir, e o cliente prudente ficava esperando para sempre. Declarar `false` sem prova é pior: vira nota em dobro.
+
+### Decisão
+
+1. **Um ponto só.** O campo entra na saída dos problemas, não em cada rota: rota nova já nasce com ele, e um teste varre o
+   OpenAPI. O valor que a rota declarou, porque viu a transmissão, nunca é trocado.
+2. **`false` só com prova**, numa sessão nova: banco primário; travas da referência livres (a mesma da emissão, em modo
+   compartilhado e sem espera); e só depois delas a leitura do que está confirmado: registro do v2 em qualquer ambiente,
+   referência apagada, venda, fatura e lote pendente das rotas v1 com a mesma chave. Falha, demora (3 s), réplica, corpo
+   ilegível, credencial desconhecida ou erro 500 dão `true`.
+3. **O alcance é a conta e o modelo**, o mesmo da unicidade do contrato. Outra conta não responde por esta.
+4. **Evento** responde pela `idempotencia` dele: quando nada saiu, o serviço já apagava o pedido de evento, então ausência
+   é prova.
+5. **Expurgo não apaga a memória.** Gatilho no banco guarda conta, modelo e referência do registro apagado, também para o
+   `DELETE` feito por fora do serviço.
+
+### Consequências
+
+- `false` autoriza repetir **com a mesma referência**. O pedido que ainda não chegou à trava não é visível para ninguém;
+  repetido, os dois se encontram nela e sai um documento. Com referência nova não há essa garantia.
+- Consulta, XML e PDF de documento que existe respondem `true`: a referência chegou.
+- **Não coberto:** banco restaurado de cópia antiga esquece o que veio depois dela, e o cliente deve reconsultar a
+  autoridade antes de repetir. `TRUNCATE` não aciona o gatilho.
+- Cada problema com referência custa uma sessão curta a mais no banco.

@@ -34,12 +34,14 @@ diz que o limitador está indisponível — não que a cota estourou.
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.types import ASGIApp
 
+from app.contrato_v2 import processamento
 from app.core.config import Settings
 from app.core.ratelimit import (
     ArmazenamentoContagem,
@@ -58,41 +60,45 @@ def _chave_do_ip(request: Request) -> str:
     return f"ip:{hashlib.sha256(host.encode()).hexdigest()[:16]}"
 
 
-def resposta_de_limite(resultado: ResultadoLimite, *, alcance: str) -> JSONResponse:
-    """O 429 (cota) ou o 503 (limitador fora, fail-closed) do limitador, com os cabeçalhos de autorregulação.
+def problema_de_limite(resultado: ResultadoLimite, *, alcance: str) -> dict[str, Any]:
+    """O 429 (cota) ou o 503 (limitador fora, fail-closed) do limitador.
 
     Um formato só para a cota do IP e a do consumidor: o cliente trata os dois do mesmo jeito.
     """
     if resultado.indisponivel:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "type": "https://opennotas.dev/errors/rate-limit-indisponivel",
-                "title": "Limitador de cota indisponível",
-                "status": 503,
-                "detail": (
-                    "o armazenamento do limitador está fora e o modo fail-closed está ligado; "
-                    "a requisição foi recusada em vez de passar sem cota"
-                ),
-                "origem": "INTERNO",
-                "retryable": True,
-            },
-            headers=resultado.cabecalhos(),
-            media_type="application/problem+json",
-        )
-    return JSONResponse(
-        status_code=429,
-        content={
-            "type": "https://opennotas.dev/errors/rate-limit",
-            "title": "Cota de requisições excedida",
-            "status": 429,
+        return {
+            "type": "https://opennotas.dev/errors/rate-limit-indisponivel",
+            "title": "Limitador de cota indisponível",
+            "status": 503,
             "detail": (
-                f"limite de {resultado.limite} requisições por minuto por {alcance}; "
-                f"tente em {resultado.retry_after_s}s"
+                "o armazenamento do limitador está fora e o modo fail-closed está ligado; "
+                "a requisição foi recusada em vez de passar sem cota"
             ),
-            "origem": "VALIDACAO",
+            "origem": "INTERNO",
             "retryable": True,
-        },
+        }
+    return {
+        "type": "https://opennotas.dev/errors/rate-limit",
+        "title": "Cota de requisições excedida",
+        "status": 429,
+        "detail": (
+            f"limite de {resultado.limite} requisições por minuto por {alcance}; "
+            f"tente em {resultado.retry_after_s}s"
+        ),
+        "origem": "VALIDACAO",
+        "retryable": True,
+    }
+
+
+def _recusar_pelo_ip(request: Request, resultado: ResultadoLimite) -> JSONResponse:
+    """A recusa sai antes da autenticação: sem saber a conta, o `/v2` não tem como provar nada (ONB-080)."""
+    corpo = problema_de_limite(resultado, alcance="IP sem credencial")
+    processamento.declarar_sem_prova(
+        request.method, request.scope["path"], corpo, status=corpo["status"]
+    )
+    return JSONResponse(
+        status_code=corpo["status"],
+        content=corpo,
         headers=resultado.cabecalhos(),
         media_type="application/problem+json",
     )
@@ -150,7 +156,7 @@ class MiddlewareRateLimit(BaseHTTPMiddleware):
         if not _traz_credencial(request):
             resultado = await self._limitador.verificar(chave)
             if not resultado.permitido:
-                return resposta_de_limite(resultado, alcance="IP sem credencial")
+                return _recusar_pelo_ip(request, resultado)
             resposta = await call_next(request)
             _aplicar_cabecalhos(request, resposta, resultado)
             return resposta

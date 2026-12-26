@@ -609,6 +609,19 @@
 
 Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.reconsultar`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
+## `pode_ter_sido_processada`
+
+**Todo** problema do `/v2` (`application/problem+json`) traz este booleano, inclusive o `404`, o `401`, o `422`,
+o `429` e o `500`. Fala da referência do pedido (no evento, da `idempotencia` dele).
+
+| Valor | O que quer dizer | O que fazer |
+|---|---|---|
+| `false` | há prova de que ela nunca foi recebida nesta conta e neste modelo, ou de que nada saiu | pode repetir **com a mesma referência** |
+| `true` | foi recebida, está em andamento, já existiu, ou não dá para provar | reconsultar antes de qualquer outro envio |
+
+Um pedido ainda a caminho não aparece na consulta: repetir com a mesma referência é seguro porque os dois se
+encontram na trava e viram um documento só. Com referência nova não há essa garantia.
+
 ## Códigos de erro usados pelo v2
 
 | Código | HTTP | `retryable` | Próxima ação |

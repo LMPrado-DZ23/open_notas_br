@@ -66,6 +66,23 @@ class DocumentoV2(Base, MixinId, MixinTimestamps):
     )
 
 
+class ReferenciaV2Removida(Base):
+    """Referência cujo registro saiu de `documentos_v2` (expurgo): continua dizendo que ela já chegou.
+
+    Quem grava é o gatilho `trg_documentos_v2_removida` (0080), para valer também para o `DELETE` feito por fora do
+    serviço. Sem FK de tenant: a linha sobrevive à remoção da conta. Só ids, nenhum dado do documento.
+    """
+
+    __tablename__ = "referencias_v2_removidas"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    modelo: Mapped[str] = mapped_column(String(20), primary_key=True)
+    referencia: Mapped[str] = mapped_column(String(32), primary_key=True)
+    removida_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+
 class InutilizacaoV2(Base, MixinId, MixinTimestamps):
     """Pedido de inutilização do contrato v2, idempotente por `(tenant, modelo, referencia)` (ONB-042).
 

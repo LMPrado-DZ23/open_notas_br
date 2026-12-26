@@ -16,7 +16,7 @@ from app.db.models.consumidor import (
     VinculoConsumidor,
 )
 from app.db.models.contingencia import DocumentoContingencia
-from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2, ReferenciaV2Removida
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.dlq import ItemDLQ
@@ -122,6 +122,7 @@ __all__ = [
     "ProdutorRural",
     "ProvedorFiscal",
     "ProvedorGuia",
+    "ReferenciaV2Removida",
     "RegrasDocumento",
     "ResponsavelTecnicoTenant",
     "StatusApuracao",
