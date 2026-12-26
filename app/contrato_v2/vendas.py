@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.grupos import Centavos, Estrito
 from app.contrato_v2.pedido import REFERENCIA, NfceV2In
 from app.core.ufs import siglas
 from app.nfse.competencia import DataCompetencia
@@ -92,7 +92,7 @@ class VendaIn(Estrito):
     consumidor_final: bool
     presencial: bool
     uf_destino: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
-    valor_total_cents: int = Field(ge=0)
+    valor_total_cents: Centavos
     mercadoria: dict[str, Any] | None = Field(
         default=None,
         description="natureza mercadoria (e só nela): corpo do POST /v2/{nfe|nfce}/documentos sem "

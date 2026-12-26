@@ -67,10 +67,6 @@ EXCECOES: dict[tuple[str, str], str] = {
         "app/mdfe/gerador.py",
         "', '.join(sem_documento)",
     ): "municípios de descarga sem documento fiscal (índices)",
-    (
-        "app/mdfe/gerador.py",
-        "chave_documento",
-    ): "chave de acesso de CT-e ou NF-e (identificador do documento, não de pessoa)",
     ("app/nfse/adapter.py", "documento"): _TIPO_DOC,
     ("app/nfse/dps.py", "MAX_DOCUMENTOS_AJUSTE_BC"): "constante numérica do leiaute",
     ("app/nfse/dps.py", "doc.tp_ajuste"): "tipo de ajuste da base de cálculo (`doc` é docAjusteBC)",

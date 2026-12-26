@@ -196,7 +196,7 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "A IM deve ser informada para o emitente prestador do serviço na DPS, conforme informações complementares "
         "registradas no CNC NFS-e do município emissor informado na DPS.",
         "o município emissor tem registro complementar do contribuinte no CNC: informe a inscrição municipal "
-        "registrada lá (`inscricao_municipal` da configuração fiscal).",
+        "registrada lá (`emitente.IM` no pedido do `/v2`; nos outros, `inscricao_municipal` da configuração fiscal).",
     ),
     # Anexo I v1.02, linha 222.
     "E0119": (
@@ -209,7 +209,7 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
     "E0160": (
         "No mês de competência da NFS-e, a opção de situação perante o Simples Nacional, do prestador, informada na "
         "DPS não está de acordo com o cadastro Simples Nacional.",
-        "o regime informado (`simples_nacional`/`optante_mei` da configuração fiscal) diverge do cadastro do "
+        "o regime informado (`opSimpNac` do pedido, ou o da configuração fiscal naquela data) diverge do cadastro do "
         "Simples Nacional na competência. Confira a situação no Portal do Simples e ajuste a configuração.",
     ),
     # Anexo I v1.02, linha 261.
@@ -317,6 +317,126 @@ REGRAS_REMOTAS: dict[str, tuple[str, str]] = {
         "vinculado, conforme parametrização do município de incidência do ISSQN da NFS-e.",
         "o município de incidência registrou tributo recolhido para esta NFS-e; o cancelamento depende da "
         "prefeitura.",
+    ),
+    # Anexo I v1.02, linha 285.
+    "E0239": (
+        "O tomador/adquirente de serviço dever ser obrigatoriamente identificado por CNPJ ou CPF e "
+        "seu endereço nacional informado, se houver tributação do IBS/CBS e a incidência ocorrer no "
+        "município do seu endereço no Brasil.",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do tomador: informe "
+        "`toma` com CNPJ ou CPF e endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 286.
+    "E0243": (
+        "O tomador/adquirente de serviço deve ser obrigatoriamente identificado por CNPJ ou CPF e seu"
+        " endereço nacional informado, se houver tributação do IBS/CBS, a incidência ocorrer no "
+        "município do seu endereço no Brasil e houver a informação de que o destinatário é o próprio "
+        "adquirente (indDest = 0).",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do tomador, que é o "
+        "destinatário (`indDest` 0): informe `toma` com CNPJ ou CPF e endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 313.
+    "E0919": (
+        "O destinatário de serviço deve ser obrigatoriamente identificado e seu endereço nacional "
+        "informado, se houver tributação o município de incidência do IBS/CBS ocorrer no município do"
+        " endereço do destinatário de serviço e houver a informação de que o destinatário não é o "
+        "próprio tomador/adquirente (indDest = 1).",
+        "há tributação do IBS/CBS e a incidência é no município do endereço do destinatário "
+        "(`indDest` 1): informe `dest` identificado e com endereço nacional.",
+    ),
+    # Anexo I v1.02, linha 449.
+    "E0425": (
+        "O valor do serviço deve ser maior ou igual ao somatório dos valores informados pque compõem "
+        "a BC do IBS/CBS.",
+        "os valores que compõem a base do IBS/CBS, calculados pela SEFIN, passam de `vServ`. Confira "
+        "descontos, deduções e reembolsos.",
+    ),
+    # Anexo I v1.02, linha 453.
+    "E0433": (
+        "Para locações (subitem 99.03), o valor do serviço deve ser igual ao valor total da operação "
+        "multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vServ` é o valor total da operação vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
+    # Anexo I v1.02, linha 457.
+    "E0434": (
+        "Para locações (subitem 99.03), o valor do desconto incondicionado deve ser igual ao valor "
+        "total do desconto incondicionado multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vDescIncond` é o desconto total vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
+    # Anexo I v1.02, linha 460.
+    "E0443": (
+        "Para locações (subitem 99.03), o valor do desconto condicionado deve ser igual ao valor "
+        "total do desconto condicionado multiplicado pelo percentual de copropriedade.",
+        "locação do subitem 99.03: `vDescCond` é o desconto total vezes o percentual de "
+        "copropriedade. O Anexo I não diz o arredondamento.",
+    ),
+    # Anexo I v1.02, linha 544.
+    "E0541": (
+        "Não existe o código de identificação do benefício municipal informado na DPS para o "
+        "municipío de incidência do ISSQN.",
+        "o benefício municipal (`BM.nBM`) não existe no município de incidência do serviço. Confira o"
+        " número no Painel Municipal.",
+    ),
+    # Anexo I v1.02, linha 563.
+    "E0655": (
+        "Não é permitido ocorrer retenção do ISSQN (tpRetISSQN = 2 ou 3), ou seja, o ISSQN deve ser "
+        'obrigatoriamente "Não Retido (tpRetISSQN = 1), quando não houver regras para retencão do '
+        "ISSQN parametrizadas no município de incidência, as informações declaradas na DPS não "
+        "corresponderem a uma ou mais regras parametrizadas neste mesmo município e o "
+        "tomador/adquirente ou intermediário do serviço for identificado por um CPF.",
+        "sem regra de retenção do município, o ISSQN não é retido quando o tomador ou o intermediário"
+        " é pessoa física: use tpRetISSQN = 1.",
+    ),
+    # Anexo I v1.02, linha 570.
+    "E0617": (
+        "Não é permitido informar alíquota quando o prestador de serviço não é optante do simples "
+        "nacional (opSimpNac = 1) na data de competência informada na DPS, com o município de "
+        'incidência do ISSQN com situação "ATIVO" no Sistema Nacional NFS-e.',
+        "o município de incidência tem convênio ativo: a alíquota é a dele, e a DPS do não optante "
+        "sai sem `pAliq`.",
+    ),
+    # Anexo I v1.02, linha 571.
+    "E0619": (
+        "É obrigatório informar alíquota quando o prestador de serviço não é optante do simples "
+        "nacional (opSimpNac = 1) na data de competência informada na DPS, o município de incidência "
+        'do ISSQN não está com situação "ATIVO" no Sistema Nacional NFS-e e não haja algum regime '
+        "especial de tributaçao para o prestador.",
+        "o município de incidência não tem convênio ativo: a DPS do não optante precisa de `pAliq`, a"
+        " alíquota da lei do município.",
+    ),
+    # Anexo I v1.02, linha 576.
+    "E0635": (
+        "Não é permitido informar alíquota quando o convênio do município de incidência do ISSQN está"
+        " ativo na data de competência informada na DPS, para o prestador de serviço ME/EPP "
+        "(opSimpNac = 3) com a apuração do ISSQN fora do Simples Nacional, ou seja, pela alíquota do "
+        "município para o serviço prestado (regApTribSN = 2 ou 3).",
+        "o município de incidência tem convênio ativo: a DPS de ME/EPP que apura o ISSQN fora do "
+        "Simples sai sem `pAliq`.",
+    ),
+    # Anexo I v1.02, linha 577.
+    "E0640": (
+        "É obrigatório informar alíquota quando o prestador de serviço ME/EPP (opSimpNac = 3) na data"
+        " de competência informada na DPS, com apuração do ISSQN fora do Simples Nacional "
+        "(regApTribISSQN = 2 ou 3), ou seja, pela alíquota do município para o serviço prestado, cujo"
+        ' município de incidência não esteja "Ativo" no Sistema Nacional NFS-e.',
+        "o município de incidência não tem convênio ativo: a DPS de ME/EPP que apura o ISSQN fora do "
+        "Simples precisa de `pAliq`.",
+    ),
+    # Anexo I v1.02, linha 610.
+    "E0859": (
+        "Não é permitido informar cIndOp quando houver indicação de não tributação IBS/CBS conforme "
+        "consulta à calculadora IBS/CBS, segundo tabela CST.",
+        "a classificação tributária informada não tem tributação do IBS/CBS: tire o `cIndOp` ou "
+        "confira o `cClassTrib`.",
+    ),
+    # Anexo I v1.02, linha 611.
+    "E0860": (
+        "É obrigatório informar cIndOp quando houver indicação de tributação IBS/CBS, conforme "
+        "consulta à calculadora IBS/CBS.",
+        "a classificação tributária informada tem tributação do IBS/CBS: informe o `cIndOp` do Anexo "
+        "VII.",
     ),
     # Anexo II v1.02, linha 40.
     "E0840": (

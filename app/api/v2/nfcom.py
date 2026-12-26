@@ -42,6 +42,7 @@ from app.api.v2.documentos import DocumentoV2Out, EventoV2In, EventoV2Out
 from app.contrato_v2.contingencia import EntradaOffline
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.tenant import Tenant
@@ -139,6 +140,7 @@ prova_completa = v2.prova_completa
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
     summary="Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",

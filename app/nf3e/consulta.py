@@ -23,6 +23,7 @@ from app.core import servicos_soap
 from app.nf3e import (
     NS,
     SCHEMA_CONS_SIT,
+    SCHEMA_CONS_STAT,
     SCHEMA_PROC_EVENTO,
     SCHEMA_RET_CONS_SIT,
     VERSAO,
@@ -76,6 +77,15 @@ def montar_cons_sit(*, chave: str, tp_amb: str) -> bytes:
     etree.SubElement(raiz, f"{{{NS}}}xServ").text = "CONSULTAR"
     etree.SubElement(raiz, f"{{{NS}}}chNF3e").text = chave
     validar_no_schema(raiz, SCHEMA_CONS_SIT, rotulo="consSitNF3e")
+    return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
+
+
+def montar_status(*, tp_amb: str) -> bytes:
+    """`consStatServNF3e` (EP01 a EP04, §4.6)."""
+    raiz = etree.Element(f"{{{NS}}}consStatServNF3e", nsmap={None: NS}, versao=VERSAO)
+    etree.SubElement(raiz, f"{{{NS}}}tpAmb").text = tp_amb
+    etree.SubElement(raiz, f"{{{NS}}}xServ").text = "STATUS"
+    validar_no_schema(raiz, SCHEMA_CONS_STAT, rotulo="consStatServNF3e")
     return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
 
 
@@ -146,4 +156,5 @@ __all__ = [
     "consultar",
     "interpretar",
     "montar_cons_sit",
+    "montar_status",
 ]

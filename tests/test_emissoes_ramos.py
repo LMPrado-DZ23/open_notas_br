@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -40,6 +40,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.nfse import factory
 from app.nfse import servico as emissao_service
 from app.nfse.adapter import RespostaEmissao, SefinMockAdapter
+from app.nfse.dps import dps_para_bytes
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 from app.nfse.schemas import EmissaoIn
@@ -80,6 +81,7 @@ async def configurar(
 ) -> dict[str, Any]:
     corpo: dict[str, Any] = {
         "municipio_ibge": municipio,
+        "regime_inicio": "2020-01-01",
         "uf": "GO",
         "ambiente": "homologacao",
         "codigo_tributacao_nacional": "010701",
@@ -1332,6 +1334,8 @@ def config_servico(**extra: Any) -> SimpleNamespace:
         "proximo_numero_dps": 1,
         "optante_mei": False,
         "simples_nacional": False,
+        "regime_inicio": date(2020, 1, 1),
+        "regimes_anteriores": None,
         "regime_tributario": 3,
         "inscricao_municipal": None,
         "extra": {},
@@ -1346,7 +1350,8 @@ EXTRA_IBS_CBS = {"c_ind_op": "100301", "c_class_trib": "000001", "c_nbs": "10101
 
 
 class TestMontagemDaEntrada:
-    def test_ibscbs_marca_destinatario_quando_ha_tomador(self) -> None:
+    def test_ibscbs_com_tomador_diz_que_ele_e_o_destinatario(self) -> None:
+        """`indDest` 0 é "o próprio tomador"; 1 sem o grupo `dest` é a recusa E0910 (linha 304)."""
         entrada_dps = emissao_service._montar_entrada(
             invoice=fatura(),
             config=config_servico(extra=dict(EXTRA_IBS_CBS)),
@@ -1356,9 +1361,9 @@ class TestMontagemDaEntrada:
         )
 
         assert entrada_dps.ibscbs is not None
-        assert entrada_dps.ibscbs.ind_dest == "1", "tomador presente é o destinatário"
+        assert b"<indDest>0</indDest>" in dps_para_bytes(entrada_dps)
 
-    def test_ibscbs_sem_tomador_marca_nao_destinatario(self) -> None:
+    def test_ibscbs_sem_tomador_nao_aponta_outro_destinatario(self) -> None:
         entrada_dps = emissao_service._montar_entrada(
             invoice=fatura(tomador_nome=None, tomador_documento=None),
             config=config_servico(extra=dict(EXTRA_IBS_CBS)),
@@ -1368,7 +1373,7 @@ class TestMontagemDaEntrada:
         )
 
         assert entrada_dps.ibscbs is not None
-        assert entrada_dps.ibscbs.ind_dest == "0"
+        assert b"<indDest>0</indDest>" in dps_para_bytes(entrada_dps)
         assert entrada_dps.tomador is None
 
     def test_desconto_igual_ao_valor_recusa(self) -> None:

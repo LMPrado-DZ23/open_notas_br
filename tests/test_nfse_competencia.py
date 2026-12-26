@@ -481,8 +481,9 @@ class TestV2EVenda:
 
         assert (await self._emitir(cliente, quem, pedido_v2())).status_code == 201
         antes = await self._emitir(cliente, quem, pedido_v2(data_competencia="2026-10-31"))
-        assert antes.status_code == 409, antes.text
-        assert antes.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        # Rota municipal sem driver registrado para o município: nem o modelo municipal o atende (ONB-080).
+        assert antes.status_code == 422, antes.text
+        assert antes.json()["codigo"] == "MUNICIPIO_SEM_DRIVER"
 
     async def test_venda_de_outro_mes_so_entra_com_a_data(self, cliente, quem, sessao_db) -> None:
         data = no_mes_anterior()
@@ -798,8 +799,14 @@ class TestMunicipal:
             headers={**cabecalho(quem), "Idempotency-Key": chave},
         )
 
+    async def _regime_desde_2020(self, sessao_db) -> None:
+        """A competência de outro mês pede o regime daquela data no cadastro (`regime_inicio`)."""
+        await sessao_db.execute(update(TenantFiscalConfig).values(regime_inicio=date(2020, 1, 1)))
+        await sessao_db.commit()
+
     async def test_rps_leva_a_data_pedida(self, cliente, prestador, transporte, sessao_db) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
 
         resposta = await self._emitir(
             cliente, prestador, "municipal-data", data_competencia=data.isoformat()
@@ -811,10 +818,99 @@ class TestMunicipal:
         assert rps.findtext(f".//{N}DataEmissao") == hoje_em_brasilia().isoformat()
         assert (await _faturas(sessao_db))[0].competencia == mes(data)
 
+    #: Antes de 11/2026: ME/EPP do Simples ainda pode emitir pelo município (E0039); depois, só pelo nacional.
+    ANTES_DA_E0039 = date(2026, 10, 15)
+
+    async def _simples_ate_o_mes_passado(self, sessao_db) -> None:
+        """Fora do Simples desde o mês corrente; antes, ME/EPP do Simples."""
+        inicio = hoje_em_brasilia().replace(day=1)
+        await sessao_db.execute(
+            update(TenantFiscalConfig).values(
+                simples_nacional=False,
+                optante_mei=False,
+                regime_inicio=inicio,
+                regimes_anteriores=[
+                    {
+                        "inicio": "2020-01-01",
+                        "fim": (inicio - timedelta(days=1)).isoformat(),
+                        "simples_nacional": True,
+                        "optante_mei": False,
+                    }
+                ],
+            )
+        )
+        await sessao_db.commit()
+
+    async def test_rps_declara_o_regime_da_competencia(
+        self, cliente, prestador, transporte, sessao_db
+    ) -> None:
+        """`OptanteSimplesNacional` é o regime na data de competência, como o `opSimpNac` da DPS, e não o de hoje."""
+        await self._simples_ate_o_mes_passado(sessao_db)
+
+        resposta = await self._emitir(
+            cliente,
+            prestador,
+            "municipal-regime",
+            data_competencia=self.ANTES_DA_E0039.isoformat(),
+        )
+
+        assert resposta.status_code == 201, resposta.text
+        rps = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE)
+        assert rps.findtext(f".//{N}OptanteSimplesNacional") == "1"
+
+    async def test_rps_do_mes_corrente_declara_o_regime_atual(
+        self, cliente, prestador, transporte, sessao_db
+    ) -> None:
+        await self._simples_ate_o_mes_passado(sessao_db)
+
+        resposta = await self._emitir(cliente, prestador, "municipal-regime-hoje")
+
+        assert resposta.status_code == 201, resposta.text
+        rps = dados_do_envio(transporte.envios[0]["corpo"], Operacao.GERAR_NFSE)
+        assert rps.findtext(f".//{N}OptanteSimplesNacional") == "2"
+
+    async def test_lote_declara_o_regime_da_competencia_de_cada_item(
+        self, cliente, prestador, transporte, sessao_db
+    ) -> None:
+        await self._simples_ate_o_mes_passado(sessao_db)
+
+        resposta = await self._lote(
+            cliente,
+            prestador,
+            "lote-regime",
+            {"data_competencia": self.ANTES_DA_E0039.isoformat()},
+            {},
+        )
+
+        assert resposta.status_code == 201, resposta.text
+        lote = dados_do_envio(transporte.envios[0]["corpo"], Operacao.RECEPCIONAR_LOTE_RPS)
+        assert [e.text for e in lote.iter(f"{N}OptanteSimplesNacional")] == ["1", "2"]
+
+    async def test_regime_desconhecido_na_competencia_recusa_antes_do_rps(
+        self, cliente, prestador, transporte, sessao_db
+    ) -> None:
+        """Sem `regime_inicio` nem período anterior, o mês passado não tem regime conhecido: recusa, nada enviado."""
+        await sessao_db.execute(
+            update(TenantFiscalConfig).values(regime_inicio=None, regimes_anteriores=None)
+        )
+        await sessao_db.commit()
+
+        resposta = await self._emitir(
+            cliente,
+            prestador,
+            "municipal-sem-regime",
+            data_competencia=no_mes_anterior().isoformat(),
+        )
+
+        assert resposta.status_code == 422, resposta.text
+        assert "regime_inicio" in resposta.text
+        assert transporte.operacoes() == []
+
     async def test_lote_leva_a_data_de_cada_item(
         self, cliente, prestador, transporte, sessao_db
     ) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
 
         resposta = await self._lote(
             cliente, prestador, "lote-competencia", {"data_competencia": data.isoformat()}, {}
@@ -877,6 +973,7 @@ class TestMunicipal:
         self, cliente, prestador, transporte, sessao_db
     ) -> None:
         data = no_mes_anterior()
+        await self._regime_desde_2020(sessao_db)
         original = (await self._emitir(cliente, prestador, "original-comp")).json()["invoice_id"]
         usos = len(list(await sessao_db.scalars(select(CertificadoUso))))
 

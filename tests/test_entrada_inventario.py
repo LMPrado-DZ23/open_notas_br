@@ -35,10 +35,12 @@ ABERTOS = {
     "app.api.v1.emissoes.EventoIn.campos": "o catálogo de eventos da NFS-e confere (app.nfse.eventos_tipos)",
     "app.api.v1.integra_contador.ConferenciaPrevia.anexos": "mapa idAtividade -> anexo: a chave é dado, não campo",
     "app.api.v2.documentos.EventoV2In.dados": "a rota de cada modelo confere os campos do tipo",
+    "app.api.v2.recebidos_eventos.EventoRecebidoV2In.dados": "conferido pelo corpo da rota v1 do evento (conferir_dados)",
     "app.api.v2.transportes.EventoTransporteV2In.dados": "conferido pelo corpo da rota v1 do evento (conferir_dados)",
     "app.contrato_v2.grupos.IbsCbsIn.gIBSCBSMono": _LEIAUTE,
     "app.contrato_v2.grupos.IbsCbsIn.gCredPresIBSZFM": _LEIAUTE,
     "app.contrato_v2.pedido.TotalV2In.IBSCBSTot": _LEIAUTE,
+    "app.contrato_v2.nfse.ServIn.obra": _NAO_MONTADO,
     "app.contrato_v2.vendas.VendaIn.mercadoria": "validado como PedidoV2NumeradoIn (fechado) antes de gravar",
     "app.contrato_v2.vendas.VendaIn.servico": "validado como EmissaoIn (fechado) antes de gravar",
     **{
@@ -62,6 +64,7 @@ ABERTOS = {
         for campo, marca in destinos(classe).items()
         if isinstance(marca, Indisponivel) and classe.model_fields[campo].annotation != TribCompraGovIn | None
     },
+    "app.contrato_v2.nfse_municipal.ServMunicipalIn.obra": "não montado: a emissão recusa o grupo preenchido",
     "/v1/integracoes/dz23/vendas": "payload do parceiro, guardado inteiro em `origem_payload`",
     "/v1/integracoes/brizu/atendimentos": "payload do parceiro, guardado inteiro em `origem_payload`",
 }  # fmt: skip

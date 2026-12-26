@@ -11,9 +11,11 @@ from typing import Any
 
 import pytest
 from app.core.config import Settings, get_settings
+from app.db.models.invoice import Invoice
 from app.integrations.base import ErroDeIntegracao, para_decimal
 from app.integrations.brizu.conector import ConectorBrizu
 from app.integrations.dz23.conector import ConectorDz23
+from sqlalchemy import select
 
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -54,6 +56,7 @@ async def pronto(cliente, tenant, app_teste) -> dict[str, Any]:
             "simples_nacional": True,
             "regime_tributario": 1,
             "municipio_ibge": "3550308",
+            "regime_inicio": "2020-01-01",
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
@@ -163,6 +166,26 @@ class TestEndpointDz23:
         assert corpo["ja_existia"] is False
         assert len(corpo["chave"]) == 50
 
+    @pytest.mark.parametrize("chave", ["conteudo_v2", "dps"])
+    async def test_chave_do_contrato_v2_no_evento_e_recusada(
+        self, cliente, pronto, sessao_db, chave
+    ) -> None:
+        """O corpo do parceiro entra no `payload` da fatura: a chave em que o v2 guarda o pedido não pode vir dele."""
+        resposta = await cliente.post(
+            "/v1/integracoes/dz23/vendas",
+            json={"evento_id": f"dz-reservada-{chave}", "valor": 10.0, "descricao": "x", chave: {}},
+            headers=cabecalho(pronto),
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert chave in resposta.text and "reservado" in resposta.text
+        assert (await sessao_db.scalars(select(Invoice))).all() == []
+
+    def test_as_chaves_reservadas_sao_as_do_contrato(self) -> None:
+        from app.contrato_v2 import nfse_municipal
+        from app.nfse import pedido_v2, servico
+
+        assert {pedido_v2.CHAVE, nfse_municipal.CHAVE} == servico.CHAVES_DO_CONTRATO_V2
+
     async def test_reenvio_devolve_200(self, cliente, pronto) -> None:
         payload = {"evento_id": "dz-e2e-2", "valor": 50.00, "descricao": "Serviço"}
         primeira = await cliente.post(
@@ -248,6 +271,7 @@ class TestSemCertificado:
                 "simples_nacional": True,
                 "regime_tributario": 1,
                 "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
                 "uf": "SP",
                 "ambiente": "homologacao",
                 "codigo_tributacao_nacional": "010701",

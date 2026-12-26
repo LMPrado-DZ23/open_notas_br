@@ -15,6 +15,7 @@ from app.db.models.invoice import NfeEvento
 from sqlalchemy import select
 
 from tests import nfag_comum as c
+from tests.contrato_v2_comum import envelhecer_envios
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -84,7 +85,7 @@ async def _evento(cliente, tenant, referencia, tipo, dados, idempotencia=None):
 
 
 class TestEmissao:
-    async def test_onb_190_031_simulacao_autoriza_com_prova_e_xml_pdf(
+    async def test_onb_210_031_simulacao_autoriza_com_prova_e_xml_pdf(
         self, cliente, tenant, sessao_db
     ) -> None:
         corpo = pedido()
@@ -417,6 +418,7 @@ class TestEventos:
         await sessao_db.execute(
             update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
         )
+        await envelhecer_envios(sessao_db)
         await sessao_db.commit()
         assert (
             await _evento(cliente, tenant, corpo["referencia"], tipo, dados, "pedido-b-0001")
@@ -435,6 +437,7 @@ class TestEventos:
         await sessao_db.execute(
             update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
         )
+        await envelhecer_envios(sessao_db)
         await sessao_db.commit()
         await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
         estados = [
@@ -519,7 +522,10 @@ class TestEventos:
         _autorizador(transporte_falso, cai)
         await _evento(cliente, tenant, corpo["referencia"], "vinculacao_pagamento", PAGAMENTO)
         await sessao_db.execute(
-            update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1))
+            update(NfeEvento).values(
+                created_at=datetime.now(UTC) - timedelta(days=1),
+                ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+            )
         )
         await sessao_db.commit()
         _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave))
@@ -549,6 +555,7 @@ class TestEventos:
         await sessao_db.execute(
             update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
         )
+        await envelhecer_envios(sessao_db)
         await sessao_db.commit()
         _autorizador(transporte_falso, lambda _corpo: c.ret_cons_sit(chave))
         rota = f"/v2/nfag/documentos/{corpo['referencia']}"
@@ -587,8 +594,8 @@ class TestEventos:
             ("ausente", "nao_registrado"),
             # A sequência listada com outro conteúdo: não é a prova deste pedido, nem a ausência dele.
             ("outro", "situacao_incerta"),
-            # Tentativa ainda reservada: o pedido é decidido, mas a linha dela não é apagada.
-            ("reservado", "nao_registrado"),
+            # Tentativa ainda reservada (em voo): nada é decidido, nem a linha é apagada.
+            ("reservado", "situacao_incerta"),
             # Dentro da janela de evento ativo, a ausência ainda não prova nada.
             ("recente", "situacao_incerta"),
             # Pedido sem linha ligada (de antes da intenção gravada): a idade dele decide.
@@ -647,6 +654,7 @@ class TestEventos:
             await sessao_db.execute(
                 update(EventoV2).values(created_at=EventoV2.created_at - timedelta(hours=1))
             )
+            await envelhecer_envios(sessao_db)
         if caso == "reservado":
             await sessao_db.execute(
                 update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=5))

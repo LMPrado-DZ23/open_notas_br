@@ -7,7 +7,8 @@ rejeição lido na linha da regra): a conta é uma só. Os grupos chegam com os 
 Arredondamento: o do contrato (ABNT NBR 5891, `nbr5891-half-even-v1`, `app.contrato_v2.tipos.arredonda_par`) sobre a
 conta inteira em centavos. Os Anexos I aceitam R$ 0,01 de diferença; o contrato exige o valor exato da conta, como já
 fazia no `gIBSCBS` simples. A alíquota efetiva (`pAliqEfet`) tem quatro casas no leiaute (`TDec_0302_04RTC`, 1 ppm): a
-conta `p x (1 - pRedAliq/100) x (1 - pRedutor/100)` é aceita com até 1 ppm de diferença, a precisão do campo.
+conta `p x (1 - pRedAliq/100) x (1 - pRedutor/100)` que cabe no campo tem de ser exata, porque a regra não dá tolerância; a
+que não cabe é aceita arredondada para cima ou para baixo.
 
 Contas (os rótulos dizem a regra de cada documento):
 
@@ -25,7 +26,7 @@ Contas (os rótulos dizem a regra de cada documento):
 
 "Alíquota" é a efetiva quando há `gRed` (Observação 2 das regras). Alíquota do ano (316, 321, 326) pela LC 214/25
 (`app.tributario.reforma`), com as exceções da NT 2026.004 v1.02 §3 (homologação em 2026 aceita as de 2027; CBS de 2027
-sem número publicado; compra governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com
+não conferida, até a NT ajustada trazer o número que o autorizador usa; compra governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com
 `gALCZFMCBS`). Ano sem número na lei não é conferido: quem confere é o autorizador.
 """
 
@@ -160,7 +161,7 @@ def _conferir_parcela(
             * (1 - Decimal(grupo.gRed.pRedAliq_ppm) / MILHAO)
             * (1 - Decimal(redutor) / MILHAO)
         )
-        if abs(Decimal(grupo.gRed.pAliqEfet_ppm) - efetiva) > PRECISAO_ALIQUOTA_PPM:
+        if abs(Decimal(grupo.gRed.pAliqEfet_ppm) - efetiva) >= PRECISAO_ALIQUOTA_PPM:
             _registrar(
                 registrar,
                 CodigoErro.TRIBUTO_INCONSISTENTE,

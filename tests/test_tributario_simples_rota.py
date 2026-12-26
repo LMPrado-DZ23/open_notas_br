@@ -44,7 +44,7 @@ class TestPrevia:
         assert sum(Decimal(parte["valor"]) for parte in corpo["partilha"]) == Decimal("1330.00")
         assert corpo["versao_regra"] == "LC123-LC155-2018"
         assert corpo["vigencia_inicio"] == "2018-01-01"
-        assert corpo["vigencia_fim_exclusivo"] == "2027-01-01"
+        assert corpo["vigencia_fim_exclusivo"] == "2027-03-01"
         assert "art. 18" in corpo["fonte_formula"]
         assert "maior resto" in corpo["regra_arredondamento"]
         assert any("5.3200%" in passo for passo in corpo["passos"])
@@ -143,7 +143,7 @@ class TestPrevia:
 
         pedido = {
             **PEDIDO,
-            "competencia": "2027-01",
+            "competencia": "2027-03",
             "rbt12": "4000000.00",
             "sublimite_excedido": False,
         }

@@ -12,8 +12,7 @@ Contrato do corpo (RFC 7807 + três campos nossos):
 - `retryable` — `false` significa "não insista"; `true` significa "pode tentar de novo".
 
 **Regra de honestidade desta tabela:** só entra código para caminho que existe de verdade. Capacidade sem
-rota não vira rota por causa do catálogo — ela fica registrada como pendência de contrato em
-`docs/integrations/dz23.md`, com o código que o cliente deve tratar **se** a rota for criada. Criar
+rota não vira rota por causa do catálogo — ela fica registrada como pendência na matriz de capacidades. Criar
 endpoint de emissão para "ter o erro" seria pior que não ter o erro.
 """
 
@@ -35,6 +34,10 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
     #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
     CSC_AUSENTE = "CSC_AUSENTE"
+    #: CT-e, CT-e Simplificado ou MDF-e que exige o RNTRC do emitente, sem ele no pedido nem no cofre (ONB-073/080).
+    RNTRC_AUSENTE = "RNTRC_AUSENTE"
+    #: CT-e OS cujo modal exige o TAF ou o registro estadual, sem ele no pedido nem no cofre (ONB-073).
+    TAF_AUSENTE = "TAF_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: O A1 não sobe até uma raiz ICP-Brasil confiável, um elo está fora da validade, o uso da chave não serve, o
@@ -46,6 +49,12 @@ class CodigoErro(StrEnum):
     CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
     MUNICIPIO_NAO_ADERENTE = "MUNICIPIO_NAO_ADERENTE"
+    #: O município emite por sistema próprio e o motor não tem driver para ele (contrato v2).
+    MUNICIPIO_SEM_DRIVER = "MUNICIPIO_SEM_DRIVER"
+    #: O município exige credencial de webservice e o tenant não tem uma ativa e completa (contrato v2).
+    CREDENCIAL_MUNICIPAL_AUSENTE = "CREDENCIAL_MUNICIPAL_AUSENTE"
+    #: Corpo da requisição acima do teto da rota (ONB-074).
+    CORPO_GRANDE_DEMAIS = "CORPO_GRANDE_DEMAIS"
     #: NFC-e (`mod=65`) não é gerada: falta CSC, QR Code e contingência da UF.
     NFCE_NAO_SUPORTADA = "NFCE_NAO_SUPORTADA"
     #: O tenant passou da cota de emissão na janela; `Retry-After` diz quando tentar de novo.
@@ -103,6 +112,7 @@ class CodigoErro(StrEnum):
     #: O motor de IBS/CBS recusou a entrada de uma fatura (valor de serviço não positivo, base negativa, alíquota fora de 0..1,
     #: só uma das duas alíquotas). Aparece em `pendencias` da apuração, por fatura.
     CALCULO_TRIBUTARIO_INVALIDO = "CALCULO_TRIBUTARIO_INVALIDO"
+    ISS_NAO_APURADO = "ISS_NAO_APURADO"
     #: Guia pedida para apuração pendente (fatura cujo IBS/CBS não foi calculado); `pendencias` diz quais.
     APURACAO_PENDENTE = "APURACAO_PENDENTE"
     #: Alíquota de IBS/CBS informada para ano que tem referência oficial: a tabela oficial vence e não é sobreposta.
@@ -118,9 +128,12 @@ class CodigoErro(StrEnum):
     TOTAL_DIVERGENTE = "TOTAL_DIVERGENTE"
     TRIBUTO_INCONSISTENTE = "TRIBUTO_INCONSISTENTE"
     REGRA_LEIAUTE = "REGRA_LEIAUTE"
+    LEIAUTE_INDISPONIVEL_NA_DATA = "LEIAUTE_INDISPONIVEL_NA_DATA"
     MODELO_SEM_MOTOR = "MODELO_SEM_MOTOR"
     CAPACIDADE_INDISPONIVEL = "CAPACIDADE_INDISPONIVEL"
     EVENTO_INEXISTENTE_NO_MODELO = "EVENTO_INEXISTENTE_NO_MODELO"
+    #: Evento que existiu no leiaute e uma nota técnica revogou; `detail` cita a nota e a data.
+    EVENTO_REVOGADO = "EVENTO_REVOGADO"
     EVENTO_FORA_DO_PRAZO = "EVENTO_FORA_DO_PRAZO"
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
@@ -135,6 +148,8 @@ class CodigoErro(StrEnum):
     #: Distribuição DF-e do MDF-e: o autorizador mandou esperar (NT MDF-e 2015.002 §3.5 e §3.11) e o prazo gravado
     #: ainda não passou. `proxima_consulta_em` no corpo diz quando.
     DISTRIBUICAO_EM_ESPERA = "DISTRIBUICAO_EM_ESPERA"
+    #: O NSU inicial só é informado uma vez, antes de a distribuição andar.
+    DISTRIBUICAO_JA_CONFIGURADA = "DISTRIBUICAO_JA_CONFIGURADA"
     #: Distribuição DF-e da NF-e: o lote devolvido deixaria mais NSUs faltando do que um lote do leiaute comporta
     #: (50, NT 2014.002 §3.5). Determinístico: o mesmo pedido devolve o mesmo lote, então não é retentável.
     LOTE_DFE_INCONSISTENTE = "LOTE_DFE_INCONSISTENTE"
@@ -262,6 +277,28 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
         ),
     ),
+    CodigoErro.RNTRC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="RNTRC do transportador ausente",
+        mensagem="o documento exige o RNTRC do emitente, que não está no pedido nem no cofre",
+        proxima_acao=(
+            "grave o RNTRC do CNPJ emitente em PUT /v2/transportador/credenciais (tipo rntrc), ou envie-o no pedido"
+        ),
+    ),
+    CodigoErro.TAF_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="TAF ou registro estadual ausente",
+        mensagem=(
+            "o CT-e OS exige o TAF (prestação interestadual) ou o registro estadual (prestação interna) do emitente, "
+            "que não está no pedido nem no cofre"
+        ),
+        proxima_acao=(
+            "grave o número do CNPJ emitente em PUT /v2/transportador/credenciais (tipo taf ou registro_estadual), "
+            "ou envie-o no pedido"
+        ),
+    ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
@@ -297,8 +334,36 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o município do emitente não está no padrão nacional da NFS-e",
         proxima_acao=(
             "confirme `municipio_ibge` na configuração fiscal; município fora do padrão nacional só "
-            "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`"
+            "emite pela rota municipal ABRASF 2.04, com o município registrado em `municipios_nfse`: no contrato v2, "
+            "POST /v2/nfse-municipal/documentos (GET /v2/capacidades?municipio= diz se há driver)"
         ),
+    ),
+    CodigoErro.MUNICIPIO_SEM_DRIVER: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Município sem emissão automática",
+        mensagem=(
+            "o município emite a NFS-e por sistema próprio e o motor não tem driver utilizável para ele; nada foi "
+            "enviado"
+        ),
+        proxima_acao=(
+            "não repita o pedido: emita no portal da prefeitura até o município ter driver, o que exige o manual, o "
+            "XSD e a URL oficiais dele (leia `pendencia`)"
+        ),
+    ),
+    CodigoErro.CREDENCIAL_MUNICIPAL_AUSENTE: Definicao(
+        origem=OrigemErro.MUNICIPIO,
+        status=422,
+        titulo="Credencial municipal ausente",
+        mensagem="o município exige credencial de webservice e o tenant não tem uma ativa e completa",
+        proxima_acao="cadastre a credencial do tenant no município em POST /v1/credenciais-municipais",
+    ),
+    CodigoErro.CORPO_GRANDE_DEMAIS: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=413,
+        titulo="Corpo da requisição grande demais",
+        mensagem="o corpo passa do limite de 1 MiB; rotas que recebem arquivo têm limite próprio",
+        proxima_acao="reduza o corpo ou divida o pedido; nada foi processado",
     ),
     CodigoErro.NFCE_NAO_SUPORTADA: Definicao(
         origem=OrigemErro.INTERNO,
@@ -365,10 +430,12 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.SEFAZ,
         status=504,
         titulo="Autorizador inacessível",
-        mensagem="o autorizador não respondeu dentro do tempo; o documento pode ter sido recebido",
+        mensagem="não foi possível obter resposta do autorizador",
         proxima_acao=(
-            "repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação "
-            "pelo identificador devolvido"
+            "se `pode_ter_sido_processada` for false, o pedido não saiu: repita a MESMA requisição, com a mesma "
+            "Idempotency-Key. No `/v2`, documento que ficou em `erro_envio` não é reenviado pela repetição (ela só devolve "
+            "o gravado): emita com outra `referencia` e `substitui_referencia`. Nos demais casos, consulte a situação "
+            "antes de reenviar"
         ),
         retryable=True,
     ),
@@ -519,7 +586,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "em POST /v1/tax/simular, informe `aliquota_cbs` e `aliquota_ibs` explicitamente; na apuração, "
             "grave as alíquotas do ano com o ato que as sustenta em PUT /v1/me/aliquotas-ibscbs/{ano} e "
-            "consolide de novo. A calculadora oficial só tem referência para 2026 e o motor não usa "
+            "consolide de novo. Só há número publicado para 2026 e 2027, e o motor não usa "
             "alíquota padrão no lugar"
         ),
     ),
@@ -550,6 +617,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "corrija o dado de origem e consolide a competência de novo. Não há valor zero no lugar"
         ),
     ),
+    CodigoErro.ISS_NAO_APURADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="ISS da nota não apurado pela SEFIN",
+        mensagem=(
+            "a NFS-e foi emitida com os tributos do pedido, e o ISS dela é o que a SEFIN apurou; a nota autorizada "
+            "guardada não traz `vISSQN` e é tributável, então o ISS da fatura é indeterminado"
+        ),
+        proxima_acao=(
+            "reconsulte a nota em POST /v2/nfse-nacional/documentos/{referencia}/reconsultar para guardar a NFS-e "
+            "que a SEFIN gerou e consolide de novo em POST /v1/apuracoes. A alíquota da configuração fiscal não "
+            "entra no lugar"
+        ),
+    ),
     CodigoErro.APURACAO_PENDENTE: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
@@ -563,7 +644,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "novo em POST /v1/apuracoes. ALIQUOTA_REFERENCIA_AUSENTE: grave as alíquotas de CBS e IBS do "
             "ano, com o ato que as sustenta, em PUT /v1/me/aliquotas-ibscbs/{ano}; "
             "ALIQUOTA_ISS_AUSENTE: informe `aliquota_iss` em PUT /v1/me/config-fiscal, no ambiente da "
-            "apuração; CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada"
+            "apuração; CALCULO_TRIBUTARIO_INVALIDO: corrija a entrada da fatura citada; ISS_NAO_APURADO: "
+            "reconsulte a NFS-e citada"
         ),
     ),
     CodigoErro.ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: Definicao(
@@ -640,6 +722,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o pedido viola uma regra do leiaute que dá para conferir sem a autoridade",
         proxima_acao="corrija o campo citado em `detalhes`",
     ),
+    CodigoErro.LEIAUTE_INDISPONIVEL_NA_DATA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute indisponível na data de transmissão",
+        mensagem="este serviço não tem instalado o leiaute que o autorizador valida hoje no ambiente pedido",
+        proxima_acao="transmita a partir de `vigente_desde`, em `detalhes`, com o mesmo pedido; GET /v2/capacidades?data= diz o leiaute de cada dia",
+    ),
     CodigoErro.MODELO_SEM_MOTOR: Definicao(
         origem=OrigemErro.INTERNO,
         status=501,
@@ -660,6 +749,13 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Evento inexistente no modelo",
         mensagem="a fonte oficial não define este evento para o modelo",
         proxima_acao="confira o tipo de evento em GET /v2/capacidades",
+    ),
+    CodigoErro.EVENTO_REVOGADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Evento revogado",
+        mensagem="uma nota técnica revogou este evento; nada foi enviado",
+        proxima_acao="siga o que `detail` indica no lugar do evento; os vigentes estão em GET /v2/capacidades",
     ),
     CodigoErro.EVENTO_FORA_DO_PRAZO: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -1032,18 +1128,29 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         ),
         retryable=True,
     ),
+    CodigoErro.DISTRIBUICAO_JA_CONFIGURADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Distribuição DF-e já configurada",
+        mensagem="o NSU inicial só pode ser informado ou corrigido antes do primeiro documento recebido",
+        proxima_acao=(
+            "siga com POST /v2/recebidos/sincronizar; um NSU anterior ao atual se busca um a um, com `nsu`"
+        ),
+    ),
     CodigoErro.LOTE_DFE_INCONSISTENTE: Definicao(
         origem=OrigemErro.SEFAZ,
         status=422,
         titulo="Lote DF-e inconsistente",
         mensagem=(
-            "o Ambiente Nacional devolveu um lote que deixaria mais NSUs faltando do que um lote comporta; "
-            "nada do lote foi gravado"
+            "o Ambiente Nacional devolveu um lote que não confere com o pedido (NSU fora do intervalo ou da ordem, "
+            "NSU repetido com documentos diferentes, documento da NF-e sem NSU onde o número é necessário, ou mais "
+            "NSUs faltando do que um lote comporta); nenhum documento do lote foi gravado"
         ),
         proxima_acao=(
-            "não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira "
-            "o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com "
-            "consNSU"
+            "não repita em seguida: cada pedido vai ao Ambiente Nacional e arrisca o 656; espere uma hora. Na NF-e, "
+            "se o AN passar a responder 656, o controle adota o ultNSU dele e o trecho fica em intervalos_pulados, "
+            "a buscar com consNSU. No NSU repetido da NF-e, o detail diz a saída. Se persistir, registre o caso com o "
+            "autorizador"
         ),
         retryable=False,
     ),
@@ -1209,9 +1316,12 @@ class ErroDeCliente(Exception):
         codigo: CodigoErro,
         *,
         detalhe: str | None = None,
+        retry_after: int | None = None,
         **extras: object,
     ) -> None:
         super().__init__(detalhe or definicao(codigo).mensagem)
+        #: Segundos do cabeçalho `Retry-After`.
+        self.retry_after = retry_after
         self.codigo = codigo
         self.detalhe = detalhe
         self.extras = extras

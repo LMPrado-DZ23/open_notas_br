@@ -69,7 +69,6 @@ from app.nfse.emissao_municipal import (
 )
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.rastro_emissao import registrar_laudo
-from app.nfse.roteamento import decidir_rota
 from app.nfse.schemas import LoteRpsIn
 from app.nfse.servico import (
     CertificadoAusente,
@@ -80,10 +79,13 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
     data_da_competencia,
+    decidir_rota_da_emissao,
+    regime_declarado,
 )
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
+
 
 #: Resumo da recusa de cada item: o município rejeita o lote inteiro por um único erro (manual 2.04, 5.2).
 MENSAGEM_ENVIO_INTERROMPIDO = "a resposta do envio ainda não estava registrada (envio interrompido ou ainda na rede); consultado por RPS"
@@ -97,13 +99,11 @@ _RESOLVIVEIS_PELA_RESPOSTA = (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.
 _RESOLVIVEIS_PELA_AMBIGUA = (StatusLoteMunicipal.ENVIANDO,)
 
 
-def _fatura(
-    tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID, hoje: date
-) -> Invoice:
+def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, chave: str, hoje: date) -> Invoice:
     item = dados.itens[indice]
     return Invoice(
         tenant_id=tenant.id,
-        idempotency_key=f"lote-{lote_id}-{indice}",
+        idempotency_key=chave,
         status=StatusFatura.PENDENTE,
         tipo_documento=TipoDocumento.NFSE,
         ambiente=dados.ambiente,
@@ -371,11 +371,13 @@ async def enviar(
     chave: str,
     settings: Settings,
     transporte: TransporteSoapAbrasf,
+    chaves: Sequence[str] | None = None,
 ) -> NfseLoteMunicipal:
     """`RecepcionarLoteRps` do lote inteiro: prepara, numera, assina, valida, envia e persiste.
 
     Levanta `ErroDeEmissao` (e as exceções do preflight de `servico.emitir`) para o que impede o envio; o
-    chamador desfaz a transação inteira, então nada fica gravado nem numerado.
+    chamador desfaz a transação inteira, então nada fica gravado nem numerado. `chaves` são as das faturas, na ordem
+    dos itens (as do contrato v2); sem elas, a do lote com a posição.
     """
     lote_id = uuid.uuid4()
     titular = await certificados.ativo(sessao, tenant.id)
@@ -387,25 +389,26 @@ async def enviar(
         preferir_cnpj=titular.cnpj if titular is not None else None,
     )
     agora = datetime.now(FUSO_BR)
-    faturas = [_fatura(tenant, dados, i, lote_id, agora.date()) for i in range(len(dados.itens))]
+    chaves = chaves or [f"lote-{lote_id}-{i}" for i in range(len(dados.itens))]
+    faturas = [_fatura(tenant, dados, i, c, agora.date()) for i, c in enumerate(chaves)]
     competencias = []
+    rotas = []
     for numero, fatura in enumerate(faturas, start=1):
         try:
-            competencias.append(data_da_competencia(fatura, agora.date()))
+            competencia = data_da_competencia(fatura, agora.date())
+            competencias.append(competencia)
+            # A mesma decisão da emissão unitária, item a item: o regime da competência (o do pedido do v2, conferido
+            # com o do cadastro) decide a rota e o `OptanteSimplesNacional`.
+            declarado, pedida = regime_declarado(fatura.payload)
+            rotas.append(
+                decidir_rota_da_emissao(
+                    config, competencia, agora.date(), declarado=declarado, pedida=pedida
+                )
+            )
         except ErroDeEmissao as exc:
             raise ErroDeEmissao(f"item {numero}: {exc}") from exc
-
-    decisoes = [
-        decidir_rota(
-            aderente_emissor_nacional=config.aderente_emissor_nacional,
-            aderente_confirmado=config.aderente_confirmado_em is not None,
-            simples_nacional=config.simples_nacional,
-            optante_mei=config.optante_mei,
-            competencia=fatura.competencia,
-            ambiente=str(config.ambiente),
-        )
-        for fatura in faturas
-    ]
+    regimes_dos_itens = [rota.regime for rota in rotas]
+    decisoes = [rota.decisao for rota in rotas]
     for numero, decisao in enumerate(decisoes, start=1):
         if decisao.rota != "municipal":
             raise ErroDeEmissao(
@@ -435,8 +438,8 @@ async def enviar(
         )
 
     rascunhos = []
-    for numero, (fatura, competencia) in enumerate(
-        zip(faturas, competencias, strict=True), start=1
+    for numero, (fatura, competencia, regime) in enumerate(
+        zip(faturas, competencias, regimes_dos_itens, strict=True), start=1
     ):
         try:
             rascunhos.append(
@@ -447,6 +450,7 @@ async def enviar(
                     prestador_cnpj=prestador_cnpj,
                     agora=agora,
                     competencia=competencia,
+                    regime=regime,
                 )
             )
         except ErroDeEmissao as exc:

@@ -39,19 +39,16 @@ CAMPO_ROTA = "rota"
 CENTAVO = Decimal("0.01")
 
 
-#: Campo que o contrato não tinha quando a fatura antiga foi gravada.
-NOVO = object()
-
-
 @dataclass(frozen=True, slots=True)
 class Antes:
-    """Marca (em `Annotated`) do campo que passou a ser obrigatório: o padrão que ele tinha, ou `NOVO`.
+    """Marca (em `Annotated`) do campo que passou a ser obrigatório: o valor que saía no documento sem ele.
 
-    A impressão gravada quando o campo tinha padrão não o continha. Sem a marca, o reenvio do mesmo pedido, agora com o
-    campo declarado, viraria conflito e a emissão sem desfecho não poderia ser retomada pela chave.
+    É o padrão que o campo tinha ou, se o contrato não o tinha, o que o gerador escrevia fixo. A impressão gravada então
+    não o continha. Sem a marca, o reenvio do mesmo pedido, agora com o campo declarado, viraria conflito e a emissão
+    sem desfecho não poderia ser retomada pela chave. Declarar **outro** valor é outro documento, e continua conflito.
     """
 
-    padrao: object = NOVO
+    valor: object
 
 
 class Impressao(str):
@@ -66,7 +63,7 @@ class Impressao(str):
 
 
 def _como_antes(modelo: object, bruto: Any) -> Any:
-    """O `model_dump` sem o campo novo e sem o que repetia o padrão de então."""
+    """O `model_dump` sem a declaração que repete o que saía sem ela."""
     if isinstance(modelo, list | tuple):
         return [_como_antes(m, b) for m, b in zip(modelo, bruto, strict=True)]
     if not isinstance(modelo, BaseModel) or not isinstance(bruto, dict):
@@ -75,7 +72,7 @@ def _como_antes(modelo: object, bruto: Any) -> Any:
     for nome, valor in bruto.items():
         atual = getattr(modelo, nome)
         marcas = [m for m in type(modelo).model_fields[nome].metadata if isinstance(m, Antes)]
-        if any(m.padrao is NOVO or m.padrao == atual for m in marcas):
+        if any(m.valor == atual for m in marcas):
             continue
         saida[nome] = _como_antes(atual, valor)
     return saida
@@ -171,7 +168,6 @@ def _igual(gravado: Any, recebido: Any) -> bool:
 __all__ = [
     "CAMPO_IMPRESSAO",
     "CAMPO_ROTA",
-    "NOVO",
     "Antes",
     "conferir",
     "conferir_campos",

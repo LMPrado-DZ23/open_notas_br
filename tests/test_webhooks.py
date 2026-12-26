@@ -171,6 +171,7 @@ class TestEntrega:
                 "simples_nacional": True,
                 "regime_tributario": 1,
                 "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
                 "uf": "SP",
                 "ambiente": "homologacao",
                 "codigo_tributacao_nacional": "010701",

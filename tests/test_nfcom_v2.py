@@ -451,9 +451,12 @@ class TestRotasGenericas:
         self, cliente, tenant
     ) -> None:
         # O status do serviço agora existe na NFCom, como na NFAg e na NFGás (test_dfe_servicos_fisco).
-        resposta = await cliente.get("/v2/nfcom/series/1", headers=tenant["cabecalho"])
-        assert resposta.status_code == 409, resposta.text
-        assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        # Série e status (por modelo) e a contingência do /v2 têm motor: nenhuma das rotas genéricas recusa mais.
+        contingencia = await cliente.get(
+            "/v2/nfcom/contingencia?uf=RS", headers=tenant["cabecalho"]
+        )
+        assert contingencia.status_code == 200, contingencia.text
+        assert "2" in {m["tpEmis"] for m in contingencia.json()["modalidades"]}
         capacidades = (await cliente.get("/v2/capacidades", headers=tenant["cabecalho"])).json()
         nfcom = next(m for m in capacidades["modelos"] if m["modelo"] == "nfcom")
         assert nfcom["motor_v2"] is True and nfcom["leiaute"]["versao"] == "1.00"

@@ -1,4 +1,4 @@
-"""Pedido da NFAg com tributos e totais **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-190).
+"""Pedido da NFAg com tributos e totais **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-210).
 
 Os nomes de campo são as tags do leiaute (MOC NFAg 1.00l Anexo I, `nfagTiposBasico_v1.00.xsd` do PL NT2026.004 RTC
 1.02) com o sufixo da unidade (ONB-011/012): `_cents` centavos, `_ppm` partes por milhão (1 % = 10 000), `_dec`
@@ -48,6 +48,7 @@ from app.dfe_servicos.leiaute import (
     PixIn,
     ProcRefIn,
     conferir_chave,
+    conferir_cnpj_do_destinatario,
     conferir_compra_gov,
     conferir_endereco,
     conferir_municipio,
@@ -690,6 +691,7 @@ def _conferir_cabecalho(
     conferir_endereco(
         erros, "dest.enderDest", documento.dest.enderDest, "G25/G26 (rejeições 405/406)"
     )
+    conferir_cnpj_do_destinatario(erros, documento.dest.CNPJ, f"{ANEXO}, G22 (rejeição 422, p. 6)")
     conferir_municipio(erros, "ide.cMunFG", ide.cMunFG)
     if documento.dest.idOutros is not None and documento.dest.IE is not None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G24 (rejeição 424)")

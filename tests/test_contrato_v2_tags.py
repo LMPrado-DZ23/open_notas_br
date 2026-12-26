@@ -64,7 +64,12 @@ CORPOS: dict[str, tuple[str, Callable[[], dict[str, Any]]]] = {
         f"simplificado-{modal}": ("cte-simplificado", lambda m=modal: tags.cte_simplificado(m))
         for modal in ("rodo", "aereo", "aquav")
     },
+    "cteos-complementar": ("cteos", tags.cteos_complementar),
     "mdfe-cep": ("mdfe", tags.mdfe),
+    "mdfe-carregamento-posterior": (
+        "mdfe",
+        lambda: com(tags.mdfe(), "documento.ide.indCarregaPosterior", "1"),
+    ),
     "mdfe-coordenadas": (
         "mdfe",
         lambda: tags.mdfe({"latitude": "-16.686900", "longitude": "-49.264800"}),
@@ -267,11 +272,13 @@ def test_onb_012_falta_dentro_de_grupo_aninhado_cita_a_tag() -> None:
     assert _detalhes(recusa("cte", corpo)) == [
         ("documento.imp.ICMS.ICMS45.vICMSDeson_cents", "Field required")
     ]
-    sem_taf = com(exemplos.CTEOS, "documento.infCTeNorm.infModal.rodoOS.TAF", ...)
-    assert _detalhes(recusa("cteos", sem_taf)) == [
+    com_os_dois = com(
+        exemplos.CTEOS, "documento.infCTeNorm.infModal.rodoOS.NroRegEstadual", "1" * 25
+    )
+    assert _detalhes(recusa("cteos", com_os_dois)) == [
         (
             "documento.infCTeNorm.infModal.rodoOS",
-            "Value error, modal exige exatamente um: TAF ou NroRegEstadual",
+            "Value error, modal leva só um: TAF ou NroRegEstadual",
         )
     ]
 

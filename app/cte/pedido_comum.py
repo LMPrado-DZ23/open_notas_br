@@ -36,6 +36,8 @@ UF_OU_EXTERIOR = UF | Literal["EX"]
 
 #: `TDec_1302`: até 13 inteiros e 2 decimais.
 Dinheiro = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2)]
+#: `TDec_1302Opc`: como `TDec_1302`, sem o zero.
+DinheiroPositivo = Annotated[Decimal, Field(gt=0, max_digits=15, decimal_places=2)]
 #: `TDec_0302`: até 3 inteiros e 2 decimais (alíquotas e percentuais de redução).
 Percentual = Annotated[Decimal, Field(ge=0, max_digits=5, decimal_places=2)]
 #: `TDec_1104`: até 11 inteiros e 4 decimais.
@@ -221,6 +223,7 @@ __all__ = [
     "ComponenteIn",
     "DesoneracaoIn",
     "Dinheiro",
+    "DinheiroPositivo",
     "EnderecoIn",
     "Icms00In",
     "Icms20In",

@@ -795,7 +795,7 @@ class TestCartaCorrecao:
                     tipo_evento="110110",
                     sequencia=sequencia,
                     cstat="631",
-                    xml_evento="<eventoCTe/>",
+                    xml_evento=None,  # evento de outra origem
                 )
             )
         await sessao_db.commit()

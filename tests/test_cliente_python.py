@@ -335,10 +335,16 @@ class TestRotas:
         transporte = TransporteFalso(corpo={"cstat": "135"})
         _cliente(transporte).manifestar("5" * 44, tipo="210240", justificativa="devolvida")
         assert b"devolvida" in transporte.ultima["corpo"]
+        assert b"registrar_nova_sequencia" not in transporte.ultima["corpo"]
+        _cliente(transporte).manifestar("5" * 44, tipo="210200", registrar_nova_sequencia=True)
+        assert b'"registrar_nova_sequencia": true' in transporte.ultima["corpo"]
 
     def test_manifestacoes(self) -> None:
         transporte = TransporteFalso(corpo={"manifestacoes": []})
         assert _cliente(transporte).manifestacoes("5" * 44)["manifestacoes"] == []
+        assert transporte.ultima["url"].endswith("/manifestacoes")
+        _cliente(transporte).manifestacoes("5" * 44, ambiente="1")
+        assert transporte.ultima["url"].endswith("/manifestacoes?ambiente=1")
 
     def test_recebidos_dfe(self) -> None:
         transporte = TransporteFalso(corpo={"total": 0, "documentos": []})

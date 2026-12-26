@@ -320,6 +320,10 @@ class EmissaoIn(GruposNt009In):
         conferir_mes(self.competencia, self.data_competencia)
         return self
 
+    def desconto(self) -> Decimal:
+        """O desconto que a fatura registra; este contrato não tem o campo."""
+        return Decimal(0)
+
     @field_validator("referencia_externa")
     @classmethod
     def _referencia_nao_vazia(cls, valor: str | None) -> str | None:
@@ -403,6 +407,10 @@ class SubstituicaoIn(BaseModel):
         max_length=255,
         description="NFS-e nacional: `xMotivo` (15 a 255 caracteres), obrigatório com `codigo_cancelamento` 99.",
     )
+
+    def desconto(self) -> Decimal:
+        """O desconto que a fatura registra; este contrato não tem o campo."""
+        return Decimal(0)
 
     @model_validator(mode="after")
     def _competencia_do_mesmo_mes(self) -> Self:

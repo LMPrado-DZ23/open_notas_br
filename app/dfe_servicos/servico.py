@@ -885,7 +885,7 @@ async def cancelar(
                     "pedido ou consulte a chave"
                 ),
                 proxima_acao=(
-                    f"consulte a chave (POST /v1/{perfil.slug}/{documento.chave}/consultar): com a nota autorizada e "
+                    f"consulte a chave (POST /v1/{perfil.slug}/{chave}/consultar): com a nota autorizada e "
                     "sem o cancelamento listado, 10 minutos depois do envio, a tentativa é solta e este pedido pode "
                     "sair; com o cancelamento listado, ele é o que vale"
                 ),

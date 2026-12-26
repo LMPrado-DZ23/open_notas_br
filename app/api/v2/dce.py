@@ -1,4 +1,4 @@
-"""`/v2/dce/documentos` — a DC-e (modelo 99) no envelope único do contrato v2 (ONB-003, ONB-190/191).
+"""`/v2/dce/documentos` — a DC-e (modelo 99) no envelope único do contrato v2 (ONB-003, ONB-180).
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o da DC-e (`app.dce.pedido`). Este
 router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries, status)
@@ -43,7 +43,6 @@ from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
-    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -53,6 +52,7 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     emitido_offline,
@@ -65,7 +65,6 @@ from app.api.v2.documentos import (
     refletir_cancelamento,
     registro_obrigatorio,
     rotas_de_contingencia,
-    ultimo_pedido_da_linha,
     verificar_cota,
     xml_servido,
 )
@@ -75,6 +74,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -84,6 +84,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
+from app.core.retorno_de_evento import limite_da_ausencia
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -311,9 +312,10 @@ def _numero_ocupado(registro: DocumentoV2) -> bool:
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
-    summary="Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+    summary="Emite a DC-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-180)",
     description=dce.APLICABILIDADE,
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"},
@@ -352,11 +354,16 @@ async def emitir(
             )
         response.status_code = HTTP_200
         return await _saida(db, existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(
-        pedido.emissor, pedido.documento, dh_emissao=momento, ambiente=_tp_do_pedido(pedido)
+        pedido.emissor,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=_tp_do_pedido(pedido),
+        papeis=tenant.papeis_dce,
     )
     numero = await _numero_reaproveitado(db, tenant, pedido)
     await verificar_cota(cota, tenant)
@@ -820,6 +827,10 @@ async def pedir_evento(
         pass
     elif resultado.aceito:
         await _marcar_registrado(db, tenant, registro, item, gravado)
+    elif resultado.desfecho_pendente:
+        # A recusa da repetição não decide a tentativa sem resposta: o pedido segue incerto, até a reconsulta.
+        item.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        await fechar_cancelamento(db, tenant, registro, antes=antes)
     elif not resultado.duplicado:
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
@@ -881,6 +892,7 @@ async def reconsultar_evento(
     assert documento is not None  # evento só é gravado para documento autorizado
     url = _url(registro, servicos.CONSULTA)
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except (ErroSefazDefinitivo, ErroTransporte) as exc:
@@ -900,16 +912,22 @@ async def reconsultar_evento(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
             NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
-            NfeEvento.proc_evento.is_not(None),
         )
     )
-    if gravado is not None:
+    if gravado is not None and gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, item, gravado)
     elif (
         situacao.cstat in CSTAT_AUTORIZADA
         # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
         and not situacao.eventos
-        and datetime.now(UTC) - await ultimo_pedido_da_linha(db, item) >= EVENTO_ATIVO_MAXIMO
+        and item.created_at < limite
+        # O 573 sem prova também cai aqui: o cancelamento é único, e a consulta diz que a DC-e segue autorizada.
+        and await descartar_intencao_ausente(
+            db,
+            gravado.id if gravado else None,
+            limite=limite,
+            duplicidade=evento.CSTAT_DUPLICADO,
+        )
     ):
         item.estado = "nao_registrado"
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)

@@ -385,10 +385,15 @@ _BASE: Final = (
                 "enum": ["ciencia", "confirmacao", "desconhecimento", "nao_realizada"],
             },
             "justificativa": {"type": "string", "maxLength": 255},
+            "registrar_nova_sequencia": {
+                "type": "boolean",
+                "description": "Só com o tipo em 573 e por decisão declarada do destinatário: gasta a segunda e última "
+                "sequência do tipo.",
+            },
         },
         ("chave", "tipo"),
         ("chave",),
-        ("tipo", "justificativa"),
+        ("tipo", "justificativa", "registrar_nova_sequencia"),
     ),
 )
 
@@ -421,7 +426,7 @@ FERRAMENTAS_DE_ESCRITA: Final = (
         "PedidoV2NumeradoIn",
         modelo="nfce",
     ),
-    _emitir("emitir_nfse", "a NFS-e nacional", "/v2/nfse-nacional/documentos", "NfseNacionalV2In"),
+    _emitir("emitir_nfse", "a NFS-e nacional", "/v2/nfse-nacional/documentos", "PedidoNfseV2In"),
     _emitir("emitir_cte", "o CT-e (57)", "/v2/cte/documentos", "CTeTagsV2In"),
     _emitir("emitir_cteos", "o CT-e OS (67)", "/v2/cteos/documentos", "CTeOSTagsV2In"),
     _emitir(

@@ -7,6 +7,7 @@ lista de UF da H093 e a H020a são da NT CT-e 2025.001 v1.14b (§15 e §14, p. 2
 |---|---|---|
 | H020a (380) | fim da prestação no transporte de valores | - |
 | H029 (891) | chave do BP-e referenciado: UF, ano, mês, CNPJ, modelo 63, número, forma de emissão e DV | `tpEmis` do MOC BP-e |
+| H029a (934) | BP-e referenciado de até 6 meses | NT CT-e 2024.001 v1.04, p. 6 |
 | H058 (676) | CFOP de transporte | MOC CT-e 4.00, Visão Geral, item 12 |
 | H085, H086 (712, 713) | município do emitente na UF e na tabela do IBGE | `data/ibge_municipios.json` |
 | H087, H088 (444, 445) | CNPJ e CPF do tomador | - |
@@ -31,11 +32,12 @@ from functools import partial
 
 from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.cte.comum import (
+    MESES_DA_CHAVE,
     UFS_SEM_TOMADOR_ISENTO,
     Endereco,
     Local,
+    chave_antiga,
     conferir_cfop_de_transporte,
-    conferir_chaves,
     conferir_documento_do_tomador,
     conferir_ie_do_tomador,
     conferir_municipio,
@@ -43,7 +45,7 @@ from app.cte.comum import (
 )
 from app.cteos import TipoServicoOS
 from notasbr.cadastros import cnpj_valido
-from notasbr.chave import UFS, ChaveAcesso
+from notasbr.chave import UFS, ChaveAcesso, chave_valida
 
 MOC = "MOC CT-e 4.00, Anexo I"
 NT = "NT CT-e 2025.001 v1.14b"
@@ -92,9 +94,13 @@ def falta_fim_da_prestacao(pedido: PedidoH) -> bool:
     return pedido.homologacao or em_brasilia(pedido.emissao).date() >= H020A_EM_PRODUCAO
 
 
-def conferir_chave_do_bpe(chave: str, *, ate_o_ano: int) -> None:
-    """H029 (891): a chave do BP-e referenciado, com o motivo, como a regra pede."""
-    conferir_chaves((chave,), modelo=MODELO_BPE, duplicada="891", invalida="891")
+def conferir_chave_do_bpe(chave: str, *, ate_o_ano: int, emissao: datetime) -> None:
+    """H029 (891): a chave do BP-e referenciado, com o motivo, como a regra pede. H029a (934): até 6 meses."""
+    if not chave_valida(chave) or chave[20:22] != MODELO_BPE:
+        raise ValueError(
+            f"rejeição 891: chave de acesso do BP-e inválida (dígito verificador ou modelo diferente de "
+            f"{MODELO_BPE}) [chave: {chave}]"
+        )
     lida = ChaveAcesso.parse(chave)
     ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
     motivo = next(
@@ -118,6 +124,11 @@ def conferir_chave_do_bpe(chave: str, *, ate_o_ano: int) -> None:
     if motivo is not None:
         raise ValueError(
             f"rejeição 891: chave de acesso do BP-e inválida ({motivo}) [chave: {chave}]"
+        )
+    if chave_antiga(chave, emissao, meses=MESES_DA_CHAVE):
+        raise ValueError(
+            f"rejeição 934: chave de acesso do BP-e referenciado muito antiga, de mais de {MESES_DA_CHAVE} meses "
+            f"antes da emissão [chave: {chave}]"
         )
 
 
@@ -191,8 +202,8 @@ def recusas(pedido: PedidoH) -> list[dict[str, object]]:
     for n, chave in enumerate(pedido.chaves_bpe, start=1):
         conferir(
             f"documentos_referenciados[{n}].chave_bpe",
-            {"891": f"{MOC}, H029"},
-            partial(conferir_chave_do_bpe, chave, ate_o_ano=ate_o_ano),
+            {"891": f"{MOC}, H029", "934": "NT CT-e 2024.001 v1.04, H029a"},
+            partial(conferir_chave_do_bpe, chave, ate_o_ano=ate_o_ano, emissao=pedido.emissao),
         )
     return achadas
 

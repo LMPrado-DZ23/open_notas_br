@@ -46,6 +46,7 @@ confere o `retDistDFeInt` no XSD (o `/v2` recusa o lote inteiro). Por isso a reg
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -62,25 +63,31 @@ from app.mdfe import dfe
 from app.nfe.transporte import ClienteSefaz
 from app.recebidos import leitura_mdfe
 from app.recebidos.conteudo import DocumentoRecebidoInvalido
-from app.recebidos.distribuicao import Conteudo, projetar
+from app.recebidos.distribuicao import (
+    Conteudo,
+    acertar_declaracao,
+    anotar_espera_propria,
+    comprova,
+    declarado_em_aberto,
+    gravados_entre_as,
+    projetar,
+)
+from app.recebidos.intervalos import sem_nsu
 from app.recebidos.repositorio import Escopo
+from app.recebidos.uso_do_an import (
+    CONSUMO_INDEVIDO,
+    SEM_DOCUMENTOS,
+    EmEspera,
+    Interessado,
+    Vez,
+    vez_no_an,
+)
 
 DOCUMENTO = "mdfe"
 #: NT 2015.002 §3.5: espera mínima depois de "não existem mais documentos" (ultNSU == maxNSU).
 ESPERA_SEM_DOCUMENTOS = timedelta(hours=1)
 #: §3.11 não fixa prazo para o 678; o motor repete o piso da §3.5 (operacional, não regra fiscal).
 ESPERA_CONSUMO_INDEVIDO = timedelta(hours=1)
-SEM_DOCUMENTOS = "sem_documentos"
-CONSUMO_INDEVIDO = "consumo_indevido"
-
-
-class EmEspera(Exception):
-    """O autorizador mandou esperar e o prazo gravado ainda não passou: a consulta não sai."""
-
-    def __init__(self, ate: datetime, motivo: str) -> None:
-        super().__init__(f"aguarde até {ate.isoformat()} ({motivo})")
-        self.ate = ate
-        self.motivo = motivo
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,14 +111,19 @@ class ResumoDistribuicao:
 async def ler_controle(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, cnpj: str, ambiente: str
 ) -> DistribuicaoDfeControle | None:
-    """Controle do escopo, se já houve consulta."""
+    """Controle do escopo, se já houve consulta.
+
+    Relido do banco: uma recusa pode ter anotado o controle enquanto a consulta estava na rede.
+    """
     return await sessao.scalar(
-        select(DistribuicaoDfeControle).where(
+        select(DistribuicaoDfeControle)
+        .where(
             DistribuicaoDfeControle.tenant_id == tenant_id,
             DistribuicaoDfeControle.documento == DOCUMENTO,
             DistribuicaoDfeControle.cnpj == cnpj,
             DistribuicaoDfeControle.ambiente == ambiente,
         )
+        .execution_options(populate_existing=True)
     )
 
 
@@ -238,17 +250,65 @@ async def consultar(
     cliente: ClienteSefaz,
     agora: datetime,
     nsu: str | None = None,
+    relogio: Callable[[], datetime] | None = None,
+    abrir: Callable[[], Awaitable[object]] | None = None,
 ) -> ResumoDistribuicao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou.
 
     Só faz `flush`: quem chama comita. Exceção no meio deixa a transação para o rollback — é a retomada da regra 2.
+    Com o lote recusado, a transação já sai desfeita e a perda da prova, confirmada.
+
+    `relogio` é lido depois da resposta: é dela que contam as esperas (sem ele, `agora`).
     """
+    try:
+        async with vez_no_an(
+            sessao,
+            Interessado(DOCUMENTO, cnpj, ambiente),
+            agora=agora,
+            distribuicao=nsu is None,
+            abrir=abrir,
+        ) as vez:
+            return await _na_vez(
+                sessao,
+                vez,
+                tenant_id=tenant_id,
+                cnpj=cnpj,
+                ambiente=ambiente,
+                url=url,
+                cliente=cliente,
+                agora=agora,
+                nsu=nsu,
+                relogio=relogio or (lambda: agora),
+            )
+    except dfe.ErroDistribuicao as exc:
+        # Como no `/v2`: resposta do AN que não se aplica desmente a prova (desfaz a transação e grava só isso).
+        escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+        await anotar_espera_propria(sessao, escopo, exc.espera_ate)
+        raise
+
+
+async def _na_vez(
+    sessao: AsyncSession,
+    vez: Vez,
+    *,
+    tenant_id: uuid.UUID,
+    cnpj: str,
+    ambiente: str,
+    url: str,
+    cliente: ClienteSefaz,
+    agora: datetime,
+    nsu: str | None,
+    relogio: Callable[[], datetime],
+) -> ResumoDistribuicao:
     await travar(sessao, tenant_id, f"dfe:{DOCUMENTO}:{cnpj}:{ambiente}")
-    estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
-    espera = estado.proxima_consulta_em
+    # A linha do tenant só é criada depois da resposta: a espera do 137, confirmada antes da conferência do lote, não
+    # pode levar junto um controle de um pedido que pode ser recusado.
+    estado = await ler_controle(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
+    espera = None if estado is None else estado.proxima_consulta_em
     # A espera de "sem documentos" é da distribuição (§3.5): o `consNSU` de lacuna continua livre.
     if (
-        espera is not None
+        estado is not None
+        and espera is not None
         and agora < espera
         and (nsu is None or estado.motivo_espera == CONSUMO_INDEVIDO)
     ):
@@ -256,38 +316,104 @@ async def consultar(
 
     por_nsu = dfe.nsu_15(nsu) if nsu is not None else None
     if por_nsu is None:
-        pedido = int(estado.ultimo_nsu)
-        xml = dfe.montar_dist_nsu(cnpj=cnpj, ult_nsu=estado.ultimo_nsu, ambiente=ambiente)
+        ja_recebido = NSU_ZERO if estado is None else estado.ultimo_nsu
+        pedido = int(ja_recebido)
+        xml = dfe.montar_dist_nsu(cnpj=cnpj, ult_nsu=ja_recebido, ambiente=ambiente)
     else:
         pedido = int(por_nsu)
         xml = dfe.montar_cons_nsu(cnpj=cnpj, nsu=por_nsu, ambiente=ambiente)
     resposta = await dfe.consultar(cliente, url=url, xml_pedido=xml)
     resultado = dfe.interpretar_retorno(resposta.elemento)
+    consumo_indevido = resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO
+    # A espera do 656 e a do 137 são gravadas antes de qualquer conferência do lote: um lote recusado não as apaga.
+    instante = relogio()
+    espera_ate = await vez.respondida(
+        instante=instante,
+        bloqueio=ESPERA_CONSUMO_INDEVIDO if consumo_indevido else None,
+        sem_documentos=ESPERA_SEM_DOCUMENTOS
+        if por_nsu is None and resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO
+        else None,
+    )
+    # A resposta confirmou a transação e soltou a trava do tenant: ela é retomada antes de aplicar o que voltou.
+    await travar(sessao, tenant_id, f"dfe:{DOCUMENTO}:{cnpj}:{ambiente}")
+    estado = await _controle_ou_novo(sessao, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente)
+    if por_nsu is None and estado.ultimo_nsu != ja_recebido:
+        # O dono declarou outro NSU enquanto o pedido estava na rede: a resposta é do pedido antigo.
+        if espera_ate is not None:
+            # A espera que ela criou é deste tenant: sem anotá-la, a próxima recusa pareceria alheia.
+            estado.proxima_consulta_em = espera_ate
+            estado.motivo_espera = CONSUMO_INDEVIDO if consumo_indevido else SEM_DOCUMENTOS
+        await vez.distribuiu(instante)
+        await sessao.flush()
+        return ResumoDistribuicao(
+            cstat=resultado.cstat,
+            motivo="resposta descartada: o NSU inicial foi declarado de novo durante a consulta",
+            ultimo_nsu=estado.ultimo_nsu,
+            max_nsu=estado.max_nsu,
+            gravados=0,
+            repetidos=0,
+            lacunas=tuple(estado.lacunas),
+            proxima_consulta_em=estado.proxima_consulta_em,
+            motivo_espera=estado.motivo_espera,
+        )
     estado.ultimo_cstat = resultado.cstat
 
+    declarado = declarado_em_aberto(estado) if por_nsu is None else None
     gravados = repetidos = 0
-    if resultado.cstat == dfe.CSTAT_CONSUMO_INDEVIDO:
-        estado.proxima_consulta_em = agora + ESPERA_CONSUMO_INDEVIDO
+    if consumo_indevido:
+        estado.proxima_consulta_em = espera_ate
         estado.motivo_espera = CONSUMO_INDEVIDO
     elif resultado.cstat in (dfe.CSTAT_COM_DOCUMENTO, dfe.CSTAT_SEM_DOCUMENTO):
-        novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        try:
+            novas = _conferir_lote(resultado, pedido=pedido, por_nsu=por_nsu)
+        except dfe.ErroDistribuicao as exc:
+            exc.espera_ate = espera_ate
+            raise
         gravados, repetidos = await _gravar_documentos(
             sessao, resultado, tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente
         )
         lacunas = set(estado.lacunas) | set(novas)
+        # Como no `/v2`: o que chegou agora ou já estava gravado não é lacuna.
+        lacunas -= {documento.nsu for documento in resultado.documentos}
+        if lacunas:
+            escopo = Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO)
+            lacunas -= await gravados_entre_as(sessao, escopo, lacunas)
+        # Como no `/v2`: o que chegou sai dos intervalos pulados, e o 137 do `consNSU` fecha o NSU pedido.
+        for documento in resultado.documentos:
+            estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, documento.nsu)
         if por_nsu is not None:
             lacunas.discard(por_nsu)
+            if resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO:
+                estado.intervalos_pulados = sem_nsu(estado.intervalos_pulados, por_nsu)
         else:
             # Os dois têm 15 dígitos (`nsu_15`): comparar o texto é comparar o número. O controle só anda para frente.
             estado.ultimo_nsu = max(estado.ultimo_nsu, resultado.ultimo_nsu)
             estado.max_nsu = max(resultado.max_nsu, estado.ultimo_nsu)
-            if resultado.cstat == dfe.CSTAT_SEM_DOCUMENTO or estado.ultimo_nsu == estado.max_nsu:
-                estado.proxima_consulta_em = agora + ESPERA_SEM_DOCUMENTOS
+            estado.consultado_em = instante if comprova(estado, resultado.max_nsu) else None
+            estado.barrado_desde = estado.barrado_motivo = None
+            if espera_ate is None and estado.ultimo_nsu >= estado.max_nsu:
+                espera_ate = await vez.fila_esgotada(
+                    instante=instante, espera=ESPERA_SEM_DOCUMENTOS
+                )
+            if espera_ate is not None:
+                estado.proxima_consulta_em = espera_ate
                 estado.motivo_espera = SEM_DOCUMENTOS
             else:
                 estado.proxima_consulta_em = None
                 estado.motivo_espera = None
         estado.lacunas = sorted(lacunas)
+    if por_nsu is None:
+        await acertar_declaracao(
+            sessao,
+            Escopo(tenant_id=tenant_id, cnpj=cnpj, ambiente=ambiente, modelo=DOCUMENTO),
+            estado,
+            resultado,
+            pedido_declarado=declarado,
+            chegou_da_fila=gravados + repetidos > 0,
+            instante=instante,
+        )
+        estado.an_respondeu_em = instante
+        await vez.distribuiu(instante)
     # Um `flush` só para o lote inteiro (documentos + controle): ou entra tudo, ou nada (regra 2).
     await sessao.flush()
     return ResumoDistribuicao(

@@ -35,6 +35,7 @@ from app.api.v1.nfe_emissao import MODO_DE_EMISSAO
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -44,7 +45,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.retorno_de_evento import recusa_em_duvida, soltar_intencoes_ausentes
+from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -57,6 +58,7 @@ from app.dfe_servicos.autorizacao import CSTAT_AUTORIZADA
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml, cabecalho_do_xml
 from notasbr.chave import normalizar_chave
 
 MEDIA_XML = "application/xml"
@@ -146,6 +148,7 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
         "proxima_acao": (
             f"POST /v1/{perfil.slug}/{documento.chave}/consultar" if sem_confirmacao else None
         ),
+        "avisos": avisos_do_xml(documento.xml_assinado),
     }
 
 
@@ -247,7 +250,11 @@ async def gerar_xml(motor: Motor, pedido: Any, *, tenant: Tenant, db: AsyncSessi
     """Gera e assina em homologação, sem transmitir; devolve o XML."""
     gerado = await gerar(motor, db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO, momento(pedido))
     await db.commit()
-    return Response(content=(gerado.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(gerado.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(gerado.xml_assinado),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -366,6 +373,8 @@ async def emitir(
     anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, assinatura)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
         return await _repeticao(perfil, db, tenant, anterior[1])
+    if anterior is None:
+        exigir_inteiros(pedido)
     # Daqui em diante é emissão: conta na cota (a mesma do /v2 e da NF-e) e passa pela trava de produção, também o
     # reenvio do que nunca saiu. A repetição que só devolve o gravado (acima) não gasta nem é barrada.
     await exigir_cota(cota, str(tenant.id))
@@ -516,6 +525,8 @@ async def consultar(
         ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
         servico=perfil.ws_consulta,
     )
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
@@ -535,14 +546,14 @@ async def consultar(
         ) from exc
     if situacao.cstat in CSTAT_AUTORIZADA:
         # Na chamada: o `/v2` importa esta rota.
-        from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
 
         # A nota autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
-        await soltar_intencoes_ausentes(
+        await descartar_ausentes_da_consulta(
             db,
             gravado.id,
             listados={(item.tipo, item.sequencia) for item in situacao.eventos},
-            janela=EVENTO_ATIVO_MAXIMO,
+            limite=limite,
         )
     await auditoria.registrar(
         db,

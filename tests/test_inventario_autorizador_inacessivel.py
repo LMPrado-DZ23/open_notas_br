@@ -13,10 +13,6 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1] / "app"
 
-#: Corrigido no trem 1 (`pode_ter_sido_processada=True`, com próxima ação); o lote onb-fault-emissao não pode tocar o
-#: arquivo, e a junção traz a versão de lá. Sai daqui na junção.
-DO_TREM_1 = {("api/v1/nfe_manifestacao.py", "falha de transporte ao manifestar")}
-
 
 def _chamadas() -> list[tuple[str, int, ast.Call, str]]:
     achadas = []
@@ -36,11 +32,9 @@ def test_todo_autorizador_inacessivel_diz_se_pode_ter_sido_processado() -> None:
     chamadas = _chamadas()
     assert len(chamadas) > 100, "o inventário não achou as chamadas: a busca quebrou"
     sem_campo = []
-    for arquivo, linha, no, trecho in chamadas:
+    for arquivo, linha, no, _trecho in chamadas:
         if any(k.arg in ("pode_ter_sido_processada", None) for k in no.keywords):
             # Constante, expressão ou `**extras` de quem já o recebeu: o campo está lá.
-            continue
-        if any(arquivo == do_arquivo and texto in trecho for do_arquivo, texto in DO_TREM_1):
             continue
         sem_campo.append(f"app/{arquivo}:{linha}")
     assert sem_campo == []

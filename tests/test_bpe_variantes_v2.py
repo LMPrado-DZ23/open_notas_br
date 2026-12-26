@@ -1,4 +1,4 @@
-"""`/v2/bpe-tm/documentos` e `/v2/bpe-ta/documentos`: o BP-e TM e o TA no contrato v2 (ONB-190 e seguintes), com
+"""`/v2/bpe-tm/documentos` e `/v2/bpe-ta/documentos`: o BP-e TM e o TA no contrato v2 (ONB-210 e seguintes), com
 simulador em processo (`simulacao`) ou transporte falso (`homologacao`). Nada sai da máquina."""
 
 from __future__ import annotations

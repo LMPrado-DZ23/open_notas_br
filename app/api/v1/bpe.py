@@ -28,6 +28,7 @@ from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -37,7 +38,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import chave_da_rota
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
-from app.core.retorno_de_evento import recusa_em_duvida, soltar_intencoes_ausentes
+from app.core.retorno_de_evento import limite_da_ausencia, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
@@ -54,6 +55,12 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
 MEDIA_XML = "application/xml"
@@ -82,7 +89,7 @@ class BPeEmitirIn(BPeIn):
     )
 
 
-class BPeOut(BaseModel):
+class BPeOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -129,7 +136,7 @@ class EventoBPeIn(Estrito):
     )
 
 
-class EventoBPeOut(BaseModel):
+class EventoBPeOut(ComAvisos):
     chave: str
     tipo_evento: str
     sequencia: int
@@ -178,6 +185,7 @@ def saida(
         substituido=substituido,
         proxima_acao=proxima_acao,
         ja_existia=ja_existia,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 
@@ -242,7 +250,11 @@ async def _gerar(
     summary="Gera e assina um BP-e em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "BP-e assinado e validado no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "BP-e assinado e validado no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
         422: {"description": "Pedido, regra do leiaute, tributo ou valor divergente"},
     },
@@ -254,7 +266,11 @@ async def gerar_bpe(
 ) -> Response:
     documento = await _gerar(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
     await db.commit()
-    return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+    return Response(
+        content=(documento.xml_assinado or "").encode("utf-8"),
+        media_type=MEDIA_XML,
+        headers=cabecalho_do_xml(documento.xml_assinado),
+    )
 
 
 async def transmitir_gravado(
@@ -431,6 +447,7 @@ async def emitir_com_chave(
         return await _repeticao(
             db, tenant, transporte, existente, em_voo_vigente=bool(vigente), variante=variante
         )
+    exigir_inteiros(pedido)
 
     # Cota de emissão (COTA_EXCEDIDA e LIMITADOR_INDISPONIVEL, como a NF-e): depois da repetição, que só devolve o
     # gravado e por isso não gasta a cota nem é barrada por ela, e antes da produção, do número, do certificado e da rede.
@@ -483,6 +500,7 @@ async def emitir_com_chave(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=BPeOut,
     summary="Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={
@@ -608,6 +626,8 @@ async def consultar_documento(
         servico=ServicoSefaz.BPE_CONSULTA,
     )
     # Sem `CircuitoAberto` aqui: a consulta não passa pelo circuito (`servico.consultar` chama o autorizador direto).
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
@@ -627,14 +647,14 @@ async def consultar_documento(
         ) from exc
     if situacao.cstat in CSTAT_AUTORIZADA:
         # Na chamada: o `/v2` importa esta rota.
-        from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
 
         # O bilhete autorizado, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
-        await soltar_intencoes_ausentes(
+        await descartar_ausentes_da_consulta(
             db,
             documento.id,
             listados={(item.tipo, item.sequencia) for item in situacao.eventos},
-            janela=EVENTO_ATIVO_MAXIMO,
+            limite=limite,
         )
     await auditoria.registrar(
         db,
@@ -717,6 +737,7 @@ def evento_saida(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bo
         aceito=aceito,
         duplicado=duplicado,
         comprovado=registro.proc_evento is not None,
+        avisos=avisos_do_xml(registro.xml_evento),
     )
 
 

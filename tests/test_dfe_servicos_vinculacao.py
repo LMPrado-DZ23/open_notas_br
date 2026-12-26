@@ -613,7 +613,12 @@ async def test_v1_a_consulta_solta_o_cancelamento_que_nao_chegou(
         await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
     ).status_code == 200
     assert len(await _eventos("110111")) == 1
-    await _executar_sql(update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1)))
+    await _executar_sql(
+        update(NfeEvento).values(
+            created_at=datetime.now(UTC) - timedelta(days=1),
+            ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+        )
+    )
     assert (
         await cliente.post(f"/v1/{doc.slug}/{chave}/consultar", headers=tenant["cabecalho"])
     ).status_code == 200
@@ -650,7 +655,12 @@ async def test_v1_a_consulta_nao_solta_a_sequencia_listada(
         linha.xml_evento.split("<SignatureValue>")[1].split("</SignatureValue>")[0],
         "b3V0cmEgYXNzaW5hdHVyYQ==",
     )
-    await _executar_sql(update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1)))
+    await _executar_sql(
+        update(NfeEvento).values(
+            created_at=datetime.now(UTC) - timedelta(days=1),
+            ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+        )
+    )
     doc.autorizador(
         transporte_falso, consulta=lambda corpo: doc.comum.ret_cons_sit(chave, eventos=alheia)
     )

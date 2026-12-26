@@ -1,6 +1,6 @@
 """Leitor do conteúdo distribuído pelo `CTeDistribuicaoDFe` e o pedido do CT-e, contra os XSD oficiais.
 
-- `app.recebidos.leitura_cte`: `cteProc` (57), `cteOSProc` (67) e `procEventoCTe` passam pelo XSD de `cte-4.00`
+- `app.recebidos.leitura_cte`: `cteProc` e `cteSimpProc` (57), `cteOSProc` (67) e `procEventoCTe` passam pelo XSD de `cte-4.00`
   antes de valer; outra raiz, outro namespace, conteúdo fora do XSD, protocolo de outra chave ou de uso não
   autorizado viram `DocumentoRecebidoInvalido` (quem chama transforma em lacuna);
 - `app.recebidos.distribuicao_cte`: o `distDFeInt` sai validado no `distDFeInt_v1.00.xsd` do CT-e, com o
@@ -21,7 +21,14 @@ from app.recebidos.conteudo import DocumentoRecebidoInvalido, EventoRecebido, No
 from lxml import etree
 
 from tests.recebidos_comum import CNPJ_EMITENTE, CNPJ_INTERESSADO, PARSER, conferir, zipado
-from tests.recebidos_cte_comum import NS, chave, cte_proc, cteos_proc, proc_evento
+from tests.recebidos_cte_comum import (
+    NS,
+    chave,
+    cte_proc,
+    cteos_proc,
+    ctesimp_proc,
+    proc_evento,
+)
 
 
 class TestConteudo:
@@ -50,6 +57,17 @@ class TestConteudo:
         )
         assert leitura_cte.modelo_da_chave(chave_os) == "67"
         assert leitura_cte.modelo_da_chave(chave(1)) == "57"
+
+    def test_ctesimpproc_do_modelo_57_tambem(self) -> None:
+        chave_simp, xml = ctesimp_proc()
+        lido = leitura_cte.ler(xml)
+        assert isinstance(lido, NotaRecebida)
+        assert (lido.chave, lido.valor, lido.emitente_nome) == (
+            chave_simp,
+            Decimal("100.00"),
+            "TRANSPORTADORA SIMP FICTICIA",
+        ), "total/vTPrest"
+        assert leitura_cte.modelo_da_chave(chave_simp) == "57"
 
     def test_evento_de_cancelamento_registrado_cancela(self) -> None:
         lido = leitura_cte.ler(proc_evento(chave(1)))
@@ -87,7 +105,8 @@ class TestRecusas:
         ("xml", "mensagem"),
         [
             (b"<cteProc/>", "fora do leiaute"),
-            (f'<cteSimpProc xmlns="{NS}" versao="4.00"/>'.encode(), "fora do leiaute"),
+            (f'<GTVeProc xmlns="{NS}" versao="4.00"/>'.encode(), "fora do leiaute"),
+            (f'<cteSimpProc xmlns="{NS}" versao="4.00"/>'.encode(), "procCTeSimp_v4.00.xsd"),
             (b'<mdfeProc xmlns="http://www.portalfiscal.inf.br/mdfe"/>', "fora do leiaute"),
             (f'<cteProc xmlns="{NS}" versao="4.00"/>'.encode(), "procCTe_v4.00.xsd"),
             (f'<procEventoCTe xmlns="{NS}" versao="4.00"/>'.encode(), "procEventoCTe_v4.00.xsd"),

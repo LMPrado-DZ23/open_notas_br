@@ -40,6 +40,7 @@ from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servic
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.cota_emissao import EmissaoCota
@@ -52,6 +53,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 
 MEDIA_XML = "application/xml"
 
@@ -166,6 +168,7 @@ def montar_router(
         responses={
             200: {
                 "content": {MEDIA_XML: {}},
+                "headers": CABECALHO_OPENAPI,
                 "description": f"{nome} assinado e validado no XSD oficial",
             },
             409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
@@ -180,11 +183,14 @@ def montar_router(
         documento = await gerar_documento(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
         await db.commit()
         return Response(
-            content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(documento.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(documento.xml_assinado),
         )
 
     @router.post(
         "/emitir",
+        dependencies=[Depends(tolerar_texto)],
         response_model=BPeOut,
         summary=f"Emite {nome}: confere, numera, gera, assina, valida, transmite e grava o protocolo",
         responses={

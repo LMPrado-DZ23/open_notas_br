@@ -44,6 +44,8 @@ from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao, responsavel_tecnico_servico
+from app.transportes import registro
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, cabecalho_do_xml
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito, normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
@@ -99,14 +101,18 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
-async def com_responsavel_tecnico[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
+async def com_dados_do_tenant[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
     dados: D, *, sessao: AsyncSession, tenant: Tenant
 ) -> D:
-    """`infRespTec` do tenant no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
+    """O que o documento leva e é do tenant: o registro do transportador, quando o pedido não o traz (ONB-073), e o
+    `infRespTec`.
+
+    `infRespTec` no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
 
     Tenant sem os dados (D23) segue sem o grupo. O cofre não é aberto: o XSD desses documentos não define o
     cálculo do `hashCSRT` (`app.nfe.responsavel_tecnico`).
     """
+    dados = await registro.completar(sessao, tenant.id, dados)
     responsavel = await responsavel_tecnico_servico.sem_csrt(sessao, tenant.id)
     return replace(dados, responsavel_tecnico=responsavel)
 
@@ -177,7 +183,11 @@ async def _certificado_do_tenant(sessao: AsyncSession, tenant: Tenant, conf: Set
     summary="Gera e assina um CT-e (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do "
@@ -203,7 +213,9 @@ async def gerar_cte_assinado(
     )
     if idem is not None and idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
     # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
@@ -220,7 +232,7 @@ async def gerar_cte_assinado(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_cte(dados, certificado)
@@ -251,7 +263,7 @@ async def gerar_cte_assinado(
         "CT-e gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(
@@ -296,7 +308,7 @@ async def gerar_mdfe_assinado(
     # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_mdfe(dados, certificado)

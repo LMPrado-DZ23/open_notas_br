@@ -186,6 +186,7 @@ class TestLimitesDoVinculado:
             ("PUT", "/v1/me/config-fiscal", {"municipio_ibge": "5200258"}),
             ("GET", "/v1/me/exportacao", None),
             ("GET", "/v2/nfce/credenciais/csc", None),
+            ("GET", "/v2/transportador/credenciais", None),
             ("GET", "/v1/me", None),
             ("GET", "/v1/fretes/status", None),
             ("GET", "/v1/admin/permissoes", None),
@@ -840,16 +841,28 @@ _OPERACOES = [
     "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
     "POST /v2/{modelo}/inutilizacoes",
     "GET /v2/{modelo}/series/{serie}",
+    "GET /v2/nfse-nacional/series/{serie}",
+    "GET /v2/nfse-municipal/series/{serie}",
+    "POST /v2/nfse-municipal/documentos/{referencia}/substituicao",
+    "POST /v2/nfse-municipal/lotes",
+    "GET /v2/nfse-municipal/lotes/{referencia}",
+    "POST /v2/nfse-municipal/lotes/{referencia}/reconsultar",
     "GET /v2/{modelo}/status-servico",
     "GET /v2/{modelo}/contingencia",
     "POST /v2/recebidos/sincronizar",
     "GET /v2/recebidos",
     "GET /v2/pendentes",
+    "GET /v2/mdfe/nao-encerrados",
     "GET /v2/recebidos/controle",
     "GET /v2/recebidos/{chave}",
     "GET /v2/recebidos/{chave}/xml",
     "GET /v2/recebidos/{chave}/pdf",
     "POST /v2/recebidos/{chave}/manifestacao",
+    "POST /v2/recebidos/{chave}/eventos",
+    "GET /v2/recebidos/{chave}/eventos",
+    "POST /v2/recebidos/{chave}/eventos/{idempotencia}/reconsultar",
+    "GET /v2/recebidos/{chave}/eventos/{tipo}/{sequencia}/xml",
+    "POST /v2/nfse-nacional/documentos/{referencia}/substituicao",
     "POST /v2/vendas",
     "GET /v2/vendas/{referencia}",
     "POST /v2/vendas/{referencia}/pagamento-confirmado",
@@ -891,7 +904,11 @@ _ADMINISTRACAO = [
     "GET /v1/admin/tenants-alvo",
     "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
     "PUT /v2/nfce/credenciais/csc",
+    # NSU inicial da distribuição: configuração do tenant, que faz pular documentos.
+    "POST /v2/recebidos/configurar",
     "GET /v2/nfce/credenciais/csc",
+    "PUT /v2/transportador/credenciais",
+    "GET /v2/transportador/credenciais",
     "PUT /v1/me/responsavel-tecnico",
     "GET /v1/me/responsavel-tecnico",
     "PUT /v1/me/responsavel-tecnico/csrt",
@@ -928,7 +945,7 @@ _ADMINISTRACAO = [
 #: Motores próprios do v2: rotas literais com a mesma forma das genéricas `/v2/{modelo}/documentos`, e a mesma decisão.
 _OPERACOES_V2_PROPRIAS = [
     rota.replace("{modelo}", modelo)
-    for modelo in ("nfse-nacional", "cte", "cteos", "cte-simplificado", "mdfe")
+    for modelo in ("nfse-nacional", "nfse-municipal", "cte", "cteos", "cte-simplificado", "mdfe")
     for rota in _OPERACOES
     if " /v2/{modelo}/documentos" in rota
 ]

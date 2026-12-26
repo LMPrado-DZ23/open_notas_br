@@ -129,6 +129,7 @@ class TestProcessamento:
                 "simples_nacional": True,
                 "regime_tributario": 1,
                 "municipio_ibge": "3550308",
+                "regime_inicio": "2020-01-01",
                 "uf": "SP",
                 "ambiente": "homologacao",
                 "codigo_tributacao_nacional": "010701",
@@ -303,10 +304,12 @@ class TestCriacao:
         assert resposta.json()["processadas"] == 0
 
     async def test_arquivo_grande_recusado(self, cliente, tenant) -> None:
-        conteudo = b"x" * (6 * 1024 * 1024)
+        # Um byte acima do que a rota aceita, abaixo do teto do corpo inteiro (6 MiB): quem recusa é a rota.
+        conteudo = b"x" * (5 * 1024 * 1024 + 1)
         resposta = await cliente.post(
             "/v1/lotes",
             files={"arquivo": ("grande.csv", conteudo, "text/csv")},
             headers=cabecalho(tenant),
         )
         assert resposta.status_code == 413
+        assert "arquivo acima de 5 MB" in resposta.text

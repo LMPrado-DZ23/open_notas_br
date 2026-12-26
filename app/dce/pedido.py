@@ -20,6 +20,7 @@ usuário, nome, endereço ou e-mail: cada um diz o campo e a regra (`tests/test_
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -63,6 +64,12 @@ VIGENCIA_MEI = {
     tp_amb(AmbienteFiscal.HOMOLOGACAO): date(2027, 1, 6),
     tp_amb(AmbienteFiscal.PRODUCAO): date(2027, 1, 27),
 }
+#: Papéis em que o tenant pode assinar (ONB-181). O Anexo III v1.10 (§§1.2 a 1.4) não exige credenciamento "no primeiro
+#: momento"; da transportadora exige a habilitação para emitir CT-e no CCC (D13-30, rejeição 266), que só o autorizador vê.
+PapelDCe = Literal["marketplace", "transportadora", "emissao_propria"]
+REGRA_PAPEIS = (
+    "Manual DC-e, Anexo III v1.10, §§1.2 a 1.4 (papéis declarados pelo operador para o tenant)"
+)
 REGRA_EMISSORES = "Manual DC-e, Visão Geral §2.2.3; Anexo III §2; NT 2024.001 (tpEmit 4); ADR 0030"
 
 
@@ -267,7 +274,9 @@ def _regra(erros: _Coletor, campo: str, regra: str) -> None:
     erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra)
 
 
-def _conferir_emissor(erros: _Coletor, emissor: EmissorDCeIn, emit: EmitDCeIn) -> None:
+def _conferir_emissor(
+    erros: _Coletor, emissor: EmissorDCeIn, emit: EmitDCeIn, papeis: Collection[str] | None
+) -> None:
     if emissor.tipo in ("fisco", "ect"):
         erros.add(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -279,6 +288,15 @@ def _conferir_emissor(erros: _Coletor, emissor: EmissorDCeIn, emit: EmitDCeIn) -
                 else "emissão exclusiva dos Correios (ECT), assinada pela ECT"
             ),
             regra=REGRA_EMISSORES,
+        )
+        return
+    if papeis is not None and emissor.tipo not in papeis:
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="emissor.tipo",
+            capacidade=f"papel={emissor.tipo}",
+            motivo="papel fora dos declarados pelo operador para este tenant (GET /v2/capacidades, item dce, `papeis`)",
+            regra=REGRA_PAPEIS,
         )
         return
     if emissor.tipo == "emissao_propria" and emit.CNPJ is None:
@@ -456,15 +474,21 @@ def _conferir_itens(erros: _Coletor, documento: DocumentoDCeIn) -> None:
 
 
 def conferir(
-    emissor: EmissorDCeIn, documento: DocumentoDCeIn, *, dh_emissao: datetime, ambiente: str
+    emissor: EmissorDCeIn,
+    documento: DocumentoDCeIn,
+    *,
+    dh_emissao: datetime,
+    ambiente: str,
+    papeis: Collection[str] | None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve o total do motor; qualquer divergência recusa (nunca corrige).
 
-    `ambiente` é o `tpAmb` ("1" ou "2"); `dh_emissao` no fuso de Brasília.
+    `ambiente` é o `tpAmb` ("1" ou "2"); `dh_emissao` no fuso de Brasília. `papeis` são os do tenant
+    (`Tenant.papeis_dce`); `None`, não declarados, não recusa.
     """
     erros = _Coletor()
     _conferir_cnpj_numerico(erros, emissor, documento)
-    _conferir_emissor(erros, emissor, documento.emit)
+    _conferir_emissor(erros, emissor, documento.emit, papeis)
     _conferir_aplicabilidade(erros, documento, dh_emissao=dh_emissao, ambiente=ambiente)
     _conferir_partes(erros, emissor, documento)
     _conferir_itens(erros, documento)
@@ -507,6 +531,7 @@ __all__ = [
     "EnderecoEmitDCeIn",
     "InfAdicDCeIn",
     "ObsDCeIn",
+    "PapelDCe",
     "ProdDCeIn",
     "Totais",
     "TotalDCeIn",

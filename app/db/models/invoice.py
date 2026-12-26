@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -265,6 +266,9 @@ class NfeEvento(Base, MixinId):
     proc_evento: Mapped[str | None] = mapped_column(Text)
     #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
     reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Quando começou o último envio desta linha, por qualquer rota, pelo relógio do banco (`retorno_de_evento.reservar`).
+    #: Não é zerado: é o que impede a consulta de dar por ausente o evento que acabou de sair. Nulo: versão anterior à 0082.
+    ultimo_envio_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )
@@ -330,8 +334,9 @@ class NfeInutilizacao(Base, MixinId):
 class DfeDocumento(Base, MixinId, MixinTimestamps):
     """Documento recebido por distribuição DF-e (resumo, nota inteira ou evento).
 
-    `UNIQUE (tenant_id, nsu)` é a regra de "sem duplicata sob reprocessamento": pedir o mesmo intervalo duas
-    vezes é o comportamento normal do DF-e, e sem a restrição o banco acumularia a mesma nota várias vezes.
+    O NSU é uma sequência do Ambiente Nacional por interessado e por ambiente: a unicidade é
+    `(tenant_id, cnpj, ambiente, nsu)`, e é ela a regra de "sem duplicata sob reprocessamento". Linha gravada antes da
+    migration 0088 tem `cnpj` e `ambiente` nulos (identidade desconhecida): é listada, e não serve de prova de nada.
     """
 
     __tablename__ = "dfe_documentos"
@@ -341,6 +346,8 @@ class DfeDocumento(Base, MixinId, MixinTimestamps):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
+    cnpj: Mapped[str | None] = mapped_column(String(14))
+    ambiente: Mapped[str | None] = mapped_column(String(1))
     #: NSU com 15 dígitos, como vem no `docZip` (`[0-9]{15}` no leiaute).
     nsu: Mapped[str] = mapped_column(String(15), nullable=False)
     #: `resNFe`, `procNFe`, `resEvento` — o `schema` declarado no `docZip`.
@@ -349,17 +356,26 @@ class DfeDocumento(Base, MixinId, MixinTimestamps):
     xml: Mapped[str] = mapped_column(Text, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("tenant_id", "nsu", name="uq_dfe_documentos_tenant_nsu"),
+        # Sem `NSU` (consulta por chave) fica fora: zero quer dizer "sem número", não um número repetido.
+        Index(
+            "uq_dfe_documentos_par_nsu",
+            "tenant_id",
+            "cnpj",
+            "ambiente",
+            "nsu",
+            unique=True,
+            postgresql_where=text("nsu <> '000000000000000'"),
+        ),
         Index("ix_dfe_documentos_tenant_chave", "tenant_id", "chave"),
     )
 
 
 class DfeControle(Base, MixinId, MixinTimestamps):
-    """Último NSU conhecido por tenant — é o que evita lacuna e repetição.
+    """Último NSU conhecido de um interessado num ambiente — é o que evita lacuna e repetição.
 
-    Uma linha por tenant. `ultimo_nsu` é o que o autorizador devolveu em `ultNSU`, não "o maior que chegou":
-    quando o autorizador devolve menos do que entregou, a diferença é justamente a lacuna a fechar com
-    `consNSU`.
+    Uma linha por `(tenant_id, cnpj, ambiente)`. `ultimo_nsu` é o que o autorizador devolveu em `ultNSU`, não "o maior
+    que chegou": quando o autorizador devolve menos do que entregou, a diferença é justamente a lacuna a fechar com
+    `consNSU`. A linha com `cnpj` nulo é a de antes da migration 0088, por tenant: não se sabe de quem é o cursor.
     """
 
     __tablename__ = "dfe_controle"
@@ -369,14 +385,30 @@ class DfeControle(Base, MixinId, MixinTimestamps):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
+    cnpj: Mapped[str | None] = mapped_column(String(14))
+    ambiente: Mapped[str | None] = mapped_column(String(1))
     ultimo_nsu: Mapped[str] = mapped_column(
         String(15), nullable=False, server_default="000000000000000"
     )
     max_nsu: Mapped[str] = mapped_column(
         String(15), nullable=False, server_default="000000000000000"
     )
+    #: Por `ambiente:interessado`: até onde o `distNSU` chegou (`nsu`), quando o AN respondeu (`em`) e a espera própria
+    #: (`espera_ate`). A linha é de um par só; a chave repete o par.
+    cursores: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    #: Desde quando o pedido é recusado antes de sair por consulta que não é deste tenant, e por quê.
+    barrado_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    barrado_motivo: Mapped[str | None] = mapped_column(String(32))
+    #: Intervalos de NSU (`{de, ate, ambiente, interessado}`) que a retomada pelo `ultNSU` de um 656 deixou sem buscar.
+    intervalos_pulados: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
 
-    __table_args__ = (UniqueConstraint("tenant_id", name="uq_dfe_controle_tenant"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "cnpj", "ambiente", name="uq_dfe_controle_par"),
+    )
 
 
 class NfeManifestacao(Base, MixinId, MixinTimestamps):
@@ -386,7 +418,7 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
     **NOT NULL** e aponta para documento emitido **por nós**. Manifestação é sobre nota **recebida** — criar um
     `fiscal_document` falso para caber ali seria mentir sobre a origem do documento.
 
-    `UNIQUE (tenant_id, chave, tipo_evento, sequencia)` impede registrar duas vezes a mesma manifestação sob
+    `UNIQUE (tenant_id, chave, ambiente, tipo_evento, sequencia)` impede registrar duas vezes a mesma manifestação sob
     reprocessamento.
     """
 
@@ -402,15 +434,33 @@ class NfeManifestacao(Base, MixinId, MixinTimestamps):
     tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
     sequencia: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False, default="2")
-    cstat: Mapped[str] = mapped_column(String(4), nullable=False)
+    #: Nulo: intenção gravada antes da rede, sem desfecho conhecido (`app.nfe.manifestacao_servico`).
+    cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
     protocolo: Mapped[str | None] = mapped_column(String(20))
     #: Evento assinado, como foi enviado — é o que prova o que pedimos.
     xml_evento: Mapped[str] = mapped_column(Text, nullable=False)
+    #: `procEventoNFe` (evento e `retEvento`): a prova do registro. Nulo no 573 e no que veio antes da migration 0081.
+    proc_evento: Mapped[str | None] = mapped_column(Text)
+    #: Tentativa em voo (`app.core.retorno_de_evento`).
+    reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Último envio que pode ter registrado o evento, gravado antes da rede: é a ordem da vigência entre as manifestações.
+    enviado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+    #: O destinatário declarou querer esta sequência com a anterior em 573, sem prova (`registrar_nova_sequencia`).
+    sequencia_declarada: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     __table_args__ = (
         UniqueConstraint(
-            "tenant_id", "chave", "tipo_evento", "sequencia", name="uq_nfe_manifestacoes_evento"
+            "tenant_id",
+            "chave",
+            "ambiente",
+            "tipo_evento",
+            "sequencia",
+            name="uq_nfe_manifestacoes_evento",
         ),
         Index("ix_nfe_manifestacoes_tenant_chave", "tenant_id", "chave"),
     )

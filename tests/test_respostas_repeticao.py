@@ -177,6 +177,7 @@ async def test_transporte_rejeitado_com_nprot_repete_a_rejeicao_gravada(
         "autorizado": False,
         "em_processamento": False,
         "contingencia": None,
+        "avisos": [],
     }
     # Relido do banco: a repetição responde do gravado e não escreve na coluna.
     assert (await _documento()).protocolo == antes

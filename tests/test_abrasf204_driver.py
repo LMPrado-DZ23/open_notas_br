@@ -445,11 +445,11 @@ class TestCredencialNuncaVaza:
         assert SENHA_WS not in resultado.mensagem and "invalida" not in resultado.mensagem
 
     async def test_erro_local_mascarado(self, certificado) -> None:
-        # Segredo digitado (por engano) num campo: o erro do XSD cita o valor, e a mensagem o mascara.
+        # Segredo digitado (por engano) num campo: o XSD o recusa, e a mensagem sai sem o valor.
         base = rps_exemplo()
         rps = replace(base, servico=replace(base.servico, item_lista_servico=SENHA_WS))
         driver = self._driver_com_credencial(TransporteFalso(b""), certificado)
         resultado = await driver.gerar_nfse(rps)
         assert resultado.erro_categoria is CategoriaErro.VALIDACAO
-        assert "***" in resultado.mensagem
+        assert "valor omitido" in resultado.mensagem
         assert SENHA_WS not in resultado.mensagem

@@ -52,6 +52,7 @@ from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
+from app.core.middleware_corpo import LimiteDoCorpo, declarar_413
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.core.texto_limpo import exigir_texto_limpo
@@ -295,6 +296,8 @@ def criar_app() -> FastAPI:
         # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
         dependencies=[Depends(exigir_texto_limpo)],
     )
+    gerar_openapi = app.openapi
+    app.openapi = lambda: declarar_413(gerar_openapi())  # type: ignore[method-assign]
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando
     # `RATE_LIMIT_HABILITADO=false` (o padrão). Antes desta linha o middleware existia e nunca era
@@ -305,6 +308,8 @@ def criar_app() -> FastAPI:
     from app.core.middleware_ratelimit import MiddlewareRateLimit
     from app.core.ratelimit import ArmazenamentoRedis
 
+    # Mais interno que os outros: o 413 ainda ganha `X-Request-ID`, entra na métrica e conta na cota.
+    app.add_middleware(LimiteDoCorpo)
     app.add_middleware(MiddlewareRateLimit, settings=settings, armazenamento=ArmazenamentoRedis())
 
     app.add_middleware(MiddlewareRequisicao)
@@ -436,6 +441,7 @@ def criar_app() -> FastAPI:
         return JSONResponse(
             status_code=corpo.status,
             content=corpo.para_dict(),
+            headers=None if exc.retry_after is None else {"Retry-After": str(exc.retry_after)},
             media_type="application/problem+json",
         )
 
@@ -554,7 +560,8 @@ def criar_app() -> FastAPI:
                 "detail": (
                     "não foi possível abrir a credencial selada deste tenant; "
                     "se a chave-mestra foi trocada ou o banco restaurado de outro ambiente, "
-                    "recadastre o certificado e o segredo de webhook"
+                    "recadastre a credencial que esta operação usa (certificado A1, segredo de webhook, CSC, registro do "
+                    "transportador ou credencial municipal)"
                 ),
                 "origem": "CRIPTOGRAFIA",
                 "retryable": False,

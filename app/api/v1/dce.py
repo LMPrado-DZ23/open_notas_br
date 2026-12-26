@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -43,7 +44,7 @@ from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
-from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO, recusa_em_duvida
 from app.core.transmissao import (
     RESPOSTA_SEM_PRODUCAO,
     exigir_escopo_de_consulta,
@@ -220,7 +221,11 @@ async def _gerar(
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
     totais = conferir(
-        pedido.emissor, pedido.documento, dh_emissao=momento, ambiente=tp_amb(ambiente)
+        pedido.emissor,
+        pedido.documento,
+        dh_emissao=momento,
+        ambiente=tp_amb(ambiente),
+        papeis=tenant.papeis_dce,
     )
     certificado = await servico.certificado_do_assinante(
         db, tenant, cnpj_assinante(pedido.emissor, pedido.documento.emit)
@@ -320,6 +325,7 @@ async def gerar_dce(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DCeOut,
     summary="Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     description=APLICABILIDADE,
@@ -354,6 +360,7 @@ async def emitir_dce(
     existente = await _ja_emitida(db, tenant, idempotency_key, assinatura)
     if existente is not None:
         return _saida(existente)
+    exigir_inteiros(pedido)
     # Depois da repetição, que só devolve o gravado (não gasta cota nem é barrada por ela, como no /v2), e antes da
     # trava de produção, do certificado e do número, como na NF-e.
     await exigir_cota(cota, str(tenant.id))
@@ -612,13 +619,15 @@ async def cancelar_dce(
             pode_ter_sido_processada=True,
             proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     registro = resultado.registro
     return EventoDCeOut(
         chave=chave,
         tipo_evento=registro.tipo_evento,
         sequencia=registro.sequencia,
-        cstat=registro.cstat,
-        motivo=registro.motivo,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
         protocolo=registro.protocolo_evento,
         aceito=resultado.aceito,
         duplicado=resultado.duplicado,

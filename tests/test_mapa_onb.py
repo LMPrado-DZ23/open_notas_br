@@ -101,8 +101,86 @@ def test_skip_incondicional_no_corpo_nao_conta(tmp_path, monkeypatch) -> None:
     assert _citacoes_de(tmp_path, monkeypatch, fonte) == {}
 
 
-def test_skip_condicional_no_corpo_ainda_conta(tmp_path, monkeypatch) -> None:
-    fonte = f"import pytest\n\n\ndef test_um(x):\n    if x:\n        pytest.skip('x')\n    assert '{P}002'\n"
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        "    if x:\n        pytest.skip('x')\n",
+        "    for y in x:\n        pytest.xfail('x')\n",
+        "    try:\n        x()\n    except OSError:\n        pytest.skip('x')\n",
+        "    modulo = pytest.importorskip('x')\n",
+    ],
+    ids=["if", "for", "except", "importorskip"],
+)
+def test_teste_que_pode_se_pular_no_meio_nao_conta(tmp_path, monkeypatch, corpo: str) -> None:
+    fonte = f"import pytest\n\n\ndef test_um(x):\n{corpo}    assert '{P}002'\n"
+    assert _citacoes_de(tmp_path, monkeypatch, fonte) == {}
+
+
+def test_metodo_skip_de_outro_objeto_no_meio_conta(tmp_path, monkeypatch) -> None:
+    fonte = f"def test_um(x):\n    if x:\n        x.skip()\n    assert '{P}002'\n"
+    assert _citacoes_de(tmp_path, monkeypatch, fonte) == {"002": ["tests/test_a.py::test_um"]}
+
+
+@pytest.mark.parametrize(
+    "fonte",
+    [
+        "import pytest\npula = pytest.mark.skip(reason='x')\n@pula\ndef test_a():\n    assert '{P}002'\n",
+        "import unittest\n@unittest.skip('x')\ndef test_a():\n    assert '{P}002'\n",
+        "from unittest import skipUnless\n@skipUnless(False, 'x')\ndef test_a():\n    assert '{P}002'\n",
+        "from pytest import skip\ndef test_a():\n    skip('x')\n    assert '{P}002'\n",
+        "import pytest as p\ndef test_a():\n    p.skip('x')\n    assert '{P}002'\n",
+        "import pytest\ndef test_a():\n    raise pytest.skip.Exception('x')\n    assert '{P}002'\n",
+        "import pytest\ndef _p():\n    pytest.skip('x')\ndef _q():\n    _p()\ndef test_a():\n    _q()\n    assert '{P}002'\n",
+        "import pytest\n@pytest.fixture\ndef f():\n    pytest.skip('x')\ndef test_a(f):\n    assert '{P}002'\n",
+        "def test_a():\n    return\n    assert '{P}002'\n",
+        "def test_a(x):\n    if x:\n        return\n    assert '{P}002'\n",
+        "def test_a():\n    x = '{P}002'\n",
+        "def _monta():\n    return 1\ndef test_a():\n    _monta()\n    x = '{P}002'\n",
+        "import pytest\n@pytest.mark.parametrize('x', [pytest.param(1, marks=pytest.mark.skip)])\ndef test_a(x):\n    assert '{P}002'\n",
+        "import pytest\nclass TestX:\n    pytestmark = pytest.mark.skip\n    def test_a(self):\n        assert '{P}002'\n",
+        "import pytest\npytestmark: object = pytest.mark.skip\ndef test_a():\n    assert '{P}002'\n",
+        "import pytest\nx = pytest.importorskip('nada')\ndef test_a():\n    assert '{P}002'\n",
+        "import pytest\nif True:\n    pytest.skip('x', allow_module_level=True)\ndef test_a():\n    assert '{P}002'\n",
+    ],
+    ids=[
+        "marca-com-apelido",
+        "unittest-skip",
+        "unittest-skip-importado",
+        "skip-importado",
+        "pytest-com-apelido",
+        "skip-exception",
+        "auxiliar-que-pula",
+        "fixture-que-pula",
+        "return-antecipado",
+        "return-condicional",
+        "sem-assert",
+        "auxiliar-sem-assert",
+        "param-com-marca",
+        "pytestmark-na-classe",
+        "pytestmark-anotado",
+        "importorskip-no-modulo",
+        "skip-dentro-de-if-no-modulo",
+    ],
+)
+def test_forma_de_pular_ou_de_nao_provar_nao_conta(tmp_path, monkeypatch, fonte: str) -> None:
+    assert _citacoes_de(tmp_path, monkeypatch, fonte.replace("{P}", P)) == {}
+
+
+@pytest.mark.parametrize(
+    "corpo",
+    [
+        "    with pytest.raises(ValueError):\n        int('{P}002')\n",
+        "    _confere('{P}002')\n",
+        "    mock.assert_called_once_with('{P}002')\n",
+        "    if x:\n        assert x\n        return\n    assert '{P}002'\n",
+    ],
+    ids=["raises", "auxiliar-que-afirma", "metodo-assert", "return-depois-de-afirmar"],
+)
+def test_afirmacao_por_outra_forma_conta(tmp_path, monkeypatch, corpo: str) -> None:
+    fonte = (
+        "import pytest\n\n\ndef _confere(v):\n    assert v\n\n\ndef test_um(x, mock):\n"
+        + corpo.replace("{P}", P)
+    )
     assert _citacoes_de(tmp_path, monkeypatch, fonte) == {"002": ["tests/test_a.py::test_um"]}
 
 

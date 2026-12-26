@@ -26,6 +26,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.cota_emissao import EmissaoCota
 from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
@@ -43,6 +44,7 @@ from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfcom", tags=["nfcom"])
 MOTOR = v1.Motor(
@@ -70,7 +72,7 @@ class NFComEmitirIn(NFComIn, EmissaoV1):
     """Emissão: o pedido da NFCom com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFComOut(BaseModel):
+class NFComOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -146,6 +148,7 @@ class EventoNFComOut(BaseModel):
     responses={
         200: {
             "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
             "description": "NFCom assinada e validada no XSD oficial",
         },
         409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
@@ -162,6 +165,7 @@ async def gerar_nfcom(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=NFComOut,
     summary="Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={

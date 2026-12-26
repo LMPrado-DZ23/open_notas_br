@@ -25,6 +25,7 @@ from app.contrato_v2.tipos import Estrito
 from app.core import auditoria, auditoria_cadeia
 from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
+from app.dce.pedido import PapelDCe
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
@@ -200,3 +201,48 @@ async def habilitar_producao(
     )
     await db.commit()
     return {"tenant_id": str(tenant_id), "producao_modelos": tenant.producao_modelos or []}
+
+
+class PapeisDCeIn(Estrito):
+    """Papéis em que o tenant assina DC-e (ONB-181; Manual DC-e, Anexo III v1.10, §§1.2 a 1.4).
+
+    - `marketplace` e `transportadora`: assina pelos clientes dele, não contribuintes do ICMS;
+    - `emissao_propria`: assina a própria DC-e, com CNPJ de não contribuinte.
+
+    A transportadora precisa estar habilitada a emitir CT-e no Cadastro Centralizado de Contribuinte (§1.4; D13-30,
+    rejeição 266): confira antes de declarar. Lista vazia recusa toda DC-e do tenant; `null` volta a não declarado.
+    """
+
+    papeis: list[PapelDCe] | None = Field(max_length=3)
+
+
+@router.put(
+    "/tenants/{tenant_id}/papeis-dce",
+    dependencies=[Depends(exigir_admin)],
+    summary="Declara em que papéis o tenant emite DC-e (operador); sai em GET /v2/capacidades e vale na emissão",
+)
+async def declarar_papeis_dce(
+    tenant_id: uuid.UUID,
+    corpo: PapeisDCeIn,
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    """O manual não exige credenciamento formal: o papel é declaração do operador, não consulta ao fisco."""
+    from app.db.models.tenant import Tenant
+
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="tenant não encontrado")
+    tenant.papeis_dce = None if corpo.papeis is None else sorted(set(corpo.papeis))
+    await auditoria.registrar(
+        db,
+        acao="tenant.papeis_dce",
+        recurso_tipo="tenant",
+        recurso_id=str(tenant_id),
+        tenant_id=tenant_id,
+        ator="admin",
+        resultado="nao_declarado"
+        if tenant.papeis_dce is None
+        else ",".join(tenant.papeis_dce) or "nenhum",
+    )
+    await db.commit()
+    return {"tenant_id": str(tenant_id), "papeis": tenant.papeis_dce}

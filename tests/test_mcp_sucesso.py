@@ -91,6 +91,7 @@ async def operador(cliente, app_teste, transporte_falso):
             "simples_nacional": True,
             "regime_tributario": 1,
             "municipio_ibge": "3550308",
+            "regime_inicio": "2020-01-01",
             "uf": "SP",
             "ambiente": "homologacao",
             "codigo_tributacao_nacional": "010701",
@@ -254,7 +255,7 @@ async def test_registrar_evento_aceita_so_o_tipo_do_modelo(cliente, operador) ->
         "registrar_evento",
         modelo="mdfe",
         referencia="ref-qualquer-1",
-        tipo="gtv",
+        tipo="comprovante_entrega",
         idempotencia="idem-qualquer-1",
     )
     assert erro and recusa["codigo"] == "ARGUMENTO_INVALIDO"

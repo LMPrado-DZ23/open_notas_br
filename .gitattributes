@@ -99,3 +99,7 @@ data/bpe_servicos_svrs.json -text
 data/endpoints_bpe_oficial.json -text
 
 sources/oficiais/bpe-nts-2026-12-15/* -text
+
+# Adiamento da CBS, do IBS e do IS para 01/03/2027 (comunicado conjunto, Ato Conjunto 27/2026 e cronograma da Receita): o
+# sha256 em sources/manifest.yaml é dos bytes baixados.
+sources/oficiais/adiamento-rtc-2026-12-24/* -text

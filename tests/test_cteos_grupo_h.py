@@ -19,7 +19,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade
 from sqlalchemy import func, select
 
-from tests.cteos_comum import chave_bpe, pedido
+from tests.cteos_comum import EMISSAO, chave_bpe, pedido
 from tests.nfe_comum import tenant_com_escopo
 
 ROTA = "/v1/transportes/cte-os"
@@ -235,20 +235,25 @@ def test_todas_as_recusas_voltam_juntas() -> None:
 )
 def test_891_diz_o_motivo(mudar, motivo) -> None:
     with pytest.raises(ValueError, match=f"rejeição 891: .*{motivo}"):
-        conferir_chave_do_bpe(chave_bpe(**mudar), ate_o_ano=2026)
+        conferir_chave_do_bpe(chave_bpe(**mudar), ate_o_ano=2026, emissao=EMISSAO)
 
 
 @pytest.mark.parametrize(
     "mudar", [{"aamm": "1701"}, {"aamm": "2612"}, {"tp_emis": "2"}, {"c_uf": "43"}]
 )
 def test_891_aceita_os_limites(mudar) -> None:
-    conferir_chave_do_bpe(chave_bpe(**mudar), ate_o_ano=2026)
+    ano = 2000 + int(mudar.get("aamm", "2611")[:2])
+    conferir_chave_do_bpe(
+        chave_bpe(**mudar), ate_o_ano=2026, emissao=EMISSAO.replace(year=ano, month=7)
+    )
 
 
 def test_891_digito_errado_e_ano_da_emissao() -> None:
     chave = chave_bpe()
     with pytest.raises(ValueError, match="rejeição 891"):
-        conferir_chave_do_bpe(chave[:-1] + str((int(chave[-1]) + 1) % 10), ate_o_ano=2026)
+        conferir_chave_do_bpe(
+            chave[:-1] + str((int(chave[-1]) + 1) % 10), ate_o_ano=2026, emissao=EMISSAO
+        )
     # O ano aceito vai até o maior entre o de hoje e o da emissão (a autorização nunca é antes dela).
     seguinte = datetime.now(FUSO_BRASILIA).year + 1
     corpo = _bagagem(chave_bpe(aamm=f"{seguinte % 100:02d}01"))

@@ -28,6 +28,7 @@ from app.nfse.abrasf204.modelo import CpfCnpj, IdentificacaoPessoa
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.soap import Operacao
 from app.nfse.constants import FUSO_BR
+from app.nfse.regime import Regime
 from scripts import registrar_municipios_abrasf as registro
 from sqlalchemy import delete, select, text
 
@@ -106,6 +107,7 @@ def _fatura_falsa(**campos) -> SimpleNamespace:
         "valor_desconto": Decimal("0"),
         "descricao_servico": "Servico",
         "competencia": "2026-10",
+        "payload": None,
     }
     valores.update(campos)
     return SimpleNamespace(**valores)
@@ -138,6 +140,7 @@ class TestItem01Competencia:
             prestador=PRESTADOR,
             agora=agora,
             competencia=date(2026, 10, 30),
+            regime=Regime(simples_nacional=False, optante_mei=False),
         )
         assert (rps.competencia, rps.data_emissao) == (date(2026, 10, 30), date(2026, 12, 10))
 
@@ -391,7 +394,14 @@ class TestItem06ReconciliacaoConcorrente:
 
 
 async def _alguem_esperando_lock(sessao) -> bool:
-    linha = await sessao.execute(text("SELECT count(*) FROM pg_locks WHERE NOT granted"))
+    # `pg_locks` é do servidor inteiro: só quem espera neste banco interessa. A espera por linha é `transactionid`,
+    # sem `database`: o banco vem da conexão que espera.
+    linha = await sessao.execute(
+        text(
+            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+            "WHERE NOT l.granted AND a.datname = current_database()"
+        )
+    )
     await sessao.commit()
     return bool(linha.scalar_one())
 

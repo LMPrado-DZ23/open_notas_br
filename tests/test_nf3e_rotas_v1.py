@@ -871,7 +871,10 @@ class TestCancelamento:
         assert len(await _eventos()) == 1, "dentro da janela, fica"
         async with obter_sessionmaker()() as sessao:
             await sessao.execute(
-                update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1))
+                update(NfeEvento).values(
+                    created_at=datetime.now(UTC) - timedelta(days=1),
+                    ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+                )
             )
             await sessao.commit()
         assert (await cliente.post(consultar, headers=emissor["cabecalho"])).status_code == 200

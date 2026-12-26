@@ -1,4 +1,4 @@
-"""`/v2/nfgas/documentos` — a NFGás (modelo 76) no envelope único do contrato v2 (ONB-003, ONB-190/191).
+"""`/v2/nfgas/documentos` — a NFGás (modelo 76) no envelope único do contrato v2 (ONB-003, ONB-200/201).
 
 Mesmas rotas, mesmo vocabulário e mesmo fluxo da NFAg e da NFCom: o do núcleo comum (`app.dfe_servicos.v2`, com os ONB
 atendidos descritos lá); aqui ficam o corpo do pedido (`app.nfgas.pedido`) e as rotas, que é o que vai ao OpenAPI.
@@ -24,6 +24,7 @@ from app.api.v2.documentos import DocumentoV2Out, EventoV2In, EventoV2Out
 from app.contrato_v2.contingencia import EntradaOffline
 from app.contrato_v2.modelos import ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.tenant import Tenant
@@ -118,9 +119,10 @@ async def status_servico(
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=HTTP_201,
-    summary="Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+    summary="Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-200)",
     responses={
         200: {"description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"},
         409: {"description": "Referência com outro corpo, capacidade fora desta entrega"},

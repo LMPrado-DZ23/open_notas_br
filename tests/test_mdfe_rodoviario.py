@@ -423,3 +423,25 @@ def test_data_de_emissao_da_regra_e_a_do_mdfe() -> None:
     modal["antt"]["pagamentos"][0]["parcelas"][0]["vencimento"] = "2026-12-01"
     with pytest.raises(ErroMDFe, match="736"):
         gerar(_dados(modal, data_emissao=datetime(2026, 12, 2, 8, 0)))
+
+
+# ------------------------------------------------------------------ o que o pacote 1.04 mudou no XSD (ONB-091)
+
+
+@pytest.mark.parametrize(("proc_emi", "aceito"), [("0", True), ("4", True), ("3", False)])
+def test_onb_091_xsd_aceita_a_emissao_por_paa_no_procemi(certificado, proc_emi, aceito) -> None:
+    """`TProcEmi`: 4 é a emissão por Provedor de Assinatura e Autorização; o pacote 1.03 só aceitava 0."""
+    mdfe = etree.fromstring(gerar_assinado(_dados(modal_completo()), certificado))
+    mdfe.find(f".//{NS}ide/{NS}procEmi").text = proc_emi
+    erros = [e for e in erros_xsd(mdfe, "mdfe-3.00/mdfe_v3.00.xsd") if "procEmi" in e]
+    assert (erros == []) is aceito
+
+
+def test_onb_091_xsd_do_modal_recusa_cnpj_vazio_do_contratante(certificado) -> None:
+    """`infContratante/CNPJ` passou de `TCnpjOpc`, que aceitava vazio, para `TCnpj`."""
+    rodo = _rodo(gerar_assinado(_dados(modal_completo()), certificado))
+    assert erros_xsd(rodo, XSD_MODAL) == []
+    cnpj = rodo.find(f".//{NS}infContratante/{NS}CNPJ")
+    assert cnpj is not None
+    cnpj.text = ""
+    assert any("CNPJ" in erro for erro in erros_xsd(rodo, XSD_MODAL))

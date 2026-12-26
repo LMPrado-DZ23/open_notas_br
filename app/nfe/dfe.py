@@ -22,7 +22,7 @@ import base64
 import binascii
 import zlib
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import islice
 
 from lxml import etree
@@ -65,6 +65,26 @@ class LoteDFeInconsistente(ErroValidacaoNFe):
         )
 
 
+class LoteDFeSemNSU(LoteDFeInconsistente):
+    """Um `docZip` sem `NSU` numa consulta por NSU: não há como saber o que veio, e o cursor não anda."""
+
+    def __init__(self) -> None:
+        ErroValidacaoNFe.__init__(
+            self, "lote DF-e inconsistente: docZip sem NSU numa consulta por NSU"
+        )
+
+
+class LoteDFeComNSURepetido(LoteDFeInconsistente):
+    """Dois documentos diferentes com o mesmo `NSU` no lote: gravar um só perderia o outro."""
+
+    def __init__(self, nsu: str) -> None:
+        Exception.__init__(
+            self,
+            f"o lote traz dois documentos diferentes com o NSU {nsu}: nenhum documento dele foi gravado. Busque "
+            f"por `nsu` os outros NSUs do lote e siga a fila com `ult_nsu` igual a {nsu}",
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentoDFe:
     """Um documento recebido: NSU, tipo (`resNFe`, `procNFe`, `resEvento`) e XML descomprimido."""
@@ -81,6 +101,14 @@ class ResultadoDistDFe:
     ultimo_nsu: str
     max_nsu: str
     documentos: tuple[DocumentoDFe, ...] = ()
+    #: `NSU` de cada `docZip` que não se deixou ler (vazio, base64 ou gzip inválido): o número está no elemento, fora
+    #: do conteúdo compactado, e sem ele o documento sumiria em silêncio. Sem o atributo, fica `""`.
+    ilegiveis: tuple[str, ...] = ()
+    #: O `NSU` de todo `docZip`, na ordem em que veio.
+    #: Sem padrão: um leitor que o esquecesse passaria o lote sem conferência.
+    nsus: tuple[str, ...] = field(kw_only=True)
+    #: Algum `docZip` legível trouxe o atributo `NSU` vazio: diferente de ausente, que o leiaute permite.
+    nsu_vazio: bool = False
 
     @property
     def tem_documento(self) -> bool:
@@ -242,9 +270,13 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         return valores[0].strip() if valores else None
 
     documentos: list[DocumentoDFe] = []
-    for no in raiz.xpath("./nfe:loteDistDFeInt/nfe:docZip", namespaces=ns):
+    ilegiveis: list[str] = []
+    nsu_vazio = False
+    nos = list(raiz.xpath("./nfe:loteDistDFeInt/nfe:docZip", namespaces=ns))
+    for no in nos:
         conteudo = (no.text or "").strip()
         if not conteudo:
+            ilegiveis.append(no.get("NSU") or "")
             continue
         try:
             documentos.append(
@@ -257,7 +289,9 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         except ErroValidacaoNFe:
             # Um documento corrompido não invalida o lote: o resto continua aproveitável, e o NSU ruim fica
             # visível como ausente para nova tentativa por `consNSU`.
+            ilegiveis.append(no.get("NSU") or "")
             continue
+        nsu_vazio = nsu_vazio or no.get("NSU") == ""
 
     return ResultadoDistDFe(
         cstat=texto("./nfe:cStat") or "",
@@ -265,6 +299,9 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistDFe:
         ultimo_nsu=texto("./nfe:ultNSU") or "0",
         max_nsu=texto("./nfe:maxNSU") or "0",
         documentos=tuple(documentos),
+        ilegiveis=tuple(ilegiveis),
+        nsus=tuple(no.get("NSU") or "" for no in nos),
+        nsu_vazio=nsu_vazio,
     )
 
 
@@ -316,7 +353,11 @@ def lacunas(
 
 
 def lacunas_do_lote(
-    *, recebidos: tuple[str, ...], nsu_pedido: str, ultimo_nsu: str
+    *,
+    recebidos: tuple[str, ...],
+    nsu_pedido: str,
+    ultimo_nsu: str,
+    ilegiveis: tuple[str, ...] = (),
 ) -> tuple[str, ...]:
     """Lacunas do intervalo que o lote cobre, `(nsu_pedido, ultNSU]`; recusa o lote se forem mais que um lote.
 
@@ -332,15 +373,22 @@ def lacunas_do_lote(
     if limites is None:
         return ()
     inicio, fim = limites
-    presentes = _presentes(recebidos)
+    # O ilegível foi entregue: conta para saber onde o lote começa e o que falta, e continua por buscar.
+    mandados = (*recebidos, *ilegiveis)
+    presentes = _presentes(mandados)
     if presentes:
         inicio = max(inicio, min(presentes) - 1)
-    tamanho = tamanho_lacuna(recebidos=recebidos, ultimo_nsu=str(inicio), max_nsu=str(fim))
+    tamanho = tamanho_lacuna(recebidos=mandados, ultimo_nsu=str(inicio), max_nsu=str(fim))
     if tamanho > MAX_DOCUMENTOS_POR_LOTE:
         raise LoteDFeInconsistente(
             tamanho=tamanho, limite=MAX_DOCUMENTOS_POR_LOTE, inicio=inicio, fim=fim
         )
-    return lacunas(recebidos=recebidos, ultimo_nsu=str(inicio), max_nsu=str(fim))
+    return lacunas(
+        recebidos=recebidos,
+        ultimo_nsu=str(inicio),
+        max_nsu=str(fim),
+        limite=MAX_DOCUMENTOS_POR_LOTE + len(ilegiveis),
+    )
 
 
 __all__ = [
@@ -351,7 +399,9 @@ __all__ = [
     "MAX_DOCZIP_B64",
     "MAX_DOCZIP_BYTES",
     "DocumentoDFe",
+    "LoteDFeComNSURepetido",
     "LoteDFeInconsistente",
+    "LoteDFeSemNSU",
     "ResultadoDistDFe",
     "descomprimir_doc_zip",
     "interpretar_retorno",

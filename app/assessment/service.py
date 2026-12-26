@@ -16,8 +16,11 @@ Fatura cujo IBS/CBS não pôde ser calculado deixa a apuração **pendente**, n�
 fechada: `total_tributos` fica nulo (zero, ou a soma das outras faturas, seria lido
 como valor apurado), cada fatura vira uma pendência com o código do catálogo, e
 nenhuma guia sai dela. Duas causas, dois códigos: sem alíquota (nem oficial, hoje só
-2026, nem informada) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
+2026, nem informada, nem o padrão de 2027) é `ALIQUOTA_REFERENCIA_AUSENTE`; qualquer outra recusa do
 motor (`ErroCalculoTributario`, ou resultado com `valido=False`) é `CALCULO_TRIBUTARIO_INVALIDO`.
+
+Competência entre o início que a lei previa e o da incidência (`app.tributario.incidencia`: 01 e 02/2027) não tem CBS nem
+IBS a recolher: `total_tributos` é zero apurado, sem pendência de alíquota, e o payload leva um aviso.
 
 Fatura com desconto acima do valor do serviço tem base de ISS negativa: o ISS dela é indeterminado. Ela vira
 pendência `CALCULO_TRIBUTARIO_INVALIDO` antes do motor, e `total_iss` fica nulo pelo mesmo motivo de
@@ -36,6 +39,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, TypedDict
 
+from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +50,7 @@ from app.assessment.providers import (
     Guia,
     obter_provedor,
 )
+from app.contrato_v2.prova import PARSER_SEGURO, apurado_pela_autoridade_nfse
 from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import hoje_em_brasilia
 from app.core.idempotencia import travar
@@ -59,12 +64,14 @@ from app.db.models.enums import (
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import TaxAssessment
 from app.db.models.tenant import TenantFiscalConfig
+from app.nfse import pedido_v2
 from app.tax.rtc import (
     BaseCalculoNfse,
     ErroCalculoTributario,
     SemAliquotaDeReferencia,
     calcular_ibscbs,
 )
+from app.tributario import incidencia
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +141,34 @@ async def _aliquota_iss(
     return Decimal(config.aliquota_iss)
 
 
+def iss_apurado(xml_autorizado: str | None) -> Decimal | None:
+    """O ISS da NFS-e emitida com os tributos do pedido: o `vISSQN` que a SEFIN apurou, nunca a alíquota do cadastro.
+
+    Sem `vISSQN` (o XSD o deixa opcional), a própria nota autorizada decide: com `tribISSQN` diferente de 1
+    (imunidade, exportação, não incidência) o ISS é zero; tributável sem o valor é indeterminado (`None`).
+    """
+    apurado = apurado_pela_autoridade_nfse(xml_autorizado) or {}
+    if "vISSQN_cents" in apurado:
+        return Decimal(apurado["vISSQN_cents"]) / 100
+    if xml_autorizado is None:
+        return None
+    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    tributacao = raiz.findtext(".//{*}infDPS/{*}valores/{*}trib/{*}tribMun/{*}tribISSQN")
+    return Decimal("0.00") if tributacao not in (None, "1") else None
+
+
+async def _xml_das_notas(sessao: AsyncSession, faturas: list[Invoice]) -> dict[Any, str | None]:
+    """O XML autorizado de cada fatura (o documento que tem a prova)."""
+    linhas = await sessao.execute(
+        select(FiscalDocument.invoice_id, FiscalDocument.xml_autorizado).where(
+            FiscalDocument.invoice_id.in_([f.id for f in faturas]),
+            FiscalDocument.tipo_documento == TipoDocumento.NFSE,
+            FiscalDocument.xml_autorizado.is_not(None),
+        )
+    )
+    return {fatura_id: xml for fatura_id, xml in linhas.all()}
+
+
 async def consolidar(
     sessao: AsyncSession,
     tenant_id: Any,
@@ -167,8 +202,11 @@ async def consolidar(
     faturas = list(resultado.scalars().all())
 
     aliquota_iss = await _aliquota_iss(sessao, tenant_id, ambiente)
+    do_pedido = [f for f in faturas if pedido_v2.do_payload(f.payload) is not None]
+    xmls = await _xml_das_notas(sessao, do_pedido) if do_pedido else {}
+    sem_incidencia = incidencia.em_transicao(date(ano, int(competencia[5:]), 1))
     # Oficial vence; sem oficial, a informada pelo tenant; sem nenhuma, o motor recusa e a fatura vira pendência.
-    fonte_aliquota = await aliquotas.resolver(sessao, tenant_id, ano)
+    fonte_aliquota = None if sem_incidencia else await aliquotas.resolver(sessao, tenant_id, ano)
     # Só a informada vai ao motor como parâmetro; a oficial ele lê da própria tabela (com a repartição do IBS).
     aliquotas_informadas: _AliquotasExplicitas = (
         {"aliquota_cbs": fonte_aliquota.aliquota_cbs, "aliquota_ibs": fonte_aliquota.aliquota_ibs}
@@ -182,6 +220,17 @@ async def consolidar(
     total_tributos = Decimal("0.00")
     avisos: list[str] = []
     pendencias: list[dict[str, str]] = []
+    if sem_incidencia:
+        avisos.append(
+            f"CBS e IBS de {competencia} zerados: a incidência começa em {incidencia.inicio_por_extenso()}, e o "
+            f"destaque nos documentos até a véspera é teste, sem recolhimento ({incidencia.DOCUMENTO}, itens 1 e 3.2). "
+            "PIS/Cofins, IPI e IOF-Seguros seguem devidos no regime atual (item 2) e não entram neste total"
+        )
+    elif fonte_aliquota is not None and fonte_aliquota.origem == aliquotas.ORIGEM_PADRAO:
+        avisos.append(
+            f"{incidencia.aviso_da_aliquota(ano)}. Com redução ou outra alíquota, grave a sua em PUT "
+            f"/v1/me/aliquotas-ibscbs/{ano} e consolide de novo"
+        )
 
     for fatura in faturas:
         valor = Decimal(fatura.valor_servico)
@@ -211,7 +260,27 @@ async def consolidar(
             )
             continue
 
-        if aliquota_iss is None:
+        if fatura in do_pedido:
+            # Tributos do pedido (`/v2`): `pAliq`, retenção, benefício e imunidade são da nota, não da configuração.
+            apurado = iss_apurado(xmls.get(fatura.id))
+            if apurado is None:
+                iss_indeterminado = True
+                detalhe = (
+                    "a NFS-e saiu com os tributos do pedido e a nota autorizada guardada não traz o ISS apurado "
+                    "pela SEFIN (`vISSQN`): o ISS da fatura é indeterminado, e o IBS/CBS (que tem o ISS na base) "
+                    "não foi calculado; reconsulte a nota e consolide de novo"
+                )
+                avisos.append(f"fatura {fatura.id}: {detalhe}")
+                pendencias.append(
+                    {
+                        "fatura_id": str(fatura.id),
+                        "codigo": CodigoErro.ISS_NAO_APURADO.value,
+                        "detalhe": detalhe,
+                    }
+                )
+                continue
+            iss_fatura = apurado
+        elif aliquota_iss is None:
             # Sem alíquota configurada o ISS da fatura é indeterminado, não zero: somar 0,00 fecharia a apuração com
             # ISS falso e liberaria guia. O IBS/CBS fica de fora pelo mesmo motivo — o ISS entra na base dele, e
             # calculá-lo com ISS zero daria valor errado com cara de apurado. Zero configurado não passa por aqui.
@@ -230,9 +299,11 @@ async def consolidar(
                 }
             )
             continue
-
-        iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
+        else:
+            iss_fatura = (base * aliquota_iss).quantize(Decimal("0.01"))
         total_iss += iss_fatura
+        if sem_incidencia:
+            continue
 
         try:
             calculo = calcular_ibscbs(

@@ -66,6 +66,12 @@ SELECT a.pid,
    AND a.state LIKE 'idle in transaction%'
 """
 
+#: Travas advisory concedidas **neste banco**: `pg_locks` é do servidor inteiro, e outra suíte no mesmo servidor não conta.
+TRAVAS_ADVISORY_DO_BANCO = (
+    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+)
+
 
 def _tarefa_atual() -> asyncio.Task[Any] | None:
     try:

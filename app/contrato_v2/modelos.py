@@ -44,6 +44,8 @@ class EventoModelo:
     #: Prazo da fonte, quando o serviço o confere localmente. `None` = a autoridade decide.
     prazo: timedelta | None = None
     fonte_prazo: str | None = None
+    #: Nota técnica que revogou o evento, e o que o substitui; o pedido novo é `EVENTO_REVOGADO`.
+    revogado: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +67,11 @@ class Modelo:
         return next((item for item in self.eventos if item.tipo == tipo), None)
 
 
+#: NT CT-e 2023.001 v1.03, §5 (p. 7) e cronograma (p. 4). O XSD do evento ainda vem nos pacotes oficiais, sem efeito.
+GTV_REVOGADA = (
+    "NT CT-e 2023.001 v1.03 §5: o evento 110170 está revogado desde 26/06/2023 em produção (12/06/2023 em homologação); "
+    "a GTV-e vai no CT-e OS, em infGTVe"
+)
 _CANCELAMENTO_NFE = EventoModelo(
     "cancelamento",
     "110111",
@@ -109,7 +116,7 @@ CONTEUDO_CTE = ConteudoFiscal(
     campos=CAMPOS_DO_CONTRATO,
     contingencia=("offline", "svc_rs", "svc_sp"),
 )
-LEIAUTE_MDFE = {"versao": "3.00", "pacote": "MDF-e 3.00b"}
+LEIAUTE_MDFE = {"versao": "3.00", "pacote": "PL_MDFe_300b NT 2025.001 1.04"}
 CONTEUDO_MDFE = ConteudoFiscal(
     tributos="pedido",
     valores=VALORES_DO_CONTRATO,
@@ -121,9 +128,18 @@ LEIAUTE_NFSE = {
     "pacote": "DPS/NFS-e nacional 1.01 ou 1.02, pela data e pelo ambiente",
 }
 CONTEUDO_NFSE = ConteudoFiscal(
-    tributos="configuracao_do_tenant",
-    valores="texto decimal, como na v1",
-    campos="os de POST /v1/emissoes",
+    tributos="pedido",
+    valores="centavos e partes por milhão (`_cents`, `_ppm`)",
+    campos=(
+        "`emitente` e `documento` com as tags do infDPS; o corpo com os campos de POST /v1/emissoes, com os tributos da "
+        "configuração do tenant, é aceito e está obsoleto"
+    ),
+)
+LEIAUTE_NFSE_MUNICIPAL = {"versao": "2.04", "pacote": "ABRASF NFS-e 2.04, com a errata do XSD"}
+CONTEUDO_NFSE_MUNICIPAL = ConteudoFiscal(
+    tributos="pedido",
+    valores="inteiros de centavos (_cents) e partes por milhão (_ppm)",
+    campos="os da NFS-e nacional; o que o RPS ABRASF 2.04 não comporta é recusado, nunca descartado",
 )
 
 MODELOS: dict[ModeloV2, Modelo] = {
@@ -160,12 +176,15 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("cancelamento", "101101", True),
             EventoModelo("confirmacao_prestador", "202201", True),
             EventoModelo("rejeicao_prestador", "202205", True),
-            # Registrado pelo Sistema Nacional ao gerar a substituta: só em POST /v1/emissoes/{id}/substituicao.
+            # Registrado pelo Sistema Nacional ao gerar a substituta: não se pede como evento, e sim em
+            # POST /v2/nfse-nacional/documentos/{referencia}/substituicao.
             EventoModelo("cancelamento_substituicao", "105102", False),
         ),
     ),
-    # A rota municipal ABRASF existe só na v1 (POST /v1/emissoes decide pela configuração do tenant).
-    ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, True),
+    # ABRASF 2.04: `CancelarNfse` não tem código de evento, e o prazo é do município. A substituição tem rota própria.
+    ModeloV2.NFSE_MUNICIPAL: Modelo(
+        ModeloV2.NFSE_MUNICIPAL, None, True, True, (EventoModelo("cancelamento", None, True),)
+    ),
     ModeloV2.CTE: Modelo(
         ModeloV2.CTE,
         "57",
@@ -181,7 +200,7 @@ MODELOS: dict[ModeloV2, Modelo] = {
         (
             EventoModelo("cancelamento", "110111", True),
             EventoModelo("carta_correcao", "110110", True),
-            EventoModelo("gtv", "110170", True),
+            EventoModelo("gtv", "110170", False, revogado=GTV_REVOGADA),
         ),
     ),
     ModeloV2.CTE_SIMPLIFICADO: Modelo(
@@ -320,4 +339,30 @@ MODELOS: dict[ModeloV2, Modelo] = {
         ),
     ),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
+}
+
+#: MOC CT-e 4.00, Visão Geral §3.7.1, §6.5 (O05: 45 dias da autorização) e §6.6.
+_EVENTOS_DO_TOMADOR = (
+    EventoModelo(
+        "desacordo",
+        "610110",
+        True,
+        prazo=timedelta(days=45),
+        fonte_prazo="MOC CT-e 4.00, Visão Geral §6.5.1, O05",
+    ),
+    EventoModelo("cancelamento_desacordo", "610111", True),
+)
+#: Eventos de quem **recebe** o documento, pedidos em `/v2/recebidos/{chave}` (a manifestação da NF-e na rota dela).
+EVENTOS_DO_RECEBIDO: dict[ModeloV2, tuple[EventoModelo, ...]] = {
+    ModeloV2.NFE: (
+        EventoModelo("ciencia", "210210", True),
+        EventoModelo("confirmacao", "210200", True),
+        EventoModelo("desconhecimento", "210220", True),
+        EventoModelo("nao_realizada", "210240", True),
+    ),
+    ModeloV2.CTE: _EVENTOS_DO_TOMADOR,
+    ModeloV2.CTE_SIMPLIFICADO: _EVENTOS_DO_TOMADOR,
+    ModeloV2.CTEOS: _EVENTOS_DO_TOMADOR,
+    # MOC MDF-e 3.00b §6.6, do contratante: só em POST /v1/transportes/mdfe/{chave}/confirmacao-servico.
+    ModeloV2.MDFE: (EventoModelo("confirmacao_servico", "110117", False),),
 }

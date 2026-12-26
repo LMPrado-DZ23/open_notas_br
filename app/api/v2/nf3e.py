@@ -23,6 +23,7 @@ responde `409 CAPACIDADE_INDISPONIVEL` (`documentos.MOTORES_PROPRIOS`). O que ca
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
@@ -38,7 +39,6 @@ from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
-    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -49,6 +49,7 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     cancelamentos_pendentes,
+    descartar_intencao_ausente,
     desfazer_pedido,
     emissao_pode_estar_ativa,
     evento_cabe,
@@ -58,12 +59,12 @@ from app.api.v2.documentos import (
     pedido_anterior,
     refletir_cancelamento,
     registro_obrigatorio,
-    ultimo_pedido_da_linha,
     verificar_cota,
 )
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -72,6 +73,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
+from app.core.retorno_de_evento import enviado_desde, limite_da_ausencia
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -92,6 +94,7 @@ from app.nf3e.pedido import NF3eIn
 from app.nf3e.simulador import URL_SIMULADOR, AutorizadorSimulado
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 from notasbr.chave import cnpj_da_chave
 
@@ -138,6 +141,7 @@ def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 
@@ -181,6 +185,7 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
 
 @router.post(
     "/documentos",
+    dependencies=[Depends(tolerar_texto)],
     response_model=DocumentoV2Out,
     status_code=201,
     summary="Emite a NF3e: confere, monta, assina, valida no XSD e transmite",
@@ -218,6 +223,7 @@ async def emitir_nf3e(
             )
         response.status_code = 200
         return _saida(existente, await _documento(db, existente), ja_existia=True)
+    exigir_inteiros(pedido)
 
     anterior: FiscalDocument | None = None
     if pedido.substitui_referencia is not None:
@@ -906,6 +912,7 @@ async def reconsultar_evento_nf3e(
         uf=servico.uf_da_chave(documento.chave),
         servico_sefaz=ServicoSefaz.NF3E_CONSULTA,
     )
+    limite = await limite_da_ausencia(db)
     # A trava do evento não atravessa a rede (ver `reconsultar_nf3e`).
     await db.commit()
     try:
@@ -937,7 +944,7 @@ async def reconsultar_evento_nf3e(
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
     # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`).
-    gravado = await db.get(NfeEvento, evento.nfe_evento_id)
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id, populate_existing=True)
     assert gravado is not None
     if gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
@@ -945,25 +952,18 @@ async def reconsultar_evento_nf3e(
         situacao.cstat in CSTAT_COM_AUTORIZACAO
         # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
         and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
-        and datetime.now(UTC) - await ultimo_pedido_da_linha(db, evento) >= EVENTO_ATIVO_MAXIMO
+        and evento.created_at < limite
+        and await _ninguem_enviando(db, gravado.id, limite)
+        # A intenção do cancelamento não chegou lá: sai, com os pedidos ligados a ela, como nos outros modelos. Ficando,
+        # o pedido seguinte a reenviava como dúvida, e a recusa dele voltava a ficar incerta.
+        and (
+            gravado.tipo_evento != evento_nf3e.TIPO_CANCELAMENTO
+            or await descartar_intencao_ausente(
+                db, gravado.id, limite=limite, duplicidade=evento_nf3e.CSTAT_DUPLICADO
+            )
+        )
     ):
         evento.estado = "nao_registrado"
-        if (
-            gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO
-            and gravado.cstat in (None, evento_nf3e.CSTAT_DUPLICADO)
-            and (gravado.reservado_ate is None or gravado.reservado_ate < datetime.now(UTC))
-        ):
-            # A intenção do cancelamento não chegou lá: sai, como nos outros modelos. Ficando, o pedido seguinte a
-            # reenviava como dúvida, e a recusa dele voltava a ficar incerta. Os pedidos ligados a ela vão juntos (a
-            # janela já contou do mais recente).
-            for ligado in await db.scalars(
-                select(EventoV2).where(EventoV2.nfe_evento_id == gravado.id)
-            ):
-                ligado.nfe_evento_id = None
-                if ligado.estado == "situacao_incerta":
-                    ligado.estado = "nao_registrado"
-            await db.flush()
-            await db.delete(gravado)
         await fechar_cancelamento(db, tenant, registro, antes=registro.estado)
     await auditoria.registrar(
         db,
@@ -981,6 +981,18 @@ async def reconsultar_evento_nf3e(
     )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
+
+
+async def _ninguem_enviando(db: AsyncSession, evento_id: uuid.UUID, limite: datetime) -> bool:
+    """A v1 também envia o evento desta linha. Linha travada é de quem a está gravando agora: esperar por ela inverteria a
+    ordem das travas (quem grava o desfecho leva a linha e depois o documento, que esta já tem)."""
+    linha = await db.scalar(
+        select(NfeEvento)
+        .where(NfeEvento.id == evento_id)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    return linha is not None and not enviado_desde(linha, limite)
 
 
 @router.get(

@@ -294,6 +294,25 @@ def _rotulados(grupo, campos: tuple[tuple[str, str, bool], ...]) -> list[tuple[s
     return linhas
 
 
+def campos_partilha_icms(imp) -> list[tuple[str, str]]:
+    """`ICMSUFFim`: partilha com a UF de término, do CT-e 57 e do CT-e OS."""
+    partilha = next(iter(_filhos(imp, "ICMSUFFim")), None)
+    if partilha is None:
+        return []
+    return _rotulados(
+        partilha,
+        (
+            ("BASE NA UF DE TÉRMINO", "vBCUFFim", True),
+            ("% FCP UF TÉRMINO", "pFCPUFFim", False),
+            ("ALÍQUOTA INTERNA UF TÉRMINO", "pICMSUFFim", False),
+            ("ALÍQUOTA INTERESTADUAL", "pICMSInter", False),
+            ("VALOR DO FCP", "vFCPUFFim", True),
+            ("ICMS PARA A UF DE TÉRMINO", "vICMSUFFim", True),
+            ("ICMS PARA A UF DE INÍCIO", "vICMSUFIni", True),
+        ),
+    )
+
+
 def campos_ibs_cbs(imp) -> list[tuple[str, str]]:
     """Quadro "IBS E CBS" do `imp/IBSCBS` (`TTribCTe`), igual no DACTE e no DACTE OS; vazio sem o grupo."""
     grupo = next(iter(_filhos(imp, "IBSCBS")), None)
@@ -496,20 +515,7 @@ def _extrair_complementos(raiz, dados: DadosDacte, tomador: str) -> None:
     dados.valor_total_tributos = _moeda(_procurar(imp, "vTotTrib"))
     dados.valor_total_dfe = _moeda(_procurar(imp, "vTotDFe"))
     dados.informacoes_fisco = _procurar(imp, "infAdFisco")
-    partilha = next(iter(_filhos(imp, "ICMSUFFim")), None)
-    if partilha is not None:
-        dados.partilha_icms = _rotulados(
-            partilha,
-            (
-                ("BASE NA UF DE TÉRMINO", "vBCUFFim", True),
-                ("% FCP UF TÉRMINO", "pFCPUFFim", False),
-                ("ALÍQUOTA INTERNA UF TÉRMINO", "pICMSUFFim", False),
-                ("ALÍQUOTA INTERESTADUAL", "pICMSInter", False),
-                ("VALOR DO FCP", "vFCPUFFim", True),
-                ("ICMS PARA A UF DE TÉRMINO", "vICMSUFFim", True),
-                ("ICMS PARA A UF DE INÍCIO", "vICMSUFIni", True),
-            ),
-        )
+    dados.partilha_icms = campos_partilha_icms(imp)
     dados.ibs_cbs = campos_ibs_cbs(imp)
 
 

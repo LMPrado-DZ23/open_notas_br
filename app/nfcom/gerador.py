@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from app.core.erro_seguro import cnpj_recebido
 from app.core.fiscal import dh_emi
 from app.danfse.localidades import municipio
+from app.dfe_servicos import ibscbs
 from app.nfcom import MODELO, NS, VERSAO, ErroNFCom, qrcode, xsd
 from app.nfcom.pedido import (
     DocumentoNFComIn,
@@ -190,31 +191,6 @@ def _icms(imposto_xml: etree._Element, imposto: ImpostoNFComIn) -> None:
         _tributo(imposto_xml, *icms)
 
 
-def _ibscbs(imposto_xml: etree._Element, imposto: ImpostoNFComIn) -> None:
-    ibscbs = imposto.IBSCBS
-    if ibscbs is None:
-        return
-    grupo = _sub(imposto_xml, "IBSCBS")
-    _sub(grupo, "CST", ibscbs.CST)
-    _sub(grupo, "cClassTrib", ibscbs.cClassTrib)
-    _opcional(grupo, "indDoacao", ibscbs.indDoacao)
-    valores = ibscbs.gIBSCBS
-    if valores is None:
-        return
-    g = _sub(grupo, "gIBSCBS")
-    _sub(g, "vBC", moeda(valores.vBC_cents))
-    uf = _sub(g, "gIBSUF")
-    _sub(uf, "pIBSUF", percentual(valores.gIBSUF.pIBSUF_ppm))
-    _sub(uf, "vIBSUF", moeda(valores.gIBSUF.vIBSUF_cents))
-    mun = _sub(g, "gIBSMun")
-    _sub(mun, "pIBSMun", percentual(valores.gIBSMun.pIBSMun_ppm))
-    _sub(mun, "vIBSMun", moeda(valores.gIBSMun.vIBSMun_cents))
-    _sub(g, "vIBS", moeda(valores.vIBS_cents))
-    cbs = _sub(g, "gCBS")
-    _sub(cbs, "pCBS", percentual(valores.gCBS.pCBS_ppm))
-    _sub(cbs, "vCBS", moeda(valores.gCBS.vCBS_cents))
-
-
 def _total(inf: etree._Element, totais: Totais) -> None:
     total = _sub(inf, "total")
     _sub(total, "vProd", moeda(totais.vProd))
@@ -241,20 +217,7 @@ def _total(inf: etree._Element, totais: Totais) -> None:
     _sub(total, "vOutro", moeda(totais.vOutro))
     _sub(total, "vNF", moeda(totais.vNF))
     if totais.ibscbs is not None:
-        ibscbs = totais.ibscbs
-        grupo = _sub(total, "IBSCBSTot")
-        _sub(grupo, "vBCIBSCBS", moeda(ibscbs.vBC))
-        g_ibs = _sub(grupo, "gIBS")
-        for tag, valor in (("gIBSUF", ibscbs.vIBSUF), ("gIBSMun", ibscbs.vIBSMun)):
-            parcela = _sub(g_ibs, tag)
-            _sub(parcela, "vDif", moeda(0))
-            _sub(parcela, "vDevTrib", moeda(0))
-            _sub(parcela, f"v{tag[1:]}", moeda(valor))
-        _sub(g_ibs, "vIBS", moeda(ibscbs.vIBS))
-        g_cbs = _sub(grupo, "gCBS")
-        _sub(g_cbs, "vDif", moeda(0))
-        _sub(g_cbs, "vDevTrib", moeda(0))
-        _sub(g_cbs, "vCBS", moeda(ibscbs.vCBS))
+        ibscbs.escrever_total(total, totais.ibscbs)
     _sub(total, "vTotDFe", moeda(totais.vTotDFe))
 
 
@@ -364,7 +327,8 @@ def gerar(
         _tributo(imposto, "COFINS", det_in.imposto.COFINS)
         _tributo(imposto, "FUST", det_in.imposto.FUST)
         _tributo(imposto, "FUNTTEL", det_in.imposto.FUNTTEL)
-        _ibscbs(imposto, det_in.imposto)
+        if det_in.imposto.IBSCBS is not None:
+            ibscbs.escrever_item(imposto, det_in.imposto.IBSCBS)
         _opcional(det, "infAdProd", det_in.infAdProd)
 
     _total(inf, totais)

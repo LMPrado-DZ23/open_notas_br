@@ -48,7 +48,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
-    com_responsavel_tecnico,
+    com_dados_do_tenant,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -56,7 +56,6 @@ from app.api.v1.transportes_eventos import (
     CancelamentoIn,
     CartaCorrecaoIn,
     GTVIn,
-    registrar_prestacao,
 )
 from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
@@ -67,14 +66,18 @@ from app.api.v1.transportes_transmissao import (
     com_contingencia,
     exigir_contingencia_so_no_offline,
 )
+from app.contrato_v2.modelos import GTV_REVOGADA
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.identificadores import ChaveDeAcesso
+from app.core.retorno_de_evento import recusa_em_duvida
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import ibscbs_pedido
+from app.cte.evento_registro import ultimo_registrado
+from app.cte.eventos_prestacao import TIPO_GTV
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico, grupo_h
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -92,6 +95,12 @@ from app.nfe.reconciliacao import (
     tem_autorizacao,
 )
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import (
+    CABECALHO_OPENAPI,
+    ComAvisos,
+    avisos_do_xml,
+    cabecalho_do_xml,
+)
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
@@ -182,7 +191,11 @@ def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "XML do CT-e OS assinado e validado"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "XML do CT-e OS assinado e validado",
+        },
         HTTP_422: {
             "description": (
                 "Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do "
@@ -208,7 +221,9 @@ async def gerar_cteos_assinado(
     )
     if idem is not None and idem.existente is not None:
         return Response(
-            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+            content=(idem.existente.xml_assinado or "").encode("utf-8"),
+            media_type=MEDIA_XML,
+            headers=cabecalho_do_xml(idem.existente.xml_assinado),
         )
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
@@ -218,7 +233,7 @@ async def gerar_cteos_assinado(
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
     try:
-        dados = await com_responsavel_tecnico(
+        dados = await com_dados_do_tenant(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
         xml = gerar_assinado(dados, certificado)
@@ -250,7 +265,7 @@ async def gerar_cteos_assinado(
         "CT-e OS gerado e assinado",
         extra={"tenant_id": str(tenant.id), "chave": payload.chave},
     )
-    return Response(content=xml, media_type=MEDIA_XML)
+    return Response(content=xml, media_type=MEDIA_XML, headers=cabecalho_do_xml(xml.decode()))
 
 
 @router.post(
@@ -362,6 +377,8 @@ async def _registrar_evento(
     except evento_cte.ErroLeiauteEventoCTe as exc:
         # Fora do XSD do evento: nada foi gravado nem transmitido.
         raise recusa_de_leiaute(exc, regra=evento_cte.REGRA_XSD) from exc
+    if resultado.desfecho_pendente:
+        raise recusa_em_duvida(resultado.cstat, resultado.motivo)
     return EventoCTeOSOut(**asdict(resultado))
 
 
@@ -412,25 +429,33 @@ async def carta_correcao_cteos(
 @router.post(
     "/cte-os/{chave}/gtv",
     response_model=EventoCTeOSOut,
-    summary="Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+    deprecated=True,
+    summary=(
+        "Evento 110170 (informações da GTV), revogado pela NT CT-e 2023.001: EVENTO_REVOGADO; só a repetição do "
+        "que já foi registrado devolve o gravado"
+    ),
 )
 async def gtv_cteos(
     chave: ChaveCTeOS,
     pedido: GTVIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoCTeOSOut:
-    resultado = await registrar_prestacao(
+    exigir_escopo_de_transmissao(tenant)
+    gravado = await ultimo_registrado(
+        db,
         perfil=evento_servico.PERFIL,
-        db=db,
-        tenant=tenant,
-        transporte=transporte,
+        tenant_id=tenant.id,
         chave=chave,
-        pedido=pedido.para_servico(),
+        tipo=TIPO_GTV,
         ambiente=pedido.ambiente,
+        repete=pedido.repete,
     )
-    return EventoCTeOSOut(**asdict(resultado))
+    if gravado is not None:
+        if gravado.desfecho_pendente:
+            raise recusa_em_duvida(gravado.cstat, gravado.motivo)
+        return EventoCTeOSOut(**asdict(gravado))
+    raise ErroDeCliente(CodigoErro.EVENTO_REVOGADO, detalhe=GTV_REVOGADA)
 
 
 SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]
@@ -452,7 +477,7 @@ class EventoGravadoOut(BaseModel):
     comprovado: bool = Field(description="há procEventoCTe gravado")
 
 
-class CTeOSGravadoOut(BaseModel):
+class CTeOSGravadoOut(ComAvisos):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -554,6 +579,7 @@ async def obter_cteos(
             )
             for evento in eventos
         ],
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 

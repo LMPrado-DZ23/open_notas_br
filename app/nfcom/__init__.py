@@ -43,7 +43,7 @@ CAPACIDADES = {
         "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
         "PIS, COFINS, FUST, FUNTTEL",
-        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gIBSUF, gIBSMun e gCBS) e IBSCBSTot",
+        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gEstornoCred) e IBSCBSTot",
         "total com vTotDFe (NT 2026.004), gFat com gPIX, infAdic",
     ],
     "indisponiveis": [
@@ -54,8 +54,13 @@ CAPACIDADES = {
             "motivo": "retenções federais ainda não (vRetTribTot sai zerado)",
         },
         {
-            "capacidade": "gDif/gDevTrib/gRed",
-            "motivo": "diferimento, devolução e redução do IBS/CBS ainda não",
+            "capacidade": "gDif",
+            "motivo": "nenhum cClassTrib permitido na NFCom tem CST com diferimento (tabela da SVRS; rejeições 368, "
+            "382 e 385)",
+        },
+        {
+            "capacidade": "gCompraGov/gALCZFMCBS",
+            "motivo": "compra governamental e inscrição do emitente na SUFRAMA (ISUFEmit) ainda não",
         },
         {
             "capacidade": "UF sem autorizador publicado",

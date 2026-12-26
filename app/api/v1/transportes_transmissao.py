@@ -44,7 +44,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from lxml import etree
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,7 +52,7 @@ from app.api.deps import tenant_atual
 from app.api.v1 import transportes_idempotencia as idempotencia
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import (
-    com_responsavel_tecnico,
+    com_dados_do_tenant,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -107,6 +107,7 @@ from app.nfe.reconciliacao import (
     veredito_gravado,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml
 from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -194,7 +195,7 @@ class MDFeTransmissaoIn(MDFeIn):
     )
 
 
-class DocumentoEmitidoOut(BaseModel):
+class DocumentoEmitidoOut(ComAvisos):
     chave: str
     cstat: str
     motivo: str | None = None
@@ -323,6 +324,7 @@ async def _resposta_do_gravado(
             protocolo=existente.protocolo if com_prova else None,
             autorizado=autorizacao_vigente(existente),
             contingencia=saida,
+            avisos=avisos_do_xml(existente.xml_assinado),
         )
     raise ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -442,8 +444,8 @@ async def _fluxo(
     # número. Mesma guarda das rotas de geração (57, 58 e 67).
     exigir_certificado_do_emitente(certificado, cnpj_emitente)
 
-    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o `infRespTec`.
-    para_dominio = await com_responsavel_tecnico(para_dominio, sessao=db, tenant=tenant)
+    # Normal, SVC e off-line passam aqui: o documento da contingência também leva o registro e o `infRespTec`.
+    para_dominio = await com_dados_do_tenant(para_dominio, sessao=db, tenant=tenant)
     try:
         assinado = assinar(para_dominio, certificado)
     except perfil.erros_de_leiaute as exc:
@@ -674,6 +676,7 @@ async def _fluxo(
         autorizado=resultado.autorizada,
         em_processamento=resultado.em_processamento,
         contingencia=contingencia.para_saida(linha_svc) if linha_svc is not None else None,
+        avisos=avisos_do_xml(assinado.decode()),
     )
 
 
@@ -799,6 +802,7 @@ async def _gravar_em_contingencia(
         motivo=f"emitido em contingência: transmita até {linha.prazo_transmissao:%d/%m/%Y %H:%M}",
         autorizado=False,
         contingencia=contingencia.para_saida(linha),
+        avisos=avisos_do_xml(assinado.decode()),
     )
 
 

@@ -1919,7 +1919,10 @@ class TestRecusaEmDuvida:
             "dentro da janela, fica"
         )
         await sessao_db.execute(
-            update(NfeEvento).values(created_at=datetime.now(UTC) - timedelta(days=1))
+            update(NfeEvento).values(
+                created_at=datetime.now(UTC) - timedelta(days=1),
+                ultimo_envio_em=datetime.now(UTC) - timedelta(days=1),
+            )
         )
         await sessao_db.commit()
         assert (await cliente.post(consultar, headers=tenant["cabecalho"])).status_code == 200

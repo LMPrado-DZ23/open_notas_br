@@ -36,12 +36,12 @@ from tests.test_nfse_leiaute_102 import CHAVE_102, _erros, _schema
 
 N = f"{{{NS_NFSE}}}"
 
-#: Locação condominial (99.05) com todos os grupos: valor = soma das cobranças; descontos = soma por tipo.
+#: Operação condominial (99.05) com os grupos que ela aceita: valor = soma das cobranças. O serviço não tem ISSQN, então
+#: o ajuste de base é só o do IBS/CBS (tipos 101 a 199, E0435). `gLocacao` e `atvEvento` são de outros subitens.
 GRUPOS: dict[str, Any] = {
     "valor": "300.00",
     "descricao": "Taxa condominial de dezembro",
     "ajuste_bc": {
-        "v_ajuste_issqn": "1.00",
         "documentos": [
             {
                 "tp_ajuste": "101",
@@ -52,8 +52,8 @@ GRUPOS: dict[str, Any] = {
                 "fornecedor": {"documento": "11144477735", "nome": "Fornecedor Exemplo"},
             },
             {
-                "tp_ajuste": "99",
-                "x_tp_ajuste": "Outra deducao",
+                "tp_ajuste": "199",
+                "x_tp_ajuste": "Outro reembolso",
                 "v_tot_doc": "10.00",
                 "v_ajuste_aplic": "10.00",
                 "doc_fiscal_outro": {
@@ -63,28 +63,15 @@ GRUPOS: dict[str, Any] = {
                 },
             },
             {
-                "tp_ajuste": "2",
+                "tp_ajuste": "102",
                 "v_tot_doc": "3.00",
                 "v_ajuste_aplic": "1.00",
                 "doc_outro": {"numero": "7", "descricao": "Recibo"},
             },
         ],
-        "v_ajuste_ibscbs_comext": "-2.50",
-    },
-    "atividade_evento": {
-        "nome": "Assembleia geral",
-        "dt_ini": "2026-12-20",
-        "dt_fim": "2026-12-20",
-        "endereco": {
-            "logradouro": "Rua Exemplo",
-            "numero": "10",
-            "bairro": "Centro",
-            "exterior": {"codigo_postal": "1000", "cidade": "Lisboa", "estado_provincia": "Lisboa"},
-        },
     },
     "imovel": {
         "c_mun": "5200258",
-        "locacao": {"p_copropriedade": "100", "v_tot_oper": "300.00", "d_venc_orig": "2026-12-20"},
         "unidades": [
             {
                 "c_cib": "ABC1234X",
@@ -175,9 +162,7 @@ class TestGruposNaDps:
         assert versao is VersaoLeiaute.V1_01
         assert _erros(_schema(versao, "DPS"), dps) == []
         inf = etree.fromstring(dps).find(f"{N}infDPS")
-        assert inf.findtext(f"{N}valores/{N}vAjusteBC/{N}vAjusteBCIBSCBSComExt") == "-2.50"
         assert len(inf.findall(f"{N}valores/{N}vAjusteBC/{N}documentos/{N}docAjusteBC")) == 3
-        assert inf.findtext(f"{N}serv/{N}atvEvento/{N}end/{N}endExt/{N}xCidade") == "Lisboa"
         assert inf.findtext(f"{N}IBSCBS/{N}imovel/{N}gUnidImob/{N}cCIB") == "ABC1234X"
         assert inf.findtext(f"{N}IBSCBS/{N}bensMoveis/{N}qtdNCMBemMovel") == "2"
         assert len(inf.findall(f"{N}IBSCBS/{N}condominios/{N}gCobranca")) == 2
@@ -291,6 +276,7 @@ class TestRecusa:
     async def test_grupos_fora_do_ibscbs_nao_exigem_a_classificacao(
         self, cliente, sessao_db, tenant, sefin
     ) -> None:
+        await configurar(cliente, tenant)
         await _extra(sessao_db, tenant, None)
 
         resposta = await emitir(

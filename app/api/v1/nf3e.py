@@ -34,6 +34,7 @@ from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.contrato_v2.tipos import Estrito
 from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
@@ -46,8 +47,8 @@ from app.core.resiliencia import chave_sefaz
 from app.core.retorno_de_evento import (
     EM_VOO,
     RESERVA_DA_EMISSAO,
+    limite_da_ausencia,
     recusa_em_duvida,
-    soltar_intencoes_ausentes,
 )
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
@@ -66,6 +67,7 @@ from app.nf3e.pedido import NF3eIn
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import ComAvisos, avisos_do_xml
 from notasbr.chave import cnpj_da_chave
 
 router = APIRouter(prefix="/nf3e", tags=["nf3e"])
@@ -117,7 +119,7 @@ class EventoNF3eOut(BaseModel):
     )
 
 
-class NF3eOut(BaseModel):
+class NF3eOut(ComAvisos):
     chave: str
     numero: str | None = None
     serie: str | None = None
@@ -209,6 +211,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
         ],
         proxima_acao=_proxima_acao(documento, situacao),
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
+        avisos=avisos_do_xml(documento.xml_assinado),
     )
 
 
@@ -281,6 +284,7 @@ async def _abrir_fatura(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=NF3eOut,
     status_code=201,
     summary="Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
@@ -317,6 +321,7 @@ async def emitir_nf3e(
     if existente is not None:
         response.status_code = 200
         return await _saida(db, existente)
+    exigir_inteiros(pedido)
     await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
@@ -454,6 +459,8 @@ async def consultar_nf3e(
         tp_amb=tp_amb(documento.ambiente),
         servico=ServicoSefaz.NF3E_CONSULTA,
     )
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.reconsultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
@@ -477,14 +484,14 @@ async def consultar_nf3e(
         ) from exc
     if situacao.cstat in CSTAT_COM_AUTORIZACAO and not situacao.ilegiveis:
         # Na chamada: o `/v2` importa esta rota.
-        from app.api.v2.documentos import EVENTO_ATIVO_MAXIMO
+        from app.api.v2.documentos import descartar_ausentes_da_consulta
 
         # A NF3e autorizada, sem o evento listado e fora da janela: a intenção sem desfecho não chegou lá e sai.
-        await soltar_intencoes_ausentes(
+        await descartar_ausentes_da_consulta(
             db,
             documento.id,
             listados={(item.tipo, item.sequencia) for item in situacao.eventos},
-            janela=EVENTO_ATIVO_MAXIMO,
+            limite=limite,
         )
         await db.commit()
     return await _saida(db, documento)

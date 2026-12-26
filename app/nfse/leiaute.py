@@ -1,6 +1,6 @@
 """Versão do leiaute da NFS-e nacional por envio, e o que muda com ela (ADR 0017).
 
-**Por que por envio.** Desde 08/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
+**Por que por envio.** Desde 07/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
 (`/SefinNacional`, `/contribuintes`) e o 1.02 nos v2 (`sefin.nfse.gov.br/v2`, `adn.nfse.gov.br/v2`), que aceitam
 **só** documento 1.02 (o `TSVer` de `tiposSimples_v1.02.xsd` casa `1\\.02` e nada mais). A Produção Restrita
 publica só o 1.01 ("Ambiente 1 · v1.01" na página oficial de endereços). Uma constante global de versão
@@ -39,10 +39,10 @@ from notasbr.xml_util import parse_seguro
 
 _XS = "{http://www.w3.org/2001/XMLSchema}"
 
-#: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção. A página oficial de endereços das APIs, na
-#: versão atualizada em 08/12/2026 (`F-ADN-APIS-ENDERECOS-20261213`), lista os endpoints v2 em produção; o
-#: cronograma oficial (`F-NFSE-CRONOGRAMA-NT009`) planejava 07/12/2026. Antes desta data não havia endpoint v2.
-INICIO_V2_PRODUCAO = datetime(2026, 12, 8, tzinfo=FUSO_BR)
+#: Entrada do leiaute 1.02 (Releases 1 a 3 da NT 009) em produção, pelo cronograma oficial (`F-NFSE-CRONOGRAMA-NT009`).
+#: A página de endereços das APIs (`F-ADN-APIS-ENDERECOS-20261213`) lista os endpoints v2 em produção sem dizer desde
+#: quando: 08/12/2026 é só o "Atualizado em" dela.
+INICIO_V2_PRODUCAO = datetime(2026, 12, 7, tzinfo=FUSO_BR)
 # A data de desligamento dos endpoints 1.01 em produção **não foi publicada**: pendência nomeada no ADR 0017. Não
 # há constante para ela de propósito — inventar uma data desligaria o 1.01 sozinho.
 

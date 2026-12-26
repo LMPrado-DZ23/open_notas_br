@@ -69,6 +69,7 @@ from app.contrato_v2 import contingencia as contingencia_v2
 from app.contrato_v2 import prova as provas
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -78,7 +79,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.retorno_de_evento import nada_saiu
+from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -96,6 +97,7 @@ from app.dfe_servicos.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA, Status,
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import TP_EMIS_OFFLINE, EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml
 from notasbr.cadastros import normalizar_cnpj
 from notasbr.chave import cnpj_da_chave
 
@@ -208,6 +210,7 @@ async def saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 
@@ -325,6 +328,7 @@ async def emitir(
         return await saida(
             db, motor, existente, await documento_do_registro(db, existente), ja_existia=True
         )
+    exigir_inteiros(pedido)
 
     # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi` e o ano do `vTotDFe` (NT 2026.004 §4).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
@@ -492,6 +496,8 @@ async def reconsultar(
     tenant_id = tenant.id
     # A consulta só lê: a trava da referência sai antes da rede e volta, antes das linhas, para gravar.
     await db.commit()
+    # Antes da pergunta: envio que começar deste instante em diante pode não estar na resposta.
+    limite = await limite_da_ausencia(db)
     try:
         situacao = await servico.consultar(
             perfil,
@@ -528,6 +534,7 @@ async def reconsultar(
             tenant,
             registro,
             documento,
+            limite=limite,
             ausente=False,
             listados=(
                 [(item.tipo, item.sequencia) for item in situacao.eventos]
@@ -549,6 +556,7 @@ async def reconsultar(
             tenant,
             registro,
             documento,
+            limite=limite,
             ausente=situacao.cstat in CSTAT_AUTORIZADA
             and all(item.tipo != evento.TIPO_CANCELAMENTO for item in situacao.eventos),
             listados=(

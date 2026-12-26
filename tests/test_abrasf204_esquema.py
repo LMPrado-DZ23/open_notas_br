@@ -89,3 +89,20 @@ class TestValidacao:
         raiz = etree.fromstring(f'<GerarNfseResposta xmlns="{NS_NFSE}"/>'.encode())
         with pytest.raises(ErroLeiauteAbrasf, match="fora do XSD"):
             validar(raiz, elemento="GerarNfseResposta")
+
+    def test_valor_recusado_nao_vai_na_mensagem(self) -> None:
+        """A mesma regra dos outros modelos (`app.core.erro_seguro`): elemento, regra e linha, sem o valor."""
+        raiz = etree.fromstring(
+            f'<GerarNfseResposta xmlns="{NS_NFSE}"><ListaMensagemRetorno><MensagemRetorno>'
+            f"<Codigo>{'Maria da Silva'}</Codigo><Mensagem>x</Mensagem></MensagemRetorno></ListaMensagemRetorno>"
+            "</GerarNfseResposta>".encode()
+        )
+        with pytest.raises(ErroLeiauteAbrasf) as recusa:
+            validar(raiz, elemento="GerarNfseResposta")
+        assert "Codigo" in str(recusa.value) and "linha 1" in str(recusa.value)
+        assert "Maria" not in str(recusa.value)
+
+    def test_xml_malformado_nao_cita_o_documento(self) -> None:
+        with pytest.raises(ErroLeiauteAbrasf) as recusa:
+            ler_xml(b"<a>\n&segredo;</a>", contexto="retorno")
+        assert "segredo" not in str(recusa.value) and "linha 2" in str(recusa.value)

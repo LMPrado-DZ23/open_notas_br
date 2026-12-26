@@ -1,4 +1,4 @@
-"""`/v2/bpe/documentos` — o BP-e (modelo 63) no envelope único do contrato v2 (ONB-003, ONB-190/191).
+"""`/v2/bpe/documentos` — o BP-e (modelo 63) no envelope único do contrato v2 (ONB-003, ONB-210).
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o do BP-e (`app.bpe.pedido`). Este
 router é incluído **antes** do genérico, e as rotas genéricas que ele não define (inutilização, séries, status,
@@ -77,6 +77,7 @@ from app.contrato_v2 import prova as provas
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import REFERENCIA, CalculoIn, hash_canonico
+from app.contrato_v2.repeticao import exigir_inteiros, tolerar_texto
 from app.core import auditoria
 from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -85,7 +86,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import nada_saiu
+from app.core.retorno_de_evento import limite_da_ausencia, nada_saiu
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -95,6 +96,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.tributario.aviso_total_dfe import avisos_do_xml
 
 NS = bpe.NS
 HTTP_200 = 200
@@ -227,6 +229,7 @@ def _saida(
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
+        avisos=avisos_do_xml(documento.xml_assinado if documento else None),
     )
 
 
@@ -331,9 +334,10 @@ def montar_router(
 
     @router.post(
         "/documentos",
+        dependencies=[Depends(tolerar_texto)],
         response_model=DocumentoV2Out,
         status_code=HTTP_201,
-        summary="Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        summary="Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-210)",
         responses={
             200: {
                 "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
@@ -371,6 +375,7 @@ def montar_router(
                 )
             response.status_code = HTTP_200
             return _saida(existente, await _documento(db, existente), ja_existia=True)
+        exigir_inteiros(pedido)
 
         # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
         momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
@@ -522,6 +527,7 @@ def montar_router(
         uf = servico.uf_do_documento(documento)
         url = await _url(db, registro, uf, ServicoSefaz.BPE_CONSULTA)
         transporte = SefazSimuladaBPe() if _simulacao(registro) else transporte_real
+        limite = await limite_da_ausencia(db)
         try:
             situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
         except ErroSefazDefinitivo as exc:
@@ -562,6 +568,7 @@ def montar_router(
                     if situacao.cstat in CSTAT_AUTORIZADA | {CSTAT_CANCELADA}
                     else None
                 ),
+                limite=limite,
             )
         elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
             # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.

@@ -26,6 +26,7 @@ from sqlalchemy import delete, select, text, update
 from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
 from tests.contrato_v2_comum import NS, evento_enviado, prot_nfe, ret_evento, situacao
 from tests.nfe_comum import retorno_evento
+from tests.rede_sem_trava import TRAVAS_ADVISORY_DO_BANCO
 from tests.test_contingencia_rede_livre import _circuitos_limpos, _estrito
 from tests.test_contrato_v2_reconsulta import (
     _consulta_cadastrada,
@@ -159,11 +160,7 @@ async def _conferir_livre() -> None:
     async with obter_sessionmaker()() as sessao:
         for modelo in (FiscalDocument, NfeEvento):
             await sessao.execute(select(modelo.id).with_for_update(nowait=True))
-        # Só as deste banco: o servidor de teste é compartilhado com outras suítes, que têm as travas delas.
-        travas = (
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
-            "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
-        )
+        travas = TRAVAS_ADVISORY_DO_BANCO
         assert await sessao.scalar(text(travas)) == 0
 
 
@@ -973,3 +970,25 @@ async def test_v2_carta_sem_resposta_recusada_na_repeticao_e_provada_na_reconsul
         f"{rota}/{nova['idempotencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
     )
     assert reconsulta.json()["estado"] != "registrado", reconsulta.text
+
+
+@pytest.mark.parametrize("diverge", ["sequencia", "ambiente"])
+async def test_retevento_de_outra_sequencia_ou_ambiente_nao_e_o_desfecho(
+    diverge, cliente, tenant_pronto, sefaz
+) -> None:
+    """O `retEvento` casa com o pedido pela chave, pelo tipo, pela sequência e pelo ambiente. A recusa de outra sequência
+    (ou de outro ambiente) não é a deste envio: 504 sem desfecho, a linha fica, nunca 422 de recusa."""
+    retorno = retorno_evento(
+        chave=CHAVE, cstat="594", motivo="Rejeicao", sequencia=2 if diverge == "sequencia" else 1
+    )
+    if diverge == "ambiente":
+        retorno = retorno.replace(
+            b'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb>',
+            b'<retEvento versao="1.00"><infEvento><tpAmb>1</tpAmb>',
+        )
+    sefaz.resposta = retorno
+    resposta = await _cancelar(cliente, tenant_pronto)
+    assert resposta.status_code == 504, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
+    [linha] = await _eventos()
+    assert linha.cstat is None and linha.reservado_ate is None

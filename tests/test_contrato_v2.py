@@ -71,6 +71,7 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
         "nfe",
         "nfce",
         "nfse-nacional",
+        "nfse-municipal",
         "cte",
         "cteos",
         "cte-simplificado",
@@ -94,17 +95,36 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
     assert por_modelo["nfe"]["producao_habilitada"] is False
 
 
-@pytest.mark.parametrize("modelo", ["nfse-municipal", "gtve"])
-async def test_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
+@pytest.mark.parametrize("modelo", ["gtve"])
+async def test_onb_003_modelo_sem_motor_responde_501_em_toda_rota(cliente, tenant_pronto, modelo):
     cab = tenant_pronto["cabecalho"]
     corpo = pedido()
+    documento = f"/v2/{modelo}/documentos/{corpo['referencia']}"
+    evento = {"tipo": "cancelamento", "idempotencia": "evento-0001", "dados": {}}
+    faixa = {
+        "referencia": "a" * 32,
+        "ambiente": "homologacao",
+        "uf": "GO",
+        "serie": 1,
+        "numero_inicial": 1,
+        "numero_final": 1,
+        "justificativa": "Numero pulado por falha do sistema",
+    }
     for resposta in (
         await cliente.post(f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(cab, corpo)),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}", headers=cab),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}/xml", headers=cab),
-        await cliente.get(f"/v2/{modelo}/documentos/{corpo['referencia']}/eventos", headers=cab),
+        await cliente.get(documento, headers=cab),
+        await cliente.post(f"{documento}/reconsultar", headers=cab),
+        await cliente.get(f"{documento}/xml", headers=cab),
+        await cliente.get(f"{documento}/pdf", headers=cab),
+        await cliente.get(f"{documento}/eventos", headers=cab),
+        await cliente.post(f"{documento}/eventos", json=evento, headers=cab),
+        await cliente.get(f"{documento}/eventos/cancelamento/1/xml", headers=cab),
+        await cliente.post(f"/v2/{modelo}/inutilizacoes", json=faixa, headers=cab),
+        await cliente.get(f"/v2/{modelo}/series/1", headers=cab),
+        await cliente.get(f"/v2/{modelo}/status-servico?uf=GO", headers=cab),
+        await cliente.get(f"/v2/{modelo}/contingencia?uf=GO", headers=cab),
     ):
-        assert resposta.status_code == 501
+        assert resposta.status_code == 501, (str(resposta.request.url), resposta.text)
         assert resposta.json()["codigo"] == "MODELO_SEM_MOTOR"
 
 
@@ -445,6 +465,7 @@ async def test_cota(cliente, tenant_pronto, app_teste, erro, codigo):
     finally:
         app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
     assert resposta.json()["codigo"] == codigo
+    assert resposta.headers["retry-after"] == str(erro.retry_after_s)
 
 
 # ------------------------------------------------------------------ falha de envio e reconsulta
@@ -486,6 +507,17 @@ async def test_circuito_aberto_e_erro_envio_sem_documento(cliente, tenant_pronto
         f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
     )
     assert reconsulta.json()["estado"] == "erro_envio"
+
+    # Repetir o mesmo pedido só devolve o gravado, sem transmitir: a ação do catálogo precisa dizer o caminho.
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200, repetida.text
+    assert (repetida.json()["ja_existia"], repetida.json()["estado"]) == (True, "erro_envio")
+    assert "substitui_referencia" in resposta.json()["proxima_acao"]
+    registro_padrao.obter(
+        "simulador:autorizacao"
+    ).resetar()  # o caminho novo, com o circuito já fechado
+    _, novo = await _emitido(cliente, tenant_pronto, substitui_referencia=corpo["referencia"])
+    assert novo["estado"] == "autorizado"
 
 
 async def test_reconsultar_documento_final_nao_vai_a_autoridade(cliente, tenant_pronto):

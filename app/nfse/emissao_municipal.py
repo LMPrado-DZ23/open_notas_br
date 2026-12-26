@@ -48,6 +48,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1, ErroCertificado
+from app.contrato_v2 import nfse_municipal
+from app.contrato_v2.nfse import ConteudoNfseV2In
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings
@@ -55,7 +57,8 @@ from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import cancelamento_em_voo, tentativa
+from app.nfse import cancelamento_em_voo, evento_em_voo, tentativa
+from app.nfse import regime as regimes
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import (
     CODIGO_RETORNO_DIVERGENTE,
@@ -120,14 +123,13 @@ CREDENCIAL_SUPORTADA = False
 #: Valor de `resposta_bruta["rota"]` que marca o documento como NFS-e municipal ABRASF 2.04.
 ROTA_ABRASF = PROVEDOR_ABRASF_204
 
-#: Códigos de cancelamento aceitos para a nota municipal: `tsCodigoCancelamentoNfse` do XSD 2.04, com a
-#: descrição da `xsd:documentation`.
+#: Códigos de cancelamento que o contribuinte pode pedir: `tsCodigoCancelamentoNfse` do XSD 2.04, com a descrição da
+#: `xsd:documentation`. 3 (erro de assinatura) e 5 (erro de processamento) são de uso restrito da administração
+#: tributária (manual ABRASF 2.04, p. 33; tabela de erros: "de uso exclusivo da Prefeitura") e não são oferecidos.
 MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
     "1": "Erro na emissão",
     "2": "Serviço não prestado",
-    "3": "Erro de assinatura",
     "4": "Duplicidade da nota",
-    "5": "Erro de processamento",
 }
 
 
@@ -230,6 +232,30 @@ def _tomador(invoice: Invoice) -> Tomador | None:
 
 #: Declarações do RPS que a configuração fiscal precisa trazer: nenhuma é presumida.
 CAMPOS_OBRIGATORIOS = ("item_lista_servico", "exigibilidade_iss", "iss_retido", "incentivo_fiscal")
+#: Exigibilidades que pedem o município de incidência: 1 exigível, 6 e 7 suspensas (tabela de erros ABRASF 2.04, E311).
+_COM_INCIDENCIA = frozenset({1, 6, 7})
+
+
+def declaracoes_faltando(extra: dict[str, Any], *, do_pedido: bool) -> list[str]:
+    """As declarações que a configuração fiscal ainda não traz para a rota municipal; vazia quando nada falta.
+
+    Regra única da emissão e do preflight. Com o conteúdo do contrato v2 (`do_pedido`), só o `incentivo_fiscal` sai da
+    configuração; na v1, todas as de `CAMPOS_OBRIGATORIOS` e, com exigibilidade 1, 6 ou 7, `municipio_incidencia`.
+    """
+    campos = ("incentivo_fiscal",) if do_pedido else CAMPOS_OBRIGATORIOS
+    faltando = [campo for campo in campos if extra.get(campo) is None or extra[campo] == ""]
+    if (
+        not do_pedido
+        and not extra.get("municipio_incidencia")
+        and "exigibilidade_iss" not in faltando
+    ):
+        try:
+            exige = int(extra["exigibilidade_iss"]) in _COM_INCIDENCIA
+        except (TypeError, ValueError):
+            exige = False  # a emissão recusa a exigibilidade inválida pelo nome dela
+        if exige:
+            faltando.append("municipio_incidencia")
+    return faltando
 
 
 def _invalida(campo: str, motivo: str) -> ConfiguracaoFiscalAusente:
@@ -247,15 +273,14 @@ def _sim_ou_nao(extra: dict[str, Any], campo: str) -> bool:
 
 def _servico(extra: dict[str, Any], invoice: Invoice, config: TenantFiscalConfig) -> Servico:
     """`tcDadosServico` com as declarações da configuração. ISS retido exige tomador identificado."""
-    faltando = [
-        campo for campo in CAMPOS_OBRIGATORIOS if extra.get(campo) is None or extra[campo] == ""
-    ]
+    faltando = declaracoes_faltando(extra, do_pedido=False)
     if faltando:
         raise ConfiguracaoFiscalAusente(
             "configuração fiscal da rota municipal sem "
             + ", ".join(f"`{c}`" for c in faltando)
             + " em tenant_fiscal_configs.extra: são declarações do RPS ABRASF 2.04 (ItemListaServico, "
-            "ExigibilidadeISS, IssRetido, IncentivoFiscal) e não são presumidas"
+            "ExigibilidadeISS, IssRetido, IncentivoFiscal e, com o ISSQN exigível ou suspenso, MunicipioIncidencia) "
+            "e não são presumidas"
         )
     try:
         exigibilidade = ExigibilidadeIss(int(extra["exigibilidade_iss"]))
@@ -295,8 +320,45 @@ def _servico(extra: dict[str, Any], invoice: Invoice, config: TenantFiscalConfig
         codigo_municipio=config.municipio_ibge,
         exigibilidade_iss=exigibilidade,
         codigo_cnae=config.cnae_principal or None,
+        municipio_incidencia=str(extra.get("municipio_incidencia") or "") or None,
         codigo_tributacao_municipio=str(extra.get("c_trib_mun") or "") or None,
         numero_processo=processo,
+    )
+
+
+def _rps_do_pedido(
+    conteudo: ConteudoNfseV2In,
+    config: TenantFiscalConfig,
+    *,
+    prestador: IdentificacaoPessoa,
+    competencia: date,
+    regime: regimes.Regime,
+) -> Rps:
+    """O RPS com o conteúdo fiscal que o cliente mandou pelo contrato v2 (ONB-132).
+
+    Da configuração saem a série e o `IncentivoFiscal`: o RPS o exige e o corpo, que é o da DPS, não o tem. O regime
+    e a rota são os da decisão única (`servico.decidir_rota_da_emissao`), tomada antes por quem chama: aqui não se relê
+    o `opSimpNac` nem se decide de novo.
+    """
+    emitente = conteudo.emitente
+    if prestador.cpf_cnpj.cnpj != emitente.CNPJ:
+        raise ErroDeEmissao(
+            "`emitente.CNPJ` não é o prestador da configuração fiscal deste município: o RPS sai no nome de quem o "
+            "cadastro e o certificado identificam"
+        )
+    extra = dict(config.extra or {})
+    if declaracoes_faltando(extra, do_pedido=True):
+        raise ConfiguracaoFiscalAusente(
+            "configuração fiscal da rota municipal sem `incentivo_fiscal` em tenant_fiscal_configs.extra: o RPS "
+            "ABRASF 2.04 exige IncentivoFiscal, e ele não é presumido"
+        )
+    return nfse_municipal.rps(
+        conteudo,
+        serie=str(config.serie_dps or "1"),
+        emissao=nfse_municipal.data_de_emissao(conteudo),
+        competencia=competencia,
+        incentivo_fiscal=_sim_ou_nao(extra, "incentivo_fiscal"),
+        regime=regime,
     )
 
 
@@ -307,6 +369,7 @@ def rps_da_fatura(
     prestador: IdentificacaoPessoa,
     agora: datetime,
     competencia: date,
+    regime: regimes.Regime,
 ) -> Rps:
     """Converte fatura + configuração fiscal em `Rps` 2.04 **ainda sem número** (`numerar` dá o número).
 
@@ -315,10 +378,20 @@ def rps_da_fatura(
 
     `competencia` é a de `servico.data_da_competencia`, como o `dCompet` do caminho nacional: as duas rotas declaram a
     mesma competência para a mesma fatura. O leiaute ABRASF 2.04 só exige que seja uma data (`xsd:date`).
+
+    A fatura do contrato v2 traz o conteúdo fiscal do cliente, e ele substitui o da configuração.
+
+    `regime` é o do prestador na data de competência (`servico.regime_na_competencia`): `OptanteSimplesNacional` declara
+    o regime daquela data, e não o de hoje. A fatura do v2 declara o dela em `emitente.regTrib.opSimpNac`.
     """
+    conteudo = nfse_municipal.conteudo_da_fatura(invoice.payload)
+    if conteudo is not None:
+        return _rps_do_pedido(
+            conteudo, config, prestador=prestador, competencia=competencia, regime=regime
+        )
     extra = dict(config.extra or {})
     servico = _servico(extra, invoice, config)
-    regime = extra.get("regime_especial_tributacao")
+    especial = extra.get("regime_especial_tributacao")
     return Rps(
         id_declaracao="rps0",
         identificacao=IdentificacaoRps(numero=0, serie=str(config.serie_dps or "1")),
@@ -328,9 +401,9 @@ def rps_da_fatura(
         prestador=prestador,
         tomador=_tomador(invoice),
         regime_especial_tributacao=None
-        if regime is None
-        else RegimeEspecialTributacao(int(regime)),
-        optante_simples_nacional=bool(config.simples_nacional or config.optante_mei),
+        if especial is None
+        else RegimeEspecialTributacao(int(especial)),
+        optante_simples_nacional=regime.simples_nacional,
         incentivo_fiscal=_sim_ou_nao(extra, "incentivo_fiscal"),
     )
 
@@ -350,6 +423,7 @@ def preparar(
     prestador_cnpj: str,
     agora: datetime,
     competencia: date,
+    regime: regimes.Regime,
 ) -> Rps:
     """Monta e valida o RPS no XSD **antes** de reservar o número: recusa local não consome numeração.
 
@@ -361,7 +435,7 @@ def preparar(
         inscricao_municipal=config.inscricao_municipal or emissor.inscricao_municipal,
     )
     rascunho = rps_da_fatura(
-        invoice, config, prestador=prestador, agora=agora, competencia=competencia
+        invoice, config, prestador=prestador, agora=agora, competencia=competencia, regime=regime
     )
     try:
         montar_gerar_nfse(montar_rps(numerar(rascunho, 1)))
@@ -1051,6 +1125,15 @@ async def registrar_confirmacao(
 # ---------------------------------------------------------------------------------------------
 # Cancelamento
 # ---------------------------------------------------------------------------------------------
+def conferir_motivo(c_motivo: str) -> None:
+    if c_motivo not in MOTIVOS_CANCELAMENTO_MUNICIPAL:
+        aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO_MUNICIPAL))
+        raise MotivoInvalido(
+            f"NFS-e municipal ABRASF 2.04: código de cancelamento deve ser um de {aceitos} "
+            f"(tsCodigoCancelamentoNfse); recebeu {c_motivo!r}"
+        )
+
+
 async def cancelar(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -1067,12 +1150,7 @@ async def cancelar(
     `c_motivo` aqui é o `tsCodigoCancelamentoNfse` do XSD 2.04 (1 a 5), não o `cMotivo` do leiaute
     nacional. `x_motivo` não existe no pedido ABRASF: fica só no evento local.
     """
-    if c_motivo not in MOTIVOS_CANCELAMENTO_MUNICIPAL:
-        aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO_MUNICIPAL))
-        raise MotivoInvalido(
-            f"NFS-e municipal ABRASF 2.04: código de cancelamento deve ser um de {aceitos} "
-            f"(tsCodigoCancelamentoNfse); recebeu {c_motivo!r}"
-        )
+    conferir_motivo(c_motivo)
     dados = documento.resposta_bruta or {}
     referencia = _Referencia.de_dict(dados)
     numero = str(dados["numero_nfse"])
@@ -1184,28 +1262,105 @@ async def cancelar(
         recebido = resultado.xml_retorno if resultado is not None and erro.transitorio else None
         await _registrar_falha_de_cancelamento(sessao, invoice, erro, xml_recebido=recebido)
         raise erro
-    invoice.status = StatusFatura.CANCELADA
-    invoice.erro = None
-    documento.cancelado_em = datetime.now(UTC)
-    sessao.add(
-        InvoiceEvent(
-            tenant_id=tenant.id,
-            invoice_id=invoice.id,
-            fiscal_document_id=documento.id,
-            tipo="cancelamento",
-            sequencia=1,
-            status="registrado",
-            mensagem=f"CodigoCancelamento {c_motivo}: {x_motivo}"[:500],
-            xml_evento=xml.decode("utf-8", errors="replace") or None,
-            requisicao=requisicao,
-            resposta={"data_processamento": data, "confirmado_por": confirmacao},
-        )
+    _gravar_cancelamento(
+        sessao,
+        invoice,
+        documento,
+        requisicao=requisicao,
+        xml=xml,
+        data=data,
+        confirmacao=confirmacao,
     )
     await sessao.flush()
     logger.info(
         "nfse_municipal_cancelada", extra={"invoice_id": str(invoice.id), "numero_nfse": numero}
     )
     return RespostaEvento(evento_xml=xml, data_processamento=data)
+
+
+async def reconsultar_cancelamento(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    documento: FiscalDocument,
+    *,
+    iniciado: InvoiceEvent,
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> tuple[InvoiceEvent | None, bool]:
+    """O desfecho do pedido de cancelamento `iniciado`, pela consulta da nota. Só pergunta, nunca reenvia.
+
+    `(linha registrada, False)` com a nota cancelada no município; `(None, True)` com a nota ativa, a única resposta que
+    prova que o pedido não valeu; `(None, False)` sem resposta que identifique a nota. Quem chama confirma a transação.
+    """
+    gravado = await evento_em_voo.registrada(sessao, invoice.id, cancelamento_em_voo.PASSOS)
+    if gravado is not None:
+        return gravado, False
+    dados = documento.resposta_bruta or {}
+    referencia = _Referencia.de_dict(dados)
+    emissor = await _emissor_da_referencia(
+        sessao, tenant, referencia, documento.ambiente.value, settings
+    )
+    driver = emissor.montar_driver(transporte=transporte)
+    await sessao.commit()
+    nota = _nota_do_rps(
+        await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador), locais=FALHAS_DO_A1
+        )
+    )
+    if nota is None or int(nota.numero) != int(dados["numero_nfse"]):
+        return None, False
+    if not nota.cancelada:
+        return None, True
+    invoice = await _reler_fatura(sessao, invoice)
+    gravado = await evento_em_voo.registrada(sessao, invoice.id, cancelamento_em_voo.PASSOS)
+    if gravado is None and invoice.status is StatusFatura.CANCELADA:
+        # Cancelada por outro caminho (a substituta): não foi este pedido.
+        return None, True
+    if gravado is None:
+        gravado = _gravar_cancelamento(
+            sessao,
+            invoice,
+            documento,
+            requisicao=dict(iniciado.requisicao or {}),
+            xml=b"",
+            data=None,
+            confirmacao="ConsultarNfsePorRps",
+        )
+        await sessao.flush()
+    return gravado, False
+
+
+def _gravar_cancelamento(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    documento: FiscalDocument,
+    *,
+    requisicao: dict[str, Any],
+    xml: bytes,
+    data: str | None,
+    confirmacao: str,
+) -> InvoiceEvent:
+    """A nota cancelada, com o que a provou. Com a fatura travada."""
+    invoice.status = StatusFatura.CANCELADA
+    invoice.erro = None
+    documento.cancelado_em = datetime.now(UTC)
+    linha = InvoiceEvent(
+        tenant_id=invoice.tenant_id,
+        invoice_id=invoice.id,
+        fiscal_document_id=documento.id,
+        tipo=cancelamento_em_voo.REGISTRADO,
+        sequencia=1,
+        status="registrado",
+        mensagem=f"CodigoCancelamento {requisicao.get('codigo_cancelamento')}: {requisicao.get('x_motivo')}"[
+            :500
+        ],
+        xml_evento=xml.decode("utf-8", errors="replace") or None,
+        requisicao=requisicao,
+        resposta={"data_processamento": data, "confirmado_por": confirmacao},
+    )
+    sessao.add(linha)
+    return linha
 
 
 async def _cancelar_no_municipio(

@@ -30,6 +30,7 @@ from tests import cteos_comum
 from tests import test_contingencia_cte as cte
 from tests import test_contingencia_mdfe as mdfe
 from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
+from tests.rede_sem_trava import TRAVAS_ADVISORY_DO_BANCO
 from tests.test_contingencia_cte import endpoints
 from tests.test_contingencia_mdfe import endpoint_mdfe
 from tests.test_contingencia_nfce import endpoints_nfce
@@ -93,11 +94,7 @@ async def _conferir_livre(chave: str) -> None:
             .where(DocumentoContingencia.chave == chave)
             .with_for_update(nowait=True)
         )
-        # `pg_locks` é do servidor inteiro: só as travas deste banco interessam.
-        travas = (
-            "SELECT count(*) FROM pg_locks JOIN pg_database d ON d.oid = database "
-            "WHERE locktype = 'advisory' AND granted AND d.datname = current_database()"
-        )
+        travas = TRAVAS_ADVISORY_DO_BANCO
         assert await outra.scalar(text(travas)) == 0
 
 

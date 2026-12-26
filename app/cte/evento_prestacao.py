@@ -1,32 +1,32 @@
-"""Registro dos eventos da prestação do emitente: multimodal, GTV, comprovante e insucesso de entrega.
+"""Registro dos eventos da prestação do emitente: multimodal, comprovante e insucesso de entrega.
 
 O XML, a assinatura e os dois XSD são os de `app.cte.eventos_prestacao`; o registro (intenção gravada antes do
 envio, prova `procEventoCTe`, repetição sem reenviar, retomada depois de queda, roteamento por autorizador) é o
 `app.cte.evento_registro`, o mesmo do cancelamento e da carta de correção. Este módulo só diz **o que muda**
 em cada evento: como montar a partir do CT-e gravado e quais recusas o MOC fixa e dá para conferir sem o
 autorizador. Tudo o que o cliente não pode inventar sai do documento gravado: o protocolo do CT-e (regra 222),
-o CNPJ do emitente (certificado do CNPJ base do emissor, MOC CT-e 4.00 §6.3, §6.7, §6.8 e §6.9) e a data de
+o CNPJ do emitente (certificado do CNPJ base do emissor, MOC CT-e 4.00 §6.3, §6.8 e §6.9) e a data de
 emissão (872/873/918/919).
 
 | Evento | Código | Modelo | Recusas locais (regra, rejeição) |
 |---|---|---|---|
 | Registro do multimodal | 110160 | 57 | O02 (679): o modal do CT-e é multimodal (`ide/modal` = 06) |
-| Informações da GTV | 110170 | 67 | O05 (889): o CT-e OS é de transporte de valores (`tpServ` = 7) |
 | Comprovante de entrega | 110180 | 57 | O05 (869) complementar; O08 (870) um só ativo; O09 (865) NF-e do CT-e exige `infEntrega`; O10 (871) serviço não normal não leva `infEntrega`; O17 (864, facultativa) NF-e do evento é do CT-e |
 | Cancelamento do comprovante | 110181 | 57 | O03 (866): o protocolo cancelado é de comprovante registrado e ativo |
 | Insucesso na entrega | 110190 | 57 | O05 (869); O08 (920); O09 (921); O10 (922); O17 (864, facultativa) |
 | Cancelamento do insucesso | 110191 | 57 | O03 (866), como o do comprovante |
 
-Fontes: MOC CT-e 4.00 §6.3.1, §6.7.1, §6.8.1 e §6.9.1; NT CT-e 2023.002 v1.01 (insucesso). O código de cada
+Fontes: MOC CT-e 4.00 §6.3.1, §6.8.1 e §6.9.1; NT CT-e 2023.002 v1.01 (insucesso). O código de cada
 rejeição vem da coluna "cStat" do leiaute, conferida pelas coordenadas do texto no PDF (a extração linear
-embaralha as colunas): 889 é a O05 e 890 a O06 da GTV (§6.7.1, p. 71); 864 é a O17, facultativa, do comprovante
+embaralha as colunas): 864 é a O17, facultativa, do comprovante
 (§6.8.1, p. 75) e do insucesso (NT, O17); 871 é a O10 do comprovante.
 
 O que **não** é conferido aqui, porque depende da base do autorizador: CT-e de substituição associado (664),
-NF-e inexistente (661), GTV já informada em outro evento (619, facultativa), GTV já relacionada no CT-e OS (890,
-o `cteOS` do leiaute não leva `infGTVe`) e o prazo de cancelamento. O CT-e globalizado é vedado desde a NT
+NF-e inexistente (661) e o prazo de cancelamento. O CT-e globalizado é vedado desde a NT
 2026.004 §9 e este motor nunca o emite: por isso o O08 não tem exceção. A exceção do O10 (regime especial NFF,
 `tpEmis` 3) também não se aplica a CT-e emitido aqui.
+
+O evento 110170 (informações da GTV, §6.7) não é registrado: a NT CT-e 2023.001 v1.03 §5 o revogou.
 
 `travar` e `executar` são lidos deste módulo na hora da chamada: quem os troca (teste) vale.
 """
@@ -62,8 +62,6 @@ from app.nfe.transporte import TransporteSOAP
 MODAL_MULTIMODAL = "06"
 TIPO_COMPLEMENTAR = "1"
 SERVICO_NORMAL = "0"
-#: `ide/tpServ` do CT-e OS de transporte de valores (`app.cteos.TipoServicoOS.VALORES`).
-SERVICO_OS_VALORES = "7"
 
 
 def _ide(leitura: LeituraCTe, tag: str) -> str:
@@ -139,7 +137,7 @@ def _exigir_nao_complementar(leitura: LeituraCTe) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Registro do multimodal (110160) e GTV (110170)
+# Registro do multimodal (110160)
 # ---------------------------------------------------------------------------
 
 
@@ -166,28 +164,6 @@ def registro_multimodal(registro_texto: str, documento: str | None = None) -> Pr
         nome="registro do multimodal",
         montar=montar,
         verificar=verificar,
-    )
-
-
-def gtv(guias: tuple[ev.GTV, ...]) -> Prestacao:
-    def montar(leitura: LeituraCTe, n_seq: int) -> bytes:
-        return ev.montar_gtv(
-            chave=leitura.chave,
-            cnpj=leitura.cnpj,
-            guias=guias,
-            ambiente=leitura.ambiente,
-            n_seq=n_seq,
-        )
-
-    def verificar(leitura: LeituraCTe, _eventos: list[NfeEvento]) -> None:
-        if _ide(leitura, "tpServ") != SERVICO_OS_VALORES:
-            raise _recusa(
-                "rejeição 889: o CT-e OS deve ser do tipo de serviço transporte de valores para "
-                "receber a GTV (MOC CT-e 4.00 §6.7.1 O05)"
-            )
-
-    return Prestacao(
-        tipo=ev.TIPO_GTV, nome="informações da GTV", montar=montar, verificar=verificar
     )
 
 
@@ -441,7 +417,6 @@ __all__ = [
     "cancelamento_comprovante",
     "cancelamento_insucesso",
     "comprovante_entrega",
-    "gtv",
     "insucesso_entrega",
     "protocolos_cancelados",
     "registrados",

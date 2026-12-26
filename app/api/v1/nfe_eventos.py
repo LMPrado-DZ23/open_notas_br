@@ -332,7 +332,8 @@ async def registrar_evento(
         )
         await db.commit()
         if exc.desfecho_pendente:
-            raise exc.em_duvida(consultar=f"GET /v1/{tipo_documento}/{chave}/situacao") from exc
+            rota_da_consulta = "nfce" if tipo_documento == "nfce" else "nfe"
+            raise exc.em_duvida(consultar=f"GET /v1/{rota_da_consulta}/{chave}/situacao") from exc
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"evento recusado pela SEFAZ (cStat {exc.cstat}): {exc.motivo or ''}".strip(),

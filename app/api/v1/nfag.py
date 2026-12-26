@@ -26,6 +26,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.repeticao import tolerar_texto
 from app.core.cota_emissao import EmissaoCota
 from app.core.transmissao import RESPOSTA_SEM_PRODUCAO
 from app.db.models.enums import AmbienteFiscal
@@ -43,6 +44,7 @@ from app.nfag import servico
 from app.nfag.pedido import DocumentoNFAgIn, EmitenteNFAgIn, conferir
 from app.nfag.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
+from app.tributario.aviso_total_dfe import CABECALHO_OPENAPI, ComAvisos
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
 #: `POST /v1/nfag` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
@@ -71,7 +73,7 @@ class NFAgEmitirIn(NFAgIn, EmissaoV1):
     """Emissão: o pedido da NFAg com ambiente e forma de emissão (normal ou off-line, MOC §11)."""
 
 
-class NFAgOut(BaseModel):
+class NFAgOut(ComAvisos):
     chave: str
     numero: int
     serie: int
@@ -157,7 +159,11 @@ class EventoNFAgOut(BaseModel):
     summary="Gera e assina uma NFAg em homologação (não transmite)",
     response_class=Response,
     responses={
-        200: {"content": {MEDIA_XML: {}}, "description": "NFAg assinada e validada no XSD oficial"},
+        200: {
+            "content": {MEDIA_XML: {}},
+            "headers": CABECALHO_OPENAPI,
+            "description": "NFAg assinada e validada no XSD oficial",
+        },
         409: {"description": "Capacidade fora desta entrega"},
         422: {"description": "Pedido, regra do leiaute, tributo ou total divergente"},
     },
@@ -172,6 +178,7 @@ async def gerar_nfag(
 
 @router.post(
     "/emitir",
+    dependencies=[Depends(tolerar_texto)],
     response_model=NFAgOut,
     summary="Emite NFAg: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={

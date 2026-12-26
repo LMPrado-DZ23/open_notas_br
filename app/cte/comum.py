@@ -21,10 +21,18 @@ from typing import Literal
 
 from lxml import etree
 
+from app.core.fiscal import FUSO_BRASILIA, em_brasilia
 from app.cte import EMISSAO_OFFLINE
 from app.danfse.localidades import municipio
 from notasbr.cadastros import cnpj_valido, cpf_valido, exigir_cnpj_alfa_vigente
-from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, chave_valida, codigo_uf, forma_chave
+from notasbr.chave import (
+    MENSAGEM_CHAVE_INVALIDA,
+    UFS,
+    ChaveAcesso,
+    chave_valida,
+    codigo_uf,
+    forma_chave,
+)
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -161,20 +169,81 @@ def conferir_ie_do_tomador(
             )
 
 
+def chave_possivel(chave: str, modelo: str | None) -> bool:
+    """O que as regras de chave referenciada do MOC conferem sem a base: DV, `modelo` (quando dado), UF, CNPJ/CPF e número
+    zerados, `tpEmis` 0, mês de 1 a 12 e "Ano [...] maior que atual"."""
+    return (
+        chave_valida(chave)
+        and modelo in (None, chave[20:22])
+        and chave[:2] in UFS
+        and bool(chave[6:20].strip("0"))
+        and bool(chave[25:34].strip("0"))
+        and chave[34] != "0"
+        and 2000 + int(chave[2:4]) <= datetime.now(FUSO_BRASILIA).year
+        and 1 <= int(chave[4:6]) <= 12
+    )
+
+
 def conferir_chaves(
     chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
 ) -> None:
-    """Chave com DV válido e, quando `modelo` é dado, desse modelo; sem repetição."""
+    """Cada chave é `chave_possivel`; sem repetição."""
     vistas: set[str] = set()
     for chave in chaves:
-        if not chave_valida(chave) or modelo not in (None, chave[20:22]):
+        if not chave_possivel(chave, modelo):
             raise ValueError(
-                f"rejeição {invalida}: chave de acesso inválida (dígito verificador ou modelo diferente de "
-                f"{modelo}) [chave: {chave}]"
+                f"rejeição {invalida}: chave de acesso inválida (dígito verificador, UF, ano, mês, CNPJ, número ou forma "
+                f"de emissão impossível, ou modelo diferente de {modelo}) [chave: {chave}]"
             )
         if chave in vistas:
             raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
         vistas.add(chave)
+
+
+#: Chave "anterior a 6 meses da Data de Autorização": NT CT-e 2024.001 p. 6 (G040a, G065a, G071a, H029a, H038a, H046a) e
+#: 2024.002 (G021, G028, G037); NT MDF-e 2024.001 (F30a, F37a) e 2024.002 (F36b).
+MESES_DA_CHAVE = 6
+#: Complementado: 12 meses, com exceção de 24 por modal (NT CT-e 2024.001 p. 6 e 2025.001 §12, p. 20, G161a e H102a). O
+#: CT-e OS fica nos 12 porque este motor só o emite no modal rodoviário.
+MESES_DO_COMPLEMENTADO = 12
+MESES_DO_COMPLEMENTADO_ESTENDIDO = 24
+#: `CRT` 3 e `tpRegimeIBSCBS` 2 (optante pendente do Simples): NT CT-e 2026.005 v1.01, §2.1 e §10.
+REGIME_NORMAL = "3"
+OPTANTE_PENDENTE = "2"
+
+
+def chave_antiga(chave: str, emissao: datetime, *, meses: int) -> bool:
+    """O mês da chave (`AAMM`) é de mais de `meses` antes do da emissão, na hora de Brasília.
+
+    A emissão vem antes da autorização, então o que é antigo para ela é antigo para o autorizador: a conferência local
+    não recusa nada que ele aceitaria."""
+    emissao = em_brasilia(emissao)
+    da_chave = (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
+    return da_chave < emissao.year * 12 + emissao.month - meses
+
+
+def conferir_recentes(
+    chaves: tuple[str, ...], emissao: datetime, *, meses: int, regra: str, qual: str
+) -> None:
+    """Nenhuma das `chaves` é `chave_antiga`; `qual` completa "chave de acesso ... muito antiga"."""
+    for chave in chaves:
+        if chave_antiga(chave, emissao, meses=meses):
+            raise ValueError(
+                f"rejeição {regra}: chave de acesso {qual} muito antiga, de mais de {meses} meses antes da "
+                f"emissão [chave: {chave}]"
+            )
+
+
+def conferir_periodo_dos_complementados(
+    chaves: tuple[str, ...], *, crt: str, regime_ibscbs: str | None
+) -> None:
+    """909: o complementar de emitente do Simples (CRT 1, 2 e 4, ou 3 com opção pendente) é de um mês só."""
+    simples = crt != REGIME_NORMAL or regime_ibscbs == OPTANTE_PENDENTE
+    if simples and len({chave[2:6] for chave in chaves}) > 1:
+        raise ValueError(
+            "rejeição 909: as chaves de acesso de todos os CT-e complementados devem corresponder ao mesmo período "
+            "(ano e mês) quando o emitente é do Simples Nacional (NT CT-e 2026.005 §10)"
+        )
 
 
 def conferir_cnpj_vigente(
@@ -580,6 +649,8 @@ __all__ = [
     "IcmsSN",
     "IcmsUFFim",
     "Local",
+    "chave_antiga",
+    "chave_possivel",
     "codigo_da_uf",
     "conferir_autorizados",
     "conferir_cfop",

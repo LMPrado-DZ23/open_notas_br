@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
 from lxml import etree
 
@@ -21,6 +23,9 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Uso denegado (NF-e/NFC-e): MOC 7.0, tabela de códigos de retorno.
 CSTAT_DENEGADA = frozenset({"110", "301", "302", "303"})
+#: O transporte não tem denegação: a do CT-e acabou pela NT CT-e 2023.001 v1.03, §1 (p. 5), e o MDF-e nunca a teve. No MDF-e,
+#: 301 a 303 são rejeição (NT MDF-e 2025.001 v1.03, p. 4), como a 303 no CT-e (NT CT-e 2025.001 v1.14b, p. 14).
+MODELOS_SEM_DENEGACAO = frozenset({"57", "58", "67"})
 #: Duplicidade: a nota pode existir na autoridade. Não é rejeição nem autorização (ONB-030).
 CSTAT_INCERTA = frozenset({"204", "539"})
 CSTAT_PROCESSANDO = frozenset({"103", "105"})
@@ -94,7 +99,11 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
     prova: dict[str, str | None] = {**prova_vazia(), "nNFSe": None, "dhProc": None}
     if not xml_autorizado:
         return prova
-    raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # Nota gravada que não se lê não prova nada: fica `situacao_incerta`, reconsultável.
+        return prova
     inf = next(raiz.iter("{*}infNFSe"), None)
     if inf is None:
         return prova
@@ -111,11 +120,62 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
     return prova
 
 
+#: `TSDec*V2` do leiaute da NFS-e: até 15 inteiros e 2 casas.
+_DECIMAL_NFSE = re.compile(r"[0-9]{1,15}(\.[0-9]{2})?")
+
+
+def apurado_pela_autoridade_nfse(xml_autorizado: str | None) -> dict[str, Any] | None:
+    """O que a SEFIN calculou e devolveu (ONB-014 e ONB-123): `infNFSe/valores` e `infNFSe/IBSCBS`, fora da DPS.
+
+    Cada campo tem o nome da tag e o sufixo da unidade: `v*` em `_cents`, `p*` em `_ppm`, e o resto (código, nome) como
+    veio. Valor fora do tipo do leiaute não é interpretado: o campo some, e o estado da nota não muda.
+    """
+    if not xml_autorizado:
+        return None
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # XML gravado ilegível: não se declara o que não se leu, como o `leiaute` da mesma resposta.
+        return None
+    inf = next(raiz.iter("{*}infNFSe"), None)
+    if inf is None:
+        return None
+    apurado: dict[str, Any] = {}
+    municipio = (inf.findtext("{*}cLocIncid") or "").strip()
+    if municipio:
+        apurado["cLocIncid"] = municipio
+    valores, ibscbs = inf.find("{*}valores"), inf.find("{*}IBSCBS")
+    if valores is not None:
+        apurado |= _com_unidades(valores)
+    if ibscbs is not None:
+        apurado["IBSCBS"] = _com_unidades(ibscbs)
+    return apurado or None
+
+
+def _com_unidades(grupo: etree._Element) -> dict[str, Any]:
+    campos: dict[str, Any] = {}
+    for filho in grupo.iterchildren(tag=etree.Element):
+        nome = etree.QName(filho).localname
+        texto = (filho.text or "").strip()
+        if len(filho):
+            campos[nome] = _com_unidades(filho)
+        elif not re.match(r"[vp][A-Z]", nome):
+            campos[nome] = texto
+        elif _DECIMAL_NFSE.fullmatch(texto):
+            casas, sufixo = (2, "_cents") if nome[0] == "v" else (4, "_ppm")
+            campos[nome + sufixo] = int(Decimal(texto).scaleb(casas))
+    return campos
+
+
 def prestador_da_dps(dps: str | None) -> str:
     """CNPJ ou CPF do prestador na DPS que o motor assinou e enviou; vazio, que não confere com chave nenhuma, sem ela."""
     if not dps:
         return ""
-    raiz = etree.fromstring(dps.encode("utf-8"), PARSER_SEGURO)
+    try:
+        raiz = etree.fromstring(dps.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # DPS gravada ilegível: sem prestador lido, não há prova (como o XML ilegível da nota).
+        return ""
     prestador = next(raiz.iter("{*}prest"), None)
     if prestador is None:
         return ""
@@ -151,6 +211,32 @@ def prova_nfse_completa(
     )
 
 
+def extrair_prova_nfse_municipal(xml_autorizado: str | None) -> dict[str, str | None]:
+    """A prova da NFS-e ABRASF (ONB-031), do `InfNfse` que o município devolveu: número, código de verificação e data."""
+    prova: dict[str, str | None] = dict.fromkeys(("numero", "codigo_verificacao", "data_emissao"))
+    if not xml_autorizado:
+        return prova
+    try:
+        raiz = etree.fromstring(xml_autorizado.encode("utf-8"), PARSER_SEGURO)
+    except etree.XMLSyntaxError:
+        # XML gravado ilegível: sem prova, e o estado fica `situacao_incerta`, como na nacional.
+        return prova
+    inf = next(raiz.iter("{*}InfNfse"), None)
+    if inf is not None:
+        for campo, tag in (
+            ("numero", "Numero"),
+            ("codigo_verificacao", "CodigoVerificacao"),
+            ("data_emissao", "DataEmissao"),
+        ):
+            prova[campo] = (inf.findtext(f"{{*}}{tag}") or "").strip() or None
+    return prova
+
+
+def prova_nfse_municipal_completa(prova: dict[str, str | None]) -> bool:
+    """Os três campos. O leiaute já foi conferido no XSD, e a identidade da nota (RPS e prestador), pelo driver."""
+    return all(prova.values())
+
+
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
@@ -172,6 +258,10 @@ def instante(texto: str | None) -> datetime | None:
     return valor if valor.tzinfo is not None else None
 
 
+def denegada(modelo: str, cstat: str | None) -> bool:
+    return modelo not in MODELOS_SEM_DENEGACAO and cstat in CSTAT_DENEGADA
+
+
 def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
     """Traduz o desfecho da autorização para o vocabulário da ONB-030."""
     if autorizada:
@@ -187,14 +277,18 @@ def estado_do_desfecho(*, cstat: str, autorizada: bool, prova_ok: bool) -> str:
 
 __all__ = [
     "CAMPOS_PROVA",
+    "apurado_pela_autoridade_nfse",
     "chave_valida",
+    "denegada",
     "estado_do_desfecho",
     "extrair_prova",
     "extrair_prova_de_transporte",
     "extrair_prova_nfse",
+    "extrair_prova_nfse_municipal",
     "instante",
     "prestador_da_dps",
     "prova_completa",
     "prova_nfse_completa",
+    "prova_nfse_municipal_completa",
     "prova_vazia",
 ]

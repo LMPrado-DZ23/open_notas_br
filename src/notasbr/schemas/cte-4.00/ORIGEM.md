@@ -25,20 +25,18 @@ transmissão real, sem indicação clara do motivo.
   (modelo 58), que exige pacote próprio.
 - A versão 4.00 é a vigente na data de obtenção; uma NT posterior pode substituir arquivos.
 
-## Armadilha registrada
+## Fim de linha
 
-Os arquivos vieram do ZIP com **CRLF**. O manifesto SHA-256 compara **bytes**: gerar o
-manifesto antes de normalizar para LF produziu hashes que não batem no checkout Linux do CI —
-foi exatamente o defeito que derrubou o CI no commit `4e2f293`. Por isso a normalização
-acontece **antes** de `scripts.gerar_manifesto_xsd`, e `.gitattributes` força `eol=lf` nesta
-árvore.
+Até 2026-12-23 os arquivos estavam aqui com o fim de linha do ZIP trocado por LF (e o `cteTiposBasico_v4.00.xsd`, que no
+ZIP usa só CR, sem quebra nenhuma). Como o `.gitattributes` marca `*.xsd -text` (sem normalização no checkout), a troca
+não é mais necessária: os 50 arquivos são os bytes do ZIP, e `tests/test_transporte_pacotes_oficiais.py` confere um a um.
 
 ## Atualização de 2026-12-15: PL_CTe_400 NT 2026.005 RTC SN 1.01
 
 Pacote `sources/oficiais/cte-nts-2026-12-15/PL_CTe_400_NT2026.005-RTC-SN_1.01.zip` (SVRS, sha256
 `e2a29a71…`, origem em `sources/oficiais/cte-nts-2026-12-15/ORIGEM.md`). É o mais novo e cumulativo: contém tudo o
 que o `PL_CTe_400_NT2026.004 RTC_1.02` traz. Comparado arquivo a arquivo (fim de linha normalizado) com o que estava
-aqui (NT 2026.005 RTC SN 1.00), mudam quatro arquivos, normalizados para LF antes do manifesto:
+aqui (NT 2026.005 RTC SN 1.00), mudam quatro arquivos:
 
 | Arquivo | Mudança |
 |---|---|
