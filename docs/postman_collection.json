@@ -97,7 +97,57 @@
                 "replay"
               ]
             },
-            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado).\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
+            "description": "Marca o item para replay.\n\n`tenant_id` é **explícito** e obrigatório: operação de admin atravessa tenants por\nnatureza, e deixar implícito esconderia qual tenant está sendo afetado. O serviço\ncontinua exigindo o tenant certo, então o isolamento não é burlado — ele é declarado.\n\nNão executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é\nlegítimo (o serviço recusa replay duplo e item descartado) e o aviso de webhook volta para a fila do\nworker, com as tentativas do zero (outras 72 h). Aviso já entregue ou de vínculo revogado: `409`, e o item não muda.\n\nItem de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem\nnada do item no corpo."
+          }
+        },
+        {
+          "name": "Emite uma API key nova para um tenant que já existe (operação de plataforma)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/tenants/{tenant_id}/chave",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "tenants",
+                "{tenant_id}",
+                "chave"
+              ]
+            },
+            "description": "A saída de quem não consegue mais trocar a própria chave: vencida, revogada, ou sem o escopo de que precisa.\n\nA anterior deixa de valer na hora e a nova aparece só nesta resposta. O escopo `producao` não basta para emitir em\nprodução: o modelo ainda precisa estar habilitado (`PUT /v1/admin/tenants/{tenant_id}/producao`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dias_validade\": 0,\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -188,7 +238,7 @@
                 "producao"
               ]
             },
-            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
+            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074; `POST /v1/admin/tenants/{tenant_id}/chave` se a atual não tem), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"modelos\": [\n    \"\"\n  ]\n}",
@@ -1984,7 +2034,7 @@
                 "credenciais"
               ]
             },
-            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais responde `403 ESCOPO_INSUFICIENTE` e não cria credencial. Ampliar escopo é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
+            "description": "A credencial nova só recebe escopos que a credencial que a emite já tem (subconjunto). Pedir escopo a mais, ou prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE` e não cria credencial; sem `dias_validade`, a nova herda o prazo. Ampliar é operação de plataforma: `POST /v1/admin/consumidores/{consumidor_id}/credenciais`.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nome\": \"\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"dias_validade\": 0\n}",

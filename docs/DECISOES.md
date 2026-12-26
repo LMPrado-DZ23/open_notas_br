@@ -3410,14 +3410,30 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Vagas do worker.** Duas entregas simultâneas por empresa e por destino, em cada processo; a rodada para de pegar avisos aos
   120 s e no máximo 5 das 10 vagas do ARQ são de webhook. O limite é por processo, não global: com N workers, são 2N.
 - **Rotação de chave não amplia.** Pela própria chave, a nova tem escopos contidos nos atuais e prazo não maior; o que não é
-  pedido é herdado. É a regra da credencial de consumidor (ADR 0015). Ampliar seria da plataforma, e essa rota não existe
-  para tenant já criado: lacuna escrita em `docs/ONBOARDING-HOSPEDADO.md`, com a consequência de que chave com prazo não se
-  renova sozinha.
+  pedido é herdado. Vale para tudo o que uma credencial cria com ela mesma (`limitar_a_credencial`): a chave trocada, o vínculo
+  que o tenant autoriza e a credencial que o consumidor emite, que antes limitava os escopos e não o prazo.
+- **`exportacao` no vínculo** é conferido como `emissao`: a chave de tenant não tem o escopo `exportacao`, e é com `emissao` que
+  ela já exporta. Vínculo gravado não é revisto quando a chave muda: revogar é ato à parte.
+- **Ampliar é da plataforma:** `POST /v1/admin/tenants/{tenant_id}/chave`. `escopos` e `dias_validade` são obrigatórios, para
+  ninguém dar acesso sem limite por esquecimento; `null` diz "sem restrição" ou "sem prazo". O serviço (`emitir_chave`) recebe o
+  autor e serve a outra rota de quem esteja acima da chave. A trava da linha decide a corrida com a rotação do tenant: vale a da
+  plataforma.
+- **Reentrega reabre as 72 horas.** Pedida por uma pessoa, a mesma entrega volta com as tentativas do zero: sem isso, a esgotada
+  seria só encerrada de novo. Vale para `/v2/webhooks/entregas/{id}/reprocessar` e para o replay das duas filas de webhook da
+  DLQ, que antes só marcava o item da fila `webhook`. O replay recusa o que já foi entregue e o vínculo revogado.
 - **PDF em processo, não em thread.** Com NF-e de 2.500 itens (1,7 MB), num protótipo, outra requisição esperou 3.076 ms com a
   geração no laço, 84 ms com thread e 5 ms com processo. Na aplicação completa, o pior `/health/live` foi de 4.153 ms para
   510 ms no PDF que cria o processo, e de 3.453 ms para 6 ms no seguinte. Thread também não se
   interrompe: o prazo por PDF só existe com processo. Custo: um processo por vaga, com os geradores carregados, e alguns
-  segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`). Não há limite de gerações por empresa.
+  segundos no primeiro PDF depois de a API subir. O PDF é o mesmo, byte a byte (`tests/test_pdf_fora_do_laco.py`).
+- **PDF por empresa.** Cada uma ocupa até `PDF_GERACOES_POR_EMPRESA` vagas (1, e sempre menos que o total) e tem 3 pedidos em
+  espera, na fila dela: a vaga que sobra atende as outras. Contra várias empresas ao mesmo tempo o limite que vale é o total.
+  Tudo por processo da API, não global.
+- **O processo do PDF limpa o próprio ambiente** ao começar: ele só desenha e não precisa de chave-mestra nem de senha.
+- **`PDF_PRAZO_SEGUNDOS` vai até 90.** A requisição segura a transação enquanto espera, e o banco derruba a ociosa aos 120 s
+  (`DB_IDLE_TX_TIMEOUT_MS`): 20 s de espera por vaga mais 90 s cabem.
+- **Variável vazia vale o padrão** em número e booleano; valor inválido impede a subida com o nome da variável e sem repetir o
+  valor. Em texto, vazio continua sendo valor.
 - **`/metrics` fechado por padrão** fora de `development` e `test` (404 sem `METRICAS_TOKEN`). `/health` segue aberto, porque é contrato
   e sonda; a restrição dele é do proxy.
 - **Vínculo com consumidor inexistente** responde 404 com texto neutro. O status ainda separa quem existe (201) de quem não existe:

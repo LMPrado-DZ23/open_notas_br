@@ -163,8 +163,13 @@ buscar.
 - `POST /v1/me/rotacionar-chave` emite chave nova e invalida a anterior; o valor aparece **uma
   vez** e o banco guarda apenas o hash.
 - A chave nova nunca pode mais que a atual: escopos contidos nos dela e prazo não maior; sem corpo, herda os dois.
-  Pedido maior responde `403 ESCOPO_INSUFICIENTE`. **Chave com prazo não se renova sozinha**: ainda não há rota de
-  plataforma que emita chave nova para um tenant que já existe; planeje o prazo sabendo disso.
+  Pedido maior responde `403 ESCOPO_INSUFICIENTE`. **Chave com prazo não se renova sozinha.**
+- Chave vencida, revogada, ou que precisa de mais escopo ou prazo: `POST /v1/admin/tenants/{tenant_id}/chave`, da administração
+  da plataforma, com `escopos` e `dias_validade` (os dois obrigatórios; `null` é sem restrição e sem prazo). A anterior deixa de
+  valer na hora e a nova aparece só na resposta. Produção exige também o modelo habilitado
+  (`PUT /v1/admin/tenants/{tenant_id}/producao`).
+- O vínculo que a chave autoriza segue o mesmo limite: escopos contidos nos dela e prazo não maior; sem prazo no pedido, vale o
+  dela. Vínculo já gravado não muda quando a chave muda.
 - Rotação, revogação e emissão ficam na trilha, com os prefixos, os escopos e o prazo; nunca a chave.
 - Rotação não afeta dados nem documentos já emitidos.
 
@@ -224,7 +229,8 @@ forja elo até o ponto da rotação, e o que prova aquele trecho é o `ultimo_ha
 | Webhooks parados | `opennotas_worker_batimento 0` ou `worker.ok: false` em `/health` | subir/reiniciar o worker; conferir Redis |
 | Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | **503 `rate-limit-indisponivel`** | Redis indisponível | restaurar o Redis; `RATE_LIMIT_FAIL_CLOSED=false` atende sem cota enquanto isso |
-| `GET .../pdf` devolve **503 `GERADOR_DE_PDF_OCUPADO`** | as vagas de geração estão tomadas, ou o processo gerador caiu (falta de memória) | repetir depois do `Retry-After`; se persistir, ver a memória e `PDF_GERACOES_SIMULTANEAS` |
+| `GET .../pdf` devolve **503 `GERADOR_DE_PDF_OCUPADO`** | a empresa passou do limite dela (`PDF_GERACOES_POR_EMPRESA`, mais 3 em espera), as vagas de geração estão tomadas, ou o processo gerador caiu (falta de memória) | repetir depois do `Retry-After`; se persistir, ver a memória, `PDF_GERACOES_SIMULTANEAS` e `PDF_GERACOES_POR_EMPRESA`. Os limites valem por processo da API |
+| A API não sobe: **`configuração inválida: NOME: ...`** | valor fora da faixa ou ilegível na variável citada | corrigir a variável; `NOME=` vazia vale o padrão, menos nas que são texto |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
 | **503 `TRILHA_INDISPONIVEL`** (log `trilha_indisponivel`) | o banco não gravou o uso do certificado em segundos: fora do ar, sem conexão livre (`max_connections`) ou tabela travada por uma rotação de chave | nada foi assinado nem enviado; conferir o banco e repetir. O processo usa até `DB_POOL_SIZE + DB_MAX_OVERFLOW + DB_TRILHA_POOL_SIZE` conexões (35 no padrão) |
 

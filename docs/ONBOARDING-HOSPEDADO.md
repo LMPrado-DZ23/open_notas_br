@@ -21,7 +21,7 @@ operada pela DZ23**. O modo auto-hospedado usa os mesmos passos, trocando "a DZ2
 | Rotacionar (substitui a anterior) | ✅ `POST /v1/me/rotacionar-chave`; a nova nunca pode mais que a atual |
 | **Revogar sem emitir outra** | ✅ `POST /v1/admin/tenants/{id}/revogar-chave` (X-Admin-Key) — §73 |
 | **Expiração** | ✅ `rotacionar-chave` aceita `dias_validade`; autenticação recusa expirada (§73) |
-| Emitir outra chave pela plataforma, para tenant que já existe (chave vencida, revogada ou com escopo de menos) | **Lacuna** |
+| Emitir outra chave pela plataforma, para tenant que já existe (chave vencida, revogada ou com escopo de menos) | ✅ `POST /v1/admin/tenants/{id}/chave` (operador), com `escopos` e `dias_validade` |
 | **Escopos por chave** | ✅ `leitura` / `emissao`, definidos na rotação (§75); sem escopo = sem restrição (compatibilidade) |
 
 Recomendação operacional enquanto as lacunas existirem: rotacionar em suspeita de vazamento e tratar
@@ -111,7 +111,7 @@ Não existe rota única de "checklist de prontidão" — é composição dos cin
 | Worker parado | `worker.ok: false` em `/health` e `opennotas_worker_batimento 0` |
 | Segredo de webhook ilegível (chave trocada) | entrega marcada como falha com instrução: rotacionar o segredo em `POST /v1/me/webhook` |
 | Falha persistente de job | item em DLQ; replay por `POST /v1/admin/dlq/{id}/replay` com `X-Admin-Key` |
-| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`) ou revogar sem substituir (`/v1/admin/tenants/{id}/revogar-chave`) |
+| Vazamento de chave de API | rotacionar (`/me/rotacionar-chave`) ou revogar sem substituir (`/v1/admin/tenants/{id}/revogar-chave`); depois, o operador emite outra (`/v1/admin/tenants/{id}/chave`) |
 
 Detalhe de fail-open × fail-closed e rolagem de chave-mestra: `docs/OPERACAO.md`.
 

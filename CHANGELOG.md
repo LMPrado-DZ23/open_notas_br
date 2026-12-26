@@ -30,6 +30,12 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * `POST /v1/me/rotacionar-chave`: a chave nova nunca pode mais que a atual. Escopo que ela não tem ou prazo maior responde
   `403 ESCOPO_INSUFICIENTE`; sem corpo, a nova herda escopos e prazo. Chave sem
   restrição continua podendo pedir qualquer escopo.
+* `POST /v1/me/vinculos` e `POST /v1/consumidor/credenciais` seguem o mesmo limite: escopo que a credencial em uso não tem, ou
+  prazo maior que o dela, responde `403 ESCOPO_INSUFICIENTE`; sem prazo no pedido, vale o dela. O que já foi gravado não muda.
+* Rota nova `POST /v1/admin/tenants/{tenant_id}/chave`: a administração da plataforma emite chave nova para empresa que já existe,
+  com os escopos e o prazo que pedir. É a saída de chave vencida, revogada ou sem o escopo `producao`.
+* `POST /v2/webhooks/entregas/{id}/reprocessar` e o replay da DLQ das filas de webhook recomeçam as tentativas: são outras 72
+  horas. O replay da fila `webhook`, que só marcava o item, passa a reenviar, e responde `409` se o aviso já foi entregue.
 * Token de identidade (`Authorization: Bearer`) de empresa suspensa responde `403`, como a chave de API.
 * `/metrics` fora de `development` e `test` exige `METRICAS_TOKEN`; sem ele, `404`. **Quem raspa métricas em staging ou
   produção precisa definir o token antes de atualizar.**
@@ -43,10 +49,26 @@ Versionamento [SemVer](https://semver.org/lang/pt-BR/).
 * Webhook: prazo total por entrega (`WEBHOOK_TIMEOUT_SECONDS`, que não tinha efeito), corpo da resposta não lido, tentativa
   gravada antes da rede e no máximo duas entregas simultâneas por empresa e por destino. Consumidor suspenso não recebe
   aviso. Mais faixas IPv6 internas recusadas como destino. `WEBHOOK_MAX_ATTEMPTS`, sem efeito, saiu.
-* PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`): a API responde durante a geração.
+* PDF gerado em processo à parte, com prazo e vagas (`PDF_GERACOES_SIMULTANEAS`), e limite por empresa
+  (`PDF_GERACOES_POR_EMPRESA`): a API e as outras empresas são atendidas durante a geração.
 * Trilha de auditoria com a rotação de chave e com os prefixos na emissão e na revogação.
 * `docker-compose.yml` repassa toda variável do `.env.example`; antes, as de OIDC, limite de requisições e administração não
-  chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.**
+  chegavam ao contêiner. **Confira o seu `.env`: o que estava preenchido sem efeito passa a valer.** Num arquivo copiado do
+  exemplo antigo, mudam de valor:
+  * **`RATE_LIMIT_FAIL_CLOSED=false`** (o padrão é `true`): com o limite de requisições ligado, a queda do Redis passa a liberar o
+    tráfego sem cota, em vez de responder 503. Para manter a proteção, apague a linha ou ponha `true`;
+  * `OIDC_AUDIENCE=open-notas-br` e `MELHOR_ENVIO_REDIRECT_URI`, que só têm efeito com o login por token ou os fretes configurados.
+
+  Também passam a valer, se você as mudou: `RATE_LIMIT_HABILITADO`, `RATE_LIMIT_POR_MINUTO`, `ADMIN_HABILITADO`,
+  `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO`, `ADMIN_MFA_JANELA_MINUTOS`, `OIDC_*`, `CORS_ORIGINS`, `SIMULACAO_FISCAL_HABILITADA`,
+  `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA`, `NFSE_DANFSE_*`, `NFSE_VERSAO_LEIAUTE_PRODUCAO`, `SEFIN_TIMEOUT_SECONDS`,
+  `SEFIN_HOSTS_OVERRIDE_ALLOWLIST`, `NFE_SCHEMAS_DIR`, `XSD_INTEGRIDADE_STRICT`, `READINESS_EXIGE_WORKER`, `DB_*`, `API_PAGE_SIZE_*`,
+  `WEBHOOK_TIMEOUT_SECONDS`, `EXPORTACAO_*`, `CERTIFICADO_*`, `MELHOR_ENVIO_*`, `SERPRO_CNPJ_BASE_URL`,
+  `CNPJ_CACHE_TTL_SECONDS`, `CNPJ_RATE_LIMIT_PER_SECOND` e `RASTREAMENTO_*`.
+  Em produção, `ADMIN_API_KEY`, `ADMIN_BOOTSTRAP_ABERTO=true`, `SIMULACAO_FISCAL_HABILITADA=true` e
+  `CERTIFICADO_RAIZES_SINTETICAS_PEM` impedem a subida.
+* `WEBHOOK_TIMEOUT_SECONDS` vai de 1 a 60. Valor fora da faixa, em qualquer variável, impede a subida com o nome dela na mensagem;
+  variável numérica ou booleana vazia vale o padrão.
 * Campo compactado da NFS-e nacional aberto com teto de tamanho.
 
 ### Defeito corrigido: documento de DF-e perdido no `/v1` da NF-e

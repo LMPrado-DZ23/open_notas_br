@@ -47,6 +47,23 @@ Revoga a API key de um tenant (operação de plataforma)
 - `204`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/admin/tenants/{tenant_id}/chave`
+
+Emite uma API key nova para um tenant que já existe (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: EmitirChaveIn
+
+- `201`: Successful Response
+- `404`: Tenant inexistente, ou administração desligada
+- `422`: Validation Error
+- `413`: Corpo acima do teto da rota (CORPO_GRANDE_DEMAIS)
+
 ### `PUT /v1/admin/tenants/{tenant_id}/producao`
 
 Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e

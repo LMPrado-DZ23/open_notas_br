@@ -11,10 +11,10 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `84caf5f` (84caf5f83da802ce89dbd73be5bca2467b6992f4) |
+| Commit | `bf9148d` (bf9148dbed531018b509f893e879f81e74bdc827) |
 | Data da medição | 2026-12-26 |
-| Testes coletados | 25402 |
-| Rotas na API | 436 |
+| Testes coletados | 25506 |
+| Rotas na API | 437 |
 | Tabelas ORM | 69 |
 | Migrations | 74 (head `0084`) |
 | Escopo fiscal universal V7 | 87.79%; 528 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 381/434, 94 N/A oficiais |

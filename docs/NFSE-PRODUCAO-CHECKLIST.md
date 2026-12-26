@@ -22,7 +22,7 @@ documento.
 | Decisão | Onde vira configuração | Padrão |
 |---|---|---|
 | Ligar a produção da NFS-e nacional para **este** tenant | operador: `PUT /v1/admin/tenants/{id}/producao` com `{"modelos": ["nfse-nacional"]}` | desligada |
-| Dar à chave de API o escopo `producao` | `POST /v1/me/rotacionar-chave` com `escopos` incluindo `producao`, pedido com uma chave **sem restrição** ou que já tenha `producao`: a chave nova nunca pode mais que a atual (`403 ESCOPO_INSUFICIENTE`) | sem o escopo |
+| Dar à chave de API o escopo `producao` | `POST /v1/me/rotacionar-chave` com `escopos` incluindo `producao`, pedido com uma chave **sem restrição** ou que já tenha `producao`: a chave nova nunca pode mais que a atual (`403 ESCOPO_INSUFICIENTE`). Se a atual não tem o escopo, quem emite é o operador: `POST /v1/admin/tenants/{id}/chave` | sem o escopo |
 | Série da DPS (1 a 49999; a 70000 é do Emissor Web) e número inicial | `PUT /v1/me/config-fiscal` (`serie_dps`, `proximo_numero_dps`) com `ambiente: "producao"` | série 1 |
 | Leiaute da DPS em produção (1.02, ou 1.01 enquanto o portal mantiver os endpoints antigos) | `NFSE_VERSAO_LEIAUTE_PRODUCAO` (ADR 0017) | 1.02 |
 | Quem cancela e quem substitui nota em produção | processo interno; as rotas exigem a mesma chave com `producao` | — |
