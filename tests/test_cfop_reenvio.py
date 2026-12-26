@@ -44,7 +44,9 @@ def nenhum_cfop_vale(monkeypatch):
     return aplicar
 
 
-async def _prova(cliente, cab, caminho, corpo, aplicar, *, consulta, novo, envios) -> None:
+async def _prova(
+    cliente, cab, caminho, corpo, aplicar, *, consulta, novo, envios, codigo="REGRA_LEIAUTE"
+) -> None:
     """Emite, tira a validade dos CFOPs, repete, consulta e tenta um pedido novo (`novo`: caminho, corpo, cabeçalho)."""
     primeira = await cliente.post(caminho, json=corpo, headers=cab)
     assert primeira.status_code in (200, 201), primeira.text
@@ -61,6 +63,7 @@ async def _prova(cliente, cab, caminho, corpo, aplicar, *, consulta, novo, envio
     caminho_novo, corpo_novo, cab_novo = novo
     recusada = await cliente.post(caminho_novo, json=corpo_novo, headers=cab_novo)
     assert recusada.status_code == 422 and "revogado" in recusada.text, recusada.text
+    assert recusada.json().get("codigo") == codigo
     assert envios() == antes
 
 
@@ -87,6 +90,7 @@ async def test_nfe_v1(cliente, tenant_pronto, envios, nenhum_cfop_vale) -> None:
         nenhum_cfop_vale,
         consulta=lambda _chave: "/v1/nfe/documentos",
         novo=("/v1/nfe/emitir", PEDIDO, com_chave(cab)),
+        codigo="PEDIDO_INVALIDO",
         envios=lambda: envios["documento"],
     )
 
@@ -123,6 +127,7 @@ async def test_transportes_v1(
         nenhum_cfop_vale,
         consulta=(lambda chave: f"/v1/transportes/cte-os/{chave}") if nome == "cte-os" else None,
         novo=(caminho_novo, novo(), com_chave(cab)),
+        codigo="REGRA_LEIAUTE" if nome == "cte-os" else None,  # nas outras, 422 só com o texto
         envios=lambda: autorizador.chamadas,
     )
 
@@ -142,6 +147,7 @@ async def test_transportes_v2(
         nenhum_cfop_vale,
         consulta=lambda _chave: f"{caminho}/{corpo['referencia']}",
         novo=(caminho, novo, transportes_v2.cab(tenant_pronto, novo)),
+        codigo="REGRA_LEIAUTE" if modelo == "cteos" else "PEDIDO_INVALIDO",
         envios=lambda: autorizador.envios.total(),
     )
 

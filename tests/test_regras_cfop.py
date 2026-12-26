@@ -128,7 +128,7 @@ def test_722_cfop_da_retencao_do_transporte(cfop: str, recusa: bool) -> None:
         transp={"modFrete": "0", "retTransp": {**ret, "CFOP": cfop, "cMunFG": "5208707"}}
     )
     regras = _regras(corpo)
-    assert _recusou("722", regras) == recusa, regras
+    assert ("X16-10 (722)" in regras) == recusa, regras
     assert recusa or regras == ""
 
 

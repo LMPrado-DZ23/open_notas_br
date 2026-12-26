@@ -2,7 +2,7 @@
 
 Códigos, vigência e indicadores são da "Tabela de CFOP" do Portal da NF-e, a que as regras do MOC citam; grupos e nota
 explicativa, do Anexo II do Convênio s/nº de 1970 (CONFAZ). `scripts/extrair_cfop.py` diz de onde sai cada campo, e
-`divergencias()` traz os títulos e as notas em que as duas fontes diferem.
+a chave `divergencias` do JSON lista os títulos e as notas em que as duas fontes diferem.
 
 - **Grupo** (`5.100`) existe para classificar e não vai em documento. Tem vigência nula: nenhuma das fontes a traz.
 - **Vigência do código e da redação são coisas diferentes.** O 7.667 vale desde 2006, e a nota dele mudou em 2026.
@@ -94,10 +94,6 @@ def _tabela() -> tuple[dict[str, Any], dict[str, Cfop]]:
 def metadados() -> dict[str, Any]:
     """Procedência das duas fontes, data da extração e divergências."""
     return dict(_tabela()[0])
-
-
-def divergencias() -> list[dict[str, str]]:
-    return list(_tabela()[0]["divergencias"])
 
 
 def total() -> int:

@@ -1,6 +1,6 @@
 """Regras da NF-e e da NFC-e que dependem da Tabela CFOP do Portal (`app/tax/cfop.py`), sobre a árvore pronta.
 
-- 770 (I08-04, modelos 55 e 65) e 722 (X17-10): código inexistente, de grupo, fora de vigência na data de emissão ou com
+- 770 (I08-04, modelos 55 e 65) e 722 (X16-10): código inexistente, de grupo, fora de vigência na data de emissão ou com
   `indNFe`/`indTransp` igual a zero;
 - 327 e 328: `indDevol`; 508: `indRetor` e `indRemes`; 693: `indRetor` e `indAnula`; 694: `indRetor` e `indRemes`; 698:
   `indRetor`.
@@ -221,7 +221,7 @@ def conferir(ctx: Contexto, emissao: date, registrar: Registrar) -> None:
         if motivo is not None:
             _regra(
                 registrar,
-                f"{MOC}, X17-10 (722): CFOP do transporte {motivo}",
+                f"{MOC}, X16-10 (722): CFOP do transporte {motivo}",
                 tag="transp/retTransp/CFOP",
                 recebido=do_transporte,
                 esperado="CFOP vigente da tabela, com indTransp=1",

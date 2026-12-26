@@ -191,6 +191,7 @@ def test_sentido_e_o_do_titulo_do_grupo(digito: str, sentido: str, destino: str)
 
 def test_divergencias_entre_as_fontes_ficam_declaradas(portal: dict[str, dict[str, str]]) -> None:
     titulos = {d["codigo"]: d for d in TABELA["divergencias"] if d["campo"] == "titulo"}
+    assert len(TABELA["divergencias"]) == 16
     assert set(titulos) == {"1905", "5605", "5659", "6112", "6659"}
     assert " para outro estabelecimento" in titulos["5605"]["portal"]
     assert " de outro estabelecimento" in titulos["5605"]["confaz"]
@@ -262,6 +263,30 @@ def test_linha_do_portal_fora_do_formato_e_recusada(mudanca: dict[str, str], mot
 def test_fim_de_vigencia_do_portal_e_lido_quando_existir() -> None:
     boa = extrair_cfop.linhas_do_portal()[0]
     assert extrair_cfop.item_do_portal(boa | {"Fim de vigência": "46387"})["fim"] == "2026-12-31"
+
+
+@pytest.mark.parametrize(
+    "mudar",
+    [
+        lambda c: c | {"C": "Término de vigência"},
+        lambda c: c | {"O": "indNovo"},
+        lambda c: {k: v for k, v in c.items() if k != "C"},
+        lambda c: c | {"B": c["C"], "C": c["B"]},
+    ],
+    ids=["renomeada", "a mais", "a menos", "trocadas"],
+)
+def test_cabecalho_do_portal_fora_do_esperado_e_recusado(mudar, monkeypatch) -> None:
+    cabecalho, *linhas = extrair_cfop.ler_planilha(PORTAL, extrair_cfop.SHA256_PORTAL, "CFOP")
+    monkeypatch.setattr(extrair_cfop, "ler_planilha", lambda *a: [mudar(cabecalho), *linhas])
+    with pytest.raises(extrair_cfop.ErroExtracao, match="cabeçalho"):
+        extrair_cfop.linhas_do_portal()
+
+
+def test_codigo_repetido_no_portal_e_recusado() -> None:
+    portal = extrair_cfop.linhas_do_portal()
+    outra = next(linha for linha in portal if linha["CFOP"] == "5102")
+    with pytest.raises(extrair_cfop.ErroExtracao, match=r"repetido.*5102"):
+        extrair_cfop.juntar([*portal, outra | {"Início de vigência": "46388"}], {})
 
 
 def test_codigo_em_uma_fonte_so_e_recusado() -> None:

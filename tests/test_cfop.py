@@ -22,7 +22,6 @@ def test_total_grupos_e_utilizaveis() -> None:
     assert cfop.total() == 695
     assert sum(item.grupo for item in cfop.todos()) == 76
     assert "cfop" not in cfop.metadados()
-    assert len(cfop.divergencias()) == 16
 
 
 @pytest.mark.parametrize("codigo", ["5102", "5.102", " 5102 "])

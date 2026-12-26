@@ -26,6 +26,7 @@ import html
 import json
 import re
 import sys
+from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,15 @@ _EFEITOS = re.compile(
     r"pelo (Ajuste SINIEF \d+/\d+), efeitos (?:a partir de|de) (\d\d\.\d\d\.\d\d)(?: a (\d\d\.\d\d\.\d\d))?\."
 )
 _NOTA = "Classificam-se"
+
+COLUNAS = (
+    "CFOP",
+    "Início de vigência",
+    "Fim de vigência",
+    *INDICADORES,
+    "Título do CFOP",
+    "Descrição (nota explicativa)",
+)
 
 Redacao = dict[str, str | None]
 
@@ -134,8 +144,10 @@ def conferir_sentidos(redacoes: dict[str, list[Redacao]]) -> None:
 
 
 def linhas_do_portal() -> list[dict[str, str]]:
-    """Linhas da planilha pelo nome da coluna."""
+    """Linhas da planilha pelo nome da coluna; coluna nova, renomeada ou fora de ordem para a extração."""
     cabecalho, *linhas = ler_planilha(PORTAL, SHA256_PORTAL, "CFOP")
+    if tuple(cabecalho.values()) != COLUNAS:
+        raise ErroExtracao(f"Portal: cabeçalho inesperado {list(cabecalho.values())}")
     return [{cabecalho[coluna]: valor for coluna, valor in linha.items()} for linha in linhas]
 
 
@@ -183,6 +195,11 @@ def juntar(
 ) -> tuple[list[dict[str, Any]], list[Any]]:
     """Itens da tabela e as divergências de texto entre as fontes."""
     itens = {linha["CFOP"]: item_do_portal(linha) for linha in portal}
+    if len(itens) != len(portal):
+        vezes = Counter(linha["CFOP"] for linha in portal)
+        raise ErroExtracao(
+            f"Portal: código repetido: {sorted(c for c, n in vezes.items() if n > 1)}"
+        )
     grupos = {c for c in confaz if c.endswith(("00", "50"))}
     so_de_uma = (set(confaz) - grupos) ^ set(itens)
     if so_de_uma:
