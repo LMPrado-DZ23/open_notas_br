@@ -39,11 +39,12 @@ CAPACIDADES = {
         "ide (tpEmis 1, e 2 com dhCont/xJust; finNFCom 0, 3 ou 4, tpFat 0; indPrePago, "
         "indCessaoMeiosRede)",
         "gSub (chNFCom ou gNF, motSub 01 a 06) e det/chNFComAnt + nItemAnt (NFCom de substituição e de ajuste)",
-        "emit, dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
+        "emit (com tpRegimeIBSCBS), dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
         "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
         "PIS, COFINS, FUST, FUNTTEL",
-        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gEstornoCred) e IBSCBSTot",
+        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gRed e gDevTrib por ente, gTribSN do Simples, "
+        "gEstornoCred) e IBSCBSTot",
         "total com vTotDFe (NT 2026.004), gFat com gPIX, infAdic",
     ],
     "indisponiveis": [
@@ -61,11 +62,6 @@ CAPACIDADES = {
         {
             "capacidade": "gCompraGov/gALCZFMCBS",
             "motivo": "compra governamental e inscrição do emitente na SUFRAMA (ISUFEmit) ainda não",
-        },
-        {
-            "capacidade": "gTribSN/tpRegimeIBSCBS",
-            "motivo": "o emitente do Simples sem o regime regular tem de informar o gTribSN (NT NFCom 2026.005 v1.01 §6: "
-            "rejeições 1101 com CRT 1 e 1103 com CRT 2, em produção desde 14/12/2026), que o motor ainda não monta",
         },
         {
             "capacidade": "UF sem autorizador publicado",

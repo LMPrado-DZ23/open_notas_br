@@ -1,8 +1,8 @@
-"""IBS e CBS do item e do total, como a NFAg e a NFGás os pedem (`TTribNFAg`/`TTribNFGas` e `TIBSCBSTot`).
+"""IBS e CBS do item e do total nos DF-e de serviço (`TTribNFAg`, `TTribNFGas`, `TTribNFCom`, `TTribBPe` e `TIBSCBSTot`).
 
-Os dois leiautes (`nfagTiposBasico_v1.00.xsd` e `nfgasTiposBasico_v1.00.xsd`, PL NT 2026.004 RTC 1.02) usam o mesmo
-`DFeTiposBasicos_v1.00.xsd`: grupo `IBSCBS` obrigatório por item (CST, cClassTrib, indDoacao, `gIBSCBS` do tipo `TCIBS`
-e `gEstornoCred`; a NFAg tem também `gTribSN`) e o mesmo `IBSCBSTot`. Aqui ficam o pedido (tags + sufixo de unidade), a
+Os leiautes (PL NT 2026.004 RTC 1.02 da NFAg e da NFGás; NT 2026.005 RTC SN 1.01 da NFCom e do BP-e) usam o mesmo
+`DFeTiposBasicos_v1.00.xsd`: grupo `IBSCBS` por item (CST, cClassTrib, indDoacao, `gIBSCBS` do tipo `TCIBS` e
+`gEstornoCred`; todos menos a NFGás têm também `gTribSN`) e o mesmo `IBSCBSTot`. Aqui ficam o pedido (tags + sufixo de unidade), a
 soma com o sinal do item e a escrita no XML; as contas e exigências são as do módulo comum (`app.rtc.regras`), com os
 rótulos das regras de cada documento.
 
@@ -90,7 +90,7 @@ class IbsCbsDfeIn(Estrito):
 
 
 class IbsCbsComSnIn(IbsCbsDfeIn):
-    """`TTribNFAg`: o da NFGás e o `gTribSN`."""
+    """`TTribNFAg`, `TTribNFCom` e `TTribBPe`: o da NFGás e o `gTribSN`."""
 
     gTribSN: TribSnDFeIn | None = None
 
@@ -457,7 +457,7 @@ def escrever_item(imposto: etree._Element, ibscbs: IbsCbsDfeIn) -> None:
             _campos(valores, "gTribRegular", g.gTribRegular)
         if g.gTribCompraGov is not None:
             _campos(valores, "gTribCompraGov", g.gTribCompraGov)
-    sn = getattr(ibscbs, "gTribSN", None)
+    sn = ibscbs.gTribSN if isinstance(ibscbs, IbsCbsComSnIn) else None
     if sn is not None:
         simples = _sub(grupo, "gTribSN")
         for tag, par in (("gIBSSN", sn.gIBSSN), ("gCBSSN", sn.gCBSSN)):
@@ -504,6 +504,7 @@ __all__ = [
     "IbsCbsComSnIn",
     "IbsCbsDfeIn",
     "IbsCbsTotDfeIn",
+    "TotSnIn",
     "TotaisIbsCbs",
     "TribSnDFeIn",
     "aritmetica",

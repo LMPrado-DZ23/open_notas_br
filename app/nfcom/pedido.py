@@ -14,7 +14,8 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
    cofaturamento, G100, recusa como capacidade) e CST e cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002,
    003, 004 e 004-a, p. 9; `Contexto.modelo` = "nfcom" da tabela de cClassTrib); redução, diferimento, devolução,
    estorno e doação do IBS/CBS (`app.dfe_servicos.ibscbs.conferir_item`); alíquotas do IBS/CBS por ano e
-   ambiente (316, 321 e 326, NT NFCom 2026.004 v1.02 §3). Da NFCom
+   ambiente (316, 321 e 326, NT NFCom 2026.004 v1.02 §3); `tpRegimeIBSCBS` e `gTribSN` do Simples (1090, 1091 e
+   1100 a 1106, NT NFCom 2026.005 v1.01, `app.dfe_servicos.simples`). Da NFCom
    de substituição e de ajuste (G43 a G66): G43, G44, G45, G46, G47, G53, G58, G59, G64 e G80 conferem aqui; as que
    dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat da anterior
    na G65) ficam com ele (`docs/adr/0019-nfcom-substituicao-e-ajuste.md`);
@@ -42,7 +43,7 @@ from app.core.competencia import AnoMes
 from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
-from app.dfe_servicos import ibscbs
+from app.dfe_servicos import ibscbs, simples
 from app.dfe_servicos.leiaute import conferir_cnpj_do_destinatario
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos
@@ -66,10 +67,9 @@ CFOP_NFCOM = frozenset(
 #: Tolerância da regra G86 (rejeição 435): R$ 0,05 para mais ou para menos.
 TOLERANCIA_G86 = 5
 ANEXO = "MOC NFCom 1.00a, Anexo I"
-CRT_EXCESSO_SUBLIMITE = "2"
-CRT_REGIME_NORMAL = "3"
 NT_RTC = "NT NFCom 2025.001 RTC v1.14a"
 NT_VL = "NT NFCom 2026.004 v1.02"
+NT_SN = "NT NFCom 2026.005 v1.01"
 NT_DEV = "NT NFCom 2026.002 v1.01a"
 #: Regras do grupo `IBSCBS`: NT da reforma (§5, pp. 9-14), NT de devolução e área incentivada (§§7 e 8, pp. 7-10) e NT de
 #: valor líquido (§3). O pedido não tem `gCompraGov` nem `ISUFEmit`: o `gTribCompraGov` e o `gALCZFMCBS` são recusados
@@ -180,6 +180,8 @@ class EmitenteNFComIn(Estrito):
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
     enderEmit: EnderecoNFComIn
+    #: Só com a opção pelo regime regular (1) ou a opção pendente pelo Simples (2, 3 e 4): `app.dfe_servicos.simples`.
+    tpRegimeIBSCBS: Literal["1", "2", "3", "4"] | None = None
 
 
 class IdeNFComIn(Estrito):
@@ -346,7 +348,7 @@ class ImpostoNFComIn(Estrito):
     COFINS: CofinsNFComIn | None = None
     FUST: FustIn | None = None
     FUNTTEL: FunttelIn | None = None
-    IBSCBS: ibscbs.IbsCbsDfeIn | None = None
+    IBSCBS: ibscbs.IbsCbsComSnIn | None = None
 
     @model_validator(mode="after")
     def _uma_tributacao_de_icms(self) -> ImpostoNFComIn:
@@ -414,6 +416,7 @@ class IbsCbsTotNFComIn(Estrito):
     vBCIBSCBS_cents: Centavos
     gIBS: IbsTotIn
     gCBS: CbsTotIn
+    gTribSN: ibscbs.TotSnIn | None = None
     gEstornoCred: ibscbs.TotEstornoIn | None = None
 
 
@@ -876,27 +879,37 @@ def _conferir_cclass(erros: ibscbs.Coletor, n: int, det: DetNFComIn, ide: IdeNFC
         )
 
 
-#: NT NFCom 2026.005 v1.01, §6: a CBS do CRT 2 sem `tpRegimeIBSCBS` (o pedido não tem a tag, então o XML nunca a leva)
-#: "pode ser igual a zero" em 2026 (regra 05, exceção 2) e "deve ser igual a zero" desde 2027 (regra 06, exceção 3).
+#: NT NFCom 2026.005 v1.01, §6: a CBS do CRT 2 sem `tpRegimeIBSCBS` "pode ser igual a zero" em 2026 (regra 05, exceção 2) e "deve ser igual a zero" desde 2027 (regra 06, exceção 3).
 ROTULOS_EXCESSO_SUBLIMITE = replace(
     ROTULOS_IBSCBS,
     regra={
         **ROTULOS_IBSCBS.regra,
-        "aliquota.CBS": "NT NFCom 2026.005 v1.01 §6, regras 05 e 06 (rejeição 326)",
+        "aliquota.CBS": f"{NT_SN} §6, regras 05 e 06 (rejeição 326)",
     },
 )
 
 
 def _conferir_ibscbs(
-    erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: Contexto, crt: str
+    erros: ibscbs.Coletor, n: int, det: DetNFComIn, contexto: Contexto, emitente: EmitenteNFComIn
 ) -> None:
     """Todas as regras do `IBSCBS` do item pelo módulo comum, com os rótulos das NT da NFCom. A regra 006 (`gIBSCBS`
-    exigido pelo CST) dispensa o Simples Nacional (CRT 1 e 2); a CBS do CRT 2 segue a NT 2026.005."""
+    exigido pelo CST) dispensa o Simples Nacional (CRT 1 e 2); os grupos do Simples e a CBS do CRT 2 sem regime
+    regular seguem a NT 2026.005."""
     grupo = det.imposto.IBSCBS
     if grupo is None:
         return
     classe = tabelas.cclass("nfcom", det.prod.cClass)
-    excesso = crt == CRT_EXCESSO_SUBLIMITE
+    crt, regime = emitente.CRT, emitente.tpRegimeIBSCBS
+    simples.conferir_item(
+        erros.add,
+        grupo,
+        crt=crt,
+        regime=regime,
+        vigente=simples.exigido(contexto.emissao, homologacao=contexto.homologacao),
+        nt=NT_SN,
+        item=n,
+    )
+    excesso = simples.excesso_sem_regime_regular(crt, regime)
     ibscbs.conferir_item(
         erros,
         n,
@@ -906,7 +919,7 @@ def _conferir_ibscbs(
         cbs_zero_cclass=classe is not None and classe.cbs_zero,
         cbs_zero=excesso or None,
         cbs_so_zero=excesso,
-        exige_gibscbs=crt == CRT_REGIME_NORMAL,
+        exige_gibscbs=crt == simples.CRT_REGIME_NORMAL,
     )
 
 
@@ -921,14 +934,17 @@ def _icms(det: DetNFComIn, campo: str) -> int | None:
 
 def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G106 a G137)."""
-    #: (sinal do cClass, IBSCBS) dos itens com valor de IBS/CBS ou estorno. O que só classifica não pede o total, mas o
+    #: (sinal do cClass, IBSCBS) dos itens com valor de IBS/CBS, Simples ou estorno. O que só classifica não pede o total, mas o
     #: total informado com ele vai ao XML (NT 2025.001 §8, regra 001: basta uma ocorrência nos itens).
     informado = documento.total.IBSCBSTot is not None
     com_valor = [
         (sinal(det), grupo)
         for det in documento.det
         if (grupo := det.imposto.IBSCBS) is not None
-        and (informado or grupo.gIBSCBS is not None or grupo.gEstornoCred is not None)
+        and (
+            informado
+            or any(g is not None for g in (grupo.gIBSCBS, grupo.gTribSN, grupo.gEstornoCred))
+        )
     ]
     tributos = ibscbs.somar(com_valor) if com_valor else None
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
@@ -961,7 +977,8 @@ def calcular_totais(documento: DocumentoNFComIn, *, ano_emissao: int) -> Totais:
 def _pares_ibscbs(
     informado: IbsCbsTotNFComIn | None, totais: ibscbs.TotaisIbsCbs
 ) -> list[tuple[str, int | None, int]]:
-    """(tag, informado, calculado) do `IBSCBSTot`, na árvore da NFCom (NT 2025.001 RTC v1.14a, §8)."""
+    """(tag, informado, calculado) do `IBSCBSTot`, na árvore da NFCom (NT 2025.001 RTC v1.14a, §8; Simples, NT 2026.005
+    v1.01, §7)."""
     uf = informado.gIBS.gIBSUF if informado else None
     mun = informado.gIBS.gIBSMun if informado else None
     cbs = informado.gCBS if informado else None
@@ -983,6 +1000,12 @@ def _pares_ibscbs(
             (f"{tag}.vDif_cents", parcela.vDif_cents if parcela else None, dif),
             (f"{tag}.vDevTrib_cents", parcela.vDevTrib_cents if parcela else None, dev),
         ]
+    sn = informado.gTribSN if informado else None
+    vibssn, vcbssn = totais.sn or (0, 0)
+    pares += [
+        ("gTribSN.vIBSSN_cents", sn.vIBSSN_cents if sn else None, vibssn),
+        ("gTribSN.vCBSSN_cents", sn.vCBSSN_cents if sn else None, vcbssn),
+    ]
     vibs, vcbs = totais.estorno or (0, 0)
     pares += [
         ("gEstornoCred.vIBSEstCred_cents", estorno.vIBSEstCred_cents if estorno else None, vibs),
@@ -1082,10 +1105,17 @@ def conferir(
         modelo="nfcom",
     )
     _conferir_cabecalho(erros, emitente, documento, hoje=dh_emissao.date())
+    simples.conferir_emitente(
+        erros.add,
+        crt=emitente.CRT,
+        regime=emitente.tpRegimeIBSCBS,
+        nt=NT_SN,
+        campo="emitente.tpRegimeIBSCBS",
+    )
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det, dh_emissao.date())
         _conferir_cclass(erros, n, det, documento.ide)
-        _conferir_ibscbs(erros, n, det, contexto, emitente.CRT)
+        _conferir_ibscbs(erros, n, det, contexto, emitente)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()
