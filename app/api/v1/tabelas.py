@@ -13,12 +13,14 @@ Regras de honestidade embutidas:
 - **CEST revogado não volta como vigente** na busca textual; a consulta por código devolve o registro com
   `revogado=True`, para quem precisa auditar o que existiu.
 - **Nada de regra de cálculo**: estas rotas só devolvem o que a fonte oficial diz.
+- **Imposto Seletivo**: `vigência` da tabela (02/02/2027) e `incide` (01/03/2027) são datas diferentes, e a resposta traz
+  as duas.
 """
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -26,7 +28,9 @@ from pydantic import BaseModel, Field
 from app.api.deps import tenant_atual
 from app.core.fiscal import hoje_em_brasilia
 from app.db.models.tenant import Tenant
+from app.rtc import tabelas as tabelas_rtc
 from app.tax import cest as tabela_cest
+from app.tax import imposto_seletivo as tabela_is
 from app.tax import nbs as tabela_nbs
 from app.tax import ncm as tabela_ncm
 
@@ -284,3 +288,251 @@ async def consultar_cest(
         )
         for item in itens
     ]
+
+
+# ---------------------------------------------------------------------------------------------- cClassTrib
+
+DataDoFato = Annotated[
+    date | None, Query(description="Data do fato gerador ou da emissão (padrão: hoje em Brasília)")
+]
+
+
+class CClassTribOut(BaseModel):
+    codigo: str
+    cst: str
+    vigente: bool
+    quando: date
+    aliquota_padrao: bool = Field(
+        description="`true`: vale a alíquota do ano; `false`: uniforme, fixa ou sem alíquota"
+    )
+    reducao_ibs_ppm: int
+    reducao_cbs_ppm: int
+    documentos: list[str] = Field(description="Documentos que aceitam o código na data")
+    na_calculadora: bool = Field(
+        description="Se a calculadora da Receita também o tem na data; `false` não invalida o código"
+    )
+
+
+@router.get(
+    "/cclasstrib/{codigo}",
+    response_model=CClassTribOut,
+    summary="Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)",
+    responses={404: {"description": "Código fora da tabela ou fora da vigência na data"}},
+)
+async def consultar_cclasstrib(
+    codigo: str,
+    tenant: Tenant = Depends(tenant_atual),
+    quando: DataDoFato = None,
+) -> CClassTribOut:
+    """A tabela que o motor usa para conferir os documentos; a de `/v1/tax/classificacoes` é a da calculadora."""
+    data = quando or hoje_em_brasilia()
+    achado = tabelas_rtc.classificacao(codigo, data)
+    if achado is None:
+        periodo = tabelas_rtc.vigencia_da_classificacao(codigo)
+        motivo = f"vale {periodo}" if periodo else "não está na tabela"
+        raise HTTPException(
+            status_code=HTTP_404, detail=f"cClassTrib {codigo} em {data.isoformat()}: {motivo}"
+        )
+    return CClassTribOut(
+        codigo=codigo,
+        cst=achado.cst,
+        vigente=True,
+        quando=data,
+        aliquota_padrao=achado.aliquota_padrao,
+        reducao_ibs_ppm=achado.pred_ibs_ppm,
+        reducao_cbs_ppm=achado.pred_cbs_ppm,
+        documentos=sorted(achado.documentos),
+        na_calculadora=tabelas_rtc.existe_classificacao(codigo, data) is True,
+    )
+
+
+# ---------------------------------------------------------------------------------------- Imposto Seletivo
+
+ModeloIs = Literal["nfe", "nfce", "dere", "dir", "duimp"]
+
+
+class FonteIsOut(BaseModel):
+    documento: str
+    arquivo: str
+    sha256: str
+
+
+class RespostaIsOut(BaseModel):
+    """O que toda resposta do Imposto Seletivo diz sobre a data consultada."""
+
+    quando: date
+    incide: bool = Field(
+        description="Se o imposto já incide e se destaca na data; a tabela vale antes disso"
+    )
+    aviso: str | None = Field(description="Por que ainda não se destaca, quando `incide` é `false`")
+    procedencia: list[FonteIsOut]
+
+
+class ClassificacaoIsOut(BaseModel):
+    codigo: str
+    cst: str
+    nome: str
+    descricao: str
+    fundamento_lc_214: str | None
+    fundamento_lei_15588: str | None
+    ncms: list[str] | None = Field(
+        description="Prefixos de NCM; `null`: todos; vazia: a classificação não é de produto"
+    )
+    tipo_aliquota: str
+    aliquota: str | None = Field(description="Percentual, quando é da própria classificação")
+    percentual_reducao: str | None
+    regra_reducao: str | None
+    base_de_calculo: str | None
+    tributacao_regular: bool
+    exige_grupo: bool
+    exige_reducao: bool
+    documentos: list[str]
+    inicio_vigencia: date
+    fim_vigencia: date | None
+
+
+class ListaClassificacaoIsOut(RespostaIsOut):
+    total: int
+    itens: list[ClassificacaoIsOut]
+
+
+class ProdutoIsOut(BaseModel):
+    ncm: str
+    ex_tipi: str | None
+    descricao: str
+    aliquota: str | None = Field(
+        description="Percentual; `null`: a tabela não traz o número, só a regra em `regra_aliquota`"
+    )
+    regra_aliquota: str | None
+    aliquota_especifica: str | None = Field(description="R$ por `unidade`")
+    unidade: str | None
+    fator_na_importacao: str
+    base_de_calculo: str | None
+    exige_teor_alcoolico: bool
+    inicio_vigencia: date
+    fim_vigencia: date | None
+
+
+class ListaProdutoIsOut(RespostaIsOut):
+    total: int
+    itens: list[ProdutoIsOut]
+
+
+class MotivoIsOut(BaseModel):
+    codigo: str
+    campo: str
+    texto: str
+
+
+class ConferenciaIsOut(RespostaIsOut):
+    valida: bool
+    motivos: list[MotivoIsOut]
+
+
+def _da_data(quando: date) -> dict[str, Any]:
+    aviso = tabela_is.aviso_da_incidencia(quando)
+    return {
+        "quando": quando,
+        "incide": aviso is None,
+        "aviso": aviso,
+        "procedencia": tabela_is.procedencia(),
+    }
+
+
+def _classificacao_is(achada: tabela_is.Classificacao) -> ClassificacaoIsOut:
+    return ClassificacaoIsOut.model_validate(achada, from_attributes=True)
+
+
+@router.get(
+    "/imposto-seletivo/classificacoes",
+    response_model=ListaClassificacaoIsOut,
+    summary="Lista CST-IS e cClassTribIS vigentes na data",
+)
+async def listar_classificacoes_is(
+    tenant: Tenant = Depends(tenant_atual),
+    quando: DataDoFato = None,
+    cst: Annotated[str | None, Query(pattern=r"^\d{3}$", description="CST-IS")] = None,
+    modelo: Annotated[ModeloIs | None, Query(description="Só as permitidas no documento")] = None,
+) -> ListaClassificacaoIsOut:
+    data = quando or hoje_em_brasilia()
+    itens = [
+        _classificacao_is(c)
+        for c in tabela_is.classificacoes(data)
+        if cst in (None, c.cst) and (modelo is None or modelo in c.documentos)
+    ]
+    return ListaClassificacaoIsOut(total=len(itens), itens=itens, **_da_data(data))
+
+
+@router.get(
+    "/imposto-seletivo/classificacoes/{codigo}",
+    response_model=ClassificacaoIsOut,
+    summary="Consulta um cClassTribIS por código e data",
+    responses={404: {"description": "Código fora da tabela ou fora da vigência na data"}},
+)
+async def consultar_classificacao_is(
+    codigo: str,
+    tenant: Tenant = Depends(tenant_atual),
+    quando: DataDoFato = None,
+) -> ClassificacaoIsOut:
+    data = quando or hoje_em_brasilia()
+    achada = tabela_is.classificacao(codigo, data)
+    if achada is None:
+        raise HTTPException(
+            status_code=HTTP_404,
+            detail=f"cClassTribIS não encontrado ou fora da vigência em {data.isoformat()}: {codigo}",
+        )
+    return _classificacao_is(achada)
+
+
+@router.get(
+    "/imposto-seletivo/ncm/{ncm}",
+    response_model=ListaProdutoIsOut,
+    summary="Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI",
+    responses={404: {"description": "NCM fora da tabela ou fora da vigência na data"}},
+)
+async def consultar_ncm_is(
+    ncm: str,
+    tenant: Tenant = Depends(tenant_atual),
+    quando: DataDoFato = None,
+) -> ListaProdutoIsOut:
+    """Não calcula o imposto: a base e os ajustes de cada produto estão na Lei 15.588/2026."""
+    data = quando or hoje_em_brasilia()
+    itens = [
+        ProdutoIsOut.model_validate(p, from_attributes=True) for p in tabela_is.por_ncm(ncm, data)
+    ]
+    if not itens:
+        raise HTTPException(
+            status_code=HTTP_404,
+            detail=f"NCM fora da tabela do Imposto Seletivo em {data.isoformat()}: {ncm}",
+        )
+    return ListaProdutoIsOut(total=len(itens), itens=itens, **_da_data(data))
+
+
+@router.get(
+    "/imposto-seletivo/conferencia",
+    response_model=ConferenciaIsOut,
+    summary="Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data",
+)
+async def conferir_is(
+    cst: Annotated[str, Query(pattern=r"^\d{3}$")],
+    cclasstribis: Annotated[str, Query(pattern=r"^\d{6}$")],
+    tenant: Tenant = Depends(tenant_atual),
+    ncm: Annotated[str | None, Query(pattern=r"^\d{8}$")] = None,
+    ex_tipi: Annotated[str | None, Query(pattern=r"^\d{2}$")] = None,
+    modelo: ModeloIs | None = None,
+    quando: DataDoFato = None,
+) -> ConferenciaIsOut:
+    data = quando or hoje_em_brasilia()
+    motivos = tabela_is.conferir(
+        cst=cst,
+        classificacao=cclasstribis,
+        ncm=ncm,
+        ex_tipi=ex_tipi,
+        modelo=modelo,
+        quando=data,
+    )
+    return ConferenciaIsOut(
+        valida=not motivos,
+        motivos=[MotivoIsOut.model_validate(m, from_attributes=True) for m in motivos],
+        **_da_data(data),
+    )

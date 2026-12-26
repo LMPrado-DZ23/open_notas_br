@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """475 rotas públicas do contrato, uma por método."""
+    """480 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -3347,6 +3347,21 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v1_tabelas_cclasstrib_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/cclasstrib/{codigo}` — Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/cclasstrib/{_p(codigo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v1_tabelas_cest(
         self,
         *,
@@ -3371,6 +3386,64 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/tabelas/cest/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_imposto_seletivo_classificacoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/imposto-seletivo/classificacoes` — Lista CST-IS e cClassTribIS vigentes na data"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/imposto-seletivo/classificacoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_imposto_seletivo_classificacoes_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}` — Consulta um cClassTribIS por código e data"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/imposto-seletivo/classificacoes/{_p(codigo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_imposto_seletivo_conferencia(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/imposto-seletivo/conferencia` — Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/imposto-seletivo/conferencia",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_imposto_seletivo_ncm_por_ncm(
+        self,
+        ncm: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/imposto-seletivo/ncm/{ncm}` — Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/imposto-seletivo/ncm/{_p(ncm)}",
+            consulta=consulta,
             cabecalhos=cabecalhos,
         )
 

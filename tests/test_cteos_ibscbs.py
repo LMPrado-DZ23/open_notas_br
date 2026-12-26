@@ -148,7 +148,7 @@ UF_2027 = {
     "ibs_uf": {"aliquota": "0.05", "valor": "0.50"},
     "ibs_mun": {"aliquota": "0.05", "valor": "0.50"},
     "valor_ibs": "1.00",
-    "cbs": {"aliquota": "0.90", "valor": "9.00"},
+    "cbs": {"aliquota": "10.40", "valor": "104.00"},
 }
 
 
@@ -221,9 +221,9 @@ def test_cclasstrib_so_do_ct_e_os_passa_no_67_e_nao_no_57() -> None:
 
 def test_vtotdfe_de_2027_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
     de_2027 = replace(
-        _dados(pedido(ibscbs(valores=UF_2027), valor_total_dfe="1010.00")),
+        _dados(pedido(ibscbs(valores=UF_2027), valor_total_dfe="1105.00")),
         data_emissao=datetime(2027, 1, 5, 12, 0, tzinfo=os_.FUSO),
-        valor_receber=D("1010.00"),
+        valor_receber=D("1105.00"),
         componentes=(),
     )
     modal = de_2027.modal
@@ -234,7 +234,7 @@ def test_vtotdfe_de_2027_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
     with pytest.raises(ValueError, match="rejeição 365"):
         validar_regras(replace(de_2027, valor_total_dfe=D("1000.00")))
     with pytest.raises(ValueError, match="rejeição 531"):
-        validar_regras(replace(de_2027, valor_receber=D("1010.01")))
+        validar_regras(replace(de_2027, valor_receber=D("1105.01")))
 
 
 def test_a_data_e_a_do_dhemi_em_brasilia() -> None:

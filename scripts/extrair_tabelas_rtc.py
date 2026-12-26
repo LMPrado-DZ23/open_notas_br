@@ -9,6 +9,12 @@ Fontes (bytes versionados em `sources/oficiais/rtc-tabelas-svrs-2026-12-15/`, sh
   `PercRedIbs`/`PercRedCbs`, `IndTribRegular`, `IndEstornoCred`, `TipoDoacao` (0 não permite, 1 exige, 2 exige quando
   tributado: legenda do próprio script da página), `TipoRbSn`, crédito presumido e tributação monofásica
   (`INDICADORES_CCLASSTRIB`), a vigência e um indicador por documento;
+- a planilha de cClassTrib do IT 2025.002 v1.80 (`CCLASSTRIB_IT`, Portal da NF-e, 23/12/2026), mais nova que a página: dá os
+  códigos novos, o tipo de alíquota, o nome e o indicador por documento (`combinar`). Nos códigos que as duas têm, CST,
+  redução, indicadores e fim de vigência têm de ser iguais, ou a extração aborta. O início de vigência é o da página,
+  anterior ao da planilha: o código que já valia continua valendo na data em que valia. O documento que a planilha tirou
+  de um código sai a partir da `DataAtualização` da linha (`documentos_retirados`). As diferenças vão para
+  `divergencias_it_svrs`;
 - `nfag-cclass.html`, `nfgas-cclass.html`, `nfcom-cclass.html` (`.../<DOC>/tabelacclass`): a tabela de exportação
   (`tabelaParaExportar`): linha de grupo (código de 3 dígitos e os indicadores do grupo: "Sim" ou vazio) e linha de
   item (código de 7 dígitos, descrição e tipo de prestação do serviço); o item herda os indicadores do grupo (os três
@@ -41,6 +47,7 @@ import json
 import re
 import sys
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -62,6 +69,11 @@ CREDPRES_IT = (
     / "IT-2025.002-v.1.70-cCredPres.xlsx"
 )
 SHA256_CREDPRES_IT = "5afee01483e532b342700f8c2786f95ba6cf91a4e23ceccfbeb34bf1afef9ee1"
+
+#: Tabela de cClassTrib do IT 2025.002 v1.80, com `sources/manifest.yaml` (F-PORTAL-NFE-20261223-CCLASSTRIB).
+CCLASSTRIB_IT = RAIZ / "sources" / "oficiais" / "portal-nfe-2026-12-26" / "cclasstrib-20261223.xlsx"
+SHA256_CCLASSTRIB_IT = "7b6808ad24ef7fb97731cfac012cf12d486a4da4190e44269313b2ba0c4e017c"
+ABA_CCLASSTRIB_IT = "cClass 2026-12-01"
 
 SHA256 = {
     "cclasstrib.html": "cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568",
@@ -113,6 +125,38 @@ DOCUMENTOS = {
     "IndDir": "dir",
     "IndDuimp": "duimp",
 }
+#: Os mesmos indicadores na planilha do IT: documento do motor -> coluna.
+DOCUMENTOS_IT = {
+    "nfe": "indNFe",
+    "nfce": "indNFCe",
+    "cte": "indCTe",
+    "cteos": "indCTeOS",
+    "bpe": "indBPe",
+    "bpeta": "indBPeTA",
+    "bpetm": "indBPeTM",
+    "nf3e": "indNF3e",
+    "nfcom": "indNFCom",
+    "nfag": "indNFAg",
+    "nfgas": "indNFGas",
+    "nfse": "indNFSe",
+    "nfsvia": "indNFSe Via",
+    "nfabi": "indNFeABI",
+    "dere": "indDERE",
+    "dir": "indDIR",
+    "duimp": "indDUIMP",
+}
+#: `INDICADORES_CCLASSTRIB` -> coluna da planilha do IT.
+INDICADORES_IT = {
+    "IndTribRegular": "ind_gTribRegular",
+    "IndEstornoCred": "ind_gEstornoCred",
+    "IndPermiteCredPres": "ind_gCredPresOper",
+    "IndMonoVal": "ind_gMonoPadrao",
+    "IndMonoRetem": "ind_gMonoReten",
+    "IndMonoRet": "ind_gMonoRet",
+    "IndPbioDiferenca": "ind_gpBioDiferenca",
+}
+#: O que tem de ser igual na página da SVRS e na planilha do IT, nos códigos que as duas têm.
+COMUNS = ("cst", "fim_vigencia", "pRedIBS_ppm", "pRedCBS_ppm", "TipoDoacao", *INDICADORES_IT)
 #: Colunas de indicador de grupo de cada tabela de cClass (rótulo da tabela de exportação -> chave do motor).
 COLUNAS_CCLASS = {
     "Valor Deduzido": "deducao",
@@ -308,6 +352,80 @@ def ler_planilha(caminho: Path, sha256: str, aba: str) -> list[dict[str, str]]:
     return linhas
 
 
+def _data_da_planilha(serial: str | None) -> str:
+    """Número de série do Excel em ISO; vazio quando a célula não tem data."""
+    return (date(1899, 12, 30) + timedelta(days=int(serial))).isoformat() if serial else ""
+
+
+def extrair_cclasstrib_it() -> list[dict[str, Any]]:
+    """Linhas da planilha do IT 2025.002, com os nomes de campo da página da SVRS."""
+    cabecalho, *linhas = ler_planilha(CCLASSTRIB_IT, SHA256_CCLASSTRIB_IT, ABA_CCLASSTRIB_IT)
+    coluna = {nome: letra for letra, nome in cabecalho.items()}
+    return [
+        {
+            "codigo": linha[coluna["cClassTrib"]],
+            "cst": linha[coluna["CST-IBS/CBS"]],
+            "nome": linha[coluna["Nome cClassTrib"]].strip(),
+            "inicio_vigencia": _data_da_planilha(linha[coluna["dIniVig"]]),
+            "fim_vigencia": _data_da_planilha(linha.get(coluna["dFimVig"])),
+            "atualizado_em": _data_da_planilha(linha[coluna["DataAtualização"]]),
+            "tipo_aliquota": linha[coluna["Tipo de Alíquota"]],
+            "pRedIBS_ppm": _ppm(float(linha[coluna["pRedIBS"]])),
+            "pRedCBS_ppm": _ppm(float(linha[coluna["pRedCBS"]])),
+            **{campo: linha[coluna[nome]] == "1" for campo, nome in INDICADORES_IT.items()},
+            "TipoDoacao": int(linha[coluna["tpDoacao"]]),
+            "TipoRbSn": int(linha[coluna["tpRBSN"]]),
+            "documentos": sorted(
+                doc for doc, nome in DOCUMENTOS_IT.items() if linha[coluna[nome]] == "1"
+            ),
+        }
+        for linha in linhas
+    ]
+
+
+def combinar(
+    da_pagina: list[dict[str, Any]], do_it: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """A tabela do motor (a do IT, com o início de vigência da página) e as diferenças entre as duas fontes."""
+    pagina = {c["codigo"]: c for c in da_pagina}
+    if sumidos := set(pagina) - {c["codigo"] for c in do_it}:
+        raise ErroExtracao(f"cClassTrib da SVRS fora da planilha do IT: {sorted(sumidos)}")
+    tabela: list[dict[str, Any]] = []
+    diferencas: dict[str, Any] = {
+        "so_it": [],
+        "documentos": [],
+        "inicio_vigencia": {},
+        "tipo_receita_simples": [],
+    }
+    for novo in do_it:
+        codigo, antigo = novo["codigo"], pagina.get(novo["codigo"])
+        if antigo is None:
+            diferencas["so_it"].append(codigo)
+            tabela.append({**novo, "documentos_retirados": {}})
+            continue
+        if diverge := [campo for campo in COMUNS if novo[campo] != antigo[campo]]:
+            raise ErroExtracao(f"cClassTrib {codigo}: SVRS e IT diferem em {diverge}")
+        retirados = sorted(set(antigo["documentos"]) - set(novo["documentos"]))
+        incluidos = sorted(set(novo["documentos"]) - set(antigo["documentos"]))
+        if retirados or incluidos:
+            diferencas["documentos"].append(
+                {"codigo": codigo, "incluidos": incluidos, "retirados": retirados}
+            )
+        if novo["TipoRbSn"] != antigo["TipoRbSn"]:
+            diferencas["tipo_receita_simples"].append(codigo)
+        if (inicio := antigo["inicio_vigencia"]) != novo["inicio_vigencia"]:
+            periodo = f"SVRS {inicio}, IT {novo['inicio_vigencia']}"
+            diferencas["inicio_vigencia"].setdefault(periodo, []).append(codigo)
+        tabela.append(
+            {
+                **novo,
+                "inicio_vigencia": inicio,
+                "documentos_retirados": {doc: novo["atualizado_em"] for doc in retirados},
+            }
+        )
+    return tabela, diferencas
+
+
 def extrair_declaracao_de_pagamento(creditos: list[dict[str, Any]]) -> dict[str, bool]:
     """`indDecPag` por cCredPres (planilha do IT), com as colunas comuns conferidas contra a página da SVRS."""
     cabecalho, *linhas = ler_planilha(CREDPRES_IT, SHA256_CREDPRES_IT, "cCredPres")
@@ -333,24 +451,25 @@ def concordancia(classificacoes: list[dict[str, Any]]) -> dict[str, Any]:
     calculadora: dict[str, list[tuple[str, str]]] = {}
     for c in json.loads(CALCULADORA.read_text(encoding="utf-8"))["classificacoes"]:
         calculadora.setdefault(c["codigo"], []).append((c["inicio_vigencia"], c["fim_vigencia"]))
-    svrs = {c["codigo"]: (c["inicio_vigencia"], c["fim_vigencia"]) for c in classificacoes}
+    tabela = {c["codigo"]: (c["inicio_vigencia"], c["fim_vigencia"]) for c in classificacoes}
     return {
-        "so_svrs": sorted(set(svrs) - set(calculadora)),
-        "so_calculadora": sorted(set(calculadora) - set(svrs)),
+        "so_tabela": sorted(set(tabela) - set(calculadora)),
+        "so_calculadora": sorted(set(calculadora) - set(tabela)),
         "vigencia_diferente": [
             {
                 "codigo": codigo,
-                "svrs": list(svrs[codigo]),
+                "tabela": list(tabela[codigo]),
                 "calculadora": [list(v) for v in sorted(calculadora[codigo])],
             }
-            for codigo in sorted(set(svrs) & set(calculadora))
-            if svrs[codigo] not in calculadora[codigo]
+            for codigo in sorted(set(tabela) & set(calculadora))
+            if tabela[codigo] not in calculadora[codigo]
         ],
     }
 
 
 def gerar() -> dict[str, Any]:
-    csts, classificacoes = extrair_cclasstrib(ler("cclasstrib.html"))
+    csts, da_pagina = extrair_cclasstrib(ler("cclasstrib.html"))
+    classificacoes, diferencas = combinar(da_pagina, extrair_cclasstrib_it())
     cclass: dict[str, Any] = {}
     divergencias: list[str] = []
     for doc in ("nfag", "nfgas", "nfcom"):
@@ -363,9 +482,12 @@ def gerar() -> dict[str, Any]:
     creditos = extrair_credito_presumido(ler("credito-presumido.html"))
     declaracao = extrair_declaracao_de_pagamento(creditos)
     return {
-        "fonte": "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md)",
+        "fonte": (
+            "Portal DF-e SVRS, sources/oficiais/rtc-tabelas-svrs-2026-12-15 (ORIGEM.md); cClassTrib do IT 2025.002 v1.80, "
+            "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx"
+        ),
         "gerado_por": "scripts/extrair_tabelas_rtc.py",
-        "sha256": SHA256,
+        "sha256": {**SHA256, CCLASSTRIB_IT.name: SHA256_CCLASSTRIB_IT},
         "contagens": {
             "cst": len(csts),
             "cclasstrib": len(classificacoes),
@@ -377,6 +499,7 @@ def gerar() -> dict[str, Any]:
         "credito_presumido": [{**c, "ind_dec_pag": declaracao[c["cCredPres"]]} for c in creditos],
         "concordancia": concordancia(classificacoes),
         "divergencias_da_fonte": divergencias,
+        "divergencias_it_svrs": diferencas,
     }
 
 

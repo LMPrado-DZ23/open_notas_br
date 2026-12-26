@@ -1,6 +1,6 @@
 """Alíquotas de IBS/CBS informadas pelo contribuinte (`/v1/me/aliquotas-ibscbs/{ano}`).
 
-A tabela oficial só tem 2026. Em 2027 a apuração usa o padrão do comunicado conjunto RFB/CGIBS de 23/12/2026, a não ser que o
+A tabela oficial só tem 2026. Em 2027 a apuração usa a CBS da Tabela de Alíquotas da CBS (10,4%), a não ser que o
 contribuinte informe a dele (redutores, por exemplo); de 2028 em diante ela fica
 pendente até o contribuinte informar as alíquotas do ano **com o ato que as sustenta**. A tabela oficial
 vence sempre — gravar para ano que a tem é recusado com `ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE`.
@@ -75,8 +75,8 @@ def _ausente(exc: AliquotaInformadaAusente) -> ErroDeCliente:
     response_model=AliquotaIbsCbsOut,
     summary="Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)",
     description=(
-        "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão do comunicado conjunto "
-        "RFB/CGIBS de 23/12/2026), e declara a origem em "
+        "A apuração do ano passa a fechar com estas alíquotas (em 2027, no lugar do padrão publicado, CBS "
+        "de 10,4% e IBS de 0,1%), e declara a origem em "
         "`fonte_aliquota_ibscbs`. Repetir o mesmo corpo não muda nada. Apuração já consolidada não muda: "
         "reconsolide em POST /v1/apuracoes (com guia emitida continua 409)."
     ),

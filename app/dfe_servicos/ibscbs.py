@@ -227,7 +227,14 @@ def conferir_item(
     )
     if g is not None:
         regras.conferir_gibscbs(
-            erros.add, item, g, contexto, rotulos, cst=ibscbs.CST, cbs_zero_cclass=cbs_zero_cclass
+            erros.add,
+            item,
+            g,
+            contexto,
+            rotulos,
+            cst=ibscbs.CST,
+            c_class_trib=ibscbs.cClassTrib,
+            cbs_zero_cclass=cbs_zero_cclass,
         )
     elif exige_gibscbs:
         cst = tabelas.cst(ibscbs.CST, contexto.emissao)

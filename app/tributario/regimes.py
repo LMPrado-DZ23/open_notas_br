@@ -28,10 +28,11 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
 - não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
   que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
 - não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
-  usa o número do comunicado conjunto RFB/CGIBS de 23/12/2026 e a de 2028 só sai com a alíquota informada pelo
+  usa o da Tabela de Alíquotas da CBS (`app.tributario.aliquotas_publicadas`) e a de 2028 só sai com a alíquota informada pelo
   chamador, que prevalece nos dois anos; até o início da incidência (`app.tributario.incidencia`) o destaque de 2027 é
-  teste e o IS não se aplica; depois o IS fica pendente até a lei ordinária (arts. 419 a 422;
-  a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura);
+  teste e o IS não se aplica; depois o IS fica pendente: a Lei 15.588/2026 e as tabelas do IT 2026.004 dão alíquota e
+  classificação (`app.tax.imposto_seletivo`), mas o cálculo pede fatos que esta rota não recebe, e o grupo IS do leiaute é
+  implementação futura;
 - não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
   foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
   operação; sem nenhum dos três, IBS e CBS ficam pendentes.
@@ -53,10 +54,11 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from enum import StrEnum
 from typing import Final
 
+from app.tributario import aliquotas_publicadas as publicadas
 from app.tributario import incidencia
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 
-VERSAO_REGRA: Final = "regimes-2026.12-v5"
+VERSAO_REGRA: Final = "regimes-2026.12-v6"
 REGRA_ARREDONDAMENTO: Final = (
     "nbr5891-half-even-v1: 2 casas (leiaute NF-e 4.00, TDec_1302), empate para o par (ABNT NBR 5891); "
     "o valor sai da base já arredondada, como na conferência do /v2 (MOC 7.0, Anexo I, N17c-10)"
@@ -212,9 +214,9 @@ NT_2025_002 = Fonte(
     "d62445d7429806b0403b44818e252fea16107794319a029ac7025017e5f4e34c",
 )
 TABELA_CCLASSTRIB = Fonte(
-    "Tabela da IT 2025.002 v1.71 (CST e cClassTrib do IBS e da CBS)",
-    "sources/oficiais/insumos-2026-12-03/tabelas-e-informes/tabelas/Tabela-IT-2025.002-v.1.71-cClassTrib.xlsx",
-    "d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8",
+    "Tabela da IT 2025.002 v1.80 (CST e cClassTrib do IBS e da CBS)",
+    "sources/oficiais/portal-nfe-2026-12-26/cclasstrib-20261223.xlsx",
+    "7b6808ad24ef7fb97731cfac012cf12d486a4da4190e44269313b2ba0c4e017c",
 )
 
 _DIR3: Final = "sources/oficiais/motor-tributario-3-2026-12-14/"
@@ -228,10 +230,13 @@ ATO_CONJUNTO_27 = Fonte(
     "sources/oficiais/adiamento-rtc-2026-12-24/ato-conjunto-rfb-cgibs-27-2026.pdf",
     "5f6c71e0ef0fc5740e5d5e34fc5feb6bdc30a0e47eb2ec138d6fc37e0aac38ea",
 )
-MPV1399 = Fonte(
-    "Medida Provisória 1.399/2026 (alíquotas do Imposto Seletivo para 2027)",
-    _DIR3 + "mpv1399-2026.htm",
-    "4721ceb5539feeef503649c5561595a067e27a9dc42a176e56734b374ba7ff61",
+LEI15588 = Fonte(
+    "Lei 15.588/2026 (alíquotas do Imposto Seletivo)",
+    "sources/oficiais/lei-15588-2026-12-26/lei-15588.htm",
+    "483bb9c74edbaef5f652bf8fdddd6000156c2e2dde63e1ab995709d6a5071f1a",
+)
+TABELA_CBS = Fonte(
+    publicadas.TABELA_CBS.documento, publicadas.TABELA_CBS.arquivo, publicadas.TABELA_CBS.sha256
 )
 COMUNICADO = Fonte(incidencia.DOCUMENTO, incidencia.ARQUIVO, incidencia.SHA256)
 NT_2026_005 = Fonte(
@@ -240,7 +245,7 @@ NT_2026_005 = Fonte(
     "1fc8ba27a0aff4037aaad2a1a2af0f884f8b16d8f8ffc4d0be3b0468325ad897",
 )
 
-#: Tabela da IT 2025.002 v1.71: CST 000 "Tributação integral", cClassTrib 000001 ("Situações tributadas
+#: Tabela da IT 2025.002 v1.80: CST 000 "Tributação integral", cClassTrib 000001 ("Situações tributadas
 #: integralmente pelo IBS e CBS"), vigência desde 2026-01-01 sem fim, indNFe = 1. Conferido no xlsx por teste.
 CST_IBS_CBS_INTEGRAL: Final = "000"
 CCLASSTRIB_INTEGRAL: Final = "000001"
@@ -355,7 +360,7 @@ class ParamSimples:
 class ParamIbsCbs:
     data_fato_gerador: date | None = None
     #: CBS de 2027 e 2028: alíquota de referência do Senado menos 0,1 p.p. (LC 214/2025, art. 347). Sem ela, 2027 usa a
-    #: do comunicado conjunto e 2028 fica pendente.
+    #: da Tabela de Alíquotas da CBS e 2028 fica pendente.
     aliquota_cbs: Decimal | None = None
     #: Optante do Simples que escolheu apurar IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º).
     simples_regime_regular: bool | None = None
@@ -1647,7 +1652,7 @@ def _ibs_cbs(
             tributo="IBS",
             situacao="calculado",
             fundamento=f"LC 214/2025, {artigo} (IBS estadual e municipal do ano), base do art. 12; {rotulo_regime}; "
-            "CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71",
+            "CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.80",
             fontes=fontes,
             base=base,
             aliquota=partes["estadual"] + partes["municipal"],
@@ -1677,10 +1682,13 @@ def _ibs_cbs(
                 "alíquota informada pelo chamador: a de referência fixada pelo Senado menos 0,1 p.p. (LC 214/2025, "
                 "art. 347)"
             )
-        elif data.year in incidencia.CBS_PUBLICADA:
-            aliquota = incidencia.CBS_PUBLICADA[data.year]
-            origem_cbs = f"{incidencia.DOCUMENTO}: alíquota da CBS de {data.year}, {aliquota}%"
-            fontes = tuple(dict.fromkeys((*fontes, COMUNICADO)))
+        elif (publicada := publicadas.cbs_publicada(data)) is not None:
+            aliquota = publicada
+            origem_cbs = (
+                f"{TABELA_CBS.documento}: alíquota da CBS de {data.year}, {aliquota}% ({publicadas.RESOLUCAO} e LC "
+                "214/2025, art. 347)"
+            )
+            fontes = (*fontes, TABELA_CBS)
         else:
             cbs = _pendente(
                 "CBS",
@@ -1696,7 +1704,7 @@ def _ibs_cbs(
         tributo="CBS",
         situacao="calculado",
         fundamento=f"{origem_cbs}; base do art. 12; {rotulo_regime}; CST 000 e cClassTrib 000001 pela tabela da IT "
-        "2025.002 v1.71",
+        "2025.002 v1.80",
         fontes=fontes,
         base=base,
         aliquota=aliquota,
@@ -1708,12 +1716,12 @@ def _ibs_cbs(
 
 
 def _avisos_da_cbs(p: ParamIbsCbs | None, linhas: tuple[Memoria, ...]) -> tuple[str, ...]:
-    """A CBS calculada com o número do comunicado, sem o ato que o fixa."""
+    """A CBS calculada com o número publicado, sem redução nem redutor."""
     if p is None or p.data_fato_gerador is None or p.aliquota_cbs is not None:
         return ()
     if not any(linha.tributo == "CBS" and linha.calculado for linha in linhas):
         return ()
-    aviso = incidencia.aviso_da_aliquota(p.data_fato_gerador.year)
+    aviso = publicadas.aviso_da_aliquota(p.data_fato_gerador.year)
     return () if aviso is None else (aviso,)
 
 
@@ -1727,17 +1735,16 @@ def _is(data: date | None) -> Memoria:
         )
     return _pendente(
         "IS",
-        "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA",
-        "as alíquotas do Imposto Seletivo são as previstas em lei ordinária (LC 214/2025, arts. 419, 421 e 422). A "
-        "Medida Provisória 1.399/2026 fixa as de 2027 com efeitos a partir de 2/2/2027 (art. 19), por fator sobre "
-        "a alíquota da TIPI de cada código (arts. 2º e 3º); como majora imposto do art. 153, VIII, só produz efeitos "
-        "em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º), o que ainda não ocorreu. O "
-        "leiaute também não está pronto: o grupo IS e as regras UB01-10 a UB07-10 da NT 2025.002 v1.53 são "
-        "'Implementação Futura'",
-        "lei de conversão da MP 1.399/2026 (ou a lei ordinária do art. 422 da LC 214/2025) e a NT que ativa o "
-        "grupo IS da NF-e com as tabelas de CST e cClassTrib do IS, em sources/manifest.yaml",
+        "IS_CALCULO_NAO_IMPLEMENTADO",
+        "a Lei 15.588/2026 (arts. 19 a 27) fixa as alíquotas do Imposto Seletivo, e as tabelas do IT 2026.004 v1.00 as "
+        "publicam por NCM e EX TIPI, com o CST-IS e o cClassTribIS. O valor da operação depende de fatos que esta rota não "
+        "recebe: NCM, EX TIPI, classificação, quantidade na unidade do tributo, preço de venda no varejo ou valor líquido "
+        "(fumo), teor e volume (bebidas) e os ajustes de cada veículo. O leiaute também não está pronto: o grupo IS e as "
+        "regras UB01-10 a UB07-10 da NT 2025.002 v1.53 são 'Implementação Futura'",
+        "a NT que ativa o grupo IS da NF-e e os fatos do produto. Alíquota e classificação por data em GET "
+        "/v1/tabelas/imposto-seletivo; desenho do cálculo em docs/DECISOES.md",
         LC214,
-        MPV1399,
+        LEI15588,
         NT_2025_002,
     )
 

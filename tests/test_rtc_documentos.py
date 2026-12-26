@@ -213,8 +213,12 @@ EM_2027 = {"emissao": DIA_2027}
         pytest.param(_item("200002", _com(_g(), **_red(1000000))), {}, id="aliquota-zero"),
         pytest.param(_item(VENDA), {"fin_nfe": "4"}, id="devolucao-sem-gibscbs"),
         pytest.param(_item(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
-        pytest.param(_item(VENDA, _g(uf=500, mun=500)), EM_2027, id="ibs-de-2027"),
-        pytest.param(_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, id="homolog"),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), EM_2027, id="aliquotas-de-2027"
+        ),
+        pytest.param(
+            _item(VENDA, _g(uf=500, mun=500, cbs=104000)), {"homologacao": True}, id="homolog"
+        ),
         pytest.param(
             _item(VENDA, _g(uf=7, mun=7, cbs=7)), {"emissao": date(2029, 1, 2)}, id="2029"
         ),
@@ -276,7 +280,10 @@ CBS = "UB56-10/UB56-20/1037"
         (_item("550001", _g(gTribRegular=REGULAR)), {}, ["UB18-10/1026", CBS]),
         (_item("550001", _g(uf=0, cbs=1, gTribRegular=REGULAR)), EM_2027, [CBS]),
         (_item(VENDA, _g(uf=500, mun=500)), {}, ["UB18-10/1026", "UB37-10/1036"]),
-        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036"]),
+        (_item(VENDA, _g()), EM_2027, ["UB18-10/1026", "UB37-10/1036", CBS]),
+        (_item(VENDA, _g(uf=500, mun=500, cbs=105000)), EM_2027, [CBS]),
+        (_item(VENDA, _g(uf=500, mun=500, cbs=1)), {"homologacao": True}, [CBS]),
+        (_item("200002", _com(_g(uf=500, mun=500), **_red(1000000))), EM_2027, [CBS]),
         (_item(VENDA, _g(cbs=8800)), {}, [CBS]),
         # a UB56-10 (CBS de 2026) não excetua a devolução, ao contrário da UB56-20
         (_item(VENDA, _g(cbs=0)), {"fin_nfe": "4"}, [CBS]),
@@ -338,8 +345,18 @@ def test_cbs_zero_de_2026_em_area_incentivada(ncm, emit, dest, aceita) -> None:
     assert achadas == ([] if aceita else [CBS])
 
 
+def test_cbs_zero_de_2027_em_area_incentivada_pede_o_galczfmcbs() -> None:
+    """A UB56-20 só excetua o `gALCZFMCBS` preenchido: a mesma área, sozinha, valia até 31/12/2026."""
+    area = {"ncm": "39241000", "cmun_emit": MANAUS, "cmun_dest": MANAUS}
+    em_2026 = _item(VENDA, _g(cbs=0))
+    em_2027 = _item(VENDA, _g(uf=500, mun=500, cbs=0))
+    assert _nfe(em_2026, emissao=date(2026, 12, 31), **area) == []
+    assert _nfe(em_2027, emissao=date(2027, 1, 1), **area) == [CBS]
+    assert _nfe(_alc(), **NA_ZFM, ncm="39241000") == []
+
+
 def _alc(cbs: int = 0, **extra: Any) -> dict[str, Any]:
-    """Item de 2027 com CBS zero em área incentivada: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    """Item de 2027 com CBS zero em área incentivada: os números do grupo são os de 2026, e a regra confere só a conta."""
     g = _g(uf=500, mun=500, cbs=cbs)
     g["gCBS"]["gALCZFMCBS"] = {
         "tpALCZFMCBS": "1",
@@ -483,7 +500,7 @@ def test_credito_presumido_da_operacao(classe, oper, usado, ctx, esperadas) -> N
 def test_declaracao_de_pagamento_pela_etapa(dia, homologacao, codigo, declara, esperadas) -> None:
     tributos = OS_DOIS if codigo == "04" else ("CBS",)
     oper = _oper(codigo, *tributos, **({"xDecPag": "x"} if declara else {}))
-    item = _item(REGIME_AUTOMOTIVO, _g(uf=500, mun=500), gCredPresOper=oper)
+    item = _item(REGIME_AUTOMOTIVO, _g(uf=500, mun=500, cbs=104000), gCredPresOper=oper)
     assert _nfe(item, emissao=dia, homologacao=homologacao) == esperadas
 
 

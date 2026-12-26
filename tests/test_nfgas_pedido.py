@@ -139,14 +139,17 @@ def test_recusas_do_conferir_levam_o_codigo_da_regra() -> None:
 )
 def test_icms_previsto_respeita_a_implantacao_por_ambiente(emissao, ambiente, conferida) -> None:
     """NT 2026.004 v1.02, p. 6: rejeições 1051 a 1053 em homologação a partir de 01/02/2027 e em produção a partir de
-    01/03/2027. O pedido usa as alíquotas de IBS de 2027 e tpPagAnt 2 sem o grupo (rejeição 1053)."""
+    01/03/2027. O pedido usa as alíquotas de 2027 (CBS 10,4 % de 250,00) e tpPagAnt 2 sem o grupo (rejeição 1053)."""
     documento = c.documento()
     documento["ide"]["tpPagAnt"] = "2"
     g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
     g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)
     g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=12)
     g["vIBS_cents"] = 24
-    documento["total"]["IBSCBSTot"].update(vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24)
+    g["gCBS"].update(pCBS_ppm=104000, vCBS_cents=2600)
+    documento["total"]["IBSCBSTot"].update(
+        vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24, vCBS_cents=2600
+    )
 
     if not conferida:
         _conferir(documento, emissao=emissao, ambiente=ambiente)
@@ -158,21 +161,24 @@ def test_icms_previsto_respeita_a_implantacao_por_ambiente(emissao, ambiente, co
 
 def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
     """Rejeição 1053 com tpOperGov 4 (recebimento com fornecimento posterior) a partir de 01/02/2027 em homologação
-    (NT 2026.004 v1.02, pp. 5-6). Compra da União em 2027 com redutor zero: o IBS todo na UF e pIBSMun zero (§3, p. 7).
+    (NT 2026.004 v1.02, pp. 5-6). Compra da União em 2027 com redutor zero: o IBS todo na UF, pIBSMun zero (§3, p. 7) e
+    CBS com a soma das três alíquotas, 10,5 % (§3, exceção da regra 326).
     """
     documento = c.documento()
     documento["ide"]["gCompraGov"] = {"tpEnteGov": "1", "pRedutor_ppm": 0, "tpOperGov": "4"}
     g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
     g["gIBSUF"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 1000}
-    g["gCBS"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 9000}
+    g["gCBS"].update(pCBS_ppm=105000, vCBS_cents=2625)
+    g["gCBS"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 105000}
     g["gTribCompraGov"] = {
         "pAliqIBSUF_ppm": 1000,
         "vTribIBSUF_cents": 25,
         "pAliqIBSMun_ppm": 0,
         "vTribIBSMun_cents": 0,
-        "pAliqCBS_ppm": 9000,
-        "vTribCBS_cents": 225,
+        "pAliqCBS_ppm": 104000,
+        "vTribCBS_cents": 2600,
     }
+    documento["total"]["IBSCBSTot"]["vCBS_cents"] = 2625
 
     with pytest.raises(ErroDeCliente) as recusa:
         _conferir(documento, emissao=datetime(2027, 2, 1), ambiente="homologacao")

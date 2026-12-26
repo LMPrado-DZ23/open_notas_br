@@ -4118,9 +4118,9 @@ _IBS_CBS_REGULAR = (
     "base do art. 12 da LC 214/2025 menos ICMS, FCP, DIFAL, FCP do destino, PIS, COFINS e ISS do pedido (NT "
     "2025.002, UB16-10); o não pedido sem declaração em ibs_cbs.nao_incidentes nem regra do regime ou da "
     "operação deixa IBS e CBS pendentes; 2026: IBS 0,1% estadual (art. 343) e CBS 0,9% (art. 346); 2027-2028: IBS 0,05% + 0,05% "
-    "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (comunicado conjunto RFB/CGIBS de "
-    "23/12/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "
-    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.71; grupo IBSCBS validado no XSD pelo /v2"
+    "(art. 344) e CBS com a alíquota informada (art. 347); sem ela, 10,4% em 2027 (Tabela de Alíquotas da CBS, "
+    "Resolução do Senado Federal 61/2026) e pendente em 2028; em 01 e 02/2027 o destaque é teste, sem incidência; 2029 em diante pendente (art. 18, "
+    "§8º); CST 000 e cClassTrib 000001 pela tabela da IT 2025.002 v1.80; grupo IBSCBS validado no XSD pelo /v2"
 )
 _EVIDENCIA_SIMPLES_LC214 = "tests/test_simples_lc214.py"
 #: Simples x CBS/IBS de 2027 em diante: parcela no DAS pela prévia; por item, pendente (pesquisa na nota).
@@ -4135,12 +4135,12 @@ _SIMPLES_REFORMA = (
 )
 _IS_PENDENTE = (
     "fato gerador anterior a 01/03/2027: não aplicável (comunicado conjunto RFB/CGIBS de 23/12/2026, item 1). Dele em "
-    "diante a rota devolve IS pendente com fonte_faltante. Pesquisa de 2026-12-14: a LC 214/2025 (arts. 419, 421 e 422) "
-    "remete as alíquotas à lei ordinária, que não existe; a Medida Provisória 1.399/2026 (Planalto, versionada com "
-    "sha256) fixa as de 2027 por fator sobre a TIPI, com efeitos a partir de 2/2/2027, mas majora imposto do art. "
-    "153, VIII, e só produz efeitos em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º): em "
-    "2026-12-14 estava na comissão mista do Congresso; e o grupo IS da NF-e e suas regras (UB01-10 a UB07-10) "
-    "seguem 'Implementação Futura' na NT 2025.002 v1.53"
+    "diante a rota devolve IS pendente com fonte_faltante, e IBS e CBS com IS no pedido também. As fontes existem desde "
+    "12/2026: Lei 15.588/2026 (arts. 19 a 27) e tabelas do IT 2026.004 v1.00, extraídas por "
+    "scripts/extrair_imposto_seletivo.py e consultadas e conferidas por data em GET /v1/tabelas/imposto-seletivo "
+    "(tests/test_imposto_seletivo_tabelas.py). Falta o cálculo, com desenho em docs/DECISOES.md: a rota não recebe NCM, "
+    "EX TIPI, quantidade, preço no varejo nem os ajustes do veículo; e o grupo IS da NF-e e suas regras (UB01-10 a "
+    "UB07-10) seguem 'Implementação Futura' na NT 2025.002"
 )
 
 
@@ -4199,7 +4199,6 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             documento,
             capacidade,
             Implementacao.IMPLEMENTATION_PENDING,
-            dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             evidencia=_EVIDENCIA_IBS_CBS,
             nota=_IS_PENDENTE,
             escopo=escopo,
@@ -5825,6 +5824,10 @@ _DEPENDE_DO_AJUSTE = (
     "versionados em sources/oficiais/adiamento-rtc-2026-12-24. Lista dos pontos em docs/DECISOES.md"
 )
 ATO_DA_CBS_DE_2027 = "ato que fixa a alíquota de referência da CBS de 2027"
+CBS_DE_2027_CONFERIDA = "alíquota da CBS de 2027 conferida antes do envio"
+REDUTOR_DE_2027 = "redutor de compras governamentais de 2027"
+_PORTAL_CBS = "sources/oficiais/portal-nfe-2026-12-26/cbs-aliquotas-20261224.xlsx"
+_EVIDENCIA_PUBLICADAS = "tests/test_aliquotas_publicadas.py"
 #: Regras que seguem o ato publicado, com a data antiga: prontas, mas sem confirmação para 01 e 02/2027.
 _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
     "vTotDFe com IBS e CBS por fora": (
@@ -5832,11 +5835,6 @@ _REGRAS_SEM_AJUSTE: dict[str, tuple[str, str]] = {
         "e CBS ao total desde 01/01/2027, como as NT publicadas mandam; a resposta de 01/01 a 28/02/2027 traz o aviso "
         "TOTAL_COM_CBS_IBS_DE_TESTE (tests/test_aviso_total_dfe.py)",
         "NT 2026.004 v1.02, §4 (rejeição 365), e NT CT-e 2025.001 v1.14b, §7",
-    ),
-    "alíquota da CBS de 2027 conferida antes do envio": (
-        "o motor calcula o destaque com 10,4%, mas não recusa outro número no documento: a NT não traz o valor que o "
-        "autorizador confere",
-        "NT 2025.002 v1.61, UB56-20, e NT 2026.004 v1.02, §3",
     ),
     "regras da NF-e com data de 2027": (
         "etapas 2 e 3 (22/03 e 26/04/2027 em produção), data mínima da perda em 01/01/2027 (UB118a-30) e cClassTrib com "
@@ -5860,15 +5858,42 @@ _CELULAS_ADIAMENTO = (
         ATO_DA_CBS_DE_2027,
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="tests/test_adiamento_incidencia.py",
+        evidencia=_EVIDENCIA_PUBLICADAS,
         nota=(
-            "sem alíquota informada, a CBS de 2027 sai a 10,4%, número do comunicado conjunto RFB/CGIBS de 23/12/2026, com "
-            "aviso no cálculo por item, na simulação e na apuração; a informada pelo contribuinte prevalece. Pesquisa de "
-            "2026-12-24: o comunicado não cita o ato, e a resolução do Senado (LC 214/2025, arts. 18 e 347) não foi "
-            "localizada nas fontes versionadas"
+            "sem alíquota informada, a CBS de 2027 sai a 10,4%, com aviso da origem no cálculo por item, na simulação e na "
+            "apuração; a informada pelo contribuinte prevalece. A Tabela de Alíquotas da CBS (IT 2026.002 v2.00) cita o ato: "
+            "Resolução do Senado Federal 61/2026 (10,5%) menos 0,1 ponto percentual do art. 347 da LC 214/2025"
         ),
-        fonte="sources/oficiais/adiamento-rtc-2026-12-24/comunicado-conjunto-cgibs-rfb-2026-12-23.html, pergunta A",
+        fonte=_PORTAL_CBS,
+        escopo=Escopo(vigencia="2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        CBS_DE_2027_CONFERIDA,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_PUBLICADAS,
+        nota=(
+            "NF-e, NFC-e, CT-e, CT-e OS, NFAg, NFGás e NFCom recusam CBS diferente de 10,4% no cClassTrib de alíquota padrão, "
+            "com as exceções da NT (tributação regular e gALCZFMCBS, zero; compra da União, 10,5%); homologação de 2026 "
+            "aceita também a de 2027. Alíquota uniforme ou fixa e o ano de 2028 ficam com o autorizador: a tabela não traz "
+            "o número"
+        ),
+        fonte="NT 2025.002 v1.61, UB56-20 (rejeição 1037), e NT 2026.004 v1.02, §3 (rejeição 326)",
+        escopo=Escopo(vigencia="2027"),
+    ),
+    _c(
+        _ADIAMENTO,
+        REDUTOR_DE_2027,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_PUBLICADAS,
+        nota=(
+            "39,7%, só em 2027, por app.tributario.aliquotas_publicadas.redutor_compra_governamental e em GET "
+            "/v1/tax/aliquotas; NFAg e NFGás recusam gCompraGov com outro redutor (ou diferente de zero, nas exceções do art. "
+            "472, parágrafo único, da LC 214/2025) no fornecimento que inicia a operação"
+        ),
+        fonte="sources/oficiais/portal-nfe-2026-12-26/cbs-redutor-gov-20261224.xlsx",
         escopo=Escopo(vigencia="2027"),
     ),
     *(
@@ -6223,6 +6248,8 @@ def validar() -> list[str]:
         f"regra do Simples: {_DIVERGENCIA_ANEXO_I}",
         *_REGRAS_SEM_AJUSTE,
         ATO_DA_CBS_DE_2027,
+        CBS_DE_2027_CONFERIDA,
+        REDUTOR_DE_2027,
     )
 
     for celula in CELULAS:

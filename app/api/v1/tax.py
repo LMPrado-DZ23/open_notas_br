@@ -16,6 +16,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.tax import classificacoes
 from app.tax.rtc import (
     TABELA_ALIQUOTAS,
+    AliquotaReferencia,
     BaseCalculoNfse,
     ErroCalculoTributario,
     SemAliquotaDeReferencia,
@@ -30,7 +31,11 @@ from app.tax.schemas import (
     SimulacaoIn,
     SimulacaoOut,
 )
-from app.tributario import incidencia
+from app.tributario.aliquotas_publicadas import (
+    CBS_PUBLICADA,
+    TABELA_CBS,
+    redutor_compra_governamental,
+)
 from app.tributario.regimes import COMUNICADO, LC214
 
 HTTP_422 = 422
@@ -39,6 +44,19 @@ HTTP_422 = 422
 def _percentual(fracao: Decimal) -> str:
     """`0.009` -> `0.9%`, como o `/v1/tributario` mostra a alíquota."""
     return f"{(fracao * 100).normalize():f}%"
+
+
+def _aliquota_out(referencia: AliquotaReferencia) -> AliquotaOut:
+    redutor = redutor_compra_governamental(referencia.ano)
+    return AliquotaOut(
+        ano=referencia.ano,
+        cbs=str(referencia.cbs),
+        ibs=str(referencia.ibs),
+        ibs_uf=str(referencia.ibs_uf),
+        ibs_mun=str(referencia.ibs_mun),
+        fonte=referencia.fonte,
+        redutor_compra_governamental=str(redutor.percentual / 100) if redutor else None,
+    )
 
 
 VERSAO_REGRA = "ibscbs-nfse-rtc-1.7.3"
@@ -59,17 +77,7 @@ router = APIRouter(tags=["tributacao"], dependencies=[Depends(tenant_atual)])
     summary="Alíquotas de referência de IBS/CBS por ano",
 )
 async def listar_aliquotas() -> list[AliquotaOut]:
-    return [
-        AliquotaOut(
-            ano=a.ano,
-            cbs=str(a.cbs),
-            ibs=str(a.ibs),
-            ibs_uf=str(a.ibs_uf),
-            ibs_mun=str(a.ibs_mun),
-            fonte=a.fonte,
-        )
-        for a in sorted(TABELA_ALIQUOTAS.values(), key=lambda x: x.ano)
-    ]
+    return [_aliquota_out(a) for a in sorted(TABELA_ALIQUOTAS.values(), key=lambda x: x.ano)]
 
 
 @router.post(
@@ -116,7 +124,7 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         )
 
     corpo = resultado.to_dict()
-    publicada = dados.aliquota_cbs is None and dados.ano_fato_gerador in incidencia.CBS_PUBLICADA
+    publicada = dados.aliquota_cbs is None and dados.ano_fato_gerador in CBS_PUBLICADA
     return SimulacaoOut(
         base_calculo=str(corpo["base_calculo"]),
         ano_fato_gerador=resultado.ano_fato_gerador,
@@ -145,7 +153,7 @@ async def simular(dados: SimulacaoIn) -> SimulacaoOut:
         versao_regra=VERSAO_REGRA,
         fontes=[
             FonteRegimeOut(documento=f.documento, arquivo=f.arquivo, sha256=f.sha256)
-            for f in ((LC214, COMUNICADO) if publicada else (LC214,))
+            for f in ((LC214, TABELA_CBS, COMUNICADO) if publicada else (LC214,))
         ],
         fonte_faltante=(
             FONTE_FALTANTE_REFERENCIA
@@ -170,14 +178,7 @@ async def aliquota_do_ano(ano: int) -> AliquotaOut:
                 "explicitamente em POST /v1/tax/simular"
             ),
         )
-    return AliquotaOut(
-        ano=referencia.ano,
-        cbs=str(referencia.cbs),
-        ibs=str(referencia.ibs),
-        ibs_uf=str(referencia.ibs_uf),
-        ibs_mun=str(referencia.ibs_mun),
-        fonte=referencia.fonte,
-    )
+    return _aliquota_out(referencia)
 
 
 @router.get(

@@ -29,8 +29,8 @@ Fica com o autorizador, por falta de fonte ou de dado:
 - UB13-40 (1116, `gIBSCBSMono` exigido pelo CST): "Implementação futura" nos dois ambientes;
 - UB13-30 para CRT 1 sem `tpRegimeIBSCBS` é exceção da norma, e para CRT 2 e 4 a NT remete a orientação futura
   ("serão publicadas em NT futura"): só o CRT 3 é conferido;
-- CBS em homologação em 2026 (UB56-10, exceção 6 aceita também a alíquota de 2027, não publicada) e a CBS de 2027 em
-  diante, salvo os casos de alíquota zero: a lei não dá o número;
+- a CBS de 2027 no cClassTrib que não é de alíquota padrão (a Tabela de Alíquotas da CBS não traz o número dele) e a de 2028
+  em diante, sem publicação;
 - UB56-10/20 com CRT 2 (exceção 4: o pedido não tem `tpRegimeIBSCBS`) e na NFC-e de emitente em ZFM/ALC sem
   destinatário identificado (a condição 02 da exceção 3 compara os dois municípios);
 - `indDoacao`: a NT da NF-e não tem regra que o compare com o `tpDoacao` do cClassTrib (a 1056 e a 1057 são do CT-e e
@@ -261,7 +261,7 @@ def _entes_fora(ctx: ContextoNfe) -> frozenset[str]:
     if ctx.fin_nfe in {"2", "4"}:
         # Exceção 2 da UB18-10, da UB37-10 e da UB56-20; a UB56-10 (CBS de 2026) não a tem.
         fora |= {"UF", "Mun"} | ({"CBS"} if ano >= 2027 else set())
-    if ctx.crt == "2" or (ano == 2026 and ctx.homologacao):
+    if ctx.crt == "2":
         fora.add("CBS")
     if ctx.cmun_dest is None and ctx.cmun_emit in regras.AREA_INCENTIVADA:
         fora.add("CBS")
@@ -386,10 +386,12 @@ class _Conferencia:
             ROTULOS if ctx.modelo == "55" else ROTULOS_NFCE,
             exige_gibscbs=ctx.crt == "3" and ctx.fin_nfe != "4",
             alczfm=cbs is not None and cbs.gALCZFMCBS is not None,
-            # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC).
+            # UB56-10: exceção 5 (indTransicao408) ou exceção 3 (NCM e os dois municípios na mesma ZFM/ALC). A UB56-20, de
+            # 2027 em diante, só tem a do indTransicao408: na área incentivada, a CBS zero pede o gALCZFMCBS.
             cbs_zero=(cbs is not None and cbs.indTransicao408 is not None)
             or (
-                ncm_permite_cbs_zero(self._ncm)
+                ctx.emissao.year < 2027
+                and ncm_permite_cbs_zero(self._ncm)
                 and regras.mesma_area_incentivada(contexto.cmun_fg, ctx.cmun_emit)
             ),
             fora=_entes_fora(ctx),

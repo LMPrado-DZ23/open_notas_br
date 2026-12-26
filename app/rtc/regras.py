@@ -25,9 +25,11 @@ Contas (os rótulos dizem a regra de cada documento):
 | soma do `gTribCompraGov` = `vIBSUF + vIBSMun + vCBS` | p. 18 | G138 | 400 |
 
 "Alíquota" é a efetiva quando há `gRed` (Observação 2 das regras). Alíquota do ano (316, 321, 326) pela LC 214/25
-(`app.tributario.reforma`), com as exceções da NT 2026.004 v1.02 §3 (homologação em 2026 aceita as de 2027; CBS de 2027
-não conferida, até a NT ajustada trazer o número que o autorizador usa; compra governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com
-`gALCZFMCBS`). Ano sem número na lei não é conferido: quem confere é o autorizador.
+(`app.tributario.reforma`), com as exceções da NT 2026.004 v1.02 §3 (homologação em 2026 aceita as de 2027; compra
+governamental em 2027 e 2028) e da NT 2026.002 (alíquota zero da CBS em ZFM/ALC e com `gALCZFMCBS`). A CBS de 2027 é a da
+Tabela de Alíquotas da CBS, que a NT manda consultar (`app.tributario.aliquotas_publicadas`), e só é conferida no cClassTrib de
+alíquota padrão: os de alíquota uniforme ou fixa têm número próprio, que a tabela não dá. Ano sem número publicado não é
+conferido: quem confere é o autorizador.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from typing import Any
 from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.rtc import tabelas
+from app.tributario.aliquotas_publicadas import CBS_PUBLICADA, cbs_publicada
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 from notasbr.cadastros import mesma_raiz
 
@@ -233,14 +236,41 @@ def _conferir_parcela(
         )
 
 
+def _cbs_no_ano(
+    ano: int, *, homologacao: bool, compra_gov: CompraGov | None, padrao: bool
+) -> frozenset[int] | None:
+    """CBS aceita (ppm): a da lei em 2026 e, depois, a da Tabela de Alíquotas da CBS, só na alíquota padrão."""
+    publicada = cbs_publicada(ano)
+    if publicada is not None:
+        if not padrao:
+            return None
+        if compra_gov is not None and compra_gov.tpEnteGov == "1":
+            # NT 2026.004 §3 e NT 2025.002, UB56-20, exceção 6: na compra da União, a soma de IBSUF, IBSMun e CBS.
+            publicada += sum(ibs_por_ente(ano).values())
+        return frozenset({_ppm(publicada)})
+    try:
+        aceitas = {_ppm(aliquota_cbs(ano).valor)}
+    except AliquotaNaoFixadaEmLei:
+        return None
+    if ano == 2026 and homologacao:
+        # NT 2026.004 §3: "quando a alíquota de 2027 estiver publicada, ela também será aceita para testes ainda em 2026".
+        aceitas.add(_ppm(CBS_PUBLICADA[2027]))
+    return frozenset(aceitas)
+
+
 def _aceitas_no_ano(
-    ente: str, ano: int, *, homologacao: bool, compra_gov: CompraGov | None, rotulos: Rotulos
+    ente: str,
+    ano: int,
+    *,
+    homologacao: bool,
+    compra_gov: CompraGov | None,
+    rotulos: Rotulos,
+    padrao: bool = False,
 ) -> frozenset[int] | None:
     """Alíquotas aceitas (ppm) para o ente no ano, pela LC 214/25 e pela NT 2026.004 v1.02 §3; `None` = não conferida."""
+    if ente == "CBS":
+        return _cbs_no_ano(ano, homologacao=homologacao, compra_gov=compra_gov, padrao=padrao)
     try:
-        if ente == "CBS":
-            # NT 2026.004 §3: até a publicação da alíquota de 2027, a homologação usa a de 2026.
-            return frozenset({_ppm(aliquota_cbs(ano).valor)})
         partes = ibs_por_ente(ano)
     except AliquotaNaoFixadaEmLei:
         return None
@@ -293,6 +323,7 @@ def conferir_aliquotas(
     alczfm: bool,
     cbs_zero_cclass: bool | None,
     cbs_zero: bool | None = None,
+    aliquota_padrao: bool = False,
     fora: frozenset[str] = frozenset(),
 ) -> None:
     """Alíquotas do IBS e da CBS aceitas no ano e no ambiente (LC 214/25; NT 2026.004 v1.02 §3).
@@ -300,7 +331,8 @@ def conferir_aliquotas(
     `regular`: tributação regular (alíquota zero). `alczfm`: `gALCZFMCBS` informado (CBS zero desde 2027). Vão como
     argumento porque a NFCom confere as alíquotas sem montar esses dois grupos. `cbs_zero`: se a CBS zero é aceita além
     da alíquota do ano, quando o documento tem condição própria (`None`: a da NT 2026.002, município do fato gerador e
-    do emitente na mesma área e cClass que permite). `fora`: entes ("UF", "Mun", "CBS") que a norma do documento
+    do emitente na mesma área e cClass que permite, só em 2026: desde 2027 a CBS zero pede o `gALCZFMCBS`).
+    `aliquota_padrao`: o cClassTrib é de alíquota padrão na tabela; sem isso a CBS de 2027 não é conferida. `fora`: entes ("UF", "Mun", "CBS") que a norma do documento
     dispensa da regra de alíquota no caso.
     """
     r = rotulos.regra
@@ -308,8 +340,10 @@ def conferir_aliquotas(
     ano = contexto.emissao.year
     zerados = _zerados_na_compra_gov(compra, ano)
     if cbs_zero is None:
-        cbs_zero = cbs_zero_cclass is not False and mesma_area_incentivada(
-            contexto.cmun_fg, contexto.cmun_emit
+        cbs_zero = (
+            ano < 2027
+            and cbs_zero_cclass is not False
+            and mesma_area_incentivada(contexto.cmun_fg, contexto.cmun_emit)
         )
     for ente, _grupo, aliquota, _valor in _parcelas(g):
         if ente in fora:
@@ -332,7 +366,12 @@ def conferir_aliquotas(
             aceitas: frozenset[int] | None = frozenset({0})
         else:
             aceitas = _aceitas_no_ano(
-                ente, ano, homologacao=contexto.homologacao, compra_gov=compra, rotulos=rotulos
+                ente,
+                ano,
+                homologacao=contexto.homologacao,
+                compra_gov=compra,
+                rotulos=rotulos,
+                padrao=aliquota_padrao,
             )
         if ente == "CBS" and not regular:
             if alczfm and ano >= 2027:
@@ -568,6 +607,7 @@ def conferir_classificacao(
                 r[existe],
                 recebido=codigo,
                 tabela="app/tax/data/tabelas_rtc_svrs.json e classificacoes_ibscbs.json (vigência na emissão)",
+                vigencia=tabelas.vigencia_da_classificacao(codigo) or "código fora desta tabela",
             )
     if "classificacao_cst_regular" in rotulos.sem_regra:
         pares = pares[:1]
@@ -741,6 +781,7 @@ def conferir_pelas_tabelas(
         alczfm=alczfm,
         cbs_zero_cclass=None,
         cbs_zero=cbs_zero,
+        aliquota_padrao=classe.aliquota_padrao,
         fora=fora,
     )
 
@@ -753,14 +794,19 @@ def conferir_gibscbs(
     rotulos: Rotulos,
     *,
     cst: str | None = None,
+    c_class_trib: str | None = None,
     cbs_zero_cclass: bool | None = None,
 ) -> None:
     """Todas as regras do `gIBSCBS` do item: alíquotas do ano, grupos exigidos e vedados e as contas.
 
-    `cst`: com o código, os indicadores do CST (tabela da SVRS) também exigem o `gRed`. `cbs_zero_cclass`: o indicador
+    `cst`: com o código, os indicadores do CST (tabela da SVRS) também exigem o `gRed`. `c_class_trib`: diz se
+    a alíquota é a padrão, para conferir a CBS de 2027. `cbs_zero_cclass`: o indicador
     de CBS zero em ZFM/ALC do cClass do item (NT 2026.002); `None` quando o documento não tem tabela de cClass.
     """
     tabela_cst = tabelas.cst(cst, contexto.emissao) if cst is not None else None
+    classe = (
+        tabelas.classificacao(c_class_trib, contexto.emissao) if c_class_trib is not None else None
+    )
     conferir_aliquotas(
         registrar,
         item,
@@ -770,6 +816,7 @@ def conferir_gibscbs(
         regular=g.gTribRegular is not None,
         alczfm=g.gCBS.gALCZFMCBS is not None,
         cbs_zero_cclass=cbs_zero_cclass,
+        aliquota_padrao=classe is not None and classe.aliquota_padrao,
     )
     _conferir_grupos(
         registrar, item, g, contexto, rotulos, cst=tabela_cst, cbs_zero_cclass=cbs_zero_cclass

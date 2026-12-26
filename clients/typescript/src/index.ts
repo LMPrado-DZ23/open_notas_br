@@ -4109,7 +4109,7 @@ export interface OpcoesRota {
 export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
 
 /**
- * 475 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ * 480 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
  *
  * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
  * lança `ErroApi` com o `codigo` estável quando a API recusa.
@@ -5321,6 +5321,11 @@ export class Rotas {
     return this.#chamar("POST", `/v1/representacoes`, opcoes);
   }
 
+  /** `GET /v1/tabelas/cclasstrib/{codigo}` — Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80) */
+  getV1TabelasCclasstribPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cclasstrib/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
   /** `GET /v1/tabelas/cest` — Busca CEST por código, NCM ou descrição (só vigente) */
   getV1TabelasCest(opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest`, opcoes);
@@ -5329,6 +5334,26 @@ export class Rotas {
   /** `GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag) */
   getV1TabelasCestPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
     return this.#chamar("GET", `/v1/tabelas/cest/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes` — Lista CST-IS e cClassTribIS vigentes na data */
+  getV1TabelasImpostoSeletivoClassificacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}` — Consulta um cClassTribIS por código e data */
+  getV1TabelasImpostoSeletivoClassificacoesPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/classificacoes/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/conferencia` — Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data */
+  getV1TabelasImpostoSeletivoConferencia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/conferencia`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}` — Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI */
+  getV1TabelasImpostoSeletivoNcmPorNcm(ncm: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/imposto-seletivo/ncm/${encodeURIComponent(ncm)}`, opcoes);
   }
 
   /** `GET /v1/tabelas/nbs` — Busca NBS por código ou descrição */

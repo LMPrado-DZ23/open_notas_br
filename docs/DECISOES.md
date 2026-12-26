@@ -3377,3 +3377,86 @@ integrador: o motor não bloqueia nem força emissão por ele. O item 3.1 do com
 - **Aviso único da autorização** (ONB-060/126): `acompanhar_fatura` reconhece a fatura das duas vias do v2.
 - **Série.** Com a numeração por emitente e ambiente em todo modelo (trem 1), `cnpj` e `ambiente` escolhem a sequência
   também no transporte e na NF-e; a recusa do recorte, que valia para o contador do tenant, saiu.
+
+## 2026-12-26 — Tabelas oficiais de dezembro de 2026: CBS, redutor, cClassTrib v1.80 e Imposto Seletivo
+
+Fontes em `sources/oficiais/portal-nfe-2026-12-26/` e `sources/oficiais/lei-15588-2026-12-26/`, com SHA-256 no manifesto.
+
+**1. CBS de 2027.**
+
+- **Procedência.** O 10,4% passa a vir da Tabela de Alíquotas da CBS (IT 2026.002 v2.00), que cita o ato: Resolução do Senado
+  Federal 61/2026 (10,5%) menos 0,1 ponto percentual do art. 347 da LC 214/2025. Vale para as decisões 3, 4 e 6 de 2026-12-24.
+  O número e a precedência não mudam: a alíquota informada pelo contribuinte prevalece, com aviso da origem sem ela. O aviso
+  perde o "não foi localizado: confira antes de recolher". `padrao_do_comunicado` segue como valor de `origem`, por contrato.
+- **Conferência no documento.** A NT 2025.002 v1.61 (UB56-20, rejeição 1037) e a NT 2026.004 v1.02 (§3, rejeição 326) mandam:
+  "A alíquota da CBS deve ser igual à alíquota vigente para o período conforme legislação", com "Consultar Tabela de Alíquotas
+  da CBS". Em 2027 o motor passa a recusar outro número, só no cClassTrib com "Tipo de Alíquota" = "Padrão" na planilha
+  (67 dos 182). Uniforme e fixa têm número próprio, que a tabela não dá: ficam com o autorizador. 2028 também.
+- **Exceções de 2027.** Tributação regular e `gALCZFMCBS`: zero. A CBS zero só por emitente e destino na mesma área
+  incentivada, sem o grupo, é exceção da regra de 2026 e deixa de valer em 2027. No CT-e ela continua tolerada, porque o
+  motor não monta o `gALCZFMCBS` do CT-e.
+- **Homologação de 2026.** A NT diz que, publicada a alíquota de 2027, "ela também será aceita para testes ainda em 2026":
+  0,9% e 10,4% passam.
+- **Documento já emitido** não é reconferido: a regra roda na montagem, pela data de emissão.
+
+**2. Compra da União em 2027: 10,5% ou 10,4%?** As fontes não dizem a mesma coisa, e o motor não concilia.
+
+- NT 2025.002 v1.61, UB56-20, exceção 6, e NT 2026.004 v1.02, §3: com `tpEnteGov` = 1 (União), em 2027 e 2028, a CBS é a soma
+  das alíquotas de IBSUF, IBSMun e CBS vigentes: 0,05% + 0,05% + 10,4% = **10,5%**.
+- LC 214/2025, art. 372, I, "b": o regime de destinação integral do art. 473 não se aplica à CBS em 2027 e 2028. Por essa
+  leitura a CBS fica em **10,4%**. A Tabela de Alíquotas da CBS não trata do caso.
+- **Decisão:** no documento segue a NT (10,5%), porque é ela que o autorizador aplica. A dúvida fica aberta para o contador ou
+  a Receita.
+
+**3. Redutor de compras governamentais.** 39,7%, só no exercício de 2027 (Resolução 61/2026, art. 2º; tabela do IT 2026.005
+v1.00). A tabela não traz o fim; a resolução diz "para o exercício de 2027".
+
+- `app.tributario.aliquotas_publicadas.redutor_compra_governamental(data)` devolve percentual, ppm, fundamento e fonte, e
+  `redutor_confere(ppm, data)` compara. Também sai em `GET /v1/tax/aliquotas`. É o que a NF-e pode chamar.
+- NFAg e NFGás, os modelos que já conferem o `gCompraGov`, recusam `pRedutor` fora de {0, 39,7%} em 2027, para `tpEnteGov` 1 a 4 e
+  `tpOperGov` 1 e 4. O zero cobre as exceções do art. 472, parágrafo único. Consórcio público e Comitê Gestor (5 e 6) não estão
+  no art. 2º; `tpOperGov` 2 e 3 seguem um documento anterior, que pode ser de outro ano: ficam com o autorizador.
+- **Ressalva:** nenhuma NT traz rejeição para o `pRedutor` errado. É conferência da lei, não da nota técnica.
+
+**4. cClassTrib v1.80.** 173 para 182 códigos: 9 novos, nenhum removido, 19 linhas alteradas.
+
+- **Qual tabela vale para quê.** `tabelas_rtc_svrs.json` confere os documentos e agora sai da planilha do IT, com o início de
+  vigência da página da SVRS nos 173 comuns. `classificacoes_ibscbs.json` (calculadora 1.7.3) segue em `/v1/tax/classificacoes` e na
+  NFS-e, sem mudança: ela ainda não tem os 9 novos, e tem 14 que o IT não tem.
+- **Início de vigência.** A planilha traz 01/01/2026 em todos; a página da SVRS, 2025-05-05 ou depois. Fica o da página: o
+  código que valia continua valendo na data em que valia. Os 9 novos valem desde 01/01/2026, como publicado.
+- **Documento retirado.** NFC-e do 200015, DIR do 200032 e DUIMP do 515001 saem em 01/12/2026, a `DataAtualização` da linha. A
+  planilha não diz desde quando o indicador vale; a data de atualização é a única que ela dá.
+- **Código novo.** Antes da vigência é recusado, e o detalhe diz o período. Depois é aceito, e o autorizador decide.
+- As diferenças entre as fontes ficam em `divergencias_it_svrs`; divergência em CST, redução, indicador ou fim de vigência aborta
+  o gerador.
+
+**5. Imposto Seletivo: duas datas.**
+
+- **02/02/2027** rege a lei e as tabelas: Lei 15.588/2026, art. 40, III ("a partir de 2 de fevereiro de 2027, quanto ao disposto
+  no Capítulo IV"), e `dIniVig` das planilhas.
+- **01/03/2027** rege a incidência e o destaque (comunicado de 23/12/2026; `app.tributario.incidencia`), como decidido em
+  2026-12-24.
+- As rotas `/v1/tabelas/imposto-seletivo/*` consultam e conferem pela data do fato gerador e devolvem `incide`: de 02 a 28/02/2027 a
+  tabela vale e `incide` é `false`. Mudar uma data não muda a outra.
+- A conferência cobre vigência, par CST-IS e cClassTribIS, documento permitido, NCM aplicável e, nos CST 000 e 200, NCM e EX TIPI na
+  tabela. O `/v2` não recusa o grupo `IS` da NF-e por ela: as regras UB01-10 a UB07-10 são "Implementação Futura".
+- **Defeito da fonte:** a "Regra de Redução" do 200013 traz `46374` (a data 18/12/2026) no lugar do texto. Fica gravado em
+  `defeitos_da_fonte` e a consulta devolve `null`. O texto certo é, ao que tudo indica, o do 200014 e do 200015 (Anexo VI).
+- Nos veículos a tabela não traz número: a consulta devolve `aliquota: null` com a regra, nunca zero.
+
+**6. Cálculo do Imposto Seletivo: desenho, para lote próprio.** Hoje a rota por regime devolve `pendente` com
+`IS_CALCULO_NAO_IMPLEMENTADO` (antes, `IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA`, que deixou de ser verdade).
+
+1. **Entrada por item:** NCM, EX TIPI, CST-IS, cClassTribIS, se é importação, quantidade na unidade do tributo, preço no varejo ou
+   valor líquido de venda (fumo) e teor alcoólico.
+2. **Base** (LC 214/2025, arts. 414 a 417): valor integral da operação, sem IBS, CBS, o próprio IS, descontos incondicionais e, até
+   2032, ICMS e ISS. Fumo em 2027: 15% do preço no varejo tabelado ou o valor líquido (Lei 15.588/2026, art. 22, I). Importação:
+   valor aduaneiro mais Imposto de Importação.
+3. **Conta:** base x alíquota x (1 - redução) + quantidade x alíquota específica. Na importação, alíquota x fator de ajuste (art. 24:
+   1,45 bebidas; 1,17 veículos, aeronaves e embarcações; 1,00 os demais). O arredondamento da alíquota ajustada não está na lei.
+4. **Prontos para calcular:** bebidas, aeronaves, embarcações, cigarros e demais fumígenos.
+5. **Ficam pendentes:** veículos, porque os ajustes dos Anexos II e III citam os Decretos 12.549/2025 e 12.435/2025, sem fonte
+   versionada; pequeno produtor de bebida sem o volume do ano anterior (Anexo VI); valor de referência da transferência não onerosa,
+   do consumo e da extração, que depende de ato do Executivo (art. 414, §2º); 2028, porque a lei nova é do art. 31.
+6. **Efeito nos outros tributos:** o IS entra na base do IBS e da CBS (UB16-10). Com IS pendente, os dois continuam pendentes.

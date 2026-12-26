@@ -31,13 +31,15 @@ Fontes: NT CT-e 2025.001 v1.14b (`sources/oficiais/insumos-2026-12-03/cte/notas-
 | 030, 030-a, 031, 032 (330, 322, 331, 332) | tributação regular exigida, vedada e com códigos que existem |
 | 052, 053 (303, 304) | estorno de crédito vedado e exigido |
 | NT 2026.004 §3 (1056, 1057) | `indDoacao` vedado e exigido |
-| NT 2026.004 §3 (316, 321, 326) | alíquota do ano e do ambiente (LC 214/25, arts. 343, 344 e 346); zero na tributação regular |
+| NT 2026.004 §3 (316, 321, 326) | alíquota do ano e do ambiente (LC 214/25, arts. 343, 344 e 346; CBS de 2027, 10,4%); zero na tributação regular |
 
 Na 326, a CBS zero de 2026 também é aceita nas exceções da norma: CRT 2 sem `tpRegimeIBSCBS` (NT 2026.005 §6, 05; desde
 2027 ela é obrigatória, 06) e área incentivada. As duas NT descrevem a área de formas diferentes (a 2025.001 por estado,
 a 2026.004 por município) e as duas pedem o emitente dentro dela: a CBS zero só é recusada quando a UF do emitente não
-tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. Ano sem alíquota fixada em lei (CBS de
-2027 em diante, IBS de 2029 em diante) não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
+tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. Desde 2027 a exceção pede o `gALCZFMCBS`;
+como este motor não o monta, a tolerância pela UF continua. A CBS de 2027 é a da Tabela de Alíquotas da CBS, conferida só no
+`cClassTrib` de alíquota padrão (`app.rtc.regras`). Ano sem alíquota publicada (CBS de 2028 em diante, IBS de 2029 em diante)
+não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
 `cClassTrib` da tributação regular (a 004 fala só do par do `IBSCBS`) e o `cClassTrib` em que as duas tabelas oficiais
 divergem (`app.rtc.tabelas.existe_classificacao`). Compras governamentais (`gCompraGov`, `gTribCompraGov`) e o grupo
 `gALCZFMCBS` não são montados por este motor. O CT-e OS (modelo 67) usa o mesmo grupo (`TTribCTe`) e as mesmas regras,

@@ -501,14 +501,16 @@ def com_ibs_cbs() -> dict:
 
 
 def ibs_cbs_no_ano(corpo: dict, ano: int) -> dict:
-    """Alíquotas do IBS do ano da emissão no item de `com_ibs_cbs`: em 2027, 0,05 % para a UF e para o município (LC
-    214/25, art. 344), 0,05 de cada um sobre 100,00. A CBS de 2027 não tem número em lei e fica como está."""
+    """Alíquotas do ano da emissão no item de `com_ibs_cbs`: em 2027, IBS de 0,05 % para a UF e para o município (LC
+    214/25, art. 344), 0,05 de cada um sobre 100,00, e CBS de 10,4 % (Tabela de Alíquotas da CBS), 10,40."""
     if ano == 2027:
         g = corpo["itens"][0]["IBSCBS"]["gIBSCBS"]
         g["gIBSUF"] = {"pIBSUF_ppm": 500, "vIBSUF_cents": 5}
         g["gIBSMun"] = {"pIBSMun_ppm": 500, "vIBSMun_cents": 5}
         gibs = corpo["total"]["IBSCBSTot"]["gIBS"]
         gibs["gIBSUF"]["vIBSUF_cents"] = gibs["gIBSMun"]["vIBSMun_cents"] = 5
+        g["gCBS"] = {"pCBS_ppm": 104000, "vCBS_cents": 1040}
+        corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 1040
     return corpo
 
 

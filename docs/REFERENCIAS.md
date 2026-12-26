@@ -474,7 +474,7 @@ pontos percentuais.
 | 2026-01-01 a 2026-12-31 | 0,90% | 0,10% | 0,00% | 0,10% |
 
 Em 2026 o IBS é integralmente estadual. **Desde 2026-12-24** a tabela tem também 2027 (CBS 10,4%; IBS 0,05% estadual e
-0,05% municipal), pelo comunicado conjunto RFB/CGIBS de 23/12/2026, como padrão:
+0,05% municipal), como padrão. A CBS é a da Tabela de Alíquotas da CBS (`F-PORTAL-NFE-20261224-CBS-ALIQUOTAS`):
 a alíquota informada pelo contribuinte prevalece. O ano sem referência passou a ser 2028. **Correção de 2026-12-11:** o produto tinha
 também 2027 (CBS 8,40%, IBS 0,05% UF + 0,05% município), lido só do B0001. A migração
 `V0053__ajustes_aliquotas.sql` (2026-08-28) apagou todas as vigências de CBS/IBS
@@ -1482,7 +1482,7 @@ a LC 214/2025.
 | Tributo | Competência | Alíquota | Fundamento |
 |---|---|---|---|
 | CBS | **2026** | **0,9%** | art. 346 |
-| CBS | 2027-2028 | **não fixada na lei** | art. 347: referência reduzida em 0,1 p.p.; 2027: 10,4% no comunicado conjunto RFB/CGIBS de 23/12/2026 |
+| CBS | 2027-2028 | **não fixada na lei** | art. 347: referência reduzida em 0,1 p.p.; 2027: 10,4% na Tabela de Alíquotas da CBS (Resolução do Senado Federal 61/2026: 10,5%), a mesma do comunicado conjunto de 23/12/2026 |
 | CBS | 2029+ | **não fixada** | arts. 353 a 359 (2027-2033) e 366/369 (2034-2035) |
 | IBS | 2026 | **não fixada** | 2026 é ano de teste da CBS; a lei não fixa IBS |
 | IBS | **2027-2028** | **0,10%** (0,05% estadual + 0,05% municipal) | art. 294, III, "a" e art. 344 |
@@ -1729,6 +1729,9 @@ que usa os nomes que a NT cita (`ind_gCredPresOper`, `ind_gMonoPadrao`, `ind_gMo
 `ind_gpBioDiferenca`), dá o mesmo valor nos 173 códigos. O `indDecPag` não está na página e vem da planilha do cCredPres
 v1.70 (`F-INS-tabelas-e-informes-it-2025-002-v-1-70-ccredpres`); divergência entre ela e a página nas colunas comuns aborta
 a extração. O código 620003 tem só `IndMonoDif` ("com diferimento"), sem grupo no leiaute da v1.61: nenhuma regra o usa.
+
+**Desde 2026-12-26** o cClassTrib vem da planilha do IT 2025.002 v1.80 (`F-PORTAL-NFE-20261223-CCLASSTRIB`, 182 códigos: `nfe` 114,
+`nfce` 39, `nfcom` 17), com o início de vigência da página da SVRS nos 173 comuns; as contagens acima são as da v1.71.
 
 **Regras ligadas.** A lista com número e rejeição está em `app/rtc/nfe.py` (NT 2025.002-RTC v1.61) e em `app/cte/ibscbs.py`
 (NT CT-e 2025.001 v1.14b §5, 2026.004 v1.02 §3 e 2026.005 SN v1.01 §6), com o que fica com o autorizador. Testes:

@@ -90,6 +90,11 @@ class AliquotaOut(BaseModel):
     ibs_uf: str
     ibs_mun: str
     fonte: str
+    redutor_compra_governamental: str | None = Field(
+        default=None,
+        description="Fração do redutor da CBS nas compras da administração direta, autarquias e fundações (0.397 em 2027); "
+        "`null`: ano sem redutor publicado",
+    )
 
 
 class ClassificacaoOut(BaseModel):

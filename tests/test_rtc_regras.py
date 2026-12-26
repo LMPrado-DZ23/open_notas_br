@@ -213,13 +213,30 @@ def test_homologacao_de_2026_aceita_as_aliquotas_de_2027() -> None:
     assert "G74 (rejeição 316" in _regras(_erros(_grupo(mudar)))
 
 
-def test_2027_confere_o_ibs_e_nao_a_cbs_sem_numero_na_lei() -> None:
+def _da_cbs(g: Any, classe: str) -> list[str]:
+    achados: list[str] = []
+    regras.conferir_gibscbs(
+        lambda _c, **d: achados.append(d["regra"]),
+        1,
+        g,
+        _ctx(emissao=date(2027, 3, 1)),
+        NFAG,
+        c_class_trib=classe,
+    )
+    return [regra for regra in achados if regra == NFAG.regra["aliquota.CBS"]]
+
+
+def test_2027_confere_o_ibs_e_nao_a_cbs_sem_o_cclasstrib() -> None:
+    """A Tabela de Alíquotas da CBS vale para a alíquota padrão, e quem diz se é a padrão é o cClassTrib."""
+
     def mudar(d):
         d["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=50)
         d["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=50)
         d["gCBS"].update(pCBS_ppm=12345, vCBS_cents=1234)
 
     assert _erros(_grupo(mudar), _ctx(emissao=date(2027, 3, 1))) == []
+    assert _da_cbs(_grupo(mudar), "000001") == [NFAG.regra["aliquota.CBS"]]
+    assert _da_cbs(_grupo(mudar), "011001") == []
     assert "G74" in _regras(_erros(_grupo(), _ctx(emissao=date(2027, 3, 1))))
 
 

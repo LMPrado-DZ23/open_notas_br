@@ -47,9 +47,8 @@ from tests.test_integra_contador_conferencia_simples import _declaracao
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / "sources/oficiais/adiamento-rtc-2026-12-24"
 ORIGEM_DA_CBS = (
-    "CBS de 10,4% em 2027: número do Comunicado conjunto RFB/CGIBS de 23/12/2026 (adiamento da Reforma Tributária do "
-    "Consumo). O ato que fixa a alíquota de referência (resolução do Senado, LC 214/2025, arts. 18 e 347) não foi "
-    "localizado: confira antes de recolher"
+    "CBS de 10,4% em 2027: Tabela de Alíquotas da CBS (IT 2026.002 v2.00), que aplica a Resolução do Senado Federal "
+    "61/2026 (10,5%) menos 0,1 ponto percentual (LC 214/2025, art. 347), sem redução nem redutor"
 )
 TODOS = frozenset({"ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"})
 VESPERA, PRIMEIRO_DIA = date(2027, 2, 28), date(2027, 3, 1)
@@ -292,13 +291,15 @@ def test_o_contrato_publicado_cita_a_data_do_motor() -> None:
 
 
 @pytest.mark.parametrize("quando", [date(2027, 1, 1), VESPERA, PRIMEIRO_DIA, date(2027, 12, 31)])
-def test_2027_com_as_aliquotas_do_comunicado(quando: date) -> None:
+def test_2027_com_as_aliquotas_publicadas(quando: date) -> None:
     """1.000,00: IBS 0,05% + 0,05% = 1,00 e CBS 10,4% = 104,00, sem alíquota informada."""
     linhas = _regime(quando, "IBS", "CBS")
     assert (linhas["IBS"].valor, linhas["CBS"].valor) == (d("1.00"), d("104.00"))
     assert linhas["CBS"].aliquota == d("10.4")
-    assert regimes.COMUNICADO in linhas["CBS"].fontes
+    assert regimes.TABELA_CBS in linhas["CBS"].fontes
     teste = quando < PRIMEIRO_DIA
+    # O comunicado sustenta o destaque de teste, não o número.
+    assert (regimes.COMUNICADO in linhas["CBS"].fontes) is teste
     for linha in linhas.values():
         assert any("nada se recolhe antes" in passo for passo in linha.passos) is teste
         assert ("destaque de teste" in linha.fundamento) is teste
@@ -396,7 +397,7 @@ def test_imposto_seletivo_nao_entra_na_base_antes_da_incidencia() -> None:
     assert (antes["IS"].situacao, antes["CBS"].valor) == ("nao_aplicavel", d("104.00"))
     assert "01/03/2027" in antes["IS"].fundamento
     depois = _regime(PRIMEIRO_DIA, "IS", "IBS", "CBS")
-    assert depois["IS"].motivo == "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA"
+    assert depois["IS"].motivo == "IS_CALCULO_NAO_IMPLEMENTADO"
     assert depois["CBS"].motivo == "IBS_CBS_DEPENDE_DE_IS"
 
 
@@ -492,7 +493,7 @@ async def test_simulacao_de_2027_usa_o_numero_publicado_e_avisa() -> None:
     )
     assert (saida.valor_cbs, saida.valor_ibs, saida.valor_total) == ("104.00", "1.00", "105.00")
     assert saida.fonte_faltante is None
-    assert incidencia.ARQUIVO in {fonte.arquivo for fonte in saida.fontes}
+    assert {incidencia.ARQUIVO, regimes.TABELA_CBS.arquivo} <= {f.arquivo for f in saida.fontes}
     assert any("se o fato gerador for anterior a 01/03/2027" in aviso for aviso in saida.avisos)
     informada = await rota_tax.simular(
         rota_tax.SimulacaoIn(
@@ -502,7 +503,9 @@ async def test_simulacao_de_2027_usa_o_numero_publicado_e_avisa() -> None:
             aliquota_ibs=d("0.001"),
         )
     )
-    assert incidencia.ARQUIVO not in {fonte.arquivo for fonte in informada.fontes}
+    assert not {incidencia.ARQUIVO, regimes.TABELA_CBS.arquivo} & {
+        f.arquivo for f in informada.fontes
+    }
     assert ORIGEM_DA_CBS in saida.avisos and ORIGEM_DA_CBS not in informada.avisos
     base = BaseCalculoNfse(valor_servico=d("1000.00"))
     assert calcular_ibscbs(base, ano_fato_gerador=2026).avisos == []
@@ -612,7 +615,7 @@ async def test_a_aliquota_de_2027_do_tenant_prevalece_sobre_o_padrao(
     assert padrao["total_tributos"] == "99.75"
     assert padrao["fonte_aliquota_ibscbs"]["origem"] == "padrao_do_comunicado"
     assert padrao["fonte_aliquota_ibscbs"]["fonte_ato"] is None
-    assert "não foi localizado" in padrao["avisos"][0]
+    assert padrao["avisos"][0].startswith(ORIGEM_DA_CBS)
 
 
 @pytest.mark.parametrize("competencia", ["2027-01", "2027-02", "2027-03"])
@@ -699,14 +702,23 @@ def test_regras_de_nota_tecnica_nao_leem_a_data_do_adiamento() -> None:
 
 
 @pytest.mark.parametrize("quando", [VESPERA, PRIMEIRO_DIA])
-def test_aliquota_da_cbs_de_2027_nao_e_motivo_de_recusa_local(quando: date) -> None:
+def test_cbs_de_2027_so_e_conferida_na_aliquota_padrao(quando: date) -> None:
+    """O adiamento não muda a alíquota do documento: 10,4% antes e depois de 01/03/2027 (comunicado, item 3.1)."""
     rotulos = regras_nt.Rotulos(
         regra={},
         reducao_vedada_sem_aliquota=False,
         reducao_compra_gov_so_com_aliquota=False,
         compra_gov_uf=False,
     )
-    aceitas = regras_nt._aceitas_no_ano(
-        "CBS", quando.year, homologacao=False, compra_gov=None, rotulos=rotulos
-    )
-    assert aceitas is None
+    aceitas = [
+        regras_nt._aceitas_no_ano(
+            "CBS",
+            quando.year,
+            homologacao=False,
+            compra_gov=None,
+            rotulos=rotulos,
+            padrao=padrao,
+        )
+        for padrao in (True, False)
+    ]
+    assert aceitas == [frozenset({104_000}), None]

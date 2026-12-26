@@ -126,6 +126,10 @@ CHECAGENS: tuple[Checagem, ...] = (
         "tabelas da reforma (SVRS)",
         [sys.executable, "-m", "scripts.extrair_tabelas_rtc", "--check"],
     ),
+    Checagem(
+        "tabelas do Imposto Seletivo",
+        [sys.executable, "-m", "scripts.extrair_imposto_seletivo", "--check"],
+    ),
     # Rastreabilidade (B2): requisito -> fonte oficial -> implementacao -> teste -> evidencia. Reprova
     # requisito obrigatorio sem fonte registrada e caminho citado que nao existe.
     Checagem(

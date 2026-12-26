@@ -338,13 +338,13 @@ class TestTotais:
 
     def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027(self) -> None:
         documento = c.documento()
-        # 2027: 0,05 % na UF e 0,05 % no município (NT 2026.004 §3).
+        # 2027: 0,05 % na UF e 0,05 % no município (NT 2026.004 §3); CBS de 10,4 %.
         documento["det"][0]["imposto"]["IBSCBS"] = _ibscbs(
-            vIBSUF=5, vIBSMun=5, aliquotas=(500, 500, 9000)
+            vIBSUF=5, vIBSMun=5, vCBS=1040, aliquotas=(500, 500, 104000)
         )
-        documento["total"]["IBSCBSTot"] = _ibscbs_tot(vIBSUF=5, vIBSMun=5)
-        documento["total"]["vTotDFe_cents"] = 10100
-        assert _conferir(documento, momento=EM_2027).vTotDFe == 10100
+        documento["total"]["IBSCBSTot"] = _ibscbs_tot(vIBSUF=5, vIBSMun=5, vCBS=1040)
+        documento["total"]["vTotDFe_cents"] = 11050
+        assert _conferir(documento, momento=EM_2027).vTotDFe == 11050
 
     def test_cclass_de_deducao_entra_negativo_e_soma_negativa_recusa(self) -> None:
         documento = c.documento()
@@ -540,7 +540,9 @@ class TestAliquotasPorAnoEAmbiente:
     def test_as_de_2026_nao_valem_em_2027(self) -> None:
         documento = self._com((1000, 0, 9000))
         regras = _regras(documento, momento=EM_2027)
-        assert ["316" in regras[0], "321" in regras[1], len(regras)] == [True, True, 2]
+        assert [r in regra for r, regra in zip(("316", "321", "326"), regras, strict=True)] == [
+            True
+        ] * 3
 
     @pytest.mark.parametrize(
         ("cclass", "municipio_emitente", "passa"),

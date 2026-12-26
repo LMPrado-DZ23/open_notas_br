@@ -5350,6 +5350,74 @@ Consulta um CEST por código (inclui revogado, com a flag)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v1/tabelas/cclasstrib/{codigo}`
+
+Consulta um cClassTrib do IBS e da CBS por data (IT 2025.002 v1.80)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: Código fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/classificacoes`
+
+Lista CST-IS e cClassTribIS vigentes na data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+| `cst` | query | não | string | CST-IS |
+| `modelo` | query | não | nfe\|nfce\|dere\|dir\|duimp | Só as permitidas no documento |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/classificacoes/{codigo}`
+
+Consulta um cClassTribIS por código e data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: Código fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/ncm/{ncm}`
+
+Alíquotas do Imposto Seletivo do NCM, uma linha por EX da TIPI
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ncm` | path | sim | string |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `404`: NCM fora da tabela ou fora da vigência na data
+- `422`: Validation Error
+
+### `GET /v1/tabelas/imposto-seletivo/conferencia`
+
+Confere CST-IS, cClassTribIS, NCM e documento contra as tabelas da data
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `cst` | query | sim | string |  |
+| `cclasstribis` | query | sim | string |  |
+| `ncm` | query | não | string |  |
+| `ex_tipi` | query | não | string |  |
+| `modelo` | query | não | nfe\|nfce\|dere\|dir\|duimp |  |
+| `quando` | query | não | string | Data do fato gerador ou da emissão (padrão: hoje em Brasília) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## tenants
 
 ### `POST /v1/tenants`

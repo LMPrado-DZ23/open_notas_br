@@ -99,8 +99,11 @@ SUBLIMITE = {"crt": "2"}
         pytest.param(_tributo("410026", doacao=True, estorno=ESTORNO), {}, id="estorno"),
         pytest.param(_tributo(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
         pytest.param(_tributo(VENDA), SUBLIMITE, id="sublimite-sem-gibscbs"),
-        pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), EM_2027, id="ibs-de-2027"),
+        pytest.param(_tributo(VENDA, _valores("0.05", "0.05", "10.40")), EM_2027, id="de-2027"),
         pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), {"homologacao": True}, id="homol"),
+        pytest.param(
+            _tributo(VENDA, _valores(cbs="10.40")), {"homologacao": True}, id="homol-cbs-de-2027"
+        ),
         pytest.param(_tributo(VENDA, _valores(cbs="0")), {"uf_emitente": "AM"}, id="area"),
         pytest.param(_tributo(VENDA, _valores(cbs="0")), SUBLIMITE, id="sublimite-cbs-zero"),
         pytest.param(_tributo(VENDA, _valores()), SUBLIMITE, id="sublimite-cbs-do-ano"),
@@ -150,6 +153,8 @@ def test_cte_aceita_o_que_a_norma_aceita(tributo, ctx) -> None:
         (_tributo(VENDA, _valores(cbs="0")), {**SUBLIMITE, "regime": "1"}, ["326"]),
         (_tributo(VENDA, _valores(cbs="0.80")), {"uf_emitente": "AM"}, ["326"]),
         (_tributo(VENDA, _valores("0.05", "0.05")), {**SUBLIMITE, **EM_2027}, ["326"]),
+        (_tributo(VENDA, _valores("0.05", "0.05")), EM_2027, ["326"]),
+        (_tributo(VENDA, _valores("0.05", "0.05", "10.50")), EM_2027, ["326"]),
     ],
 )
 def test_cte_recusa_com_a_rejeicao(tributo, ctx, cstats) -> None:
@@ -279,7 +284,7 @@ async def test_rota_v2_recusa_antes_do_certificado_do_numero_e_da_rede(
 
 
 async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenant_pronto) -> None:
-    """A mesma nota, com o IBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
+    """A mesma nota, com as alíquotas de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
     cab = tenant_pronto["cabecalho"]
     resposta = await _emitir_v2(cliente, cab, "nfe", _nfe_v2("nfe", ambiente="simulacao"))
     assert resposta.status_code == 201, resposta.text
@@ -290,11 +295,12 @@ async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenan
     assert {d["tag"] for d in resposta.json()["detalhes"]} == {
         "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
         "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+        "IBSCBS/gIBSCBS/gCBS/pCBS",
     }
 
 
 def _na_zfm(corpo: dict, *, suframa: str | None) -> dict:
-    """Venda de 2027 em Manaus com CBS zero pelo `gALCZFMCBS`: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    """Venda de 2027 em Manaus com CBS zero pelo `gALCZFMCBS`: sem o incentivo, 10,4 % de 100,00 = 10,40."""
     manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
     corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
     corpo["emitente"].update(manaus)
@@ -308,8 +314,8 @@ def _na_zfm(corpo: dict, *, suframa: str | None) -> dict:
         "pCBS_ppm": 0,
         "gALCZFMCBS": {
             "tpALCZFMCBS": "1",
-            "pAliqEfetRegCBS_ppm": 9000,
-            "vTribRegCBS_cents": 90,
+            "pAliqEfetRegCBS_ppm": 104000,
+            "vTribRegCBS_cents": 1040,
         },
         "vCBS_cents": 0,
     }

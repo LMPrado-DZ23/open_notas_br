@@ -57,18 +57,29 @@ def test_contagens_e_concordancia_com_a_calculadora_sem_escolher() -> None:
 
     assert dados["contagens"] == {
         "cst": 18,
-        "cclasstrib": 173,
+        "cclasstrib": 182,
         "cclass_nfag": 25,
         "cclass_nfgas": 46,
         "cclass_nfcom": 85,
     }
     assert len(dados["credito_presumido"]) == 13
     concordancia = dados["concordancia"]
-    assert concordancia["so_svrs"] == []
+    # Os 9 códigos novos do IT 2025.002 v1.80, que a calculadora 1.7.3 ainda não tem.
+    assert concordancia["so_tabela"] == [
+        "200057",
+        "200058",
+        "200059",
+        "410038",
+        "410039",
+        "510002",
+        "550030",
+        "550031",
+        "820010",
+    ]
     assert "000007" in concordancia["so_calculadora"] and len(concordancia["so_calculadora"]) == 14
     assert {
         "codigo": "220001",
-        "svrs": ["2025-05-05", "2026-01-01"],
+        "tabela": ["2025-05-05", "2026-01-01"],
         "calculadora": [["2026-01-01", "2026-01-01"]],
     } in concordancia["vigencia_diferente"]
     assert dados["divergencias_da_fonte"] == [

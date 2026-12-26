@@ -6,7 +6,8 @@ com o ato que o sustenta, e decide qual alíquota vale para um ano:
 
 1. **tabela oficial do ano** — sempre vence; gravar alíquota para ano que a tem é recusado, nunca sobreposto;
 2. **alíquota informada pelo tenant** para o ano;
-3. **padrão do comunicado conjunto** (2027), quando o tenant não informou nada;
+3. **padrão publicado** (2027: CBS da Tabela de Alíquotas da CBS, a mesma do comunicado conjunto), quando o tenant não
+   informou nada;
 4. nenhuma — a apuração continua pendente com `ALIQUOTA_REFERENCIA_AUSENTE`.
 
 Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346): a faixa de ano aceita começa em 2026.

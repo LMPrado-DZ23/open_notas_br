@@ -781,11 +781,15 @@ class TestValores:
         ).ibscbs.para_dominio()
         _rejeita("rejeição 360", ibscbs=tributos)
         _rejeita("rejeição 365", valor_total_dfe=Decimal("99.00"))
-        # 2027: o total soma IBS e CBS (NT 2026.004 §4); IBS 0,05 % + 0,05 %, CBS não conferida (2027 sem lei).
+        # 2027: o total soma IBS e CBS (NT 2026.004 §4); IBS 0,05 % + 0,05 %, CBS 10,4 %.
         tributos = reforma.IbsCbs(
             "000",
             "000001",
-            valores=_valores(ibs_uf=_parcela("0.05", "0.05"), ibs_mun=_parcela("0.05", "0.05")),
+            valores=_valores(
+                ibs_uf=_parcela("0.05", "0.05"),
+                ibs_mun=_parcela("0.05", "0.05"),
+                cbs=_parcela("10.40", "10.40"),
+            ),
         )
         em_2027 = {
             "data_emissao": datetime(2027, 1, 5, 12, 0),
@@ -797,8 +801,8 @@ class TestValores:
         gerar(
             dados(
                 ibscbs=tributos,
-                valor_total_dfe=Decimal("101.00"),
-                valor_receber=Decimal("101.00"),
+                valor_total_dfe=Decimal("110.50"),
+                valor_receber=Decimal("110.50"),
                 **em_2027,
             )
         )
@@ -1053,17 +1057,21 @@ class TestIbsCbs:
         with pytest.raises(ValueError, match="rejeição 316"):
             _validar(valores)
 
-    def test_ano_sem_aliquota_em_lei_nao_e_conferido(self) -> None:
+    def test_ano_sem_aliquota_publicada_nao_e_conferido(self) -> None:
         livre = _valores(ibs_uf=_parcela("9", "9"), valor_ibs=Decimal("9"), cbs=_parcela("9", "9"))
         _validar(livre, emissao=date(2029, 1, 1))
-        # Em 2027 só a CBS não tem número: o IBS é 0,05 % para a UF e 0,05 % para o município (art. 344).
+        # Em 2028 só a CBS não tem número: o IBS é 0,05 % para a UF e 0,05 % para o município (art. 344).
         ibs = _parcela("0.05", "0.05")
         _validar(
-            _valores(ibs_uf=ibs, ibs_mun=ibs, cbs=_parcela("9", "9")), emissao=date(2027, 1, 1)
+            _valores(ibs_uf=ibs, ibs_mun=ibs, cbs=_parcela("9", "9")), emissao=date(2028, 1, 1)
         )
         with pytest.raises(reforma.RecusaPelasTabelas) as exc:
             _validar(livre, emissao=date(2027, 1, 1))
-        assert [str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes] == ["316", "321"]
+        assert [str(d["regra"]).rsplit(" ", 1)[1] for d in exc.value.detalhes] == [
+            "316",
+            "321",
+            "326",
+        ]
 
     @pytest.mark.parametrize(
         ("funcao", "valor", "padrao"),
